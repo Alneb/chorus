@@ -96,7 +96,7 @@ private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
 }
 
 @Composable
-private fun Section(says: String) = Text(says, Modifier.padding(GUTTER, 18.dp, GUTTER, 10.dp), style = Type.heading)
+fun Section(says: String) = Text(says, Modifier.padding(GUTTER, 18.dp, GUTTER, 10.dp), style = Type.heading)
 
 /** What can be done with all of it, and with a playlist of one's own. */
 private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, arrange: () -> Unit): List<Choice> = buildList {
@@ -139,7 +139,7 @@ private fun Head(place: Place, page: Page, arrange: () -> Unit) {
     val all = page.songs.size
     if (page.kept && page.here.toInt() < all) Text("Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-      Press(
+      if (place != Place.Month) Press(
         if (page.kept) Glyph.GOT else Glyph.KEEP,
         if (page.kept) "On this phone; tap to remove" else "Keep on this phone",
         { model.keep(place, !page.kept) },

@@ -170,14 +170,22 @@ private fun Pages(nav: Nav) {
     // Each page keeps its place in its list while others are open over it.
     states.SaveableStateProvider("$tab ${stack.size} $here") {
       when (here) {
+        Screen.Home -> HomeScreen()
         Screen.Library -> LibraryScreen()
         Screen.Search -> SearchScreen()
         Screen.Settings -> SettingsScreen()
+        Screen.History -> HistoryScreen()
         is Screen.Open -> PageScreen(here.place)
       }
     }
   }
 }
+
+private val TABS = listOf(
+  Triple(Screen.Home, Glyph.HOME, "Home"),
+  Triple(Screen.Library, Glyph.ALBUMS, "Library"),
+  Triple(Screen.Search, Glyph.SEARCH, "Search"),
+)
 
 @Composable
 private fun Tabs(nav: Nav) {
@@ -186,7 +194,7 @@ private fun Tabs(nav: Nav) {
     Modifier.fillMaxWidth().background(colours.panel).navigationBarsPadding().padding(vertical = 6.dp).selectableGroup(),
     Arrangement.SpaceEvenly,
   ) {
-    for ((tab, glyph, says) in listOf(Triple(Screen.Library, Glyph.ALBUMS, "Library"), Triple(Screen.Search, Glyph.SEARCH, "Search"))) {
+    for ((tab, glyph, says) in TABS) {
       val on = nav.tab == tab
       Column(
         Modifier

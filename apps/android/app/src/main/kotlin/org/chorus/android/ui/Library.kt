@@ -53,7 +53,6 @@ fun LibraryScreen() {
   val model = LocalModel.current
   val nav = LocalNav.current
   val lists by model.lists.collectAsStateWithLifecycle()
-  val status by model.status.collectAsStateWithLifecycle()
   var kind by rememberSaveable { mutableIntStateOf(0) }
   val places = rememberSaveableStateHolder()
   Column(Modifier.fillMaxSize()) {
@@ -64,15 +63,20 @@ fun LibraryScreen() {
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = GUTTER, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
       KINDS.forEachIndexed { i, says -> Quiet(says, on = i == kind) { kind = i } }
     }
-    if (lists.read && lists.albums.isEmpty() && lists.playlists.isEmpty()) {
-      when (status.copying) {
-        Copying.DONE -> Message("Nothing here yet", "Albums appear once the server has some.", null) {}
-        Copying.OFFLINE -> Message("The server can't be reached", "This phone has no copy of your library yet.", "Try again") { model.core.awake() }
-        else -> Message("Getting your library", "It is copied once, and is here from then on, with or without a connection.", null) {}
-      }
-      return
-    }
+    if (lists.empty) return@Column Empty()
     places.SaveableStateProvider(kind) { Kind(kind, lists) }
+  }
+}
+
+/** Why there is no music yet. */
+@Composable
+fun Empty() {
+  val model = LocalModel.current
+  val status by model.status.collectAsStateWithLifecycle()
+  when (status.copying) {
+    Copying.DONE -> Message("Nothing here yet", "Albums appear once the server has some.", null) {}
+    Copying.OFFLINE -> Message("The server can't be reached", "This phone has no copy of your library yet.", "Try again") { model.core.awake() }
+    else -> Message("Getting your library", "It is copied once, and is here from then on, with or without a connection.", null) {}
   }
 }
 

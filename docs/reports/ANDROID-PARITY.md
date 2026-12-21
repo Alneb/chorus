@@ -3,9 +3,9 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**34 %** of what the phone should do (a partial feature counts half): 14 done, 7 partial, 30 missing, of 51; and 24 left to the web on purpose.
+**40 %** of what the phone should do (a partial feature counts half): 17 done, 7 partial, 27 missing, of 51; and 24 left to the web on purpose.
 
-## Missing (30)
+## Missing (27)
 
 - This device's stream quality
 - Resumable listen imports
@@ -24,9 +24,6 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Waveform in the position bar
 - Skip the parts of a stream that aren't music (SponsorBlock)
 - Artist and album information
-- Listen history (browse, what plays now, delete a listen)
-- Recently and most played albums and songs
-- Most played artists, and listening statistics
 - Names and lyrics in other scripts, with their Latin reading
 - A playlist's history and undo
 - Share a playlist (members by user name)
@@ -48,7 +45,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - A playlist's entries (add, remove, move, match an unmatched entry; love every song) — `add_to_playlist`, `take_out`, `move_in_playlist`: no matching, no loving every song
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`: only this phone's own sign-out
 
-## Done (14)
+## Done (17)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -60,6 +57,9 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Cover art — `cover`
 - Lyrics (synced when the file has timings) — `words`
 - Record a listen (scrobble) — `play`
+- Listen history (browse, what plays now, delete a listen) — `history`, `sounding`, `forget_listen`
+- Recently and most played albums and songs — `home`, `read_heard`
+- Most played artists, and listening statistics — `statistics`
 - The shared queue and Chorus Connect (play here, move playback, remote control) — `queue`, `play_on`, `arrange`, `jump`, `unqueue`
 - Browse playlists — `playlists`
 - Star an album or artist — `star`

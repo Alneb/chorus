@@ -19,6 +19,7 @@ import uniffi.chorus.AlbumOrder
 import uniffi.chorus.Artist
 import uniffi.chorus.Chorus
 import uniffi.chorus.Copying
+import uniffi.chorus.Listen
 import uniffi.chorus.Listener
 import uniffi.chorus.News
 import uniffi.chorus.Now
@@ -45,7 +46,13 @@ data class Lists(
   val playlists: List<Playlist> = emptyList(),
   val songs: List<Song> = emptyList(),
   val read: Boolean = false,
-)
+) {
+  /** The library was read, and holds nothing. */
+  val empty get() = read && albums.isEmpty() && playlists.isEmpty()
+}
+
+/** The history as far as it was read, newest first. */
+data class Past(val listens: List<Listen> = emptyList(), val read: Boolean = false, val end: Boolean = false, val problem: String? = null)
 
 /** The player's last word, and when it came: while it plays, time moves the position on. */
 data class Heard(val player: Player, val at: Long) {
@@ -73,6 +80,8 @@ class Model(private val context: Context) : Listener {
   private val _lists = MutableStateFlow(Lists())
   val lists: StateFlow<Lists> = _lists
   val order = MutableStateFlow(AlbumOrder.ADDED)
+
+  val past = MutableStateFlow(Past())
 
   /** Moves when pages should be read again. */
   val turn = MutableStateFlow(0)
@@ -112,6 +121,7 @@ class Model(private val context: Context) : Listener {
   fun signOut() = attempt {
     core.signOut()
     _lists.value = Lists()
+    past.value = Past()
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut
   }
@@ -161,6 +171,58 @@ class Model(private val context: Context) : Listener {
   fun star(place: Place, on: Boolean) = attempt { core.star(place, on) }
   fun hide(place: Place, on: Boolean) = attempt { core.hide(place, on) }
   fun keep(place: Place, on: Boolean) = attempt { core.keep(place, on) }
+
+  /** What was played, for the home screen. Without the server it stays as it was. */
+  suspend fun readHeard() {
+    try {
+      core.readHeard()
+    } catch (e: Trouble) {
+      note("what was played: ${e.said()}")
+    }
+  }
+
+  /** The newest listens, before those already read. */
+  suspend fun readPast() = reading { past ->
+    val new = core.history(null)
+    // The two meet, or what was read before is too old to follow on.
+    val rest = past.listens.dropWhile { it.id != new.lastOrNull()?.id }.drop(1)
+    Past(new + rest, read = true, end = if (rest.isEmpty()) new.isEmpty() else past.end)
+  }
+
+  suspend fun readOlder() = reading { past ->
+    val older = core.history(past.listens.lastOrNull()?.atMs)
+    past.copy(listens = past.listens + older, end = older.isEmpty(), problem = null)
+  }
+
+  private suspend fun reading(next: suspend (Past) -> Past) {
+    try {
+      past.value = next(past.value)
+    } catch (e: Trouble) {
+      past.update { it.copy(read = true, problem = e.said()) }
+    }
+  }
+
+  fun forget(listen: Listen) = attempt {
+    core.forgetListen(listen.id)
+    past.update { p -> p.copy(listens = p.listens.filter { it.id != listen.id }) }
+    said.value = "Taken out of your history"
+  }
+
+  /** Play a listen, looking for its song first when only its name is known. */
+  fun play(listen: Listen) {
+    val song = listen.song
+    if (song != null) return core.play(Place.Song(song.id), null, false)
+    said.value = "Looking for ${listen.title}…"
+    attempt {
+      val found = core.findListen(listen.key)
+      if (found != null) core.play(Place.Song(found.song), null, false)
+      said.value = when {
+        found == null -> "“${listen.title}” wasn’t found on the streaming services."
+        found.sure -> null
+        else -> "Playing the best guess: “${found.title}” by ${found.artist}."
+      }
+    }
+  }
 
   private fun read() {
     _lists.value = Lists(core.albums(order.value), core.artists(), core.playlists(), core.songs(), read = true)

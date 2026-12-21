@@ -119,10 +119,115 @@ pub enum Place {
     },
     Songs,
     Loved,
+    /// The songs played most in the last 30 days.
+    Month,
     /// One song by itself.
     Song {
         id: String,
     },
+}
+
+/// The first screen, as far as it is known now.
+#[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
+pub struct Home {
+    /// The last albums played.
+    pub recent: Vec<Album>,
+    pub week: Option<Week>,
+    /// Most played in the last 30 days.
+    pub month: Vec<Counted>,
+    /// Favourites not played for half a year.
+    pub missed: Vec<Counted>,
+    pub newest: Vec<Album>,
+    pub random: Vec<Album>,
+}
+
+/// An album and how often, or how long ago, it was played.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Counted {
+    pub album: Album,
+    pub plays: u32,
+    pub last_ms: i64,
+}
+
+/// The last seven days, today last.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Week {
+    pub days: Vec<Day>,
+    pub songs: u32,
+    /// The artist played most.
+    pub mostly: Option<String>,
+    /// There were more songs than were counted.
+    pub more: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Day {
+    pub name: String,
+    pub songs: u32,
+}
+
+/// One song played, once.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Listen {
+    pub id: String,
+    /// Milliseconds since 1970; the next page of the history is before the last one's.
+    pub at_ms: i64,
+    /// As it was heard, whatever song it is taken for.
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    /// The song it is; `None` when only its name is known.
+    pub song: Option<Song>,
+    /// `song` is the best guess.
+    pub guess: bool,
+    /// For [`crate::app::Chorus::play_listen`].
+    pub key: String,
+    /// The service that hasn't got it yet, and why: "ListenBrainz: waits to be sent".
+    pub late: Option<String>,
+}
+
+/// What plays now, on any device.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Sounding {
+    pub title: String,
+    pub artist: String,
+    pub on: Option<String>,
+    pub since_ms: i64,
+}
+
+/// What the listens add up to.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Statistics {
+    pub listens: u32,
+    pub songs: u32,
+    pub artists: u32,
+    /// How long it all was: "12 h 5 min".
+    pub heard: String,
+    /// Each of `over_time` is a month, not a day.
+    pub monthly: bool,
+    pub over_time: Vec<Since>,
+    /// 24, from midnight.
+    pub by_hour: Vec<u32>,
+    pub top_artists: Vec<Ranked>,
+    pub top_albums: Vec<Ranked>,
+    pub top_songs: Vec<Ranked>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Since {
+    /// Its first day, "2026-12-22".
+    pub start: String,
+    pub listens: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Ranked {
+    /// `None` when the library has no page for it.
+    pub place: Option<Place>,
+    pub name: String,
+    pub by: String,
+    pub cover: Option<String>,
+    pub plays: u32,
 }
 
 /// The row that was tapped. Its place is looked up again when the list has changed since.

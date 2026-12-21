@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use chorus_client_core::cover::Of;
 use chorus_client_core::format::sort_key;
+use chorus_client_core::heard::Heard;
 use chorus_client_core::library::{self, Hit, Library, Marks};
 use chorus_client_core::offline::Pin;
 use chorus_domain::id::{RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
@@ -33,6 +34,8 @@ pub struct Shelf {
     pub pins: Arc<Vec<Pin>>,
     /// Songs played that the library doesn't hold, by the names the server gave.
     pub strangers: Arc<HashMap<TrackUid, TrackDto>>,
+    /// What was played, for the home screen.
+    pub heard: Arc<Heard>,
     /// The person's choice of shuffler.
     pub shuffler: Algorithm,
 }
@@ -91,19 +94,28 @@ impl Shelf {
                 ..self.marked(t.recording)
             });
         }
-        self.strangers.get(&id).map(|t| Song {
-            id: id.to_string(),
+        self.strangers.get(&id).map(|t| self.stranger(t))
+    }
+
+    /// A song as the library has it, else by the names the server gave.
+    pub fn named(&self, t: &TrackDto) -> Song {
+        self.song(t.id).unwrap_or_else(|| self.stranger(t))
+    }
+
+    fn stranger(&self, t: &TrackDto) -> Song {
+        Song {
+            id: t.id.to_string(),
             title: t.title.clone(),
             artist: t.artist.clone(),
             album: t.album.clone(),
-            album_id: None,
+            album_id: self.library.by_edition.get(&t.album_id).map(|a| a.to_string()),
             cover: Some(t.album_id.to_string()),
             number: None,
             duration_ms: t.duration_ms.unwrap_or(0),
             loved: self.loved.contains(&t.recording),
-            here: self.here.contains(&id),
+            here: self.here.contains(&t.id),
             ..self.marked(t.recording)
-        })
+        }
     }
 
     /// A song's own marks; the rest of the row is filled by the caller.
@@ -137,11 +149,11 @@ impl Shelf {
         tracks.iter().filter_map(|t| self.song(*t)).collect()
     }
 
-    fn cover(&self, hit: Hit) -> Option<String> {
+    pub fn cover(&self, hit: Hit) -> Option<String> {
         self.library.cover_of(hit).map(cover_name)
     }
 
-    fn album(&self, id: ReleaseGroupUid) -> Option<Album> {
+    pub fn album(&self, id: ReleaseGroupUid) -> Option<Album> {
         let a = self.library.album(id)?;
         Some(Album {
             id: id.to_string(),
@@ -235,6 +247,8 @@ impl Shelf {
             }
             Place::Songs => (ContextRef::Library, self.songs.to_vec()),
             Place::Loved => (ContextRef::Liked, self.loved_tracks()),
+            // Its order is what it is about: played as it comes.
+            Place::Month => (ContextRef::Mix, self.heard.songs.iter().map(|h| h.track.id).collect()),
             Place::Song { id } => (ContextRef::Tracks, vec![id.parse().ok()?]),
         };
         (!tracks.is_empty()).then_some(Playing { source, tracks })
@@ -298,8 +312,18 @@ impl Shelf {
                 Page { title: p.name.clone(), by: p.owner.clone(), entries, mine: p.mine, ..page }
             }
             Place::Loved => Page { title: "Loved songs".to_owned(), ..page },
+            Place::Month => Page { title: "Most played this month".to_owned(), ..page },
             Place::Songs | Place::Song { .. } => return None,
         })
+    }
+
+    /// `n` albums by chance; the same ones for the same `seed`.
+    pub fn some_albums(&self, seed: u64, n: usize) -> Vec<Album> {
+        use std::hash::BuildHasher;
+        let by = std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default();
+        let mut ids = sorted(self.albums.iter().map(|id| (by.hash_one((seed, id)), *id)));
+        ids.truncate(n);
+        ids.into_iter().filter_map(|id| self.album(id)).collect()
     }
 
     pub fn found(&self, hits: Vec<Hit>) -> crate::views::Found {
@@ -324,7 +348,7 @@ pub fn pin(place: &Place) -> Option<Pin> {
         Place::Playlist { id } => Pin::Playlist(id.parse().ok()?),
         Place::Song { id } => Pin::Track(id.parse().ok()?),
         Place::Loved => Pin::Loved,
-        Place::Songs => return None,
+        Place::Songs | Place::Month => return None,
     })
 }
 
@@ -354,15 +378,19 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// "2007 · 13 songs · 52 min".
-fn facts(year: Option<i32>, songs: &[Song]) -> String {
-    let seconds = songs.iter().map(|s| s.duration_ms).sum::<u64>() / 1000;
+/// "52 min".
+pub fn length(seconds: u64) -> String {
     let minutes = seconds / 60;
-    let length = match minutes {
+    match minutes {
         0 => format!("{seconds} s"),
         1..60 => format!("{minutes} min"),
         _ => format!("{} h {} min", minutes / 60, minutes % 60),
-    };
+    }
+}
+
+/// "2007 · 13 songs · 52 min".
+fn facts(year: Option<i32>, songs: &[Song]) -> String {
+    let length = length(songs.iter().map(|s| s.duration_ms).sum::<u64>() / 1000);
     let number = if songs.len() == 1 { "1 song".to_owned() } else { format!("{} songs", songs.len()) };
     year.map(|y| y.to_string()).into_iter().chain([number, length]).collect::<Vec<_>>().join(" · ")
 }
@@ -480,6 +508,35 @@ mod tests {
             [told(41_000), told(60_000), told(3_660_000)],
             ["1 song · 41 s", "1 song · 1 min", "1 song · 1 h 1 min"]
         );
+    }
+
+    #[test]
+    fn chance_picks_the_same_albums_for_the_same_seed() {
+        let s = shelf();
+        assert_eq!(s.some_albums(7, 24), s.some_albums(7, 24));
+        assert_eq!((s.some_albums(7, 24).len(), s.some_albums(7, 1).len()), (2, 1));
+        let first = |seed| s.some_albums(seed, 1)[0].id.clone();
+        assert!((0..50).any(|seed| first(seed) != first(0)), "another seed picks others");
+    }
+
+    #[test]
+    fn a_song_the_library_does_not_hold_has_the_servers_names_and_its_own_album() {
+        let track = |id: u128, album: u128| {
+            serde_json::from_value::<TrackDto>(serde_json::json!({
+                "id": n::<()>(id), "recording": n::<()>(id), "title": "Loner", "artist": "Burial",
+                "artist_id": null, "album": "Antidawn", "album_id": n::<()>(album), "disc": null, "number": null,
+                "year": null, "duration_ms": 1000, "codec": "opus", "bitrate_kbps": null, "stream_url": null,
+            }))
+            .unwrap()
+        };
+        let mut library = (*shelf().library).clone();
+        library.by_edition.insert(n(1), n(1));
+        let mut s = Shelf::default();
+        s.put(library);
+        let stranger = s.named(&track(9, 8));
+        assert_eq!((stranger.title.as_str(), stranger.album_id), ("Loner", None));
+        assert_eq!(s.named(&track(9, 1)).album_id, Some(n::<()>(1).to_string()));
+        assert_eq!(s.named(&track(1, 8)).title, "The Zebra", "the library's own names come first");
     }
 
     #[test]

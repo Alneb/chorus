@@ -23,6 +23,7 @@
 //!   files), [`upkeep`] (library scans, deleted imports), [`sleep`] (the sleep timer) and
 //!   [`media_keys`] (MPRIS / media keys, feature `media-keys`).
 //!
+//! * [`heard`]: what was played, for a home screen, kept for when the server is away.
 //! * [`offline`]: music kept on this device (pins, the smart cache), played before the server's.
 
 pub mod accent;
@@ -45,6 +46,7 @@ pub mod follow;
 pub mod format;
 pub mod gate;
 pub mod genres;
+pub mod heard;
 pub mod imports;
 pub mod info;
 pub mod journal;

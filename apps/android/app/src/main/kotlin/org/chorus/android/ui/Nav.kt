@@ -12,22 +12,27 @@ import uniffi.chorus.Place
 
 /** Where a person is. The text form survives the process. */
 sealed interface Screen {
+  data object Home : Screen
   data object Library : Screen
   data object Search : Screen
   data object Settings : Screen
+  data object History : Screen
   data class Open(val place: Place) : Screen
 }
 
 private fun Screen.text(): String = when (this) {
+  Screen.Home -> "home"
   Screen.Library -> "library"
   Screen.Search -> "search"
   Screen.Settings -> "settings"
+  Screen.History -> "history"
   is Screen.Open -> when (val p = place) {
     is Place.Album -> "album ${p.id}"
     is Place.Artist -> "artist ${p.id}"
     is Place.Playlist -> "playlist ${p.id}"
     is Place.Song -> "song ${p.id}"
     Place.Loved -> "loved"
+    Place.Month -> "month"
     Place.Songs -> "songs"
   }
 }
@@ -35,13 +40,16 @@ private fun Screen.text(): String = when (this) {
 private fun screen(text: String): Screen {
   val id = text.substringAfter(' ', "")
   return when (text.substringBefore(' ')) {
+    "home" -> Screen.Home
     "search" -> Screen.Search
     "settings" -> Screen.Settings
+    "history" -> Screen.History
     "album" -> Screen.Open(Place.Album(id))
     "artist" -> Screen.Open(Place.Artist(id))
     "playlist" -> Screen.Open(Place.Playlist(id))
     "song" -> Screen.Open(Place.Song(id))
     "loved" -> Screen.Open(Place.Loved)
+    "month" -> Screen.Open(Place.Month)
     "songs" -> Screen.Open(Place.Songs)
     else -> Screen.Library
   }
@@ -74,7 +82,7 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
   }
 
   companion object {
-    val TABS = listOf(Screen.Library, Screen.Search)
+    val TABS = listOf(Screen.Home, Screen.Library, Screen.Search)
     val SAVER = Saver<Nav, List<String>>(
       save = { nav -> listOf(nav.tab.text()) + TABS.map { t -> (nav.stacks[t] ?: listOf(t)).joinToString("\n") { it.text() } } },
       restore = { kept ->

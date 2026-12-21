@@ -4,14 +4,17 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
+use chorus_client_core::api::Failure;
 use chorus_client_core::connect::ConnectView;
 use chorus_client_core::flat;
+use chorus_client_core::heard::Heard;
 use chorus_client_core::library::{self, Library};
 use chorus_client_core::player::Snapshot;
 use chorus_client_core::reads::Reads;
 use chorus_client_core::session::{self, Account, Audio, Options, Session, Streams, SyncStatus, SyncView};
 use chorus_client_core::sync::SnapshotKind;
 use chorus_domain::id::TrackUid;
+use chorus_domain::time::UnixMs;
 use chorus_wire::library::TrackDto;
 use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
@@ -66,6 +69,7 @@ impl Live {
         };
         // Before anything is drawn: the library is there with the first frame, with or without the server.
         live.read_library().await;
+        live.put_heard(Heard::kept(&live.session.mirror_path));
         live.follow(async move {
             while let Some(p) = problems.recv().await {
                 tracing::warn!(problem = %p, "the player refused a command");
@@ -126,11 +130,44 @@ impl Live {
                     shelf.here = now.here.clone();
                     shelf.pins = now.pins.clone();
                     shelf.strangers = now.strangers.clone();
+                    shelf.heard = now.heard.clone();
                     *now = shelf;
                 });
             }
             Err(e) => tracing::warn!(error = %e, "the library couldn't be read"),
         }
+    }
+
+    /// What was played, asked of the server and kept for the next start.
+    pub async fn read_heard(&self) -> Result<(), Failure> {
+        let heard = Heard::read(self.session.client.api(), unix_now()).await?;
+        if heard == *self.shelf().heard {
+            return Ok(());
+        }
+        if let Err(e) = heard.keep(&self.session.mirror_path) {
+            tracing::warn!(error = %e, "what was played couldn't be kept");
+        }
+        self.put_heard(heard);
+        Ok(())
+    }
+
+    fn put_heard(&self, heard: Heard) {
+        self.know(heard.songs.iter().map(|h| h.track.clone()));
+        self.change(|s| s.heard = Arc::new(heard));
+    }
+
+    /// Keep the names of songs the library may not hold.
+    pub fn know(&self, tracks: impl IntoIterator<Item = TrackDto>) {
+        let shelf = self.shelf();
+        let new: Vec<_> = tracks.into_iter().filter(|t| shelf.song(t.id).is_none()).map(|t| (t.id, t)).collect();
+        if new.is_empty() {
+            return;
+        }
+        self.change(|s| {
+            let mut all = (*s.strangers).clone();
+            all.extend(new);
+            s.strangers = Arc::new(all);
+        });
     }
 
     /// Playlists, read again after one was changed here.
@@ -176,11 +213,7 @@ impl Live {
         if learnt.is_empty() {
             return;
         }
-        self.change(|s| {
-            let mut all = (*s.strangers).clone();
-            all.extend(learnt);
-            s.strangers = Arc::new(all);
-        });
+        self.know(learnt.into_values());
         self.listener.news(News::Queue);
     }
 
@@ -193,6 +226,12 @@ impl Live {
         let unknown = entries.iter().skip(from).map(|e| e.track).filter(|t| shelf.song(*t).is_none());
         unknown.take(STRANGERS).collect()
     }
+}
+
+/// The phone's clock.
+pub fn unix_now() -> UnixMs {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    UnixMs(i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
 /// The player's view, whenever it changes.

@@ -123,9 +123,9 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Find the right release: ask a source now, candidates judged against ours | web only: curating the library stays on the web |  |  |
 | Which recording does a song sound like (AcoustID, on demand) | web only: curating the library stays on the web |  |  |
 | Record a listen (scrobble) | `play` |  |  |
-| Listen history (browse, what plays now, delete a listen) | — | G-448 |  |
-| Recently and most played albums and songs | — | G-448 |  |
-| Most played artists, and listening statistics | — | G-448 |  |
+| Listen history (browse, what plays now, delete a listen) | `history`, `sounding`, `forget_listen` |  |  |
+| Recently and most played albums and songs | `home`, `read_heard` |  |  |
+| Most played artists, and listening statistics | `statistics` |  |  |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
 | Names and lyrics in other scripts, with their Latin reading | — | G-448 |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |

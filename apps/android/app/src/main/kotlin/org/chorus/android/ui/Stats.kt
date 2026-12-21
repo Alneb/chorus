@@ -1,0 +1,185 @@
+package org.chorus.android.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import org.chorus.android.said
+import uniffi.chorus.Place
+import uniffi.chorus.Ranked
+import uniffi.chorus.Statistics
+import uniffi.chorus.Trouble
+
+private val TIMES = listOf(7u to "Week", 30u to "Month", 365u to "Year", null to "All time")
+
+/** One bar: the word under it (if any), what it stands for, and how much. */
+data class Stave(val label: String, val tip: String, val n: Int)
+
+/** The bars of a time, with a word under some of them. */
+fun staves(s: Statistics): List<Stave> = s.overTime.map { p ->
+  val day = LocalDate.parse(p.start)
+  fun say(pattern: String) = day.format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
+  val label = when {
+    s.monthly -> if (day.monthValue == 1) "${day.year}" else ""
+    s.overTime.size <= 7 -> say("EEE")
+    day.dayOfWeek == DayOfWeek.MONDAY -> say("d MMM")
+    else -> ""
+  }
+  Stave(label, if (s.monthly) say("MMMM yyyy") else say("EEEE d MMMM"), p.listens.toInt())
+}
+
+private fun counted(n: Int, what: String) = if (n == 1) "1 $what" else "$n ${what}s"
+
+/** A bar chart. A tap on a bar says what it is; so does a screen reader. */
+@Composable
+fun Bars(bars: List<Stave>, height: Dp, what: String) {
+  val colours = LocalColours.current
+  val top = maxOf(1, bars.maxOfOrNull { it.n } ?: 0)
+  var chosen by remember(bars) { mutableStateOf<Int?>(null) }
+  Column {
+    Row(Modifier.fillMaxWidth().height(height), Arrangement.spacedBy(2.dp)) {
+      bars.forEachIndexed { i, bar ->
+        Box(
+          Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clickable(remember { MutableInteractionSource() }, null) { chosen = if (chosen == i) null else i }
+            .semantics { contentDescription = "${bar.tip}: ${counted(bar.n, what)}" },
+          Alignment.BottomCenter,
+        ) {
+          if (bar.n > 0) Box(
+            Modifier
+              .fillMaxWidth()
+              .fillMaxHeight((bar.n.toFloat() / top).coerceAtLeast(0.02f))
+              .background(if (chosen == null || chosen == i) colours.accent else colours.rest, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)),
+          )
+        }
+      }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colours.line))
+    val told = chosen?.let { bars.getOrNull(it) }
+    if (told != null) {
+      Text("${told.tip}: ${counted(told.n, what)}", Modifier.padding(top = 4.dp), style = Type.number)
+    } else if (bars.all { it.label != "" }) {
+      Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(2.dp)) {
+        for (bar in bars) Box(Modifier.weight(1f), Alignment.Center) { Text(bar.label, style = Type.number, color = colours.soft, maxLines = 1) }
+      }
+    } else {
+      // Few of many bars have a word: each gets the room up to the next one.
+      Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        val marks = bars.indices.filter { bars[it].label != "" }
+        if (marks.isEmpty()) Text("", style = Type.number)
+        marks.firstOrNull()?.takeIf { it > 0 }?.let { Box(Modifier.weight(it.toFloat())) }
+        marks.forEachIndexed { k, at ->
+          val room = (marks.getOrNull(k + 1) ?: bars.size) - at
+          Text(bars[at].label, Modifier.weight(room.toFloat()), style = Type.number, color = colours.soft, maxLines = 1, overflow = TextOverflow.Clip)
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StatisticsView() {
+  val model = LocalModel.current
+  var time by rememberSaveable { mutableIntStateOf(1) }
+  var again by remember { mutableIntStateOf(0) }
+  var sum by remember { mutableStateOf<Statistics?>(null) }
+  var problem by remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(time, again) {
+    try {
+      problem = null
+      sum = model.core.statistics(TIMES[time].first, utcOffset())
+    } catch (e: Trouble) {
+      sum = null
+      problem = e.said()
+    }
+  }
+  Column(Modifier.fillMaxSize()) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = GUTTER), Arrangement.spacedBy(8.dp)) {
+      TIMES.forEachIndexed { i, (_, says) -> Quiet(says, on = i == time) { time = i } }
+    }
+    problem?.let { return@Column Message("The statistics aren't here", it, "Try again") { again++ } }
+    val s = sum ?: return@Column
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+      FlowRow(Modifier.padding(GUTTER), Arrangement.spacedBy(28.dp), Arrangement.spacedBy(12.dp)) {
+        for ((what, n) in listOf("Listens" to "${s.listens}", "Time" to s.heard, "Different songs" to "${s.songs}", "Different artists" to "${s.artists}")) {
+          Column(Modifier.semantics(mergeDescendants = true) {}) {
+            Text(what, style = Type.small, color = LocalColours.current.soft)
+            Text(n, style = Type.heading.copy(fontFeatureSettings = "tnum"))
+          }
+        }
+      }
+      Section(if (s.monthly) "Month by month" else "Day by day")
+      Box(Modifier.padding(horizontal = GUTTER)) { Bars(remember(s) { staves(s) }, 130.dp, "listen") }
+      Section("Time of day")
+      Box(Modifier.padding(horizontal = GUTTER)) {
+        Bars(remember(s) { s.byHour.mapIndexed { h, n -> Stave(if (h % 6 == 0) "$h:00" else "", "$h:00 to ${h + 1}:00", n.toInt()) } }, 130.dp, "listen")
+      }
+      Top("Artists", s.topArtists, round = true)
+      Top("Albums", s.topAlbums)
+      Top("Songs", s.topSongs)
+    }
+  }
+}
+
+@Composable
+private fun Top(title: String, rows: List<Ranked>, round: Boolean = false) {
+  val model = LocalModel.current
+  val nav = LocalNav.current
+  val colours = LocalColours.current
+  Section(title)
+  if (rows.isEmpty()) Text("Nothing yet.", Modifier.padding(horizontal = GUTTER), color = colours.soft)
+  val most = rows.firstOrNull()?.plays?.toFloat() ?: 1f
+  for (row in rows) {
+    val open = {
+      when (val place = row.place) {
+        null -> model.said.value = "${row.name} isn't in your library."
+        is Place.Song -> model.core.play(place, null, false)
+        else -> nav.open(place)
+      }
+    }
+    Column {
+      Line(row.name, row.by, open, lead = { Cover(row.cover, row.name, 46.dp, round = round) }) {
+        Text("${row.plays}", Modifier.padding(end = 12.dp), style = Type.number, color = colours.soft)
+      }
+      Box(Modifier.padding(horizontal = GUTTER).fillMaxWidth(row.plays.toFloat() / most).height(2.dp).clip(RoundedCornerShape(1.dp)).background(colours.accent))
+    }
+  }
+}
