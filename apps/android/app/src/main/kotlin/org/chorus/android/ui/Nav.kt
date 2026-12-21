@@ -21,7 +21,11 @@ sealed interface Screen {
   /** An album or an artist the library may not have, by the name the server gives it. */
   data class Far(val album: Boolean, val at: String) : Screen
   data class Open(val place: Place) : Screen
+  /** A page about `id`: a song, a playlist, or nothing in particular. */
+  data class Aside(val what: Side, val id: String = "") : Screen
 }
+
+enum class Side { DETAILS, SHARING, CHANGES, UNKNOWN, DELETED, SCROBBLERS, MARKS }
 
 internal fun Screen.text(): String = when (this) {
   Screen.Home -> "home"
@@ -31,6 +35,7 @@ internal fun Screen.text(): String = when (this) {
   Screen.History -> "history"
   Screen.Discover -> "discover"
   is Screen.Far -> "${if (album) "far-album" else "far-artist"} $at"
+  is Screen.Aside -> "$what $id"
   is Screen.Open -> when (val p = place) {
     is Place.Album -> "album ${p.id}"
     is Place.Artist -> "artist ${p.id}"
@@ -39,6 +44,9 @@ internal fun Screen.text(): String = when (this) {
     Place.Loved -> "loved"
     Place.Month -> "month"
     Place.Songs -> "songs"
+    is Place.Genre -> "genre ${p.id}"
+    is Place.Composer -> "composer ${p.id}"
+    is Place.Decade -> "decade ${p.from}"
   }
 }
 
@@ -59,7 +67,10 @@ internal fun screen(text: String): Screen {
     "loved" -> Screen.Open(Place.Loved)
     "month" -> Screen.Open(Place.Month)
     "songs" -> Screen.Open(Place.Songs)
-    else -> Screen.Library
+    "genre" -> Screen.Open(Place.Genre(id))
+    "composer" -> Screen.Open(Place.Composer(id))
+    "decade" -> Screen.Open(Place.Decade(id.toInt()))
+    else -> Side.entries.find { it.name == text.substringBefore(' ') }?.let { Screen.Aside(it, id) } ?: Screen.Library
   }
 }
 

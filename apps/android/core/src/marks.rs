@@ -59,7 +59,13 @@ pub fn target(live: &Live, place: &Place) -> Result<TargetRef, Trouble> {
         ),
         Place::Album { id } => TargetRef::ReleaseGroup(id.parse().map_err(Trouble::of)?),
         Place::Artist { id } => TargetRef::Artist(id.parse().map_err(Trouble::of)?),
-        Place::Playlist { .. } | Place::Songs | Place::Loved | Place::Month => {
+        Place::Playlist { .. }
+        | Place::Songs
+        | Place::Loved
+        | Place::Month
+        | Place::Genre { .. }
+        | Place::Composer { .. }
+        | Place::Decade { .. } => {
             return Err(Trouble::of("That can't be marked."));
         }
     })

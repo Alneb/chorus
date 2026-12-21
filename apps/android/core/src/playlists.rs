@@ -113,7 +113,7 @@ async fn add(live: &Live, playlist: PlaylistUid, place: &Place) -> Result<(), Tr
 }
 
 /// The server did it; the copy here catches up now, or with the next sync.
-async fn pulled(live: &Live) {
+pub async fn pulled(live: &Live) {
     if let Err(e) = live.session.client.sync().await {
         tracing::warn!(error = %e, "the playlists are read again later");
     }

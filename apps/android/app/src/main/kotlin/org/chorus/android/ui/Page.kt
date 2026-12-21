@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.chorus.android.Model
+import org.chorus.android.said
 import uniffi.chorus.About
 import uniffi.chorus.At
 import uniffi.chorus.Card
@@ -38,6 +39,7 @@ import uniffi.chorus.Cards
 import uniffi.chorus.Listed
 import uniffi.chorus.Page
 import uniffi.chorus.Place
+import uniffi.chorus.Trouble
 
 /** An album, an artist, a playlist, the loved songs. There with the first frame: it is read from memory. */
 @Composable
@@ -47,13 +49,23 @@ fun PageScreen(place: Place) {
   var first by remember(place) { mutableStateOf(true) }
   var page by remember(place) { mutableStateOf(model.core.page(place)) }
   var arranging by remember(place) { mutableStateOf(false) }
+  var why by remember(place) { mutableStateOf<String?>(null) }
+  val asks = place is Place.Genre || place is Place.Composer
+  LaunchedEffect(place) {
+    if (asks) try {
+      model.core.gather(place)
+      page = withContext(Dispatchers.Default) { model.core.page(place) }
+    } catch (e: Trouble) {
+      why = e.said()
+    }
+  }
   LaunchedEffect(place, turn) {
     if (first) first = false else page = withContext(Dispatchers.Default) { model.core.page(place) }
   }
   Column(Modifier.fillMaxSize()) {
     if (!arranging) Row(Modifier.padding(start = 4.dp)) { Press(Glyph.BACK, "Back", LocalNav.current::back) }
     when (val p = page) {
-      null -> Message("No longer in the library", "It may have been moved or removed.", null) {}
+      null -> if (asks && why == null) Text("Opening it…", Modifier.padding(GUTTER), color = LocalColours.current.soft) else Message(why ?: "No longer in the library", if (why == null) "It may have been moved or removed." else "Go back and try again.", null) {}
       else -> if (arranging && place is Place.Playlist) Arranging(place.id, p) { arranging = false } else Opened(place, p) { arranging = true }
     }
   }
@@ -135,7 +147,14 @@ private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHo
     add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden) { model.hide(place, !page.hidden) })
   }
   if (page.songs.isNotEmpty()) add(Choice(Glyph.DISC, "Download to the server") { model.own(place) })
+  if (place is Place.Playlist) {
+    add(Choice(Glyph.HEART, "Love every song") { model.lovePlaylist(place.id) })
+    add(Choice(Glyph.LIST, "Copy it") { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(place.id, name) { nav.open(Place.Playlist(it)) } }) })
+    add(Choice(Glyph.SEARCH, "Songs not found yet") { nav.go(Screen.Aside(Side.UNKNOWN, place.id)) })
+    add(Choice(Glyph.HISTORY, "Changes") { nav.go(Screen.Aside(Side.CHANGES, place.id)) })
+  }
   if (place is Place.Playlist && page.mine) {
+    add(Choice(Glyph.ARTISTS, "Share") { nav.go(Screen.Aside(Side.SHARING, place.id)) })
     add(Choice(Glyph.EDIT, "Rename") { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(place.id, it) }) })
     add(
       Choice(Glyph.TRASH, "Delete the playlist") {
@@ -163,7 +182,7 @@ private fun Head(place: Place, page: Page, arrange: () -> Unit, play: (shuffle: 
     val all = page.songs.size
     if (page.kept && page.here.toInt() < all) Text("Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-      if (place != Place.Month) Press(
+      if (place is Place.Album || place is Place.Artist || place is Place.Playlist || place == Place.Loved) Press(
         if (page.kept) Glyph.GOT else Glyph.KEEP,
         if (page.kept) "On this phone; tap to remove" else "Keep on this phone",
         { model.keep(place, !page.kept) },

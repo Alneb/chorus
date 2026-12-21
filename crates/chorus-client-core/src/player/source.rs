@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex};
 
+use chorus_domain::copy_rule::Network;
 use chorus_domain::id::{CopyUid, RecordingUid, TrackUid};
 use chorus_domain::skip::{SkipSegment, skip_target};
 use chorus_domain::time::{DurationMs, Position};
@@ -109,6 +110,14 @@ impl ServerSource {
     }
 }
 
+/// A signed stream address that says which network asks.
+fn on_network(url: String, network: Network) -> String {
+    match network {
+        Network::Any => url,
+        n => format!("{url}&network={}", n.as_str()),
+    }
+}
+
 impl TrackSource for ServerSource {
     fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
         let (api, chosen, look_ups) = (self.api.clone(), self.choice.take(track), self.look_ups.clone());
@@ -132,7 +141,7 @@ impl TrackSource for ServerSource {
             };
             let served = StreamUrl {
                 gate: api.gate().cloned(),
-                ..api.resolve(&url).map_err(|e| e.to_string())?.to_string().into()
+                ..api.resolve(&on_network(url, api.line().network())).map_err(|e| e.to_string())?.to_string().into()
             };
             let found = match (&look_ups, t.streamed) {
                 (Some(l), Some(p)) if streamed => l.find(&api, track, p).await,
@@ -180,5 +189,16 @@ impl Skips {
         let last = self.duration.map_or(u64::MAX, |d| d.0.saturating_sub(BEFORE_END_MS));
         let to = target.min(last);
         (to > at.0).then_some(Position(to))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stream_says_its_network_when_it_is_known() {
+        assert_eq!(on_network("/stream/1?s=d1".into(), Network::Any), "/stream/1?s=d1");
+        assert_eq!(on_network("/stream/1?s=d1".into(), Network::Mobile), "/stream/1?s=d1&network=mobile");
     }
 }

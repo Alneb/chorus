@@ -1,0 +1,144 @@
+//! The library by genre, by composer, by decade. Genres and composers are the server's: its sources keep
+//! changing them, so a page of one is asked for when it is opened, and kept until the app ends.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use chorus_client_core::api::Failure;
+use chorus_client_core::format::plural;
+use chorus_client_core::genres::PAGE;
+use chorus_wire::genres::{ComposerDto, GenreDto};
+use chorus_wire::library::{Page, TrackDto};
+
+use crate::app::Chorus;
+use crate::lists::counted;
+use crate::live::Live;
+use crate::shelf::{Group, Shelf};
+use crate::views::{Place, Trouble};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum By {
+    Genre,
+    Composer,
+    Decade,
+}
+
+/// A line of such a list.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Heap {
+    pub place: Place,
+    pub name: String,
+    /// "34 songs · 5 albums".
+    pub note: String,
+}
+
+#[uniffi::export]
+impl Chorus {
+    pub async fn heaps(self: Arc<Self>, by: By) -> Result<Vec<Heap>, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let api = live.session.client.api();
+            let note = |songs: u32, albums: u32| format!("{} · {}", counted(songs, "song"), counted(albums, "album"));
+            Ok(match by {
+                By::Genre => {
+                    let line = |g: GenreDto| Heap {
+                        place: Place::Genre { id: g.id.to_string() },
+                        name: g.name,
+                        note: note(g.songs, g.albums),
+                    };
+                    api.genres().await.map_err(Trouble::of)?.into_iter().map(line).collect()
+                }
+                By::Composer => {
+                    let line = |c: ComposerDto| Heap {
+                        place: Place::Composer { id: c.id.to_string() },
+                        name: c.name,
+                        note: note(c.songs, c.albums),
+                    };
+                    api.composers().await.map_err(Trouble::of)?.into_iter().map(line).collect()
+                }
+                By::Decade => decades(&live.shelf()),
+            })
+        })
+        .await
+    }
+
+    /// Get the songs of a genre or a composer, so that [`Chorus::page`] knows them. Any other place has its own.
+    pub async fn gather(self: Arc<Self>, place: Place) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move { gather(&live, place).await }).await
+    }
+}
+
+async fn gather(live: &Live, place: Place) -> Result<(), Trouble> {
+    let api = live.session.client.api();
+    let gone = || Trouble::of("No song here has it any more.");
+    let (name, tracks) = match &place {
+        Place::Genre { id } => {
+            let id = id.parse().map_err(Trouble::of)?;
+            let all = api.genres().await.map_err(Trouble::of)?;
+            let genre = all.into_iter().find(|g| g.id == id).ok_or_else(gone)?;
+            (genre.name, every(|from| api.genre_tracks(id, from, PAGE)).await)
+        }
+        Place::Composer { id } => {
+            let id = id.parse().map_err(Trouble::of)?;
+            let all = api.composers().await.map_err(Trouble::of)?;
+            let composer = all.into_iter().find(|c| c.id == id).ok_or_else(gone)?;
+            (composer.name, every(|from| api.composer_tracks(id, from, PAGE)).await)
+        }
+        _ => return Ok(()),
+    };
+    let tracks = tracks.map_err(Trouble::of)?;
+    let group = Group { name, tracks: tracks.iter().map(|t| t.id).collect() };
+    live.know(tracks);
+    live.put_group(place, group);
+    Ok(())
+}
+
+/// Every page of a list of songs.
+async fn every<F>(read: impl Fn(u32) -> F) -> Result<Vec<TrackDto>, Failure>
+where
+    F: Future<Output = Result<Page<TrackDto>, Failure>>,
+{
+    let mut all: Vec<TrackDto> = Vec::new();
+    loop {
+        let page = read(u32::try_from(all.len()).unwrap_or(u32::MAX)).await?;
+        let last = page.items.len() < PAGE as usize;
+        all.extend(page.items);
+        if last {
+            return Ok(all);
+        }
+    }
+}
+
+/// The decades the library's albums are from, the newest first.
+fn decades(shelf: &Shelf) -> Vec<Heap> {
+    let mut all: BTreeMap<i32, usize> = BTreeMap::new();
+    for a in shelf.library.albums.values().filter(|a| a.owned) {
+        if let Some(year) = a.year {
+            *all.entry(decade(year)).or_default() += 1;
+        }
+    }
+    let line =
+        |(from, albums)| Heap { place: Place::Decade { from }, name: decade_name(from), note: plural(albums, "album") };
+    all.into_iter().rev().map(line).collect()
+}
+
+pub fn decade(year: i32) -> i32 {
+    year.div_euclid(10) * 10
+}
+
+/// "1990s".
+pub fn decade_name(from: i32) -> String {
+    format!("{from}s")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decades_are_counted_newest_first() {
+        let told: Vec<_> = decades(&crate::shelf::tests::shelf()).into_iter().map(|h| (h.name, h.note)).collect();
+        assert_eq!(told, [("2000s".to_owned(), "1 album".to_owned()), ("1990s".to_owned(), "1 album".to_owned())]);
+    }
+}

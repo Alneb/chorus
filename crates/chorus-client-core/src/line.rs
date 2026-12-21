@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
+use chorus_domain::copy_rule::Network;
 use reqwest::header::{CONTENT_TYPE, HeaderMap};
 use reqwest::{Client, Method, Request, RequestBuilder, StatusCode, Url};
 use tokio::sync::{Notify, watch};
@@ -99,6 +100,7 @@ struct Inner {
     /// How many answers began: each one's head, before its body.
     begun: AtomicU64,
     doubt: Notify,
+    network: RwLock<Network>,
 }
 
 #[derive(Debug, Clone)]
@@ -127,6 +129,7 @@ impl Line {
             heard: AtomicU64::new(now()),
             begun: AtomicU64::new(0),
             doubt: Notify::new(),
+            network: RwLock::default(),
         })))
     }
 
@@ -179,6 +182,15 @@ impl Line {
     pub fn moved(&self) {
         self.renew(self.numbered().1);
         self.0.doubt.notify_one();
+    }
+
+    /// Which network this is, as far as the platform says: the server sends music as set for it.
+    pub fn on_network(&self, network: Network) {
+        *self.0.network.write().unwrap_or_else(PoisonError::into_inner) = network;
+    }
+
+    pub(crate) fn network(&self) -> Network {
+        *self.0.network.read().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// New connections instead of those of client number `old`; nothing when somebody was first.

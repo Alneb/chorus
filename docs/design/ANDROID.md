@@ -86,19 +86,19 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 |---|---|---|---|
 | Love / hate a song | `love`, `hate` |  |  |
 | Rate a song, album or artist (a song's rating wins over love/hate) | `rate` |  |  |
-| This device's stream quality | — | G-448 |  |
+| This device's stream quality | `settings`, `change_setting` |  |  |
 | Resumable listen imports | — | G-448 |  |
-| Hand a playlist over | — | G-448 |  |
+| Hand a playlist over | `hand_over` |  |  |
 | Browse albums and their editions | `albums`, `page` | G-448 | no choice of edition |
 | Artist pages (discography, credits) | `page`, `popular`, `elsewhere`, `related` | G-448 | no credits (songs they wrote or produced) |
-| A song's details, its copies and its other versions at the providers | — | G-448 |  |
+| A song's details, its copies and its other versions at the providers | `details`, `choose_copy`, `versions` |  |  |
 | Library totals (files per codec) | — | G-448 |  |
 | A random mix (the user's shuffler over the library) | `play` |  |  |
 | The whole library shuffled, as ids, for a queue as long as the library | `play` |  |  |
 | A sorted library as ids, so a song played from it queues the whole list | `songs`, `play` |  |  |
-| Browse by genre | — | G-448 |  |
-| Browse by composer (the files' tags) | — | G-448 |  |
-| Browse by year and decade | `order` | G-448 | sorted by year, no decade filter |
+| Browse by genre | `heaps`, `gather` |  |  |
+| Browse by composer (the files' tags) | `heaps`, `gather` |  |  |
+| Browse by year and decade | `heaps`, `order` |  |  |
 | Search the library | `search` |  |  |
 | Search the stream providers (YouTube Music, YouTube) through the server | `search_streams` |  |  |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |
@@ -109,12 +109,12 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | How a playing stream is loading (resolving, bytes, buffering, failure reason) | — | G-448 |  |
 | Artists related to an artist (bands, members, similar) | `related` |  |  |
 | Waveform in the position bar | — | G-448 |  |
-| Skip the parts of a stream that aren't music (SponsorBlock) | — | G-448 |  |
+| Skip the parts of a stream that aren't music (SponsorBlock) | `start` |  |  |
 | Play a track (its preferred copy, a signed stream URL) | `play` |  |  |
 | Cover art | `cover` |  |  |
 | Artist and album information | `about` |  |  |
 | Lyrics (synced when the file has timings) | `words` |  |  |
-| Look a song's lyrics up now (LRCLIB, on demand) | `words` | G-448 | what the server has; no look-up asked |
+| Look a song's lyrics up now (LRCLIB, on demand) | `words` |  |  |
 | Where each value came from: every source's claims and the links (sources explorer) | web only: curating the library stays on the web |  |  |
 | Link a song, album, edition or artist to a source's record by hand | web only: curating the library stays on the web |  |  |
 | "This match is wrong": unlink from a source for good | web only: curating the library stays on the web |  |  |
@@ -130,20 +130,20 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Names and lyrics in other scripts, with their Latin reading | — | G-448 |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
 | Browse playlists | `playlists` |  |  |
-| Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `delete_playlist` | G-448 | no copy |
-| A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_to_playlist`, `take_out`, `move_in_playlist` | G-448 | no matching, no loving every song |
-| A playlist's history and undo | — | G-448 |  |
-| Share a playlist (members by user name) | — | G-448 |  |
+| Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |
+| A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `pick_entry`, `love_playlist` |  |  |
+| A playlist's history and undo | `playlist_changes`, `undo_playlist_change` |  |  |
+| Share a playlist (members by user name) | `members`, `share`, `unshare` |  |  |
 | Playlist folders | — | G-448 |  |
-| Restore a deleted imported playlist | — | G-448 |  |
+| Restore a deleted imported playlist | `deleted_playlists`, `restore_playlist` |  |  |
 | Import a folder of playlist files; write playlist files now (admin) | web only: administration stays on the web |  |  |
 | Star an album or artist | `star` |  |  |
 | Hide a song, album or artist (exclusions) | `hide` |  |  |
-| My journal of likes, ratings, stars and hides, with undo | — | G-448 |  |
-| Choose which copy plays (copy pins and copy rules) | — | G-448 |  |
-| My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) | — | G-448 |  |
-| My scrobble accounts: see them | — | G-448 |  |
-| My scrobble accounts: link, switch on or off, retry, remove | — | G-448 |  |
+| My journal of likes, ratings, stars and hides, with undo | `my_changes`, `undo_my_change` |  |  |
+| Choose which copy plays (copy pins and copy rules) | `choose_copy` | G-448 | no copy rules |
+| My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) | `settings`, `change_setting`, `metered` |  |  |
+| My scrobble accounts: see them | `scrobblers` |  |  |
+| My scrobble accounts: link, switch on or off, retry, remove | `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler` |  |  |
 | My devices, app passwords, password and "log out everywhere"; letting a device manage the server | `sign_out` | G-448 | only this phone's own sign-out |
 | Review inbox (merge suggestions, batch decisions) | web only: curating the library stays on the web |  |  |
 | Library history and undo | web only: curating the library stays on the web |  |  |

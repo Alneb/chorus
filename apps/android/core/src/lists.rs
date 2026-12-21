@@ -1,0 +1,297 @@
+//! What a playlist's owner can do beside its songs: a copy, loving all of it, who else may see and change it,
+//! its history, and the songs in it that chorus doesn't know yet. All of it needs the server.
+
+use std::sync::Arc;
+
+use chorus_client_core::format::plural;
+use chorus_domain::id::{PlaylistEntryUid, PlaylistUid};
+use chorus_domain::playlist::Role;
+use chorus_wire::playlists::{CopyPlaylist, EntryLookup, PlaylistEditDto, PlaylistEditOp};
+use chorus_wire::song::SongIs;
+
+use crate::app::Chorus;
+use crate::beyond::{Listed, offered};
+use crate::live::Live;
+use crate::views::Trouble;
+
+/// Somebody a playlist is shared with.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Member {
+    pub name: String,
+    /// They may add, take out and move songs.
+    pub changes: bool,
+}
+
+/// A change made, that may be taken back.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Change {
+    pub id: String,
+    pub text: String,
+    pub at_ms: i64,
+    /// It wasn't taken back yet.
+    pub stands: bool,
+}
+
+/// An entry nothing plays.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Unknown {
+    pub entry: String,
+    pub title: String,
+    pub artist: String,
+}
+
+/// What came of looking for one.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum Sought {
+    /// It is in the playlist now.
+    Found,
+    /// Nobody is sure: a person picks.
+    Pick {
+        songs: Vec<Listed>,
+    },
+    Nothing {
+        why: String,
+    },
+}
+
+/// An imported playlist that was deleted.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Deleted {
+    pub source: String,
+    pub name: String,
+    pub at_ms: i64,
+}
+
+#[uniffi::export]
+impl Chorus {
+    /// The same songs in a new playlist of one's own; its id.
+    pub async fn copy_playlist(self: Arc<Self>, playlist: String, name: String) -> Result<String, Trouble> {
+        let (live, id) = self.playlist(&playlist)?;
+        self.on_core(async move {
+            let copy = CopyPlaylist { name: Some(name.trim().to_owned()), folder: None };
+            let made = live.session.client.api().copy_playlist(id, &copy).await.map_err(Trouble::of)?;
+            changed(&live).await;
+            Ok(made.id.to_string())
+        })
+        .await
+    }
+
+    /// Love every song of a playlist; what to tell the person.
+    pub async fn love_playlist(self: Arc<Self>, playlist: String) -> Result<String, Trouble> {
+        let (live, id) = self.playlist(&playlist)?;
+        self.on_core(async move {
+            let done = live.session.client.api().like_all(id, false).await.map_err(Trouble::of)?;
+            changed(&live).await;
+            live.read_marks().await;
+            Ok(match done.liked {
+                0 => "You love all of them already.".to_owned(),
+                n => format!("{} loved.", counted(n, "more song")),
+            })
+        })
+        .await
+    }
+
+    /// Who a playlist is shared with.
+    pub async fn members(self: Arc<Self>, playlist: String) -> Result<Vec<Member>, Trouble> {
+        let (live, id) = self.playlist(&playlist)?;
+        self.on_core(async move {
+            let detail = live.session.client.api().playlist(id).await.map_err(Trouble::of)?;
+            Ok(detail.members.into_iter().map(|m| Member { name: m.user, changes: m.role == Role::Editor }).collect())
+        })
+        .await
+    }
+
+    /// Share a playlist with someone by user name, or change what they may do.
+    pub async fn share(self: Arc<Self>, playlist: String, with: String, changes: bool) -> Result<(), Trouble> {
+        self.member(&playlist, with, Some(if changes { Role::Editor } else { Role::Viewer })).await
+    }
+
+    pub async fn unshare(self: Arc<Self>, playlist: String, with: String) -> Result<(), Trouble> {
+        self.member(&playlist, with, None).await
+    }
+
+    /// Give a playlist away. Whoever had it may still change its songs.
+    pub async fn hand_over(self: Arc<Self>, playlist: String, to: String) -> Result<(), Trouble> {
+        let (live, id) = self.playlist(&playlist)?;
+        self.on_core(async move {
+            live.session.client.api().transfer_playlist(id, to.trim()).await.map_err(Trouble::of)?;
+            changed(&live).await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// The newest changes to a playlist's songs.
+    pub async fn playlist_changes(self: Arc<Self>, playlist: String) -> Result<Vec<Change>, Trouble> {
+        let (live, id) = self.playlist(&playlist)?;
+        self.on_core(async move {
+            let api = live.session.client.api();
+            let history = api.playlist_history(id, None, Some(100)).await.map_err(Trouble::of)?;
+            Ok(history.items.iter().map(edit).collect())
+        })
+        .await
+    }
+
+    pub async fn undo_playlist_change(self: Arc<Self>, playlist: String, change: String) -> Result<(), Trouble> {
+        let (live, id) = self.playlist(&playlist)?;
+        let change = change.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            live.session.client.api().undo_playlist_edit(id, change).await.map_err(Trouble::of)?;
+            changed(&live).await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// The entries of a playlist that nothing plays: the library doesn't have the song, and nobody looked yet or
+    /// was sure.
+    pub async fn unknown_entries(self: Arc<Self>, playlist: String) -> Result<Vec<Unknown>, Trouble> {
+        let (live, id) = self.playlist(&playlist)?;
+        self.on_core(async move {
+            let detail = live.session.client.api().playlist(id).await.map_err(Trouble::of)?;
+            let unknown = detail.entries.into_iter().filter(|e| matches!(e.song, SongIs::Unknown { .. }));
+            Ok(unknown
+                .map(|e| Unknown {
+                    entry: e.id.to_string(),
+                    title: e.hints.title.unwrap_or_else(|| "A song without a name".to_owned()),
+                    artist: e.hints.artist.unwrap_or_default(),
+                })
+                .collect())
+        })
+        .await
+    }
+
+    /// Look for one of them at the stream providers; when they are sure, the playlist has it.
+    pub async fn seek_entry(self: Arc<Self>, playlist: String, entry: String) -> Result<Sought, Trouble> {
+        let (live, id) = self.playlist(&playlist)?;
+        let entry: PlaylistEntryUid = entry.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let found = live.session.client.api().find_entry(id, entry).await.map_err(Trouble::of)?;
+            let nothing = |why: &str| Sought::Nothing { why: why.to_owned() };
+            Ok(match found.outcome {
+                EntryLookup::Found => {
+                    changed(&live).await;
+                    Sought::Found
+                }
+                EntryLookup::Unsure => Sought::Pick { songs: found.offers.iter().filter_map(offered).collect() },
+                EntryLookup::NoName => nothing("Without a title and an artist it can’t be looked for."),
+                EntryLookup::NoResult => nothing("No streaming service has it."),
+                EntryLookup::NoProvider => nothing("The streaming services don’t answer. Try again later."),
+            })
+        })
+        .await
+    }
+
+    /// The song a person picked for an entry ([`Listed::play`]).
+    pub async fn pick_entry(self: Arc<Self>, playlist: String, entry: String, play: String) -> Result<(), Trouble> {
+        let (live, id) = self.playlist(&playlist)?;
+        let entry = entry.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let track = crate::beyond::had(&live, &play).await?;
+            let recording =
+                crate::app::recording(&live, track).ok_or_else(|| Trouble::of("This song isn't known here yet."))?;
+            live.session.client.api().match_entry(id, entry, recording).await.map_err(Trouble::of)?;
+            changed(&live).await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Imported playlists that were deleted: an import leaves them out until they are let back.
+    pub async fn deleted_playlists(self: Arc<Self>) -> Result<Vec<Deleted>, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let all = live.session.client.api().deleted_imports().await.map_err(Trouble::of)?;
+            let one = |d: chorus_wire::playlists::DeletedImportDto| Deleted {
+                source: d.source,
+                name: d.name,
+                at_ms: d.deleted_at.0,
+            };
+            Ok(all.into_iter().map(one).collect())
+        })
+        .await
+    }
+
+    /// Let one come back with the next import.
+    pub async fn restore_playlist(self: Arc<Self>, source: String) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            live.session.client.api().restore_import(&source).await.map_err(Trouble::of)?;
+            Ok(())
+        })
+        .await
+    }
+}
+
+impl Chorus {
+    fn playlist(&self, id: &str) -> Result<(Live, PlaylistUid), Trouble> {
+        Ok((self.signed_in()?, id.parse().map_err(Trouble::of)?))
+    }
+
+    async fn member(&self, playlist: &str, user: String, role: Option<Role>) -> Result<(), Trouble> {
+        let (live, id) = self.playlist(playlist)?;
+        self.on_core(async move {
+            live.session.client.api().set_member(id, user.trim(), role).await.map_err(Trouble::of)?;
+            Ok(())
+        })
+        .await
+    }
+}
+
+async fn changed(live: &Live) {
+    crate::playlists::pulled(live).await;
+    live.playlists_changed().await;
+}
+
+/// "alice added 3 songs".
+fn edit(e: &PlaylistEditDto) -> Change {
+    let did = match e.op {
+        PlaylistEditOp::Added => "added",
+        PlaylistEditOp::Removed => "took out",
+        PlaylistEditOp::Moved => "moved",
+        PlaylistEditOp::Matched => "matched",
+    };
+    let who = e.by.as_deref().unwrap_or("Someone");
+    let undoing = if e.undoes.is_some() { ", taking a change back" } else { "" };
+    let undone = if e.undone_by.is_some() { " (taken back)" } else { "" };
+    Change {
+        id: e.id.to_string(),
+        text: format!("{who} {did} {}{undoing}{undone}", counted(e.entries, "song")),
+        at_ms: e.at.0,
+        stands: e.undone_by.is_none(),
+    }
+}
+
+pub fn counted(n: u32, word: &str) -> String {
+    plural(usize::try_from(n).unwrap_or(usize::MAX), word)
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::id::Uid;
+    use chorus_domain::time::UnixMs;
+
+    use super::*;
+
+    #[test]
+    fn a_change_says_who_did_what_and_whether_it_stands() {
+        let e = PlaylistEditDto {
+            id: Uid::from_u128(1),
+            at: UnixMs(5),
+            by: Some("alice".into()),
+            op: PlaylistEditOp::Added,
+            entries: 3,
+            undoes: None,
+            undone_by: None,
+        };
+        assert_eq!((edit(&e).text.as_str(), edit(&e).stands), ("alice added 3 songs", true));
+        let e = PlaylistEditDto {
+            by: None,
+            op: PlaylistEditOp::Removed,
+            entries: 1,
+            undone_by: Some(Uid::from_u128(2)),
+            ..e
+        };
+        assert_eq!((edit(&e).text.as_str(), edit(&e).stands), ("Someone took out 1 song (taken back)", false));
+    }
+}

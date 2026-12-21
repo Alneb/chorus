@@ -39,12 +39,13 @@ import uniffi.chorus.Album
 import uniffi.chorus.AlbumOrder
 import uniffi.chorus.Artist
 import uniffi.chorus.At
+import uniffi.chorus.By
 import uniffi.chorus.Copying
 import uniffi.chorus.Place
 import uniffi.chorus.Playlist
 import uniffi.chorus.Song
 
-private val KINDS = listOf("Albums", "Artists", "Playlists", "Songs")
+private val KINDS = listOf("Albums", "Artists", "Playlists", "Songs", "Genres", "Composers", "Decades")
 private val ORDERS = listOf(AlbumOrder.ADDED to "Newest here", AlbumOrder.TITLE to "Title", AlbumOrder.ARTIST to "Artist", AlbumOrder.YEAR to "Year")
 val GUTTER = 16.dp
 
@@ -111,8 +112,12 @@ private fun Kind(kind: Int, lists: Lists) {
         NewPlaylistLine { menus.ask(naming { name -> model.makePlaylist(name, null) { nav.open(Place.Playlist(it)) } }) }
       }
       items(lists.playlists, { it.id }) { PlaylistLine(it) { nav.open(Place.Playlist(it.id)) } }
+      item("deleted") { Line("Deleted imports", "Playlists an import leaves out", { nav.go(Screen.Aside(Side.DELETED)) }, lead = { Cover(null, "×", 52.dp) }) }
     }
-    else -> Songs(Place.Songs, lists.songs)
+    3 -> Songs(Place.Songs, lists.songs)
+    4 -> Heaps(By.GENRE)
+    5 -> Heaps(By.COMPOSER)
+    else -> Heaps(By.DECADE)
   }
 }
 

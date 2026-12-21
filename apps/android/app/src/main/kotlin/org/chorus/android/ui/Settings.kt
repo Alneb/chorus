@@ -30,6 +30,7 @@ fun SettingsScreen() {
   val soft = LocalColours.current.soft
   val status by model.status.collectAsStateWithLifecycle()
   val theme by Theme.chosen.collectAsStateWithLifecycle()
+  val nav = LocalNav.current
   val account = remember { model.core.account() }
   var sure by remember { mutableStateOf(false) }
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -43,11 +44,18 @@ fun SettingsScreen() {
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (t in Theme.entries) Quiet(t.says, on = t == theme) { Theme.choose(context, t) }
       }
+    }
+    ServerSettings()
+    Column(Modifier.padding(GUTTER), Arrangement.spacedBy(8.dp)) {
       Text("On this phone", Modifier.padding(top = 18.dp), style = Type.heading)
       Text(status.kept.replaceFirstChar { it.uppercase() }, color = soft)
       Text("Songs you play and the next ones are kept for a while, up to 2 GB.", style = Type.small, color = soft)
       if (account != null) {
         Text("Account", Modifier.padding(top = 18.dp), style = Type.heading)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Quiet("Scrobbling") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
+          Quiet("What you marked") { nav.go(Screen.Aside(Side.MARKS)) }
+        }
         Text("${account.user} on ${account.server}", color = soft)
         Text("This phone is “${account.device}” there.", style = Type.small, color = soft)
         if (sure) {

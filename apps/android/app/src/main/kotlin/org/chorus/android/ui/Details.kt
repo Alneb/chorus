@@ -1,0 +1,92 @@
+package org.chorus.android.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import uniffi.chorus.Details
+import uniffi.chorus.Listed
+import uniffi.chorus.SongCopy
+import uniffi.chorus.Told
+
+/** Everything about one song. */
+@Composable
+fun DetailsScreen(song: String) {
+  val model = LocalModel.current
+  Column(Modifier.fillMaxSize()) {
+    Top("About this song")
+    Answered({ model.core.details(song) }, "Reading it…") { read, _ ->
+      var now by remember(read) { mutableStateOf(read) }
+      Whole(song, now) { copy -> model.attempt { now = model.core.chooseCopy(song, copy) } }
+    }
+  }
+}
+
+@Composable
+private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
+  val model = LocalModel.current
+  val nav = LocalNav.current
+  val playing = playingSong()
+  val versions = asked<List<Listed>>(song, emptyList()) { model.core.versions(song) }
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    item("name") {
+      Column(Modifier.padding(horizontal = GUTTER)) {
+        Text(d.title, style = Type.heading)
+        Text(d.artist, color = LocalColours.current.soft)
+      }
+    }
+    item("facts") { Facts(d.facts) }
+    if (d.credits.isNotEmpty()) item("credits") {
+      Section("Credits")
+      Facts(d.credits)
+    }
+    if (d.albums.isNotEmpty()) {
+      item("on") { Section("On") }
+      items(d.albums, { "on ${it.name} ${it.place}" }) { Line(it.name, "", { nav.open(it.place) }) }
+    }
+    if (d.copies.isNotEmpty()) {
+      item("copies") { Section(if (d.copies.size == 1) "The copy here" else "Copies") }
+      items(d.copies, { it.id }) { Copy(it, d.copies.size > 1, choose) }
+    }
+    if (versions.isNotEmpty()) {
+      item("versions") { Section("Other versions on the streaming services") }
+      itemsIndexed(versions, { i, _ -> "version $i" }) { _, v -> ListedLine(v, playing) { model.playListed(listOf(v), 0, false) } }
+    }
+  }
+}
+
+@Composable
+private fun Copy(copy: SongCopy, several: Boolean, choose: (String?) -> Unit) {
+  Column(Modifier.padding(bottom = 12.dp)) {
+    Text(copy.name, Modifier.padding(horizontal = GUTTER), style = Type.strong)
+    Facts(copy.facts)
+    if (several) Quiet(if (copy.chosen) "Your choice; tap to let chorus choose" else "Always play this one", Modifier.padding(horizontal = GUTTER), on = copy.chosen) {
+      choose(if (copy.chosen) null else copy.id)
+    }
+  }
+}
+
+@Composable
+private fun Facts(facts: List<Told>) {
+  Column(Modifier.fillMaxWidth().padding(GUTTER, 6.dp), Arrangement.spacedBy(4.dp)) {
+    for (f in facts) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text(f.label, Modifier.width(110.dp), style = Type.small, color = LocalColours.current.soft)
+      Text(f.value, Modifier.weight(1f), style = Type.small)
+    }
+  }
+}

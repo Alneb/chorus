@@ -15,7 +15,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Layer exemptions (operations excused from a layer or a 2xx test) | 62 | 62 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 11 | 11 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
-| Web features the Kotlin app lacks (in full or in part) | 27 | 27 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
+| Web features the Kotlin app lacks (in full or in part) | 10 | 10 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
 | Files doing several unrelated jobs (cohesion split candidates) | 11 | 11 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 65 | 65 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
@@ -320,44 +320,18 @@ None.
 
 None.
 
-### Web features the Kotlin app lacks (in full or in part) (27)
+### Web features the Kotlin app lacks (in full or in part) (10)
 
-| File | Count |
-|---|---:|
-| `missing` | 20 |
-| `partial` | 7 |
-
-<details><summary>every location</summary>
-
-- `missing: This device's stream quality`
 - `missing: Resumable listen imports`
-- `missing: Hand a playlist over`
 - `partial: Browse albums and their editions`
 - `partial: Artist pages (discography, credits)`
-- `missing: A song's details, its copies and its other versions at the providers`
 - `missing: Library totals (files per codec)`
-- `missing: Browse by genre`
-- `missing: Browse by composer (the files' tags)`
-- `partial: Browse by year and decade`
 - `missing: How a playing stream is loading (resolving, bytes, buffering, failure reason)`
 - `missing: Waveform in the position bar`
-- `missing: Skip the parts of a stream that aren't music (SponsorBlock)`
-- `partial: Look a song's lyrics up now (LRCLIB, on demand)`
 - `missing: Names and lyrics in other scripts, with their Latin reading`
-- `partial: Create, rename, copy or delete a playlist`
-- `partial: A playlist's entries (add, remove, move, match an unmatched entry; love every song)`
-- `missing: A playlist's history and undo`
-- `missing: Share a playlist (members by user name)`
 - `missing: Playlist folders`
-- `missing: Restore a deleted imported playlist`
-- `missing: My journal of likes, ratings, stars and hides, with undo`
-- `missing: Choose which copy plays (copy pins and copy rules)`
-- `missing: My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists)`
-- `missing: My scrobble accounts: see them`
-- `missing: My scrobble accounts: link, switch on or off, retry, remove`
+- `partial: Choose which copy plays (copy pins and copy rules)`
 - `partial: My devices, app passwords, password and "log out everywhere"; letting a device manage the server`
-
-</details>
 
 ### Files doing several unrelated jobs (cohesion split candidates) (11)
 

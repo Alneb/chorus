@@ -3,6 +3,7 @@ package org.chorus.android
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -97,12 +98,20 @@ class Model(private val context: Context) : Listener {
   /** A line for the bottom of the screen, once. */
   val said = MutableStateFlow<String?>(null)
 
+  /** What is loaded here is counted: the server sends music as set for mobile data. */
+  @Volatile private var metered = false
+
   init {
     resume()
     context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
       object : ConnectivityManager.NetworkCallback() {
         // Another network: don't wait for the next try.
         override fun onAvailable(network: Network) = core.awake()
+
+        override fun onCapabilitiesChanged(network: Network, can: NetworkCapabilities) {
+          metered = !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+          core.metered(metered)
+        }
       },
     )
   }
@@ -115,13 +124,17 @@ class Model(private val context: Context) : Listener {
       } catch (e: Trouble) {
         Entry.Failed(e.said())
       }
-      if (_entry.value is Entry.In) read()
+      if (_entry.value is Entry.In) {
+        core.metered(metered)
+        read()
+      }
     }
   }
 
   /** After a sign-in. */
   fun signedIn() {
     core.account()?.let { _entry.value = Entry.In(it) }
+    core.metered(metered)
     scope.launch { read() }
   }
 
@@ -143,6 +156,12 @@ class Model(private val context: Context) : Listener {
         said.value = e.said()
       }
     }
+  }
+
+  /** Something that may fail, and what follows on the screen when it didn't. */
+  fun then(work: suspend () -> Unit, done: () -> Unit) = attempt {
+    work()
+    withContext(Dispatchers.Main) { done() }
   }
 
   fun order(by: AlbumOrder) {
@@ -174,6 +193,11 @@ class Model(private val context: Context) : Listener {
     core.deletePlaylist(id)
     withContext(Dispatchers.Main) { gone() }
   }
+  fun copyPlaylist(id: String, name: String, made: (String) -> Unit) = attempt {
+    val copy = core.copyPlaylist(id, name)
+    withContext(Dispatchers.Main) { made(copy) }
+  }
+  fun lovePlaylist(id: String) = attempt { said.value = core.lovePlaylist(id) }
   fun hate(song: Song) = attempt { core.hate(song.id, !song.hated) }
   fun rate(place: Place, stars: Int) = attempt { core.rate(place, stars.toUByte()) }
   fun star(place: Place, on: Boolean) = attempt { core.star(place, on) }

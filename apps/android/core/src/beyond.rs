@@ -22,7 +22,7 @@ use crate::app::{Chorus, recording};
 use crate::live::Live;
 use crate::shelf::Shelf;
 use crate::steer::{self, Ask};
-use crate::views::{Place, Song, Trouble};
+use crate::views::{Place, Song, Trouble, capital};
 
 /// Where a card leads.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -351,6 +351,11 @@ impl How {
     }
 }
 
+/// The track of a [`Listed::play`], given a place when it has none.
+pub async fn had(live: &Live, play: &str) -> Result<TrackUid, Trouble> {
+    How::read(play)?.track(live).await?.ok_or_else(|| Trouble::of("Nobody has this song."))
+}
+
 /// A list on its way to the player.
 struct Playlisting {
     live: Live,
@@ -588,7 +593,7 @@ fn listed(live: &Live, t: FullTrackDto) -> Listed {
 }
 
 /// A provider's song; albums and artists aren't.
-fn offered(h: &RemoteHitDto) -> Option<Listed> {
+pub fn offered(h: &RemoteHitDto) -> Option<Listed> {
     let play = How::Hit(h.hit.clone()?);
     let How::Hit(id) = &play else { return None };
     Some(Listed {
@@ -692,7 +697,7 @@ fn about(info: InfoDto) -> Option<About> {
 }
 
 /// "official homepage" as a person says it.
-fn link_name(kind: &str) -> String {
+pub fn link_name(kind: &str) -> String {
     match kind {
         "official homepage" => "Home page".to_owned(),
         "allmusic" => "AllMusic".to_owned(),
@@ -700,10 +705,7 @@ fn link_name(kind: &str) -> String {
         "youtube" => "YouTube".to_owned(),
         "soundcloud" => "SoundCloud".to_owned(),
         "lastfm" => "Last.fm".to_owned(),
-        other => {
-            let mut letters = other.chars();
-            letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
-        }
+        other => capital(other),
     }
 }
 

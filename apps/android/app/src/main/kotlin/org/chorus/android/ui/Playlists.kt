@@ -38,7 +38,7 @@ import uniffi.chorus.Place
 sealed interface Question {
   /** The playlist the songs of `place` go into. */
   data class Which(val what: String, val place: Place) : Question
-  data class Name(val title: String, val does: String, val now: String, val act: (String) -> Unit) : Question
+  data class Name(val title: String, val does: String, val now: String, val label: String = "Name", val act: (String) -> Unit) : Question
   /** Stars for `place`; `now` are those given, 0 for none. */
   data class Rate(val what: String, val place: Place, val now: Int) : Question
   data class Sure(val title: String, val text: String, val does: String, val act: () -> Unit) : Question
@@ -112,7 +112,7 @@ private fun Rating(question: Question.Rate, close: () -> Unit) {
   )
 }
 
-fun naming(act: (String) -> Unit) = Question.Name("New playlist", "Make it", "", act)
+fun naming(act: (String) -> Unit) = Question.Name("New playlist", "Make it", "", act = act)
 
 @Composable
 fun NewPlaylistLine(onClick: () -> Unit) = Line("New playlist", "", onClick, lead = { Cover(null, "+", 52.dp) })
@@ -137,9 +137,9 @@ private fun Name(question: Question.Name, close: () -> Unit) {
       OutlinedTextField(
         text, { text = it },
         Modifier.focusRequester(focus),
-        label = { Text("Name") },
+        label = { Text(question.label) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(capitalization = if (question.label == "Name") KeyboardCapitalization.Sentences else KeyboardCapitalization.None, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { done() }),
       )
       LaunchedEffect(Unit) { focus.requestFocus() }

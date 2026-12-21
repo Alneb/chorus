@@ -106,7 +106,7 @@ pub enum AlbumOrder {
 }
 
 /// Where songs are played from: the queue says so, and goes on through it.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum Place {
     Album {
         id: String,
@@ -124,6 +124,17 @@ pub enum Place {
     /// One song by itself.
     Song {
         id: String,
+    },
+    /// Known after [`crate::app::Chorus::gather`].
+    Genre {
+        id: String,
+    },
+    /// Known after [`crate::app::Chorus::gather`].
+    Composer {
+        id: String,
+    },
+    Decade {
+        from: i32,
     },
 }
 
@@ -420,6 +431,12 @@ pub enum Trouble {
     Gated,
     #[error("{why}")]
     Failed { why: String },
+}
+
+/// With a capital letter first.
+pub fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }
 
 impl Trouble {

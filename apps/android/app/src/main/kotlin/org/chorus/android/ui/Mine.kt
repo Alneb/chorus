@@ -1,0 +1,156 @@
+package org.chorus.android.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
+import org.chorus.android.said
+import uniffi.chorus.Change
+import uniffi.chorus.Scrobbler
+import uniffi.chorus.Scrobblers
+import uniffi.chorus.Setting
+import uniffi.chorus.Settings
+import uniffi.chorus.Trouble
+
+/** The settings the server keeps: the same on every device, but for this phone's own quality. */
+@Composable
+fun ServerSettings() {
+  val model = LocalModel.current
+  Answered({ model.core.settings() }, "Reading your settings…") { read, _ ->
+    var now by remember(read) { mutableStateOf(read) }
+    Chosen(now) { to -> model.attempt { now = model.core.changeSetting(to) } }
+  }
+}
+
+@Composable
+private fun Chosen(s: Settings, set: (Setting) -> Unit) {
+  Column(Modifier.padding(horizontal = GUTTER), Arrangement.spacedBy(4.dp)) {
+    Text("How music is sent", style = Type.heading)
+    Text("Lower quality loads less. Songs kept on this phone stay as they are.", style = Type.small, color = LocalColours.current.soft)
+    Pick("On Wi-Fi", s.qualities, s.wifi.toInt()) { set(Setting.Wifi(it.toUInt())) }
+    Pick("On mobile data", s.qualities, s.mobile.toInt()) { set(Setting.Mobile(it.toUInt())) }
+    Pick("This phone", listOf("As above") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }
+    Text("Playing", Modifier.padding(top = 18.dp), style = Type.heading)
+    Pick("Shuffle", s.shufflers, s.shuffler.toInt()) { set(Setting.Shuffler(it.toUInt())) }
+    Toggle("Show what I hid", "Hidden songs, albums and artists stay in the lists.", s.showHidden) { set(Setting.ShowHidden(it)) }
+    Toggle("ListenBrainz’s weekly playlists", "They appear among your playlists.", s.weeklies) { set(Setting.Weeklies(it)) }
+    Toggle("Download what I love", "The server gets the file of a streamed song you love.", s.loveOwns) { set(Setting.LoveOwns(it)) }
+  }
+}
+
+/** Where listens are sent. */
+@Composable
+fun ScrobblersScreen() {
+  val model = LocalModel.current
+  Column(Modifier.fillMaxSize()) {
+    Top("Scrobbling")
+    Answered({ model.core.scrobblers() }, "Reading your accounts…") { read, _ ->
+      var now by remember(read) { mutableStateOf(read) }
+      Accounts(now) { act -> model.attempt { act()?.let { now = it } } }
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Accounts(all: Scrobblers, change: (suspend () -> Scrobblers?) -> Unit) {
+  val model = LocalModel.current
+  val menus = LocalMenus.current
+  val pages = LocalUriHandler.current
+  val core = model.core
+  // The page to approve chorus on opens in the browser: this outlives the way there and back.
+  var token by rememberSaveable { mutableStateOf<String?>(null) }
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(GUTTER, 0.dp, GUTTER, 24.dp)) {
+    if (all.accounts.isEmpty()) item("none") { Text("What you play is counted here. Link an account to send it there too.", color = LocalColours.current.soft) }
+    items(all.accounts, { it.id }) { a -> Account(a, change) }
+    item("link") {
+      FlowRow(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        Quiet("Link ListenBrainz") {
+          menus.ask(Question.Name("Link ListenBrainz", "Link", "", "The user token of your ListenBrainz settings") { t -> change { core.linkListenbrainz(t) } })
+        }
+        val waiting = token
+        if (waiting != null) {
+          Fill("I approved it") {
+            change {
+              val done = core.finishLastfm(waiting)
+              if (done == null) model.said.value = "Last.fm says it isn’t approved yet." else token = null
+              done
+            }
+          }
+        } else if (all.lastfm) {
+          Quiet("Link Last.fm") {
+            change {
+              val linking = core.linkLastfm()
+              token = linking.token
+              runCatching { pages.openUri(linking.url) }.onFailure { model.said.value = "No browser opened for Last.fm’s page." }
+              null
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Account(a: Scrobbler, change: (suspend () -> Scrobblers?) -> Unit) {
+  val core = LocalModel.current.core
+  val menus = LocalMenus.current
+  Toggle(a.name, a.note, a.on) { on -> change { core.switchScrobbler(a.id, on) } }
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (a.note != "") Quiet("Send now") { change { core.retryScrobbler(a.id) } }
+    Quiet("Remove") {
+      menus.ask(Question.Sure("Remove ${a.name}?", "What still waits for it is not sent. What it has stays there.", "Remove") { change { core.removeScrobbler(a.id) } })
+    }
+  }
+}
+
+/** Hearts, ratings, stars and hides as they were given, each with a way back. */
+@Composable
+fun MyChangesScreen() {
+  val model = LocalModel.current
+  var all by remember { mutableStateOf<List<Change>?>(null) }
+  var why by remember { mutableStateOf<String?>(null) }
+  var end by remember { mutableStateOf(false) }
+  suspend fun more(from: List<Change>) {
+    try {
+      val next = model.core.myChanges(from.lastOrNull()?.id)
+      end = next.isEmpty()
+      all = from + next
+    } catch (e: Trouble) {
+      why = e.said()
+    }
+  }
+  LaunchedEffect(Unit) { more(emptyList()) }
+  Column(Modifier.fillMaxSize()) {
+    Top("What you marked")
+    val list = all
+    val problem = why
+    when {
+      list == null && problem != null -> Message("The server didn’t answer", problem, null) {}
+      list == null -> Text("Reading it…", Modifier.padding(GUTTER), color = LocalColours.current.soft)
+      list.isEmpty() -> Message("Nothing yet", "Hearts, ratings, stars and hidden things are listed here.", null) {}
+      else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        items(list, { it.id }) { c -> ChangeLine(c) { model.attempt { model.core.undoMyChange(c.id); more(emptyList()) } } }
+        if (!end) item("more ${list.size}") { LaunchedEffect(Unit) { more(list) } }
+      }
+    }
+  }
+}

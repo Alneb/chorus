@@ -17,6 +17,7 @@ use chorus_domain::shuffle::Algorithm;
 use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
 
+use crate::groups::{decade, decade_name};
 use crate::views::{Album, AlbumOrder, Artist, Page, Place, Playlist, Song};
 
 #[derive(Debug, Clone, Default)]
@@ -34,10 +35,19 @@ pub struct Shelf {
     pub pins: Arc<Vec<Pin>>,
     /// Songs played that the library doesn't hold, by the names the server gave.
     pub strangers: Arc<HashMap<TrackUid, TrackDto>>,
+    /// Genres and composers that were opened.
+    pub groups: Arc<HashMap<Place, Group>>,
     /// What was played, for the home screen.
     pub heard: Arc<Heard>,
     /// The person's choice of shuffler.
     pub shuffler: Algorithm,
+}
+
+/// What the server says is of a genre, or by a composer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Group {
+    pub name: String,
+    pub tracks: Vec<TrackUid>,
 }
 
 /// `Place`, in the core's terms.
@@ -250,6 +260,13 @@ impl Shelf {
             // Its order is what it is about: played as it comes.
             Place::Month => (ContextRef::Mix, self.heard.songs.iter().map(|h| h.track.id).collect()),
             Place::Song { id } => (ContextRef::Tracks, vec![id.parse().ok()?]),
+            Place::Genre { .. } | Place::Composer { .. } => {
+                (ContextRef::Tracks, self.groups.get(place)?.tracks.clone())
+            }
+            Place::Decade { from } => {
+                let albums = self.decade(*from).into_iter().filter_map(|a| self.library.album(a));
+                (ContextRef::Tracks, albums.flat_map(|a| a.tracks.iter().copied()).collect())
+            }
         };
         (!tracks.is_empty()).then_some(Playing { source, tracks })
     }
@@ -313,8 +330,27 @@ impl Shelf {
             }
             Place::Loved => Page { title: "Loved songs".to_owned(), ..page },
             Place::Month => Page { title: "Most played this month".to_owned(), ..page },
+            Place::Genre { .. } | Place::Composer { .. } => {
+                let group = self.groups.get(place)?;
+                let mut seen = HashSet::new();
+                let on = tracks.iter().filter_map(|t| self.library.track(*t)?.album).filter(|a| seen.insert(*a));
+                Page { title: group.name.clone(), albums: on.filter_map(|a| self.album(a)).collect(), ..page }
+            }
+            Place::Decade { from } => {
+                let albums = self.decade(*from).into_iter().filter_map(|a| self.album(a)).collect();
+                Page { title: decade_name(*from), albums, ..page }
+            }
             Place::Songs | Place::Song { .. } => return None,
         })
+    }
+
+    /// The albums of ten years, the oldest first.
+    fn decade(&self, from: i32) -> Vec<ReleaseGroupUid> {
+        let all = self.albums.iter().filter_map(|a| Some((self.library.album(*a)?.year?, *a)));
+        // Stable: by title within a year.
+        let mut years: Vec<_> = all.filter(|(year, _)| decade(*year) == from).collect();
+        years.sort_by_key(|(year, _)| *year);
+        years.into_iter().map(|(_, a)| a).collect()
     }
 
     /// `n` albums by chance; the same ones for the same `seed`.
@@ -348,7 +384,9 @@ pub fn pin(place: &Place) -> Option<Pin> {
         Place::Playlist { id } => Pin::Playlist(id.parse().ok()?),
         Place::Song { id } => Pin::Track(id.parse().ok()?),
         Place::Loved => Pin::Loved,
-        Place::Songs | Place::Month => return None,
+        Place::Songs | Place::Month | Place::Genre { .. } | Place::Composer { .. } | Place::Decade { .. } => {
+            return None;
+        }
     })
 }
 
@@ -396,7 +434,7 @@ fn facts(year: Option<i32>, songs: &[Song]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use chorus_domain::id::Uid;
 
     use super::*;
@@ -406,7 +444,7 @@ mod tests {
     }
 
     /// Two albums; the second one holds the first one's song again.
-    fn shelf() -> Shelf {
+    pub fn shelf() -> Shelf {
         let mut library = Library::default();
         for (track, recording, title, album) in [(1, 1, "The Zebra", 1), (2, 2, "apple", 1), (3, 1, "The Zebra", 2)] {
             library.tracks.insert(
@@ -472,6 +510,19 @@ mod tests {
             "a hated song isn't loved"
         );
         assert_eq!(s.page(&Place::Album { id: n::<()>(9).to_string() }), None);
+    }
+
+    #[test]
+    fn a_decade_and_an_opened_genre_have_pages() {
+        let mut s = shelf();
+        let nineties = s.page(&Place::Decade { from: 1990 }).unwrap();
+        assert_eq!((nineties.title.as_str(), nineties.albums.len(), nineties.songs.len()), ("1990s", 1, 2));
+        let genre = Place::Genre { id: "g".into() };
+        assert_eq!(s.page(&genre), None, "not read yet");
+        let tracks = vec![n(1), n(2), n(3)];
+        s.groups = Arc::new(HashMap::from([(genre.clone(), Group { name: "Ambient".into(), tracks })]));
+        let page = s.page(&genre).unwrap();
+        assert_eq!((page.title.as_str(), page.albums.len(), page.songs.len()), ("Ambient", 2, 3));
     }
 
     #[test]

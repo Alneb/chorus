@@ -21,9 +21,9 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 
 use crate::now;
-use crate::shelf::Shelf;
+use crate::shelf::{Group, Shelf};
 use crate::steer::{self, Ask};
-use crate::views::{Copying, Listener, News, Status};
+use crate::views::{Copying, Listener, News, Place, Status};
 
 /// The library is read again at most this often while the first copy runs.
 const READ_EVERY: Duration = Duration::from_secs(2);
@@ -135,6 +135,7 @@ impl Live {
                     shelf.pins = now.pins.clone();
                     shelf.strangers = now.strangers.clone();
                     shelf.heard = now.heard.clone();
+                    shelf.groups = now.groups.clone();
                     *now = shelf;
                 });
             }
@@ -171,6 +172,12 @@ impl Live {
             let mut all = (*s.strangers).clone();
             all.extend(new);
             s.strangers = Arc::new(all);
+        });
+    }
+
+    pub fn put_group(&self, place: Place, group: Group) {
+        self.change(|s| {
+            Arc::make_mut(&mut s.groups).insert(place, group);
         });
     }
 

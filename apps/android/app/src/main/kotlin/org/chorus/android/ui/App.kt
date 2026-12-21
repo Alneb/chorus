@@ -178,6 +178,15 @@ private fun Pages(nav: Nav) {
         Screen.Discover -> DiscoverScreen()
         is Screen.Far -> FarScreen(here)
         is Screen.Open -> PageScreen(here.place)
+        is Screen.Aside -> when (here.what) {
+          Side.DETAILS -> DetailsScreen(here.id)
+          Side.SHARING -> SharingScreen(here.id)
+          Side.CHANGES -> PlaylistChangesScreen(here.id)
+          Side.UNKNOWN -> UnknownScreen(here.id)
+          Side.DELETED -> DeletedScreen()
+          Side.SCROBBLERS -> ScrobblersScreen()
+          Side.MARKS -> MyChangesScreen()
+        }
       }
     }
   }

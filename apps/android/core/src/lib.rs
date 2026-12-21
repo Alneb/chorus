@@ -16,9 +16,13 @@
 
 pub mod app;
 mod beyond;
+mod detail;
+mod groups;
 mod heard;
+mod lists;
 mod live;
 mod marks;
+mod mine;
 mod now;
 mod playlists;
 mod shelf;
