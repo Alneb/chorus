@@ -9,6 +9,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use chorus_client_core::api::Api;
+use chorus_client_core::audio::Hears;
 use chorus_client_core::lookup::LookUps;
 use chorus_domain::id::{TrackUid, Uid};
 use chorus_domain::stream::ProviderId;
@@ -28,6 +29,10 @@ struct Fake {
     host: Option<&'static str>,
     /// What the file server answers.
     file: Option<StatusCode>,
+    /// The best sound's length, when it says it.
+    length: Option<&'static str>,
+    /// How often the file server was asked.
+    files: u32,
     /// Whether the last look-up came with the header that spares the server.
     looks_up: bool,
 }
@@ -75,6 +80,10 @@ async fn youtube(
     }
     let sound = |mime: &str, bitrate: u64, at: &str| json!({"mimeType": mime, "bitrate": bitrate, "url": at});
     let opus = "audio/webm; codecs=\"opus\"";
+    let mut best = sound(opus, 135_000, &format!("{}/best", f.url));
+    if let Some(length) = f.length {
+        best["contentLength"] = json!(length);
+    }
     let flat = json!({"mimeType": opus, "bitrate": 160_000, "isDrc": true, "url": format!("{}/flat", f.url)});
     Json(json!({
         "playabilityStatus": f.status.clone().unwrap_or(json!({"status": "OK"})),
@@ -82,7 +91,7 @@ async fn youtube(
             sound("video/mp4; codecs=\"avc1\"", 900_000, &format!("{}/film", f.url)),
             sound("audio/mp4; codecs=\"mp4a.40.2\"", 130_000, &format!("{}/aac", f.url)),
             sound(opus, 51_000, &format!("{}/small", f.url)),
-            sound(opus, 135_000, &format!("{}/best", f.url)),
+            best,
             sound(opus, 999_000, "https://elsewhere.example/not-youtube"),
             flat,
         ]},
@@ -90,7 +99,9 @@ async fn youtube(
 }
 
 async fn file(State(f): State<Shared>) -> Response {
-    match f.lock().unwrap().file {
+    let mut f = f.lock().unwrap();
+    f.files += 1;
+    match f.file {
         Some(status) => status.into_response(),
         None => (StatusCode::PARTIAL_CONTENT, [(header::CONTENT_RANGE, "bytes 0-0/3433755")], "x").into_response(),
     }
@@ -176,6 +187,29 @@ async fn one_song_that_cannot_be_had_stops_nothing_but_a_row_of_failures_does() 
         assert!(!finds(&l, &api).await);
     }
     assert_eq!(asked(&fake).len(), 3);
+}
+
+#[tokio::test]
+async fn an_address_is_asked_for_once_ahead_or_not_until_it_stops_working() {
+    let (fake, api, l) = start().await;
+    fake.lock().unwrap().length = Some("3433755");
+    let song = song();
+    l.soon(&api, song, ProviderId::YtMusic);
+    let find = || l.find(&api, song, ProviderId::YtMusic);
+    let (a, b) = tokio::join!(find(), find());
+    assert_eq!((a.as_ref().map(|f| f.bytes), a == b), (Some(3_433_755), true));
+    assert_eq!(asked(&fake), ["visitor_id", "v1"], "everybody waits for the one answer");
+    assert_eq!(fake.lock().unwrap().files, 0, "YouTube said the length: nothing to try");
+    let Hears(tell) = l.hears(song);
+    tell(false);
+    assert!(find().await.is_some());
+    assert_eq!(asked(&fake), ["v1"], "the refused address is forgotten");
+    // Read well, the failures start over; three in a row leave YouTube alone.
+    for (well, asks) in [(true, 1), (false, 1), (false, 1), (false, 0)] {
+        tell(well);
+        assert_eq!(finds(&l, &api).await, asks > 0);
+        assert_eq!(asked(&fake).len(), asks);
+    }
 }
 
 #[tokio::test]

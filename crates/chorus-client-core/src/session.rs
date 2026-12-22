@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use chorus_wire::library::TrackDto;
 use chorus_wire::sync::Push;
 use thiserror::Error;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -161,6 +162,7 @@ pub struct Session {
     connect: Option<ConnectHandle>,
     sync_wake: Arc<Notify>,
     copy_choice: player::CopyChoice,
+    look_ups: LookUps,
     /// Music kept on this device (`<mirror dir>/files`).
     pub offline: Offline,
     pushes: broadcast::Sender<Push>,
@@ -218,6 +220,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         queue_remote: Some(Arc::new(api.clone())),
         pending: Some(Arc::new(mirror.clone())),
     });
+    let look_ups = kept.look_ups.clone();
     let sync_wake = Arc::new(Notify::new());
     let (pushes, _) = broadcast::channel(PUSHES_KEPT);
     let (connect, connect_rx, connect_off) = if opts.connect {
@@ -259,6 +262,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         connect,
         sync_wake,
         copy_choice,
+        look_ups,
         offline,
         pushes,
         _watch: Arc::new(watch),
@@ -469,6 +473,13 @@ impl Session {
         self.copy_choice.choose(track, recording, copy);
         self.player(Command::Edit(QueueOp::PlayNext { tracks: vec![track] }));
         self.player(Command::Next);
+    }
+
+    /// `track` is about to play: its stream is looked for already, while the queue is still being made.
+    pub fn look_ahead(&self, track: &TrackDto) {
+        if let Some(provider) = track.streamed {
+            self.look_ups.soon(self.client.api(), track.id, provider);
+        }
     }
 
     pub fn connect(&self) -> Option<&ConnectHandle> {

@@ -275,7 +275,8 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let how = How::read(&play)?;
-            let track = how.track(&live).await?.ok_or_else(|| Trouble::of("No streaming service has this song."))?;
+            let track =
+                how.track(&live, false).await?.ok_or_else(|| Trouble::of("No streaming service has this song."))?;
             live.shelf().song(track).ok_or_else(|| Trouble::of("This song isn't known here yet."))
         })
         .await
@@ -336,7 +337,8 @@ impl How {
     }
 
     /// Its track, given a place when it has none; `None` when nobody has the song.
-    async fn track(&self, live: &Live) -> Result<Option<TrackUid>, Trouble> {
+    /// `soon`: it is to play first, so its stream is looked for meanwhile.
+    async fn track(&self, live: &Live, soon: bool) -> Result<Option<TrackUid>, Trouble> {
         let play = match self {
             Self::Track(id) => return Ok(Some(*id)),
             Self::Hit(id) => PlayWithDto::Hit { id: id.clone() },
@@ -345,6 +347,9 @@ impl How {
         let found = whole::best(live.session.client.api(), &play).await.map_err(Trouble::of)?;
         Ok(found.map(|(track, _)| {
             let id = track.id;
+            if soon {
+                live.session.look_ahead(&track);
+            }
             live.know([track]);
             id
         }))
@@ -353,7 +358,7 @@ impl How {
 
 /// The track of a [`Listed::play`], given a place when it has none.
 pub async fn had(live: &Live, play: &str) -> Result<TrackUid, Trouble> {
-    How::read(play)?.track(live).await?.ok_or_else(|| Trouble::of("Nobody has this song."))
+    How::read(play)?.track(live, false).await?.ok_or_else(|| Trouble::of("Nobody has this song."))
 }
 
 /// A list on its way to the player.
@@ -381,7 +386,7 @@ impl Playlisting {
         shuffle: bool,
         place: Option<Place>,
     ) -> Result<Option<String>, Trouble> {
-        self.known().await;
+        self.known(from.unwrap_or(0)).await;
         // The song asked for begins, however long it takes to find; else the first there is.
         let mut slow: Vec<usize> = (0..self.songs.len()).filter(|i| matches!(self.songs[*i], How::Find(_))).collect();
         if let Some(from) = from.filter(|f| slow.contains(f)) {
@@ -414,12 +419,12 @@ impl Playlisting {
         Ok((left > 0).then(|| format!("{} couldn’t be found.", plural(left, "song"))))
     }
 
-    /// The songs whose stream is known, all at once.
-    async fn known(&mut self) {
+    /// The songs whose stream is known, all at once; song `first` begins.
+    async fn known(&mut self, first: usize) {
         let mut asked = JoinSet::new();
         for (i, song) in self.songs.iter().enumerate().filter(|(_, s)| !matches!(s, How::Find(_))) {
             let (live, song) = (self.live.clone(), song.clone());
-            asked.spawn(async move { (i, song.track(&live).await) });
+            asked.spawn(async move { (i, song.track(&live, i == first).await) });
         }
         while let Some(Ok((i, answer))) = asked.join_next().await {
             self.put(i, answer);
@@ -427,7 +432,7 @@ impl Playlisting {
     }
 
     async fn find(&mut self, i: usize) {
-        let answer = self.songs[i].track(&self.live).await;
+        let answer = self.songs[i].track(&self.live, self.got.iter().all(Option::is_none)).await;
         self.put(i, answer);
     }
 

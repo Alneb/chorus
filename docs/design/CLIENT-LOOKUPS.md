@@ -47,10 +47,16 @@ using the server.
 2. Once per start the app asks `youtubei/v1/visitor_id` for a visitor name, kept in memory only.
 3. `youtubei/v1/player` answers the formats. The app takes Opus first, then the most bits; never the
    loudness-flattened version or a dub.
-4. One byte is fetched to see that the address works. The whole look-up may take 5 s, then the server is asked.
+4. The answer says the length too, so the address goes to the player untried: opening one more connection
+   only to try it cost a connection and a round trip. The player says whether it could read it; a refused address
+   counts as a failure and the server's stream plays. The whole look-up may take 5 s, then the server is asked.
 5. The bytes are read in parts of 10 MiB (YouTube slows down one long answer). The server's stream is the
    **spare**: when YouTube's breaks off, a change of network for instance, reading goes on from the
    spare at the same byte, if both have the same length.
+
+A song tapped in a search or a list of the world's gets its place on the server first; its look-up begins as soon
+as it has one, beside the other songs of the list. An address is used again for ten minutes, so the player, a
+skip back and the songs fetched ahead ask once.
 
 Songs fetched ahead and pinned songs take the same way, when their quality is the original or Opus at 128
 kbps or more.
@@ -81,6 +87,10 @@ listener's address and no name.
 ## Measured (2026-12-17, about ten requests from a home connection)
 The player request took 0.12 to 0.21 s (the server's yt-dlp: 2 to 3 s). A 3.4 MB song arrived in 0.82 s.
 The address is valid for six hours. The app's own code, from nothing to a checked address: 0.85 s.
+
+Step by step (2026-12-22, two songs, a wired home connection): first connection 57 ms, visitor name 39 ms, player
+request 101 and 187 ms; the file server: a connection 22 to 55 ms, one byte 10 ms, the player's own connection
+22 ms, the first 64 KB 25 ms. A phone's mobile network makes every connection several times slower.
 
 ## Not built
 **Search in the app** [G-450]. It would save one request per search, and the server would have to take names from the app for

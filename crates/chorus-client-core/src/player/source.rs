@@ -148,7 +148,10 @@ impl TrackSource for ServerSource {
                 _ => None,
             };
             let source = match found {
-                Some(f) => StreamUrl { part: Some(PART), spare: Some(Box::new(served)), ..f.url.into() },
+                Some(f) => {
+                    let hears = look_ups.map(|l| l.hears(track));
+                    StreamUrl { part: Some(PART), spare: Some(Box::new(served)), hears, ..f.url.into() }
+                }
                 None => served,
             };
             Ok(Playable { source: Source::Url(source), streamed, duration, sound })

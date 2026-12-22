@@ -6,6 +6,7 @@
 //! never inside the async runtime.
 
 use std::io::{self, Read, Seek, SeekFrom};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use reqwest::StatusCode;
@@ -14,7 +15,8 @@ use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, RANGE};
 use symphonia::core::io::MediaSource;
 
 use super::decode::{DecodeError, TrackDecoder};
-use super::{Source, StreamUrl};
+use super::{Hears, Source, StreamUrl};
+use crate::gate::Gate;
 
 pub fn open(source: &Source) -> Result<TrackDecoder, DecodeError> {
     match source {
@@ -40,6 +42,21 @@ const FRUITLESS: u32 = 3;
 /// Between those tries, longer each time: a phone changes networks in a second or two.
 const PAUSE: Duration = Duration::from_millis(400);
 
+/// An unused connection is kept this long: a song's end and the next one's start, not a change of network.
+const IDLE: Duration = Duration::from_secs(15);
+
+/// One client for every song (one more behind a login gate): making one reads the certificates anew, and its connections are used again.
+fn client(gate: Option<&Gate>) -> reqwest::Result<Client> {
+    static MADE: Mutex<Vec<(Option<Gate>, Client)>> = Mutex::new(Vec::new());
+    let mut made = MADE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, client)) = made.iter().find(|(of, _)| of.as_ref() == gate) {
+        return Ok(client.clone());
+    }
+    let new = Client::builder().default_headers(Gate::headers(gate)).pool_idle_timeout(IDLE).build()?;
+    made.push((gate.cloned(), new.clone()));
+    Ok(new)
+}
+
 /// A remote file read front to back, reopened at the new offset on a seek and where it was cut.
 struct HttpSource {
     client: Client,
@@ -47,6 +64,7 @@ struct HttpSource {
     /// Asked for in parts of this many bytes.
     part: Option<u64>,
     spare: Option<Box<StreamUrl>>,
+    hears: Option<Hears>,
     pos: u64,
     /// Total length, when the server says (Content-Range or Content-Length).
     len: Option<u64>,
@@ -65,7 +83,11 @@ impl std::fmt::Debug for HttpSource {
 impl HttpSource {
     /// The stream, or its spare when it doesn't even start.
     fn open(remote: &StreamUrl) -> Result<Self, DecodeError> {
-        match (Self::open_one(remote), &remote.spare) {
+        let opened = Self::open_one(remote);
+        if let Some(Hears(tell)) = &remote.hears {
+            tell(opened.is_ok());
+        }
+        match (opened, &remote.spare) {
             (Err(e), Some(spare)) => {
                 tracing::info!(error = %e, "a stream doesn't open; the server's plays");
                 Self::open_one(spare)
@@ -75,12 +97,9 @@ impl HttpSource {
     }
 
     fn open_one(remote: &StreamUrl) -> Result<Self, DecodeError> {
-        let client = Client::builder()
-            .default_headers(crate::gate::Gate::headers(remote.gate.as_ref()))
-            .build()
-            .map_err(|e| DecodeError::Open(e.to_string()))?;
-        let (url, part, spare) = (remote.url.clone(), remote.part, remote.spare.clone());
-        let mut s = Self { client, url, part, spare, pos: 0, len: None, ranges: false, body: None };
+        let client = client(remote.gate.as_ref()).map_err(|e| DecodeError::Open(e.to_string()))?;
+        let StreamUrl { url, part, spare, hears, .. } = remote.clone();
+        let mut s = Self { client, url, part, spare, hears, pos: 0, len: None, ranges: false, body: None };
         let resp = s.request(0).map_err(|e| DecodeError::Open(e.to_string()))?;
         s.ranges = resp.status() == StatusCode::PARTIAL_CONTENT;
         s.len = if s.ranges { total_from_content_range(&resp) } else { header_u64(&resp, CONTENT_LENGTH.as_str()) };
@@ -104,6 +123,9 @@ impl HttpSource {
     /// Read on from the spare, when it is the same file (a byte here is the same byte there).
     fn take_spare(&mut self) -> bool {
         let Some(spare) = self.spare.take() else { return false };
+        if let Some(Hears(tell)) = &self.hears {
+            tell(false);
+        }
         match Self::open(&spare) {
             Ok(other) if other.len.is_some() && other.len == self.len && (other.ranges || self.pos == 0) => {
                 tracing::info!(pos = self.pos, "a stream broke off; the server's goes on");
@@ -275,6 +297,19 @@ mod tests {
         // Refused at once.
         let (never, _) = files(song(), 0).await;
         assert_eq!(read(in_parts(never, Some(whole))).await.unwrap(), song());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn whoever_gave_the_address_hears_whether_it_worked() {
+        let (whole, _) = files(song(), usize::MAX).await;
+        for (answers, told) in [(usize::MAX, vec![true]), (2, vec![true, false]), (0, vec![false])] {
+            let (url, _) = files(song(), answers).await;
+            let told_so_far = Arc::new(Mutex::new(Vec::new()));
+            let of = told_so_far.clone();
+            let hears = Some(Hears(Arc::new(move |well| of.lock().unwrap().push(well))));
+            assert_eq!(read(StreamUrl { hears, ..in_parts(url, Some(whole.clone())) }).await.unwrap(), song());
+            assert_eq!(*told_so_far.lock().unwrap(), told, "{answers}");
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
