@@ -364,7 +364,8 @@ impl Shelf {
 
     pub fn playlists(&self, how: &Sorting, at: Where) -> Vec<Playlist> {
         let draw = |p: &library::Playlist, letter| Playlist { letter, ..self.playlist(p) };
-        let all: Vec<_> = self.shown().playlists(at.into()).collect();
+        let shown = self.shown();
+        let all: Vec<_> = shown.playlists(at.into()).collect();
         Browsed::Playlists.sorted(how, &all, |p| Keys::of_playlist(p), |p, letter| draw(p, letter))
     }
 

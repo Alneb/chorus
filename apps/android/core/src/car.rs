@@ -147,7 +147,7 @@ fn started(key: &str) -> Option<(Place, bool)> {
 fn rows(shelf: &Shelf, key: &str, away: bool) -> Vec<CarRow> {
     let there = |here: u32| !away || here > 0;
     let by_name = Sorting { by: "title".to_owned(), reversed: false };
-    let albums = |how: &Sorting| shelf.albums(how).into_iter().filter(|a| there(a.here)).collect::<Vec<_>>();
+    let albums = |how: &Sorting| shelf.albums(how, Where::All).into_iter().filter(|a| there(a.here)).collect::<Vec<_>>();
     let (list, letter) = key.split_once('/').map_or((key, None), |(l, rest)| (l, Some(rest)));
     match list {
         TOP => vec![
