@@ -16,9 +16,12 @@
   import Icon from "./lib/ui/Icon.svelte";
   import type { IconName } from "./lib/ui/icons";
   import AppsHost from "./lib/ui/AppsHost.svelte";
+  import AddHost from "./lib/ui/AddHost.svelte";
   import AskHost from "./lib/ui/AskHost.svelte";
   import { ask } from "./lib/ui/ask.svelte";
   import { whereabouts } from "./lib/ui/devices";
+  import { frame, keyFor, sheet } from "./lib/ui/keys.svelte";
+  import KeySheet from "./lib/ui/KeySheet.svelte";
   import MenuHost from "./lib/ui/MenuHost.svelte";
   import CommandPalette from "./lib/ui/CommandPalette.svelte";
   import { palette } from "./lib/ui/palette.svelte";
@@ -73,6 +76,7 @@
   const whole = $derived(!phone && route.page === "now");
   const room = $derived(!phone && !middling.current && !whole && !silent);
   const pane = $derived(room && (!wide || prefs.beside));
+  $effect(() => { Object.assign(frame, { line: wide, room }); });
   let view: HTMLElement | undefined = $state();
 
   /** Without the server there is nothing to search or discover: the device's own music leads. */
@@ -123,18 +127,19 @@
       palette.open = !palette.open;
       return;
     }
-    if (palette.open || ask.question !== undefined) return;
+    if (palette.open || sheet.open || ask.question !== undefined || e.defaultPrevented) return;
     if (e.key === "Escape" && typing) on.blur();
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "/") {
       e.preventDefault();
       if (route.page !== "search") router.go({ page: "search" });
       void tick().then(() => document.querySelector<HTMLElement>("[data-search]")?.focus());
-    } else if (e.key === " " && on?.closest("button, a, input, [role=menu]") === null) {
-      e.preventDefault();
-      player.toggle();
-    } else if (e.key === "n") player.next();
-    else if (e.key === "p") player.previous();
+      return;
+    }
+    const key = keyFor(e, on);
+    if (key === undefined || e.repeat && key.on.includes(" ")) return;
+    e.preventDefault();
+    key.act();
   }
 </script>
 
@@ -193,7 +198,9 @@
 </div>
 <MenuHost />
 <CommandPalette />
+<KeySheet />
 <AskHost />
+<AddHost />
 <AppsHost />
 <Press />
 <div class="notice" role="status">{#if notices.text !== ""}<p>{notices.text}{#if notices.offer !== undefined}<button type="button" onclick={notices.accept}>{notices.offer.label}</button>{/if}</p>{/if}</div>

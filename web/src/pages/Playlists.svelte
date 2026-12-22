@@ -5,7 +5,7 @@
   import { notices } from "../lib/notices.svelte";
   import { deletedImports, eraseFolder, foldersIn, listsWithin, newFolder, pathTo, renameFolder, restore, type Folder } from "../lib/playlists";
   import { href, router } from "../lib/router.svelte";
-  import { choosePlaylistKind, NEW_LISTS } from "../lib/ui/actions";
+  import { choosePlaylistKind, NEW_LISTS, openMenu } from "../lib/ui/actions";
   import { ask } from "../lib/ui/ask.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
@@ -77,7 +77,7 @@
 {#snippet cards(lists: readonly Playlist[])}
   <div class="grid">
     {#each sorts.arrange("playlists", lists, playlistKeys) as p (p.id)}
-      <a href={href({ page: "playlist", id: p.id })}>
+      <a href={href({ page: "playlist", id: p.id })} oncontextmenu={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}>
         <PlaylistPicture of={p} name={p.name} size={180} />
         <b class="cut">{p.name}</b><small class="cut">{count(p.entries, "song")}{p.access === "owner" ? "" : ` · by ${p.owner}`}</small>
       </a>

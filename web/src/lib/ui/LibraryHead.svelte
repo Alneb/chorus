@@ -39,12 +39,30 @@
     display: none;
   }
   @media (max-width: 720px) {
-    /* The buttons go below a title they leave no room for. */
+    /* The buttons stand beside the title, as icons where they have a `word`; where the music is, below. */
     header {
       flex-wrap: wrap;
+      gap: 12px 4px;
       padding: 22px 18px 12px;
     }
+    .acts {
+      display: contents;
+    }
+    .acts :global(.where) {
+      order: 1;
+    }
+    .acts :global(.quiet:has(.word)) {
+      justify-content: center;
+      width: 44px;
+      min-height: 44px;
+      padding: 0;
+      background: none;
+    }
+    .acts :global(.word) {
+      display: none;
+    }
     h1 {
+      flex: 1;
       font-size: 34px;
     }
     nav {

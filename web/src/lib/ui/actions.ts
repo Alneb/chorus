@@ -7,20 +7,22 @@ import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wis
 import { changes } from "../changes.svelte";
 import { clip } from "../clip.svelte";
 import { curation } from "../curation.svelte";
-import { album, edition, learn, mixAround, must, playlist, playlists, profile, type Track } from "../data";
+import { album, edition, fullAlbum, learn, mixAround, must, playlist, profile, type Track } from "../data";
+import { downloading } from "../downloading.svelte";
 import { coming, download, ownable } from "../downloads";
 import { count } from "../format";
 import { api, type Schemas } from "../api/client";
-import { placed } from "../found";
+import { downloadAlbum, placed } from "../found";
 import { guestLink } from "../guest";
 import { identify } from "../listening";
 import { marks, STARS, type Target } from "../marks.svelte";
 import { notices } from "../notices.svelte";
-import { offline } from "../offline.svelte";
+import { offline, type PinKind } from "../offline.svelte";
 import { player, type Shuffler, type Source } from "../player";
-import { add, create, createSmart, editable, move, remove } from "../playlists";
+import { add, create, createSmart, move, remove } from "../playlists";
 import { FIRST } from "../smart";
 import { href, router, type Route } from "../router.svelte";
+import { adding } from "./adding.svelte";
 import { ask } from "./ask.svelte";
 import { menu, type Item, type Place } from "./menu.svelte";
 import { askCopy, askErase, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
@@ -33,8 +35,8 @@ import { deviceLabel, deviceOrder } from "./devices";
 import { sleepItem } from "./sleep.svelte";
 
 /** Ask for a name and make a playlist, with these songs in it. */
-export async function newPlaylist(tracks: readonly Track[] = []): Promise<void> {
-  const name = await ask.name({ title: "New playlist", action: "Create", name: "My playlist" });
+export async function newPlaylist(tracks: readonly Track[] = [], title = "New playlist", called = "My playlist"): Promise<void> {
+  const name = await ask.name({ title, action: tracks.length === 0 ? "Create" : `Create with ${count(tracks.length, "song")}`, name: called });
   if (name === undefined) return;
   const made = await create(name, tracks);
   if (tracks.length === 0) router.go({ page: "playlist", id: made.id });
@@ -59,14 +61,6 @@ export const NEW_LISTS: Item[] = [
   { label: "New playlist…", icon: "list", act: (): void => { notices.attempt(newPlaylist()); } },
   { label: "New smart playlist…", icon: "settings", act: (): void => { notices.attempt(newSmartPlaylist()); } },
 ];
-
-async function choosePlaylist(e: MouseEvent, tracks: readonly Track[]): Promise<void> {
-  const lists = (await playlists()).playlists.filter(editable);
-  menu.open(e, [
-    { label: "New playlist…", icon: "plus", act: () => { notices.attempt(newPlaylist(tracks)); } },
-    ...lists.map((p): Item => ({ label: p.name, icon: "list", split: lists[0] === p, act: () => { notices.attempt(add(p, tracks)); } })),
-  ]);
-}
 
 function chooseStars(e: MouseEvent, t: Target): void {
   const given = marks.stars(t);
@@ -122,10 +116,19 @@ export function pickDevice(e: MouseEvent): void {
   menu.open(e, items, "Play on");
 }
 
+/** What is kept on this device when all of it is: an album in every edition. */
+function pinOf(s: Subject, of: Target | undefined): [PinKind, string] | undefined {
+  if (s.kind === "album") return of === undefined ? undefined : ["album", of.id];
+  if (s.kind === "artist") return ["artist", s.artist.id];
+  return s.kind === "playlist" ? ["playlist", s.playlist.id] : undefined;
+}
+
 /** What the model needs to know beyond the subject. */
-export function can(s: Subject): Can {
-  const kept = s.kind === "songs" && offline.available ? { kept: s.tracks.every((t) => offline.kept("track", t.id)) } : {};
-  return { ...kept, curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, coming: s.kind === "songs" && coming(s.tracks), link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
+export function can(s: Subject, of?: Target): Can {
+  const pin = pinOf(s, of);
+  const kept = !offline.available ? undefined : s.kind === "songs" ? s.tracks.every((t) => offline.kept("track", t.id)) : pin === undefined ? undefined : offline.kept(...pin);
+  const mayOwn = s.kind === "songs" ? ownable(s.tracks).length > 0 : s.kind !== "listen" && curation.allowed && !downloading.readOnly;
+  return { ...(kept === undefined ? {} : { kept }), curate: curation.allowed, ownable: mayOwn, coming: s.kind === "songs" && coming(s.tracks), link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
 }
 
 /** The thing loves, stars and "keep out" are on; an album's are on all its editions. */
@@ -217,15 +220,23 @@ async function keep(tracks: readonly Track[], on: boolean): Promise<void> {
   await Promise.all(tracks.map((t) => offline.keep("track", t.id, on)));
 }
 
+/** Have the server fetch all of it that only streams; of an album also the songs nobody played yet. */
+async function own(s: Subject): Promise<void> {
+  const at = s.kind === "album" ? (await fullAlbum(`chorus:${s.album.id}`).catch(() => undefined))?.at : undefined;
+  if (at !== undefined) {
+    await downloadAlbum(at);
+    return;
+  }
+  const missing = ownable(await tracksOf(s));
+  if (missing.length === 0) notices.say("There is nothing to download.");
+  else await download(missing);
+}
+
 /** Take songs out of a queue or playlist, with an undo. */
 function takeOut(s: Extract<Subject, { kind: "songs" }>): void {
   const p = s.place;
   if (p.in === "playlist") notices.attempt(remove(p.playlist.id, [...p.entries]));
-  if (p.in === "queue") {
-    const tracks = s.tracks.map((t) => t.id);
-    player.remove(p.entries);
-    notices.say("Removed from the queue", { label: "Undo", act: () => { player.playNext(tracks); return Promise.resolve(); } });
-  }
+  if (p.in === "queue") player.remove(p.entries);
 }
 
 function moveTo(s: Extract<Subject, { kind: "songs" }>, before: "up" | "down"): void {
@@ -283,7 +294,7 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       attempt(playMix(s));
       return;
     case "addToPlaylist":
-      attempt(tracksOf(s).then((t) => choosePlaylist(e, t)));
+      attempt(tracksOf(s).then((t) => { adding.tracks = t; }));
       return;
     case "love":
       if (songs !== undefined && of === undefined) loveAll(songs.tracks);
@@ -301,9 +312,15 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "keepHere":
     case "dropHere":
       if (songs !== undefined) attempt(keep(songs.tracks, action === "keepHere"));
+      else {
+        const pin = pinOf(s, of);
+        if (pin === undefined) return;
+        notices.say(action === "keepHere" ? "Downloading to this device" : "Removed from this device");
+        attempt(offline.keep(...pin, action === "keepHere"));
+      }
       return;
     case "download":
-      if (songs !== undefined) attempt(download(ownable(songs.tracks)));
+      attempt(own(s));
       return;
     case "coming":
       go({ page: "downloads" });
@@ -430,7 +447,7 @@ function label(a: Action, s: Subject, of: Target | undefined): string {
 
 /** The menu of this thing, from the model. */
 export function itemsFor(s: Subject, e: MouseEvent, of: Target | undefined): Item[] {
-  const list = actionsFor(s, can(s));
+  const list = actionsFor(s, can(s, of));
   const more = s.kind === "songs" && s.place.in === "playing" ? [sleepItem(e)] : [];
   return list.map((a, i): Item => {
     const spec = specOf(a);

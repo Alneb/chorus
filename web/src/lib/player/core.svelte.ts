@@ -132,11 +132,11 @@ export class CorePlayer extends Queued implements Player {
   }
 
   playNext(tracks: readonly TrackId[]): void {
-    this.#ask({ kind: "edit", op: { op: "play_next", tracks: [...tracks] } }, "Plays next");
+    this.#ask({ kind: "edit", op: { op: "play_next", tracks: [...tracks] } }, this.joined(tracks, true));
   }
 
   enqueue(tracks: readonly TrackId[]): void {
-    this.#ask({ kind: "edit", op: { op: "append", tracks: [...tracks] } }, "Added to the queue");
+    this.#ask({ kind: "edit", op: { op: "append", tracks: [...tracks] } }, this.joined(tracks, false));
   }
 
   fill(track: TrackId, beside: TrackId, after: boolean): boolean {
@@ -150,8 +150,8 @@ export class CorePlayer extends Queued implements Player {
     this.#ask({ kind: "edit", op: { op: "jump", entry } });
   }
 
-  remove(entries: readonly EntryId[]): void {
-    this.#ask({ kind: "edit", op: { op: "remove", entries: [...entries] } });
+  protected change(ops: readonly Schemas["QueueOp"][]): void {
+    for (const op of ops) this.#ask({ kind: "edit", op });
   }
 
   arrange(entries: readonly EntryId[], beside: EntryId, after: boolean): void {
@@ -161,10 +161,6 @@ export class CorePlayer extends Queued implements Player {
   intoQueue(entries: readonly EntryId[]): void {
     for (const op of queueing(entries, this.queued)) this.#ask({ kind: "edit", op });
   }
-
-  clearQueued = (): void => {
-    this.#ask({ kind: "edit", op: { op: "clear_user_queue" } });
-  };
 
   toggle = (): void => {
     const on = !this.playing;
@@ -219,10 +215,10 @@ export class CorePlayer extends Queued implements Player {
     this.#ask({ kind: "transfer", to });
   }
 
-  #ask(ask: Ask, done?: string): void {
+  #ask(ask: Ask, done?: Parameters<typeof notices.say>): void {
     notices.attempt(
       invoke("player", { ask }).then(() => {
-        if (done !== undefined) notices.say(done);
+        if (done !== undefined) notices.say(...done);
       }),
     );
   }

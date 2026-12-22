@@ -32,6 +32,7 @@
     align-items: center;
     gap: 4px;
     min-width: 0;
+    vertical-align: -2px;
     color: var(--ink-soft);
     font-size: 12px;
     font-weight: 600;

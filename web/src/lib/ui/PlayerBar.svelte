@@ -12,6 +12,7 @@
   import Icon from "./Icon.svelte";
   import { openMenu, pickDevice } from "./actions";
   import { whereabouts } from "./devices";
+  import { openPanel } from "./keys.svelte";
   import { albumTo, artistTo, songTo } from "./links";
   import Source from "./Source.svelte";
   import To from "./To.svelte";
@@ -29,14 +30,7 @@
   let drag: number | undefined = $state();
   const { device: where, said } = $derived(whereabouts(player));
 
-  function panel(to: Panel): void {
-    if (line && room) prefs.beside = !(prefs.beside && prefs.panel === to);
-    else if (!room) {
-      prefs.besideCover = true;
-      router.go({ page: "now" });
-    }
-    prefs.panel = to;
-  }
+  const panel = (to: Panel): void => { openPanel(to, { line, room }); };
   const showing = (what: Panel): boolean => room && prefs.panel === what && (!line || prefs.beside);
 </script>
 

@@ -40,3 +40,35 @@ export function queueing(entries: readonly EntryId[], queued: readonly QueueEntr
   const one: Op = { op: "move", entry: first, before: null };
   return rest.length === 0 ? [one] : [one, { op: "arrange", entries: rest, beside: first, after: true }];
 }
+
+/** What is still to come: the user's queue, then the rest of the list. */
+type Ahead = Pick<Sections, "queued" | "following">;
+
+/** The edits that put entries taken out of `was` back where they stood, as far as `now` still allows. */
+export function restoring(was: Ahead, now: Ahead, gone: readonly EntryId[]): Op[] {
+  const ops: Op[] = [];
+  const out = new Set(gone);
+  const tracks = (some: readonly QueueEntry[]): Schemas["TrackUid"][] => some.map((e) => e.track);
+  const mine = was.queued.filter((e) => out.has(e.id));
+  if (mine.length > 0) {
+    const left = was.queued.filter((e) => !out.has(e.id));
+    const same = left.length === now.queued.length && left.every((e, i) => e.id === now.queued[i]?.id);
+    // The user's queue has no edit that puts songs in its middle: it is made anew, unless it moved on.
+    if (same) ops.push({ op: "clear_user_queue" }, { op: "append", tracks: tracks(was.queued) });
+    else ops.push({ op: "play_next", tracks: tracks(mine) });
+  }
+  const there = new Set(now.following.map((e) => e.id));
+  const isOut = (e: QueueEntry | undefined): boolean => e !== undefined && out.has(e.id);
+  for (let i = 0; i < was.following.length; i++) {
+    const from = i;
+    while (isOut(was.following[i])) i++;
+    if (i === from) continue;
+    const run = tracks(was.following.slice(from, i));
+    const next = was.following.slice(i).find((e) => there.has(e.id));
+    const before = was.following.slice(0, from).findLast((e) => there.has(e.id));
+    if (next !== undefined) ops.push({ op: "fill", tracks: run, beside: next.id, after: false });
+    else if (before !== undefined) ops.push({ op: "fill", tracks: run, beside: before.id, after: true });
+    else ops.push({ op: "append", tracks: run });
+  }
+  return ops;
+}

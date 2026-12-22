@@ -28,7 +28,6 @@
   }
   .from {
     margin-inline-end: 6px;
-    vertical-align: -2px;
   }
   small {
     color: var(--ink-soft);

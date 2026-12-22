@@ -42,6 +42,9 @@ export async function setRules(id: Uid, rules: Rules): Promise<void> {
 
 export const preview = async (rules: Rules): Promise<Schemas["SmartPreview"]> => must(await api.POST("/api/playlists/preview", { body: rules }));
 
+/** Which of one's playlists have this song; none from a server that can't say yet. */
+export const holding = async (recording: Schemas["RecordingUid"]): Promise<Uid[]> => (await api.GET("/api/library/recordings/{id}/playlists", { params: { path: { id: recording } } })).data ?? [];
+
 export async function rename(id: Uid, name: string): Promise<void> {
   must(await api.PATCH("/api/playlists/{id}", { params: at(id), body: { name } }));
   changes.saw("playlists");

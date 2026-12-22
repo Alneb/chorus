@@ -482,7 +482,7 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 /* On or off. */
-.sections input[type='checkbox'] {
+:is(.sections, .switched) input[type='checkbox'] {
   appearance: none;
   position: relative;
   width: 46px;
@@ -493,7 +493,7 @@ input[type='search']::-webkit-search-cancel-button {
   transition: background 0.15s;
 }
 
-.sections input[type='checkbox']::before {
+:is(.sections, .switched) input[type='checkbox']::before {
   content: '';
   position: absolute;
   inset: 4px auto auto 4px;
@@ -504,16 +504,16 @@ input[type='search']::-webkit-search-cancel-button {
   transition: translate 0.15s;
 }
 
-.sections input[type='checkbox']:checked {
+:is(.sections, .switched) input[type='checkbox']:checked {
   background: var(--fill);
 }
 
-.sections input[type='checkbox']:checked::before {
+:is(.sections, .switched) input[type='checkbox']:checked::before {
   translate: 18px;
   background: var(--on-fill);
 }
 
-.sections input[type='checkbox']:disabled {
+:is(.sections, .switched) input[type='checkbox']:disabled {
   opacity: 0.5;
 }
 
@@ -539,8 +539,8 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sections input[type='checkbox'],
-  .sections input[type='checkbox']::before {
+  :is(.sections, .switched) input[type='checkbox'],
+  :is(.sections, .switched) input[type='checkbox']::before {
     transition: none;
   }
 }
@@ -758,4 +758,14 @@ input[type='search']::-webkit-search-cancel-button {
 .grip:active {
   color: var(--ink);
   cursor: grabbing;
+}
+
+/* Read aloud, not drawn. */
+.hidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
 }

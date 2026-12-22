@@ -6,10 +6,11 @@
   import type { Schemas } from "../api/client";
   import { clip } from "../clip.svelte";
   import { track as fetchTrack, type Track } from "../data";
-  import { clock, count } from "../format";
+  import { clock, count, span } from "../format";
+  import { notices } from "../notices.svelte";
   import { player, type EntryId, type QueueEntry } from "../player";
   import type { Place, Subject } from "../actions/model";
-  import { openMenu } from "./actions";
+  import { newPlaylist, openMenu } from "./actions";
   import { drag, songDrop } from "./drag.svelte";
   import Cover from "./Cover.svelte";
   import GoOn from "./GoOn.svelte";
@@ -122,6 +123,18 @@
 
   const tracksOf = (some: readonly QueueEntry[]): Track[] => some.flatMap((e) => known.get(e.track) ?? []);
 
+  /** How long it all plays: counted once every song of it is known. */
+  const lasts = $derived.by(() => {
+    const songs = entries.map((e) => known.get(e.track));
+    return songs.length === 0 || songs.some((t) => t === undefined) ? undefined : span(songs.reduce((ms, t) => ms + (t?.duration_ms ?? 0), 0));
+  });
+
+  /** This song and all that follows, under a name. */
+  async function save(): Promise<void> {
+    const songs = await Promise.all(entries.map(async (e) => known.get(e.track) ?? (await fetchTrack(e.track))));
+    await newPlaylist([...(player.track === undefined ? [] : [player.track]), ...songs], "Save the queue as a playlist");
+  }
+
   /** These entries as one subject; a single one also knows its neighbours. */
   function subject(some: readonly QueueEntry[]): Extract<Subject, { kind: "songs" }> {
     const ids = some.map((e) => e.id);
@@ -185,7 +198,7 @@
 <!-- The way to what played and back, at the end of the first heading. -->
 {#snippet turn()}
   {#if player.played.length > 0 || back || entries.length === 0}
-    <button type="button" class="small turn" onclick={() => { stop(); back = !back; }}><Icon name={back ? "queue" : "history"} size={16} />{back ? "Next songs" : "Played before"}</button>
+    <button type="button" class="small" class:turn={back || entries.length === 0} aria-label={back ? "Next songs" : "Played before"} title={back ? "Next songs" : "Played before"} onclick={() => { stop(); back = !back; }}><Icon name={back ? "queue" : "history"} size={17} />{#if back || entries.length === 0}{back ? "Next songs" : "Played before"}{/if}</button>
   {/if}
 {/snippet}
 
@@ -220,9 +233,12 @@
     {#each drawn as { row, i } ("entry" in row ? row.entry.id : row.head)}
       {#if "head" in row}
         <div class="head over" class:first={i === 0} style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
-          <h3>{row.head === "queued" ? "In your queue" : "Next"}</h3><span class="figures">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}</span>
+          <h3>{row.head === "queued" ? "In your queue" : "Next"}</h3><span class="figures cut">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}{lasts !== undefined && rows.length === entries.length + 1 ? ` · ${lasts}` : ""}</span>
           {#if row.head === "queued"}<button type="button" class="small" onclick={player.clearQueued}>Clear</button>{/if}
-          {#if i === 0}{@render turn()}{/if}
+          {#if i === 0}
+            <button type="button" class="small" aria-label="Save as a playlist" title="Save as a playlist" onclick={() => { notices.attempt(save()); }}><Icon name="playlists" size={17} /></button>
+            {@render turn()}
+          {/if}
         </div>
       {:else}
         {@const e = row.entry}
@@ -253,11 +269,19 @@
   <h4>Again from the start<span class="figures">{count(player.again.length, "song")}</span></h4>
   {@render beside(round)}
 {/if}
-{#if !back && round.length === 0}<div class="on"><GoOn /></div>{/if}
+{#if !back && round.length === 0}<div class="on switched"><GoOn /></div>{/if}
 {#if picking || chosen.length > 1}<PickedBar subject={subject(chosen)} all={() => { picked = new Set(entries.map((e) => e.id)); }} close={stop} />{/if}
 </div>
 
 <style>
+  .on :global(.go-on) {
+    display: flex;
+    flex-direction: row-reverse;
+    gap: 14px;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+  }
   .on {
     padding-block: 12px;
     color: var(--ink-soft);

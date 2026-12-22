@@ -10,9 +10,12 @@
 <button
   type="button"
   class="quiet"
+  aria-haspopup="menu"
+  aria-label="Sort: {NAMES[order]}"
+  title="Sort"
   onclick={(e) => { menu.open(e, ORDERS.map((o) => ({ label: NAMES[o], checked: o === order, act: () => { change(o); } }))); }}
 >
-  <Icon name="list" size={18} />{NAMES[order]}
+  <Icon name="sort" size={18} /><span class="word">{NAMES[order]}</span>
 </button>
 
 <style>

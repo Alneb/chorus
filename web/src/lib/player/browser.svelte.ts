@@ -208,15 +208,17 @@ export class BrowserPlayer extends Queued implements Player {
 
   playNext(tracks: readonly TrackId[]): void {
     this.#do(async () => {
+      const said = this.joined(tracks, true);
       await this.#edit({ op: "play_next", tracks: [...tracks] });
-      notices.say("Plays next");
+      notices.say(...said);
     });
   }
 
   enqueue(tracks: readonly TrackId[]): void {
     this.#do(async () => {
+      const said = this.joined(tracks, false);
       await this.#edit({ op: "append", tracks: [...tracks] });
-      notices.say("Added to the queue");
+      notices.say(...said);
     });
   }
 
@@ -234,8 +236,10 @@ export class BrowserPlayer extends Queued implements Player {
     });
   }
 
-  remove(entries: readonly EntryId[]): void {
-    this.#do(() => this.#edit({ op: "remove", entries: [...entries] }));
+  protected change(ops: readonly Schemas["QueueOp"][]): void {
+    this.#do(async () => {
+      for (const op of ops) await this.#edit(op);
+    });
   }
 
   arrange(entries: readonly EntryId[], beside: EntryId, after: boolean): void {
@@ -247,10 +251,6 @@ export class BrowserPlayer extends Queued implements Player {
       for (const op of queueing(entries, this.queued)) await this.#edit(op);
     });
   }
-
-  clearQueued = (): void => {
-    this.#do(() => this.#edit({ op: "clear_user_queue" }));
-  };
 
   toggle = (): void => {
     this.#want(!this.playing);

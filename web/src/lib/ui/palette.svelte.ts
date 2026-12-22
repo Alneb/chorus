@@ -5,6 +5,8 @@ import { forGuest } from "../guest";
 import { router, type Route } from "../router.svelte";
 import { standing } from "../standing.svelte";
 import type { IconName } from "./icons";
+import { openPanel, sheet } from "./keys.svelte";
+import { mute } from "./mute.svelte";
 
 export interface Command {
   /** The page it opens. */
@@ -47,8 +49,12 @@ export function commands(): Command[] {
     { label: player.playing ? "Pause" : "Play", icon: player.playing ? "pause" : "play", key: "Space", act: player.toggle },
     { label: "Next song", icon: "next", key: "N", act: player.next },
     { label: "Previous song", icon: "previous", key: "P", act: player.previous },
-    { label: player.shuffled ? "Stop shuffling" : "Shuffle", icon: "shuffle", act: player.toggleShuffle },
-    { label: repeat, icon: "repeat", act: player.cycleRepeat },
+    { label: player.shuffled ? "Stop shuffling" : "Shuffle", icon: "shuffle", key: "S", act: player.toggleShuffle },
+    { label: repeat, icon: "repeat", key: "R", act: player.cycleRepeat },
+    { label: mute.on ? "Sound on" : "Mute", icon: mute.on ? "volume" : "mute", key: "M", act: () => { mute.toggle(); } },
+    { label: "Next songs", icon: "queue", key: "Q", act: () => { openPanel("next"); } },
+    { label: "Lyrics", icon: "lyrics", key: "Y", act: () => { openPanel("lyrics"); } },
+    { label: "All keys", icon: "key", key: "?", act: () => { sheet.open = true; } },
     ...player.devices
       .filter((d) => !d.chosen)
       .map((d): Command => ({ label: `Play on ${d.name}`, icon: "device", act: () => { player.transfer(d.id); } })),

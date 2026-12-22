@@ -74,7 +74,7 @@
     {@render places(libraryPlaces())}
   {/if}
   <div class="over">
-    <h2>{sorts.usual("playlists") ? "By name" : (choiceLine("playlists", sorts.of("playlists")) ?? "").replace(/^b/, "B")}</h2>
+    <h2>Your playlists{#if !sorts.usual("playlists")}<small>{choiceLine("playlists", sorts.of("playlists"))}</small>{/if}</h2>
     <span class="tools">
       <button type="button" class="round" aria-label="Find a playlist" aria-pressed={seeking} onclick={() => { seeking = !seeking; words = ""; }}><Icon name="search" size={17} /></button>
       <button type="button" class="round" aria-label={prefs.playlistFolders ? "Show as one list" : "Show in folders"} title={prefs.playlistFolders ? "Show as one list" : "Show in folders"} onclick={() => { prefs.playlistFolders = !prefs.playlistFolders; }}><Icon name={prefs.playlistFolders ? "list" : "folder"} size={17} /></button>
@@ -115,6 +115,10 @@
     padding: 0 10px 12px;
     font: var(--weight-title) 26px/1 var(--font-title);
     letter-spacing: -0.03em;
+  }
+  h2 small {
+    margin-inline-start: 8px;
+    font-weight: 400;
   }
   h2 {
     margin: 18px 10px 5px;

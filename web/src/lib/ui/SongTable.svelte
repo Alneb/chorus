@@ -11,7 +11,6 @@
   import { player } from "../player";
   import { clip } from "../clip.svelte";
   import { live } from "../live.svelte";
-  import { notices } from "../notices.svelte";
   import { offline } from "../offline.svelte";
   import { actionsFor, keyAction, type Place, type Subject } from "../actions/model";
   import { all, movedTo, NONE, pick, target, within, type Selection } from "../actions/selection";
@@ -56,7 +55,14 @@
   const narrow = $derived(width > 0 && width < 560);
   const height = $derived(narrow ? 56 : columns.includes("cover") ? 52 : 44);
   const shown = $derived(narrow ? columns.filter((c) => c === "cover") : width < 760 ? columns.filter((c) => c !== "year") : columns);
-  const has = (c: Column): boolean => shown.includes(c);
+  /** The format every song here has: said once, at the head, instead of on each row. */
+  const same = $derived.by(() => {
+    const [one] = tracks;
+    if (one === undefined || tracks.length < 2 || !shown.includes("format")) return undefined;
+    const said = formatFrom(one);
+    return tracks.every((t) => t.streamed === one.streamed && formatFrom(t) === said) ? said : undefined;
+  });
+  const has = (c: Column): boolean => shown.includes(c) && (c !== "format" || same === undefined);
   /** Picking by taps, begun from a row's menu; in the user's own order the rows then have handles. */
   let picking = $state(false);
   const grips = $derived(picking && move !== undefined);
@@ -240,7 +246,6 @@
   /** A row swiped aside joins the queue, as in every phone player. */
   function queue(t: Track): void {
     player.enqueue([t.id]);
-    notices.say("Added to the queue");
   }
 
   $effect(() => {
@@ -258,7 +263,7 @@
     <div class="head" aria-hidden="true">
       <span class="no">#</span>
       {#if has("cover")}<span></span>{/if}
-      <span>Song</span>
+      <span class="cut">Song{#if same !== undefined}<span class="same">all {same}</span>{/if}</span>
       {#if has("album")}<span>Album</span>{/if}
       {#if has("year")}<span class="end">Year</span>{/if}
       {#if has("format")}<span>Format</span>{/if}
@@ -362,6 +367,10 @@
     background: var(--panel);
     color: var(--ink-soft);
     font-size: var(--size-small);
+  }
+  .same::before {
+    content: "· ";
+    margin-inline-start: 0.35em;
   }
   .rows {
     position: relative;

@@ -1,7 +1,7 @@
 // Short messages at the bottom of the window, gone after a few seconds.
 import { messageOf } from "./data";
 
-interface Offer {
+export interface Offer {
   label: string;
   act: () => Promise<void>;
 }

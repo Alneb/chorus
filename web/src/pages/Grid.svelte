@@ -92,7 +92,7 @@
 <LibraryHead page={kind}>
   <Where />
   {#if kind === "albums"}
-    {#if where !== "device"}<button type="button" class="quiet small" aria-pressed={saved} title="Albums you saved that aren’t here as files" onclick={() => { saved = !saved; again(); }}><Icon name="heart" fill={saved} size={16} />Saved</button>{/if}
+    {#if where !== "device"}<button type="button" class="quiet small" aria-pressed={saved} aria-label="Only saved albums" title="Albums you saved that aren’t here as files" onclick={() => { saved = !saved; again(); }}><Icon name="heart" fill={saved} size={18} /><span class="word">Saved</span></button>{/if}
     {#if where === "device" || !saved && span === null}<Sort {order} change={sortBy} />{/if}
   {/if}
 </LibraryHead>

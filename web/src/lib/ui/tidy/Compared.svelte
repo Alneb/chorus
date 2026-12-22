@@ -49,13 +49,6 @@
   .same {
     color: var(--ink-soft);
   }
-  .hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
   @media (max-width: 720px) {
     th {
       width: 74px;

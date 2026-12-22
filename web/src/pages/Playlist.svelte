@@ -11,6 +11,7 @@
   import { openMenu } from "../lib/ui/actions";
   import { download, ownable } from "../lib/downloads";
   import Fetch from "../lib/ui/Fetch.svelte";
+  import FindBox, { LONG } from "../lib/ui/FindBox.svelte";
   import { songDrop } from "../lib/ui/drag.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import { ruling, sharing } from "../lib/ui/sharing.svelte";
@@ -25,9 +26,12 @@
   import SongTable from "../lib/ui/SongTable.svelte";
   import { songKeys, sorts } from "../lib/ui/sorting.svelte";
   import { standing } from "../lib/standing.svelte";
+  import { hasWords } from "../lib/search";
   import { OWN } from "../lib/view";
   import { chooseGuess, guessed, trackOf, unasked } from "../lib/song";
   const { id }: { id: Schemas["PlaylistUid"] } = $props();
+  let words = $state("");
+  const finding = $derived(words.trim() !== "");
 
   let room = $state(50);
 
@@ -132,7 +136,8 @@
     {@const rows = placed?.of === entries ? placed.rows : here(entries)}
     {@const tracks = rows.map((r) => r.track)}
     {@const mine = editable(p)}
-    {@const ordered = mine && sorts.usual({ playlist: id })}
+    {@const found = finding ? rows.filter((r) => hasWords(words, r.track)) : rows}
+    {@const ordered = mine && !finding && sorts.usual({ playlist: id })}
     {@const ids = tracks.map((t) => t.id)}
     {@const missing = entries.filter((e) => playing(e) === undefined)}
     <PageHead title={p.name}>
@@ -157,24 +162,27 @@
     {#if ruling.open === id && rules !== undefined && rules !== null}<Rules {id} {rules} close={() => { ruling.open = undefined; }} />{/if}
     {#if rows.length > 1}
       <div class="order">
+        {#if rows.length >= LONG || finding}<FindBox bind:words what="this playlist" />{/if}
         <SortBy view={{ playlist: id }} />
-        {#if mine && !ordered}<button type="button" class="quiet" onclick={() => { notices.attempt(save(rows, missing)); }}>Save this order</button>{/if}
+        {#if mine && !sorts.usual({ playlist: id })}<button type="button" class="quiet" onclick={() => { notices.attempt(save(rows, missing)); }}>Save this order</button>{/if}
       </div>
     {/if}
     <div {@attach songDrop((t) => { notices.attempt(add(p, t)); }, mine)} {@attach mine ? pasting(p) : undefined}>
     {#if entries.length === 0}
       <p class="soft empty">{#if p.kind === "smart"}No song meets its rules now.{:else}Nothing in it yet. Add songs from their menu (“Add to a playlist…”), or drag them onto this list in the side bar.{/if}</p>
+    {:else if found.length === 0 && finding}
+      <p class="soft empty">No song in it has those words.</p>
     {:else}
       <SongTable
-        {tracks}
+        tracks={finding ? found.map((r) => r.track) : tracks}
         columns={["cover", "album", "year", "format"]}
-        play={(i) => { player.play({ kind: "playlist", id }, ids, i); }}
-        place={(picked) => placeOf(p, rows, picked, ordered)}
+        play={(i) => { player.play({ kind: "playlist", id }, ids, finding ? rows.findIndex((r) => r === found[i]) : i); }}
+        place={(picked) => placeOf(p, found, picked, ordered)}
         {...ordered ? {
           move: (picked: readonly number[], to: number) => { moveTo(entries, rows, picked, to); },
           insert: (t: readonly Track[], to: number) => { notices.attempt(add(p, t, rows[to]?.entry.id ?? null)); },
         } : {}}
-        doubt={(i) => doubt(rows, i, mine)}
+        doubt={(i) => doubt(found, i, mine)}
       />
     {/if}
     </div>

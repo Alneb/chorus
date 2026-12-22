@@ -149,3 +149,16 @@ void test("songs are kept on the device where there is one, and let go when they
   const menu = (kept?: boolean): string[] => actionsFor(songs([song(1), song(2)]), kept === undefined ? anybody : { ...anybody, kept }).filter((a) => a.endsWith("Here"));
   assert.deepEqual([menu(), menu(false), menu(true)], [[], ["keepHere"], ["dropHere"]]);
 });
+
+void test("a whole album, artist or playlist is downloaded from its menu, by who may ask for files", () => {
+  const all: Subject[] = [
+    { kind: "album", album: { id: id("a1"), name: "A", artist: "B" } },
+    { kind: "artist", artist: { id: id("p1"), name: "B" } },
+    { kind: "playlist", playlist: list() },
+  ];
+  for (const s of all) {
+    const having = (more: Partial<Can>): string[] => actionsFor(s, { ...anybody, ownable: false, ...more }).filter((a) => a === "download" || a.endsWith("Here"));
+    assert.deepEqual([having({}), having({ ownable: true }), having({ kept: false }), having({ kept: true })], [[], ["download"], ["keepHere"], ["dropHere"]], s.kind);
+    assert.deepEqual(having({ ownable: true, guest: true }), []);
+  }
+});

@@ -21,5 +21,5 @@
 </script>
 
 {#if on !== undefined}
-  <label class="choice"><input type="checkbox" checked={on} onchange={(e) => { notices.attempt(set(e.currentTarget.checked)); }} />Go on with similar songs when the queue ends</label>
+  <label class="choice go-on"><input type="checkbox" checked={on} onchange={(e) => { notices.attempt(set(e.currentTarget.checked)); }} />Go on with similar songs when the queue ends</label>
 {/if}

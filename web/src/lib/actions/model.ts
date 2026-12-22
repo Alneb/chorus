@@ -53,7 +53,8 @@ export type Subject =
 export interface Can {
   /** May correct the library (curation). */
   curate: boolean;
-  /** Some of the songs could be owned: streamed, not here as a file. */
+  /** Some of the songs could be owned: streamed, not here as a file. Of an album, artist or playlist, whose songs
+   *  aren't known yet: the person may ask for them. */
   ownable: boolean;
   /** Some of them are on their way into the library, and there is nothing more to ask for. */
   coming?: boolean;
@@ -61,7 +62,7 @@ export interface Can {
   link: boolean;
   /** Songs copied before can be pasted. */
   paste?: boolean;
-  /** Whether these songs are kept on this device by themselves; unset where none can be (a browser). */
+  /** Whether these songs, or this album, artist or playlist, are kept on this device; unset where none can be (a browser). */
   kept?: boolean;
   /** A guest (GUESTS.md): nothing that asks the library, shares with others or downloads. */
   guest?: boolean;
@@ -168,10 +169,13 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
   return out;
 }
 
+/** Having all of an album, an artist or a playlist: on the server, and on this device. */
+const having = (can: Can): Action[] => [...(can.ownable ? ["download" as const] : []), ...(can.kept === undefined ? [] : [can.kept ? "dropHere" as const : "keepHere" as const])];
+
 const listen = (): Action[] => ["play", "identify", "deleteListen"];
 
 function album(a: AlbumRef, can: Can): Action[] {
-  const out: Action[] = ["play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
+  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
   if (a.artist_id !== null && a.artist_id !== undefined) out.push("goArtist");
   if (can.link) out.push("copyLink");
   if (can.curate) out.push("correct");
@@ -179,14 +183,14 @@ function album(a: AlbumRef, can: Can): Action[] {
 }
 
 function artist(can: Can): Action[] {
-  const out: Action[] = ["play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
+  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
   if (can.link) out.push("copyLink");
   if (can.curate) out.push("correct");
   return out;
 }
 
 function playlist(p: Playlist, can: Can): Action[] {
-  const out: Action[] = ["play", "shuffle", "playNext", "enqueue", "saveCopy", "likeAll"];
+  const out: Action[] = [...having(can), "play", "shuffle", "playNext", "enqueue", "saveCopy", "likeAll"];
   if (p.access === "owner") out.push("rename", "sharePlaylist", "putInFolder", "deletePlaylist");
   if (p.kind === "smart" && p.access === "owner") out.push("editRules");
   if (editable(p)) {

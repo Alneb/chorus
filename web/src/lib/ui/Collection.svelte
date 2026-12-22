@@ -10,7 +10,7 @@
   import { count } from "../format";
   import { player } from "../player";
   import { href } from "../router.svelte";
-  import { plain } from "../search";
+  import { hasWords } from "../search";
   import type { SortPlace } from "../sortMemory";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
@@ -37,13 +37,7 @@
   /** The album or artist whose songs alone are listed; gone from here, all are again. */
   let picked: string | undefined = $state();
 
-  const matching = $derived.by(() => {
-    const parts = plain(words).split(" ");
-    return tracks.filter((t) => {
-      const name = plain(`${t.title} ${t.artist} ${t.album}`);
-      return parts.every((w) => name.includes(w));
-    });
-  });
+  const matching = $derived(tracks.filter((t) => hasWords(words, t)));
 
   function grouped(songs: readonly Track[], by: Exclude<View, "songs">): Group[] {
     const groups: Partial<Record<string, Group>> = {};

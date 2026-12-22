@@ -10,6 +10,8 @@
   import { prefs } from "../lib/prefs.svelte";
   import { trackOf } from "../lib/song";
   import { standing } from "../lib/standing.svelte";
+  import { hasWords } from "../lib/search";
+  import FindBox, { LONG } from "../lib/ui/FindBox.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
@@ -18,6 +20,8 @@
   import SortBy from "../lib/ui/SortBy.svelte";
   import { songKeys, sorts } from "../lib/ui/sorting.svelte";
 
+  let words = $state("");
+  const finding = $derived(words.trim() !== "");
   const only = $derived(prefs.ownedOnly && !standing.guest);
 
   async function loved(): Promise<{ tracks: Track[]; named: { title: string; artist: string }[] }> {
@@ -34,14 +38,18 @@
 </LibraryHead>
 <Load on={changes.library} load={loved}>
   {#snippet children({ tracks: all, named })}
-    {@const tracks = sorts.arrange("loved", only ? all.filter((t) => streams(t) === undefined) : all, songKeys)}
+    {@const every = sorts.arrange("loved", only ? all.filter((t) => streams(t) === undefined) : all, songKeys)}
+    {@const tracks = finding ? every.filter((t) => hasWords(words, t)) : every}
     {@const ids = tracks.map((t) => t.id)}
     <p class="acts">
       <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "tracks" }, ids, player.shuffled ? undefined : 0); }}><Icon name="play" fill />Play</button>
       <button type="button" class="quiet" disabled={ids.length === 0} onclick={() => { player.shuffle({ kind: "tracks" }, ids); }}><Icon name="shuffle" />Shuffle</button>
       <span class="soft">{count(tracks.length, "song")}</span>
+      {#if every.length >= LONG || finding}<FindBox bind:words what="loved songs" />{/if}
     </p>
-    {#if tracks.length === 0 && named.length === 0}
+    {#if tracks.length === 0 && finding}
+      <p class="soft empty">No loved song has those words.</p>
+    {:else if tracks.length === 0 && named.length === 0}
       <p class="soft empty">Love a song with its heart and it shows up here.</p>
     {:else}
       <SongTable {tracks} columns={["cover", "album", "format"]} play={(i) => { player.play({ kind: "tracks" }, ids, i); }} />

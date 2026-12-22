@@ -25,6 +25,12 @@ export function namedLists<L extends { name: string }>(words: string, lists: rea
   return asked.length === 0 ? [] : lists.filter((l) => { const name = plain(l.name).split(" "); return asked.every((q) => name.some((w) => w.startsWith(q))); });
 }
 
+/** Songs having every word of `words` in their title, artist or album. */
+export function hasWords(words: string, t: Pick<Track, "title" | "artist" | "album">): boolean {
+  const name = plain(`${t.title} ${t.artist} ${t.album}`);
+  return plain(words).split(" ").every((w) => name.includes(w));
+}
+
 interface Found<A, B, S> {
   artists: readonly A[];
   albums: readonly B[];
