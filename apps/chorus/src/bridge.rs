@@ -20,7 +20,7 @@ use chorus_client_core::api::{Failure, RawAnswer};
 use chorus_client_core::flat;
 use chorus_client_core::line;
 use chorus_client_core::lyrics;
-use chorus_client_core::reads::{self, ReadError};
+use chorus_client_core::reads::{self, ReadError, Reads};
 use chorus_client_core::writes::Op;
 use chorus_wire::batch::Batch;
 use reqwest::{Method, StatusCode};
