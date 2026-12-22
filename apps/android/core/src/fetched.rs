@@ -186,7 +186,7 @@ mod tests {
                 asked(4, DownloadStateDto::Filed),
             ],
             now: Some(now),
-            format: chorus_wire::downloads::DownloadFormat::default(),
+            format: chorus_domain::download::DownloadFormat::default(),
         };
         let f = shown(&crate::shelf::tests::shelf(), &all);
         let arriving = f.now.unwrap();
