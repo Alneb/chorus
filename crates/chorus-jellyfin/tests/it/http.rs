@@ -180,6 +180,7 @@ async fn quick_connect_is_a_pairing_somebody_approves() {
 async fn lists_filter_sort_page_and_search() {
     let w = world().await;
     let (auth, me) = w.sign_in().await;
+    assert_eq!(w.get("/Studios?SortBy=SortName", &auth).await["Items"], json!([]));
     let narrow = w.get("/Items/Filters?IncludeItemTypes=Audio", &auth).await;
     assert!(narrow["Genres"].is_array() && narrow["Years"].is_array(), "{narrow}");
     let albums =

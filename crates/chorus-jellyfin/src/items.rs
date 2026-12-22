@@ -47,6 +47,8 @@ pub(crate) async fn answer(
         ["items", "root"] => dto::library(&app.server_id),
         ["artists"] => of_kind(app, call, device, ListKind::Artists { leads: false }).await?,
         ["artists", "albumartists"] => of_kind(app, call, device, ListKind::Artists { leads: true }).await?,
+        // Nothing here says who released what; an app's filters wait for an answer.
+        ["studios"] => dto::page(Vec::new(), 0, 0),
         ["genres" | "musicgenres"] => {
             let all = genres(app, call).await?;
             paged(app, call, device, all).await?

@@ -175,7 +175,10 @@ void test("a song put on a playlist is taken back", () =>
     await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
     await page.getByRole("menuitem", { name: "Add to a playlist…" }).click();
     await page.getByRole("menuitem", { name: "Undone" }).click();
-    const held = async (): Promise<number> => (await ask<{ name: string; entries: number }[]>(page, "/api/playlists")).find((p) => p.name === "Undone")?.entries ?? -1;
+    const held = async (): Promise<number> => {
+      const { playlists } = await ask<{ playlists: { name: string; entries: number }[] }>(page, "/api/playlists");
+      return playlists.find((p) => p.name === "Undone")?.entries ?? -1;
+    };
     await page.getByText("Added 1 song to Undone").waitFor();
     assert.equal(await held(), 1);
     await page.getByRole("button", { name: "Undo" }).click();

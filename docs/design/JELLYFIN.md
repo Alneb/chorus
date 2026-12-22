@@ -32,7 +32,7 @@ crate has one route and matches lower-cased paths itself.
 | Server | `System/Info[/Public]`, `System/Ping`, `Branding/Configuration`, `DisplayPreferences` (fixed) |
 | Person | `Users/Me`, `Users/{id}` (the caller only), `UserViews` (one library, "Music") |
 | Lists | `Items` for songs, albums, artists, playlists and genres, with filters (album, artist, genre, year, loved, played, first letter, search) and every sort Finamp offers; `Artists`, `Artists/AlbumArtists`, `Genres`, `Items/Latest` |
-| Narrowing | `Items/Filters`: the genres and years there are |
+| Narrowing | `Items/Filters`: the genres and years there are; `Studios`: always none |
 | Suggestions | `{kind}/{id}/InstantMix` (the person's shuffler over the item's genre), `…/Similar` |
 | Audio | `Items/{id}/File` and `/Download` (the original), `Audio/{id}/stream[.ext]`, `/universal`, `/main.m3u8`, `Items/{id}/PlaybackInfo`, `Audio/{id}/Lyrics` |
 | Pictures | `Items/{id}/Images/Primary`, without a credential as in Jellyfin |
