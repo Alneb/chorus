@@ -22,8 +22,8 @@ use crate::scopes::{self, Cred};
 
 /// What a guest may call that others need a right for: their account, their settings and those of
 /// their own devices, finding songs, albums and artists at the providers and playing them, their own
-/// playlists, loves, queue and history, and what changed in those.
-const OPEN: [&str; 47] = [
+/// playlists, loves, queue, history and players, and what changed in those.
+const OPEN: [&str; 48] = [
     "DELETE /api/likes/00000000-0000-4000-8000-000000000001",
     "DELETE /api/listens/00000000-0000-4000-8000-000000000001",
     "DELETE /api/playlist-folders/00000000-0000-4000-8000-000000000001",
@@ -56,6 +56,7 @@ const OPEN: [&str; 47] = [
     "PATCH /api/me/settings",
     "PATCH /api/playlist-folders/00000000-0000-4000-8000-000000000001",
     "PATCH /api/playlists/00000000-0000-4000-8000-000000000001",
+    "POST /api/apps/00000000-0000-4000-8000-000000000001/command",
     "POST /api/batch",
     "POST /api/discover/find",
     "POST /api/discover/materialise",

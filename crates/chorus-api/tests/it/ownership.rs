@@ -123,6 +123,7 @@ impl World {
             ("POST /api/playlists/{id}/copy", json!({})),
             ("PUT /api/devices/{id}/stream-quality", json!({"quality": {"wifi": "low", "mobile": "low"}})),
             ("POST /api/devices/{id}/admin", json!({"admin": false})),
+            ("POST /api/apps/{device}/command", json!({"kind": "pause"})),
         ];
         let ids = vec![
             ("PlaylistUid", pl.clone()),

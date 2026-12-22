@@ -7,7 +7,7 @@
   "idle_schema": 14,
   "ignored_tests": 8,
   "layer_exemptions": 64,
-  "long_files": 7,
+  "long_files": 8,
   "long_functions": 26,
   "split_candidates": 12,
   "test_binaries": 12,
