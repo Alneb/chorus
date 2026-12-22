@@ -258,7 +258,8 @@ fn strip_one(s: &str) -> Option<(String, Decoration)> {
         }
     }
     // A bare " feat. X" at the end.
-    let folded = s.to_lowercase();
+    // ASCII only: another case may be longer ("İ"), and the cut would land elsewhere.
+    let folded = s.to_ascii_lowercase();
     for cue in [" feat. ", " feat ", " ft. ", " featuring "] {
         if let Some(at) = folded.rfind(cue)
             && s.is_char_boundary(at)
@@ -331,6 +332,11 @@ mod tests {
 
     fn core(s: &str) -> String {
         Title::parse(s).core_key().into_string()
+    }
+
+    #[test]
+    fn a_credit_comes_off_where_it_starts_whatever_the_letters() {
+        assert_eq!(Title::parse("İyi İnsan FEAT. Tarkan").core(), "İyi İnsan");
     }
 
     #[test]
