@@ -1009,11 +1009,14 @@ impl WriteTx {
         Ok(n)
     }
 
-    /// Releases without a track go; the rest are hidden and owned as their tracks say. `changed`:
+    /// Releases without a track go, but for one whose last track was moved out by hand: it stays, hidden,
+    /// for the undo to put the track back. The rest are hidden and owned as their tracks say. `changed`:
     /// those whose tracks or songs changed, which clients refetch unless gone for them.
     async fn settle_releases(&mut self, mut changed: BTreeSet<i64>) -> Result<u64> {
         let releases = sqlx::query_scalar!(
             r#"DELETE FROM release WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.release_id = release.id)
+                 AND NOT EXISTS (SELECT 1 FROM event e WHERE e.kind = 'set_override' AND e.undone_by IS NULL
+                                   AND json_extract(e.payload, '$.releases[0]') = release.id)
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())

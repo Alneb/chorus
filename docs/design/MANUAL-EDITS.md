@@ -65,6 +65,7 @@ Sync: the old artist is a delete; the survivor and every release and recording c
 
 - The disc is created when the edition doesn't have it yet (logged). Without `position` the track goes to the end of the disc. An old disc left empty is deleted (logged), so the edition doesn't show an empty disc.
 - The track row itself moves: its copies, likes and playlist entries follow it, and its uuid stays.
+- An edition whose last track was moved out stays, hidden, while the move stands, so undoing it finds the album, its artists and its stars again.
 - The lock is `user_override('track', id, 'release')`. On a rescan, `library.rs::moved_track` keeps a locked track for the same file and recording instead of placing the file by its tags (`place_track`). A mutation check shows the move is otherwise undone by the next scan.
 - Refused when the destination edition already has the recording (a track per recording per edition): merge the two tracks instead.
 - If the user retags the file as another recording, the tags win again: the lock only holds for the recording that was moved.
