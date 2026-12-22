@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 28 | 17 | 16 | 61 |
 | C: TUI (rest of M3) | 48 | 10 | 11 | 69 |
 | D: web (M6) | 38 | 10 | 5 | 53 |
-| E: clean and complete (M4 + M5) | 24 | 13 | 23 | 60 |
+| E: clean and complete (M4 + M5) | 24 | 14 | 22 | 60 |
 | F: later milestones (M7, M9–M14) | 9 | 9 | 30 | 48 |
-| **all** | 209 | 68 | 85 | 362 |
+| **all** | 209 | 69 | 84 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 39 | 5 | 11 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
-| M4 | 26 | 10 | 10 | 46 |
+| M4 | 26 | 11 | 9 | 46 |
 | M5 | 4 | 4 | 12 | 20 |
 | M6 | 34 | 9 | 5 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -176,7 +176,7 @@ would belong to.
 | G-092 | partial | M6 | D | Server settings not in the DB yet: the transcode cache budget, a scan schedule; the web admin page for settings **Built (session 017):** the web page for the settings there are. | [SETTINGS](design/SETTINGS.md) |
 | G-090 | done | M3 | C | TUI search: the server's ranked search (typo tolerance) as the online upgrade **Found built (registry fixed in session 017):** client-core `search::{Mode, search}` asks `/api/search` online (3 s bound, mirror fallback) since 22a6be2 (session 012); the TUI passes `Mode::Auto` unless offline and labels the answer "ranked by the server". | [TUI](design/TUI.md) |
 | G-091 | partial | M3 | C | TUI keys and touch: mouse taps and wheel everywhere built (session 012); moving through the lyrics by key built with G-221. **Multi-select built (after session 017):** `Shift+↑↓` marks rows in the Library, Search, the Queue and album, artist and playlist pages; Enter, `e`, `a`, `C` and `x` act on all of them. Left: selecting and copying lyrics lines (tuna's `v`, `y`) **The terminal app gets fixes only (owner, 2026-12-22):** its part isn't planned. | [TUI](design/TUI.md) |
-| G-093 | missing | M4 | E | Lyrics: songLyrics v2 (`enhanced=true`: kinds, word cues), choosing or hiding a version, a user's own lyrics | [LYRICS](design/LYRICS.md) |
+| G-093 | partial | M4 | E | Lyrics: songLyrics v2 (`enhanced=true`: kinds, word cues), choosing or hiding a version, a user's own lyrics **Built (2026-12-22):** a person picks the version shown first. Left: the rest | [LYRICS](design/LYRICS.md) |
 | G-094 | done | M4 | E | Lyrics sidecars other than `.lrc`: `.txt` built (session 013, c295e60); `.elrc`, `.ttml`, `.srt` left **Built (2026-12-22):** all of them, beside the song | [LYRICS](design/LYRICS.md) |
 | G-095 | done | M4 | E | ID3 `SYLT` lyrics with MPEG-frame timestamps (skipped with a log line) **Built (2026-12-22):** by the frames of the file | [LYRICS](design/LYRICS.md) |
 | G-096 | done | M6 | D | The LRCLIB on/off switch on the web settings page **Done (2026-12-22):** the server setting `lyrics_lookup` (Server → Settings → Lyrics), applied without a restart; `--lrclib false` still wins | [LYRICS](design/LYRICS.md) |
