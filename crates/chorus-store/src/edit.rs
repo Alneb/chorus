@@ -798,3 +798,44 @@ impl crate::Store {
             .ok_or(StoreError::NotFound("copy"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+
+    use super::*;
+    use crate::AlbumOrder;
+    use crate::testutil::{add_file, artist, file, store};
+
+    /// The last track moved out of an album: the emptied edition was deleted, and the undo failed on it.
+    #[tokio::test]
+    async fn the_last_track_moved_out_of_an_album_can_come_back() {
+        let (store, _dir) = store().await;
+        let mut lone = file("A/1.opus", "Shell of Light", 1, Codec::Opus);
+        lone.tags.album = "Lone".into();
+        lone.tags.album_artists = vec![artist("Various Artists")];
+        let (_, track) = add_file(&store, &lone).await;
+        add_file(&store, &file("B/1.opus", "Archangel", 1, Codec::Opus)).await;
+        let from = store.track(track).await.unwrap().unwrap().album_id;
+        let albums = async || -> Vec<(String, u32)> {
+            let rows = store.albums(AlbumOrder::AlphabeticalByName, crate::Editions::Every, 0, 10).await.unwrap();
+            rows.into_iter().map(|a| (a.name, a.song_count)).collect()
+        };
+        let before = albums().await;
+        assert_eq!(before, [("Lone".to_owned(), 1), ("Untrue".to_owned(), 1)]);
+        let rows = store.albums(AlbumOrder::AlphabeticalByName, crate::Editions::Every, 0, 10).await.unwrap();
+        let into = rows.iter().find(|a| a.id != from).unwrap().id;
+
+        let mut tx = store.write().await.unwrap();
+        let edit = Edit::MoveTrack { track, release: into, disc: 1, position: None };
+        let event = tx.edit(&edit, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(albums().await, [("Untrue".to_owned(), 2)], "the emptied album is in no list");
+
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(albums().await, before);
+        assert_eq!(store.track(track).await.unwrap().unwrap().album_id, from);
+    }
+}

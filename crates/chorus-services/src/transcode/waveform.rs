@@ -43,9 +43,9 @@ impl Transcoder {
             return Ok(Vec::new());
         }
         let levels = levels(&heard);
-        let part = disk_cache::part_path(&entry);
-        tokio::fs::write(&part, &levels).await.map_err(TranscodeError::Cache)?;
-        tokio::fs::rename(&part, &entry).await.map_err(TranscodeError::Cache)?;
+        let part = disk_cache::Part::of(&entry);
+        tokio::fs::write(&part.0, &levels).await.map_err(TranscodeError::Cache)?;
+        tokio::fs::rename(&part.0, &entry).await.map_err(TranscodeError::Cache)?;
         self.budget.added(LEVELS as u64).await;
         Ok(levels)
     }

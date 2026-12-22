@@ -2,7 +2,7 @@
 //!
 //! Stages, each logged by name (the house rule: long jobs narrate themselves):
 //! 1. **walk**: list audio files under the library root with their size and mtime. Unreadable
-//!    entries are logged and counted, never fatal.
+//!    entries are logged and counted, never fatal; what the index knows inside them is kept.
 //! 2. **diff**: compare with the index's fingerprints. Unchanged files (same size and mtime) are
 //!    only marked as seen; their tags are not re-read. This is what makes a rescan of an
 //!    unchanged 100k library cost a directory walk and one indexed UPDATE per file.
@@ -11,7 +11,7 @@
 //!    change log gets one row per touched entity per batch, not per file). Embedded lyrics are
 //!    read here too, from the same native tag read. A new file that is a lost one at another path
 //!    takes over its row (`moved`).
-//!    **3b, lyrics**: sidecar `.lrc` (and plain `.txt`) files that are new or changed, or whose song was re-read,
+//!    **3b, lyrics**: sidecar files (`.lrc`, `.elrc`, `.srt`, `.ttml`, plain `.txt`) that are new or changed, or whose song was re-read,
 //!    are read and attached to the songs they name (docs/design/LYRICS.md §5).
 //!    **3c, origins**: every copy's origin (rip, download from Spotify…) is read again from its
 //!    path, so a moved file follows its folder; the owner's own choice stays (`settle_origins`).
@@ -39,6 +39,7 @@ use chorus_domain::id::{Isrc, LibraryDirId, Mbid};
 use chorus_domain::key::NameKey;
 use chorus_domain::library_file::{LibraryFile, Sidecar};
 use chorus_domain::lyrics::{self as lyrics, Language, LyricsKind, LyricsSource, SidecarMatch, Version};
+use chorus_domain::lyrics_file;
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::release::{self, PartialDate};
 use chorus_domain::split;
@@ -48,9 +49,7 @@ use chorus_store::{
     StoreError, TagArtist, TagFacts,
 };
 use chorus_wire::curation::ScanProgress;
-use lofty::config::{ParseOptions, ParsingMode};
-use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
-use lofty::probe::Probe;
+use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::tag::{ItemKey, Tag};
 use thiserror::Error;
 use tokio::sync::watch;
@@ -59,7 +58,9 @@ use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use crate::hearing::Ears;
+use crate::rawtags::{self, WholeRead};
 use moved::Lost;
+use walk::{Found, Walked};
 
 /// Files per write transaction. Big enough to amortise commits, small enough that progress shows.
 const BATCH: usize = 256;
@@ -78,25 +79,10 @@ pub enum ScanError {
 /// The result of a scan, also written to the `scan` table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScanReport {
+    pub scan: ScanId,
     pub counts: ScanCounts,
     pub identify: IdentifyReport,
     pub millis: u128,
-}
-
-/// A file found by the walk.
-#[derive(Debug, Clone)]
-struct Found {
-    rel: LibPath,
-    key: String,
-    fp: FileFingerprint,
-}
-
-/// What the walk lists: audio files and sidecar `.lrc` files, apart.
-#[derive(Debug, Default)]
-struct Walked {
-    audio: Vec<Found>,
-    sidecars: Vec<Found>,
-    errors: Vec<String>,
 }
 
 /// One audio file read: what the index keeps, and its embedded lyrics.
@@ -190,7 +176,7 @@ impl Scanner {
                     millis,
                     "scan finished"
                 );
-                Ok(ScanReport { counts, identify, millis })
+                Ok(ScanReport { scan, counts, identify, millis })
             }
             Err(e) => {
                 // Best effort: what ended the scan is the error to report.
@@ -211,26 +197,9 @@ impl Scanner {
     ) -> Result<IdentifyReport, ScanError> {
         let (started_at, root) = (now_ms(), self.root.as_path());
         self.report(started_at, ScanStage::Walk, 0, None);
-        info!(stage = "walk", root = %root.display(), "listing audio files");
-        let (r, stop) = (Arc::clone(&self.root), self.stop.clone());
-        let Walked { audio: found, sidecars, errors: walk_errors } =
-            tokio::task::spawn_blocking(move || walk(&r, &stop))
-                .await
-                .unwrap_or_else(|e| Walked { errors: vec![format!("walk task failed: {e}")], ..Walked::default() });
+        let Walked { audio: found, sidecars, unread, broken_off, .. } = self.walked(counts).await;
         // A walk cut short saw only some files: nothing may be concluded from it.
         self.go_on()?;
-        for e in &walk_errors {
-            warn!(stage = "walk", error = %e, "skipped an entry");
-        }
-        counts.seen = found.len() as u64;
-        counts.errors += walk_errors.len() as u64;
-        info!(
-            stage = "walk",
-            files = counts.seen,
-            sidecars = sidecars.len(),
-            errors = walk_errors.len(),
-            "walk finished"
-        );
         let songs = SongIndex::new(&found);
 
         self.report(started_at, ScanStage::Diff, 0, Some(counts.seen));
@@ -242,8 +211,8 @@ impl Scanner {
         if emptied {
             warn!(stage = "walk", root = %root.display(), kept = known.len(), "the directory has no songs any more: an unmounted disk? Its files are kept");
         }
-        let walk_complete = walk_errors.is_empty() && !emptied;
-        let mut lost = self.lost(dir, &found, &known, walk_complete).await?;
+        let walk_complete = !broken_off && !emptied;
+        let mut lost = self.lost(dir, &found, &known, &unread, walk_complete).await?;
         let (unchanged, to_read) = diff(found, &known);
         let mut reread: HashSet<String> = HashSet::new();
         info!(stage = "diff", unchanged = unchanged.len(), to_read = to_read.len(), "diff finished");
@@ -252,6 +221,7 @@ impl Scanner {
             tx.touch_files(scan, chunk).await?;
             tx.commit().await?;
         }
+        self.keep_unread(scan, &unread).await?;
 
         let total = Some(to_read.len() as u64);
         self.report(started_at, ScanStage::Read, 0, total);
@@ -306,18 +276,21 @@ impl Scanner {
     }
 
     /// The indexed files the walk didn't find, when some found file is new (else nothing can have
-    /// moved). After an incomplete walk they may only be unreadable: none counts as moved.
+    /// moved). After an incomplete walk, and in a place it couldn't look into, they may only be
+    /// unreadable: none counts as moved.
     async fn lost(
         &self,
         dir: LibraryDirId,
         found: &[Found],
         known: &HashMap<String, FileFingerprint>,
+        unread: &[String],
         walk_complete: bool,
     ) -> Result<Lost, ScanError> {
         if !walk_complete || found.iter().all(|f| known.contains_key(&f.key)) {
             return Ok(Lost::default());
         }
-        let there: HashSet<String> = found.iter().map(|f| f.key.clone()).collect();
+        let unseen = known.keys().filter(|k| unread.iter().any(|place| walk::is_in(k, place)));
+        let there: HashSet<String> = found.iter().map(|f| &f.key).chain(unseen).cloned().collect();
         Ok(Lost::new(self.store.vanished_files(dir, &there).await?))
     }
 
@@ -406,7 +379,7 @@ impl Scanner {
         for f in sidecars {
             let matched = songs.matches(&f.rel, &bare);
             // Not stored and not touched: a `.txt` stored earlier whose song is gone is swept.
-            if matched.is_empty() && is_plain_text(f.rel.as_path()) {
+            if matched.is_empty() && sidecar_format(f.rel.as_path()) == Some(Sidecar::PlainText) {
                 continue;
             }
             if known.get(&f.key) != Some(&f.fp) || matched.iter().any(|(song, ..)| reread.contains(&path_key(song))) {
@@ -444,6 +417,7 @@ impl Scanner {
                         continue;
                     }
                 };
+                let text = lyrics_file::as_lrc(sidecar_format(f.rel.as_path()).unwrap_or(Sidecar::Lrc), &text);
                 let named = !matched.is_empty();
                 let attach: Vec<SidecarVersion> = matched
                     .into_iter()
@@ -535,72 +509,11 @@ pub fn watched(root: &Path, path: &Path, entry: Entry) -> bool {
     }
 }
 
-fn mtime_ms(meta: &std::fs::Metadata) -> UnixMs {
-    let ms = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-    UnixMs(ms)
-}
-
-/// Stage 1: list audio files and lyrics sidecars with their fingerprints, and the entries that
-/// could not be read (each one a log line). Cut short once `stop` is cancelled.
-fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
-    let mut out = Walked::default();
-    let Walked { audio: found, sidecars, errors } = &mut out;
-    // Hidden entries (".tuna-incoming/", ".stfolder/") are other programs' work in progress:
-    // the first real scan met four half-downloaded `.temp.opus` files there. See `is_hidden` for
-    // why a leading dot alone is not enough. The root itself is exempt (depth 0).
-    let walker = walkdir::WalkDir::new(root.as_path())
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| e.depth() == 0 || !is_hidden(e.file_name()))
-        .take_while(|_| !stop.is_cancelled());
-    for entry in walker {
-        let entry = match entry {
-            Ok(e) => e,
-            Err(e) => {
-                errors.push(e.to_string());
-                continue;
-            }
-        };
-        let into = match LibraryFile::of_path(entry.path()) {
-            Some(LibraryFile::Audio) => &mut *found,
-            Some(LibraryFile::Lyrics(_)) => &mut *sidecars,
-            // Playlist files are imported after the scans.
-            Some(LibraryFile::Playlist(_)) | None => continue,
-        };
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let rel = match root.relativise(entry.path()) {
-            Ok(r) => r,
-            Err(e) => {
-                errors.push(e.to_string());
-                continue;
-            }
-        };
-        if rel.as_path().to_str().is_none() {
-            errors.push(format!("not UTF-8, skipped: {}", entry.path().display()));
-            continue;
-        }
-        match entry.metadata() {
-            Ok(m) => {
-                let key = path_key(&rel);
-                into.push(Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } });
-            }
-            Err(e) => errors.push(format!("{}: {e}", entry.path().display())),
-        }
+fn sidecar_format(path: &Path) -> Option<Sidecar> {
+    match LibraryFile::of_path(path)? {
+        LibraryFile::Lyrics(sidecar) => Some(sidecar),
+        LibraryFile::Audio | LibraryFile::Playlist(_) => None,
     }
-    found.sort_by(|a, b| a.key.cmp(&b.key));
-    sidecars.sort_by(|a, b| a.key.cmp(&b.key));
-    out
-}
-
-/// A `.txt` sidecar ([`Sidecar::PlainText`]).
-fn is_plain_text(path: &Path) -> bool {
-    LibraryFile::of_path(path) == Some(LibraryFile::Lyrics(Sidecar::PlainText))
 }
 
 /// A sidecar's folder and stem.
@@ -693,17 +606,10 @@ fn diff(found: Vec<Found>, known: &HashMap<String, FileFingerprint>) -> (Vec<Str
 /// Stage 3, one file: tags + properties → [`NewLocalFile`], and its embedded lyrics.
 fn read_file(root: &LibRoot, f: &Found) -> Result<ReadFile, String> {
     let abs = root.join(&f.rel);
-    let opts = ParseOptions::new().read_cover_art(false).parsing_mode(ParsingMode::Relaxed);
-    let tagged: TaggedFile =
-        Probe::open(&abs).and_then(|p| p.options(opts).read()).map_err(|e| format!("{}: {e}", abs.display()))?;
+    let WholeRead { tagged, raw } = rawtags::read_whole(&abs)?;
     let props = tagged.properties();
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
     let duration = u64::try_from(props.duration().as_millis()).ok().filter(|d| *d > 0).map(DurationMs);
-    // A file whose raw tags can't be read is still indexed from the generic view.
-    let raw = crate::rawtags::read_raw(&abs, tagged.file_type())
-        .inspect_err(|e| warn!(stage = "read", error = %e, "raw tags unreadable"))
-        .ok();
-    let (raw_tags, embedded) = raw.map_or((None, Vec::new()), |r| (Some(r.tags), r.lyrics));
     let file = NewLocalFile {
         codec: codec_of(tagged.file_type()),
         size: f.fp.size,
@@ -714,10 +620,10 @@ fn read_file(root: &LibRoot, f: &Found) -> Result<ReadFile, String> {
         channels: props.channels().filter(|c| *c > 0),
         has_lrc: abs.with_extension("lrc").is_file(),
         tags: facts_from_tag(tag, &f.rel),
-        raw_tags,
+        raw_tags: Some(raw.tags),
         path: f.rel.clone(),
     };
-    Ok(ReadFile { file, lyrics: embedded_versions(embedded) })
+    Ok(ReadFile { file, lyrics: embedded_versions(raw.lyrics) })
 }
 
 /// lofty's container type → chorus's codec. MP4 can hold ALAC as well as AAC; calling it AAC is
@@ -752,6 +658,19 @@ fn leading_number(s: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
+/// A track number as printed when it is more than a number: a vinyl side's "A1", "B", "12b". Whatever
+/// else a field may hold ("Track 3") is no number.
+fn printed_number(s: &str) -> Option<String> {
+    let s = s.split('/').next().unwrap_or_default().trim();
+    let letters = |s: &str| s.bytes().all(|b| b.is_ascii_alphabetic());
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let side = s.trim_end_matches(|c: char| c.is_ascii_digit());
+    let part = s.trim_start_matches(|c: char| c.is_ascii_digit());
+    let of_a_side = (1..=2).contains(&side.len()) && letters(side) && s.len() - side.len() <= 2;
+    let lettered = part.len() == 1 && letters(part) && digits(&s[..s.len() - 1]) && s.len() <= 4;
+    (of_a_side || lettered).then(|| s.to_ascii_uppercase())
+}
+
 /// What the tags say about the release and medium. The date is the release date, falling back
 /// to the year and recording date fields (most taggers write only one of them).
 fn edition_of(tag: Option<&Tag>, album_from: AlbumFrom) -> EditionFacts {
@@ -770,6 +689,7 @@ fn edition_of(tag: Option<&Tag>, album_from: AlbumFrom) -> EditionFacts {
         barcode: text(tag, ItemKey::Barcode),
         media: text(tag, ItemKey::OriginalMediaType).as_deref().and_then(release::parse_medium_format),
         disc_title: text(tag, ItemKey::SetSubtitle),
+        number: text(tag, ItemKey::TrackNumber).as_deref().and_then(printed_number),
         album_from,
     }
 }
@@ -881,3 +801,4 @@ mod moved_tests;
 
 #[cfg(test)]
 mod tests;
+mod walk;

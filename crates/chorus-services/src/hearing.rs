@@ -116,19 +116,40 @@ impl Ears {
 }
 
 /// Read the audio of up to `limit` files that weren't read yet, one at a time (a whole library is
-/// gigabytes of reading, behind whatever plays). How many were due.
+/// gigabytes of reading, behind whatever plays). How many were read. A file that isn't there (its
+/// disk is away) is passed over, not remembered as unreadable: it is due again next time.
 pub async fn hear_pass(store: &Store, ears: &Ears, limit: u32) -> Result<u32, HearPassError> {
-    let due = store.unheard_files(ears.fingerprints(), limit).await?;
-    for f in &due {
-        let facts = ears.hear(&f.path).await?;
-        let mut tx = store.write().await?;
-        tx.put_audio_facts(f.file, f.version, &facts).await?;
-        tx.commit().await?;
+    let (mut heard, mut away, mut last) = (0, 0, 0);
+    while heard < limit {
+        let due = store.unheard_files(ears.fingerprints(), last, limit - heard).await?;
+        let Some(end) = due.last() else { break };
+        last = end.file;
+        for f in &due {
+            if !is_there(&f.path).await {
+                away += 1;
+                continue;
+            }
+            let facts = ears.hear(&f.path).await?;
+            if facts.hash.is_none() && !is_there(&f.path).await {
+                away += 1;
+                continue;
+            }
+            let mut tx = store.write().await?;
+            tx.put_audio_facts(f.file, f.version, &facts).await?;
+            tx.commit().await?;
+            heard += 1;
+        }
     }
-    if !due.is_empty() {
-        info!(files = due.len(), fingerprints = ears.fingerprints(), "read the audio of files");
+    if heard + away > 0 {
+        info!(files = heard, away, fingerprints = ears.fingerprints(), "read the audio of files");
     }
-    Ok(u32::try_from(due.len()).unwrap_or(u32::MAX))
+    Ok(heard)
+}
+
+/// Whether a file of the library can be looked at now (its disk is mounted): asked before a failed
+/// reading is held against the file.
+pub(crate) async fn is_there(file: &Path) -> bool {
+    tokio::fs::metadata(file).await.is_ok_and(|m| m.is_file())
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -166,7 +187,30 @@ fn hex32(s: &str) -> Option<[u8; 32]> {
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::path::LibRoot;
+    use chorus_store::testutil::store_with_lib;
+
     use super::*;
+    use crate::scanner::Scanner;
+    use crate::testutil::wav;
+
+    /// As `loudness`'s test: an unmounted disk's files aren't remembered as unreadable.
+    #[tokio::test]
+    async fn a_file_that_is_away_is_read_when_it_is_back() {
+        let (store, dir) = store_with_lib().await;
+        let lib = dir.path().join("lib");
+        for song in ["Music/A/1.wav", "Music/A/2.wav"] {
+            wav(&lib.join(song));
+        }
+        Scanner::new(store.clone(), LibRoot::new(&lib).unwrap()).scan().await.unwrap();
+        std::fs::rename(lib.join("Music/A/1.wav"), dir.path().join("away.wav")).unwrap();
+        // A program that fails on every file.
+        let ears = Ears::new("false", None);
+        assert_eq!(hear_pass(&store, &ears, 1).await.unwrap(), 1, "the one that is there, behind the other");
+        assert_eq!(hear_pass(&store, &ears, 1).await.unwrap(), 0, "remembered");
+        std::fs::rename(dir.path().join("away.wav"), lib.join("Music/A/1.wav")).unwrap();
+        assert_eq!(hear_pass(&store, &ears, 1).await.unwrap(), 1, "back, and read");
+    }
 
     #[test]
     fn checksums_are_read_as_printed() {

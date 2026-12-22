@@ -38,6 +38,7 @@ use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryTy
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_domain::title::{Title, album_core};
 
+pub use crate::album_from::AlbumFrom;
 use crate::claim::Placed;
 use crate::scan::ScanId;
 use crate::{Result, Store, StoreError, WriteTx};
@@ -91,39 +92,10 @@ pub struct EditionFacts {
     pub media: Option<MediumFormat>,
     /// The disc's own title (DISCSUBTITLE).
     pub disc_title: Option<String>,
+    /// The track's printed number when it is more than a number ("A1").
+    pub number: Option<String>,
     /// Where the album title came from: the tags, or the scanner's guess (the folder name).
     pub album_from: AlbumFrom,
-}
-
-/// Where [`TagFacts::album`] came from. A guessed title is stored with the source `inferred`,
-/// and the identify stage may move such a file into its folder's tagged album (with a review
-/// item to confirm; the owner's "inherit + review", decisions_owner.md).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum AlbumFrom {
-    #[default]
-    Tags,
-    /// No album tag: the folder's name (or the title, for a file at the root).
-    Path,
-    /// A stream provider's row, not a file (`remote.rs`): every name in the facts is its.
-    Provider,
-}
-
-impl AlbumFrom {
-    pub const fn alias_source(self) -> AliasSource {
-        match self {
-            Self::Tags => AliasSource::FileTag,
-            Self::Path => AliasSource::Inferred,
-            Self::Provider => AliasSource::Provider,
-        }
-    }
-
-    /// The source of the other names (artists, titles): only an album is ever guessed.
-    const fn name_source(self) -> AliasSource {
-        match self {
-            Self::Tags | Self::Path => AliasSource::FileTag,
-            Self::Provider => AliasSource::Provider,
-        }
-    }
 }
 
 impl EditionFacts {
@@ -368,14 +340,15 @@ impl WriteTx {
     ) -> Result<i64> {
         let medium = self.ensure_medium(release, tags).await?;
         let position = tags.track.map(i64::from);
-        let number = tags.track.map(|n| n.to_string());
+        let number = tags.edition.number.clone().or_else(|| tags.track.map(|n| n.to_string()));
         let duration = duration.map(|d| u64_to_i64(d.0));
         let (rel, rec) = (release.raw(), recording.raw());
         let uuid = public_id();
         let added = sqlx::query!(
             "INSERT INTO track (uuid, release_id, medium_id, recording_id, position, number, title, credit_id, duration_ms)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (release_id, recording_id) DO NOTHING",
+             ON CONFLICT (release_id, recording_id) DO UPDATE SET number = excluded.number
+                WHERE track.number IS NULL AND excluded.position IS NULL AND excluded.number IS NOT NULL",
             uuid,
             rel,
             medium,
@@ -507,8 +480,8 @@ impl WriteTx {
         let updated = sqlx::query!(
             "UPDATE copy SET recording_id = ?, track_id = ?, codec = ?, duration_ms = ?, bitrate_kbps = ?,
                              sample_rate = ?, channels = ?, has_lrc = ?, status = 'present',
-                             -- Other audio, so measure it again; a retag keeps the level.
-                             loudness = CASE WHEN codec = ? AND duration_ms IS ? THEN loudness END
+                             -- Other audio, so measure it again (as one that couldn't be read); a retag keeps the level.
+                             loudness = CASE WHEN codec = ? AND duration_ms IS ? AND loudness <> 'null' THEN loudness END
              WHERE file_id = ? AND segment_start_ms IS NULL",
             recording,
             track,
@@ -1039,11 +1012,14 @@ impl WriteTx {
         Ok(n)
     }
 
-    /// Releases without a track go; the rest are hidden and owned as their tracks say. `changed`:
+    /// Releases without a track go, but for one whose last track was moved out by hand: it stays, hidden,
+    /// for the undo to put the track back. The rest are hidden and owned as their tracks say. `changed`:
     /// those whose tracks or songs changed, which clients refetch unless gone for them.
     async fn settle_releases(&mut self, mut changed: BTreeSet<i64>) -> Result<u64> {
         let releases = sqlx::query_scalar!(
             r#"DELETE FROM release WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.release_id = release.id)
+                 AND NOT EXISTS (SELECT 1 FROM event e WHERE e.kind = 'set_override' AND e.undone_by IS NULL
+                                   AND json_extract(e.payload, '$.releases[0]') = release.id)
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())
@@ -1144,7 +1120,7 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
-        // Uncredited artists go, unless a user starred, rated or excluded them: those stay,
+        // Uncredited artists go, unless a user starred, rated, excluded or set a copy rule for them: those stay,
         // hidden (REFACTOR-base-schema.md §2.6), so the user's marks survive a retag.
         let artists = sqlx::query_scalar!(
             r#"DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.artist_id = artist.id)
@@ -1152,6 +1128,7 @@ impl WriteTx {
                                     AND NOT EXISTS (SELECT 1 FROM star s WHERE s.artist_id = artist.id)
                                     AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.artist_id = artist.id)
                                     AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.artist_id = artist.id)
+                                    AND NOT EXISTS (SELECT 1 FROM copy_rule q WHERE q.artist_id = artist.id)
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())
@@ -1185,7 +1162,7 @@ impl WriteTx {
 
     /// A file of this track is here: it, its album and the album's artists are the library's.
     /// [`Self::settle_library`] takes it back.
-    async fn own(&mut self, recording: i64, track: i64) -> Result<()> {
+    pub(crate) async fn own(&mut self, recording: i64, track: i64) -> Result<()> {
         let songs = sqlx::query_scalar!(
             r#"UPDATE recording SET owned = 1 WHERE id = ? AND owned = 0 RETURNING id AS "id!: i64""#,
             recording

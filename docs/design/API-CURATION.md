@@ -10,14 +10,14 @@ the journal underneath: [IDENTITY.md](IDENTITY.md), [STORE.md](STORE.md).
 |---|---|---|---|
 | GET | `/api/reviews?kind&state&limit&offset` | `curate` | the inbox: open first, then oldest first; each item with evidence, confidence, scorer, both sides as they are today, `decidable`; the page carries `total` and `open` |
 | GET | `/api/reviews/{id}` | `curate` | one item |
-| POST | `/api/reviews/{id}` `{verdict: accept\|reject}` | `curate` | accept = merge as the caller; reject = keep apart for good |
+| POST | `/api/reviews/{id}` `{verdict: accept\|reject}` | `curate` | accept = merge as the caller; reject = keep apart, until its event is undone |
 | POST | `/api/reviews/batch` `{decisions: [{id, verdict}]}` | `curate` | one transaction: all decided, or (on the first refusal) none |
 | GET | `/api/history?actor&kind&entity&before&limit` | `curate` | the journal, newest first, keyset-paged (`next` = the `before` of the next page) |
 | GET | `/api/library/{kind}/{id}/history` | `curate` | every event that touched one entity, under any uuid it was known by |
 | POST | `/api/history/{id}/undo` | `curate` | undo a merge; answers the `split` event that records it |
 | POST | `/api/merges` `{from, into}` | `curate` | merge two recordings, releases or release groups by hand (201 + the event) |
 | POST | `/api/admin/scans` | `curate` | start a scan of the library root in the background (202; 409 while one runs) |
-| GET | `/api/admin/scans` | `curate` | the running scan's progress and the last scan's report (+ this process's last identify summary) |
+| GET | `/api/admin/scans` | `curate` | the running scan's progress and the last scan's report, with what it identified |
 | GET | `/api/library/stats` | `library` | what `chorusd stats` prints: artists, releases, recordings, files, files per codec |
 | GET | `/api/admin/jobs` | `admin` | read-only background jobs: MusicBrainz lookup cache counts, deliveries per account/sink/queue/state, the scan |
 | PUT | `/api/admin/users/{name}/curate` `{curator: bool}` | `admin` | grant or revoke a user's `curate` |
@@ -62,15 +62,18 @@ device carried `curate` whatever the user, so a non-admin could merge. Now:
   can't decide yet (`group_editions`, `merge_artists`, `split_credit`, `link_listen`, `tag_write`) lists with `decidable: false` and is refused (400) on decide.
 - **`match_mb` is decided like the others** (2026-12-15): the item carries the proposed records
   (`candidates`: title, artist, date, songs, picture, page); accept links the first (an event that can be undone),
-  reject refuses them all (no event, like every reject: it can't be undone) [G-441]. Another candidate is chosen with
+  reject refuses them all. Another candidate is chosen with
   `POST /api/metadata/release/{id}/links`.
+- **A "no" is journaled too** [G-441]: one `separate` event naming both sides (or the album, for
+  `match_mb`) with `review` in its payload, and `event` in the answer. Undoing it opens the same
+  question again, deletes its training label and lifts the records it blocked (`reject.rs`).
 - **Batch = one write transaction.** Every id is resolved first (an unknown id 404s before
   anything is written), then each decision runs in the same `WriteTx`; the first refusal returns
   400 and the transaction is dropped, so nothing is decided. Tested.
 
 ### The journal and undo
-- Only `merge` and `split` events are ever written today, so the journal is those. Payload ids
-  are internal; the read side turns each back into the uuid it was known by: the live row's, else
+- The journal is what changed the library: merges, separations and "no" answers, edits, credit
+  rules, linked sources, and the `split` events that undid them. Payload ids are internal; the read side turns each back into the uuid it was known by: the live row's, else
   its redirect's old uuid (merged away), else its retired uuid (deleted).
 - **Entity history** finds every internal id the uuid ever named (live, redirected, retired) and
   lists the merges into or out of them plus the splits that undid those. A merged-away uuid keeps
@@ -102,8 +105,8 @@ and a new `Scans` handle wraps it for the server:
   request returns 202 at once;
 - progress through a `tokio::sync::watch` channel: the scanner got an optional progress hook,
   called at each stage and batch (and `scan()` was split to stay under 100 lines);
-- the last identify summary is kept in memory (this process only; the `scan` table has no column
-  for it and adding one wasn't needed yet).
+- what the scans found (merges, questions, linked listens) is stored with the last one
+  (`scan.found`, JSON), so it survives a restart, whoever ran it [G-003].
 
 `ApiState` gained `scans: Scans`. Only one library root exists, so `POST` takes no body; "one
 root or all" arrives with multiple roots.
@@ -119,8 +122,8 @@ The server also watches the enabled library directories (`chorus-server::watcher
   "Vol. 2", "St. Anger" or "R.E.M." was dropped before, its name read as an extension; inotify sends
   one event for a whole tree moved in); a moved-away entry, which nothing can look at any more; an
   overflowed kernel queue (below). A file being created
-  or growing (`Modify(Data)`) never counts, so a slow copy is read once it is complete instead of
-  every 30 s half-written. Cover images don't count: covers are looked up on disk when asked for,
+  or growing (`Modify(Data)`) starts no scan, so a slow copy is read once it is complete instead of
+  half-written; it does keep a burst going (below). Cover images don't count: covers are looked up on disk when asked for,
   never indexed. Tools' hidden entries (`.stfolder`, `.tuna-incoming`) and chorus's own playlist
   folder (`Places::playlists()`, which the mirror writes and the playlist import skips) never count.
   Links are not followed (`with_follow_symlinks(false)`), as the scan doesn't follow them; a library
@@ -132,7 +135,10 @@ The server also watches the enabled library directories (`chorus-server::watcher
   scanned. In that order: whatever lands in between is either seen by the new watch or found by
   the scan.
 - **One flag, not a queue.** notify's thread sets a `dirty` flag and wakes the loop; nothing grows
-  with the number of events. A burst ends after 3 s without a change, or 30 s after it began.
+  with the number of events. A burst ends after 3 s in which nothing changed and
+  no file grew, or 15 minutes after it began. The long limit is for a move from another disk: it copies
+  every file before it removes the first, and a scan in the middle would take the copies for new
+  files and lose what a move keeps [G-430]. A copy that never rests is still scanned four times an hour.
 - **Scans never overlap.** The watcher starts one scan and waits for it to end; a scan already
   running (a person's, a download's) is waited out first. A change during a scan sets the flag
   again, so exactly one more scan follows. A scan that panics gives its slot back
@@ -165,7 +171,8 @@ The server also watches the enabled library directories (`chorus-server::watcher
 
 What it still misses:
 
-- **A long copy.** The 30 s cap scans in the middle of it [G-430].
+- **A copy of more than 15 minutes.** The limit scans in the middle of it, so such a move between
+  disks still looks like new files.
 - **A disk mounted inside a library directory.** Only the library directory's own mount is compared
   [G-431].
 - **Kernels before 6.8** have no mount id that is never reused (`STATX_MNT_ID_UNIQUE`). They give the
@@ -227,7 +234,6 @@ lists every account.
   ([REFACTOR-library-dirs.md](../history/REFACTOR-library-dirs.md)); a scan names its directory.
 
 ## Not built
-- **Persisting the identify summary:** in memory only [G-003].
 - **A general jobs table / cancel a scan** [G-004].
 - **An unmounted disk's mount point** is a readable, empty directory. A scan that finds no song
   in a library directory the index has songs for keeps them all and logs a warning (owner,
@@ -238,8 +244,8 @@ lists every account.
    uuids** with the accounts routes (session 008).
 2. ~~Should a user be able to undo their own per-user changes?~~ **Built** with the manual edits
    (session 008): the per-user journal.
-3. The identify summary of the last scan: worth a column on `scan` so it survives a restart?
-   (Default: no, until a screen wants it.)
+3. ~~The identify summary of the last scan: worth a column on `scan` so it survives a restart?~~
+   **Built** (`scan.found`) [G-003].
 
 ## Tests
 - Store (`journal.rs`): the journal names merges by uuid and follows their undo (filters, keyset

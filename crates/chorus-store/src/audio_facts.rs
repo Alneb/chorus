@@ -52,9 +52,9 @@ fn absolute(dir: &str, path: &str) -> Result<std::path::PathBuf> {
 }
 
 impl Store {
-    /// Files to read the audio of, oldest first. `fingerprints`: also ones read before there was a
-    /// fingerprinter.
-    pub async fn unheard_files(&self, fingerprints: bool, limit: u32) -> Result<Vec<UnheardFile>> {
+    /// Files to read the audio of, oldest first: those behind the file row `after` (0: from the
+    /// start). `fingerprints`: also ones read before there was a fingerprinter.
+    pub async fn unheard_files(&self, fingerprints: bool, after: i64, limit: u32) -> Result<Vec<UnheardFile>> {
         let limit = i64::from(limit);
         let rows = sqlx::query!(
             r#"SELECT f.id AS "id!: i64", d.path AS "dir!: String", f.path AS "path!: String",
@@ -63,8 +63,10 @@ impl Store {
                WHERE f.kind = 'audio' AND f.missing_since IS NULL AND d.enabled = 1
                  AND (a.file_id IS NULL OR a.size <> f.size OR a.mtime_ms <> f.mtime_ms
                       OR (?1 AND a.fingerprinted = 0))
-               ORDER BY f.id LIMIT ?2"#,
+                 AND f.id > ?2
+               ORDER BY f.id LIMIT ?3"#,
             fingerprints,
+            after,
             limit
         )
         .fetch_all(self.reader())
@@ -196,24 +198,24 @@ mod tests {
         let (store, _dir) = store().await;
         let mut f = file("Sync/U/1.opus", "Archangel", 1, Codec::Opus);
         add_file(&store, &f).await;
-        let due = store.unheard_files(false, 10).await.unwrap();
+        let due = store.unheard_files(false, 0, 10).await.unwrap();
         assert_eq!(due.len(), 1);
         let mut tx = store.write().await.unwrap();
         let facts = AudioFacts { hash: Some([7; 32]), fingerprint: None, fingerprinted: false };
         tx.put_audio_facts(due[0].file, due[0].version, &facts).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(store.unheard_files(false, 10).await.unwrap().len(), 0);
-        assert_eq!(store.unheard_files(true, 10).await.unwrap().len(), 1, "a fingerprinter was added");
+        assert_eq!(store.unheard_files(false, 0, 10).await.unwrap().len(), 0);
+        assert_eq!(store.unheard_files(true, 0, 10).await.unwrap().len(), 1, "a fingerprinter was added");
         let gone = store.vanished_files(DIR, &HashSet::new()).await.unwrap();
         assert_eq!(gone[0].audio_hash.as_deref(), Some(&[7; 32][..]));
 
         f.size += 1;
         add_file(&store, &f).await;
-        assert_eq!(store.unheard_files(false, 10).await.unwrap().len(), 1, "another version of the file");
+        assert_eq!(store.unheard_files(false, 0, 10).await.unwrap().len(), 1, "another version of the file");
         assert_eq!(store.vanished_files(DIR, &HashSet::new()).await.unwrap()[0].audio_hash, None, "a stale hash");
         let mut tx = store.write().await.unwrap();
         tx.put_audio_facts(due[0].file, due[0].version, &facts).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(store.unheard_files(false, 10).await.unwrap().len(), 1, "facts of the old version are dropped");
+        assert_eq!(store.unheard_files(false, 0, 10).await.unwrap().len(), 1, "facts of the old version are dropped");
     }
 }

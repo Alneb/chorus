@@ -61,6 +61,7 @@ pub mod listen;
 pub mod login;
 pub mod loudness;
 pub mod lyrics;
+pub mod lyrics_file;
 pub mod matching;
 pub mod name;
 pub mod naming;

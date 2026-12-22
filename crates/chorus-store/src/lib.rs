@@ -15,6 +15,7 @@
 //!   database goes through its `wire_enum!` parser, and a value it doesn't know is a
 //!   [`StoreError::Corrupt`], never a silent default.
 
+mod album_from;
 mod album_order;
 mod album_save;
 mod artist_find;
@@ -134,7 +135,7 @@ pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
-pub use scan::{ScanCounts, ScanId};
+pub use scan::{ScanCounts, ScanFound, ScanId};
 pub use scrobble::{
     Claimed, DeletedListen, ListenDelivery, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress,
     PlayRefusal, RecordingNames, StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,

@@ -1,7 +1,8 @@
 //! Deciding a review item (REFACTOR-base-schema.md §6; the curation API of ROADMAP A6 calls this).
 //!
 //! Accepting merges the pair as the owner's own decision (an event with `Actor::User`, undoable
-//! like any other); rejecting keeps the pair apart for good (identify skips rejected subjects).
+//! like any other); rejecting keeps the pair apart (identify skips rejected subjects), until its event
+//! is undone, which opens the question again.
 //! Either way the decision becomes a `match_label`, training data for the learned scorer.
 //!
 //! Subjects are uuids, so an item survives merges made after it was opened: each uuid is
@@ -33,8 +34,8 @@ pub enum Outcome {
     AlreadyOne,
     /// The release was linked to the source's record the item proposed.
     Linked { event: Option<i64> },
-    /// Rejected: never proposed again.
-    KeptApart,
+    /// Rejected: not proposed again unless the event is undone.
+    KeptApart { event: i64 },
     /// The item asked to confirm a merge already made; accepting keeps it.
     Confirmed { event: i64 },
     /// The item asked to confirm a merge already made; rejecting undid it (`split` is the undo
@@ -67,7 +68,7 @@ impl Outcome {
             Self::Merged { .. } => W::Merged,
             Self::AlreadyOne => W::AlreadyOne,
             Self::Linked { .. } => W::Linked,
-            Self::KeptApart => W::KeptApart,
+            Self::KeptApart { .. } => W::KeptApart,
             Self::Confirmed { .. } => W::Confirmed,
             Self::Undone { .. } => W::Undone,
             Self::Expired => W::Expired,
@@ -77,9 +78,12 @@ impl Outcome {
     /// The event the decision made or kept (a merge, or the split that undid one).
     pub const fn event(self) -> Option<i64> {
         match self {
-            Self::Merged { event } | Self::Confirmed { event } | Self::Undone { split: event, .. } => Some(event),
+            Self::Merged { event }
+            | Self::Confirmed { event }
+            | Self::KeptApart { event }
+            | Self::Undone { split: event, .. } => Some(event),
             Self::Linked { event } => event,
-            Self::AlreadyOne | Self::KeptApart | Self::Expired => None,
+            Self::AlreadyOne | Self::Expired => None,
         }
     }
 }
@@ -126,6 +130,16 @@ impl WriteTx {
         };
         let (a, b) = (self.current_id(kind, a).await?, self.current_id(kind, b).await?);
         let features = row.features.clone().unwrap_or_else(|| row.evidence.clone());
+        let mut evidence: Vec<Evidence> = serde_json::from_str(&row.evidence).unwrap_or_default();
+        evidence.push(Evidence::User);
+        let why = Decision {
+            actor: Actor::User(user),
+            evidence,
+            confidence: Some(1.0),
+            scorer: None,
+            features: serde_json::from_str::<Value>(&features).ok(),
+        };
+        let label = [&row.kind, &row.subjects, &features].map(String::as_str);
 
         // An item opened together with its merge ("inherit + review"): the merge stands until
         // the owner rejects it, which undoes it. Undone some other way meanwhile: nothing to confirm.
@@ -137,18 +151,14 @@ impl WriteTx {
                 ("rejected", Outcome::Undone { event, split })
             }
             (_, None, None, _) | (_, None, _, None) => ("expired", Outcome::Expired),
-            (Verdict::Reject, None, Some(_), Some(_)) => ("rejected", Outcome::KeptApart),
+            (Verdict::Reject, None, Some(a), Some(b)) => {
+                let before = self.before_refusing().await?;
+                self.label_review(label, false).await?;
+                let event = self.journal_refusal(item_id, (kind.as_str(), a, Some(b)), before, &why).await?;
+                ("rejected", Outcome::KeptApart { event })
+            }
             (Verdict::Accept, None, Some(a), Some(b)) if a == b => ("accepted", Outcome::AlreadyOne),
             (Verdict::Accept, None, Some(a), Some(b)) => {
-                let mut evidence: Vec<Evidence> = serde_json::from_str(&row.evidence).unwrap_or_default();
-                evidence.push(Evidence::User);
-                let why = Decision {
-                    actor: Actor::User(user),
-                    evidence,
-                    confidence: Some(1.0),
-                    scorer: None,
-                    features: serde_json::from_str::<Value>(&features).ok(),
-                };
                 // The older entity survives, as in identify.
                 let event = self.merge(kind, a.max(b), a.min(b), &why).await?;
                 ("accepted", Outcome::Merged { event })
@@ -167,22 +177,28 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
-        // Undoing already wrote the pair's negative label.
-        if !matches!(outcome, Outcome::Expired | Outcome::Undone { .. }) {
-            let label = i64::from(verdict == Verdict::Accept);
-            sqlx::query!(
-                "INSERT INTO match_label (kind, subjects, features, label, source, created_at)
-                 VALUES (?, ?, ?, ?, 'review', ?)",
-                row.kind,
-                row.subjects,
-                features,
-                label,
-                now
-            )
-            .execute(self.conn())
-            .await?;
+        // A "no" labelled the pair above, or by undoing its merge.
+        if verdict == Verdict::Accept && outcome != Outcome::Expired {
+            self.label_review(label, true).await?;
         }
         Ok(outcome)
+    }
+
+    /// Training data: the question's kind, subjects and features, and the person's answer.
+    async fn label_review(&mut self, [kind, subjects, features]: [&str; 3], same: bool) -> Result<()> {
+        let (label, now) = (i64::from(same), self.now().0);
+        sqlx::query!(
+            "INSERT INTO match_label (kind, subjects, features, label, source, created_at)
+             VALUES (?, ?, ?, ?, 'review', ?)",
+            kind,
+            subjects,
+            features,
+            label,
+            now
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 
     /// "Is this album that release of MusicBrainz?": accepting links it to the first candidate (a
@@ -206,8 +222,11 @@ impl WriteTx {
         let (state, outcome) = match (verdict, release, first) {
             (_, None, _) | (Verdict::Accept, _, None) => ("expired", Outcome::Expired),
             (Verdict::Reject, Some(id), _) => {
+                let before = self.before_refusing().await?;
                 self.refuse_candidates(EntityKind::Release, id, &actor).await?;
-                ("rejected", Outcome::KeptApart)
+                let event =
+                    self.journal_refusal(item, ("release", id, None), before, &Decision::by_hand(&actor)).await?;
+                ("rejected", Outcome::KeptApart { event })
             }
             (Verdict::Accept, Some(id), Some(c)) => {
                 let entity = EntityKind::Release;
@@ -338,9 +357,31 @@ pub(crate) mod tests {
     async fn rejecting_keeps_the_pair_apart_for_good() {
         let (store, _dir) = store().await;
         let item = doubtful_pair(&store).await;
-        assert_eq!(decide(&store, item, Verdict::Reject).await.unwrap(), Outcome::KeptApart);
+        let done = decide(&store, item, Verdict::Reject).await.unwrap();
+        assert!(matches!(done, Outcome::KeptApart { .. }), "{done:?}");
         let r = identify(&store).await;
         assert_eq!((r.recordings_merged, r.reviews_opened), (0, 0), "{r:?}");
         assert_eq!(count(&store, "SELECT COUNT(*) FROM match_label WHERE label = 0").await, 1);
+    }
+
+    /// A "no" is in the journal, and taking it back asks again [G-441].
+    #[tokio::test]
+    async fn a_rejection_can_be_undone() {
+        let (store, _dir) = store().await;
+        let item = doubtful_pair(&store).await;
+        let event = decide(&store, item, Verdict::Reject).await.unwrap().event().expect("an event");
+        let shown = store.event(Id::from_raw(event)).await.unwrap().unwrap();
+        assert!(shown.undoable && shown.from.is_some() && shown.into.is_some(), "{shown:?}");
+
+        let u = user(&store).await;
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::User(u)).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(open_item(&store).await, item, "the same question, open again");
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM match_label").await, 0, "the answer is forgotten");
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 2);
+        let r = identify(&store).await;
+        assert_eq!((r.reviews_opened, r.reviews_settled), (0, 0), "it stays the one question: {r:?}");
+        assert!(matches!(decide(&store, item, Verdict::Accept).await.unwrap(), Outcome::Merged { .. }));
     }
 }

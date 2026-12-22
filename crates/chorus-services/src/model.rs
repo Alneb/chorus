@@ -24,7 +24,7 @@ pub use chorus_store::{FileScope, OpItem, OpRow};
 // curation and edits
 pub use chorus_store::{
     CreditRuleRow, Decision, Edit, EventFilter, EventRow, LibraryCounts, LinkCandidate, MbLookupCounts, MergeKind,
-    OutboxCount, ReviewFilter, ReviewOutcome, ReviewRow, ScanRow, Separate, SideFacts,
+    OutboxCount, ReviewFilter, ReviewOutcome, ReviewRow, ScanFound, ScanRow, Separate, SideFacts,
 };
 // songs fetched into the library
 pub use chorus_store::{DownloadRow, DownloadState};

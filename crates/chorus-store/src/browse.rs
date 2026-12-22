@@ -419,7 +419,8 @@ impl Store {
             r#"SELECT t.id AS "id!: i64" FROM track t JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id
                WHERE t.release_id = ? AND rec.hidden = 0
-               ORDER BY m.position, COALESCE(t.position, 0), t.title, t.id"#,
+               ORDER BY m.position, COALESCE(t.position, 0), rtrim(t.number, '0123456789'),
+                        length(t.number), t.number, t.title, t.id"#,
             raw
         )
         .fetch_all(self.reader())
@@ -925,5 +926,31 @@ mod tests {
         assert_eq!(store.artists_page(1, 1).await.unwrap()[0].name, "Metric", "paging by name");
         let artists = store.artists().await.unwrap();
         assert_eq!(artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Brie Larson", "Metric"]);
+    }
+
+    /// Vinyl numbers have no position: a side's tracks still come in its order, and are shown as
+    /// printed, also when only a later read of the file has the number.
+    #[tokio::test]
+    async fn vinyl_tracks_come_in_the_order_of_their_sides() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        for (title, number) in [("Zebra", None), ("Yak", Some("A2")), ("Ant", Some("B1")), ("Bee", Some("A10"))] {
+            let mut f = file(&format!("Sync/{title}.opus"), title, 1, 128);
+            f.tags.track = None;
+            f.tags.edition.number = number.map(str::to_owned);
+            tx.upsert_local_file(&f, scan).await.unwrap();
+        }
+        let mut again = file("Sync/Zebra.opus", "Zebra", 1, 128);
+        again.tags.track = None;
+        again.tags.edition.number = Some("A1".into());
+        tx.upsert_local_file(&again, scan).await.unwrap();
+        tx.commit().await.unwrap();
+        let album = store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 10).await.unwrap()[0].id;
+        let titles: Vec<_> = store.album_tracks(album).await.unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(titles, ["Zebra", "Yak", "Bee", "Ant"]);
+        let discs = store.edition_media(album, chorus_domain::catalog::HiddenRows::Exclude).await.unwrap();
+        let numbers: Vec<_> = discs.iter().flat_map(|m| &m.tracks).map(|t| t.number.as_deref()).collect();
+        assert_eq!(numbers, [Some("A1"), Some("A2"), Some("A10"), Some("B1")]);
     }
 }
