@@ -741,6 +741,8 @@ pub(crate) mod tests {
         let (store, _dir) = store().await;
         add_file(&store, &tagless(&format!("{MONTREUX}/x.mp4"), "Nightcrawler")).await;
         add_file(&store, &bob(&format!("{MONTREUX}/01.opus"), "Night Crawler", 1)).await;
+        // Which songs are a concert's is worked out anew each time, from the album's name: no part of the merge.
+        store.relate_versions().await.unwrap();
         let before = crate::merge::tests::dump(&store).await;
         identify(&store).await;
         let item: i64 = sqlx::query_scalar("SELECT id FROM review_item").fetch_one(store.reader()).await.unwrap();
@@ -788,12 +790,15 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_remaster_merges_and_its_editions_group() {
         let (store, _dir) = store().await;
-        add_file(&store, &kate("Sync/KB/HoL/03.opus", "Hounds of Love", "Cloudbusting", 309_000)).await;
-        add_file(
-            &store,
-            &kate("Sync/KB/HoL18/03.opus", "Hounds of Love (2018 Remaster)", "Cloudbusting - 2018 Remaster", 310_000),
-        )
-        .await;
+        // Both have all they should, a first song and nothing else: pieces of one album would become one.
+        for (path, album, title, ms) in [
+            ("Sync/KB/HoL/01.opus", "Hounds of Love", "Cloudbusting", 309_000),
+            ("Sync/KB/HoL18/01.opus", "Hounds of Love (2018 Remaster)", "Cloudbusting - 2018 Remaster", 310_000),
+        ] {
+            let mut f = kate(path, album, title, ms);
+            f.tags.track = Some(1);
+            add_file(&store, &f).await;
+        }
         assert_eq!(count(&store, "SELECT COUNT(*) FROM release_group").await, 2);
         let r = identify(&store).await;
         assert_eq!((r.recordings_merged, r.groups_merged, r.reviews_opened), (1, 1, 0), "{r:?}");

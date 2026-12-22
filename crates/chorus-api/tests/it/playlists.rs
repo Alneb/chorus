@@ -513,7 +513,12 @@ async fn an_unsure_playlist_song_keeps_its_best_guess_until_a_person_matches_it(
     tx.commit().await.unwrap();
     let key = register_device(&store, owner, "phone", DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned();
     let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
-    let songs = [("4IJI6soiQhI", "Archangel", "Burial", 200), ("tIOBLlehkpA", "Raver", "Burial", 310)];
+    // Two of one name and unlike lengths: which one is meant can't be told without a length.
+    let songs = [
+        ("4IJI6soiQhI", "Archangel", "Burial", 200),
+        ("5IJI6soiQhI", "Archangel", "Burial", 290),
+        ("tIOBLlehkpA", "Raver", "Burial", 310),
+    ];
     state.discover = chorus_services::discover::Discover::new(
         vec![Arc::new(chorus_services::discover::Canned::ytmusic(&songs))],
         None,

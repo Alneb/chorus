@@ -128,6 +128,23 @@ impl Rig {
         got.unwrap_or_else(|| panic!("timed out waiting for {what}: {:?}", *self.snaps.borrow()))
     }
 
+    /// The song breaks off, and the backend is given it once more. (Seen at the backend: the snapshot says
+    /// "loading" for too short a time to be sure of it here.)
+    async fn breaks_and_is_asked_for_again(&self, error: &str) {
+        let (before, source, _) = self.ctl.loaded().unwrap();
+        self.ctl.fail(error);
+        let again = async {
+            loop {
+                if let Some((load, same, plays)) = self.ctl.loaded() {
+                    return (load != before, same == source, plays);
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let got = tokio::time::timeout(Duration::from_secs(2), again).await;
+        assert_eq!(got.ok(), Some((true, true, true)), "a new load of the same song, playing");
+    }
+
     /// Wait until `track` plays.
     async fn playing(&mut self, track: i64) {
         self.until(&format!("track {track} playing"), |s| {
@@ -362,9 +379,8 @@ async fn an_unplayable_track_stops_with_a_reason_and_no_play() {
     r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1]), start: 0 })).await;
     r.playing(1).await;
     r.clock.advance(Duration::from_secs(7));
-    r.ctl.fail("decoder error");
-    r.until("asked for again", |s| s.transport == Transport::Loading).await;
-    r.playing(1).await;
+    r.breaks_and_is_asked_for_again("decoder error").await;
+    r.until("plays again from there", |s| s.transport == Transport::Playing && s.position == Position(7_000)).await;
     r.ctl.fail("decoder error");
     let s = r.until("stopped again", |s| s.transport == Transport::Stopped).await;
     assert_eq!(s.error.as_deref(), Some("decoder error"));
@@ -761,10 +777,10 @@ async fn a_song_that_breaks_off_goes_on_as_the_same_play() {
     r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1]), start: 0 })).await;
     r.playing(1).await;
     r.clock.advance(Duration::from_secs(20));
-    r.ctl.fail("connection reset");
-    r.until("asked for again", |s| s.transport == Transport::Loading).await;
-    let s = r.until("plays again", |s| s.transport == Transport::Playing).await;
-    assert_eq!(s.position, Position(20_000));
+    r.breaks_and_is_asked_for_again("connection reset").await;
+    let again = |s: &Snapshot| s.transport == Transport::Playing && s.position == Position(20_000);
+    let s = r.until("plays again from there", again).await;
+    assert_eq!(s.error, None);
     assert_eq!(r.events(), [(1, 0, 0, started(0))]);
 }
 

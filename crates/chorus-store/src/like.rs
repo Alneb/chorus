@@ -936,12 +936,15 @@ mod tests {
     async fn an_album_star_covers_every_edition_and_follows_a_merge() {
         use crate::identify::tests::{identify, kate};
         let (store, _d) = store().await;
-        add_file(&store, &kate("Sync/KB/HoL/03.opus", "Hounds of Love", "Cloudbusting", 309_000)).await;
-        add_file(
-            &store,
-            &kate("Sync/KB/HoL18/03.opus", "Hounds of Love (2018 Remaster)", "Cloudbusting - 2018 Remaster", 310_000),
-        )
-        .await;
+        // Both have all they should, a first song and nothing else: pieces of one album would become one.
+        for (path, album, title, ms) in [
+            ("Sync/KB/HoL/01.opus", "Hounds of Love", "Cloudbusting", 309_000),
+            ("Sync/KB/HoL18/01.opus", "Hounds of Love (2018 Remaster)", "Cloudbusting - 2018 Remaster", 310_000),
+        ] {
+            let mut f = kate(path, album, title, ms);
+            f.tags.track = Some(1);
+            add_file(&store, &f).await;
+        }
         let user = owner(&store).await;
         let releases: Vec<i64> =
             sqlx::query_scalar("SELECT id FROM release ORDER BY id").fetch_all(store.reader()).await.unwrap();

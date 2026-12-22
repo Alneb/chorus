@@ -44,8 +44,9 @@ impl Store {
                  CASE json_extract(q.source, '$.kind')
                    WHEN 'album' THEN (SELECT n.text FROM release r JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1
                      WHERE r.uuid = json_extract(q.source, '$.id'))
-                   WHEN 'album_group' THEN (SELECT n.text FROM release_group g JOIN release_alias n ON n.release_id = g.default_release_id AND n.is_primary = 1
-                     WHERE g.uuid = json_extract(q.source, '$.id'))
+                   WHEN 'album_group' THEN (SELECT n.text FROM release_group g JOIN release r ON r.release_group_id = g.id
+                     JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1
+                     WHERE g.uuid = json_extract(q.source, '$.id') ORDER BY r.id = g.default_release_id DESC, r.id LIMIT 1)
                    WHEN 'playlist' THEN (SELECT p.name FROM playlist p WHERE p.uuid = json_extract(q.source, '$.id'))
                    WHEN 'artist' THEN (SELECT n.text FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1
                      WHERE a.uuid = json_extract(q.source, '$.id'))

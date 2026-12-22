@@ -356,6 +356,8 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `device_stream_quality` | `GET /api/devices/{id}/stream-quality` | online | `device_stream_quality` (this device's own; `account_settings::device_quality`) |
 | `device_token` | `POST /api/auth/device/token` | online | `pair_poll` |
 | `edit` | `POST /api/queue` | queued | queue intents (`queue_sync`) (`edit_queue` sends it) |
+| `past_queues` | `GET /api/queue/past` | online | `past_queues` |
+| `past_queue` | `GET /api/queue/past/{id}` | online | `past_queue` |
 | `edit_artist` | `PATCH /api/library/artists/{id}` | online | `edit_artist` |
 | `edit_copy` | `PATCH /api/library/copies/{id}` | online | `edit_copy` |
 | `edit_recording` | `PATCH /api/library/recordings/{id}` | online | `edit_recording` |
@@ -387,6 +389,7 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `find_listen` | `POST /api/listens/links/{key}/find` | online | `find_listen` |
 | `heard_albums` | `GET /api/listens/albums` | online | `heard_albums` |
 | `heard_songs` | `GET /api/listens/songs` | online | `heard_songs` |
+| `play_counts` | `GET /api/listens/counts` | online | `play_counts` |
 | `heard_artists` | `GET /api/listens/artists` | online | `heard_artists` |
 | `listen_stats` | `GET /api/listens/stats` | online | `listen_stats` |
 | `listens` | `GET /api/listens` | online | `listens` |
@@ -425,6 +428,7 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `patch_folder` | `PATCH /api/playlist-folders/{id}` | online | `patch_folder` |
 | `patch_playlist` | `PATCH /api/playlists/{id}` | queued | Op::RenamePlaylist (`patch_playlist` sends it); its folder and rules are online |
 | `playlist_history` | `GET /api/playlists/{id}/history` | online | `playlist_history` |
+| `playlist_cover` | `GET /cover/playlist/{id}` | online | a signed URL the player or UI fetches |
 | `post_events` | `POST /api/plays` | queued | the play-event outbox (`post_plays` sends it) |
 | `put` | `PUT /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
 | `put_credit_rule` | `PUT /api/library/credit-rules` | online | `put_credit_rule` |

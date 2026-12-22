@@ -37,7 +37,10 @@ impl Link {
                 self.last = Some(now);
                 Some(ClientMsg::Claim { position_ms: now.position, entry: now.entry, speed: now.speed })
             }
-            Act::Begin(epoch) => Some(ClientMsg::Ack { epoch }),
+            Act::Begin(epoch) => {
+                self.awaited = true;
+                Some(ClientMsg::Ack { epoch })
+            }
             Act::Report => self.report(true),
             Act::Silence => None,
         }
@@ -104,7 +107,9 @@ impl Link {
             return None;
         }
         let now = self.now();
-        if !due && self.last.is_some_and(|l| now.follows(&l)) {
+        // What we last said was before the music went elsewhere: that it sounds again is news, however alike.
+        let awaited = now.playing && std::mem::take(&mut self.awaited);
+        if !due && !awaited && self.last.is_some_and(|l| now.follows(&l)) {
             return None;
         }
         self.last = Some(now);

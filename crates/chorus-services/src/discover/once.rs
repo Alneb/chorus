@@ -1,7 +1,7 @@
 //! Each thing once in a search's answer, whoever has it [G-169] (DISCOVERY.md §9): the rows of the
 //! same song, album or artist at several services make one, with the others behind it.
 //!
-//! * **The same song:** title without its version words, first artist and version alike, and the
+//! * **The same song:** title without its version words and the upload's ("Official Video"), first artist and version alike, and the
 //!   lengths within what a stream may differ. Two rows of one service stay apart when they differ in
 //!   what a person can tell (a live take has another version, an edit another length).
 //! * **The order:** what the words name comes first, then what has every word, then the rest; in each,
@@ -10,6 +10,7 @@
 use chorus_domain::key::{KeyKind, NameKey, sort_key};
 use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::title::{RecordingVersion, Title, album_key};
+use chorus_domain::upload::without_noise;
 use chorus_providers::stream::RemoteHit;
 
 /// How far the lengths of one song may be apart: this, or [`SHARE`] of it (the stream matcher's own).
@@ -34,7 +35,7 @@ enum Name {
 fn name_of(h: &RemoteHit) -> Name {
     let artist = NameKey::artist(h.artists.first().map_or("", String::as_str));
     match &h.target {
-        RemoteRef::Track { .. } => Name::Song(Title::parse(&h.title).core_key(), artist, h.version),
+        RemoteRef::Track { .. } => Name::Song(Title::parse(&without_noise(&h.title)).core_key(), artist, h.version),
         RemoteRef::Album(_) => Name::Album(album_key(&h.title), artist),
         RemoteRef::Artist(_) => Name::Artist(NameKey::artist(&h.title)),
     }
@@ -63,7 +64,7 @@ fn plain(s: &str) -> String {
 /// How well the words name it: 0 its name (with the artist or alone), 1 every word is in it, 2 not.
 fn named(asked: &str, h: &RemoteHit) -> u8 {
     let (title, artist) = (plain(&h.title), plain(&h.artists.join(" ")));
-    let core = plain(Title::parse(&h.title).core());
+    let core = plain(Title::parse(&without_noise(&h.title)).core());
     let whole = [title.clone(), core, format!("{title} {artist}"), format!("{artist} {title}")];
     if whole.iter().any(|w| w == asked) {
         return 0;

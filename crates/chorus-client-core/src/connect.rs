@@ -96,6 +96,7 @@ pub fn spawn(parts: ConnectParts) -> (ConnectHandle, watch::Receiver<ConnectView
         sounding: false,
         played: false,
         last: None,
+        awaited: false,
         instance: InstanceId(uuid::Uuid::new_v4().to_string()),
         fetched: fetched_tx,
         probe: None,
@@ -138,6 +139,8 @@ struct Link {
     /// The song waiting here was last played here, so our position is the newer one.
     played: bool,
     last: Option<Reported>,
+    /// Music came back to us, and the server waits to hear that it sounds.
+    awaited: bool,
     instance: InstanceId,
     fetched: UnboundedSender<Fetched>,
     /// The ping sent when a UI woke up must be answered by then.

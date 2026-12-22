@@ -155,7 +155,8 @@ async fn browse_search_stream_and_cover() {
 
     // An album id where a song is expected is "not found", never a different entity.
     assert_eq!(json(&app, &format!("/rest/getSong?{auth}&id={id}")).await["error"]["code"], 70);
-    let (status, _) = get(&app, &format!("/rest/getNowPlaying?{auth}"), None).await;
+    // A method chorus doesn't have.
+    let (status, _) = get(&app, &format!("/rest/getVideos?{auth}"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
