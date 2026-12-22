@@ -172,6 +172,15 @@ class Model(private val context: Context) : Listener {
     }
   }
 
+  /** The stored login runs, whoever started the app; without one there is nothing to show or play. */
+  suspend fun ready() {
+    try {
+      core.resume()
+    } catch (e: Trouble) {
+      note("not ready: ${e.said()}")
+    }
+  }
+
   /** After a sign-in. */
   fun signedIn() {
     core.account()?.let { _entry.value = Entry.In(it) }
@@ -389,7 +398,10 @@ class Model(private val context: Context) : Listener {
 
   override fun news(news: News) {
     when (news) {
-      News.Library -> read()
+      News.Library -> {
+        read()
+        PlaybackService.changed(context)
+      }
       is News.Songs -> synchronized(listing) {
         val new = news.songs.associateBy { it.id }
         if (new.isNotEmpty()) _lists.update { l -> l.copy(songs = l.songs.map { old -> new[old.id]?.copy(letter = old.letter) ?: old }) }

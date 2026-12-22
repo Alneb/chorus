@@ -5,8 +5,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -18,28 +18,41 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.VolumeProvider
+import android.media.browse.MediaBrowser.MediaItem
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
-import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.service.media.MediaBrowserService
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.scale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uniffi.chorus.Now
 import uniffi.chorus.State
+import uniffi.chorus.Trouble
 
 /**
  * Holds the process while the core plays, and is the phone's media session: the lock screen, the
  * notification, headset buttons and Bluetooth reach the core through it (docs/design/ANDROID.md).
  * The core plays and owns the queue; this only tells Android, and asks it for the sound.
+ *
+ * A car, or the lock screen after a restart, also binds to it to look through the library (Browsing.kt). It is
+ * there without a notification then, and in the foreground only once something plays.
  */
-class PlaybackService : Service() {
+class PlaybackService : MediaBrowserService() {
   private val main = Handler(Looper.getMainLooper())
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
   private val core get() = ChorusApp.model.core
   private lateinit var session: MediaSession
   private lateinit var awake: PowerManager.WakeLock
@@ -47,7 +60,8 @@ class PlaybackService : Service() {
   private lateinit var audio: AudioManager
   private var shown: Now? = null
 
-  override fun onBind(intent: Intent?): IBinder? = null
+  /** In the foreground, with its notification. */
+  private var held = false
 
   override fun onCreate() {
     super.onCreate()
@@ -56,7 +70,9 @@ class PlaybackService : Service() {
     audio = getSystemService(AudioManager::class.java)
     session = MediaSession(this, "chorus").apply {
       setCallback(object : MediaSession.Callback() {
-        override fun onPlay() = core.resumePlaying()
+        override fun onPlay() = ready { core.resumePlaying() }
+        override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) = ready { if (mediaId == LAST) core.resumePlaying() else core.carPlay(mediaId) }
+        override fun onPlayFromSearch(query: String?, extras: Bundle?) = ready { core.playWords(query.orEmpty()) }
         override fun onPause() = core.pause()
         override fun onSkipToNext() = core.next()
         override fun onSkipToPrevious() = core.previous()
@@ -64,30 +80,92 @@ class PlaybackService : Service() {
         override fun onStop() = core.pause()
       })
       setSessionActivity(open())
-      isActive = true
+      if (Build.VERSION.SDK_INT >= 31) setMediaButtonBroadcastReceiver(ComponentName(this@PlaybackService, ButtonReceiver::class.java))
     }
+    sessionToken = session.sessionToken
     token.value = session.sessionToken
-    val first = latest
-    val notification = notification(first)
-    if (Build.VERSION.SDK_INT >= 29) {
-      startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-    } else {
-      startForeground(NOTIFICATION, notification)
-    }
     awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "chorus:playback")
     @Suppress("DEPRECATION") // Its successor isn't there before 29.
     val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
     wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(mode, "chorus:playback")
     ContextCompat.registerReceiver(this, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
     running = this
-    show(first)
+    show(latest)
   }
+
+  /** Do this once the stored login runs: a car or a headset may be what started the app. */
+  private fun ready(work: suspend () -> Unit) {
+    scope.launch {
+      try {
+        ChorusApp.model.ready()
+        work()
+      } catch (e: Trouble) {
+        note("asked from outside: ${e.said()}")
+        ChorusApp.model.said.value = e.said()
+      }
+    }
+  }
+
+  private fun hold() {
+    val notification = notification(latest)
+    if (Build.VERSION.SDK_INT >= 29) {
+      startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+    } else {
+      startForeground(NOTIFICATION, notification)
+    }
+    held = true
+    session.isActive = true
+  }
+
+  /** Nothing to play any more. While a car still looks through the library, the service itself stays. */
+  private fun letGo() {
+    held = false
+    session.isActive = false
+    stopForeground(STOP_FOREGROUND_REMOVE)
+    stopSelf()
+  }
+
+  // ---- looked through from outside ----
+
+  override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot? {
+    if (!mayBrowse(this, clientPackageName, clientUid)) return null
+    readers += clientPackageName
+    // The lock screen asks what it could go on with.
+    val recent = rootHints?.getBoolean(BrowserRoot.EXTRA_RECENT) == true
+    return if (recent) BrowserRoot(LAST, Bundle().apply { putBoolean(BrowserRoot.EXTRA_RECENT, true) }) else BrowserRoot(ROOT, null)
+  }
+
+  override fun onLoadChildren(parentId: String, result: MediaBrowserService.Result<List<MediaItem>>) {
+    result.detach()
+    scope.launch {
+      val rows = withContext(Dispatchers.Default) {
+        ChorusApp.model.ready()
+        if (parentId == LAST) listOfNotNull(core.carLast()?.copy(key = LAST)) else core.carRows(parentId.takeIf { it != ROOT })
+      }
+      opened += parentId
+      result.sendResult(rows.map { item(this@PlaybackService, it, readers) })
+    }
+  }
+
+  /** The lists a car has open. */
+  private val opened = mutableSetOf<String>()
+
+  /** The packages let in. */
+  private val readers = mutableSetOf<String>()
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == STOP) {
       // Dismissed here: another device plays on.
       if (latest.on == null) core.pause()
-      stopSelf()
+      letGo()
+      return START_NOT_STICKY
+    }
+    hold()
+    show(latest)
+    if (intent?.action == CARRY_ON) {
+      ready { core.resumePlaying() }
+      // Nothing to go on with.
+      if (latest.state != State.PLAYING) main.postDelayed(leave, ENDED_AFTER_MS)
     }
     return START_NOT_STICKY
   }
@@ -170,7 +248,7 @@ class PlaybackService : Service() {
         .setState(state, now.positionMs.toLong(), if (playing) 1f else 0f, SystemClock.elapsedRealtime())
         .build(),
     )
-    getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(now))
+    if (held) getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(now))
     // The locks and the sound only while it plays here: a paused phone, or a remote control, sleeps.
     if (playsHere()) {
       if (!awake.isHeld) awake.acquire(HOLD_AT_MOST_MS)
@@ -192,16 +270,17 @@ class PlaybackService : Service() {
     shown = now
   }
 
-  private val leave = Runnable { stopSelf() }
+  private val leave = Runnable { letGo() }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
     // Swiped away while paused: nothing left to hold the process for.
-    if (latest.state != State.PLAYING) stopSelf()
+    if (latest.state != State.PLAYING) letGo()
   }
 
   override fun onDestroy() {
     running = null
     token.value = null
+    scope.cancel()
     main.removeCallbacksAndMessages(null)
     unregisterReceiver(noisy)
     if (focused) audio.abandonAudioFocusRequest(focus)
@@ -255,6 +334,10 @@ class PlaybackService : Service() {
     /** One press of a volume button, in percent. */
     private const val VOLUME_STEP = 5
     private const val STOP = "org.chorus.android.STOP"
+    private const val CARRY_ON = "org.chorus.android.CARRY_ON"
+    /** What a media browser starts from; every other key is the core's. */
+    private const val ROOT = "root"
+    private const val LAST = "last"
     /** A wake lock is never held longer than this without being taken again. */
     private const val HOLD_AT_MOST_MS = 4 * 60 * 60 * 1000L
     private const val LEAVE_AFTER_MS = 10 * 60 * 1000L
@@ -265,7 +348,8 @@ class PlaybackService : Service() {
       .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
       .build()
     private const val ACTIONS = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-      PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_STOP
+      PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_STOP or
+      PlaybackState.ACTION_PLAY_FROM_MEDIA_ID or PlaybackState.ACTION_PLAY_FROM_SEARCH
 
     private var running: PlaybackService? = null
     private var latest = Now("Chorus", "", "", 0u, null, State.STOPPED, 0u, 100u, null)
@@ -278,16 +362,25 @@ class PlaybackService : Service() {
       ContextCompat.getMainExecutor(context).execute {
         latest = now
         val service = running
-        if (service != null) {
-          service.show(now)
-        } else if (now.state == State.PLAYING) {
-          // Android refuses it to an app nobody looks at: the next news tries again.
-          try {
-            context.startForegroundService(Intent(context, PlaybackService::class.java))
-          } catch (e: IllegalStateException) {
-            note("no playback service now: $e")
-          }
-        }
+        service?.show(now)
+        if (service?.held != true && now.state == State.PLAYING) start(context, null)
+      }
+    }
+
+    /** The queue as it was left. */
+    fun carryOn(context: Context) = start(context, CARRY_ON)
+
+    /** The library has changed: a car that shows it reads it again. */
+    fun changed(context: Context) = ContextCompat.getMainExecutor(context).execute {
+      running?.let { service -> service.opened.forEach(service::notifyChildrenChanged) }
+    }
+
+    private fun start(context: Context, action: String?) {
+      // Android refuses it to an app nobody looks at: the next news tries again.
+      try {
+        context.startForegroundService(Intent(context, PlaybackService::class.java).setAction(action))
+      } catch (e: IllegalStateException) {
+        note("no playback service now: $e")
       }
     }
   }

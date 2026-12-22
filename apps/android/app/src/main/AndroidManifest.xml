@@ -29,12 +29,40 @@
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
+      <intent-filter>
+        <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
     </activity>
 
+    <!-- Open to others for the library's lists: it answers only this app and what came with the phone. -->
     <service
       android:name=".PlaybackService"
+      android:exported="true"
+      android:foregroundServiceType="mediaPlayback"
+      tools:ignore="ExportedService">
+      <intent-filter>
+        <action android:name="android.media.browse.MediaBrowserService" />
+      </intent-filter>
+    </service>
+
+    <receiver
+      android:name=".ButtonReceiver"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.MEDIA_BUTTON" />
+      </intent-filter>
+    </receiver>
+
+    <provider
+      android:name=".CoverFiles"
+      android:authorities="${applicationId}.covers"
       android:exported="false"
-      android:foregroundServiceType="mediaPlayback" />
+      android:grantUriPermissions="true" />
+
+    <meta-data
+      android:name="com.google.android.gms.car.application"
+      android:resource="@xml/car" />
 
     <service
       android:name=".KeepJob"

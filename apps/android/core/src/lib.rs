@@ -13,6 +13,7 @@
 //! * [`kept`]: the music kept on this phone, and what still arrives;
 //! * [`marks`]: hate, stars, starred albums and artists, kept out of shuffle;
 //! * [`beyond`]: what the library doesn't hold: Discover, whole albums and artists, the stream providers;
+//! * [`car`]: what a car or the lock screen looks through and starts;
 //! * [`copies`]: which file plays when a song has several;
 //! * [`playlists`]: playlists made and changed;
 //! * [`words`]: a song's words, line by line;
@@ -21,6 +22,7 @@
 pub mod app;
 mod beyond;
 mod browse;
+mod car;
 mod copies;
 mod detail;
 mod folders;

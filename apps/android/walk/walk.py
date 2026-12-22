@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from phone import Missing, Phone
+from phone import APP, Missing, Phone
 
 Step = Callable[[Phone], None]
 STEPS: list[tuple[str, Step]] = []
@@ -381,6 +381,41 @@ def settings(p: Phone) -> None:
     p.scroll_tap("Scrobbling")
     p.see("ListenBrainz")
     look(p, "scrobbling")
+
+
+@step
+def a_car_looks_through_the_library(p: Phone) -> None:
+    """Over Android's media browser, as Android Auto does."""
+    p.shell(f"am start -n {APP}/org.chorus.android.CarActivity")
+    p.see("Playlists", 20)
+    p.tap("Home")
+    p.see("Shuffle everything")
+    look(p, "car")
+    p.back()
+    p.shell(f"am start -n {APP}/org.chorus.android.CarActivity")
+    p.tap("Albums", 20)
+    p.scroll_tap("Bone Dry")
+    playing(p)
+    p.back()
+
+
+@step
+def play_on_a_headset_after_the_app_is_gone(p: Phone) -> None:
+    play_album(p, "First Light", "Morning")
+    p.shell("input keyevent 3")
+    # Gone at once, as when Android takes the memory back.
+    p.shell(f"run-as {APP} sh -c 'kill -9 $(pidof {APP})'")
+    time.sleep(3)
+    if p.playing_at() is not None:
+        raise Missing("the app wasn't gone")
+    p.shell("cmd statusbar expand-settings")
+    time.sleep(3)
+    look(p, "lock-screen-resume")
+    p.shell("cmd statusbar collapse")
+    p.shell("input keyevent 126")
+    playing(p)
+    p.start()
+    home(p)
 
 
 @step

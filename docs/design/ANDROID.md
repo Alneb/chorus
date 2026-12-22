@@ -178,7 +178,7 @@ In this order, each shipped by itself:
 | 2 | An album of several discs says so, and one disc can be played | Finamp, Auxio | **built** |
 | 3 | Swipe a row to put the song next | Finamp | **built**: to the right plays next, to the left goes to the end of the queue |
 | 4 | Lists: only the loved ones, grid or lines, a letter to jump to | Finamp, Auxio | **built**: every list has its orders, each turned round by a second tap; a heart filter; albums as covers or lines; letters along the edge of a list of 24 rows or more |
-| 5 | Android Auto, and carrying on from the lock screen after a restart | Finamp, Auxio | the media session has no library behind it |
+| 5 | Android Auto, and carrying on from the lock screen after a restart | Finamp, Auxio | **built**: a car sees Home, Playlists, Albums and Artists, long lists by letter, and "play …" by voice (`core/src/car.rs`); the lock screen and a headset button go on with the queue after the app is gone. Tried on an emulator, not in a car |
 | 6 | A mix from a song, an album, an artist or a genre, and music that goes on when the queue ends | Finamp ("radio", "instant mix") | needs the server's part first |
 | 7 | Queues played before, to go back to | Finamp | the queue is replaced for good |
 | 8 | A home page whose shelves can be chosen and ordered | Finamp | fixed |
