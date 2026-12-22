@@ -13,7 +13,7 @@
 
 **Data:** [STORE](design/STORE.md) (the schema) · [IDENTITY](design/IDENTITY.md) (one song, many copies) ·
 [METADATA](design/METADATA.md) · [CATALOGUE](design/CATALOGUE.md) (the prepared Spotify data) · [GENRES](design/GENRES.md) ·
-[ARTIST-INFO](design/ARTIST-INFO.md) · [COVER-ART](design/COVER-ART.md) · [LYRICS](design/LYRICS.md) ·
+[ARTIST-INFO](design/ARTIST-INFO.md) · [SERVICES](design/SERVICES.md) (who is asked outside, and who holds the keys) · [COVER-ART](design/COVER-ART.md) · [LYRICS](design/LYRICS.md) ·
 [FINGERPRINTS](design/FINGERPRINTS.md) · [MANUAL-EDITS](design/MANUAL-EDITS.md) · [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) (not built)
 
 **Playing:** [CONNECT](design/CONNECT.md) (the queue, several devices) · [SHUFFLE](design/SHUFFLE.md) ·

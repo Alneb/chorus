@@ -23,7 +23,6 @@ use chorus_domain::copy_rule::Network;
 use chorus_domain::credit::{AliasKind, AliasSource};
 use chorus_domain::entity::{self, Artist, Recording, Release, ReleaseGroup, Track};
 use chorus_domain::id::{Id, Uid, UserId};
-use chorus_domain::path::LibPath;
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, ReleaseStatus, SecondaryType};
 use chorus_domain::title::RecordingVersion;
 
@@ -942,14 +941,8 @@ impl Store {
             let stream = crate::browse::stream_of(r.provider, r.provider_ref)?;
             return Ok(Some(PlaySource::Stream(PlayableStream { stream, codec, bitrate_kbps })));
         };
-        let path = LibPath::existing(&path).map_err(|_| StoreError::Corrupt {
-            table: "file",
-            column: "path",
-            value: path.clone(),
-        })?;
         Ok(Some(PlaySource::File(PlayableFile {
-            dir: crate::browse::lib_dir(dir)?,
-            path,
+            at: crate::library_dir::stored_at(&dir, &path)?,
             codec,
             size: u64_of(r.size.unwrap_or(0)),
             mtime_ms: r.mtime.unwrap_or(0),

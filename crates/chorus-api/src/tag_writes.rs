@@ -60,7 +60,12 @@ fn dto(op: OpRow) -> TagWriteDto {
 
 fn file(i: OpItem) -> TagWriteFileDto {
     let ItemChange::Tags { changes } = i.item.change;
-    TagWriteFileDto { path: i.item.path, state: i.item.state, note: i.item.note, changes }
+    TagWriteFileDto {
+        path: i.item.path.as_path().to_string_lossy().into_owned(),
+        state: i.item.state,
+        note: i.item.note,
+        changes,
+    }
 }
 
 /// The newest tag writes, previews left out.

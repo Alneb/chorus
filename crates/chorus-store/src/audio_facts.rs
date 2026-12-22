@@ -4,18 +4,18 @@
 
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, LibraryDirId};
-use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::path::FileLoc;
 use chorus_domain::time::UnixMs;
 
 use crate::library::FileFingerprint;
+use crate::library_dir::stored_at;
 use crate::{Result, Store, StoreError, WriteTx};
 
 /// A present audio file whose audio was not read at its current size and mtime.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnheardFile {
     pub file: i64,
-    /// Absolute, on this server.
-    pub path: std::path::PathBuf,
+    pub at: FileLoc,
     /// The version of the file the facts will be about.
     pub version: FileFingerprint,
 }
@@ -44,13 +44,6 @@ pub struct VanishedFile {
     pub audio_hash: Option<Vec<u8>>,
 }
 
-/// A stored path as a real one.
-fn absolute(dir: &str, path: &str) -> Result<std::path::PathBuf> {
-    let corrupt = |value: &str| StoreError::Corrupt { table: "file", column: "path", value: value.to_owned() };
-    let root = LibRoot::new(dir).map_err(|_| corrupt(dir))?;
-    Ok(root.join(&LibPath::existing(path).map_err(|_| corrupt(path))?))
-}
-
 impl Store {
     /// Files to read the audio of, oldest first: those behind the file row `after` (0: from the
     /// start). `fingerprints`: also ones read before there was a fingerprinter.
@@ -74,13 +67,13 @@ impl Store {
         rows.into_iter()
             .map(|r| {
                 let version = FileFingerprint { size: u64::try_from(r.size).unwrap_or(0), mtime: UnixMs(r.mtime) };
-                Ok(UnheardFile { file: r.id, path: absolute(&r.dir, &r.path)?, version })
+                Ok(UnheardFile { file: r.id, at: stored_at(&r.dir, &r.path)?, version })
             })
             .collect()
     }
 
-    /// The best playable file of a recording, absolute.
-    pub async fn file_of(&self, recording: Id<Recording>) -> Result<Option<std::path::PathBuf>> {
+    /// The best playable file of a recording.
+    pub async fn file_of(&self, recording: Id<Recording>) -> Result<Option<FileLoc>> {
         let id = recording.raw();
         let row = sqlx::query!(
             r#"SELECT d.path AS "dir!: String", f.path AS "path!: String"
@@ -91,7 +84,7 @@ impl Store {
         )
         .fetch_optional(self.reader())
         .await?;
-        row.map(|r| absolute(&r.dir, &r.path)).transpose()
+        row.map(|r| stored_at(&r.dir, &r.path)).transpose()
     }
 
     /// The indexed audio files of `dir` whose paths are not among `found`.

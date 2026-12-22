@@ -94,7 +94,7 @@ pub struct ImportUpload {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PlaylistDirImport {
-    /// A folder relative to the library root (`Sync/ListenBrainz_recommendations`); `""` is the
+    /// A folder relative to a library directory (`Sync/ListenBrainz_recommendations`); `""` is the
     /// whole library.
     pub dir: String,
     /// The user whose playlists these become; the caller (an admin) when absent.

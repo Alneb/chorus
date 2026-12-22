@@ -13,7 +13,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::entity::User;
 use chorus_domain::id::Id;
-use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::path::LibPath;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::connect::Hub;
 use chorus_services::transcode::Transcoder;
@@ -143,7 +143,6 @@ async fn serve() -> (tempfile::TempDir, SocketAddr, Store, [String; 3]) {
         scans: chorus_services::scans::Scans::new(store.clone()),
         background: chorus_services::background::Background::new(store.clone()),
         store: store.clone(),
-        root: LibRoot::new(dir.path().join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
         art: chorus_services::art::ArtCache::new(dir.path().join("art-cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),

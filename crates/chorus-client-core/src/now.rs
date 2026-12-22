@@ -213,7 +213,7 @@ impl Drop for Names {
 pub async fn follow(mut stage: Stage, mut tell: impl FnMut(&Now) + Send) {
     let (learnt, mut facts) = mpsc::unbounded_channel::<Facts>();
     let mut names = Names { session: stage.session.clone(), learnt, known: None, asking: None, until: Instant::now() };
-    let mut told: Option<(Now, Instant)> = None;
+    let mut shown: Option<(Now, Instant)> = None;
     loop {
         let loaded = loaded(&stage);
         if let Some(track) = loaded {
@@ -223,9 +223,9 @@ pub async fn follow(mut stage: Stage, mut tell: impl FnMut(&Now) + Send) {
         let waits = loaded.is_some() && named.is_none() && Instant::now() < names.until;
         if !waits {
             let now = now(&stage, loaded.is_some(), named);
-            if told.as_ref().is_none_or(|t| !now.follows(t)) {
+            if shown.as_ref().is_none_or(|s| !now.follows(s)) {
                 tell(&now);
-                told = Some((now, Instant::now()));
+                shown = Some((now, Instant::now()));
             }
         }
         let until = names.until;
@@ -332,10 +332,9 @@ pub async fn control(stage: &Stage, command: Command) {
 /// `command` for the device that plays.
 fn there(command: &Command, playing: bool) -> Option<Remote> {
     Some(match command {
-        Command::Play => Remote::Play,
-        Command::Pause | Command::Stop => Remote::Pause,
         Command::Toggle if playing => Remote::Pause,
-        Command::Toggle => Remote::Play,
+        Command::Pause | Command::Stop => Remote::Pause,
+        Command::Play | Command::Toggle => Remote::Play,
         Command::Next => Remote::Next,
         Command::Previous => Remote::Previous,
         Command::Seek(at) => Remote::Seek { position_ms: at.0, entry: None },

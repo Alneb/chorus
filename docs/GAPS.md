@@ -54,17 +54,17 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 54 | 8 | 8 | 70 |
+| A: base schema + close-out | 56 | 8 | 6 | 70 |
 | B: discovery (M8 stream tier) | 19 | 18 | 24 | 61 |
 | C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
 | D: web (M6) | 23 | 12 | 18 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 11 | 29 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 8 | 33 | 47 |
-| **all** | 164 | 68 | 128 | 360 |
+| **all** | 166 | 68 | 126 | 360 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 33 | 4 | 17 | 54 |
+| M1 | 35 | 4 | 15 | 54 |
 | M2 | 18 | 2 | 5 | 25 |
 | M3 | 42 | 12 | 7 | 61 |
 | M4 | 21 | 8 | 17 | 46 |
@@ -141,7 +141,7 @@ would belong to.
 | G-055 | done | M2 | A | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin **Built (2026-12-22):** deliveries wait, one tries again each hour, the administrators are alerted | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-056 | missing | M6 | D | Skip statistics from short plays | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-057 | partial | M4 | E | The "tables only" group filled by later milestones (works, series, labels, images, tags, genres…; `lyrics` filled in session 012). Tags and genres are filled (session 017, G-245); left: works, series, labels and the other groups (images: G-102) | [STORE](design/STORE.md) |
-| G-058 | missing | M1 | A | `FileLoc`/`LibDirs` newtypes, so forgetting a file's directory is a compile error | [STORE](design/STORE.md) |
+| G-058 | done | M1 | A | `FileLoc`/`LibDirs` newtypes, so forgetting a file's directory is a compile error **Done (2026-12-22):** the store hands out a `FileLoc`; `LibDirs` finds a directory by its id | [STORE](design/STORE.md) |
 | G-059 | done | M1 | E | Tag reading: vinyl-style track numbers ("A1"); ffmpeg's `TXXX:RELEASETYPE`/`TXXX:MEDIA` and APEv2 `DATE` **Built (2026-12-22):** the number as printed is kept, sides in order | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets parsed into segments | [STORE](design/STORE.md) |
 | G-061 | done | M1 | A | `retired_uid` triggers for tracks and copies **Built (2026-12-22):** migration 0020 | [STORE](design/STORE.md) |
@@ -286,7 +286,7 @@ would belong to.
 | G-220 | done | M3 | C | On-demand LRCLIB lookup the client triggers (`POST /api/library/recordings/{id}/lyrics/fetch`, an API port sharing the sweep's rate-limited client, client-core calls it when a song has no synced version); the sweep's gate becomes "no synced version and no instrumental verdict" (owner, 2026-12-11) | [LYRICS](design/LYRICS.md) |
 | G-221 | done | M3 | C | TUI lyrics clickable and keyboard-driven: select a line, Enter or a click seeks to it, scrolling pauses auto-follow (owner, 2026-12-11) **Done (session 017):** `j`/`k`/wheel pick a line and hold the text, Enter or a tap plays from it, Esc follows again | [LYRICS](design/LYRICS.md) |
 | G-222 | done | M3 | C | TUI Now view and help rework (owner's screenshot, 2026-12-11): title/artist/album once, Up next below the visualiser, bigger art and more room, a legible `?` help generated from the keymap, Settings and lyrics findable | [TUI](design/TUI.md) |
-| G-223 | missing | M1 | A | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups; rule: the server holds every key, clients talk only to the server (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
+| G-223 | done | M1 | A | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups; rule: the server holds every key, clients talk only to the server (owner, 2026-12-11) **Done (2026-12-22):** the page SERVICES. | [SERVICES](design/SERVICES.md) |
 | G-224 | partial | M3 | C | Shuffle controls (owner, 2026-12-11): `r` turns shuffle on/off, the algorithm is a per-user setting, and "shuffle the whole library" as a context played lazily (built session 013 except the lazy part: the library is sent as one sampled ≤10 000-track context) | [SHUFFLE](design/SHUFFLE.md) |
 | G-225 | missing | M3 | C | The client-core audit: move what every client needs out of the TUI into client-core (REFACTOR-tui-into-core.md), extend the TUI-uses-only-core check (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
 | G-226 | done | M3 | C | TUI Library control: filters (loved, rated, format, added) and the Library's sort options ahead of G-118 (owner, 2026-12-11: "the library needs more control") **Built (session 016):** `ReleaseGroupDto.added_at` (release_group.created_at), client-core `arrange` (`Filter`: loved, rated, starred, lossless, lossy, added in 30 days; `Sort`: name, recently added, newest release; `Library::arranged`), TUI `v`/`O` on the Library (header says the arrangement), render test `library_control` | [TUI](design/TUI.md) |

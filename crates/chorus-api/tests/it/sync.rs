@@ -13,7 +13,6 @@ use chorus_auth::{ServerKey, new_api_key};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::entity::User;
 use chorus_domain::id::Id;
-use chorus_domain::path::LibRoot;
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
 use futures_util::{SinkExt, StreamExt};
@@ -31,7 +30,6 @@ fn state(store: Store, dir: &std::path::Path) -> ApiState {
         scans: chorus_services::scans::Scans::new(store.clone()),
         background: chorus_services::background::Background::new(store.clone()),
         store,
-        root: LibRoot::new(dir.join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),
         art: chorus_services::art::ArtCache::new(dir.join("art-cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.join("server.key")).unwrap(),

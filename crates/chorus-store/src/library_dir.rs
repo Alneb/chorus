@@ -3,6 +3,7 @@
 //! seeds the first one; the admin API manages the rest.
 
 use chorus_domain::id::{Id, LibraryDirId, LibraryDirUid, Uid};
+use chorus_domain::path::{FileLoc, LibDirs, LibRoot};
 
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -28,7 +29,21 @@ pub enum Removed {
     HasFiles(u64),
 }
 
+/// `library_dir.path` and `file.path` read back together.
+pub(crate) fn stored_at(dir: &str, path: &str) -> Result<FileLoc> {
+    FileLoc::read(dir, path).map_err(|_| StoreError::Corrupt {
+        table: "file",
+        column: "path",
+        value: format!("{dir}: {path}"),
+    })
+}
+
 impl Store {
+    /// Where the library directories are, to find a file whose directory is known by its id.
+    pub async fn lib_dirs(&self) -> Result<LibDirs> {
+        Ok(self.library_dirs().await?.into_iter().filter_map(|d| Some((d.id, LibRoot::new(d.path).ok()?))).collect())
+    }
+
     /// Every library directory, oldest first.
     pub async fn library_dirs(&self) -> Result<Vec<LibraryDirRow>> {
         let rows = sqlx::query!(

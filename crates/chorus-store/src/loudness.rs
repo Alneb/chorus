@@ -6,7 +6,7 @@ use chorus_domain::change::Change;
 use chorus_domain::entity::Copy;
 use chorus_domain::id::Id;
 use chorus_domain::loudness::{Level, Loudness, album_level};
-use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::path::FileLoc;
 
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -16,8 +16,7 @@ pub struct Unmeasured {
     pub copy: Id<Copy>,
     /// Its album's row: with `copy`, its place in the queue.
     release: i64,
-    pub dir: LibRoot,
-    pub path: LibPath,
+    pub at: FileLoc,
 }
 
 /// `copy.loudness` as read back; `None`: not measured, or not measurable.
@@ -49,12 +48,11 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        rows.into_iter()
-            .filter_map(|r| Some((r.id, r.release, r.dir, LibPath::existing(r.path).ok()?)))
-            .map(|(id, release, dir, path)| {
-                Ok(Unmeasured { copy: Id::from_raw(id), release, dir: crate::browse::lib_dir(dir)?, path })
-            })
-            .collect()
+        let found = rows.into_iter().filter_map(|r| {
+            let at = FileLoc::read(&r.dir, &r.path).ok()?;
+            Some(Unmeasured { copy: Id::from_raw(r.id), release: r.release, at })
+        });
+        Ok(found.collect())
     }
 }
 

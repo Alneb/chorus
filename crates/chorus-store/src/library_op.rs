@@ -4,6 +4,7 @@
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::{Id, LibraryDirId, UserId};
 use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
+use chorus_domain::path::LibPath;
 use chorus_domain::time::UnixMs;
 
 use crate::claim::Placed;
@@ -54,7 +55,7 @@ pub struct FileSeen {
 pub struct NewItem {
     pub file: i64,
     pub dir: LibraryDirId,
-    pub path: String,
+    pub path: LibPath,
     pub seen: FileSeen,
     pub change: ItemChange,
     /// `Planned`, `Unchanged` or `Refused`.
@@ -201,7 +202,7 @@ impl Store {
                     item: NewItem {
                         file: r.file,
                         dir: LibraryDirId::from_raw(r.dir),
-                        path: r.path,
+                        path: LibPath::existing(&r.path).map_err(|_| corrupt("path", r.path.clone()))?,
                         seen: FileSeen { fp: fp(r.size, r.mtime_ms), tags: hash32(r.tags_hash) },
                         change: serde_json::from_str(&r.change).map_err(|_| corrupt("change", r.change.clone()))?,
                         state: ItemState::parse(&r.state).ok_or_else(|| corrupt("state", r.state.clone()))?,
@@ -240,6 +241,7 @@ impl WriteTx {
         .await?;
         for (seq, i) in (0_i64..).zip(items) {
             let change = serde_json::to_string(&i.change).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+            let path = path_str(&i.path)?;
             let (dir, size, mtime) = (i.dir.raw(), raw_size(i.seen.fp), i.seen.fp.mtime.0);
             let (tags, state) = (i.seen.tags.as_ref().map(|t| &t[..]), i.state.as_str());
             sqlx::query!(
@@ -249,7 +251,7 @@ impl WriteTx {
                 seq,
                 i.file,
                 dir,
-                i.path,
+                path,
                 size,
                 mtime,
                 tags,

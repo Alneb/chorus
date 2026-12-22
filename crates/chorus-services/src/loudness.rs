@@ -28,7 +28,7 @@ pub async fn measure(store: &Store, ffmpeg: &Path) -> Result<u32> {
     while asked < PER_PASS {
         let todo = store.unmeasured_copies(last.as_ref(), PER_PASS - asked).await?;
         for c in &todo {
-            let file = c.dir.as_path().join(c.path.as_path());
+            let file = c.at.abs();
             if !is_there(&file).await {
                 away += 1;
                 continue;

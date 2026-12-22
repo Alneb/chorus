@@ -47,8 +47,8 @@ impl Folders {
         store: &Store,
         album: Id<Release>,
     ) -> Result<Option<PathBuf>, StoreError> {
-        let Some((root, file)) = store.release_folder_file(album).await? else { return Ok(None) };
-        let look = folders_of(root.as_path(), file.as_path());
+        let Some(at) = store.release_folder_file(album).await? else { return Ok(None) };
+        let look = folders_of(at.dir().as_path(), at.path().as_path());
         // Listing a folder blocks: off the runtime.
         let me = Arc::clone(self);
         let found = tokio::task::spawn_blocking(move || look.iter().find_map(|dir| me.cover_in(dir))).await;

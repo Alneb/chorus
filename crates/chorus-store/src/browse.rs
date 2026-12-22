@@ -16,7 +16,7 @@ use chorus_domain::copy_rule::{Candidate, Held, Network, Prefer, Rule, RuleLevel
 use chorus_domain::entity::{Artist, Recording, Release, Track};
 use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::loudness::Loudness;
-use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::path::FileLoc;
 use chorus_domain::stream::{ProviderId, StreamRef};
 
 use crate::{Editions, Result, Store, StoreError};
@@ -138,9 +138,7 @@ pub struct PlayableStream {
 /// The file chosen to play a track.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlayableFile {
-    /// The library directory it lies in; `path` is relative to it.
-    pub dir: LibRoot,
-    pub path: LibPath,
+    pub at: FileLoc,
     pub codec: Codec,
     pub size: u64,
     /// With path and size, identifies this exact version of the file (transcode cache key).
@@ -148,32 +146,13 @@ pub struct PlayableFile {
     pub bitrate_kbps: Option<u32>,
 }
 
-impl PlayableFile {
-    /// Where it is on disk: the only way a stored file becomes a real path.
-    pub fn abs(&self) -> std::path::PathBuf {
-        self.dir.join(&self.path)
-    }
-}
-
 /// A release's file as a cover art source ([`Store::release_art_files`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtFile {
-    pub dir: LibRoot,
-    pub path: LibPath,
+    pub at: FileLoc,
     /// The `pictures` array of the file's latest raw tags (`[{"kind","mime","hash","size"}]`,
     /// JSON); `None` when its tags were never read.
     pub pictures: Option<String>,
-}
-
-impl ArtFile {
-    pub fn abs(&self) -> std::path::PathBuf {
-        self.dir.join(&self.path)
-    }
-}
-
-/// A `library_dir.path` read back (absolute by the schema's CHECK).
-pub(crate) fn lib_dir(path: String) -> Result<LibRoot> {
-    LibRoot::new(&path).map_err(|_| StoreError::Corrupt { table: "library_dir", column: "path", value: path })
 }
 
 pub(crate) fn u32_of(v: i64) -> u32 {
@@ -548,28 +527,24 @@ impl Store {
         .await?;
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
-            let Ok(path) = LibPath::existing(r.path) else { continue };
-            out.push(ArtFile { dir: lib_dir(r.dir)?, path, pictures: r.pictures });
+            let Ok(at) = FileLoc::read(&r.dir, &r.path) else { continue };
+            out.push(ArtFile { at, pictures: r.pictures });
         }
         Ok(out)
     }
 
-    /// One file of a release, with its directory (its folder is where cover art lives).
-    pub async fn release_folder_file(&self, id: Id<Release>) -> Result<Option<(LibRoot, LibPath)>> {
+    /// One file of a release (its folder is where cover art lives).
+    pub async fn release_folder_file(&self, id: Id<Release>) -> Result<Option<FileLoc>> {
         let raw = id.raw();
-        let Some(r) = sqlx::query!(
+        let found = sqlx::query!(
             r#"SELECT d.path AS "dir!: String", f.path AS "path!: String"
                FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id JOIN track t ON t.id = c.track_id
                WHERE t.release_id = ? ORDER BY f.id LIMIT 1"#,
             raw
         )
         .fetch_optional(self.reader())
-        .await?
-        else {
-            return Ok(None);
-        };
-        let Ok(path) = LibPath::existing(r.path) else { return Ok(None) };
-        Ok(Some((lib_dir(r.dir)?, path)))
+        .await?;
+        Ok(found.and_then(|r| FileLoc::read(&r.dir, &r.path).ok()))
     }
 }
 
@@ -849,6 +824,7 @@ mod tests {
     use crate::AlbumOrder;
     use crate::library::{EditionFacts, NewLocalFile, TagArtist, TagFacts};
     use crate::testutil::store;
+    use chorus_domain::path::LibPath;
 
     fn file(path: &str, title: &str, track: u32, bitrate: u32) -> NewLocalFile {
         let a = vec![
@@ -906,7 +882,7 @@ mod tests {
 
         let best = store.best_source(tracks[1].id, None, Network::Any).await.unwrap().unwrap();
         let PlaySource::File(best) = best else { panic!("a file") };
-        assert_eq!(best.path.as_path(), std::path::Path::new("Sync/b-hq.opus"));
+        assert_eq!(best.at.path().as_path(), std::path::Path::new("Sync/b-hq.opus"));
 
         let idx = index(&store).await;
         assert_eq!(hits(&idx.tracks, "sheep"), Some(1));

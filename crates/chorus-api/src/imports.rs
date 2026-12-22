@@ -23,6 +23,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use chorus_domain::id::{ImportJobId, ImportJobUid, UserId};
 use chorus_domain::listen::ImportFormat;
+use chorus_domain::path::{LibDirs, LibRoot};
 use chorus_domain::scope::{AdminScope, ScrobbleScope};
 use chorus_services::model::{ImportEnd, ImportJobRow, ImportJobState};
 use chorus_wire::imports::{
@@ -258,23 +259,21 @@ pub async fn get(
     row.map(|r| Json(status(&r))).ok_or(ApiError::NotFound("import"))
 }
 
-/// `dir` (relative to the library root) as a folder inside it, or why not. `..`, absolute paths
-/// and symlinks leading out of the library are refused.
-fn library_dir(root: &FsPath, dir: &str) -> Result<PathBuf, ApiError> {
+/// `dir` as a folder of the library: the first library directory that has it, oldest first. `..`,
+/// absolute paths and symlinks leading out of the directory are refused.
+fn library_dir(dirs: &LibDirs, dir: &str) -> Result<PathBuf, ApiError> {
     // Only trailing slashes go: a leading one makes the path absolute, which is refused.
     let rel = FsPath::new(dir.trim().trim_end_matches('/'));
     if rel.components().any(|c| !matches!(c, Component::Normal(_) | Component::CurDir)) {
-        return Err(ApiError::Invalid("give a folder relative to the library root, without `..`".into()));
+        return Err(ApiError::Invalid("give a folder relative to a library directory, without `..`".into()));
     }
-    let not_found = || ApiError::NotFound("folder in the library");
-    let full = root.join(rel);
-    let (canon, canon_root) =
-        (full.canonicalize().map_err(|_| not_found())?, root.canonicalize().map_err(|_| not_found())?);
-    if !canon.starts_with(&canon_root) || !canon.is_dir() {
-        return Err(not_found());
-    }
-    // Not canonical: the importer matches it against the library directories as stored.
-    Ok(full)
+    let inside = |root: &LibRoot| {
+        // Not canonical: the importer matches it against the library directories as stored.
+        let full = root.as_path().join(rel);
+        let (canon, canon_root) = (full.canonicalize().ok()?, root.as_path().canonicalize().ok()?);
+        (canon.starts_with(&canon_root) && canon.is_dir()).then_some(full)
+    };
+    dirs.roots().find_map(inside).ok_or(ApiError::NotFound("folder in the library"))
 }
 
 /// Import the playlist files (JSPF, XSPF, M3U8, NSP) under a folder of the library as one user's
@@ -295,7 +294,8 @@ pub async fn playlist_dir(
         Some(user) => crate::accounts::named(&state, *user).await?.id,
         None => auth.principal.user().id,
     };
-    let dir = library_dir(state.root.as_path(), &body.dir)?;
+    let dirs = state.svc().settings().lib_dirs().await.map_err(service_err)?;
+    let dir = library_dir(&dirs, &body.dir)?;
     let places =
         state.svc().playlists().configured_places().await.map_err(service_err)?.ok_or(ApiError::NotFound("library"))?;
     let r = state.svc().playlists().import_dir(&places, owner, &dir).await.map_err(sync_err)?;

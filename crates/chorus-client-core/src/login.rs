@@ -381,6 +381,13 @@ pub struct IdpTokens {
     pub access: Option<String>,
 }
 
+/// Without the tokens: they log someone in.
+impl std::fmt::Debug for IdpTokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IdpTokens").finish_non_exhaustive()
+    }
+}
+
 /// The IdP's device grant, run with the `openidconnect` crate (its RFC 8628 client polls and
 /// honours `slow_down`) as the public client the chorus server named.
 #[derive(Debug, Clone, Copy)]

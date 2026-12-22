@@ -230,10 +230,10 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | Id | Status | M | What |
 |---|---|---|---|
 | G-232 | missing | M1 | The perf review's open findings (research/16): identify off the writer, a `title_key` column, the TUI window, lazy art sources and blocking… |
-| G-223 | missing | M1 | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups;… |
+| G-223 | done | M1 | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups;… |
 | G-110 | partial | — | Debt measured: a generated `docs/reports/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing… |
 | G-111 | partial | — | Debt paid down after it is measured (G-110) (owner, 2026-12-11: "pay it before continuing"); session 013 paid part: clippy allows 99 → 55, test… |
-| G-058 | missing | M1 | `FileLoc`/`LibDirs` newtypes, so forgetting a file's directory is a compile error |
+| G-058 | done | M1 | `FileLoc`/`LibDirs` newtypes, so forgetting a file's directory is a compile error |
 | G-061 | missing | M1 | `retired_uid` triggers for tracks and copies |
 | G-063 | missing | M1 | Stale comments in the schema and store modules (the tables-only banner, A3 wording, old migration numbers, scanner stage 5) |
 | G-077 | partial | M3 | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 28 operations… |

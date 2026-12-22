@@ -42,7 +42,6 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::any;
 use chorus_domain::id::UserId;
-use chorus_domain::path::LibRoot;
 use chorus_domain::rating::{Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{
@@ -64,7 +63,6 @@ pub struct SubsonicState {
     pub store: Store,
     /// Ranked search (chorus-services `search`).
     pub search: chorus_services::search::Search,
-    pub root: LibRoot,
     /// Devices, API keys and derived app passwords (chorus-auth).
     pub auth: Authenticator,
     pub transcoder: Transcoder,
@@ -88,7 +86,6 @@ impl SubsonicState {
     pub fn new(
         store: Store,
         search: chorus_services::search::Search,
-        root: LibRoot,
         auth: Authenticator,
         media: (Transcoder, chorus_services::art::ArtCache, Discover),
         scrobbles: chorus_services::scrobble::Scrobbles,
@@ -96,7 +93,7 @@ impl SubsonicState {
     ) -> Self {
         let (transcoder, art, discover) = media;
         let personal = chorus_services::per_user::PersonalCache::default();
-        Self { store, search, root, auth, transcoder, discover, art, scrobbles, personal, scans }
+        Self { store, search, auth, transcoder, discover, art, scrobbles, personal, scans }
     }
 
     /// The use cases. Every read and write goes through here: this is the only place in the

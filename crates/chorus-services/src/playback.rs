@@ -205,10 +205,10 @@ async fn deliver(
         _ => None,
     };
     match (source, choose(source.codec(), source.bitrate_kbps(), &wish, preset)) {
-        (PlaySource::File(file), Delivery::Original) => Ok(Planned::File { path: file.abs(), content_type: None }),
+        (PlaySource::File(file), Delivery::Original) => Ok(Planned::File { path: file.at.abs(), content_type: None }),
         (PlaySource::File(file), Delivery::Transcode(profile)) => {
             // The absolute path: the same relative path in two directories is two files.
-            let abs = file.abs();
+            let abs = file.at.abs();
             let path = abs.to_string_lossy();
             let key = SourceKey { path: &path, size: file.size, mtime_ms: file.mtime_ms };
             let opened = media.transcoder.open(Source::File(&abs), key, profile, wish.offset_secs)?;

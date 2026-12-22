@@ -63,12 +63,14 @@ impl Job {
     }
 
     /// Run also whenever `wake` is notified.
+    #[must_use]
     pub fn woken_by(mut self, wake: Arc<Notify>) -> Self {
         self.wake = wake;
         self
     }
 
     /// The period is asked for before each wait; `None`: only when woken.
+    #[must_use]
     pub fn every(mut self, every: impl Fn() -> Option<Duration> + Send + Sync + 'static) -> Self {
         self.every = Box::new(every);
         self
@@ -76,12 +78,14 @@ impl Job {
 
     /// Count the period over restarts: at start it runs only if its time has come, if the last round
     /// failed or was cut off, or if chorus is a new version.
+    #[must_use]
     pub fn when_due(mut self) -> Self {
         self.when_due = true;
         self
     }
 
     /// Never cut a pass off (it writes files): stopping waits for it.
+    #[must_use]
     pub fn whole(mut self) -> Self {
         self.whole = true;
         self
@@ -325,12 +329,9 @@ async fn stopping(stopped: &mut watch::Receiver<bool>) {
 async fn pass(job: &Job, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -> Ran {
     let name = job.name;
     // Making the future may panic too.
-    let made = match std::panic::catch_unwind(AssertUnwindSafe(|| (job.pass)())) {
-        Ok(made) => made,
-        Err(_) => {
-            error!(name, "a background job panicked; trying again next time");
-            return Ran::Failed("it broke off: a fault in chorus".to_owned());
-        }
+    let Ok(made) = std::panic::catch_unwind(AssertUnwindSafe(|| (job.pass)())) else {
+        error!(name, "a background job panicked; trying again next time");
+        return Ran::Failed("it broke off: a fault in chorus".to_owned());
     };
     let mut running = JoinSet::new();
     running.spawn(made);

@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.uid, p.id AS \"id?: i64\", u.guest AS \"guest?: bool\"\n               FROM change c LEFT JOIN playlist p ON p.uuid = c.uid LEFT JOIN user u ON u.id = p.owner_id\n               WHERE c.seq > ? AND +c.entity = 'playlist' GROUP BY c.uid",
+  "describe": {
+    "columns": [
+      {
+        "name": "uid",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "change",
+            "name": "uid"
+          }
+        }
+      },
+      {
+        "name": "id?: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "guest?: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "guest"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "6c94a30401a770e7d37ee06c3ef447e9bd007d4cf19a1d4f04ee7b3d8425fd52"
+}

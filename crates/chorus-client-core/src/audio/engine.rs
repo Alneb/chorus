@@ -283,14 +283,18 @@ struct Fade {
 /// Bring `samples` to their volume, along the fade. Returns how far it is after them.
 fn level(samples: &mut [f32], channels: usize, gain: f32, mut fade: Fade) -> u32 {
     if fade.rising && fade.at == fade.whole {
-        samples.iter_mut().for_each(|s| *s *= gain);
+        for s in samples {
+            *s *= gain;
+        }
         return fade.at;
     }
     for frame in samples.chunks_mut(channels) {
         fade.at = if fade.rising { (fade.at + FADE_IN_SPEED).min(fade.whole) } else { fade.at.saturating_sub(1) };
         #[expect(clippy::cast_precision_loss, reason = "a few thousand frames")]
         let gain = gain * (fade.at as f32 / fade.whole as f32);
-        frame.iter_mut().for_each(|s| *s *= gain);
+        for s in frame {
+            *s *= gain;
+        }
     }
     fade.at
 }

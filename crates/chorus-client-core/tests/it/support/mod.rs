@@ -12,7 +12,6 @@ use chorus_auth::ServerKey;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{RecordingUid, TrackUid, UserId};
-use chorus_domain::path::LibRoot;
 use chorus_services::transcode::Transcoder;
 use chorus_store::Store;
 use chorus_store::testutil::{add_file, file};
@@ -70,7 +69,6 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
         scans: chorus_services::scans::Scans::new(store.clone()),
         background: chorus_services::background::Background::new(store.clone()),
         store: store.clone(),
-        root: LibRoot::new(dir.path().join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
         art: chorus_services::art::ArtCache::new(dir.path().join("art-cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),

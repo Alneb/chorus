@@ -369,15 +369,8 @@ async fn serve(
     let discover = chorus_server::discover::build(&discover, db, store)?;
     let media = (transcoder.clone(), art.clone(), discover.clone());
     // One scan at a time, whoever asks: the native API and Subsonic share the handle.
-    let state = Arc::new(SubsonicState::new(
-        store.clone(),
-        search.clone(),
-        root.clone(),
-        auth,
-        media,
-        scrobbles.clone(),
-        scans.clone(),
-    ));
+    let state =
+        Arc::new(SubsonicState::new(store.clone(), search.clone(), auth, media, scrobbles.clone(), scans.clone()));
     // One set of sources for the sweeps and the API's on-demand reads: one rate limit.
     let mb_client = musicbrainz.client()?;
     let metadata = sources.all(store, mb_client.clone(), &musicbrainz.agent(), art.clone(), &ears).await?;
@@ -390,7 +383,6 @@ async fn serve(
         store: store.clone(),
         search,
         scans: scans.clone(),
-        root,
         transcoder,
         art: art.clone(),
         // The same key file, loaded again: `ServerKey` is deliberately not `Clone`.

@@ -9,7 +9,7 @@ use chorus_api::{ApiState, router};
 use chorus_auth::{ServerKey, Signer, new_api_key, sign};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
-use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::path::LibPath;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Actor, Decision, EditionFacts, MergeKind, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
@@ -87,7 +87,6 @@ async fn browse_then_play_and_cover_through_signed_urls() {
         scans: chorus_services::scans::Scans::new(store.clone()),
         background: chorus_services::background::Background::new(store.clone()),
         store: store.clone(),
-        root: LibRoot::new(lib).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
         art: chorus_services::art::ArtCache::new(dir.path().join("art-cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),

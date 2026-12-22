@@ -217,7 +217,7 @@ impl Library<'_> {
     /// `track`'s waveform (`transcode::waveform`); empty for a stream, and for a file ffmpeg can't read.
     pub async fn waveform(&self, transcoder: &Transcoder, track: Id<Track>, user: UserId) -> Result<Vec<u8>> {
         let Some(PlaySource::File(file)) = self.source_of(track, Some(user)).await? else { return Ok(Vec::new()) };
-        let abs = file.abs();
+        let abs = file.at.abs();
         let key = SourceKey { path: &abs.to_string_lossy(), size: file.size, mtime_ms: file.mtime_ms };
         Ok(transcoder.waveform(&abs, key).await.unwrap_or_else(|e| {
             warn!(track = track.raw(), error = %e, "no waveform");

@@ -71,7 +71,6 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use chorus_auth::oidc::Oidc;
 use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, hash_api_key};
-use chorus_domain::path::LibRoot;
 use chorus_domain::scope::{RequiredScope, Scope, presets};
 use chorus_services::model::{DeviceRow, UserRow};
 use chorus_services::transcode::Transcoder;
@@ -95,8 +94,6 @@ pub struct ApiState {
     pub store: Store,
     /// Ranked search (chorus-services `search`).
     pub search: chorus_services::search::Search,
-    /// The library root (streams and covers are files under it).
-    pub root: LibRoot,
     pub transcoder: Transcoder,
     /// Cover art copies and thumbnails (chorus-services `art`).
     pub art: chorus_services::art::ArtCache,

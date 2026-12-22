@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::path::{FileLoc, LibRoot};
 use chorus_store::testutil::store_with_lib;
 use chorus_store::{AlbumOrder, Editions};
 use lofty::config::WriteOptions;
@@ -109,8 +109,7 @@ fn sizes_round_up_to_an_edge() {
 #[test]
 fn front_covers_rank_first_in_track_order() {
     let f = |path: &str, pictures: Option<&str>| ArtFile {
-        dir: LibRoot::new("/lib").unwrap(),
-        path: LibPath::existing(path).unwrap(),
+        at: FileLoc::read("/lib", path).unwrap(),
         pictures: pictures.map(str::to_owned),
     };
     let h = |c: char| c.to_string().repeat(64);

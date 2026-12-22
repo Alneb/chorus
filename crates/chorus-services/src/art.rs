@@ -112,7 +112,7 @@ pub fn embedded_candidates(files: &[ArtFile]) -> Vec<Source> {
     let mut seen = std::collections::HashSet::new();
     let mut out: Vec<Source> = Vec::new();
     for f in files {
-        let abs = f.abs();
+        let abs = f.at.abs();
         if !seen.insert(abs.clone()) {
             continue;
         }

@@ -125,12 +125,13 @@ pub async fn hear_pass(store: &Store, ears: &Ears, limit: u32) -> Result<u32, He
         let Some(end) = due.last() else { break };
         last = end.file;
         for f in &due {
-            if !is_there(&f.path).await {
+            let path = f.at.abs();
+            if !is_there(&path).await {
                 away += 1;
                 continue;
             }
-            let facts = ears.hear(&f.path).await?;
-            if facts.hash.is_none() && !is_there(&f.path).await {
+            let facts = ears.hear(&path).await?;
+            if facts.hash.is_none() && !is_there(&path).await {
                 away += 1;
                 continue;
             }

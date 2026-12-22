@@ -5,6 +5,8 @@
 //!   card readers are the weak link, not exFAT itself). No `..`, no absolute paths, no empty parts.
 //! * [`LibRoot`]: the library's location on this machine. The **only** way to get an absolute
 //!   path to a library file is [`LibRoot::join`], so no code can write outside the library.
+//! * [`FileLoc`]: a file's directory and its path there, together: what the store hands out, so a path
+//!   can't be joined to the wrong directory. Where only a directory's id is stored, [`LibDirs`] finds it.
 //! * [`Tree`]: the library's named top folders. `Playlists/` is chorus's playlist folder (the
 //!   default `playlist_dir`); the others are the layout coldstore established (`ORIGINALS/`, the
 //!   lossless archive; `Sync/`, lossy copies; `SORT/`, the inbox; chorus's `Discover/`). The owner's
@@ -23,6 +25,7 @@ use std::path::{Component, Path, PathBuf};
 use serde::Serialize;
 use thiserror::Error;
 
+use crate::id::LibraryDirId;
 use crate::name::SafeName;
 
 /// The longest full relative path, in UTF-16 units (the owner's stated constraint).
@@ -153,6 +156,59 @@ impl LibRoot {
     }
 }
 
+/// Where a file of the library is: the directory it lies in, and its path there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileLoc {
+    dir: LibRoot,
+    path: LibPath,
+}
+
+impl FileLoc {
+    pub const fn new(dir: LibRoot, path: LibPath) -> Self {
+        Self { dir, path }
+    }
+
+    /// Both read back from where they are stored.
+    pub fn read(dir: &str, path: &str) -> Result<Self, PathError> {
+        Ok(Self::new(LibRoot::new(dir)?, LibPath::existing(path)?))
+    }
+
+    /// On this machine's disk.
+    pub fn abs(&self) -> PathBuf {
+        self.dir.join(&self.path)
+    }
+
+    pub const fn dir(&self) -> &LibRoot {
+        &self.dir
+    }
+
+    pub const fn path(&self) -> &LibPath {
+        &self.path
+    }
+}
+
+/// The library's directories by id, oldest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LibDirs(Vec<(LibraryDirId, LibRoot)>);
+
+impl LibDirs {
+    /// The file at `path` in the directory `dir`; `None` when that directory is gone.
+    pub fn locate(&self, dir: LibraryDirId, path: &LibPath) -> Option<FileLoc> {
+        let (_, root) = self.0.iter().find(|(id, _)| *id == dir)?;
+        Some(FileLoc::new(root.clone(), path.clone()))
+    }
+
+    pub fn roots(&self) -> impl Iterator<Item = &LibRoot> {
+        self.0.iter().map(|(_, root)| root)
+    }
+}
+
+impl FromIterator<(LibraryDirId, LibRoot)> for LibDirs {
+    fn from_iter<I: IntoIterator<Item = (LibraryDirId, LibRoot)>>(dirs: I) -> Self {
+        Self(dirs.into_iter().collect())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,5 +245,15 @@ mod tests {
         assert_eq!(root.relativise(&abs).unwrap(), rel);
         assert!(root.relativise(Path::new("/etc/passwd")).is_err());
         assert!(LibRoot::new("relative/root").is_err());
+    }
+
+    #[test]
+    fn a_path_is_found_in_its_own_directory() {
+        let (a, b) = (LibraryDirId::from_raw(1), LibraryDirId::from_raw(2));
+        let dirs: LibDirs = [(a, LibRoot::new("/a").unwrap()), (b, LibRoot::new("/b").unwrap())].into_iter().collect();
+        let song = LibPath::existing("Artist/1.flac").unwrap();
+        assert_eq!(dirs.locate(b, &song).unwrap().abs(), Path::new("/b/Artist/1.flac"));
+        assert_eq!(dirs.locate(LibraryDirId::from_raw(3), &song), None, "its directory is gone");
+        assert!(FileLoc::read("/a", "../b/1.flac").is_err() && FileLoc::read("a", "1.flac").is_err());
     }
 }

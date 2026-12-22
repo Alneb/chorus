@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use chorus_domain::id::UserId;
 use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
+use chorus_domain::path::LibDirs;
 use chorus_domain::release::PrimaryType;
 use chorus_domain::tags::{TagChange, TagField};
 use chorus_domain::time::UnixMs;
@@ -123,7 +124,7 @@ fn library_value(t: &LibraryTags, field: TagField) -> Vec<String> {
 
 /// One file of a plan: what its tags hold now next to `wanted`.
 async fn looked_at(f: IndexedFile, wanted: Vec<(TagField, Vec<String>)>) -> Result<NewItem, OpError> {
-    let path = Path::new(&f.dir_path).join(&f.path);
+    let path = f.at.abs();
     let read = move || -> Result<(Seen, Vec<TagChange>), WriteRefusal> {
         let seen = Seen { fp: fingerprint(&path)?, tags: raw_tags(&path)?.hash };
         let mut tags =
@@ -144,7 +145,7 @@ async fn looked_at(f: IndexedFile, wanted: Vec<(TagField, Vec<String>)>) -> Resu
     let item = |seen, changes, state, note| NewItem {
         file: f.file,
         dir: f.dir,
-        path: f.path.clone(),
+        path: f.at.path().clone(),
         seen,
         change: ItemChange::Tags { changes },
         state,
@@ -319,7 +320,7 @@ pub(super) async fn undo(store: &Store, ears: &Ears, user: UserId, uuid: &str) -
 }
 
 async fn inverse(i: OpItem, path: PathBuf) -> Result<NewItem, OpError> {
-    let name = i.item.path.clone();
+    let name = i.item.path.as_path().display().to_string();
     let gone = || OpError::Refused(format!("{name} was changed since: nothing was taken back"));
     let after = i.after.ok_or_else(gone)?;
     let now = tokio::task::spawn_blocking(move || Ok((fingerprint(&path)?, raw_tags(&path)?.hash)))
@@ -383,16 +384,15 @@ fn found(path: &Path, item: &NewItem) -> Option<FileSeen> {
 
 /// The library directories' paths, asked once.
 #[derive(Debug, Default)]
-struct Dirs(Option<Vec<(i64, PathBuf)>>);
+struct Dirs(Option<LibDirs>);
 
 impl Dirs {
     async fn path(&mut self, store: &Store, item: &NewItem) -> Result<PathBuf, OpError> {
         let dirs = match &mut self.0 {
             Some(d) => d,
-            none => none
-                .insert(store.library_dirs().await?.into_iter().map(|d| (d.id.raw(), PathBuf::from(d.path))).collect()),
+            none => none.insert(store.lib_dirs().await?),
         };
-        let dir = dirs.iter().find(|(id, _)| *id == item.dir.raw());
-        dir.map(|(_, d)| d.join(&item.path)).ok_or_else(|| OpError::Refused("its library directory is gone".into()))
+        let at = dirs.locate(item.dir, &item.path);
+        at.map(|at| at.abs()).ok_or_else(|| OpError::Refused("its library directory is gone".into()))
     }
 }

@@ -26,9 +26,7 @@ pub enum FileScope {
 pub struct IndexedFile {
     pub file: i64,
     pub dir: LibraryDirId,
-    /// The directory's absolute path.
-    pub dir_path: String,
-    pub path: String,
+    pub at: FileLoc,
     pub fp: FileFingerprint,
 }
 
@@ -123,16 +121,16 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| IndexedFile {
-                file: r.file,
-                dir: LibraryDirId::from_raw(r.dir),
-                dir_path: r.dir_path,
-                path: r.path,
-                fp: FileFingerprint { size: u64::try_from(r.size).unwrap_or(0), mtime: UnixMs(r.mtime) },
+        rows.into_iter()
+            .map(|r| {
+                Ok(IndexedFile {
+                    file: r.file,
+                    dir: LibraryDirId::from_raw(r.dir),
+                    at: stored_at(&r.dir_path, &r.path)?,
+                    fp: FileFingerprint { size: u64::try_from(r.size).unwrap_or(0), mtime: UnixMs(r.mtime) },
+                })
             })
-            .collect())
+            .collect()
     }
 
     /// What the library says about a file; `None` for one on no edition (nothing to say).

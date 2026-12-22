@@ -9,7 +9,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::entity::Release;
 use chorus_domain::id::Uid;
-use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::path::LibPath;
 use chorus_domain::secret::Secret;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::scrobble::Scrobbles;
@@ -81,10 +81,9 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
     let art = chorus_services::art::ArtCache::new(dir.path().join("art-cache"), 1 << 20).unwrap();
     let search = chorus_services::search::Search::once(store.clone()).await.unwrap();
     let scrobbles = Scrobbles::new(store.clone());
-    let root = LibRoot::new(lib).unwrap();
     let scans = chorus_services::scans::Scans::new(store.clone());
     let media = (transcoder, art, chorus_services::discover::Discover::none());
-    let state = Arc::new(SubsonicState::new(store, search, root, auth, media, scrobbles.clone(), scans));
+    let state = Arc::new(SubsonicState::new(store, search, auth, media, scrobbles.clone(), scans));
     let q = |pw: &Secret<String>| format!("u=owner&p={}&v=1.16.1&c=t&f=json", pw.expose());
     (router(state), dir, q(&phone_pw), q(&pano_pw), scrobbles)
 }
