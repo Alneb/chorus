@@ -184,6 +184,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(pairing::oidc_device_exchange))
         .merge(library_routes())
         .routes(routes!(queue::get, queue::edit))
+        .routes(routes!(queue::past))
+        .routes(routes!(queue::past_songs))
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))
         .routes(routes!(plays::playing_now))

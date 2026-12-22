@@ -245,6 +245,11 @@ pub enum QueueOp {
 }
 
 impl QueueOp {
+    /// Whether the whole queue makes way for something else.
+    pub const fn replaces(&self) -> bool {
+        matches!(self, Self::PlayContext { .. } | Self::Replace { .. } | Self::Clear)
+    }
+
     /// Whether it says what plays now.
     pub const fn picks(&self) -> bool {
         matches!(self, Self::PlayContext { .. } | Self::Replace { .. } | Self::Jump { .. })

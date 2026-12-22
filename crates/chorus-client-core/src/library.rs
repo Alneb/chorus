@@ -16,6 +16,7 @@ use chorus_domain::id::{
 use chorus_domain::like::Feeling;
 use chorus_domain::matching::typed_for;
 use chorus_domain::rating::{ExclusionScope, Stars};
+use chorus_domain::stream::ProviderId;
 use chorus_domain::stream_match::text_key;
 use chorus_wire::catalog::{ArtistProfile, EditionPage, MediumDto, ReleaseGroupPage};
 use chorus_wire::library::TrackDto;
@@ -73,6 +74,8 @@ pub struct Track {
     /// "Disc 2", "Disc 2: Live at Leeds"; `None` on an edition of one disc.
     pub disc: Option<String>,
     pub duration_ms: Option<u64>,
+    /// The service it streams from; `None` when a file on the server plays.
+    pub streamed: Option<ProviderId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +183,7 @@ impl Library {
                         number: t.number.clone(),
                         disc,
                         duration_ms: t.duration_ms,
+                        streamed: t.streamed,
                     },
                 );
                 c.by_recording.entry(t.recording).or_insert(t.id);
@@ -238,6 +242,7 @@ impl Library {
             number: t.number.map(|n| n.to_string()),
             disc: None,
             duration_ms: t.duration_ms,
+            streamed: t.streamed,
         };
         self.outside.insert(t.id, track);
     }

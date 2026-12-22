@@ -42,7 +42,7 @@ use chorus_wire::per_user::{
     ExclusionDto, ExclusionOut, MarkEventDto, MarkPage, RatingDto, RatingIn, RatingOut, StarDto, StarOut,
 };
 use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
-use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
+use chorus_wire::queue::{Edit, PastQueueDto, PastQueueSongs, QueueConflict, QueueDto};
 use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
 use chorus_wire::sinks::{AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
 use reqwest::header::HeaderMap;
@@ -432,6 +432,16 @@ impl Api {
 
     pub async fn queue(&self) -> Result<QueueDto, Failure> {
         self.get("api/queue").await
+    }
+
+    /// The queues left before, the last one first.
+    pub async fn past_queues(&self) -> Result<Vec<PastQueueDto>, Failure> {
+        self.get("api/queue/past").await
+    }
+
+    /// One of them, to be started again.
+    pub async fn past_queue(&self, id: i64) -> Result<PastQueueSongs, Failure> {
+        self.get(&format!("api/queue/past/{id}")).await
     }
 
     /// The user's copy pins (which copy of a recording plays for them).

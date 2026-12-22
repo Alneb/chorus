@@ -24,6 +24,7 @@ use chorus_domain::credit::{AliasKind, AliasSource};
 use chorus_domain::entity::{self, Artist, Recording, Release, ReleaseGroup, Track};
 use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, ReleaseStatus, SecondaryType};
+use chorus_domain::stream::ProviderId;
 use chorus_domain::title::RecordingVersion;
 
 use crate::browse::u32_of;
@@ -124,6 +125,8 @@ pub struct EditionTrackRow {
     pub hidden: bool,
     /// `/stream/{track}` has a file to play for it.
     pub playable: bool,
+    /// The provider it plays from; `None` when a file here does.
+    pub streamed: Option<ProviderId>,
 }
 
 /// A recording with where it appears and who did what.
@@ -647,7 +650,10 @@ impl Store {
                       m.position AS "disc!: i64", m.format, m.title AS mtitle,
                       t.position, t.number, t.title AS "title!: String", t.credit_id AS "credit!: i64",
                       COALESCE(t.duration_ms, rec.duration_ms) AS "duration?: i64", rec.hidden AS "hidden!: bool",
-                      EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) AS "playable!: bool"
+                      EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) AS "playable!: bool",
+                      (SELECT c.provider FROM copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.provider IS NOT NULL
+                         AND NOT EXISTS (SELECT 1 FROM copy l WHERE l.track_id = t.id AND l.playable = 1 AND l.kind = 'local')
+                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "streamed?: String"
                FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id
@@ -685,6 +691,7 @@ impl Store {
                 duration_ms: r.duration.map(u64_of),
                 hidden: r.hidden,
                 playable: r.playable,
+                streamed: opt_wire("copy", "provider", r.streamed, ProviderId::parse)?,
             };
             if let Some(m) = media.last_mut() {
                 m.tracks.push(track);

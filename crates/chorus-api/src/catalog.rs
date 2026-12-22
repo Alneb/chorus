@@ -120,6 +120,7 @@ fn medium_dto(state: &ApiState, urls: &Urls, m: MediumRow) -> MediumDto {
                 credit: credit_dto(&t.credit),
                 duration_ms: t.duration_ms,
                 playable: t.playable,
+                streamed: t.streamed,
                 stream_url: t.playable.then(|| urls.signed(state, SignedKind::Stream, t.uid)).flatten(),
             })
             .collect(),

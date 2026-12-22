@@ -54,17 +54,17 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 61 | 9 | 0 | 70 |
+| A: base schema + close-out | 62 | 9 | 0 | 71 |
 | B: discovery (M8 stream tier) | 20 | 18 | 23 | 61 |
 | C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
 | D: web (M6) | 23 | 12 | 18 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 12 | 28 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 9 | 33 | 48 |
-| **all** | 172 | 71 | 118 | 361 |
+| **all** | 173 | 71 | 118 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 37 | 5 | 12 | 54 |
+| M1 | 38 | 5 | 12 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 42 | 12 | 7 | 61 |
 | M4 | 21 | 9 | 16 | 46 |
@@ -452,4 +452,5 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-473 | done | M1 | A | A waiting write the server always answers with an error of its own (500) holds up every write after it; after some tries over some time it should step aside **Built (2026-12-22):** Such a write holds up only the later ones about the same thing, and is set aside after five failures over at least a day, counted in the outbox (`write_outbox.failed`). | [MIRROR](design/MIRROR.md) |
 | G-474 | done | M1 | A | A remote seek names no entry: one that arrives late moves the next song **Built (2026-12-22):** `seek` names its entry, and a player with another song ignores it. | [CONNECT](design/CONNECT.md) |
 | G-475 | done | M1 | A | A device whose clock is more than the allowed bit ahead has every play refused and set aside: sent with the device's own time, the server could correct them **Built (2026-12-22):** A batch of plays says when it was sent (`sent_at`); a clock more than a minute off is corrected. | [CLIENT-CORE](design/CLIENT-CORE.md) |
+| G-477 | done | M1 | A | A queue that another takes the place of was gone for good **Built:** the server keeps the last 20 of each user with the song they were at (`past_queue`); the web and the phone list them under "Played before" and go back to one with a tap. | [CONNECT](design/CONNECT.md) |
 | G-476 | missing | M14 | F | Concerts on the artist's page: the owner's own videos (G-141) and full concerts on YouTube. One closed "Concerts" row with a count, absent when there is none, and a "Concerts" filter in search; never among songs, albums, mixes or suggestions. Only whole concerts (long, from the artist's, a venue's or a broadcaster's channel, the title naming a concert), one per event; each one recording with chapters (owner: "careful to not clutter") | [ROADMAP](ROADMAP.md) |

@@ -398,6 +398,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
 
     // Queue, plays, listens and their links.
     seen.note(&api.queue().await);
+    seen.note(&api.past_queues().await);
+    seen.note(&api.past_queue(1).await);
     seen.note(&api.edit_queue(de(json!(0)), &QueueOp::Append { tracks: vec![track] }).await);
     seen.note(&api.post_plays(&[]).await);
     seen.note(&api.listens(None, Some(5)).await);

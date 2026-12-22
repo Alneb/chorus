@@ -207,6 +207,7 @@ mod tests {
                     number: None,
                     disc: None,
                     duration_ms: None,
+                    streamed: None,
                 },
             );
             g

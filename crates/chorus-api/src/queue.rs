@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use crate::extract::Json;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chorus_domain::queue::Queue;
@@ -19,7 +19,7 @@ use chorus_domain::scope::PlaylistsScope;
 use chorus_services::discover::Ahead;
 use chorus_services::model::{QueueRefusal, StoredQueue};
 
-use chorus_wire::queue::{Edit, QueueConflict, QueueDto, QueueRejected};
+use chorus_wire::queue::{Edit, PastQueueDto, PastQueueSongs, QueueConflict, QueueDto, QueueRejected};
 
 use crate::{ApiError, ApiState, ErrorBody, Open};
 
@@ -49,6 +49,44 @@ fn internal(e: &chorus_services::ServiceError) -> ApiError {
 pub async fn get(auth: Open<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<QueueDto>, ApiError> {
     let stored = state.svc().queue().queue(auth.principal.user().id).await.map_err(|e| internal(&e))?;
     Ok(Json(stored_dto(&stored)))
+}
+
+/// The last 20 queues that others took the place of, the last one first [G-477].
+#[utoipa::path(get, path = "/api/queue/past", tag = "connect", operation_id = "past_queues",
+    security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = Vec<PastQueueDto>), (status = 403, body = ErrorBody)))]
+pub async fn past(
+    auth: Open<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<Vec<PastQueueDto>>, ApiError> {
+    let past = state.svc().queue().past_queues(auth.principal.user().id).await.map_err(|e| internal(&e))?;
+    let dto = |q: chorus_services::model::PastQueue| {
+        Some(PastQueueDto {
+            id: q.id,
+            left_at: q.left_at,
+            current: *q.tracks.get(q.at)?,
+            songs: u32::try_from(q.tracks.len()).unwrap_or(u32::MAX),
+            source: q.source,
+            name: q.name,
+        })
+    };
+    Ok(Json(past.into_iter().filter_map(dto).collect()))
+}
+
+/// One of the queues left before, whole: started again from here, it goes on with the song it was at.
+#[utoipa::path(get, path = "/api/queue/past/{id}", tag = "connect", operation_id = "past_queue",
+    params(("id" = i64, Path, description = "The queue, as listed")),
+    security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = PastQueueSongs), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn past_songs(
+    auth: Open<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<i64>,
+) -> Result<Json<PastQueueSongs>, ApiError> {
+    let queue = state.svc().queue().past_queue(auth.principal.user().id, id).await.map_err(|e| internal(&e))?;
+    let queue = queue.ok_or(ApiError::NotFound("queue"))?;
+    let start = u32::try_from(queue.at).unwrap_or(0);
+    Ok(Json(PastQueueSongs { source: queue.source, tracks: queue.tracks, start }))
 }
 
 /// Resolve the streams about to play in the background, so they start at once [G-166]: the

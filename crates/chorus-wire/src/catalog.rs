@@ -13,6 +13,7 @@ use chorus_domain::catalog::{ArtistKind, ArtistRelationKind, CreditRole, Default
 use chorus_domain::credit::{AliasKind, AliasSource};
 use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::release::{MediumFormat, PrimaryType, ReleaseStatus, SecondaryType};
+use chorus_domain::stream::ProviderId;
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
 
@@ -142,6 +143,9 @@ pub struct EditionTrackDto {
     /// `false`: its file is gone and no stream of it is known.
     #[serde(default = "yes")]
     pub playable: bool,
+    /// The provider it streams from; absent when a file here plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streamed: Option<ProviderId>,
 }
 
 /// One medium (disc) of an edition.

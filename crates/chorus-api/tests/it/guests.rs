@@ -49,6 +49,8 @@ const OPEN: [&str; 45] = [
     "GET /api/playlists/00000000-0000-4000-8000-000000000001",
     "GET /api/playlists/00000000-0000-4000-8000-000000000001/history",
     "GET /api/queue",
+    "GET /api/queue/past",
+    "GET /api/queue/past/1",
     "GET /api/streams",
     "GET /api/sync",
     "PATCH /api/me/settings",

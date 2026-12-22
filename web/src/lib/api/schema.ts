@@ -2977,6 +2977,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/queue/past": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last 20 queues that others took the place of, the last one first [G-477]. */
+        get: operations["past_queues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/past/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the queues left before, whole: started again from here, it goes on with the song it was at. */
+        get: operations["past_queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ratings": {
         parameters: {
             query?: never;
@@ -4692,6 +4726,7 @@ export interface components {
             recording: components["schemas"]["RecordingUid"];
             /** @description Signed `/stream/{track}`; `None` without `stream` or when nothing plays it. */
             stream_url?: string | null;
+            streamed?: null | components["schemas"]["ProviderId"];
             title: string;
         };
         /** @enum {string} */
@@ -6055,6 +6090,30 @@ export interface components {
         PasswordLogin: {
             password: string;
             username: string;
+        };
+        /** @description A queue that another took the place of, to go back to (`GET /api/queue/past`). */
+        PastQueueDto: {
+            /** @description The song it was at. */
+            current: components["schemas"]["TrackUid"];
+            /** Format: int64 */
+            id: number;
+            left_at: components["schemas"]["UnixMs"];
+            /** @description The album's, playlist's or artist's name, when it was started from one. */
+            name?: string | null;
+            /** Format: int32 */
+            songs: number;
+            source: components["schemas"]["ContextRef"];
+        };
+        /** @description One of them whole (`GET /api/queue/past/{id}`): played again, it goes on with the song it was at. */
+        PastQueueSongs: {
+            source: components["schemas"]["ContextRef"];
+            /**
+             * Format: int32
+             * @description Which of them played, counted from 0.
+             */
+            start: number;
+            /** @description In the order they played. */
+            tracks: components["schemas"]["TrackUid"][];
         };
         PatternPreview: {
             /**
@@ -8625,6 +8684,8 @@ export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
 export type SchemaPageReleaseGroupDto = components['schemas']['Page_ReleaseGroupDto'];
 export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
+export type SchemaPastQueueDto = components['schemas']['PastQueueDto'];
+export type SchemaPastQueueSongs = components['schemas']['PastQueueSongs'];
 export type SchemaPatternPreview = components['schemas']['PatternPreview'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
 export type SchemaPictureDto = components['schemas']['PictureDto'];
@@ -16484,6 +16545,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QueueRejected"];
+                };
+            };
+        };
+    };
+    past_queues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastQueueDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    past_queue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The queue, as listed */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastQueueSongs"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

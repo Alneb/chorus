@@ -13,6 +13,7 @@ use chorus_domain::id::{RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::ContextRef;
 use chorus_domain::shuffle::Algorithm;
+use chorus_domain::stream::ProviderId;
 use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
 
@@ -48,6 +49,17 @@ pub struct Shelf {
 pub struct Group {
     pub name: String,
     pub tracks: Vec<TrackUid>,
+}
+
+/// A streaming service by the name people know.
+fn service(of: ProviderId) -> String {
+    match of {
+        ProviderId::YtMusic => "YouTube Music",
+        ProviderId::YouTube => "YouTube",
+        ProviderId::SoundCloud => "SoundCloud",
+        ProviderId::Bandcamp => "Bandcamp",
+    }
+    .to_owned()
 }
 
 /// `Place`, in the core's terms.
@@ -99,6 +111,7 @@ impl Shelf {
                 duration_ms: t.duration_ms.unwrap_or(0),
                 loved: self.loved.contains(&t.recording),
                 here: self.here.contains(&id),
+                streams: t.streamed.map(service),
                 ..self.marked(t.recording)
             });
         }
@@ -123,6 +136,7 @@ impl Shelf {
             duration_ms: t.duration_ms.unwrap_or(0),
             loved: self.loved.contains(&t.recording),
             here: self.here.contains(&t.id),
+            streams: t.streamed.map(service),
             ..self.marked(t.recording)
         }
     }
@@ -537,6 +551,7 @@ pub mod tests {
                     number: None,
                     disc: None,
                     duration_ms: Some(60_000),
+                    streamed: None,
                 },
             );
             library.by_recording.entry(n(recording)).or_insert(n(track));

@@ -3,7 +3,7 @@
 use chorus_domain::entity::User;
 use chorus_domain::id::Id;
 use chorus_domain::queue::{QueueOp, QueueVersion};
-use chorus_store::{QueueRefusal, StoredQueue};
+use chorus_store::{PastQueue, QueueRefusal, StoredQueue};
 use std::collections::HashSet;
 
 use crate::error::Result;
@@ -23,6 +23,10 @@ area!(
 impl Queue<'_> {
     pass! {
         fn queue(user: Id<User>) -> StoredQueue;
+        /// The queues the user left by starting another, the last one first.
+        fn past_queues(user: Id<User>) -> Vec<PastQueue>;
+        /// One of them, without the songs that are gone since.
+        fn past_queue(user: Id<User>, id: i64) -> Option<PastQueue>;
     }
 
     pass_write! {

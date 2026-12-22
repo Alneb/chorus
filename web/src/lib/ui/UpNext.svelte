@@ -17,6 +17,7 @@
   import { InSight } from "./inSight.svelte";
   import { land, lineUp, type Row } from "./lineup";
   import { onLink } from "./links";
+  import PastQueues from "./PastQueues.svelte";
   import PickedBar from "./PickedBar.svelte";
   import { Reorder } from "./reorder.svelte";
   import SongNames from "./SongNames.svelte";
@@ -183,7 +184,7 @@
 
 <!-- The way to what played and back, at the end of the first heading. -->
 {#snippet turn()}
-  {#if player.played.length > 0 || back}
+  {#if player.played.length > 0 || back || entries.length === 0}
     <button type="button" class="small turn" onclick={() => { stop(); back = !back; }}><Icon name={back ? "queue" : "history"} size={16} />{back ? "Next songs" : "Played before"}</button>
   {/if}
 {/snippet}
@@ -206,6 +207,7 @@
 {#if back}
   <div class="head"><h3>Played before</h3><span class="figures">{count(before.length, "song")}</span>{@render turn()}</div>
   {@render beside(before)}
+  <PastQueues />
 {:else if entries.length === 0}
   <div class="head"><h3>Next</h3>{@render turn()}</div>
   {#if round.length === 0}<p><small>Nothing after this song. Songs you queue come here.</small></p>{/if}

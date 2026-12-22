@@ -11955,6 +11955,108 @@
         ]
       }
     },
+    "/api/queue/past": {
+      "get": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "The last 20 queues that others took the place of, the last one first [G-477].",
+        "operationId": "past_queues",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PastQueueDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/queue/past/{id}": {
+      "get": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "One of the queues left before, whole: started again from here, it goes on with the song it was at.",
+        "operationId": "past_queue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The queue, as listed",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PastQueueSongs"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/ratings": {
       "get": {
         "tags": [
@@ -18373,6 +18475,17 @@
             ],
             "description": "Signed `/stream/{track}`; `None` without `stream` or when nothing plays it."
           },
+          "streamed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProviderId",
+                "description": "The provider it streams from; absent when a file here plays."
+              }
+            ]
+          },
           "title": {
             "type": "string"
           }
@@ -22886,6 +22999,72 @@
           },
           "username": {
             "type": "string"
+          }
+        }
+      },
+      "PastQueueDto": {
+        "type": "object",
+        "description": "A queue that another took the place of, to go back to (`GET /api/queue/past`).",
+        "required": [
+          "id",
+          "left_at",
+          "source",
+          "songs",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/TrackUid",
+            "description": "The song it was at."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "left_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The album's, playlist's or artist's name, when it was started from one."
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/ContextRef"
+          }
+        }
+      },
+      "PastQueueSongs": {
+        "type": "object",
+        "description": "One of them whole (`GET /api/queue/past/{id}`): played again, it goes on with the song it was at.",
+        "required": [
+          "source",
+          "tracks",
+          "start"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ContextRef"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Which of them played, counted from 0.",
+            "minimum": 0
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackUid"
+            },
+            "description": "In the order they played."
           }
         }
       },

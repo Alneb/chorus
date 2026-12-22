@@ -20,6 +20,8 @@ pub struct Song {
     pub loved: bool,
     /// It plays without the server.
     pub here: bool,
+    /// The service it streams from ("YouTube Music"); `None` when the server has a file of it.
+    pub streams: Option<String>,
     pub hated: bool,
     /// Given by the person, 0 for none.
     pub stars: u8,

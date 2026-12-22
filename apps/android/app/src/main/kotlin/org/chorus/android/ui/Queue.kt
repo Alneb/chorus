@@ -82,6 +82,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
       Press(if (player.playing) Glyph.PAUSE else Glyph.PLAY, if (player.playing) "Pause" else "Play", core::toggle, fill = true)
     }
     if (shown && lines.isEmpty()) Text("Nothing played before this song.", Modifier.padding(GUTTER), color = colours.soft)
+    val past = if (shown) asked(turn, emptyList()) { model.core.pastQueues() } else emptyList()
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 24.dp)) {
       items(lines, { it.key }) { line ->
         when (line) {
@@ -110,6 +111,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
                   },
                   lead = { Cover(q.song.cover, q.song.album, 44.dp) },
                 ) {
+                  From(q.song)
                   if (line.toCome()) {
                     Box(
                       Modifier.size(52.dp).draggableHandle(
@@ -133,7 +135,11 @@ fun QueueScreen(player: Player, sheet: Sheet) {
           }
         }
       }
-      if (shown == back && !back) item("on") { GoOn() }
+      if (!shown && !back) item("on") { GoOn() }
+      if (shown && past.isNotEmpty()) item("past") { Section("Earlier queues") }
+      if (shown) items(past, { "past ${it.id}" }) { p ->
+        Line(p.name, listOfNotNull(songs(p.songs.toInt()), p.song?.let { "at ${it.title}" }, ago(System.currentTimeMillis() - p.leftMs)).joinToString(" · "), { back = false; model.attempt { model.core.goBackTo(p.id) } }, lead = { Cover(p.song?.cover, p.name, 44.dp) })
+      }
     }
   }
 }

@@ -1,7 +1,8 @@
 //! The shared play queue (`/api/queue`, CONNECT.md).
 
 use chorus_domain::id::TrackUid;
-use chorus_domain::queue::{Entry, EntryId, QueueOp, QueueVersion, Repeat};
+use chorus_domain::queue::{ContextRef, Entry, EntryId, QueueOp, QueueVersion, Repeat};
+use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,4 +50,30 @@ pub struct QueueRejected {
     pub error: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tracks: Vec<TrackUid>,
+}
+
+/// A queue that another took the place of, to go back to (`GET /api/queue/past`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PastQueueDto {
+    pub id: i64,
+    pub left_at: UnixMs,
+    pub source: ContextRef,
+    /// The album's, playlist's or artist's name, when it was started from one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub songs: u32,
+    /// The song it was at.
+    pub current: TrackUid,
+}
+
+/// One of them whole (`GET /api/queue/past/{id}`): played again, it goes on with the song it was at.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PastQueueSongs {
+    pub source: ContextRef,
+    /// In the order they played.
+    pub tracks: Vec<TrackUid>,
+    /// Which of them played, counted from 0.
+    pub start: u32,
 }

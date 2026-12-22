@@ -222,10 +222,19 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
     },
   ) {
     if (song.loved) Drawn(Glyph.HEART, "Loved", fill = true, size = 15.dp, tint = colours.accent)
-    if (song.here) Drawn(Glyph.KEEP, "On this phone", size = 15.dp, tint = colours.soft)
+    From(song)
     Text(clock(song.durationMs.toLong()), style = Type.number, color = colours.soft)
     Press(Glyph.MORE, "More about ${song.title}", { menus.song(song, more) }, size = 20.dp, tint = colours.soft)
   } }
+}
+
+/** Where a song plays from: kept on this phone, and a file on the server or a streaming service. */
+@Composable
+fun From(song: Song) {
+  val soft = LocalColours.current.soft
+  if (song.here) Drawn(Glyph.KEEP, "On this phone", size = 15.dp, tint = soft)
+  if (song.streams == null) Drawn(Glyph.DISC, "A file on your server", size = 15.dp, tint = soft)
+  else Drawn(Glyph.STREAM, "Streams from ${song.streams}", size = 15.dp, tint = LocalColours.current.accent)
 }
 
 /** Pulled to the right, a row plays next; to the left, it goes to the end of the queue. Its menu says so too. */
