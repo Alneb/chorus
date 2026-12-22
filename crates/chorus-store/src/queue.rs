@@ -112,7 +112,7 @@ pub fn one_each(all: Vec<MixCandidate>) -> Vec<MixCandidate> {
         best.entry(c.song)
             .and_modify(|b| {
                 if rank(c) > rank(b) {
-                    *b = *c
+                    *b = *c;
                 }
             })
             .or_insert(*c);
@@ -566,7 +566,7 @@ mod tests {
         let album = ContextRef::AlbumGroup { id: Uid::parse(&album).unwrap() };
         edit(&mut tx, play(album.clone(), vec![a, b])).await;
         edit(&mut tx, QueueOp::Replace { tracks: vec![b, a], start: 0 }).await;
-        assert!(store.past_queues(user).await.unwrap().is_empty());
+        assert_eq!(store.past_queues(user).await.unwrap(), []);
         edit(&mut tx, play(album.clone(), vec![a, b])).await;
         let second = serde_json::from_str("5").unwrap();
         edit(&mut tx, QueueOp::Jump { entry: second }).await;

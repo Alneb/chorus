@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[expect(clippy::struct_excessive_bools, reason = "independent switches, as the page shows them")]
 pub struct UserSettingsDto {
     /// Show hidden songs, albums and artists (those a person hid) in library reads.
     pub show_hidden: bool,
@@ -53,6 +54,7 @@ pub struct UserSettingsPatch {
 /// The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[expect(clippy::struct_excessive_bools, reason = "independent switches, as the page shows them")]
 pub struct ServerSettingsDto {
     /// Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
     pub outbox_interval_secs: u32,

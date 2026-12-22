@@ -26,6 +26,7 @@ crate::wire_enum! {
 
 /// Every setting of one user, defaults filled in.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "independent switches, as the page shows them")]
 pub struct UserSettings {
     pub show_hidden: bool,
     /// Overridden per device (`device_setting`).

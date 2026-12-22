@@ -748,7 +748,7 @@ mod tests {
             {"identifier":"https://musicbrainz.org/recording/b"},
             {"title":"No address"}]}}"#;
         assert_eq!(playlist_songs(body).unwrap(), ["a", "b"]);
-        assert!(playlist_songs("{}").unwrap().is_empty());
+        assert_eq!(playlist_songs("{}").unwrap(), [] as [String; 0]);
     }
 
     #[test]
