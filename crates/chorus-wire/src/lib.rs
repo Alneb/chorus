@@ -42,6 +42,7 @@ pub mod song;
 pub mod status;
 pub mod streams;
 pub mod sync;
+pub mod moves;
 pub mod tag_writes;
 pub mod whole;
 

@@ -91,15 +91,14 @@ fn hash32(bytes: Option<Vec<u8>>) -> Option<[u8; 32]> {
 }
 
 impl Store {
-    /// The newest changes of one person's server, previews never applied left out.
-    pub async fn library_ops(&self, limit: u32) -> Result<Vec<OpRow>> {
-        let limit = i64::from(limit);
-        let ids = sqlx::query_scalar!(
-            r#"SELECT id AS "id!: i64" FROM library_op WHERE state <> 'planned' ORDER BY id DESC LIMIT ?"#,
-            limit
-        )
-        .fetch_all(self.reader())
-        .await?;
+    /// The newest changes of one kind, previews never applied left out.
+    pub async fn library_ops(&self, kind: OpKind, limit: u32) -> Result<Vec<OpRow>> {
+        let ids: Vec<i64> =
+            sqlx::query_scalar("SELECT id FROM library_op WHERE kind = ? AND state <> 'planned' ORDER BY id DESC LIMIT ?")
+                .bind(kind.as_str())
+                .bind(limit)
+                .fetch_all(self.reader())
+                .await?;
         let mut out = Vec::with_capacity(ids.len());
         for id in ids {
             out.extend(self.library_op_row(id).await?);

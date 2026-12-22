@@ -11,8 +11,9 @@
   import Questions from "../lib/ui/tidy/Questions.svelte";
   import Sources from "../lib/ui/tidy/Sources.svelte";
   import ManyTags from "../lib/ui/tidy/ManyTags.svelte";
+  import MoveFiles from "../lib/ui/tidy/MoveFiles.svelte";
   import WrittenTags from "../lib/ui/tidy/WrittenTags.svelte";
-  const { tab }: { tab: TidyTab } = $props();
+  const { tab, admin }: { tab: TidyTab; admin: boolean } = $props();
   const TABS: [TidyTab, string, IconName][] = [["todo", "To decide", "check"], ["changes", "Changes", "history"], ["names", "Artist names", "person"], ["files", "Files", "folder"], ["sources", "Sources", "globe"]];
 </script>
 
@@ -37,6 +38,10 @@
     <fieldset>
       <legend>Tags of many songs</legend>
       <ManyTags />
+    </fieldset>
+    <fieldset>
+      <legend>Where files belong</legend>
+      <MoveFiles {admin} />
     </fieldset>
   {:else}
     <fieldset>

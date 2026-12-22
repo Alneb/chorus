@@ -233,7 +233,7 @@ impl Scans {
     }
 
     /// Run `scan` in the background as the one scan; refused while one runs.
-    fn launch(&self, scan: impl Future<Output = ()> + Send + 'static) -> Result<(), AlreadyRunning> {
+    pub(crate) fn launch(&self, scan: impl Future<Output = ()> + Send + 'static) -> Result<(), AlreadyRunning> {
         let starting = ScanProgress {
             started_at: chorus_domain::time::UnixMs(now_ms()),
             stage: chorus_domain::curation::ScanStage::Walk,
@@ -262,7 +262,12 @@ impl Scans {
         Ok(())
     }
 
-    async fn run(&self) {
+    /// The server is stopping: what else runs in the slot ends too.
+    pub(crate) fn stopping(&self) -> bool {
+        self.inner.stop.is_cancelled()
+    }
+
+    pub(crate) async fn run(&self) {
         let inner = &self.inner;
         match scan_dirs_and_relink(&inner.store, Some(&inner.progress), &inner.ears, &inner.stop).await {
             // What they found is stored with them.

@@ -4,6 +4,7 @@
 use crate::catalog::HiddenRows;
 use crate::download::DownloadFormat;
 use crate::naming::{NamePattern, PatternError};
+use crate::path_rules::{PathRules, RuleError};
 
 crate::wire_enum! {
     /// A setting's key (`user_setting.key`; checked here, not by the schema: audit answer 1).
@@ -88,6 +89,9 @@ crate::wire_enum! {
         /// Ask LRCLIB for the lyrics of songs whose files have none (LYRICS.md); `--lrclib false`
         /// turns it off whatever this says.
         LyricsLookup = "lyrics_lookup",
+        /// Where the library's files belong ([`PathRules`]), for the reorganiser a person starts;
+        /// unset is [`crate::path_rules::DEFAULT_RULES`].
+        PathRules = "path_rules",
     }
 }
 
@@ -191,6 +195,8 @@ enum ValueKind {
     Pattern,
     /// One of a [`crate::wire_enum!`]'s names.
     Choice,
+    /// [`PathRules`].
+    Rules,
 }
 
 impl ServerSettingKey {
@@ -203,6 +209,7 @@ impl ServerSettingKey {
             }
             Self::DownloadPattern => ValueKind::Pattern,
             Self::DownloadFormat => ValueKind::Choice,
+            Self::PathRules => ValueKind::Rules,
         }
     }
 
@@ -217,7 +224,7 @@ impl ServerSettingKey {
             ValueKind::Flag => BadSetting::NotAFlag(self),
             ValueKind::Number => BadSetting::NotANumber(self),
             ValueKind::Path => BadSetting::NotAPath(self),
-            ValueKind::Pattern | ValueKind::Choice => BadSetting::NotText(self),
+            ValueKind::Pattern | ValueKind::Choice | ValueKind::Rules => BadSetting::NotText(self),
         }
     }
 }
@@ -236,7 +243,7 @@ impl SettingValue {
                 _ => Err(BadSetting::NotAFlag(key)),
             },
             ValueKind::Number => text.parse().map(Self::Number).map_err(|_| BadSetting::NotANumber(key)),
-            ValueKind::Path | ValueKind::Pattern | ValueKind::Choice => {
+            ValueKind::Path | ValueKind::Pattern | ValueKind::Choice | ValueKind::Rules => {
                 Ok(Self::Text(Some(text).filter(|t| !t.is_empty() && *t != "none").map(str::to_owned)))
             }
         }
@@ -256,6 +263,8 @@ pub enum BadSetting {
     NotText(ServerSettingKey),
     #[error("download_pattern: {0}")]
     Pattern(PatternError),
+    #[error("path_rules: {0}")]
+    Rules(RuleError),
     #[error("{key} takes one of {choices}")]
     NotAChoice { key: ServerSettingKey, choices: String },
     #[error("{0}")]
@@ -285,6 +294,8 @@ pub struct ServerSettings {
     pub download_format: DownloadFormat,
     /// Artist, title, album and length of songs without lyrics go to LRCLIB.
     pub lyrics_lookup: bool,
+    /// `None` = [`PathRules::default`].
+    pub path_rules: Option<PathRules>,
 }
 
 impl Default for ServerSettings {
@@ -301,6 +312,7 @@ impl Default for ServerSettings {
             download_pattern: None,
             download_format: DownloadFormat::Original,
             lyrics_lookup: true,
+            path_rules: None,
         }
     }
 }
@@ -322,7 +334,7 @@ fn format(text: Option<&str>) -> Result<DownloadFormat, BadSetting> {
 
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 11] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 12] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
             (ServerSettingKey::PlaylistFiles, SettingValue::Flag(self.playlist_files)),
@@ -338,6 +350,10 @@ impl ServerSettings {
             ),
             (ServerSettingKey::DownloadFormat, SettingValue::Text(Some(self.download_format.as_str().to_owned()))),
             (ServerSettingKey::LyricsLookup, SettingValue::Flag(self.lyrics_lookup)),
+            (
+                ServerSettingKey::PathRules,
+                SettingValue::Text(self.path_rules.as_ref().map(|r| r.as_str().to_owned())),
+            ),
         ]
     }
 
@@ -368,6 +384,9 @@ impl ServerSettings {
             (ServerSettingKey::DownloadPattern, SettingValue::Text(t)) => self.download_pattern = pattern(t)?,
             (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => self.download_format = format(t.as_deref())?,
             (ServerSettingKey::LyricsLookup, SettingValue::Flag(b)) => self.lyrics_lookup = b,
+            (ServerSettingKey::PathRules, SettingValue::Text(t)) => {
+                self.path_rules = t.map(|t| PathRules::parse(&t)).transpose().map_err(BadSetting::Rules)?;
+            }
             (k, _) => return Err(k.wrong_kind()),
         }
         Ok(())
@@ -415,6 +434,8 @@ pub struct ServerSettingsPatch {
     pub download_pattern: Option<Option<String>>,
     pub download_format: Option<DownloadFormat>,
     pub lyrics_lookup: Option<bool>,
+    /// As typed; checked when it is applied.
+    pub path_rules: Option<Option<String>>,
 }
 
 impl ServerSettingsPatch {
@@ -440,6 +461,7 @@ impl ServerSettingsPatch {
                 p.download_format = Some(format(t.as_deref())?);
             }
             (ServerSettingKey::LyricsLookup, SettingValue::Flag(b)) => p.lyrics_lookup = Some(b),
+            (ServerSettingKey::PathRules, SettingValue::Text(t)) => p.path_rules = Some(t),
             (k, _) => return Err(k.wrong_kind()),
         }
         Ok(p)
@@ -458,7 +480,7 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 11] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 12] {
         let format = |f: DownloadFormat| SettingValue::Text(Some(f.as_str().to_owned()));
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
@@ -472,6 +494,7 @@ impl ServerSettingsPatch {
             (ServerSettingKey::DownloadPattern, self.download_pattern.map(SettingValue::Text)),
             (ServerSettingKey::DownloadFormat, self.download_format.map(format)),
             (ServerSettingKey::LyricsLookup, self.lyrics_lookup.map(SettingValue::Flag)),
+            (ServerSettingKey::PathRules, self.path_rules.map(SettingValue::Text)),
         ]
     }
 }

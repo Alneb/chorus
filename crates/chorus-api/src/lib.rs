@@ -56,6 +56,7 @@ mod snapshot;
 mod song;
 pub mod status;
 pub mod sync;
+mod moves;
 mod tag_writes;
 pub mod whole;
 
@@ -218,6 +219,12 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(tag_writes::get))
         .routes(routes!(tag_writes::apply))
         .routes(routes!(tag_writes::undo))
+        .routes(routes!(moves::list, moves::preview))
+        .routes(routes!(moves::rules))
+        .routes(routes!(moves::check))
+        .routes(routes!(moves::get))
+        .routes(routes!(moves::apply))
+        .routes(routes!(moves::undo))
         .merge(accounts_routes())
         .routes(routes!(links::unlinked))
         .routes(routes!(links::suspicious))

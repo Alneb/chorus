@@ -5,9 +5,9 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use chorus_domain::id::UserId;
+use chorus_domain::id::{LibraryDirId, UserId};
 use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
-use chorus_domain::path::LibDirs;
+use chorus_domain::path::{LibDirs, LibPath};
 use chorus_domain::release::PrimaryType;
 use chorus_domain::tags::{TagChange, TagField, TagSet};
 use chorus_domain::time::UnixMs;
@@ -54,7 +54,7 @@ pub enum OpError {
 }
 
 /// One change to the files at a time: two would race for the same names.
-static WRITING: Mutex<()> = Mutex::const_new(());
+pub(super) static WRITING: Mutex<()> = Mutex::const_new(());
 
 /// Where a plan's values come from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,7 +92,7 @@ pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], fill: &Fill
         };
         items.push(looked_at(f, wanted).await?);
     }
-    keep(store, user, None, &items).await
+    keep(store, OpKind::TagWrite, user, None, &items).await
 }
 
 /// The typed values as they are written, each field once.
@@ -197,7 +197,13 @@ async fn looked_at(f: IndexedFile, wanted: Vec<(TagField, Vec<String>)>) -> Resu
     })
 }
 
-async fn keep(store: &Store, user: UserId, undoes: Option<i64>, items: &[NewItem]) -> Result<OpRow, OpError> {
+pub(super) async fn keep(
+    store: &Store,
+    kind: OpKind,
+    user: UserId,
+    undoes: Option<i64>,
+    items: &[NewItem],
+) -> Result<OpRow, OpError> {
     let mut seen = blake3::Hasher::new();
     for i in items {
         seen.update(format!("{i:?}\n").as_bytes());
@@ -205,14 +211,14 @@ async fn keep(store: &Store, user: UserId, undoes: Option<i64>, items: &[NewItem
     let hash = seen.finalize().to_hex();
     let mut tx = store.write().await?;
     let old = UnixMs(tx.now().0 - KEPT_MS);
-    let op = tx.plan_library_op((OpKind::TagWrite, user, undoes), &hash, items, old).await?;
+    let op = tx.plan_library_op((kind, user, undoes), &hash, items, old).await?;
     tx.commit().await?;
     store.library_op_row(op).await?.ok_or(OpError::NotFound)
 }
 
 /// Let the plan `uuid` be written, once, if it is still the one whose hash the person saw.
-async fn begin(store: &Store, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
-    let op = store.library_op(uuid).await?.ok_or(OpError::NotFound)?;
+pub(super) async fn begin(store: &Store, kind: OpKind, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
+    let op = store.library_op(uuid).await?.filter(|o| o.kind == kind).ok_or(OpError::NotFound)?;
     if permit(store).await?.is_none() {
         return Err(OpError::ReadOnly);
     }
@@ -235,8 +241,7 @@ async fn run(store: &Store, ears: &Ears, op: &OpRow) -> Result<(), OpError> {
             (_, None) => Outcome::Failed("its tags weren't read".into()),
             (Some(permit), Some(tags)) => {
                 let seen = Seen { fp: i.item.seen.fp, tags };
-                let ItemChange::Tags { changes } = &i.item.change;
-                match rewrite_tags(&permit, ears, (&path, seen), &op.uuid, changes).await {
+                match rewrite_tags(&permit, ears, (&path, seen), &op.uuid, tags_of(&i.item.change)).await {
                     Ok(now) => Outcome::Done(FileSeen { fp: now.fp, tags: Some(now.tags) }),
                     Err(why) => Outcome::Failed(why.to_string()),
                 }
@@ -247,43 +252,61 @@ async fn run(store: &Store, ears: &Ears, op: &OpRow) -> Result<(), OpError> {
     finish(store, op, OpState::Done).await
 }
 
-/// A change's files in one state.
-async fn files(store: &Store, op: &OpRow, state: ItemState) -> Result<Vec<OpItem>, StoreError> {
-    store.library_op_items(op.id, Some(state), None, u32::try_from(MOST_FILES).unwrap_or(u32::MAX)).await
+/// The tags an item changes; a move changes none.
+fn tags_of(change: &ItemChange) -> &[TagChange] {
+    match change {
+        ItemChange::Tags { changes } => changes,
+        ItemChange::Move { .. } => &[],
+    }
 }
 
-async fn note(store: &Store, op: i64, seq: u32, outcome: &Outcome) -> Result<(), StoreError> {
+/// A change's files in one state.
+pub(super) async fn files(store: &Store, op: &OpRow, state: ItemState) -> Result<Vec<OpItem>, StoreError> {
+    store.library_op_items(op.id, Some(state), None, u32::MAX).await
+}
+
+pub(super) async fn note(store: &Store, op: i64, seq: u32, outcome: &Outcome) -> Result<(), StoreError> {
     let mut tx = store.write().await?;
     tx.library_op_item_done(op, seq, outcome).await?;
     tx.commit().await?;
     Ok(())
 }
 
-async fn finish(store: &Store, op: &OpRow, state: OpState) -> Result<(), OpError> {
+pub(super) async fn finish(store: &Store, op: &OpRow, state: OpState) -> Result<(), OpError> {
     let mut tx = store.write().await?;
     tx.finish_library_op(op.id, state).await?;
     tx.commit().await?;
-    info!(op = %op.uuid, state = state.as_str(), "tag write over");
+    info!(op = %op.uuid, state = state.as_str(), "the change to the files is over");
     Ok(())
 }
 
 /// The plan that takes back what `uuid` wrote: every file of it, or none. Refused when a file was
 /// changed since.
 async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
-    let op = store.library_op(uuid).await?.ok_or(OpError::NotFound)?;
+    let op = store.library_op(uuid).await?.filter(|o| o.kind == OpKind::TagWrite).ok_or(OpError::NotFound)?;
+    can_go_back(&op)?;
+    let mut items = Vec::new();
+    let mut dirs = Dirs::default();
+    for mut i in files(store, &op, ItemState::Done).await? {
+        // It may have been moved since.
+        if let Some(now) = store.path_of_file(i.item.file).await?.and_then(|p| LibPath::existing(p).ok()) {
+            i.item.path = now;
+        }
+        let path = dirs.path(store, &i.item).await?;
+        items.push(inverse(i, path).await?);
+    }
+    keep(store, OpKind::TagWrite, user, Some(op.id), &items).await
+}
+
+/// Whether there is anything to take back.
+pub(super) fn can_go_back(op: &OpRow) -> Result<(), OpError> {
     if op.undone_by.is_some() {
         return Err(OpError::Refused("this was taken back already".into()));
     }
     if matches!(op.state, OpState::Planned | OpState::Running) || op.counts.done == 0 {
         return Err(OpError::Refused("there is nothing to take back".into()));
     }
-    let mut items = Vec::new();
-    let mut dirs = Dirs::default();
-    for i in files(store, &op, ItemState::Done).await? {
-        let path = dirs.path(store, &i.item).await?;
-        items.push(inverse(i, path).await?);
-    }
-    keep(store, user, Some(op.id), &items).await
+    Ok(())
 }
 
 area! {
@@ -293,7 +316,7 @@ area! {
 
 impl TagWrites<'_> {
     pass! {
-        fn library_ops(limit: u32) -> Vec<OpRow>;
+        fn library_ops(kind: OpKind, limit: u32) -> Vec<OpRow>;
         fn library_op(uuid: &str) -> Option<OpRow>;
         fn library_op_items(op: i64, state: Option<ItemState>, after: Option<u32>, limit: u32) -> Vec<OpItem>;
     }
@@ -314,7 +337,7 @@ impl Scans {
     /// A read-only library, a plan written already or not the one the person saw.
     pub async fn write_tags(&self, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
         let (store, _) = self.parts();
-        let op = begin(store, uuid, plan_hash).await?;
+        let op = begin(store, OpKind::TagWrite, uuid, plan_hash).await?;
         let (this, begun) = (self.clone(), op.clone());
         tokio::spawn(async move {
             let (store, ears) = this.parts();
@@ -344,7 +367,7 @@ impl Scans {
 /// [`Scans::write_tags`], waited for.
 #[cfg(test)]
 pub(super) async fn apply(store: &Store, ears: &Ears, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
-    let op = begin(store, uuid, plan_hash).await?;
+    let op = begin(store, OpKind::TagWrite, uuid, plan_hash).await?;
     run(store, ears, &op).await?;
     store.library_op_row(op.id).await?.ok_or(OpError::NotFound)
 }
@@ -367,8 +390,10 @@ async fn inverse(i: OpItem, path: PathBuf) -> Result<NewItem, OpError> {
     if Some(now.1) != after.tags {
         return Err(gone());
     }
-    let ItemChange::Tags { changes } = i.item.change;
-    let changes = changes.into_iter().map(|c| TagChange { field: c.field, before: c.after, after: c.before }).collect();
+    let changes = tags_of(&i.item.change)
+        .iter()
+        .map(|c| TagChange { field: c.field, before: c.after.clone(), after: c.before.clone() })
+        .collect();
     Ok(NewItem {
         seen: FileSeen { fp: now.0, tags: Some(now.1) },
         change: ItemChange::Tags { changes },
@@ -382,8 +407,11 @@ async fn inverse(i: OpItem, path: PathBuf) -> Result<NewItem, OpError> {
 pub async fn recover(store: &Store) -> Result<(), OpError> {
     for id in store.running_library_ops().await? {
         if let Some(op) = store.library_op_row(id).await? {
-            warn!(op = %op.uuid, left = op.counts.planned, "the server stopped while tags were written; looking what was done");
-            close(store, &op).await?;
+            warn!(op = %op.uuid, left = op.counts.planned, "the server stopped while it changed files; looking what was done");
+            match op.kind {
+                OpKind::TagWrite => close(store, &op).await?,
+                OpKind::FileMove => super::moves::close(store, &op).await?,
+            }
         }
     }
     Ok(())
@@ -415,21 +443,24 @@ fn found(path: &Path, item: &NewItem) -> Option<FileSeen> {
         return None;
     }
     let tags = NativeTags::read(path, type_of(path).ok()?).ok()?;
-    let ItemChange::Tags { changes } = &item.change;
-    changes.iter().all(|c| same(c.field, &tags.get(c.field), &c.after)).then_some(now)
+    tags_of(&item.change).iter().all(|c| same(c.field, &tags.get(c.field), &c.after)).then_some(now)
 }
 
 /// The library directories' paths, asked once.
 #[derive(Debug, Default)]
-struct Dirs(Option<LibDirs>);
+pub(super) struct Dirs(Option<LibDirs>);
 
 impl Dirs {
-    async fn path(&mut self, store: &Store, item: &NewItem) -> Result<PathBuf, OpError> {
+    pub(super) async fn path(&mut self, store: &Store, item: &NewItem) -> Result<PathBuf, OpError> {
+        self.at(store, item.dir, &item.path).await
+    }
+
+    pub(super) async fn at(&mut self, store: &Store, dir: LibraryDirId, path: &LibPath) -> Result<PathBuf, OpError> {
         let dirs = match &mut self.0 {
             Some(d) => d,
             none => none.insert(store.lib_dirs().await?),
         };
-        let at = dirs.locate(item.dir, &item.path);
+        let at = dirs.locate(dir, path);
         at.map(|at| at.abs()).ok_or_else(|| OpError::Refused("its library directory is gone".into()))
     }
 }

@@ -198,6 +198,7 @@ pub fn facts<'a>(t: &'a TrackRow, album_artist: &'a str, provider: ProviderId, d
         discs,
         track: t.number,
         genre: t.genres.first().map(String::as_str),
+        ..Facts::default()
     }
 }
 

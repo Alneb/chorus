@@ -165,6 +165,20 @@ impl WriteTx {
         Ok(())
     }
 
+    /// A lyrics file is at `to` now: its row and the lyrics read from it stay with the song.
+    pub async fn beside_moved(&mut self, dir: LibraryDirId, from: &LibPath, to: &LibPath) -> Result<()> {
+        let (from, to_path) = (crate::library::path_str(from)?, crate::library::path_str(to)?);
+        let root = self.ensure_root(dir.raw(), to).await?.map(|r| r.0);
+        sqlx::query("UPDATE OR IGNORE file SET path = ?, root_id = ? WHERE dir_id = ? AND path = ? AND kind <> 'audio'")
+            .bind(to_path)
+            .bind(root)
+            .bind(dir.raw())
+            .bind(from)
+            .execute(self.conn())
+            .await?;
+        Ok(())
+    }
+
     /// The file is at `to` now (in the same directory): its row, its copy and every decision about
     /// them stay. The scan's upsert of `to` then updates them in place.
     pub async fn file_moved(&mut self, dir: LibraryDirId, file: i64, to: &LibPath) -> Result<()> {

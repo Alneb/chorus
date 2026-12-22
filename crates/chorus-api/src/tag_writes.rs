@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use chorus_domain::library_op::ItemChange;
+use chorus_domain::library_op::{ItemChange, OpKind};
 use chorus_domain::scope::CurateScope;
 use chorus_services::library_files::ops::{Fill, OpError, USUAL};
 use chorus_services::model::{FileScope, OpItem, OpRow};
@@ -71,7 +71,10 @@ fn dto(op: OpRow) -> TagWriteDto {
 }
 
 fn file(i: OpItem) -> TagWriteFileDto {
-    let ItemChange::Tags { changes } = i.item.change;
+    let changes = match i.item.change {
+        ItemChange::Tags { changes } => changes,
+        ItemChange::Move { .. } => Vec::new(),
+    };
     TagWriteFileDto {
         path: i.item.path.as_path().to_string_lossy().into_owned(),
         state: i.item.state,
@@ -88,7 +91,7 @@ pub async fn list(
     _auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<TagWriteDto>>, ApiError> {
-    let ops = state.svc().tag_writes().library_ops(RECENT).await.map_err(service_err)?;
+    let ops = state.svc().tag_writes().library_ops(OpKind::TagWrite, RECENT).await.map_err(service_err)?;
     Ok(Json(ops.into_iter().map(dto).collect()))
 }
 
@@ -141,8 +144,8 @@ pub async fn get(
     Path(id): Path<String>,
     Query(q): Query<After>,
 ) -> Result<Json<TagWritePage>, ApiError> {
-    let op =
-        state.svc().tag_writes().library_op(&id).await.map_err(service_err)?.ok_or(ApiError::NotFound("tag write"))?;
+    let op = state.svc().tag_writes().library_op(&id).await.map_err(service_err)?;
+    let op = op.filter(|o| o.kind == OpKind::TagWrite).ok_or(ApiError::NotFound("tag write"))?;
     let items = state.svc().tag_writes().library_op_items(op.id, None, q.after, PAGE).await.map_err(service_err)?;
     let full = u32::try_from(items.len()).is_ok_and(|n| n == PAGE);
     let next = items.last().filter(|_| full).map(|i| i.seq);

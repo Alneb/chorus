@@ -165,7 +165,7 @@
     {:else if route.page === "stats"}<Stats />
     {:else if route.page === "server" && me.manage}<Server user={me.user} tab={"tab" in route ? route.tab : "library"} />
     {:else if route.page === "edit" && me.curate}{#key route.of.id}<Edit of={route.of} />{/key}
-    {:else if route.page === "tidy" && me.curate}<Tidy tab={"tab" in route ? route.tab : "todo"} />
+    {:else if route.page === "tidy" && me.curate}<Tidy admin={me.admin} tab={"tab" in route ? route.tab : "todo"} />
     {:else if route.page === "downloads" && me.curate}<Downloads />
     {:else if route.page === "genres" || route.page === "composers"}{#key route.page}<Genres what={route.page} />{/key}
     {:else if route.page === "genre" || route.page === "composer"}{#key route.id}<Genre of={route} />{/key}

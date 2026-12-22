@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use chorus_domain::id::UserId;
-use chorus_domain::library_op::{ItemChange, ItemState, OpState};
+use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
 use chorus_domain::path::LibRoot;
 use chorus_domain::settings::{LibraryWrites, ServerSettingsPatch};
 use chorus_domain::split::NamePart;
@@ -124,7 +124,7 @@ async fn what_the_library_says_is_previewed_written_and_taken_back() {
     let last = b.song().await;
     assert_eq!((last.recording, last.album_id, last.title.as_str()), (song.recording, song.album_id, "Old"));
     assert_eq!(b.store.counts().await.unwrap().recordings, 1, "still one song");
-    assert_eq!(b.store.library_ops(10).await.unwrap().len(), 2, "previews aren't history");
+    assert_eq!(b.store.library_ops(OpKind::TagWrite, 10).await.unwrap().len(), 2, "previews aren't history");
 }
 
 #[tokio::test]

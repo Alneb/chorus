@@ -1,6 +1,6 @@
 //! Name patterns: where a song's file goes, made from its facts (docs/design/TAGS-AND-RENAMER.md
 //! §Name patterns). One engine for every writer that names files: the downloads today, the
-//! library reorganiser later (G-193/G-194).
+//! library reorganiser ([`crate::path_rules`]).
 //!
 //! A pattern is text with fields and optional parts, one folder per `/`:
 //!
@@ -12,6 +12,7 @@
 //! * `[…]` is left out whole when a field in it has no value (foobar2000's rule): `[ ({year})]`
 //!   gives ` (1997)` or nothing, never ` ()`.
 //! * `/` starts a folder; the last part is the file's name, without its ending.
+//! * `\` before a character writes it as it is: `[\[{year}\] ]` gives `[1997] `.
 //!
 //! Every folder and the name are made safe with [`SafeName`] after the fields are put in, so a
 //! value can never add a folder (`AC/DC` becomes `AC-DC`) and the result is FAT-safe. A pattern
@@ -57,24 +58,41 @@ crate::wire_enum! {
         Track = "track",
         /// The song's first genre.
         Genre = "genre",
+        /// The top folder the file lies in now; for a download, where it came from.
+        Root = "root",
+        /// Whom the album is filed under: a soundtrack's first composer, else the album's artist.
+        FiledUnder = "filed_under",
+        /// The song's first composer.
+        Composer = "composer",
+        /// The year the album first came out.
+        OriginalYear = "original_year",
+        /// `Album`, `EP`, `Single`…
+        Type = "type",
+        /// The disc's own name.
+        DiscTitle = "disc_title",
+        /// `CD`, `Vinyl`…
+        Media = "media",
+        /// The file's kind: `flac`, `opus`…
+        Codec = "codec",
     }
 }
 
 impl Field {
     /// A number, so it can be padded.
     const fn is_number(self) -> bool {
-        matches!(self, Self::Year | Self::Disc | Self::Track)
+        matches!(self, Self::Year | Self::OriginalYear | Self::Disc | Self::Track)
     }
 
     /// What stands in when a field outside `[…]` has no value (a number stays empty).
     const fn missing(self) -> &'static str {
         match self {
-            Self::AlbumArtist | Self::Artist => "Unknown artist",
+            Self::AlbumArtist | Self::Artist | Self::FiledUnder => "Unknown artist",
+            Self::Composer => "Unknown composer",
             Self::Album => "Unknown album",
             Self::Title => "Untitled",
-            Self::Source => "Other",
+            Self::Source | Self::Root | Self::Type | Self::Media | Self::Codec => "Other",
             Self::Genre => "Unknown genre",
-            Self::Year | Self::Disc | Self::Track => "",
+            Self::Year | Self::OriginalYear | Self::Disc | Self::Track | Self::DiscTitle => "",
         }
     }
 }
@@ -148,6 +166,14 @@ pub struct Facts<'a> {
     pub discs: Option<u32>,
     pub track: Option<u32>,
     pub genre: Option<&'a str>,
+    pub root: Option<&'a str>,
+    pub filed_under: Option<&'a str>,
+    pub composer: Option<&'a str>,
+    pub original_year: Option<u32>,
+    pub kind: Option<&'a str>,
+    pub disc_title: Option<&'a str>,
+    pub media: Option<&'a str>,
+    pub codec: Option<&'a str>,
 }
 
 impl Facts<'_> {
@@ -161,6 +187,16 @@ impl Facts<'_> {
             Field::Album => text(self.album),
             Field::Title => text(self.title),
             Field::Genre => self.genre.and_then(text),
+            Field::Root => self.root.and_then(text).or_else(|| text(self.source)),
+            Field::FiledUnder => {
+                self.filed_under.and_then(text).or_else(|| text(self.album_artist)).or_else(|| text(self.artist))
+            }
+            Field::Composer => self.composer.and_then(text),
+            Field::OriginalYear => self.original_year.map(|y| y.to_string()),
+            Field::Type => self.kind.and_then(text),
+            Field::DiscTitle => self.disc_title.and_then(text),
+            Field::Media => self.media.and_then(text),
+            Field::Codec => self.codec.and_then(text),
             Field::Year => self.year.map(|y| y.to_string()),
             Field::Track => self.track.map(|n| n.to_string()),
             Field::Disc => {
@@ -257,6 +293,24 @@ impl NamePattern {
         let folders = parts.into_iter().map(|f| f.truncate_utf16(FOLDER_UTF16)).collect();
         Placed { folders, stem }.fit()
     }
+
+    /// Where `facts` put a file that is here already: its names as long as the disk takes them.
+    ///
+    /// # Errors
+    /// The first field outside `[…]` that has no value: a file isn't moved into "Unknown artist".
+    pub fn place_known(&self, facts: &Facts<'_>) -> Result<Placed, Field> {
+        for piece in self.parts.iter().flatten() {
+            if let Piece::Field { field, .. } = piece
+                && facts.value(*field).is_none()
+            {
+                return Err(*field);
+            }
+        }
+        let mut parts: Vec<SafeName> =
+            self.parts.iter().map(|p| SafeName::component(&fill(p, facts)).visible()).collect();
+        let stem = parts.pop().unwrap_or_else(|| SafeName::component(""));
+        Ok(Placed { folders: parts, stem }.fit())
+    }
 }
 
 impl fmt::Display for NamePattern {
@@ -291,6 +345,11 @@ impl Reader {
             }
             '/' => self.folders.push(std::mem::take(&mut self.name)),
             CLOSE => return Err(PatternError::Stray(CLOSE)),
+            '\\' => match chars.next() {
+                // A `/` can't be in a name, escaped or not.
+                Some(c) if c != '/' => self.push(Piece::Text(c.to_string())),
+                _ => return Err(PatternError::Stray('\\')),
+            },
             c => self.push(Piece::Text(c.to_string())),
         }
         Ok(())
@@ -389,6 +448,14 @@ pub const EXAMPLE: Facts<'static> = Facts {
     discs: Some(2),
     track: Some(4),
     genre: Some("Alternative Rock"),
+    root: Some("YTMusic"),
+    filed_under: Some("Radiohead"),
+    composer: Some("Thom Yorke"),
+    original_year: Some(1997),
+    kind: Some("Album"),
+    disc_title: None,
+    media: Some("CD"),
+    codec: Some("flac"),
 };
 
 #[cfg(test)]
@@ -408,7 +475,7 @@ mod tests {
             disc: Some(1),
             discs: None,
             track: Some(4),
-            genre: None,
+            ..Facts::default()
         }
     }
 

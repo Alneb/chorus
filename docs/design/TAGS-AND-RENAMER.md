@@ -233,6 +233,14 @@ lists them (409). `?files=<uuid>,…` undoes only some of them. The undo is itse
 undoing it redoes (as in MANUAL-EDITS.md). Undo also goes through `permit`.
 
 ## The template
+
+> **As built (2026-12-22, `chorus_domain::path_rules`).** The rules below, with the paths written in
+> the name-pattern language downloads already use (`chorus_domain::naming`), so there is one language
+> and not two: `[…]` instead of `<…>`, `{track:02}` instead of `{track|pad(2)}`, `\[` for a bracket.
+> Conditions: `always`, `root in […]`, `root is "…"`, `type is`, `codec is`, `path has "…"`,
+> `compilation`, `multi_disc`, with `and`, `or`, `not` and `( )`. Names are made safe as downloads'
+> are. One set of rules is saved, as the server setting `path_rules`. Routes: `/api/moves`,
+> `/api/moves/rules`, `/api/moves/rules/check`, `/api/moves/{id}`, `…/apply`, `…/undo`.
 A small grammar, parsed once into a typed tree when it is saved, never interpreted as text at
 render time. An unknown field or filter is a parse error with its position; a field can't be
 misspelt into an empty folder.

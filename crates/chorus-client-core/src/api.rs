@@ -527,6 +527,58 @@ impl Api {
         self.send::<(), _>(Method::POST, &format!("api/tag-writes/{id}/undo"), None).await
     }
 
+    /// The newest file moves, previews left out.
+    pub async fn moves(&self) -> Result<Vec<chorus_wire::moves::MoveDto>, Failure> {
+        self.get("api/moves").await
+    }
+
+    /// The rules that say where files belong.
+    pub async fn move_rules(&self) -> Result<chorus_wire::moves::MoveRules, Failure> {
+        self.get("api/moves/rules").await
+    }
+
+    /// Whether rules can be read, and what is wrong where.
+    pub async fn check_move_rules(
+        &self,
+        rules: &chorus_wire::moves::MoveRulesIn,
+    ) -> Result<chorus_wire::moves::MoveRulesChecked, Failure> {
+        self.send(Method::POST, "api/moves/rules/check", Some(rules)).await
+    }
+
+    /// See where the rules put files; nothing is moved.
+    pub async fn preview_move(
+        &self,
+        of: &chorus_wire::moves::MoveIn,
+    ) -> Result<chorus_wire::moves::MoveDto, Failure> {
+        self.send(Method::POST, "api/moves", Some(of)).await
+    }
+
+    /// One move and its files after `after` (the last page's `next`), in one state or any.
+    pub async fn file_move(
+        &self,
+        id: &str,
+        state: Option<chorus_domain::library_op::ItemState>,
+        after: Option<u32>,
+    ) -> Result<chorus_wire::moves::MovePage, Failure> {
+        let state = state.map_or_else(String::new, |s| format!("&state={s}"));
+        let after = after.map_or_else(String::new, |a| format!("&after={a}"));
+        self.get(&format!("api/moves/{id}?{}", format!("{state}{after}").trim_start_matches('&'))).await
+    }
+
+    /// Do a previewed move, in the background.
+    pub async fn apply_move(
+        &self,
+        id: &str,
+        seen: &chorus_wire::moves::MoveApply,
+    ) -> Result<chorus_wire::moves::MoveDto, Failure> {
+        self.send(Method::POST, &format!("api/moves/{id}/apply"), Some(seen)).await
+    }
+
+    /// Put back what a move moved, in the background.
+    pub async fn undo_move(&self, id: &str) -> Result<chorus_wire::moves::MoveDto, Failure> {
+        self.send::<(), _>(Method::POST, &format!("api/moves/{id}/undo"), None).await
+    }
+
     /// Sign this app out: the server revokes the key it calls with.
     pub async fn sign_out(&self) -> Result<(), Failure> {
         self.send_empty::<()>(Method::POST, "api/device/sign-out", None).await
