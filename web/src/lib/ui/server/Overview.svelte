@@ -15,7 +15,7 @@
       <dl>
         <div><dt>Library</dt><dd>{count(it.library.albums, "album")} · {count(it.library.songs, "song")}</dd></div>
         {#each it.disks as d (d.label)}
-          <div><dt>{d.label}</dt><dd>{size(d.free_bytes)} free of {size(d.total_bytes)}</dd></div>
+          <div><dt>{d.label}</dt><dd>{size(d.free_bytes)} free of {size(d.total_bytes)}<meter min="0" max={d.total_bytes} value={d.total_bytes - d.free_bytes} aria-label="{d.label}: used"></meter></dd></div>
         {/each}
         <div><dt>People</dt><dd>{count(it.people, "person", "people")} · {count(it.apps, "app")}</dd></div>
         <div><dt>chorus {it.version}</dt><dd>running for {since(it.started_at)}{it.scanning ? " · scanning now" : ""}</dd></div>
@@ -36,29 +36,44 @@
 <style>
   .overview {
     display: grid;
-    gap: 14px;
-    padding: 16px 18px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
-    background: var(--hover);
+    gap: 12px;
+    padding: 0 28px 22px;
   }
   dl {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    gap: 12px 22px;
+    gap: 12px;
     margin: 0;
+  }
+  dl div {
+    padding: 14px 18px;
+    border-radius: var(--radius-panel);
+    background: var(--card);
   }
   dt {
     color: var(--ink-soft);
-    font-size: 13px;
+    font-size: var(--size-small);
   }
   dd {
-    margin: 2px 0 0;
+    margin: 4px 0 0;
     font-weight: 600;
+  }
+  meter {
+    width: 100%;
+    height: 6px;
+    margin-top: 6px;
   }
   .well {
     margin: 0;
     color: var(--ink-soft);
+  }
+  @media (max-width: 720px) {
+    .overview {
+      padding-inline: 18px;
+    }
+    dl {
+      grid-template-columns: 1fr 1fr;
+    }
   }
   .problems {
     display: grid;
@@ -69,10 +84,10 @@
   }
   .problems a {
     display: grid;
-    padding: 8px 12px;
-    border-left: 3px solid var(--accent);
-    border-radius: 6px;
-    background: var(--panel);
+    padding: 12px 18px;
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius-control);
+    background: var(--card);
     color: inherit;
     text-decoration: none;
   }

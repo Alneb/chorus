@@ -126,47 +126,60 @@
   }
 </script>
 
-<fieldset>
-  <legend>Scrobbling</legend>
-  <Load {load}>
+{#snippet accounts(of: Account["protocol"])}
+  {@const mine = all?.accounts.filter((a) => a.protocol === of) ?? []}
+  {#if mine.length > 0}
     <ul>
-      {#each all?.accounts ?? [] as a (a.id)}
+      {#each mine as a (a.id)}
         <li>
-          <span class="what"><b class="cut">{NAMES[a.protocol]}, {a.account_name}</b><small>{waiting(a)}</small>{#if a.last_error !== null && a.last_error !== undefined}<small class="cut">{a.last_error.text}</small>{/if}</span>
+          <span class="what"><b class="cut">{a.account_name}</b><small>{waiting(a)}</small>{#if a.last_error !== null && a.last_error !== undefined}<small class="cut">{a.last_error.text}</small>{/if}</span>
           <button type="button" class="quiet small" onclick={() => { notices.attempt(turn(a)); }}>{a.enabled ? "Pause" : "Turn on"}</button>
           <button type="button" class="quiet small" onclick={() => { notices.attempt(again(a)); }}>Send again</button>
           <button type="button" class="quiet small" onclick={() => { notices.attempt(remove(a)); }}>Disconnect</button>
         </li>
-      {:else}
-        <li><small>Your listens stay on this server. Connect an account to send them on as well.</small></li>
       {/each}
     </ul>
-    <form onsubmit={(e) => { notices.attempt(addToken(e)); }}>
-      <input class="field" type="password" aria-label="ListenBrainz token" placeholder="ListenBrainz token" autocomplete="off" bind:value={token} />
-      <input class="field" type="url" aria-label="Server, if not listenbrainz.org" placeholder="Server, if not listenbrainz.org" bind:value={url} />
-      <button type="submit" class="quiet" disabled={token.trim() === ""}>Connect</button>
-    </form>
+  {:else}<p>Not connected. Your listens stay on this server.</p>{/if}
+{/snippet}
+
+<Load {load}>
+  <fieldset>
+    <legend>Last.fm</legend>
+    {@render accounts("lastfm")}
     {#if all?.lastfm_available === true}
-      {#if opened === undefined}
-        <button type="button" class="quiet" onclick={() => { notices.attempt(lastfm()); }}>Connect Last.fm</button>
-      {:else}
+      {#if opened !== undefined}
         {@const of = opened}
         <p>Allow it on the page that opened, then:</p>
-        <button type="button" class="quiet" onclick={() => { notices.attempt(finish(of)); }}>I allowed it</button>
+        <button type="button" class="go" onclick={() => { notices.attempt(finish(of)); }}>I allowed it</button>
+      {:else}
+        <button type="button" class={all.accounts.some((a) => a.protocol === "lastfm") ? "quiet" : "go"} onclick={() => { notices.attempt(lastfm()); }}>{all.accounts.some((a) => a.protocol === "lastfm") ? "Connect another account" : "Connect Last.fm"}</button>
       {/if}
     {:else if all !== undefined}
       {#if admin}
-        <p><small>To offer Last.fm, this server needs its own API account. <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">Make one at Last.fm</a> and copy its key and secret here.</small></p>
+        <p>One step first, once for everybody here: this server needs a key of its own. <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">Make one at Last.fm</a> (any name will do) and copy its key and shared secret here.</p>
         <form onsubmit={(e) => { notices.attempt(setApp(e)); }}>
           <input class="field" type="text" aria-label="Last.fm API key" placeholder="API key" autocomplete="off" bind:value={appKey} />
           <input class="field" type="password" aria-label="Last.fm shared secret" placeholder="Shared secret" autocomplete="off" bind:value={appSecret} />
           <button type="submit" class="quiet" disabled={appKey.trim() === "" || appSecret.trim() === ""}>Save</button>
         </form>
       {:else}
-        <p><small>Last.fm isn't offered yet: an administrator has to give this server a Last.fm API account, here in Settings.</small></p>
+        <p>It can’t be connected yet: an administrator has to give this server a Last.fm key, here on this page.</p>
       {/if}
     {/if}
-    <h3>Bring in your history</h3>
+  </fieldset>
+  <fieldset>
+    <legend>ListenBrainz</legend>
+    {@render accounts("listenbrainz")}
+    <p>Your token is on <a href="https://listenbrainz.org/settings/" target="_blank" rel="noopener">your ListenBrainz settings page</a>.</p>
+    <form onsubmit={(e) => { notices.attempt(addToken(e)); }}>
+      <input class="field" type="password" aria-label="ListenBrainz token" placeholder="ListenBrainz token" autocomplete="off" bind:value={token} />
+      <input class="field" type="url" aria-label="Server, if not listenbrainz.org" placeholder="Server, if not listenbrainz.org" bind:value={url} />
+      <button type="submit" class="quiet" disabled={token.trim() === ""}>Connect</button>
+    </form>
+  </fieldset>
+  <fieldset>
+    <legend>Bring in your history</legend>
+    <p>What you heard before chorus, from an export of another service. What is already here is not added twice.</p>
     <form onsubmit={(e) => { notices.attempt(bring(e)); }}>
       <select class="field" aria-label="Where the files come from" bind:value={format}>{#each FORMATS as [f, name] (f)}<option value={f}>{name}</option>{/each}</select>
       <input class="field file" type="file" multiple aria-label="Export files" bind:files />
@@ -176,15 +189,10 @@
     {#if imports.length > 0}
       <ul>{#each imports.slice(0, 5) as i (i.id)}<li><span class="what"><b>{FORMATS.find(([f]) => f === i.format)?.[1]}, {ago(i.started_at)}</b><small>{told(i)}</small></span></li>{/each}</ul>
     {/if}
-  </Load>
-</fieldset>
+  </fieldset>
+</Load>
 
 <style>
-  h3 {
-    flex-basis: 100%;
-    margin-top: 6px;
-    font-weight: 600;
-  }
   .file {
     height: auto;
     padding: 9px 12px;

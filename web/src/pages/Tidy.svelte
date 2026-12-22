@@ -3,43 +3,43 @@
   import { curation } from "../lib/curation.svelte";
   import { count } from "../lib/format";
   import { href, type TidyTab } from "../lib/router.svelte";
-  import { openInSight } from "../lib/ui/tabs";
+  import type { IconName } from "../lib/ui/icons";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import Sections from "../lib/ui/Sections.svelte";
   import Changes from "../lib/ui/tidy/Changes.svelte";
   import Credits from "../lib/ui/tidy/Credits.svelte";
   import Questions from "../lib/ui/tidy/Questions.svelte";
   import Sources from "../lib/ui/tidy/Sources.svelte";
   import WrittenTags from "../lib/ui/tidy/WrittenTags.svelte";
   const { tab }: { tab: TidyTab } = $props();
-  const TABS: [TidyTab, string][] = $derived([
-    ["todo", curation.open > 0 ? `To decide (${curation.open.toLocaleString()})` : "To decide"],
-    ["changes", "Changes"],
-    ["names", "Artist names"],
-    ["sources", "Sources"],
-  ]);
+  const TABS: [TidyTab, string, IconName][] = [["todo", "To decide", "check"], ["changes", "Changes", "history"], ["names", "Artist names", "person"], ["sources", "Sources", "globe"]];
 </script>
 
 <PageHead title="Tidy up"><p class="soft">{curation.open === 0 ? "Nothing needs you right now." : `${count(curation.open, "question")} for you.`}</p></PageHead>
-<div class="settings">
-  <nav class="tabs" aria-label="Tidy up" {@attach openInSight}>
-    {#each TABS as [t, name] (t)}
-      <a href={href({ page: "tidy", tab: t })} aria-current={t === tab ? "page" : undefined}>{name}</a>
-    {/each}
-  </nav>
+<Sections label="Tidy up" tabs={TABS.map(([t, name, icon]) => ({ to: href({ page: "tidy", tab: t }), name, icon, open: t === tab, ...(t === "todo" && curation.open > 0 ? { said: curation.open.toLocaleString() } : {}) }))}>
   {#if tab === "todo"}
     <section aria-label="Questions"><Questions /></section>
   {:else if tab === "changes"}
-    <p class="soft">Everything chorus or a person changed in the library, newest first. Each change can be taken back.</p>
     <WrittenTags />
-    <Changes />
+    <fieldset>
+      <legend>Changes to the library</legend>
+      <p>Everything chorus or a person changed, newest first. Each change can be taken back.</p>
+      <Changes />
+    </fieldset>
   {:else if tab === "names"}
-    <p class="soft">How a line of artists is read: “Simon &amp; Garfunkel” is one artist, “Burial + Four Tet” are two. A rule here decides the lines chorus can’t.</p>
-    <Credits />
+    <fieldset>
+      <legend>How a line of artists is read</legend>
+      <p>“Simon &amp; Garfunkel” is one artist, “Burial + Four Tet” are two. A rule here decides the lines chorus can’t.</p>
+      <Credits />
+    </fieldset>
   {:else}
-    <p class="soft">What each place chorus asks about the music (MusicBrainz, the catalogue…) has answered so far.</p>
-    <Sources />
+    <fieldset>
+      <legend>Where names and facts come from</legend>
+      <p>What each place chorus asks about the music (MusicBrainz, the catalogue…) has answered so far.</p>
+      <Sources />
+    </fieldset>
   {/if}
-</div>
+</Sections>
 
 <style>
   .soft {

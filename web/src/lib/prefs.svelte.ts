@@ -15,8 +15,8 @@ export const THEME_NAMES: Record<Theme, string> = {
   reef: "Reef", pine: "Pine", moss: "Moss", fern: "Fern", citrus: "Citrus", mono: "Mono",
 };
 export const MODE_NAMES: Record<Mode, string> = { dark: "Dark", light: "Light", system: "Like the system" };
-export const LAYOUT_NAMES: Record<Layout, string> = { panes: "Three panes", wide: "Wide: the player and the places on top" };
-export const FRAME_NAMES: Record<Frame, string> = { sheet: "Sheet: a rounded page", lines: "Lines: thin lines between the parts" };
+export const LAYOUT_NAMES: Record<Layout, string> = { panes: "Three panes", wide: "Player on top" };
+export const FRAME_NAMES: Record<Frame, string> = { sheet: "Sheet", lines: "Lines" };
 
 const KEY = "chorus.prefs";
 

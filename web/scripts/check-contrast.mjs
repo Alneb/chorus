@@ -41,11 +41,12 @@ function colour(t, name, dark) {
 const light = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const ratio = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
 
-const pairs = [['ink', 'panel'], ['ink-soft', 'panel'], ['accent', 'panel'], ['on-fill', 'fill']];
+const pairs = [['ink', 'panel'], ['ink-soft', 'panel'], ['accent', 'panel'], ['ink-soft', 'card'], ['accent', 'card'], ['on-fill', 'fill']];
 let bad = 0;
 for (const [name, t] of Object.entries(themes))
   for (const dark of [false, true])
     for (const [a, b] of pairs) {
+      if (b === 'card' && name.endsWith('ground')) continue; // Cards lie on the page only.
       const r = ratio(colour(t, a, dark), colour(t, b, dark));
       if (r < 4.5) bad++;
       if (r < 4.5 || process.argv.includes('--all')) console.log(`${r < 4.5 ? 'FAIL' : 'ok  '} ${name} ${dark ? 'dark' : 'light'}: ${a} on ${b} ${r.toFixed(1)}`);

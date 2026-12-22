@@ -397,6 +397,150 @@ input[type='search']::-webkit-search-cancel-button {
   }
 }
 
+/* Settings, Server and Tidy up (ui/Sections.svelte): one solid card to a subject, a line to a setting:
+   its name on the left, what it is on the right. */
+.sections .settings {
+  gap: 16px;
+}
+
+.sections fieldset {
+  display: block;
+  padding: 18px 20px 12px;
+  border-radius: var(--radius-panel);
+  background: var(--card);
+}
+
+.sections legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+.sections legend + * {
+  clear: both;
+}
+
+.sections fieldset > :is(p, small, .note) {
+  display: block;
+  padding: 4px 0 10px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.sections fieldset > button {
+  margin: 8px 8px 8px 0;
+}
+
+.sections .choice {
+  justify-content: space-between;
+  gap: 8px 20px;
+  min-height: 52px;
+  padding: 6px 0;
+}
+
+.sections :is(.choice + .choice, li + li, ul + .choice, .choice + form) {
+  border-top: 1px solid var(--line);
+}
+
+.sections .choice > input {
+  order: 1;
+}
+
+.sections .choice > :is(select, input.field) {
+  order: 1;
+  flex: 0 1 340px;
+  width: auto;
+  height: 42px;
+  min-width: 0;
+}
+
+.sections .choice > input[type='number'] {
+  flex-basis: 120px;
+}
+
+.sections li {
+  min-height: 56px;
+  padding: 7px 0;
+  border-bottom: 0;
+}
+
+.sections form {
+  padding: 10px 0;
+}
+
+.sections details {
+  padding: 8px 0;
+}
+
+.sections summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* On or off. */
+.sections input[type='checkbox'] {
+  appearance: none;
+  position: relative;
+  width: 46px;
+  height: 28px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--ink) 22%, transparent);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.sections input[type='checkbox']::before {
+  content: '';
+  position: absolute;
+  inset: 4px auto auto 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: translate 0.15s;
+}
+
+.sections input[type='checkbox']:checked {
+  background: var(--fill);
+}
+
+.sections input[type='checkbox']:checked::before {
+  translate: 18px;
+  background: var(--on-fill);
+}
+
+.sections input[type='checkbox']:disabled {
+  opacity: 0.5;
+}
+
+/* Few to choose from, each with a small picture of it. */
+.pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .sections fieldset {
+    padding: 16px 16px 10px;
+  }
+
+  .sections .choice:has(> :is(select, input.field:not([type='number']))) {
+    flex-wrap: wrap;
+  }
+
+  .sections .choice > :is(select, input.field:not([type='number'])) {
+    flex: 1 1 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sections input[type='checkbox'],
+  .sections input[type='checkbox']::before {
+    transition: none;
+  }
+}
+
 /* One of several to choose: a name over what it is about. */
 .pick {
   display: grid;

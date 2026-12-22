@@ -74,79 +74,77 @@
   });
 </script>
 
-<fieldset>
-  <legend>Server</legend>
-  <Load {load}>
-    {#if page !== undefined}
-      {@const o = page.settings}
-      {#each ["library_read_only", "playlist_files", "playlist_import_at_scan"] as const as key (key)}
-        {@const flag = lock(o, key)}
-        <label class="choice wide"><input type="checkbox" checked={o[key]} disabled={flag !== undefined} onchange={(e) => { notices.attempt(change({ [key]: e.currentTarget.checked })); }} />{NAMES[key]}{#if flag !== undefined}<small>held by <code>{flag}</code></small>{/if}</label>
-      {/each}
-      <label class="wide">{NAMES.playlist_dir}
-        <input class="field" value={o.playlist_dir ?? ""} placeholder="Playlists, in the first music folder" spellcheck="false" onchange={(e) => { const dir = e.currentTarget.value.trim(); notices.attempt(change({ playlist_dir: dir === "" ? null : dir })); }} /></label>
-      {#each [["stream_cache_gb", 100000], ["playlist_sync_secs", 86400], ["outbox_interval_secs", 3600]] as const as [key, max] (key)}
-        <label class="wide">{NAMES[key]}<input class="field number" type="number" min={key === "stream_cache_gb" ? 0 : 1} {max} value={o[key]} onchange={(e) => { notices.attempt(change({ [key]: whole(e.currentTarget.value) })); }} /></label>
-      {/each}
-      <label class="wide">{NAMES.download_dir}
+{#snippet number(key: "stream_cache_gb" | "playlist_sync_secs" | "outbox_interval_secs", max: number, now: number | undefined)}
+  <label class="choice">{NAMES[key]}<input class="field" type="number" min={key === "stream_cache_gb" ? 0 : 1} {max} value={now} onchange={(e) => { notices.attempt(change({ [key]: whole(e.currentTarget.value) })); }} /></label>
+{/snippet}
+{#snippet turn(key: "library_read_only" | "playlist_files" | "playlist_import_at_scan", o: Options)}
+  {@const flag = lock(o, key)}
+  <label class="choice"><input type="checkbox" checked={o[key]} disabled={flag !== undefined} onchange={(e) => { notices.attempt(change({ [key]: e.currentTarget.checked })); }} /><span>{NAMES[key]}{#if flag !== undefined}<small> held by <code>{flag}</code></small>{/if}</span></label>
+{/snippet}
+
+<Load {load}>
+  {#if page !== undefined}
+    {@const o = page.settings}
+    <fieldset>
+      <legend>Files</legend>
+      {@render turn("library_read_only", o)}
+      {@render number("stream_cache_gb", 100000, o.stream_cache_gb)}
+    </fieldset>
+    <fieldset>
+      <legend>Downloads</legend>
+      <label class="choice">{NAMES.download_dir}
         <input class="field" value={o.download_dir ?? ""} placeholder="The first music folder" spellcheck="false" onchange={(e) => { const dir = e.currentTarget.value.trim(); notices.attempt(change({ download_dir: dir === "" ? null : dir })); }} /></label>
-      <label class="wide">{NAMES.download_pattern}
+      <label class="choice">{NAMES.download_pattern}
         <input class="field" value={patternText} placeholder={o.download_pattern_default} spellcheck="false" oninput={(e) => { patternDraft = e.currentTarget.value; }} onchange={(e) => { const pattern = e.currentTarget.value.trim(); notices.attempt(change({ download_pattern: pattern === "" ? null : pattern }).then(() => { patternDraft = null; })); }} /></label>
       {#if preview !== undefined}
-        <p class="wide preview" role="status">
+        <p role="status">
           {#if preview.problem !== null && preview.problem !== undefined}<span class="problem">{preview.problem}</span>
           {:else if preview.example !== null && preview.example !== undefined}<small>Example: <code>{preview.folder !== null && preview.folder !== undefined ? `${preview.folder}/${preview.example}` : preview.example}</code></small>{/if}
         </p>
       {/if}
-      <small class="wide hint">Fields: <code>{"{source}"}</code>, <code>{"{albumartist}"}</code>, <code>{"{artist}"}</code>, <code>{"{album}"}</code>, <code>{"{year}"}</code>, <code>{"{disc}"}</code>, <code>{"{track}"}</code>, <code>{"{title}"}</code>, <code>{"{genre}"}</code>. <code>[…]</code> is left out when empty; a number can pad as <code>{"{track:02}"}</code>.</small>
-      <label class="wide">{NAMES.download_format}
+      <details>
+        <summary>What the pattern can say</summary>
+        <small class="hint"><code>{"{source}"}</code>, <code>{"{albumartist}"}</code>, <code>{"{artist}"}</code>, <code>{"{album}"}</code>, <code>{"{year}"}</code>, <code>{"{disc}"}</code>, <code>{"{track}"}</code>, <code>{"{title}"}</code>, <code>{"{genre}"}</code>. <code>[…]</code> is left out when empty; a number can pad as <code>{"{track:02}"}</code>.</small>
+      </details>
+      <label class="choice">{NAMES.download_format}
         <select class="field" value={o.download_format ?? "original"} onchange={(e) => { notices.attempt(change({ download_format: formatChoice(e.currentTarget.value) })); }}>
           {#each FORMAT_ORDER as f (f)}<option value={f}>{formatOf(f).name}</option>{/each}
         </select></label>
-      <small class="wide hint">{formatOf(o.download_format).cost} <a href={href({ page: "downloads" })}>See the Downloads page</a>.</small>
-      <button type="button" class="quiet" onclick={() => { notices.attempt(sync()); }}>Check the playlist files now</button>
+      <small>{formatOf(o.download_format).cost} <a href={href({ page: "downloads" })}>See the Downloads page</a>.</small>
+    </fieldset>
+    <fieldset>
+      <legend>Playlists</legend>
+      {@render turn("playlist_files", o)}
+      {@render turn("playlist_import_at_scan", o)}
+      <label class="choice">{NAMES.playlist_dir}
+        <input class="field" value={o.playlist_dir ?? ""} placeholder="Playlists, in the first music folder" spellcheck="false" onchange={(e) => { const dir = e.currentTarget.value.trim(); notices.attempt(change({ playlist_dir: dir === "" ? null : dir })); }} /></label>
+      {@render number("playlist_sync_secs", 86400, o.playlist_sync_secs)}
       <form onsubmit={(e) => { notices.attempt(bring(e)); }}>
         <input class="field" aria-label="A folder of playlists on the server" placeholder="Bring in a folder of playlists" spellcheck="false" bind:value={dir} />
         <button type="submit" class="quiet" disabled={dir.trim() === ""}>Bring in</button>
       </form>
-      {#if page.history.length > 0}
-        <details>
-          <summary>What was changed</summary>
-          <ul>
-            {#each page.history.filter((h) => h.changes.length > 0) as h (h.id)}
-              <li><span class="what">{#each h.changes as c (c.key)}<span>{NAMES[c.key]}: {say(c.before)} → {say(c.after)}</span>{/each}<small>{ago(h.at)}{h.undone ? ", undone" : ""}</small></span>
-                {#if !h.undone}<button type="button" class="quiet small" onclick={() => { notices.attempt(undo(h.id)); }}>Undo</button>{/if}</li>
-            {/each}
-          </ul>
-        </details>
-      {/if}
+      <button type="button" class="quiet" onclick={() => { notices.attempt(sync()); }}>Check the playlist files now</button>
+    </fieldset>
+    <fieldset>
+      <legend>Scrobbles</legend>
+      {@render number("outbox_interval_secs", 3600, o.outbox_interval_secs)}
+    </fieldset>
+    {#if page.history.length > 0}
+      <fieldset>
+        <legend>What was changed</legend>
+        <ul>
+          {#each page.history.filter((h) => h.changes.length > 0) as h (h.id)}
+            <li><span class="what">{#each h.changes as c (c.key)}<span>{NAMES[c.key]}: {say(c.before)} → {say(c.after)}</span>{/each}<small>{ago(h.at)}{h.undone ? ", undone" : ""}</small></span>
+              {#if !h.undone}<button type="button" class="quiet small" onclick={() => { notices.attempt(undo(h.id)); }}>Undo</button>{/if}</li>
+          {/each}
+        </ul>
+      </fieldset>
     {/if}
-  </Load>
-</fieldset>
+  {/if}
+</Load>
 
 <style>
-  .wide {
-    display: flex;
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    align-items: center;
-  }
-  .wide .field {
-    flex: 1 1 220px;
-    max-width: 460px;
-  }
-  .wide .number {
-    flex: 0 0 120px;
-  }
-  details {
-    flex-basis: 100%;
-  }
-  summary {
-    cursor: pointer;
-  }
-  .hint,
-  .preview {
+  .hint {
     color: var(--ink-soft);
     line-height: 1.4;
   }

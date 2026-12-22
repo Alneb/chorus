@@ -99,8 +99,14 @@
     <form onsubmit={(e) => { notices.attempt(add(e)); }}>
       <input class="field" aria-label="Name of a new person" placeholder="Name" autocomplete="off" bind:value={name} />
       <input class="field" type="password" aria-label="Their password" placeholder="Password" autocomplete="new-password" bind:value={password} />
-      <label class="choice"><input type="checkbox" bind:checked={guest} />A guest: they search, play and keep their own lists, and never see the library</label>
+      <label class="choice guest"><input type="checkbox" bind:checked={guest} />A guest: they search, play and keep their own lists, and never see the library</label>
       <button type="submit" class="quiet" disabled={name.trim() === ""}>Add a person</button>
     </form>
   </Load>
 </fieldset>
+
+<style>
+  .guest {
+    flex: 1 1 100%;
+  }
+</style>

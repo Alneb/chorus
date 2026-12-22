@@ -1,6 +1,8 @@
 <script lang="ts">
   import { FRAME_NAMES, FRAMES, LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../lib/prefs.svelte";
+  import type { IconName } from "../lib/ui/icons";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import Sections from "../lib/ui/Sections.svelte";
   import Account from "../lib/ui/settings/Account.svelte";
   import CopyRules from "../lib/ui/settings/CopyRules.svelte";
   import Devices from "../lib/ui/settings/Devices.svelte";
@@ -10,22 +12,16 @@
   import ThisDevice from "../lib/ui/settings/ThisDevice.svelte";
   import Totals from "../lib/ui/settings/Totals.svelte";
   import { href, type SettingsTab } from "../lib/router.svelte";
-  import { openInSight } from "../lib/ui/tabs";
   import { standing } from "../lib/standing.svelte";
   const { user, admin, tab: asked }: { user: string; admin: boolean; tab: SettingsTab } = $props();
-  const TABS: [SettingsTab, string][] = [["look", "Look"], ["playing", "Playing"], ["history", "Listening history"], ["apps", "Apps & passwords"], ["account", "Account"]];
+  const TABS: [SettingsTab, string, IconName][] = [["look", "Look", "albums"], ["playing", "Playing", "volume"], ["history", "Scrobbling & history", "history"], ["apps", "Apps & passwords", "device"], ["account", "Account", "person"]];
   /** Scrobbling services and the library's totals are not a guest's. */
   const tabs = $derived(TABS.filter(([t]) => t !== "history" || !standing.guest));
   const tab = $derived(tabs.some(([t]) => t === asked) ? asked : "look");
 </script>
 
 <PageHead title="Settings" />
-<div class="settings">
-  <nav class="tabs" aria-label="Settings" {@attach openInSight}>
-    {#each tabs as [t, name] (t)}
-      <a href={href({ page: "settings", tab: t })} aria-current={t === tab ? "page" : undefined}>{name}</a>
-    {/each}
-  </nav>
+<Sections label="Settings" tabs={tabs.map(([t, name, icon]) => ({ to: href({ page: "settings", tab: t }), name, icon, open: t === tab }))}>
   {#if tab === "look"}
   <fieldset>
     <legend>Colours</legend>
@@ -40,16 +36,28 @@
   </fieldset>
   <fieldset>
     <legend>Light or dark</legend>
-    {#each MODES as m (m)}<label class="choice"><input type="radio" name="mode" value={m} bind:group={prefs.mode} />{MODE_NAMES[m]}</label>{/each}
+    <div class="segments">
+      {#each MODES as m (m)}<label><input type="radio" name="mode" value={m} bind:group={prefs.mode} />{MODE_NAMES[m]}</label>{/each}
+    </div>
+    <label class="choice"><input type="checkbox" bind:checked={prefs.coverColour} />The player and albums take a little of the cover’s colour</label>
   </fieldset>
   <fieldset>
     <legend>Style</legend>
-    {#each FRAMES as f (f)}<label class="choice"><input type="radio" name="frame" value={f} bind:group={prefs.frame} />{FRAME_NAMES[f]}</label>{/each}
-    <label class="choice"><input type="checkbox" bind:checked={prefs.coverColour} />The player and albums take a little of the cover’s colour</label>
+    <div class="pictures">
+      {#each FRAMES as f (f)}
+        <label class="shape"><input type="radio" name="frame" value={f} bind:group={prefs.frame} />
+          <span class="shot {f}" aria-hidden="true"><i class="side"></i><i class="page"></i><i class="bar"></i></span><b>{FRAME_NAMES[f]}</b><small>{f === "sheet" ? "One rounded page" : "Thin lines between the parts"}</small></label>
+      {/each}
+    </div>
   </fieldset>
   <fieldset class="wide">
     <legend>Layout</legend>
-    {#each LAYOUTS as l (l)}<label class="choice"><input type="radio" name="layout" value={l} bind:group={prefs.layout} />{LAYOUT_NAMES[l]}</label>{/each}
+    <div class="pictures">
+      {#each LAYOUTS as l (l)}
+        <label class="shape"><input type="radio" name="layout" value={l} bind:group={prefs.layout} />
+          <span class="shot sheet {l}" aria-hidden="true"><i class="side"></i><i class="page"></i><i class="bar"></i></span><b>{LAYOUT_NAMES[l]}</b><small>{l === "panes" ? "Places at the side, the player below" : "The player and the places above the page"}</small></label>
+      {/each}
+    </div>
   </fieldset>
   {:else if tab === "playing"}
   <Sound />
@@ -64,18 +72,84 @@
   {:else}
   <Account {user} {admin} />
   {/if}
-</div>
+</Sections>
 
 <style>
   /* A phone has one layout. */
   @media (max-width: 720px) {
-    .wide {
+    fieldset.wide {
       display: none;
     }
+  }
+  .shape {
+    display: grid;
+    gap: 2px;
+    cursor: pointer;
+  }
+  .shape input {
+    position: absolute;
+    opacity: 0;
+  }
+  .shape small {
+    color: var(--ink-soft);
+  }
+  .shot {
+    display: grid;
+    grid-template: "side page" 1fr "bar bar" 16px / 34px 1fr;
+    gap: 4px;
+    height: 96px;
+    margin-bottom: 7px;
+    padding: 5px;
+    border-radius: var(--radius-control);
+    background: var(--wall);
+    outline: 1px solid var(--line);
+  }
+  .shot.wide {
+    grid-template: "bar" 26px "side" 10px "page" 1fr / 1fr;
+  }
+  .side {
+    grid-area: side;
+  }
+  .page {
+    grid-area: page;
+  }
+  .bar {
+    grid-area: bar;
+  }
+  .shot i {
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--ink) 16%, transparent);
+  }
+  .shot.sheet .page {
+    border-radius: 8px;
+    background: var(--panel);
+  }
+  .shot.lines {
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .shot.lines i {
+    border: solid color-mix(in oklab, var(--ink) 40%, transparent);
+    border-width: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .shot.lines .side {
+    border-right-width: 1px;
+  }
+  .shot.lines .bar {
+    border-top-width: 1px;
+  }
+  .shape :checked + .shot,
+  .shape input:focus-visible + .shot {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
   }
   .themes {
     display: flex;
     width: 100%;
+    padding: 4px 0 8px;
     flex-wrap: wrap;
     gap: 12px;
   }

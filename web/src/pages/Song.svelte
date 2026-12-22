@@ -122,7 +122,7 @@
   .parts section {
     padding: 18px 20px 20px;
     border-radius: var(--radius-panel);
-    background: var(--panel);
+    background: var(--card);
   }
   .parts {
     display: grid;

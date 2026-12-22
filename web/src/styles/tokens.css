@@ -65,6 +65,8 @@
 .tinted {
   --ink-soft: color-mix(in oklab, var(--ink) 70%, var(--panel));
   --line: color-mix(in oklab, var(--ink) 13%, transparent);
+  /* A card on the panel: settings, facts. */
+  --card: color-mix(in oklab, var(--ink) 4%, var(--panel));
   --hover: color-mix(in oklab, var(--ink) 8%, transparent);
   --waveform-rest: color-mix(in oklab, var(--ink) 34%, transparent);
 }

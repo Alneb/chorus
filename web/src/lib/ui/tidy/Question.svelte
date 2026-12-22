@@ -36,7 +36,7 @@
   {#if it.decidable && does(it.kind) !== ""}<small class="why">{words.yes}: {does(it.kind)}</small>{/if}
   <div class="acts">
     {#if it.decidable}
-      <button type="button" class="quiet" data-yes onclick={() => { decide("accept"); }}>{words.yes}</button>
+      <button type="button" class="go" data-yes onclick={() => { decide("accept"); }}>{words.yes}</button>
       <button type="button" class="quiet" data-no onclick={() => { decide("reject"); }}>{words.no}</button>
     {/if}
     <button type="button" class="quiet soft" data-later onclick={later}>Not now</button>
@@ -55,9 +55,10 @@
   article {
     display: grid;
     gap: 12px;
-    padding: 16px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
+    padding: 18px 20px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-panel);
+    background: var(--card);
   }
   article:focus-within {
     border-color: var(--accent);

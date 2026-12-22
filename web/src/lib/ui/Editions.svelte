@@ -52,7 +52,7 @@
     margin: 4px 28px 18px;
     padding: 16px 20px;
     border-radius: var(--radius-panel);
-    background: var(--panel);
+    background: var(--card);
   }
   dt {
     color: var(--ink-soft);

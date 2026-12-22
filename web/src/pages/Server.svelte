@@ -2,8 +2,9 @@
   // For administrators (docs/design/SERVER-PAGE.md): the server at a glance, then one tab per concern.
   import type { Schemas } from "../lib/api/client";
   import { href } from "../lib/router.svelte";
-  import { openInSight } from "../lib/ui/tabs";
+  import type { IconName } from "../lib/ui/icons";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import Sections from "../lib/ui/Sections.svelte";
   import Apps from "../lib/ui/server/Apps.svelte";
   import Folders from "../lib/ui/server/Folders.svelte";
   import Health from "../lib/ui/server/Health.svelte";
@@ -17,17 +18,12 @@
   import Work from "../lib/ui/server/Work.svelte";
   type Tab = Schemas["ServerTab"];
   const { user, tab }: { user: string; tab: Tab } = $props();
-  const TABS: [Tab, string][] = [["library", "Library"], ["people", "People & apps"], ["sources", "Sources"], ["settings", "Settings"], ["activity", "Activity"]];
+  const TABS: [Tab, string, IconName][] = [["library", "Library", "folder"], ["people", "People & apps", "person"], ["sources", "Sources", "globe"], ["settings", "Settings", "settings"], ["activity", "Activity", "history"]];
 </script>
 
 <PageHead title="Server" />
-<div class="settings">
-  <Overview />
-  <nav class="tabs" aria-label="Server" {@attach openInSight}>
-    {#each TABS as [t, name] (t)}
-      <a href={href({ page: "server", tab: t })} aria-current={t === tab ? "page" : undefined}>{name}</a>
-    {/each}
-  </nav>
+<Overview />
+<Sections label="Server" tabs={TABS.map(([t, name, icon]) => ({ to: href({ page: "server", tab: t }), name, icon, open: t === tab }))}>
   {#if tab === "library"}
     <Folders />
     <Storage />
@@ -44,4 +40,4 @@
     <Jobs />
     <Log />
   {/if}
-</div>
+</Sections>
