@@ -261,8 +261,8 @@ impl ArtCache {
     /// A picture fetched for something not in the library (an album or artist page from
     /// MusicBrainz or the catalogue), kept under `key` with the cache's other entries: trimmed
     /// least recently used first, since its source can be asked again.
-    pub fn remembered(&self, key: &str) -> Option<PathBuf> {
-        self.find(&remembered_stem(key))
+    pub async fn remembered(&self, key: &str) -> Option<PathBuf> {
+        self.find(&remembered_stem(key)).await
     }
 
     /// Keep `bytes` as the picture for `key` ([`ArtCache::remembered`]). `None`: no image a
@@ -294,16 +294,19 @@ impl ArtCache {
     }
 
     /// The entry named `stem` (any image extension), marked as used.
-    fn find(&self, stem: &str) -> Option<PathBuf> {
-        let hit = ENTRY_EXTS.iter().map(|ext| self.dir.join(format!("{stem}.{ext}"))).find(|p| p.is_file())?;
-        disk_cache::touch(&hit);
-        Some(hit)
+    async fn find(&self, stem: &str) -> Option<PathBuf> {
+        let mut names = ENTRY_EXTS.map(|ext| self.dir.join(format!("{stem}.{ext}"))).into_iter();
+        // The disk may be asleep: off the runtime.
+        let look = move || names.find(|p| p.is_file()).inspect(|hit| disk_cache::touch(hit));
+        tokio::task::spawn_blocking(look).await.ok().flatten()
     }
 
     /// Store `bytes` as `stem.ext`, then trim the cache.
     async fn put(&self, stem: &str, ext: &str, bytes: &[u8]) -> Option<PathBuf> {
         let entry = self.dir.join(format!("{stem}.{ext}"));
-        if let Err(e) = disk_cache::write_entry(&entry, bytes) {
+        let (to, owned) = (entry.clone(), bytes.to_vec());
+        let written = tokio::task::spawn_blocking(move || disk_cache::write_entry(&to, &owned)).await;
+        if let Err(e) = written.unwrap_or_else(|e| Err(std::io::Error::other(e))) {
             warn!(entry = %entry.display(), error = %e, "art cache write failed");
             return None;
         }
@@ -316,7 +319,7 @@ impl ArtCache {
     pub async fn original(&self, source: &Source) -> Option<PathBuf> {
         match source {
             Source::Embedded { file, hash, .. } => {
-                if let Some(hit) = self.find(&embedded_stem(hash)) {
+                if let Some(hit) = self.find(&embedded_stem(hash)).await {
                     return Some(hit);
                 }
                 let (file2, want) = (file.clone(), hash.clone());
@@ -342,7 +345,7 @@ impl ArtCache {
                 h.update(&meta.len().to_le_bytes());
                 h.update(&mtime.as_millis().to_le_bytes());
                 let stem = format!("s-{}", &h.finalize().to_hex()[..32]);
-                if let Some(hit) = self.find(&stem) {
+                if let Some(hit) = self.find(&stem).await {
                     return Some(hit);
                 }
                 let bytes = tokio::fs::read(path).await.ok()?;
@@ -359,7 +362,7 @@ impl ArtCache {
         let Some(stem) = original.file_stem().and_then(|s| s.to_str()).map(|s| format!("{s}-{edge}")) else {
             return original;
         };
-        if let Some(hit) = self.find(&stem) {
+        if let Some(hit) = self.find(&stem).await {
             return hit;
         }
         let Ok(_permit) = self.thumbs.acquire().await else { return original };
@@ -368,23 +371,18 @@ impl ArtCache {
         if let Some(webp) = made {
             return self.put(&stem, "webp", &webp).await.unwrap_or(original);
         }
-        self.alias(&original, &stem).unwrap_or(original)
-    }
-
-    /// `original` under the name `stem` too (a hard link, else a copy).
-    fn alias(&self, original: &Path, stem: &str) -> Option<PathBuf> {
         let ext = original.extension().and_then(|x| x.to_str()).unwrap_or("jpg");
-        let entry = self.dir.join(format!("{stem}.{ext}"));
-        let part = disk_cache::part_path(&entry);
-        let linked = std::fs::hard_link(original, &part)
-            .or_else(|_| std::fs::copy(original, &part).map(drop))
-            .and_then(|()| std::fs::rename(&part, &entry));
-        if linked.is_err() {
-            let _ = std::fs::remove_file(&part);
-            return None;
-        }
-        Some(entry)
+        let (from, entry) = (original.clone(), self.dir.join(format!("{stem}.{ext}")));
+        tokio::task::spawn_blocking(move || alias(&from, entry)).await.ok().flatten().unwrap_or(original)
     }
+}
+
+/// `original` under the name `entry` too (a hard link, else a copy).
+fn alias(original: &Path, entry: PathBuf) -> Option<PathBuf> {
+    let part = disk_cache::Part::of(&entry);
+    std::fs::hard_link(original, &part.0).or_else(|_| std::fs::copy(original, &part.0).map(drop)).ok()?;
+    std::fs::rename(&part.0, &entry).ok()?;
+    Some(entry)
 }
 
 /// The originals in `dir` still in an older, heavier format.

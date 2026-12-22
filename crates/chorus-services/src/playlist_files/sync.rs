@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
 use chorus_domain::id::LibraryDirId;
-use chorus_domain::id::{Id, PlaylistId};
+use chorus_domain::id::{Id, PlaylistEntryId, PlaylistId};
 use chorus_domain::listen::ListenText;
 use chorus_domain::name::SafeName;
 use chorus_domain::path::{LibPath, PathError, Tree};
@@ -633,10 +633,14 @@ pub async fn match_hints(store: &Store, h: &EntryHints, cache: &mut FindCache) -
 
 /// The re-match sweep (API-FINISH.md): every playlist entry not matched to a recording is
 /// matched again by its hints (a scan or a merge may have brought its song). Returns how many
-/// entries changed. Run by `chorusd`'s housekeeping; idempotent.
-pub async fn rematch_unmatched(store: &Store) -> Result<u32, SyncError> {
+/// entries changed. Run by `chorusd`'s housekeeping; idempotent. While the library stays as it was for
+/// `tried`, only entries newer than those are looked at.
+pub async fn rematch_unmatched(store: &Store, tried: &mut Tried) -> Result<u32, SyncError> {
     const PAGE: u32 = 500;
-    let (mut after, mut changed, mut cache) = (None, 0, FindCache::default());
+    let library = store.library_generation().await?;
+    let mut after = tried.up_to.filter(|_| tried.library == Some(library));
+    let (mut changed, mut cache) = (0, FindCache::default());
+    *tried = Tried::default();
     loop {
         let page = store.unmatched_entries(after, PAGE).await?;
         let Some(last) = page.last().map(|(id, _)| *id) else { break };
@@ -656,7 +660,15 @@ pub async fn rematch_unmatched(store: &Store) -> Result<u32, SyncError> {
         }
         after = Some(last);
     }
+    *tried = Tried { library: Some(library), up_to: after };
     Ok(changed)
+}
+
+/// What [`rematch_unmatched`] has tried: the entries up to one, against the library as it was.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Tried {
+    library: Option<i64>,
+    up_to: Option<PlaylistEntryId>,
 }
 
 #[cfg(test)]
@@ -764,11 +776,12 @@ mod tests {
         };
         tx.add_playlist_entries(owner, p, Place::End, &[wish]).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(rematch_unmatched(&store).await.unwrap(), 0, "nothing to match yet");
+        let mut tried = Tried::default();
+        assert_eq!(rematch_unmatched(&store, &mut tried).await.unwrap(), 0, "nothing to match yet");
         let rec = add_file(&store, &file("Sync/Burial/Untrue/02.opus", "Near Dark", 2, Codec::Opus)).await.0;
-        assert_eq!(rematch_unmatched(&store).await.unwrap(), 1);
+        assert_eq!(rematch_unmatched(&store, &mut tried).await.unwrap(), 1);
         assert_eq!(order(&store, owner, p).await, [Some(rec)]);
-        assert_eq!(rematch_unmatched(&store).await.unwrap(), 0, "idempotent");
+        assert_eq!(rematch_unmatched(&store, &mut tried).await.unwrap(), 0, "idempotent");
     }
 
     /// Several directories (REFACTOR-library-dirs.md): the same relative path in two

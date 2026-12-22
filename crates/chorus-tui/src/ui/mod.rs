@@ -686,6 +686,40 @@ fn marked_items(app: &App, theme: Theme, lines: impl Iterator<Item = Line<'stati
     lines.enumerate().map(|(i, line)| ListItem::new(marked_line(app, theme, i, line))).collect()
 }
 
+/// The rows of a list of `n` that `height` lines show, the selected one among them; the list is scrolled to
+/// them. For the long lists: only these need building.
+fn window(state: &mut ListState, n: usize, height: u16) -> std::ops::Range<usize> {
+    let height = usize::from(height);
+    if n == 0 || height == 0 {
+        return 0..0;
+    }
+    let mut first = state.offset().min(n - 1);
+    if let Some(selected) = state.selected().map(|s| s.min(n - 1)) {
+        state.select(Some(selected));
+        first = first.min(selected).max((selected + 1).saturating_sub(height));
+    }
+    *state.offset_mut() = first;
+    first..n.min(first + height)
+}
+
+/// Draw the `rows` of a longer list that its [`window`] shows.
+fn windowed(
+    f: &mut Frame,
+    app_hits: &mut crate::hit::HitMap,
+    theme: Theme,
+    area: Rect,
+    shown: std::ops::Range<usize>,
+    rows: Vec<ListItem<'static>>,
+    state: &ListState,
+) {
+    let selected = state.selected().and_then(|s| s.checked_sub(shown.start));
+    let mut here = ListState::default().with_selected(selected);
+    f.render_stateful_widget(List::new(rows).highlight_style(theme.selected()), area, &mut here);
+    for (y, i) in (area.y..area.bottom()).zip(shown) {
+        app_hits.push(Rect { y, height: 1, ..area }, Target::Row(i));
+    }
+}
+
 fn list(
     f: &mut Frame,
     app_hits: &mut crate::hit::HitMap,
