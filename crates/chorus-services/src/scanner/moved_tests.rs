@@ -57,3 +57,33 @@ async fn a_file_moved_and_retagged_is_known_by_its_audio() {
     scan(&store, &lib).await;
     assert_eq!(files(&store).await, [(before[0].0, "Other/Renamed.wav".to_owned())]);
 }
+
+/// G-336: a file moved to another library directory keeps its row too, unless the first one's disk is away.
+#[tokio::test]
+async fn a_file_moved_to_another_directory_keeps_its_row() {
+    let (store, dir) = store_with_lib().await;
+    let (lib, second) = (dir.path().join("lib"), dir.path().join("second"));
+    for song in ["Music/A/One.wav", "Music/A/Two.wav"] {
+        wav(&lib.join(song));
+    }
+    // Unlike each other, so each is one file and no other.
+    wav_with_uslt(&lib.join("Music/A/Two.wav"), "words");
+    scan(&store, &lib).await;
+    let one = files(&store).await.into_iter().find(|f| f.1.ends_with("One.wav")).unwrap().0;
+    std::fs::create_dir_all(second.join("B")).unwrap();
+    std::fs::rename(lib.join("Music/A/One.wav"), second.join("B/One.wav")).unwrap();
+    // A copy of a song that is still there is a new file.
+    std::fs::copy(lib.join("Music/A/Two.wav"), second.join("B/Two.wav")).unwrap();
+    let mut tx = store.write().await.unwrap();
+    tx.add_library_dir(second.to_str().unwrap(), "Second").await.unwrap();
+    tx.commit().await.unwrap();
+    scan(&store, &second).await;
+
+    let there = store.library_dirs().await.unwrap().into_iter().find(|d| d.label == "Second").unwrap().id;
+    let moved = store.vanished_files(there, &HashSet::new()).await.unwrap();
+    assert_eq!(moved.len(), 2);
+    assert_eq!(moved.iter().find(|f| f.path == "B/One.wav").unwrap().file, one, "moved with its row");
+    let left = files(&store).await;
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert!(left[0].1.ends_with("Two.wav"), "the copied one stays where it was: {left:?}");
+}

@@ -34,8 +34,10 @@ After a complete walk of a library directory, the files the index knows and the 
 A match moves the file's row (`file.path`), so its copy, plays, edits and tag history stay. No match
 is a new file, as before.
 
-- **Only within one library directory**, and only when the walk got through: what is in an
-  unreadable folder is not lost, so it is not a move. Between directories a move is still a missing file plus a new one [G-336].
+- **Only when the walk got through:** what is in an unreadable folder is not lost, so it is not a move.
+- **From another library directory** too [G-336], after its own: a file of the other one counts as lost when
+  it is no longer at its place on the disk. A directory that isn't there or is empty (a disk that isn't mounted)
+  has lost nothing. Which directory is scanned first makes no difference.
 - **A copy is not a move:** the original is still there, so nothing is lost and nothing matches.
 - The second step needs the lost file's checksum to have been read before it vanished.
 - It is logged, not journaled: chorus follows what happened on the disk, there is nothing to undo.
@@ -65,7 +67,6 @@ a score; none is linked until the person links it, through the same route as any
 
 - **Comparing fingerprints with each other** (a transcode proven of its master, remaster against
   original): stored, not compared [G-072].
-- **Moves between library directories** [G-336].
 
 ## Prior art
 

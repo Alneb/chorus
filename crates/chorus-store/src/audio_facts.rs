@@ -165,12 +165,13 @@ impl WriteTx {
         Ok(())
     }
 
-    /// The file is at `to` now (in the same directory): its row, its copy and every decision about
+    /// The file is at `to` now (in `dir`, the same one as before or another): its row, its copy and every decision about
     /// them stay. The scan's upsert of `to` then updates them in place.
     pub async fn file_moved(&mut self, dir: LibraryDirId, file: i64, to: &LibPath) -> Result<()> {
         let path = crate::library::path_str(to)?;
-        let root = self.ensure_root(dir.raw(), to).await?.map(|r| r.0);
-        sqlx::query!("UPDATE file SET path = ?, root_id = ? WHERE id = ?", path, root, file)
+        let d = dir.raw();
+        let root = self.ensure_root(d, to).await?.map(|r| r.0);
+        sqlx::query!("UPDATE file SET dir_id = ?, path = ?, root_id = ? WHERE id = ?", d, path, root, file)
             .execute(self.conn())
             .await?;
         Ok(())

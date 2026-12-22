@@ -291,7 +291,11 @@ impl Scanner {
         }
         let unseen = known.keys().filter(|k| unread.iter().any(|place| walk::is_in(k, place)));
         let there: HashSet<String> = found.iter().map(|f| &f.key).chain(unseen).cloned().collect();
-        Ok(Lost::new(self.store.vanished_files(dir, &there).await?))
+        let mut lost = Lost::new(self.store.vanished_files(dir, &there).await?);
+        for other in self.store.library_dirs().await?.into_iter().filter(|d| d.id != dir) {
+            lost.or_from(Path::new(&other.path), self.store.vanished_files(other.id, &HashSet::new()).await?);
+        }
+        Ok(lost)
     }
 
     /// Of the files read, those that are lost ones at a new path: path key → file row.
