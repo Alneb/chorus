@@ -2,6 +2,7 @@
   // The four pages about what was played: the listens, what they add up to, marks, and texts without a song.
   import type { Snippet } from "svelte";
   import { standing } from "../standing.svelte";
+  import { openInSight } from "./tabs";
   /** `children`: the page's own controls (its sort), beside the title. */
   const { page, children }: { page: "history" | "stats" | "marks" | "links"; children?: Snippet } = $props();
   const parts = { history: "Played", stats: "Statistics", marks: "Loved and rated", links: "Being identified" };
@@ -9,7 +10,7 @@
 
 <header>
   <div class="top"><h1>History</h1>{@render children?.()}</div>
-  {#if !standing.guest}<nav aria-label="History">
+  {#if !standing.guest}<nav aria-label="History" {@attach openInSight}>
     {#each Object.entries(parts) as [id, label] (id)}<a href="/{id}" aria-current={id === page ? "page" : undefined}>{label}</a>{/each}
   </nav>{/if}
 </header>
@@ -42,11 +43,8 @@
     color: var(--ink);
   }
   [aria-current] {
-    background: var(--fill);
-    color: var(--on-fill);
-  }
-  [aria-current]:hover {
-    color: var(--on-fill);
+    background: color-mix(in oklab, var(--ink) 14%, transparent);
+    color: var(--ink);
   }
   /* A phone: one line that scrolls sideways, like the library's parts. */
   @media (max-width: 720px) {

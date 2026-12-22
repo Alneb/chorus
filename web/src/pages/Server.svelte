@@ -2,6 +2,7 @@
   // For administrators (docs/design/SERVER-PAGE.md): the server at a glance, then one tab per concern.
   import type { Schemas } from "../lib/api/client";
   import { href } from "../lib/router.svelte";
+  import { openInSight } from "../lib/ui/tabs";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Apps from "../lib/ui/server/Apps.svelte";
   import Folders from "../lib/ui/server/Folders.svelte";
@@ -21,7 +22,7 @@
 <PageHead title="Server" />
 <div class="settings">
   <Overview />
-  <nav class="tabs" aria-label="Server">
+  <nav class="tabs" aria-label="Server" {@attach openInSight}>
     {#each TABS as [t, name] (t)}
       <a href={href({ page: "server", tab: t })} aria-current={t === tab ? "page" : undefined}>{name}</a>
     {/each}

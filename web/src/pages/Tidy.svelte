@@ -3,6 +3,7 @@
   import { curation } from "../lib/curation.svelte";
   import { count } from "../lib/format";
   import { href, type TidyTab } from "../lib/router.svelte";
+  import { openInSight } from "../lib/ui/tabs";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Changes from "../lib/ui/tidy/Changes.svelte";
   import Credits from "../lib/ui/tidy/Credits.svelte";
@@ -20,7 +21,7 @@
 
 <PageHead title="Tidy up"><p class="soft">{curation.open === 0 ? "Nothing needs you right now." : `${count(curation.open, "question")} for you.`}</p></PageHead>
 <div class="settings">
-  <nav class="tabs" aria-label="Tidy up">
+  <nav class="tabs" aria-label="Tidy up" {@attach openInSight}>
     {#each TABS as [t, name] (t)}
       <a href={href({ page: "tidy", tab: t })} aria-current={t === tab ? "page" : undefined}>{name}</a>
     {/each}

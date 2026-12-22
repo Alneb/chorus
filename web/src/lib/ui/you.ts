@@ -10,7 +10,6 @@ export function yourItems(me: Me, phone: boolean): Item[] {
   const tab = (to: SettingsTab) => (): void => { router.go({ page: "settings", tab: to }); };
   const places: Item[] = phone
     ? [
-        { label: "History", icon: "history", act: () => { router.go({ page: "history" }); } },
         ...(me.curate ? [{ label: "Tidy up", icon: "tidy", act: () => { router.go({ page: "tidy" }); } } satisfies Item] : []),
         ...(me.manage === true ? [{ label: "Server", icon: "server", act: () => { router.go({ page: "server" }); } } satisfies Item] : []),
       ]

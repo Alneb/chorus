@@ -24,17 +24,16 @@
   const top: Place[] = $derived(offline.away ? [[{ page: "home" }, "On this device", "keep"]] : [
     ...(standing.guest ? [] : [[{ page: "home" }, "Home", "home"] satisfies Place]),
     [{ page: "search" }, "Search", "search"],
-    ...(standing.guest ? [] : [[{ page: "discover" }, "Discover", "discover"] satisfies Place]),
+    [{ page: "history" }, "History", "history"],
     ...(offline.available ? [[{ page: "device" }, "On this device", "keep"] satisfies Place] : []),
   ]);
-  const library: Place[] = $derived(standing.guest ? [[{ page: "loved" }, "Loved songs", "heart"], [{ page: "history" }, "History", "history"]] : [
+  const library: Place[] = $derived(standing.guest ? [[{ page: "loved" }, "Loved songs", "heart"]] : [
     [{ page: "albums" }, "Albums", "albums"],
     [{ page: "artists" }, "Artists", "artists"],
     [{ page: "songs" }, "Songs", "songs"],
     [{ page: "loved" }, "Loved songs", "heart"],
     [{ page: "genres" }, "Genres", "genres"],
     [{ page: "composers" }, "Composers", "composers"],
-    [{ page: "history" }, "History", "history"],
   ]);
   const keeping: Place[] = $derived(offline.away ? [] : [
     ...(me.curate ? [[{ page: "downloads" }, "Downloads", "down"] satisfies Place, [{ page: "tidy" }, "Tidy up", "tidy"] satisfies Place] : []),
@@ -65,7 +64,7 @@
 {#snippet places(all: Place[])}
   {#each all as [route, label, icon] (label)}
     <a class="place" href={href(route)} aria-current={current(route) ? "page" : undefined}>
-      <Icon name={icon} />{label}{#if route.page === "tidy" && curation.open > 0}<span class="figures">{curation.open.toLocaleString()}</span>{/if}
+      <Icon name={icon} />{label}
     </a>
   {/each}
 {/snippet}
@@ -123,10 +122,15 @@
       {/snippet}
     </Load>
   </div>
-  {@render places(keeping)}
-  <button type="button" class="place you" aria-haspopup="menu" aria-current={router.path.startsWith("/settings") ? "page" : undefined} onclick={you}>
-    <Icon name="settings" /><span class="cut">{me.user}</span>
-  </button>
+  <!-- Looking after things: rarely wanted, so it takes one line. -->
+  <div class="foot">
+    <button type="button" class="you" aria-haspopup="menu" onclick={you}><span class="cut">{me.user}</span></button>
+    {#each keeping as [route, label, icon] (label)}
+      {@const open = route.page === "tidy" ? curation.open : 0}
+      <a class="round" href={href(route)} aria-label={open > 0 ? `${label}, ${open.toLocaleString()} to look at` : label} title={open > 0 ? `${label} (${open.toLocaleString()})` : label} aria-current={current(route) ? "page" : undefined}><Icon name={icon} size={19} />{#if open > 0}<i></i>{/if}</a>
+    {/each}
+    <a class="round" href="/settings" aria-label="Settings" title="Settings" aria-current={router.route.page === "settings" ? "page" : undefined}><Icon name="settings" size={19} /></a>
+  </div>
 </nav>
 
 <style>
@@ -138,7 +142,7 @@
   }
   .brand {
     padding: 0 10px 12px;
-    font: var(--weight-title) 31px/1 var(--font-title);
+    font: var(--weight-title) 26px/1 var(--font-title);
     letter-spacing: -0.03em;
   }
   h2 {
@@ -166,26 +170,16 @@
     border-radius: var(--radius-control);
     font-weight: 550;
   }
-  button.place {
-    width: 100%;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
   .place:hover,
   .list:hover {
     background: var(--hover);
   }
-  .place[aria-current] {
-    background: var(--fill);
-    color: var(--on-fill);
-  }
-  .list[aria-current] {
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
-    color: var(--accent);
+  .place[aria-current],
+  .list[aria-current],
+  .foot [aria-current] {
+    background: color-mix(in oklab, var(--ink) 13%, transparent);
+    color: var(--ink);
+    font-weight: 700;
   }
   .tools {
     display: flex;
@@ -241,7 +235,36 @@
     width: 32px;
     --cover-radius: 5px;
   }
+  .foot {
+    display: flex;
+    align-items: center;
+    flex: none;
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .foot .round {
+    position: relative;
+    width: 34px;
+    height: 34px;
+  }
+  .foot i {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
   .you {
-    margin-top: 8px;
+    flex: 1;
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: var(--radius-control);
+    font-weight: 650;
+  }
+  .you:hover {
+    background: var(--hover);
   }
 </style>

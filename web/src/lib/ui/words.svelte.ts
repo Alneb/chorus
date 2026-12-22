@@ -13,7 +13,7 @@ class Words {
     this.#timer = setTimeout(() => {
       this.settled = text.trim();
       const at = window.location.pathname;
-      if (at !== "/search" && at !== "/discover") return;
+      if (at !== "/search") return;
       history.replaceState(history.state, "", this.settled === "" ? at : `${at}?q=${encodeURIComponent(this.settled)}`);
     }, 220);
   }

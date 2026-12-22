@@ -24,6 +24,7 @@
   import Offline from "./lib/ui/Offline.svelte";
   import PlayerBar from "./lib/ui/PlayerBar.svelte";
   import SideBar from "./lib/ui/SideBar.svelte";
+  import { tint } from "./lib/ui/tint.svelte";
   import Album from "./pages/Album.svelte";
   import Artist from "./pages/Artist.svelte";
   import Device from "./pages/Device.svelte";
@@ -31,7 +32,6 @@
   import Edit from "./pages/Edit.svelte";
   import Found from "./pages/Found.svelte";
   import FoundArtist from "./pages/FoundArtist.svelte";
-  import Discover from "./pages/Discover.svelte";
   import Genre from "./pages/Genre.svelte";
   import Genres from "./pages/Genres.svelte";
   import Grid from "./pages/Grid.svelte";
@@ -70,10 +70,15 @@
       ? [["/", "On this device", "keep"], ["/now", "Playing", "songs"], ["/settings", "Settings", "settings"]]
       : me.standing === "guest"
         ? [["/search", "Search", "search"], ["/playlists", "Playlists", "list"], ["/loved", "Loved", "heart"], ["/history", "History", "history"], ["/settings", "Settings", "settings"]]
-        : [["/", "Home", "home"], ["/search", "Search", "search"], ["/discover", "Discover", "discover"], ["/albums", "Library", "albums"]],
+        : [["/", "Home", "home"], ["/search", "Search", "search"], ["/albums", "Library", "albums"], ["/history", "History", "history"]],
   );
-  const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder"]);
-  const tabOn = (to: string): boolean => router.path === to || (to === "/search" && route.page === "search") || (to === "/playlists" && (route.page === "playlist" || route.page === "folder")) || (to === "/albums" && libraryPages.has(route.page));
+  const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder", "genres", "genre", "composers", "composer"]);
+  const historyPages = new Set(["history", "stats", "marks", "links"]);
+  const tabOn = (to: string): boolean => router.path === to || (to === "/search" && route.page === "search") || (to === "/playlists" && (route.page === "playlist" || route.page === "folder")) || (to === "/albums" && libraryPages.has(route.page)) || (to === "/history" && historyPages.has(route.page));
+  /** The player shows a cover, and what stands on it takes a little of its colour. */
+  const cover = tint(() => player.track?.cover_url);
+  const lines = $derived(prefs.frame === "lines");
+  const playing = $derived(route.page === "now");
 
   onMount(() => {
     curation.allowed = me.curate;
@@ -110,7 +115,7 @@
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "/") {
       e.preventDefault();
-      if (route.page !== "search" && route.page !== "discover") router.go({ page: "search" });
+      if (route.page !== "search") router.go({ page: "search" });
       void tick().then(() => document.querySelector<HTMLElement>("[data-search]")?.focus());
     } else if (e.key === " " && on?.closest("button, a, input, [role=menu]") === null) {
       e.preventDefault();
@@ -125,14 +130,13 @@
   <title>{player.playing && player.track !== undefined ? `${player.track.title} · ${player.track.artist}` : "chorus"}</title>
 </svelte:head>
 
-<div class="shell" class:phone class:pane class:wide={!phone && prefs.layout === "wide"}>
-  {#if !phone}<aside class="left panel"><SideBar {me} /></aside>{/if}
-  <main class="view" class:panel={!phone} class:playing={phone && route.page === "now"} data-view bind:this={view}>
+<div class="shell" class:phone class:pane class:lines class:wide={!phone && prefs.layout === "wide"} class:tinted={phone && playing} {@attach phone && playing && cover}>
+  {#if !phone}<aside class="left ground"><SideBar {me} /></aside>{/if}
+  <main class="view" class:playing={phone && playing} class:tinted={!phone && playing} {@attach !phone && playing && cover} data-view bind:this={view}>
     <Offline />
     {#if route.page === "device" || (route.page === "home" && offline.away)}<Device />
     {:else if route.page === "home"}<Home {me} />
     {:else if route.page === "search"}<Search />
-    {:else if route.page === "discover"}<Discover />
     {:else if route.page === "albums" || route.page === "artists"}{#key route.page}<Grid kind={route.page} />{/key}
     {:else if route.page === "songs"}<Songs />
     {:else if route.page === "loved"}<Loved />
@@ -157,14 +161,18 @@
     {:else if route.page === "playlist"}{#key route.id}<Playlist id={route.id} />{/key}
     {:else}<p class="lost">There is nothing at this address. <a href="/">Go home</a></p>{/if}
   </main>
-  {#if pane}<aside class="right panel" aria-label="Now playing"><NowPanel /></aside>{/if}
-  {#if !phone || (route.page !== "now" && !silent)}<div class="player" class:panel={!phone}><PlayerBar {phone} /></div>{/if}
-  {#if phone && route.page !== "now"}
-    <nav class="places" aria-label="Places">
-      {#each tabs as [to, label, icon] (to)}
-        <a href={to} aria-current={tabOn(to) ? "page" : undefined}><span><Icon name={icon} size={23} /></span>{label}</a>
-      {/each}
-    </nav>
+  {#if pane}<aside class="right ground" aria-label="Now playing"><NowPanel cover={false} /></aside>{/if}
+  {#if !phone}<div class="player ground tinted" {@attach cover}><PlayerBar {phone} /></div>
+  {:else if !playing}
+    <!-- One ground for the player and the places in Sheet; in Lines only the player takes the cover's colour. -->
+    <div class="foot ground tinted" {@attach !silent && !lines && cover}>
+      {#if !silent}<div class="ground tinted" class:strip={lines} {@attach lines && cover}><PlayerBar {phone} /></div>{/if}
+      <nav class="places" aria-label="Places">
+        {#each tabs as [to, label, icon] (to)}
+          <a href={to} aria-current={tabOn(to) ? "page" : undefined}><Icon name={icon} size={23} />{label}</a>
+        {/each}
+      </nav>
+    </div>
   {/if}
 </div>
 <MenuHost />
@@ -176,9 +184,9 @@
   .shell {
     display: grid;
     grid-template: "left view" minmax(0, 1fr) "player player" auto / 236px minmax(0, 1fr);
-    gap: var(--gap-panes);
     height: 100dvh;
-    padding: var(--gap-panes);
+    /* What a corner of the page uncovers lies under everything (`.foot::before`). */
+    isolation: isolate;
     /* A double click plays; it must not mark the page. Words stay copyable (Lyrics). */
     user-select: none;
   }
@@ -188,11 +196,6 @@
   .wide {
     grid-template: "left player" auto "left view" minmax(0, 1fr) / 236px minmax(0, 1fr);
   }
-  .panel {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
-    background: var(--panel);
-  }
   .left {
     grid-area: left;
     overflow: auto;
@@ -201,6 +204,9 @@
   .view {
     grid-area: view;
     position: relative;
+    margin: var(--gap-page) var(--gap-page) var(--gap-page) 0;
+    border-radius: var(--radius-page);
+    background: var(--panel);
     overflow: auto;
     /* Vertical only: on the x axis it would turn off Firefox's swipe back and forward. */
     overscroll-behavior-y: contain;
@@ -211,50 +217,89 @@
     grid-area: right;
     overflow: hidden;
   }
+  .pane .view {
+    margin-inline-end: 0;
+  }
+  .wide .view {
+    margin-top: 0;
+  }
   .player {
     grid-area: player;
+    background: var(--panel);
+  }
+  /* Lines: nothing floats; a thin line parts one from the next. */
+  .lines .view {
+    margin: 0;
+    border-radius: 0;
+  }
+  .lines .left {
+    border-inline-end: 1px solid var(--line);
+  }
+  .lines .right {
+    border-inline-start: 1px solid var(--line);
   }
   .phone {
-    grid-template: "view" minmax(0, 1fr) "player" auto "places" auto / minmax(0, 1fr);
-    gap: 0;
-    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    grid-template: "view" minmax(0, 1fr) "foot" auto / minmax(0, 1fr);
+    padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
+    background: var(--panel);
+  }
+  .phone .view {
+    margin: 0;
+    border-radius: 0 0 var(--radius-page) var(--radius-page);
+  }
+  .phone .playing,
+  .phone.lines .view {
+    border-radius: 0;
+  }
+  .phone .playing {
+    padding-bottom: var(--safe-bottom);
+  }
+  .foot {
+    position: relative;
+    grid-area: foot;
+    margin: 0 calc(-1 * var(--safe-right)) 0 calc(-1 * var(--safe-left));
+    padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+    background: var(--panel);
+  }
+  .foot::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--radius-page)) 0 100%;
+    background: inherit;
+  }
+  /* The one inside takes what the foot has, unless it is painted itself. */
+  .foot > .ground:not(.strip) {
+    --panel: inherit;
+  }
+  .strip {
     background: var(--panel);
   }
   .places {
-    grid-area: places;
     display: flex;
     justify-content: space-around;
-    padding: 6px 24px 8px;
+    padding: 4px 12px 8px;
   }
   .places a {
     display: grid;
+    flex: 1;
     justify-items: center;
     align-content: center;
-    gap: 2px;
-    min-width: clamp(56px, 17vw, 64px);
-    min-height: 48px;
+    gap: 3px;
+    min-height: 52px;
     color: var(--ink-soft);
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 12.5px;
+    font-weight: 550;
   }
-  /* Android's own: a pill behind the icon of the place you are in. */
-  .places span {
-    display: grid;
-    place-items: center;
-    width: 58px;
-    height: 30px;
-    border-radius: 15px;
-    transition: background-color 0.18s;
-  }
-  .places a:active span {
-    background: var(--hover);
+  .places a:active {
+    color: var(--ink);
   }
   .places [aria-current] {
     color: var(--ink);
+    font-weight: 750;
   }
-  .places [aria-current] span {
-    background: color-mix(in oklab, var(--accent) 24%, transparent);
-    color: var(--accent);
+  .places [aria-current] :global(svg) {
+    stroke-width: 2.5;
   }
   .phone .view {
     view-transition-name: page;

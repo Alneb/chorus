@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import { offline } from "../offline.svelte";
   import { standing } from "../standing.svelte";
+  import { openInSight } from "./tabs";
   const { page, title, children }: { page: "albums" | "artists" | "songs" | "loved" | "genres" | "composers" | "playlists"; title?: string | undefined; children?: Snippet } = $props();
   const parts = { albums: "Albums", artists: "Artists", songs: "Songs", loved: "Loved", genres: "Genres", composers: "Composers", playlists: "Playlists" };
   const shown = $derived(Object.entries(parts).filter(([id]) => !standing.guest || id === "loved" || id === "playlists"));
@@ -13,7 +14,7 @@
   {#if children !== undefined}<div class="acts">{@render children()}</div>{/if}
 </header>
 <!-- A guest has both places below; the way to the device's own music is here. -->
-{#if !standing.guest || offline.available}<nav aria-label="Library">
+{#if !standing.guest || offline.available}<nav aria-label="Library" {@attach openInSight}>
   {#if offline.available}<a href="/device">On this device</a>{/if}
   {#each shown as [id, label] (id)}
     <a href="/{id}" aria-current={id === page ? "page" : undefined}>{label}</a>

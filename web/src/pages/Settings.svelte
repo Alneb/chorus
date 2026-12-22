@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../lib/prefs.svelte";
+  import { FRAME_NAMES, FRAMES, LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../lib/prefs.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Account from "../lib/ui/settings/Account.svelte";
   import CopyRules from "../lib/ui/settings/CopyRules.svelte";
@@ -10,6 +10,7 @@
   import ThisDevice from "../lib/ui/settings/ThisDevice.svelte";
   import Totals from "../lib/ui/settings/Totals.svelte";
   import { href, type SettingsTab } from "../lib/router.svelte";
+  import { openInSight } from "../lib/ui/tabs";
   import { standing } from "../lib/standing.svelte";
   const { user, admin, tab: asked }: { user: string; admin: boolean; tab: SettingsTab } = $props();
   const TABS: [SettingsTab, string][] = [["look", "Look"], ["playing", "Playing"], ["history", "Listening history"], ["apps", "Apps & passwords"], ["account", "Account"]];
@@ -20,7 +21,7 @@
 
 <PageHead title="Settings" />
 <div class="settings">
-  <nav class="tabs" aria-label="Settings">
+  <nav class="tabs" aria-label="Settings" {@attach openInSight}>
     {#each tabs as [t, name] (t)}
       <a href={href({ page: "settings", tab: t })} aria-current={t === tab ? "page" : undefined}>{name}</a>
     {/each}
@@ -40,6 +41,11 @@
   <fieldset>
     <legend>Light or dark</legend>
     {#each MODES as m (m)}<label class="choice"><input type="radio" name="mode" value={m} bind:group={prefs.mode} />{MODE_NAMES[m]}</label>{/each}
+  </fieldset>
+  <fieldset>
+    <legend>Style</legend>
+    {#each FRAMES as f (f)}<label class="choice"><input type="radio" name="frame" value={f} bind:group={prefs.frame} />{FRAME_NAMES[f]}</label>{/each}
+    <label class="choice"><input type="checkbox" bind:checked={prefs.coverColour} />The player and albums take a little of the cover’s colour</label>
   </fieldset>
   <fieldset class="wide">
     <legend>Layout</legend>
@@ -69,6 +75,7 @@
   }
   .themes {
     display: flex;
+    width: 100%;
     flex-wrap: wrap;
     gap: 12px;
   }
@@ -86,18 +93,18 @@
   }
   .swatch {
     display: flex;
-    align-items: end;
-    justify-content: end;
+    align-items: center;
+    justify-content: center;
     height: 72px;
-    padding: 10px;
-    border: 7px solid var(--wall);
+    border: solid var(--wall);
+    border-width: 5px 5px 20px 26px;
     border-radius: var(--radius-panel);
     background: var(--panel);
     outline: 1px solid var(--line);
   }
   .swatch i {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     background: var(--fill);
   }
@@ -105,5 +112,20 @@
   input:focus-visible + .swatch {
     outline: 2px solid currentColor;
     outline-offset: 2px;
+  }
+  @media (max-width: 720px) {
+    .themes {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+      gap: 14px 10px;
+    }
+    .themes label {
+      width: auto;
+      font-size: 13px;
+    }
+    .swatch {
+      height: 58px;
+      border-width: 4px 4px 16px 18px;
+    }
   }
 </style>

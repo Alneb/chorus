@@ -15,6 +15,7 @@
   import SearchBox from "../lib/ui/SearchBox.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
+  import Suggestions from "../lib/ui/Suggestions.svelte";
   import Streams, { type Shared } from "../lib/ui/Streams.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import TopResult from "../lib/ui/TopResult.svelte";
@@ -35,10 +36,12 @@
 </script>
 
 <SearchBox title="Search" hint="Songs, albums, artists" />
-{#if !standing.guest}<p class="which"><OwnedOnly /></p>{/if}
+{#if !standing.guest && words.settled !== ""}<p class="which"><OwnedOnly /></p>{/if}
 
-{#if words.settled === ""}
-  <p class="none">{standing.guest ? "Type to find songs, albums and artists on the streaming services." : "Type to search everything: your library, and songs you don’t have yet."}</p>
+{#if words.settled === "" && !standing.guest && !offline.away}
+  <Suggestions />
+{:else if words.settled === ""}
+  <p class="none">{standing.guest ? "Type to find songs, albums and artists on the streaming services." : "Type to search your library."}</p>
 {:else if standing.guest}
   {#key words.settled}<Streams q={words.settled} />{/key}
 {:else}

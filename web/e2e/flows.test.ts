@@ -341,7 +341,7 @@ void test("a corrected song is written into its file, and taken back", () =>
 
 void test("every page opens, on a desktop and on a phone", async () => {
   const pages = [
-    "/", "/search", "/discover", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/genres", "/composers",
+    "/", "/search", "/search?q=calm", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/genres", "/composers",
     "/downloads", "/device", "/settings", "/settings/playing", "/settings/history", "/settings/apps", "/settings/account", "/tidy", "/tidy/changes", "/tidy/names", "/tidy/sources",
     "/server", "/server/people", "/server/sources", "/server/settings", "/server/activity",
   ];
@@ -376,10 +376,10 @@ void test("a person made a guest has their own places, and nothing of the librar
       for (const name of ["Search", "Playlists", "History"]) await places.getByRole("link", { name }).first().waitFor();
       for (const name of ["Home", "Discover", "Albums", "Library", "Server", "Downloads"]) assert.equal(await places.getByRole("link", { name, exact: true }).count(), 0, name);
       // An address of the library shows Search, and asks for nothing of it.
-      for (const to of ["/albums", "/discover", "/server", "/stats", "/search", "/playlists", "/loved", "/history", "/settings/history"]) {
+      for (const to of ["/albums", "/server", "/stats", "/search", "/playlists", "/loved", "/history", "/settings/history"]) {
         await page.goto(to);
         await page.getByRole("heading", { level: 1 }).first().waitFor();
-        if (["/albums", "/discover", "/server", "/stats"].includes(to)) await page.waitForURL("**/search");
+        if (["/albums", "/server", "/stats"].includes(to)) await page.waitForURL("**/search");
         await page.waitForLoadState("networkidle").catch(() => undefined);
       }
       assert.deepEqual(refused, []);

@@ -1,6 +1,5 @@
 /* The look of chorus: every colour, size and font the screens may use (docs/design/STYLE.md).
-   Two independent switches on <html>: data-theme-name (the colours) and data-layout (the panes).
-   data-theme=light|dark overrides what the system asks for. */
+   The switch on <html> is data-theme-name (the colours); data-theme=light|dark overrides what the system asks for. */
 :root {
   color-scheme: light dark;
 
@@ -11,10 +10,11 @@
   --size-small: 13px;
   --size-text: 15px;
   --size-heading: 18px;
-  --size-title: clamp(40px, 4.4vw, 64px);
+  --size-title: clamp(34px, 3vw, 44px);
 
   /* Space and shape */
-  --gap-panes: 10px;
+  --gap-page: 10px;
+  --radius-page: 20px;
   --radius-panel: 14px;
   --radius-cover: 8px;
   --radius-control: 10px;
@@ -28,19 +28,20 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
 
-  /* Derived from the theme's colours, the same way in each */
-  --ink-soft: color-mix(in oklab, var(--ink) 70%, var(--panel));
-  --line: color-mix(in oklab, var(--ink) 13%, transparent);
-  --hover: color-mix(in oklab, var(--ink) 8%, transparent);
-  --waveform-rest: color-mix(in oklab, var(--ink) 34%, transparent);
+}
 
-  /* Lamplight, the default */
-  --wall: light-dark(#cfae89, #0c0704);
-  --panel: light-dark(#f3e3cc, #1a100a);
-  --ink: light-dark(#33231a, #f6e9d8);
-  --accent: light-dark(#8f3a12, #ff9d4d);
+/* Lamplight, the default */
+[data-theme-name='lamplight'],
+:root {
+  --wall: light-dark(#5a2a0c, #110a05);
+  --wall-ink: light-dark(#f8f6f5, #fff8f1);
+  --wall-accent: light-dark(#ffae52, #ff9d3d);
+  --wall-on: #2a1200;
+  --panel: light-dark(#fdfaf8, #1d130b);
+  --ink: light-dark(#27190f, #fff8f1);
+  --accent: light-dark(#a84300, #ff9d3d);
   --fill: var(--accent);
-  --on-fill: light-dark(#fff3e2, #241003);
+  --on-fill: light-dark(#ffffff, #2a1200);
 }
 
 :root[data-app] {
@@ -58,36 +59,163 @@
   color-scheme: dark;
 }
 
+/* Derived from the theme's colours, the same way in each, and again wherever those change. */
+:root,
+.ground,
+.tinted {
+  --ink-soft: color-mix(in oklab, var(--ink) 70%, var(--panel));
+  --line: color-mix(in oklab, var(--ink) 13%, transparent);
+  --hover: color-mix(in oklab, var(--ink) 8%, transparent);
+  --waveform-rest: color-mix(in oklab, var(--ink) 34%, transparent);
+}
+
+/* The ground around the page: the menu, the queue and the player lie on it. In the light it is the
+   theme's full colour, so what stands there has colours of its own under the same names. */
+.ground {
+  --panel: var(--wall);
+  --ink: var(--wall-ink);
+  --accent: var(--wall-accent);
+  --fill: var(--wall-accent);
+  --on-fill: var(--wall-on);
+  --ink-soft: color-mix(in oklab, var(--ink) 78%, var(--panel));
+  color: var(--ink);
+}
+
+/* The one colour fills buttons too, unless a theme says otherwise. */
+[data-theme-name] {
+  --fill: var(--accent);
+}
+
+[data-theme-name='ember'] {
+  --wall: light-dark(#a3220a, #180704);
+  --wall-ink: light-dark(#fbf6f5, #fff4f1);
+  --wall-accent: light-dark(#ffc53d, #ff5c3a);
+  --wall-on: light-dark(#5a1002, #2b0600);
+  --panel: light-dark(#fcf8f8, #29100a);
+  --ink: light-dark(#2b1511, #fff4f1);
+  --accent: light-dark(#c22a0c, #ff5c3a);
+  --on-fill: light-dark(#ffffff, #2b0600);
+}
+
+[data-theme-name='cherry'] {
+  --wall: light-dark(#7d0a35, #16060d);
+  --wall-ink: light-dark(#faf5f7, #fff3f6);
+  --wall-accent: light-dark(#ffbe3d, #ff4d82);
+  --wall-on: #2e0012;
+  --panel: light-dark(#fcf8f9, #240c17);
+  --ink: light-dark(#29121a, #fff3f6);
+  --accent: light-dark(#b80f4a, #ff4d82);
+  --on-fill: light-dark(#ffffff, #2e0012);
+}
+
 [data-theme-name='rosewood'] {
-  --wall: light-dark(#c99a98, #0d0406);
-  --panel: light-dark(#f4dfdb, #1d0b0f);
-  --ink: light-dark(#3a161c, #fae6e4);
-  --accent: light-dark(#861a35, #ff7f90);
-  --on-fill: light-dark(#fff1ef, #330a14);
+  --wall: light-dark(#5e1f2c, #120a0c);
+  --wall-ink: light-dark(#f9f6f7, #fdf8f8);
+  --wall-accent: light-dark(#ffb3a3, #e79aa2);
+  --wall-on: light-dark(#3a0a12, #2d0f15);
+  --panel: light-dark(#fcf9fa, #1c1214);
+  --ink: light-dark(#241518, #fdf8f8);
+  --accent: light-dark(#8f2a40, #e79aa2);
+  --on-fill: light-dark(#ffffff, #2d0f15);
+}
+
+[data-theme-name='iris'] {
+  --wall: light-dark(#3a1a94, #100a20);
+  --wall-ink: light-dark(#f7f6fb, #f9f6ff);
+  --wall-accent: light-dark(#ffb52e, #a47dff);
+  --wall-on: light-dark(#241200, #170638);
+  --panel: light-dark(#faf9fd, #1b1132);
+  --ink: light-dark(#1c162d, #f9f6ff);
+  --accent: light-dark(#5b2bd6, #a47dff);
+  --on-fill: light-dark(#ffffff, #170638);
+}
+
+[data-theme-name='dusk'] {
+  --wall: light-dark(#262a80, #0d0f26);
+  --wall-ink: light-dark(#f6f6fa, #fff7f4);
+  --wall-accent: light-dark(#ff9d75, #ff8a5c);
+  --wall-on: #2c0f00;
+  --panel: light-dark(#f9f9fc, #171a3a);
+  --ink: light-dark(#161728, #fff7f4);
+  --accent: light-dark(#3036b0, #ff8a5c);
+  --on-fill: light-dark(#ffffff, #2c0f00);
+}
+
+[data-theme-name='harbour'] {
+  --wall: light-dark(#0b3a86, #06101f);
+  --wall-ink: light-dark(#f5f7fa, #f2f8ff);
+  --wall-accent: light-dark(#ffd23f, #3f9bff);
+  --wall-on: light-dark(#241a00, #001630);
+  --panel: light-dark(#f8fafc, #0c1a30);
+  --ink: light-dark(#111b2c, #f2f8ff);
+  --accent: light-dark(#0a53c9, #3f9bff);
+  --on-fill: light-dark(#ffffff, #001630);
+}
+
+[data-theme-name='reef'] {
+  --wall: light-dark(#005560, #03161a);
+  --wall-ink: light-dark(#f5f8f9, #effcfb);
+  --wall-accent: light-dark(#2fe8d0, #19d3c0);
+  --wall-on: light-dark(#00302b, #00231f);
+  --panel: light-dark(#f7fbfb, #06252a);
+  --ink: light-dark(#0f1f21, #effcfb);
+  --accent: light-dark(#00707a, #19d3c0);
+  --on-fill: light-dark(#ffffff, #00231f);
+}
+
+[data-theme-name='pine'] {
+  --wall: light-dark(#0b4a2b, #06150e);
+  --wall-ink: light-dark(#f5f8f7, #fefaf0);
+  --wall-accent: light-dark(#f8c042, #f5b52e);
+  --wall-on: #271900;
+  --panel: light-dark(#f8faf9, #0d2419);
+  --ink: light-dark(#111d17, #fefaf0);
+  --accent: light-dark(#0d6238, #f5b52e);
+  --on-fill: light-dark(#ffffff, #271900);
 }
 
 [data-theme-name='moss'] {
-  --wall: light-dark(#a9b897, #050a06);
-  --panel: light-dark(#e8eeda, #0d170f);
-  --ink: light-dark(#1d2c1c, #ebf3e0);
-  --accent: light-dark(#335a22, #b6e07f);
-  --on-fill: light-dark(#f6fbe9, #142008);
+  --wall: light-dark(#3b4a17, #0a100b);
+  --wall-ink: light-dark(#f7f8f6, #fafcf7);
+  --wall-accent: light-dark(#d9e86a, #b1cf8c);
+  --wall-on: light-dark(#1c2400, #17220d);
+  --panel: light-dark(#fafbf8, #121912);
+  --ink: light-dark(#1a1d12, #fafcf7);
+  --accent: light-dark(#4d6112, #b1cf8c);
+  --on-fill: light-dark(#ffffff, #17220d);
 }
 
-/* Yellow can't be read as text on a light panel, so fills and text differ here. */
+[data-theme-name='fern'] {
+  --wall: light-dark(#1f5a10, #081405);
+  --wall-ink: light-dark(#f6f8f5, #f4fcf2);
+  --wall-accent: light-dark(#c6f135, #5fd13f);
+  --wall-on: light-dark(#0b2a00, #072000);
+  --panel: light-dark(#f9fbf8, #10230b);
+  --ink: light-dark(#151f11, #f4fcf2);
+  --accent: light-dark(#25720d, #5fd13f);
+  --on-fill: light-dark(#ffffff, #072000);
+}
+
+/* Yellow can't be read as text on a light page, so in Citrus fills and text differ. */
 [data-theme-name='citrus'] {
-  --wall: light-dark(#f2c500, #0a0903);
-  --panel: light-dark(#fff3bf, #16130a);
-  --ink: light-dark(#241f08, #fdf6d8);
-  --accent: light-dark(#7a5c00, #ffd91a);
-  --fill: #ffd91a;
-  --on-fill: #1d1802;
+  --wall: light-dark(#ffd21a, #0c0b04);
+  --wall-ink: light-dark(#1f1900, #fffcee);
+  --wall-accent: light-dark(#1f1900, #ffd60a);
+  --wall-on: light-dark(#ffd21a, #1f1900);
+  --panel: light-dark(#fcfbf7, #17150a);
+  --ink: light-dark(#1f1c0f, #fffcee);
+  --accent: light-dark(#6f5700, #ffd60a);
+  --fill: #ffd60a;
+  --on-fill: #1f1900;
 }
 
-[data-theme-name='ink'] {
-  --wall: light-dark(#b9b9b7, #040405);
-  --panel: light-dark(#efefed, #101012);
-  --ink: light-dark(#1a1a1b, #f2f1ee);
-  --accent: light-dark(#1a1a1b, #f2f1ee);
-  --on-fill: light-dark(#fff, #161616);
+[data-theme-name='mono'] {
+  --wall: light-dark(#141414, #000000);
+  --wall-ink: light-dark(#f6f6f6, #ffffff);
+  --wall-accent: #ffffff;
+  --wall-on: #000000;
+  --panel: light-dark(#fbfbfb, #101010);
+  --ink: light-dark(#0f0f0f, #ffffff);
+  --accent: light-dark(#000000, #ffffff);
+  --on-fill: light-dark(#ffffff, #000000);
 }

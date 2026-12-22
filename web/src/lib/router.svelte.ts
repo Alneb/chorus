@@ -4,7 +4,7 @@ import type { Schemas } from "./api/client";
 import { motionOf, moved } from "./motion";
 
 export type Route =
-  | { page: "home" | "search" | "discover" | "albums" | "artists" | "songs" | "loved" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "genres" | "composers" | "server" | "tidy" | "downloads" | "device" }
+  | { page: "home" | "search" | "albums" | "artists" | "songs" | "loved" | "history" | "playlists" | "now" | "settings" | "marks" | "links" | "stats" | "genres" | "composers" | "server" | "tidy" | "downloads" | "device" }
   /** The player with the queue, the words or the facts over it (a phone). */
   | { page: "now"; more: true }
   /** Settings on one of its tabs (`/settings` is the look). */
@@ -38,7 +38,7 @@ function isUid<U extends string>(s: string): s is U {
   return UUID.test(s);
 }
 
-const PLAIN = ["search", "discover", "albums", "artists", "songs", "loved", "history", "playlists", "now", "settings", "marks", "links", "stats", "genres", "composers", "server", "tidy", "downloads", "device"] as const;
+const PLAIN = ["search", "albums", "artists", "songs", "loved", "history", "playlists", "now", "settings", "marks", "links", "stats", "genres", "composers", "server", "tidy", "downloads", "device"] as const;
 
 /** A hand-typed address may hold a stray `%`. */
 function decoded(s: string): string {
@@ -52,6 +52,8 @@ function decoded(s: string): string {
 export function parse(path: string): Route {
   const [first = "", second = "", third = ""] = path.split("/").filter((p) => p !== "");
   if (first === "") return { page: "home" };
+  // It was a page of its own; now it is what Search shows before a word is typed.
+  if (first === "discover") return { page: "search" };
   if (second === "") {
     const plain = PLAIN.find((p) => p === first);
     return plain === undefined ? { page: "lost" } : { page: plain };

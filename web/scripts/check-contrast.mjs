@@ -3,9 +3,15 @@ import { readFileSync } from 'node:fs';
 
 const css = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8');
 const read = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
-const base = read(css.slice(css.indexOf(':root {'), css.indexOf('\n}')));
-const themes = { lamplight: base };
-for (const m of css.matchAll(/data-theme-name='(\w+)'\] \{([^}]+)\}/g)) themes[m[1]] = { ...base, ...read(m[2]) };
+const derived = css.indexOf('\n:root,\n');
+const first = css.indexOf("[data-theme-name='lamplight']");
+const base = read(css.slice(first, css.indexOf('\n}', first)) + css.slice(derived, css.indexOf('\n}', derived)));
+const themes = {};
+for (const m of css.matchAll(/data-theme-name='(\w+)'\](?:,\n:root)? \{([^}]+)\}/g)) themes[m[1]] = { ...base, ...read(m[2]) };
+
+// What stands on the ground around the page has its own colours under the same names (`.ground`).
+const ground = read(css.slice(css.indexOf('\n.ground {'), css.indexOf('}', css.indexOf('\n.ground {'))));
+for (const [name, t] of Object.entries(themes)) themes[`${name}'s ground`] = { ...t, ...ground };
 
 const hex = (h) => {
   const s = h.length === 4 ? [...h.slice(1)].map((c) => c + c).join('') : h.slice(1);
@@ -44,5 +50,5 @@ for (const [name, t] of Object.entries(themes))
       if (r < 4.5) bad++;
       if (r < 4.5 || process.argv.includes('--all')) console.log(`${r < 4.5 ? 'FAIL' : 'ok  '} ${name} ${dark ? 'dark' : 'light'}: ${a} on ${b} ${r.toFixed(1)}`);
     }
-console.log(`${Object.keys(themes).length} themes checked, ${bad} unreadable pair(s)`);
+console.log(`${Object.keys(themes).length / 2} themes checked, ${bad} unreadable pair(s)`);
 process.exit(bad ? 1 : 0);

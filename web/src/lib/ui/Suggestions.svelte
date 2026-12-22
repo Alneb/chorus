@@ -1,22 +1,19 @@
 <script lang="ts">
-  // What to hear next: artists near the ones the user plays, songs they left behind, and a search of
-  // the stream sources.
-  import { api, type Schemas } from "../lib/api/client";
-  import { changes } from "../lib/changes.svelte";
-  import { albumShelf, learn, must, mustBeDone } from "../lib/data";
-  import { ago } from "../lib/format";
-  import { notices } from "../lib/notices.svelte";
-  import { player } from "../lib/player";
-  import { artistCard, type FoundCard } from "../lib/found";
-  import FoundCards from "../lib/ui/FoundCards.svelte";
-  import Icon from "../lib/ui/Icon.svelte";
-  import ListedSongs from "../lib/ui/ListedSongs.svelte";
-  import Load from "../lib/ui/Load.svelte";
-  import SearchBox from "../lib/ui/SearchBox.svelte";
-  import Shelf from "../lib/ui/Shelf.svelte";
-  import SongTable from "../lib/ui/SongTable.svelte";
-  import Streams from "../lib/ui/Streams.svelte";
-  import { words } from "../lib/ui/words.svelte";
+  // What to hear next, under an empty search: artists near the ones the user plays, albums they don't
+  // have, songs they left behind.
+  import { api, type Schemas } from "../api/client";
+  import { changes } from "../changes.svelte";
+  import { albumShelf, learn, must, mustBeDone } from "../data";
+  import { ago } from "../format";
+  import { notices } from "../notices.svelte";
+  import { player } from "../player";
+  import { artistCard, type FoundCard } from "../found";
+  import FoundCards from "./FoundCards.svelte";
+  import Icon from "./Icon.svelte";
+  import ListedSongs from "./ListedSongs.svelte";
+  import Load from "./Load.svelte";
+  import Shelf from "./Shelf.svelte";
+  import SongTable from "./SongTable.svelte";
 
   type Suggested = Schemas["SuggestedArtistDto"];
   let shelves: Schemas["DiscoverHome"]["shelves"] = $state.raw([]);
@@ -43,10 +40,6 @@
   }
 </script>
 
-<SearchBox title="Discover" hint="Find songs you don't have" />
-{#if words.settled !== ""}
-  {#key words.settled}<Streams q={words.settled} />{/key}
-{/if}
 <Load on={changes.history} {load}>
   {#each shelves as s (s.kind)}
     {#if s.kind === "artists_for_you"}

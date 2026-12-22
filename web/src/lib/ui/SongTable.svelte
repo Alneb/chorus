@@ -448,6 +448,7 @@
     color: var(--ink);
   }
   .narrow {
+    overflow-x: clip;
     padding-inline: 8px;
   }
   .narrow .row {

@@ -1,16 +1,22 @@
 // This browser's choices: colours, light or dark, layout, volume. The server never sees them.
 import { readStored } from "./stored";
-export const THEMES = ["lamplight", "rosewood", "moss", "citrus", "ink"] as const;
+export const THEMES = ["lamplight", "ember", "cherry", "rosewood", "iris", "dusk", "harbour", "reef", "pine", "moss", "fern", "citrus", "mono"] as const;
 export const MODES = ["dark", "light", "system"] as const;
 export const LAYOUTS = ["panes", "wide"] as const;
+export const FRAMES = ["sheet", "lines"] as const;
 export type Theme = (typeof THEMES)[number];
 export type Mode = (typeof MODES)[number];
 export type Layout = (typeof LAYOUTS)[number];
+export type Frame = (typeof FRAMES)[number];
 export type Panel = "next" | "lyrics" | "about";
 
-export const THEME_NAMES: Record<Theme, string> = { lamplight: "Lamplight", rosewood: "Rosewood", moss: "Moss", citrus: "Citrus", ink: "Ink" };
+export const THEME_NAMES: Record<Theme, string> = {
+  lamplight: "Lamplight", ember: "Ember", cherry: "Cherry", rosewood: "Rosewood", iris: "Iris", dusk: "Dusk", harbour: "Harbour",
+  reef: "Reef", pine: "Pine", moss: "Moss", fern: "Fern", citrus: "Citrus", mono: "Mono",
+};
 export const MODE_NAMES: Record<Mode, string> = { dark: "Dark", light: "Light", system: "Like the system" };
 export const LAYOUT_NAMES: Record<Layout, string> = { panes: "Three panes", wide: "Wide, player on top" };
+export const FRAME_NAMES: Record<Frame, string> = { sheet: "Sheet: a rounded page", lines: "Lines: thin lines between the parts" };
 
 const KEY = "chorus.prefs";
 
@@ -22,6 +28,9 @@ class Prefs {
   theme: Theme = $state("lamplight");
   mode: Mode = $state("dark");
   layout: Layout = $state("panes");
+  frame: Frame = $state("sheet");
+  /** The player and an album's page take a little of the cover's colour (ui/tint.svelte.ts). */
+  coverColour = $state(true);
   panel: Panel = $state("next");
   volume = $state(80);
   levelling = $state(true);
@@ -35,9 +44,12 @@ class Prefs {
 
   constructor() {
     const s = stored();
-    this.theme = one(THEMES, s["theme"], "lamplight");
+    // Ink became Mono.
+    this.theme = s["theme"] === "ink" ? "mono" : one(THEMES, s["theme"], "lamplight");
     this.mode = one(MODES, s["mode"], "dark");
     this.layout = one(LAYOUTS, s["layout"], "panes");
+    this.frame = one(FRAMES, s["frame"], "sheet");
+    this.coverColour = s["coverColour"] !== false;
     this.panel = one(["next", "lyrics", "about"], s["panel"], "next");
     this.volume = typeof s["volume"] === "number" ? Math.min(100, Math.max(0, s["volume"])) : 80;
     this.levelling = s["levelling"] !== false;
@@ -54,8 +66,8 @@ class Prefs {
       root["themeName"] = this.theme;
       if (this.mode === "system") delete root["theme"];
       else root["theme"] = this.mode;
-      const { theme, mode, layout, panel, volume, levelling, crossfade, equaliser, playlistFolders, ownedOnly } = this;
-      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, panel, volume, levelling, crossfade, equaliser, playlistFolders, ownedOnly }));
+      const { theme, mode, layout, frame, coverColour, panel, volume, levelling, crossfade, equaliser, playlistFolders, ownedOnly } = this;
+      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, frame, coverColour, panel, volume, levelling, crossfade, equaliser, playlistFolders, ownedOnly }));
     });
   }
 }

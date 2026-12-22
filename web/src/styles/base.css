@@ -415,10 +415,20 @@ input[type='search']::-webkit-search-cancel-button {
     min-height: 44px;
   }
 
+  /* One line that scrolls sideways. */
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: -18px;
+    padding-inline: 18px;
+  }
+
   .tabs a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+    flex: none;
   }
 
   .settings .choice {

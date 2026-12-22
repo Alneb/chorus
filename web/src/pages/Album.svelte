@@ -61,7 +61,7 @@
     {@const ids = tracks.map((t) => t.id)}
     {@const mixed = tracks.some((t) => t.artist !== a.artist)}
     {@const by = a.artist_id}
-    <PageHead title={a.name}>
+    <PageHead title={a.name} cover={a.cover_url ?? null}>
       {#snippet picture()}<Cover url={a.cover_url} name={a.name} size={216} />{/snippet}
       <p class="soft">
         {#if by === null || by === undefined}<b>{a.artist}</b>{:else}<a href={href({ page: "artist", id: by })}><b>{a.artist}</b></a>{/if} ·

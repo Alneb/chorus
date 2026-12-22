@@ -86,25 +86,30 @@
     letter-spacing: -0.03em;
   }
   .tabs {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    display: flex;
     flex: none;
-    gap: 3px;
-    padding: 3px;
-    border-radius: var(--radius-control);
-    background: var(--hover);
+    gap: 4px;
+    margin-inline: -8px;
   }
   .tabs button {
-    height: 32px;
-    border-radius: 8px;
-    text-align: center;
+    height: 36px;
+    padding: 0 8px;
+    border-radius: var(--radius-control);
     color: var(--ink-soft);
-    font-size: 14px;
-    font-weight: 600;
+    font-size: 16px;
+    font-weight: 550;
+  }
+  .tabs button:hover {
+    background: var(--hover);
   }
   .tabs [aria-selected="true"] {
-    background: var(--panel);
     color: var(--ink);
+    font-weight: 750;
+  }
+  @media (pointer: coarse) {
+    .tabs button {
+      height: 44px;
+    }
   }
   .content {
     flex: 1;

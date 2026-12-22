@@ -4,9 +4,9 @@
   import { waveform } from "../data";
   import { clock } from "../format";
   import { player } from "../player";
-  const { tall = false }: { tall?: boolean } = $props();
-  /** While dragging, the thumb follows the hand and the song plays on. */
-  let drag: number | undefined = $state();
+  /** `edge`: a thin line along the player's edge, whose times stand elsewhere (`drag` is theirs to read).
+   *  While dragging, the thumb follows the hand and the song plays on. */
+  let { tall = false, edge = false, drag = $bindable() }: { tall?: boolean; edge?: boolean; drag?: number | undefined } = $props();
   const at = $derived(drag ?? player.position);
   const share = $derived(player.duration === 0 ? 0 : Math.min(100, (at / player.duration) * 100));
   /** Few enough bars that each one can be seen on a phone; the server sends two hundred levels. */
@@ -16,7 +16,7 @@
   $effect(() => {
     const of = id;
     levels = [];
-    if (of === undefined) return;
+    if (of === undefined || edge) return;
     waveform(of).then(
       (w) => {
         if (of === id) levels = w;
@@ -35,8 +35,8 @@
   });
 </script>
 
-<div class="position figures" class:tall>
-  <span class="now">{clock(at)}</span>
+<div class="position figures" class:tall class:edge>
+  {#if !edge}<span class="now">{clock(at)}</span>{/if}
   <div class="track">
   {#if bars !== ""}
     <svg viewBox="0 0 {BARS} 100" preserveAspectRatio="none" aria-hidden="true">
@@ -62,7 +62,7 @@
     }}
   />
   </div>
-  <span>{clock(player.duration)}</span>
+  {#if !edge}<span>{clock(player.duration)}</span>{/if}
 </div>
 
 <style>
@@ -111,6 +111,21 @@
     opacity: 0;
   }
   .drawn:not(:focus-visible)::-moz-range-thumb {
+    opacity: 0;
+  }
+  /* Four pixels to see, sixteen to hit. */
+  .edge {
+    display: block;
+    height: 4px;
+  }
+  .edge .track {
+    top: -6px;
+    height: 16px;
+  }
+  .edge input:not(:hover, :focus-visible)::-webkit-slider-thumb {
+    opacity: 0;
+  }
+  .edge input:not(:hover, :focus-visible)::-moz-range-thumb {
     opacity: 0;
   }
   .tall {

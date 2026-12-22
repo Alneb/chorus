@@ -1,6 +1,6 @@
 // The command palette (Ctrl+K): everything the player and the pages can do, by name.
 import { player } from "../player";
-import { LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../prefs.svelte";
+import { FRAME_NAMES, FRAMES, LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../prefs.svelte";
 import { forGuest } from "../guest";
 import { router, type Route } from "../router.svelte";
 import { standing } from "../standing.svelte";
@@ -28,7 +28,6 @@ const place = (label: string, icon: IconName, to: Route): Command => ({
 const PLACES: readonly Command[] = [
   place("Home", "home", { page: "home" }),
   place("Search", "search", { page: "search" }),
-  place("Discover", "discover", { page: "discover" }),
   place("Albums", "albums", { page: "albums" }),
   place("Artists", "artists", { page: "artists" }),
   place("Songs", "songs", { page: "songs" }),
@@ -56,6 +55,7 @@ export function commands(): Command[] {
     ...PLACES.filter((p) => !standing.guest || (p.to !== undefined && forGuest(p.to, false) === p.to)),
     ...THEMES.map((t): Command => ({ label: `Colours: ${THEME_NAMES[t]}`, icon: "settings", act: () => { prefs.theme = t; } })),
     ...MODES.map((m): Command => ({ label: `Light or dark: ${MODE_NAMES[m]}`, icon: "settings", act: () => { prefs.mode = m; } })),
+    ...FRAMES.map((f): Command => ({ label: `Style: ${FRAME_NAMES[f]}`, icon: "settings", act: () => { prefs.frame = f; } })),
     ...LAYOUTS.map((l): Command => ({ label: `Layout: ${LAYOUT_NAMES[l]}`, icon: "settings", act: () => { prefs.layout = l; } })),
   ];
 }

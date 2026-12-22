@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import { albumShelf, everything, heardAlbums, learn, monthsSongs } from "../lib/data";
   import { ago, count } from "../lib/format";
   import { missed, week } from "../lib/listening";
@@ -10,8 +11,7 @@
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
-  import { albumTo, artistTo, songTo } from "../lib/ui/links";
-  import To from "../lib/ui/To.svelte";
+  import { openMenu } from "../lib/ui/actions";
   import { menu } from "../lib/ui/menu.svelte";
   import { yourItems } from "../lib/ui/you";
   import type { Me } from "../lib/session";
@@ -21,56 +21,59 @@
   const hour = new Date().getHours();
   const part = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
   const greeting = `${new Date().toLocaleDateString("en", { weekday: "long" })} ${part}`;
-  const t = $derived(player.track);
+  const small = new MediaQuery("max-width: 720px");
+  /** The month's songs shown here; "Play these" takes them all. */
+  const FEW = 5;
 
   async function mix(): Promise<void> {
     player.play({ kind: "mix" }, await everything());
   }
 
-  async function onRepeat(): Promise<void> {
-    const tracks = (await monthsSongs()).map((s) => s.track);
+  function onRepeat(songs: Awaited<ReturnType<typeof monthsSongs>>, from = 0): void {
+    const tracks = songs.map((s) => s.track);
     learn(tracks);
-    player.play({ kind: "mix" }, tracks.map((x) => x.id));
+    player.play({ kind: "mix" }, tracks.map((x) => x.id), from);
   }
 </script>
 
 <header>
-  <!-- Phones have no side bar: history, settings, this device and signing out are reached from here. -->
-  <button type="button" class="you round" aria-haspopup="menu" aria-label="You: history, settings, this device" onclick={(e) => { menu.open(e, yourItems(me, true)); }}><Icon name="settings" size={24} /></button>
-  <p>{greeting}</p>
-  {#if t === undefined}
-    <h1>What shall we play?</h1>
+  <h1>{greeting}</h1>
+  {#if small.current}
+    <!-- Phones have no side bar: settings, this device and signing out are reached from here. -->
+    <button type="button" class="round" aria-label="Shuffle everything" onclick={() => { notices.attempt(mix()); }}><Icon name="shuffle" size={22} /></button>
+    <button type="button" class="round" aria-haspopup="menu" aria-label="You: settings, this device" onclick={(e) => { menu.open(e, yourItems(me, true)); }}><Icon name="settings" size={22} /></button>
   {:else}
-    <h1><To to={songTo(t.recording)}>{t.title}</To></h1>
-    <p class="by"><To to={artistTo(t.artist_id)}>{t.artist}</To> · <To to={albumTo(t.album_id)}>{t.album}</To></p>
+    <button type="button" class="go" onclick={() => { notices.attempt(mix()); }}><Icon name="shuffle" />Shuffle everything</button>
   {/if}
-  <div class="acts">
-    {#if t !== undefined}
-      <button type="button" class="go" onclick={player.toggle}>
-        <Icon name={player.playing ? "pause" : "play"} fill />{player.playing ? "Pause" : "Carry on"}
-      </button>
-      <a class="quiet" href={href({ page: "album", id: t.album_id })}>Open album</a>
-    {/if}
-    <button type="button" class={t === undefined ? "go" : "quiet"} onclick={() => { notices.attempt(mix()); }}>
-      <Icon name="shuffle" />Shuffle everything
-    </button>
-  </div>
 </header>
 
+<Load extra on={changes.history} load={() => heardAlbums("recent")} last={() => heardAlbums.last("recent")}>
+  {#snippet children(heard)}
+    {#if !small.current}<Shelf title="Back to these" albums={heard.map((h) => h.album)} />
+    {:else if heard.length > 0}
+      <div class="tiles">
+        {#each heard.slice(0, 6) as { album: a } (a.id)}
+          <a href={href({ page: "album", id: a.id })}><span class="pic"><Cover url={a.cover_url} name={a.name} size={56} /></span><b>{a.name}</b></a>
+        {/each}
+      </div>
+    {/if}
+  {/snippet}
+</Load>
 <div class="pair">
-  <Load extra on={changes.history} load={() => heardAlbums("recent")} last={() => heardAlbums.last("recent")}>
-    {#snippet children(heard)}
-      {#if heard.length > 0}
+  <Load extra on={changes.history} load={monthsSongs}>
+    {#snippet children(songs)}
+      {#if songs.length > 0}
         <section>
-          <h2>Back to these</h2>
-          <div class="tiles">
-            {#each heard as { album: a } (a.id)}
-              <a href={href({ page: "album", id: a.id })}>
-                <span class="pic"><Cover url={a.cover_url} name={a.name} size={48} /></span>
-                <span><b class="cut">{a.name}</b><small class="cut">{a.artist}</small></span>
-              </a>
+          <h2>Most played this month <button type="button" class="these" onclick={() => { onRepeat(songs); }}>Play these</button></h2>
+          <ol class="songs">
+            {#each songs.slice(0, FEW) as { track: t, plays }, i (t.id)}
+              <li><button type="button" class="song-row" class:now={player.track?.id === t.id} onclick={() => { onRepeat(songs, i); }} oncontextmenu={(e) => { openMenu(e, { kind: "songs", tracks: [t], place: { in: "list" } }); }}>
+                <span class="pic"><Cover url={t.cover_url} name={t.album} size={42} /></span>
+                <span><b class="cut title">{t.title}</b><small class="cut">{t.artist}</small></span>
+                <small class="figures">{count(plays, "play")}</small>
+              </button></li>
             {/each}
-          </div>
+          </ol>
         </section>
       {/if}
     {/snippet}
@@ -80,12 +83,12 @@
       {#if w.total > 0}
         {@const top = Math.max(...w.days.map((d) => d.songs), 1)}
         <section class="week">
-          <h2>Your week</h2>
-          <p><b>{w.whole ? "" : "More than "}{count(w.total, "song")}</b>{#if w.most !== undefined}, mostly <b>{w.most}</b>{/if}.</p>
-          <ol>
+          <h2>Your week <a class="these" href="/stats">Statistics</a></h2>
+          <p>{w.whole ? "" : "More than "}{count(w.total, "song")}{#if w.most !== undefined}, mostly {w.most}{/if}</p>
+          <ol class="days">
             {#each w.days as d, i (i)}
               <li aria-label="{d.name}: {count(d.songs, "song")}" title={count(d.songs, "song")}>
-                <i class:today={i === 6} style:height="{(d.songs / top) * 100}%"></i><small>{d.name}</small>
+                <i class:today={i === 6} style:height="{(d.songs / top) * 100}%"></i><small>{i === 6 ? "Today" : d.name}</small>
               </li>
             {/each}
           </ol>
@@ -95,13 +98,7 @@
   </Load>
 </div>
 <Load extra on={changes.history} load={() => heardAlbums("month")} last={() => heardAlbums.last("month")}>
-  {#snippet children(heard)}
-    <Shelf title="Most played" note="in the last 30 days" albums={heard.map((h) => h.album)} under={(i) => count(heard[i]?.plays ?? 0, "play")}>
-      {#snippet act()}
-        <button type="button" class="quiet small" onclick={() => { notices.attempt(onRepeat()); }}><Icon name="play" fill />Play these songs</button>
-      {/snippet}
-    </Shelf>
-  {/snippet}
+  {#snippet children(heard)}<Shelf title="This month’s albums" albums={heard.map((h) => h.album)} under={(i) => count(heard[i]?.plays ?? 0, "play")} />{/snippet}
 </Load>
 <Load extra on={changes.history} load={missed}>
   {#snippet children(heard)}
@@ -117,99 +114,121 @@
 </Load>
 
 <style>
-  .you {
-    display: none;
-    position: absolute;
-    top: 10px;
-    right: 12px;
-    width: 44px;
-    height: 44px;
-  }
-  :global(.shell.phone) .you {
-    display: grid;
-  }
   header {
-    position: relative;
-    display: grid;
-    align-content: end;
-    gap: 6px;
-    min-height: 190px;
-    padding: 26px 28px 20px;
-    color: var(--ink);
-  }
-  header p:first-child {
-    color: var(--ink-soft);
-  }
-  .acts {
     display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 12px;
+    align-items: center;
+    gap: 4px;
+    padding: 28px 28px 10px;
+  }
+  h1 {
+    flex: 1;
+  }
+  h2 {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .these {
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .these:hover {
+    text-decoration: underline;
   }
   .pair {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-    gap: 20px 36px;
-    padding: 8px 28px 14px;
+    gap: 20px 44px;
+    padding: 14px 28px;
   }
-  .tiles {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: 4px 12px;
-    margin: 8px -8px 0;
+  .songs {
+    margin-inline: -8px;
   }
-  .tiles a {
+  .songs button {
     display: grid;
-    grid-template-columns: 48px 1fr;
-    gap: 12px;
+    grid-template-columns: 42px 1fr auto;
     align-items: center;
-    padding: 6px 8px;
+    gap: 13px;
+    width: 100%;
+    min-height: 54px;
+    padding: 0 8px;
     border-radius: var(--radius-control);
   }
-  .tiles a:hover {
-    background: var(--hover);
-  }
   .pic {
-    --cover-radius: 6px;
+    --cover-radius: 7px;
   }
   .week p {
-    margin: 8px 0 12px;
+    margin-bottom: 16px;
     color: var(--ink-soft);
   }
-  .week b {
-    color: var(--ink);
-  }
-  ol {
+  .days {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
     gap: 8px;
-    height: 104px;
+    height: 140px;
   }
-  li {
+  .days li {
     display: grid;
     grid-template-rows: 1fr auto;
     align-items: end;
     text-align: center;
   }
-  li i {
+  .days i {
     display: block;
     min-height: 3px;
-    border-radius: 4px 4px 2px 2px;
-    background: color-mix(in oklab, var(--accent) 42%, var(--panel));
+    border-radius: 5px;
+    background: color-mix(in oklab, var(--ink) 20%, var(--panel));
   }
-  li .today {
-    background: var(--accent);
+  .days .today {
+    background: var(--fill);
   }
-  li small {
+  .days small {
     margin-top: 5px;
+  }
+  /* The last albums, a tap away. */
+  .tiles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 4px 18px 10px;
+  }
+  .tiles a {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    align-items: center;
+    gap: 10px;
+    overflow: hidden;
+    padding-inline-end: 8px;
+    border-radius: 10px;
+    background: var(--hover);
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .tiles .pic {
+    --cover-radius: 0;
+  }
+  .tiles b {
+    display: -webkit-box;
+    overflow: hidden;
+    font-weight: 650;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   @media (max-width: 720px) {
     header {
-      min-height: 160px;
-      padding-inline: 18px;
+      padding: 18px 10px 12px 18px;
+    }
+    h1 {
+      font-size: 30px;
     }
     .pair {
       padding-inline: 18px;
+    }
+    .days {
+      height: 96px;
     }
   }
 </style>

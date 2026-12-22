@@ -1,6 +1,6 @@
 <script lang="ts">
   // Three groups (STYLE.md §6): the song; the controls over the position; where and how loud.
-  import { formatFrom } from "../format";
+  import { clock, formatFrom } from "../format";
   import { player } from "../player";
   import { prefs, type Panel } from "../prefs.svelte";
   import { router } from "../router.svelte";
@@ -21,7 +21,9 @@
 
   const { phone }: { phone: boolean } = $props();
   const t = $derived(player.track);
+  const lines = $derived(prefs.frame === "lines");
   let song: HTMLElement | undefined = $state();
+  let drag: number | undefined = $state();
   const { device: where, said } = $derived(whereabouts(player));
 
   function panel(to: Panel): void {
@@ -33,9 +35,9 @@
 </script>
 
 {#if phone}
-  <div class="mini" {@attach swipe({ ways: { up: () => { router.go({ page: "now" }); }, left: player.next, right: player.previous }, moves: () => song ?? null, share: 0.6, off: () => t === undefined })}>
+  <div class="mini" class:lines {@attach swipe({ ways: { up: () => { router.go({ page: "now" }); }, left: player.next, right: player.previous }, moves: () => song ?? null, share: 0.6, off: () => t === undefined })}>
     <a class="playing" href="/now" bind:this={song}>
-      <span class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={44} /></span>
+      <span class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={46} /></span>
       <span><b><Glide>{t?.title ?? "Nothing playing"}</Glide></b><small class="cut" class:away={said !== undefined} aria-live="polite">{said ?? t?.artist ?? ""}</small></span>
     </a>
     <!-- Connect from anywhere on a phone: where it plays, and moving it (owner, 2026-12-14, item 11). -->
@@ -49,13 +51,14 @@
       <Icon name="next" fill />
     </button>
     <StreamNotice />
-    <span class="done" style:width="{player.duration === 0 ? 0 : (player.position / player.duration) * 100}%"></span>
+    <span class="done" style:width="calc((100% - {lines ? 0 : 24}px) * {player.duration === 0 ? 0 : player.position / player.duration})"></span>
   </div>
 {:else}
-  <div class="bar" role="region" aria-label="Player">
+  {#if lines}<Position edge bind:drag />{/if}
+  <div class="bar" class:lines role="region" aria-label="Player">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="playing" oncontextmenu={(e) => { if (t !== undefined) openMenu(e, { kind: "songs", tracks: [t], place: { in: "playing" } }); }}>
-      <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? ""} size={76} /></a>
+      <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? ""} size={64} /></a>
       {#if t !== undefined}
         <span class="about">
           <span class="title"><Glide><To to={songTo(t.recording)}>{t.title}<Latin text={t.title} /></To></Glide></span>
@@ -69,9 +72,13 @@
       {/if}
     </div>
     <div class="middle">
-      <Transport />
+      <div class="keys figures">
+        {#if lines}<span>{clock(drag ?? player.position)}</span>{/if}
+        <Transport />
+        {#if lines}<span>{clock(player.duration)}</span>{/if}
+      </div>
       <StreamNotice />
-      <Position />
+      {#if !lines}<Position />{/if}
     </div>
     <div class="place">
       <div>
@@ -104,10 +111,11 @@
 <style>
   .bar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 1.9fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 1.7fr) minmax(0, 1fr);
     gap: 28px;
     align-items: center;
-    padding: 12px 18px 10px 12px;
+    min-height: 104px;
+    padding: 8px 20px 8px 14px;
   }
   .playing {
     display: flex;
@@ -116,10 +124,11 @@
   }
   .pic {
     flex: none;
-    width: 76px;
+    width: 64px;
+    --cover-radius: 10px;
   }
   .title {
-    font: var(--weight-title) 18px/1.2 var(--font-title);
+    font: var(--weight-title) 17px/1.2 var(--font-title);
     letter-spacing: -0.02em;
   }
   @media (hover: hover) {
@@ -130,6 +139,21 @@
   .faint {
     margin-top: 3px;
     opacity: 0.85;
+  }
+  .bar.lines {
+    min-height: 88px;
+  }
+  .keys {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    color: var(--ink-soft);
+    font-size: var(--size-small);
+  }
+  .keys > span {
+    width: 46px;
+    text-align: center;
   }
   .middle {
     display: grid;
@@ -182,12 +206,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    overflow: hidden;
     touch-action: none;
-    margin: 0 10px 4px;
-    padding: 7px;
-    border-radius: 18px;
-    background: color-mix(in oklab, var(--ink) 11%, var(--panel));
+    padding: 9px 6px 9px 12px;
   }
   .mini .playing {
     flex: 1;
@@ -198,8 +218,8 @@
     padding: 0 8px 2px;
   }
   .mini .pic {
-    width: 44px;
-    --cover-radius: 12px;
+    width: 46px;
+    --cover-radius: 9px;
   }
   .mini .round {
     color: var(--ink);
@@ -207,11 +227,32 @@
   .mini .away {
     color: var(--accent);
   }
+  /* How far the song is: a line between the player and the places, or along its top. */
+  .mini::after,
   .done {
+    content: "";
     position: absolute;
-    left: 0;
+    inset-inline-start: 12px;
     bottom: 0;
     height: 3px;
+    border-radius: 2px;
+  }
+  .mini::after {
+    inset-inline-end: 12px;
+    background: var(--line);
+  }
+  .done {
+    z-index: 1;
     background: var(--accent);
+  }
+  .mini.lines::after,
+  .lines .done {
+    inset-inline: 0 auto;
+    top: 0;
+    bottom: auto;
+    border-radius: 0;
+  }
+  .mini.lines::after {
+    inset-inline-end: 0;
   }
 </style>

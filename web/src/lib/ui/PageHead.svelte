@@ -6,17 +6,20 @@
   // 2026-12-16; Spotify's): the words are for screen readers. A phone has them in one row, Play at its end.
   import type { Snippet } from "svelte";
   import Latin from "./Latin.svelte";
+  import { tint } from "./tint.svelte";
   interface Props {
     title: string;
+    /** The cover whose colour the top of the page takes a little of. */
+    cover?: string | null | undefined;
     picture?: Snippet | undefined;
     children?: Snippet;
     acts?: Snippet;
     views?: Snippet;
   }
-  const { title, picture, children, acts, views }: Props = $props();
+  const { title, cover, picture, children, acts, views }: Props = $props();
 </script>
 
-<header class:bare={picture === undefined}>
+<header class:bare={picture === undefined} class:tinted={cover !== undefined} {@attach cover !== undefined && tint(() => cover)}>
   {#if picture !== undefined}<div class="picture">{@render picture()}</div>{/if}
   <div class="text">
     <h1 class:long={title.length > 26}>{title}<Latin text={title} line /></h1>
@@ -38,6 +41,13 @@
     align-items: end;
     padding: 28px 28px 20px;
   }
+  .tinted {
+    margin-bottom: 10px;
+    background: var(--panel);
+  }
+  header:not(.bare) h1 {
+    font-size: clamp(34px, 4vw, 60px);
+  }
   .bare {
     grid-template-columns: 1fr;
     padding-bottom: 14px;
@@ -46,6 +56,7 @@
     display: grid;
     gap: 7px;
   }
+  header:not(.bare) .long,
   .long {
     font-size: clamp(28px, 3.2vw, 44px);
   }
