@@ -14,7 +14,7 @@ pub enum Browsed {
     Songs,
 }
 
-/// How a list is sorted: [`Way::by`], and whether it is turned round.
+/// How a list is sorted: [`SortWay::by`], and whether it is turned round.
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct Sorting {
     pub by: String,
@@ -23,7 +23,7 @@ pub struct Sorting {
 
 /// One order a list has.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct Way {
+pub struct SortWay {
     /// For [`Sorting::by`], and to remember it by.
     pub by: String,
     pub says: String,
@@ -92,8 +92,8 @@ fn name(order: Order) -> String {
 #[uniffi::export]
 impl Chorus {
     /// The orders of a list, the usual one first.
-    pub fn sort_ways(&self, list: Browsed) -> Vec<Way> {
-        let way = |(order, says): &(Order, &str)| Way {
+    pub fn sort_ways(&self, list: Browsed) -> Vec<SortWay> {
+        let way = |(order, says): &(Order, &str)| SortWay {
             by: name(*order),
             says: (*says).to_owned(),
             usual: order.direction(false).to_owned(),
