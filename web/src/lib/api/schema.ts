@@ -1166,7 +1166,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search the stream providers (YouTube Music and YouTube today). Every configured provider is
+         * Search the stream providers, each song, album and artist once with who else has it. Every configured provider is
          *     listed in `providers` with how it did; one that failed or is paused never fails the search.
          */
         get: operations["discover_search"];
@@ -3651,6 +3651,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cover/playlist/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /cover/playlist/{playlist}?s&exp&sig`: its first albums' covers in one picture. `v` in the
+         *     address is only there to make it another one after a change.
+         */
+        get: operations["playlist_cover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cover/{id}": {
         parameters: {
             query?: never;
@@ -4097,13 +4117,13 @@ export interface components {
             position_ms: number;
             /** @description In percent: how fast the position moves on until the next report. */
             speed?: components["schemas"]["Speed"];
+            /** @enum {string} */
+            type: "state";
             /**
              * Format: int32
              * @description 0–100.
              */
             volume?: number | null;
-            /** @enum {string} */
-            type: "state";
         } | {
             entry?: components["schemas"]["EntryId"] | null;
             /** Format: int64 */
@@ -4597,8 +4617,8 @@ export interface components {
         /** @description `GET /api/discover/search`. */
         DiscoverSearch: {
             /**
-             * @description Rows by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube), each
-             *     provider's own order kept.
+             * @description Each song, album and artist once (`also`: who else has it). What the words name comes first,
+             *     then by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube).
              */
             hits: components["schemas"]["RemoteHitDto"][];
             /** @description Every configured provider, answered or not. */
@@ -4754,7 +4774,7 @@ export interface components {
             recording: components["schemas"]["RecordingUid"];
             /** @description Signed `/stream/{track}`; `None` without `stream` or when nothing plays it. */
             stream_url?: string | null;
-            streamed?: null | components["schemas"]["ProviderId"];
+            streamed?: components["schemas"]["ProviderId"] | null;
             title: string;
         };
         /** @enum {string} */
@@ -5552,7 +5572,7 @@ export interface components {
             deliveries?: components["schemas"]["ListenDelivery"][];
             /** @description The device that played or sent it, by name (`null`: imported). */
             device?: string | null;
-            ended?: null | components["schemas"]["EndReason"];
+            ended?: components["schemas"]["EndReason"] | null;
             /**
              * Format: int64
              * @description How much of it was heard, for one chorus counted itself.
@@ -5867,6 +5887,47 @@ export interface components {
             from: components["schemas"]["LibraryRef"];
             into: components["schemas"]["LibraryRef"];
         };
+        /** @description See [`MIRROR_SHAPES`]. */
+        MirrorShapes: {
+            /**
+             * Format: int32
+             * @default 0
+             */
+            albums: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            artists: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            copies: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            editions: number;
+            /**
+             * Format: int32
+             * @description The person's own: playlists, loves, stars, ratings, the queue, the settings.
+             * @default 0
+             */
+            own: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            recordings: number;
+            /**
+             * Format: int32
+             * @description Which part of everything this account and key may see (a guest, a key that may not read the
+             *     lists). When it changes no change in the log says so: only a fresh snapshot is right.
+             * @default 0
+             */
+            sees: number;
+        };
         /**
          * @description A mix around one item (`GET /api/library/mix-around`) [G-248], and the seed that repeats it while the
          *     library is unchanged.
@@ -5977,7 +6038,7 @@ export interface components {
             /** @description A file of it is here. */
             owned: boolean;
             title: string;
-            track?: null | components["schemas"]["TrackUid"];
+            track?: components["schemas"]["TrackUid"] | null;
             version?: components["schemas"]["RecordingVersion"] | null;
         };
         /** @description Deliveries to one account's service, per queue and state. */
@@ -7283,6 +7344,11 @@ export interface components {
              */
             locked?: components["schemas"]["LockedSettingDto"][];
             /**
+             * @description Look up the lyrics of songs whose files have none at LRCLIB (their artist, title, album
+             *     and length are sent).
+             */
+            lyrics_lookup?: boolean;
+            /**
              * Format: int32
              * @description Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
              */
@@ -7313,11 +7379,6 @@ export interface components {
              *     loves or has in a playlist are kept besides.
              */
             stream_cache_gb?: number;
-            /**
-             * @description Look up the lyrics of songs whose files have none at LRCLIB (their artist, title, album
-             *     and length are sent).
-             */
-            lyrics_lookup?: boolean;
         };
         /** @description `GET /api/admin/settings`: the settings in force and their latest changes. */
         ServerSettingsPage: {
@@ -7337,6 +7398,7 @@ export interface components {
             download_pattern?: string | null;
             /** @description Refused (409) while `--read-only-library` locks it on. */
             library_read_only?: boolean | null;
+            lyrics_lookup?: boolean | null;
             /** Format: int32 */
             outbox_interval_secs?: number | null;
             /** @description Must be an existing directory on the server. */
@@ -7347,7 +7409,6 @@ export interface components {
             playlist_sync_secs?: number | null;
             /** Format: int32 */
             stream_cache_gb?: number | null;
-            lyrics_lookup?: boolean | null;
         };
         /**
          * @description The Server page's tabs.
@@ -7674,6 +7735,8 @@ export interface components {
                 roles: components["schemas"]["RoleDto"][];
                 title: string;
                 version?: components["schemas"]["RecordingVersion"] | null;
+                /** @description The song it is a version of (first, `is_song`), and the other versions of it that are here. */
+                versions?: components["schemas"]["OtherVersion"][];
             }[];
             /**
              * Format: int64
@@ -7963,7 +8026,7 @@ export interface components {
             score: number;
             score_why: string;
             text: components["schemas"]["TextDto"];
-            track?: null | components["schemas"]["TrackDto"];
+            track?: components["schemas"]["TrackDto"] | null;
             why: string;
         };
         /**
@@ -8083,10 +8146,10 @@ export interface components {
             server?: string | null;
             /**
              * Format: int32
-             * @description The server's [`MIRROR_SHAPE`]: one a client hasn't seen asks for a fresh snapshot. Absent from
-             *     servers before 0.0.14.
+             * @description [`MIRROR_SHAPE`], for clients of 0.0.14. Absent from servers before.
              */
             shape?: number | null;
+            shapes?: components["schemas"]["MirrorShapes"] | null;
         };
         /** @description Sync's messages on the event socket. */
         SyncPush: {
@@ -8732,6 +8795,7 @@ export type SchemaMeets = components['schemas']['Meets'];
 export type SchemaMemberDto = components['schemas']['MemberDto'];
 export type SchemaMembers = components['schemas']['Members'];
 export type SchemaMergeRequest = components['schemas']['MergeRequest'];
+export type SchemaMirrorShapes = components['schemas']['MirrorShapes'];
 export type SchemaMixAround = components['schemas']['MixAround'];
 export type SchemaMoveEntry = components['schemas']['MoveEntry'];
 export type SchemaMusicBrainzDto = components['schemas']['MusicBrainzDto'];
@@ -18417,6 +18481,65 @@ export interface operations {
                 };
             };
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    playlist_cover: {
+        parameters: {
+            query: {
+                /** @description Signer (`d<device>` or `u<user>`). */
+                s: string;
+                /** @description Expiry, Unix ms. */
+                exp: number;
+                sig: string;
+                /** @description Transcode to this format (`opus` default when transcoding, `mp3` on request). */
+                format?: string;
+                max_kbps?: number;
+                /** @description Start this many seconds in (transcodes only). */
+                offset?: number;
+                /**
+                 * @description The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.
+                 *     Left out: `any`, only the rules for every network.
+                 */
+                network?: components["schemas"]["Network"];
+                /**
+                 * @description Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to
+                 *     64, 128, 256, 512 or 1024; larger, or left out: the original).
+                 */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": unknown;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
