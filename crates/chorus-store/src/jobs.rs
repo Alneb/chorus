@@ -8,7 +8,7 @@
 //! version it sent; a body that changed while the request was in flight stays pending, due now.
 
 use chorus_domain::id::{Id, ScrobbleAccountId, UserId};
-use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, Sink};
+use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, JobKind, Sink};
 
 use crate::scrobble::OutgoingListen;
 use crate::sink::{AccountRef, generation};
@@ -133,9 +133,12 @@ impl WriteTx {
 
     /// Queue `job` for `account` (whether or not it is switched on: a switched-off account's jobs
     /// wait), replacing the body of an open job about the same subject. Returns false when the
-    /// protocol can't do this kind of job (Last.fm deletes).
+    /// protocol can't do this kind of job (Last.fm deletes), or the account refuses loves.
     pub(crate) async fn queue_job(&mut self, account: &AccountRef, subject: &str, job: &Job) -> Result<bool> {
         if !account.protocol.supports(job.kind()) {
+            return Ok(false);
+        }
+        if job.kind() == JobKind::Feedback && self.loves_refused(account.id).await? {
             return Ok(false);
         }
         let body = serde_json::to_string(job).map_err(|e| StoreError::Db(sqlx::Error::Encode(Box::new(e))))?;

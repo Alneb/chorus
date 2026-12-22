@@ -9,7 +9,7 @@
 
 use chorus_domain::change::Change;
 use chorus_domain::id::{Id, ScrobbleAccountId, ScrobbleAccountUid, Uid, UserId};
-use chorus_domain::outbox::{AccountState, BaseUrl, DeliveryState, FailureClass, Sink};
+use chorus_domain::outbox::{AccountState, BaseUrl, DeliveryState, FailureClass, LOVES_RETRY_MS, Sink};
 use chorus_domain::secret::Sealed;
 use chorus_domain::time::UnixMs;
 
@@ -67,6 +67,8 @@ pub struct SinkSummary {
     pub state: AccountState,
     pub last_error: Option<SinkError>,
     pub last_ok_at: Option<UnixMs>,
+    /// When it last refused a love for this server's API key ([`WriteTx::note_loves`]).
+    pub loves_refused_at: Option<UnixMs>,
     pub deliveries: Vec<(DeliveryState, u64)>,
     /// Likes and deletes for this account, per state (`sink_job`).
     pub jobs: Vec<(DeliveryState, u64)>,
@@ -244,7 +246,8 @@ impl Store {
         let only = only.map(Id::raw);
         let rows = sqlx::query!(
             r#"SELECT u.name AS user_name, a.id AS "id!: i64", a.uuid, a.user_id, a.protocol, a.base_url, a.enabled,
-                      a.account_name, a.state, a.last_error, a.last_error_text, a.last_error_at, a.last_ok_at
+                      a.account_name, a.state, a.last_error, a.last_error_text, a.last_error_at, a.last_ok_at,
+                      a.loves_refused_at
                FROM scrobble_account a JOIN user u ON u.id = a.user_id
                WHERE ?1 IS NULL OR a.user_id = ?1
                ORDER BY u.name, a.protocol, a.base_url"#,
@@ -262,6 +265,7 @@ impl Store {
                 state: AccountState::parse(&r.state).ok_or_else(|| corrupt("state", &r.state))?,
                 last_error: last_error(r.last_error.as_deref(), r.last_error_text, r.last_error_at)?,
                 last_ok_at: r.last_ok_at.map(UnixMs),
+                loves_refused_at: r.loves_refused_at.map(UnixMs),
                 deliveries: self.account_outbox_counts(account.id).await?,
                 jobs: self.account_job_counts(account.id).await?,
                 account,
@@ -350,7 +354,8 @@ impl WriteTx {
                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
                ON CONFLICT (user_id, protocol, base_url) DO UPDATE SET account_name = excluded.account_name,
                    sealed = excluded.sealed, enabled = 1, generation = generation + 1, state = 'active', last_error = NULL,
-                   last_error_text = NULL, last_error_at = NULL, updated_at = excluded.updated_at
+                   last_error_text = NULL, last_error_at = NULL, loves_refused_at = NULL,
+                   updated_at = excluded.updated_at
                RETURNING id AS "id!: i64", generation AS "g!: i64""#,
             uuid,
             u,
@@ -465,13 +470,79 @@ impl WriteTx {
         Ok(())
     }
 
+    /// Whether the account takes loves. One refused for this server's API key (Last.fm without Pro)
+    /// drops the account's waiting loves and stops queueing new ones for [`LOVES_RETRY_MS`]; they
+    /// stay in chorus, and the account's owner gets one alert.
+    pub async fn note_loves(&mut self, account: ScrobbleAccountId, taken: bool) -> Result<()> {
+        let (a, now) = (account.raw(), self.now().0);
+        if taken {
+            let done = sqlx::query!(
+                "UPDATE scrobble_account SET loves_refused_at = NULL WHERE id = ? AND loves_refused_at IS NOT NULL",
+                a
+            )
+            .execute(self.conn())
+            .await?;
+            if done.rows_affected() == 0 {
+                return Ok(());
+            }
+        } else {
+            sqlx::query!("UPDATE scrobble_account SET loves_refused_at = ? WHERE id = ?", now, a)
+                .execute(self.conn())
+                .await?;
+            sqlx::query!(
+                "DELETE FROM sink_job WHERE account_id = ? AND kind = 'feedback' AND state IN ('pending', 'held')",
+                a
+            )
+            .execute(self.conn())
+            .await?;
+        }
+        self.alerts_changed(account).await
+    }
+
+    /// Whether the account refused a love so lately that none should be queued for it.
+    pub(crate) async fn loves_refused(&mut self, account: ScrobbleAccountId) -> Result<bool> {
+        let a = account.raw();
+        let since = self.now().0.saturating_sub(LOVES_RETRY_MS);
+        let at = sqlx::query_scalar!("SELECT loves_refused_at FROM scrobble_account WHERE id = ?", a)
+            .fetch_optional(self.conn())
+            .await?
+            .flatten();
+        Ok(at.is_some_and(|at| at > since))
+    }
+
+    /// The server got another Last.fm API account: what the old one couldn't do is tried again, and
+    /// the alerts about it are over.
+    pub async fn lastfm_app_changed(&mut self) -> Result<()> {
+        let users = sqlx::query_scalar!(
+            "UPDATE scrobble_account SET loves_refused_at = NULL
+             WHERE protocol = 'lastfm' AND loves_refused_at IS NOT NULL RETURNING user_id"
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for user in users {
+            self.record(Change::Alerts { user: Id::from_raw(user) });
+        }
+        self.admin_alerts_changed().await
+    }
+
+    /// Tell every administrator's clients that their alerts may have changed ([`Change::Alerts`]).
+    pub async fn admin_alerts_changed(&mut self) -> Result<()> {
+        let admins = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM user WHERE is_admin = 1"#)
+            .fetch_all(self.conn())
+            .await?;
+        for user in admins {
+            self.record(Change::Alerts { user: Id::from_raw(user) });
+        }
+        Ok(())
+    }
+
     /// Turn the switch back on after a disable or an auth failure the user fixed at the service:
     /// the account is active again and held deliveries are due. Returns false if there is no
     /// such account.
     pub async fn enable_sink_account(&mut self, account: ScrobbleAccountId) -> Result<bool> {
         let (a, now) = (account.raw(), self.now().0);
         let done = sqlx::query!(
-            "UPDATE scrobble_account SET enabled = 1, state = 'active', updated_at = ? WHERE id = ?",
+            "UPDATE scrobble_account SET enabled = 1, state = 'active', loves_refused_at = NULL, updated_at = ? WHERE id = ?",
             now,
             a
         )

@@ -11,6 +11,7 @@ use chorus_auth::ServerKey;
 use chorus_auth::seal::Sealer;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{DeviceId, ListenId, ScrobbleAccountId, UserId};
+use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
 use chorus_domain::outbox::{AccountState, BaseUrl, Delivery, FailureClass, Sink};
 use chorus_domain::retry::RetryClass;
@@ -73,6 +74,21 @@ impl World {
 
     fn sink(&self, sink: Sink, config: SinkConfig) -> AccountSink {
         AccountSink::new(sink, self.store().clone(), Arc::new(Sealer::for_sinks(&self.key)), Arc::new(config))
+    }
+
+    /// A server with an API account at the mock Last.fm `m`.
+    fn lastfm_config(&self, m: &Mock) -> SinkConfig {
+        let secret = self.dir.path().join("lastfm.secret");
+        std::fs::write(&secret, "test-shared-secret\n").unwrap();
+        let args = SinkArgs {
+            lb_url: "http://127.0.0.1:9".into(),
+            lastfm_url: format!("{}/2.0/", m.base),
+            lastfm_auth_url: "https://auth.example.invalid/api/auth/".into(),
+            lastfm_api_key: Some("test-api-key".into()),
+            lastfm_api_key_file: None,
+            lastfm_secret_file: Some(secret),
+        };
+        args.resolve().unwrap()
     }
 
     async fn delivery(&self, l: ListenId, account: ScrobbleAccountId) -> Delivery {
@@ -213,18 +229,8 @@ async fn last_fm_scrobbles_are_signed_with_the_users_session() {
         _ => ok(r#"{"nowplaying":{}}"#),
     })
     .await;
-    let secret = w.dir.path().join("lastfm.secret");
-    std::fs::write(&secret, "test-shared-secret\n").unwrap();
-    let args = SinkArgs {
-        lb_url: "http://127.0.0.1:9".into(),
-        lastfm_url: format!("{}/2.0/", m.base),
-        lastfm_auth_url: "https://auth.example.invalid/api/auth/".into(),
-        lastfm_api_key: Some("test-api-key".into()),
-        lastfm_api_key_file: None,
-        lastfm_secret_file: Some(secret),
-    };
     let acc = w.set_account(Sink::LastFm, &format!("{}/2.0", m.base), "test-session-key").await;
-    let sink = w.sink(Sink::LastFm, args.resolve().unwrap());
+    let sink = w.sink(Sink::LastFm, w.lastfm_config(&m));
     let l = w.listen("Archangel", 600).await;
     assert_eq!(deliver_due(w.store(), &sink, later(1)).await.unwrap().sent, 1);
     assert!(matches!(w.delivery(l, acc).await, Delivery::Sent { .. }));
@@ -235,6 +241,69 @@ async fn last_fm_scrobbles_are_signed_with_the_users_session() {
     assert_eq!(seen[0].param("track[0]").as_deref(), Some("Archangel"));
     assert!(seen[0].param("api_sig").is_some());
     assert_eq!(seen[1].param("method").as_deref(), Some("track.updateNowPlaying"));
+}
+
+/// The installation's API key is suspended [G-055]: nobody's account is marked, the listens wait, and
+/// after the first answer nothing more is sent.
+#[tokio::test]
+async fn a_refused_api_key_pauses_last_fm_and_marks_no_account() {
+    let w = world().await;
+    let m = Mock::start(|_| {
+        (StatusCode::FORBIDDEN, Vec::new(), r#"{"error":26,"message":"Suspended API key"}"#.to_owned())
+    })
+    .await;
+    let acc = w.set_account(Sink::LastFm, &format!("{}/2.0", m.base), "test-session-key").await;
+    let config = w.lastfm_config(&m);
+    let app = config.lastfm.get().unwrap();
+    let sink = w.sink(Sink::LastFm, config);
+    let l = w.listen("Archangel", 600).await;
+    let pass = deliver_due(w.store(), &sink, later(1)).await.unwrap();
+    assert_eq!((pass.retrying, pass.held, pass.failed), (1, 0, 0));
+    assert!(matches!(w.delivery(l, acc).await, Delivery::Pending { attempts: 1, .. }));
+    assert_eq!(w.account(acc).await.state, AccountState::Active);
+    assert!(app.refusal().unwrap().reason.contains("error 26"));
+    assert!(app.paused(now()) && !app.paused(later(3_601)), "one tries again after an hour");
+    // Paused: another delivery makes no request.
+    let r = sink.now_playing(w.user, &ListenText::new("Burial", "Untrue", None).unwrap()).await;
+    assert_eq!(r, Err(RetryClass::Transient));
+    assert_eq!(m.seen().len(), 1);
+}
+
+/// The API key's owner has no Pro [G-234]: one love finds out, the waiting ones go with it, and none
+/// is queued afterwards; scrobbles still go.
+#[tokio::test]
+async fn loves_without_pro_are_refused_once() {
+    let w = world().await;
+    let m = Mock::start(|s| match s.param("method").as_deref() {
+        Some("track.scrobble") => ok(
+            r##"{"scrobbles":{"@attr":{"accepted":1,"ignored":0},"scrobble":{"ignoredMessage":{"code":"0","#text":""}}}}"##,
+        ),
+        _ => ok(r#"{"error":33,"message":"Pro Required"}"#),
+    })
+    .await;
+    let acc = w.set_account(Sink::LastFm, &format!("{}/2.0", m.base), "test-session-key").await;
+    let sink = w.sink(Sink::LastFm, w.lastfm_config(&m));
+    let love = async |title: &str| {
+        let text = ListenText::new("Burial", title, None).unwrap();
+        w.scrobbles.set_like(w.user, LikeTarget::Text(Box::new(text)), Some(Feeling::Love)).await.unwrap();
+    };
+    love("Archangel").await;
+    love("Untrue").await;
+    let pass = deliver_due(w.store(), &sink, later(1)).await.unwrap();
+    assert_eq!((pass.jobs, pass.failed, pass.stale), (2, 0, 2));
+    assert_eq!(m.seen().len(), 1, "the second needn't ask");
+    love("Near Dark").await;
+    assert!(w.store().jobs(acc).await.unwrap().is_empty(), "nothing failed, nothing queued");
+    let summary = &w.store().user_sink_summaries(w.user).await.unwrap()[0];
+    assert!(summary.loves_refused_at.is_some());
+    w.listen("Archangel", 600).await;
+    assert_eq!(deliver_due(w.store(), &sink, later(1)).await.unwrap().sent, 1);
+    // Another API account may have Pro: loves are tried again.
+    let mut tx = w.store().write().await.unwrap();
+    tx.lastfm_app_changed().await.unwrap();
+    tx.commit().await.unwrap();
+    love("Homeless").await;
+    assert_eq!(w.store().jobs(acc).await.unwrap().len(), 1);
 }
 
 /// Two ListenBrainz-protocol servers (listenbrainz.org and a self-hosted one): each gets the

@@ -12,6 +12,7 @@ use chorus_domain::id::UserId;
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
+use chorus_domain::time::UnixMs;
 use chorus_providers::http::ProviderError;
 use chorus_providers::import::SkipReason;
 use chorus_providers::lastfm::LastFm;
@@ -63,6 +64,10 @@ impl Links {
 impl SinkLinks for Links {
     fn lastfm_available(&self) -> bool {
         self.config.lastfm.get().is_some()
+    }
+
+    fn lastfm_refusal(&self) -> Option<(String, UnixMs)> {
+        self.config.lastfm.get()?.refusal().map(|r| (r.reason, r.since))
     }
 
     fn default_url(&self, protocol: Sink) -> BaseUrl {

@@ -7,7 +7,8 @@ use std::sync::{Arc, PoisonError, RwLock};
 use chorus_auth::seal::Sealer;
 use chorus_domain::outbox::BaseUrl;
 use chorus_domain::secret::Secret;
-use chorus_providers::lastfm::ApiAccount;
+use chorus_domain::time::UnixMs;
+use chorus_providers::lastfm::{ApiAccount, AppRefusal, AppStanding};
 use chorus_store::Store;
 use tracing::warn;
 
@@ -18,12 +19,18 @@ pub struct LastFmApp {
     pub auth_url: String,
     api_key: Secret<String>,
     shared_secret: Secret<String>,
+    /// What Last.fm has against it, as its clients heard.
+    standing: Arc<AppStanding>,
 }
+
+/// How long deliveries stop after Last.fm refused the API account, before one tries again (the key
+/// may have been fixed there; a new one entered here is used at once) [G-055].
+const PAUSE_MS: i64 = 60 * 60 * 1000;
 
 impl LastFmApp {
     /// An API account, as the start flags give it.
     pub fn new(url: String, auth_url: String, api_key: Secret<String>, shared_secret: Secret<String>) -> Self {
-        Self { url, auth_url, api_key, shared_secret }
+        Self { url, auth_url, api_key, shared_secret, standing: Arc::default() }
     }
 }
 
@@ -90,6 +97,7 @@ impl LastFmSlot {
         let record = sealer.seal_server(LASTFM_APP, &both)?;
         let mut tx = store.write().await?;
         tx.set_server_secret(LASTFM_APP, &record).await?;
+        tx.lastfm_app_changed().await?;
         tx.commit().await?;
         self.put(app);
         Ok(())
@@ -101,14 +109,31 @@ impl LastFmSlot {
 }
 
 impl LastFmApp {
+    /// Whether an account at `base_url` is at the service that gave this API account.
+    fn is_home(&self, base_url: &BaseUrl) -> bool {
+        BaseUrl::parse(&self.url).is_ok_and(|u| u == *base_url)
+    }
+
+    /// Where the clients of an account at `base_url` note what is held against the API account.
+    /// Another server knows nothing about Last.fm's keys: its word stays with that account.
+    pub fn standing_for(&self, base_url: &BaseUrl) -> Arc<AppStanding> {
+        if self.is_home(base_url) { self.standing.clone() } else { Arc::default() }
+    }
+
+    /// Last.fm refuses this API account, as last heard: why, and since when.
+    pub fn refusal(&self) -> Option<AppRefusal> {
+        self.standing.refusal()
+    }
+
+    /// Whether deliveries wait because of [`Self::refusal`].
+    pub fn paused(&self, now: UnixMs) -> bool {
+        self.refusal().is_some_and(|r| now.0.saturating_sub(r.last.0) < PAUSE_MS)
+    }
+
     /// Where a person approves chorus for an account at `base_url`: the configured page for
     /// Last.fm itself, `<origin>/api/auth/` elsewhere (Libre.fm's layout).
     pub fn auth_url_for(&self, base_url: &BaseUrl) -> String {
-        if BaseUrl::parse(&self.url).is_ok_and(|u| u == *base_url) {
-            self.auth_url.clone()
-        } else {
-            format!("{}/api/auth/", base_url.origin())
-        }
+        if self.is_home(base_url) { self.auth_url.clone() } else { format!("{}/api/auth/", base_url.origin()) }
     }
 
     /// A copy of the API account for one client (`ApiAccount` is deliberately not `Clone`).

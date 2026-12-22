@@ -14,11 +14,15 @@
 //!   only". Session keys don't expire unless the person revokes them.
 //! * **Errors** are read from the body whatever the HTTP status (the docs: "you must inspect the
 //!   content of the response"): lfm codes 11 and 16 (and 8, operation failed) are transient, 29
-//!   is a rate limit, 9/4/10/13/14/15/26 are credential problems, the rest permanent. Ignored
+//!   is a rate limit, 9/4/10/13/14/15/26 are credential problems, the rest permanent. For a write,
+//!   10, 13 and 26 are about the application (its key or secret), never the person: the listen
+//!   waits, and [`AppStanding`] says so. 33 (Pro Required) is noted there too. A bare HTTP 401 or 403
+//!   is not Last.fm's word but something in front of it: transient. Ignored
 //!   scrobbles (`ignoredMessage` code 1–4) are permanent for that listen; code 5 (daily limit)
 //!   is a rate limit until the next UTC midnight.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use chorus_domain::listen::ListenText;
 use chorus_domain::outbox::{Outcome, Sink};
@@ -49,6 +53,65 @@ pub struct ApiAccount {
     pub shared_secret: Secret<String>,
 }
 
+/// The lfm codes against the application itself, whoever's session was used: an invalid API key, a
+/// signature made with the wrong shared secret, a suspended API key.
+const APP_REFUSED: [i64; 3] = [10, 13, 26];
+/// "Pro Required": since 2026-12-01 loves and reads want an API key whose owner pays for Pro.
+const PRO_REQUIRED: i64 = 33;
+
+/// What the service has against the application itself, as last heard: shared by every client of
+/// one API account, so one refusal pauses them all.
+#[derive(Debug, Default)]
+pub struct AppStanding(Mutex<Standing>);
+
+#[derive(Debug, Clone, Default)]
+struct Standing {
+    refused: Option<AppRefusal>,
+    needs_pro: Option<UnixMs>,
+}
+
+/// The service refuses the API account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppRefusal {
+    pub reason: String,
+    pub since: UnixMs,
+    pub last: UnixMs,
+}
+
+impl AppStanding {
+    fn with<R>(&self, f: impl FnOnce(&mut Standing) -> R) -> R {
+        f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The refusal in force: none once a write went through.
+    pub fn refusal(&self) -> Option<AppRefusal> {
+        self.with(|s| s.refused.clone())
+    }
+
+    /// When a love was last refused for want of Pro; `None` once one was taken.
+    pub fn needs_pro(&self) -> Option<UnixMs> {
+        self.with(|s| s.needs_pro)
+    }
+
+    fn note(&self, answer: Result<(), (i64, &str)>, love: bool) {
+        let at = now();
+        self.with(|s| match answer {
+            Ok(()) => {
+                s.refused = None;
+                if love {
+                    s.needs_pro = None;
+                }
+            }
+            Err((PRO_REQUIRED, _)) if love => s.needs_pro = Some(at),
+            Err((code, reason)) if APP_REFUSED.contains(&code) => {
+                let since = s.refused.as_ref().map_or(at, |r| r.since);
+                s.refused = Some(AppRefusal { reason: reason.to_owned(), since, last: at });
+            }
+            Err(_) => {}
+        });
+    }
+}
+
 /// A user's session, from the web-auth flow.
 #[derive(Debug)]
 pub struct Session {
@@ -65,6 +128,7 @@ pub struct LastFm {
     auth_url: String,
     account: ApiAccount,
     session: Option<Secret<String>>,
+    standing: Arc<AppStanding>,
 }
 
 /// The `api_sig` of a request (see the module docs).
@@ -103,7 +167,26 @@ impl LastFm {
         account: ApiAccount,
         session: Option<Secret<String>>,
     ) -> Result<Self, ProviderError> {
-        Ok(Self { http: http::client()?, base: base.to_owned(), auth_url: auth_url.to_owned(), account, session })
+        Ok(Self {
+            http: http::client()?,
+            base: base.to_owned(),
+            auth_url: auth_url.to_owned(),
+            account,
+            session,
+            standing: Arc::default(),
+        })
+    }
+
+    /// The same client, noting what the service has against the application in `standing`.
+    #[must_use]
+    pub fn sharing(mut self, standing: Arc<AppStanding>) -> Self {
+        self.standing = standing;
+        self
+    }
+
+    /// What this client heard against the application.
+    pub fn standing(&self) -> &AppStanding {
+        &self.standing
     }
 
     /// Step 1 of web auth: a request token (valid for 60 minutes, unapproved).
@@ -159,8 +242,14 @@ impl LastFm {
         if let Some(t) = to {
             p.insert("to".into(), t.to_string());
         }
-        let v = self.call("user.getRecentTracks", p, Signed::No, Method::Get).await?;
-        Ok(v.to_string())
+        match self.call_coded("user.getRecentTracks", p, Signed::No, Method::Get).await {
+            Ok(v) => Ok(v.to_string()),
+            Err((Some(PRO_REQUIRED), _)) => Err(ProviderError::permanent(format!(
+                "{SERVICE} gives a history only to an API key whose owner has Last.fm Pro (error 33): \
+                 import an export file instead"
+            ))),
+            Err((_, e)) => Err(e),
+        }
     }
 
     /// `track.updateNowPlaying`.
@@ -202,7 +291,19 @@ impl LastFm {
         };
         let mut params = params;
         params.insert("sk".into(), sk.expose().clone());
-        self.call(method, params, Signed::Yes, Method::Post).await
+        let love = matches!(method, "track.love" | "track.unlove");
+        match self.call_coded(method, params, Signed::Yes, Method::Post).await {
+            Ok(v) => {
+                self.standing.note(Ok(()), love);
+                Ok(v)
+            }
+            Err((Some(code), e)) => {
+                self.standing.note(Err((code, &e.message)), love);
+                // Not the person's to fix, and not the listen's fault: it waits for the application.
+                Err(if APP_REFUSED.contains(&code) { ProviderError::transient(e.message) } else { e })
+            }
+            Err((None, e)) => Err(e),
+        }
     }
 
     /// One call: adds `method`, `api_key`, `api_sig` (if signed) and `format=json`; the parsed
@@ -266,6 +367,8 @@ impl LastFm {
                 let until = retry_after(&headers, at).unwrap_or(UnixMs(at.0 + DEFAULT_RATE_LIMIT_WAIT_MS));
                 Err(err(ProviderError::rate_limited(until, format!("{SERVICE} {method}: 429"))))
             }
+            // Last.fm refuses a credential with its own error code (above): this is a proxy or a block page.
+            (401 | 403, _) => Err(err(ProviderError::transient(format!("{SERVICE} {method}: HTTP {status}")))),
             (s, _) => Err(err(ProviderError::new(
                 chorus_domain::retry::classify_http(s, at, None),
                 format!("{SERVICE} {method}: HTTP {s}"),

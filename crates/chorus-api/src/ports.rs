@@ -52,6 +52,10 @@ pub struct LastFmSession {
 pub trait SinkLinks: Send + Sync + Debug {
     /// Whether Last.fm can be linked at all on this server.
     fn lastfm_available(&self) -> bool;
+    /// Why Last.fm refuses this server's API account, and since when, while it does [G-055].
+    fn lastfm_refusal(&self) -> Option<(String, UnixMs)> {
+        None
+    }
     /// Where an account goes when the caller names no server.
     fn default_url(&self, protocol: Sink) -> BaseUrl;
     /// Check a ListenBrainz token with the server at `url`; the account name it belongs to.

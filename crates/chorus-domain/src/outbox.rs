@@ -230,6 +230,10 @@ impl Job {
     }
 }
 
+/// How long a service that refused a love for this server's API key (Last.fm without Pro) is sent
+/// none; then the next love asks again, in case the key's owner has Pro by now.
+pub const LOVES_RETRY_MS: i64 = 7 * 24 * 3600 * 1000;
+
 /// How long after its acknowledgement a listen may still be missing from ListenBrainz's history
 /// (LB stores submissions asynchronously). Past this, "not found" means it is gone already.
 pub const DELETE_LOOKUP_GRACE_MS: i64 = 24 * 3600 * 1000;
