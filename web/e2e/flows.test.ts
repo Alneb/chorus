@@ -217,14 +217,14 @@ void test("a song put on a playlist is taken back", () =>
     await openAlbum(page, "Lo fi");
     await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
     await page.getByRole("menuitem", { name: "Add to a playlist" }).click();
-    await page.getByRole("menuitem", { name: "Undone" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Undone" }).click();
     const held = async (): Promise<number> => {
       const { playlists } = await ask<{ playlists: { name: string; entries: number }[] }>(page, "/api/playlists");
       return playlists.find((p) => p.name === "Undone")?.entries ?? -1;
     };
     await page.getByText("Added 1 song to Undone").waitFor();
     assert.equal(await held(), 1);
-    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
     for (let i = 0; i < 20 && (await held()) !== 0; i++) await page.waitForTimeout(200);
     assert.equal(await held(), 0);
   }));
@@ -250,7 +250,7 @@ void test("rules fill a smart playlist, and change", () =>
     await rules.getByText("Fill in every rule").waitFor();
     await rules.getByLabel("Year, to").fill("2001");
     await rules.getByText("4 songs:").waitFor();
-    await rules.getByRole("button", { name: "Save" }).click();
+    await rules.getByRole("button", { name: "Save", exact: true }).click();
     await rules.waitFor({ state: "detached" });
     await row(page, "Midnight").waitFor();
     assert.equal(await row(page, "Gust").count(), 0);
@@ -341,7 +341,7 @@ void test("an album's artist is put right", () =>
     const { edition } = await ask<{ edition: { group: string } }>(page, `/api/library/releases/${id}`);
     await page.goto(`/edit/release_group/${edition.group}`);
     await page.getByLabel("By").fill("Ana Sample; Bo Example");
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     for (let i = 0; i < 40; i++) {
       const { items } = await ask<{ items: (Album & { artist: string })[] }>(page, "/api/library/albums?limit=50");
       if (items.find((a) => a.id === id)?.artist === "Ana Sample & Bo Example") return;
@@ -412,7 +412,7 @@ void test("a corrected song is written into its file, and taken back", () =>
     };
     await page.goto(`/edit/recording/${tape.recording}`);
     await page.getByRole("textbox", { name: "Title", exact: true }).fill("Reel");
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("Saved").first().waitFor();
 
     await page.getByRole("button", { name: "See what would change" }).click();
