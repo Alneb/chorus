@@ -610,6 +610,7 @@ mod tests {
         assert!(best_match(&song, &[other]).is_none());
         // Name keys work as the artist identity too (the catalogue's artists are not chorus ids).
         let keyed = |title: &str, artist: &str| RecordingFacts {
+            linked: Vec::new(),
             mbids: vec![],
             isrcs: vec![],
             artists: vec![crate::key::NameKey::artist(artist)],
