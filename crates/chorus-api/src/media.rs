@@ -363,7 +363,7 @@ pub async fn playlist_cover(
 }
 
 /// The answer with a cover's file.
-async fn picture(found: Result<Option<PathBuf>, StoreError>, req: Request, q: &Signed) -> Response {
+async fn picture<E: std::fmt::Display>(found: Result<Option<PathBuf>, E>, req: Request, q: &Signed) -> Response {
     match found {
         Ok(Some(path)) => playback::http::cover(path, req, q.keep()).await,
         Ok(None) => no_picture("cover"),

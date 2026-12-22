@@ -681,7 +681,7 @@ async fn second_user(store: &Store, dir: &std::path::Path) -> String {
 #[tokio::test]
 async fn playlists_are_made_read_edited_and_deleted() {
     let (app, dir, auth, pano, scrobbles) = fixture_with_scrobbles().await;
-    let (tr, al, _) = ids(&app, &auth).await;
+    let (tr, _, _) = ids(&app, &auth).await;
     let auth = auth.as_str();
     assert_eq!(json(&app, &format!("/rest/getPlaylists?{pano}")).await["error"]["code"], 50, "needs `playlists`");
     assert_eq!(json(&app, &format!("/rest/createPlaylist?{auth}")).await["error"]["code"], 10, "a name");
