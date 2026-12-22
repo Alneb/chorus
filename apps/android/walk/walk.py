@@ -492,6 +492,7 @@ def sign_in(p: Phone, url: str) -> None:
     p.start()
     p.type("Server address", url)
     p.tap("Continue")
+    p.tap("Name and password")
     p.type("User name", "owner")
     look(p, "sign-in")
     p.type("Password", "demo-password", last=True)

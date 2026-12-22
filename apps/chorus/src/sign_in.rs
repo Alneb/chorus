@@ -53,6 +53,8 @@ fn device_name() -> String {
 #[derive(Debug, Serialize)]
 pub struct Connect {
     offers: Offers,
+    /// The server, by its host.
+    host: String,
     device_name: String,
 }
 
@@ -81,8 +83,9 @@ impl From<LoginError> for Trouble {
 #[tauri::command]
 pub async fn server_offers(server: String, gate: Option<String>) -> Result<Connect, Trouble> {
     let gate = Gate::typed(gate.as_deref()).map_err(|e| Trouble::Failed { message: e.to_string() })?;
-    let offers = Server::gated(&server, gate)?.offers().await?;
-    Ok(Connect { offers, device_name: device_name() })
+    let server = Server::gated(&login::address(&server), gate)?;
+    let host = server.url().host_str().unwrap_or_default().to_owned();
+    Ok(Connect { offers: server.offers().await?, host, device_name: device_name() })
 }
 
 /// The way in the screen picked (`Way` with plain fields for the page).
@@ -133,7 +136,7 @@ pub async fn log_in(
     // Into a file of its own, so a login that fails or is cancelled leaves the old one in place.
     let task = tokio::spawn({
         let fresh = fresh.clone();
-        async move { login::log_in_with(&fresh, &server, gate, way.into(), &name, admin, show).await }
+        async move { login::log_in_with(&fresh, &login::address(&server), gate, way.into(), &name, admin, show).await }
     });
     *shared.signing.lock().map_err(|e| e.to_string())? = Some(task.abort_handle());
     let done = match task.await {

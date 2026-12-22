@@ -11,6 +11,7 @@
 
 use crate::gate::Gate;
 use std::future::Future;
+use std::net::IpAddr;
 use std::time::Duration;
 
 use chorus_domain::device::DeviceKind;
@@ -134,6 +135,23 @@ where
             Poll::Failed(why) => return Err(LoginError::Grant(why)),
         }
     }
+}
+
+/// A server's address as a person types it: "music.example.org" is https, a machine of the house
+/// (`192.168.1.5:4533`, `nas.local`, `localhost`) http, and a typed scheme is kept.
+pub fn address(typed: &str) -> String {
+    let typed = typed.trim();
+    if typed.contains("://") {
+        return typed.to_owned();
+    }
+    let plain = format!("http://{typed}");
+    let host = Url::parse(&plain).ok().and_then(|url| url.host_str().map(str::to_owned)).unwrap_or_default();
+    let at_home = match host.trim_matches(['[', ']']).parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => ip.is_private() || ip.is_loopback() || ip.is_link_local(),
+        Ok(IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unique_local(),
+        Err(_) => !host.contains('.') || [".local", ".lan"].iter().any(|end| host.ends_with(end)),
+    };
+    if at_home { plain } else { format!("https://{typed}") }
 }
 
 fn client(gate: Option<&Gate>) -> Result<reqwest::Client, LoginError> {
@@ -737,6 +755,16 @@ mod tests {
         assert_eq!(e(r#"{"error":"access_denied"}"#), Poll::Denied);
         assert_eq!(e(r#"{"error":"expired_token"}"#), Poll::Expired);
         assert_eq!(e(r#"{"error":"invalid_grant","error_description":"x"}"#), Poll::Failed("invalid_grant: x".into()));
+    }
+
+    #[test]
+    fn an_address_says_its_scheme_or_gets_the_likely_one() {
+        assert_eq!(address(" music.example.org "), "https://music.example.org");
+        assert_eq!(address("HTTP://192.168.1.5:4533"), "HTTP://192.168.1.5:4533");
+        for home in ["192.168.1.5:4533", "localhost:4533", "nas.local", "nas:4533", "[::1]:4533"] {
+            assert_eq!(address(home), format!("http://{home}"));
+        }
+        assert_eq!(address("8.8.8.8"), "https://8.8.8.8");
     }
 
     #[test]

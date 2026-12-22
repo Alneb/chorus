@@ -1,30 +1,37 @@
 package org.chorus.android.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,7 +39,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -41,9 +49,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.chorus.android.MainActivity
 import org.chorus.android.said
 import uniffi.chorus.Code
 import uniffi.chorus.Prompt
@@ -51,34 +63,65 @@ import uniffi.chorus.Trouble
 import uniffi.chorus.Way
 import uniffi.chorus.Ways
 
-private enum class Kind { IDP, PASSWORD, PAIR, KEY }
+/** The ways in, in the order and words of the web UI's screen (web/src/lib/signing.ts). */
+private enum class Kind(val glyph: Glyph, val says: String) {
+  PASSWORD(Glyph.ARTISTS, "Name and password"),
+  BROWSER(Glyph.GLOBE, "Sign in with the browser"),
+  CODE(Glyph.DEVICE, "With a code"),
+  KEY(Glyph.KEY, "Device key"),
+}
 
-private fun kinds(ways: Ways): List<Pair<Kind, String>> = listOfNotNull(
-  ways.idp?.let { Kind.IDP to "Sign in at $it" },
-  if (ways.password) Kind.PASSWORD to "Password" else null,
-  if (ways.pairing) Kind.PAIR to "Approve from a signed-in device" else null,
-  Kind.KEY to "Device key",
-)
+private fun kinds(ways: Ways): List<Pair<Kind, String>> = buildList {
+  if (ways.password) add(Kind.PASSWORD to "Of your account on this server")
+  if (ways.pairing || ways.idp != null) add(Kind.BROWSER to (ways.idp?.let { "At $it, as usual" } ?: "On the server’s own page"))
+  if (ways.pairing) add(Kind.CODE to "Approve it on a device already signed in")
+  add(Kind.KEY to "One made on the web for this device")
+}
 
-/** The server's address, then the ways in it has, then the code to approve (docs/design/APP.md §5). */
+private class Header {
+  var name by mutableStateOf("")
+  var value by mutableStateOf("")
+
+  /** As the core reads it; the whole line pasted into one field is as good. */
+  fun line(): String {
+    val (n, v) = name.trim() to value.trim()
+    return if (n.isEmpty()) v else if (v.isEmpty()) n else "${n.removeSuffix(":")}: $v"
+  }
+}
+
+/** The page in a tab of the browser over this app, so the way back is short. */
+private fun open(context: Context, url: String): Boolean = runCatching {
+  val tab = Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) }
+  context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).putExtras(tab))
+}.isSuccess
+
+/** Signed in while the browser's tab lies over this app: the tab goes. */
+private fun comeBack(context: Context) {
+  if (context !is Activity || context.hasWindowFocus()) return
+  val here = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+  runCatching { context.startActivity(here) }
+}
+
+/** The server's address, then the ways in it has, then the wait for a yes elsewhere (docs/design/APP.md §5). */
 @Composable
 fun SignIn() {
   val model = LocalModel.current
+  val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var server by rememberSaveable { mutableStateOf("") }
-  var gate by rememberSaveable { mutableStateOf("") }
-  var gated by rememberSaveable { mutableStateOf(false) }
+  // Secrets aren't written down with the rest of the screen.
+  val headers = remember { mutableStateListOf<Header>() }
+  var gated by remember { mutableStateOf(false) }
   var device by rememberSaveable { mutableStateOf("chorus on ${Build.MODEL}") }
   var user by rememberSaveable { mutableStateOf("") }
-  // Secrets aren't written down with the rest of the screen.
   var password by remember { mutableStateOf("") }
   var key by remember { mutableStateOf("") }
   var ways by remember { mutableStateOf<Ways?>(null) }
-  var kind by remember { mutableStateOf(Kind.PAIR) }
+  var kind by remember { mutableStateOf<Kind?>(null) }
   var approve by remember { mutableStateOf<Code?>(null) }
   var busy by remember { mutableStateOf(false) }
   var problem by remember { mutableStateOf<String?>(null) }
-  val token = { gate.takeIf { gated && it.isNotBlank() } }
+  fun gate(): String? = headers.map { it.line() }.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { null }
 
   fun look() {
     if (busy || server.isBlank()) return
@@ -86,11 +129,12 @@ fun SignIn() {
     problem = null
     scope.launch {
       try {
-        ways = model.core.ways(server, token()).also { kind = kinds(it).first().first }
+        ways = model.core.ways(server, gate())
+        kind = null
       } catch (_: Trouble.Gated) {
-        problem = if (gated) "The login page still answers: check the token header."
-        else "A login page answers in front of this server. Apps get through it with a token; paste its header below."
+        problem = if (gate() == null) null else "The login page still answers. Check the header and its token."
         gated = true
+        if (headers.isEmpty()) headers.add(Header())
       } catch (e: Trouble) {
         problem = e.said()
       } finally {
@@ -99,13 +143,14 @@ fun SignIn() {
     }
   }
 
-  fun enter() {
+  fun enter(by: Kind) {
     if (busy) return
     busy = true
+    kind = by
     problem = null
-    val way = when (kind) {
-      Kind.IDP -> Way.Idp
-      Kind.PAIR -> Way.Pair
+    val way = when (by) {
+      Kind.BROWSER -> if (ways?.idp != null) Way.Idp else Way.Pair
+      Kind.CODE -> Way.Pair
       Kind.PASSWORD -> Way.Password(user.trim(), password)
       Kind.KEY -> Way.Key(key)
     }
@@ -117,11 +162,13 @@ fun SignIn() {
     }
     scope.launch {
       try {
-        model.core.logIn(server, token(), way, device.trim().ifEmpty { Build.MODEL }, prompt)
+        model.core.logIn(server, gate(), way, device.trim().ifEmpty { Build.MODEL }, prompt)
+        if (by == Kind.BROWSER) comeBack(context)
         model.signedIn()
       } catch (e: Trouble) {
         // Cancelled by the person: nothing to say.
-        if (approve == null || (e as? Trouble.Failed)?.why != "cancelled") problem = e.said()
+        if ((e as? Trouble.Failed)?.why != "cancelled") problem = e.said()
+        if (by == Kind.BROWSER || by == Kind.CODE) kind = null
       } finally {
         busy = false
         approve = null
@@ -137,40 +184,42 @@ fun SignIn() {
     Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
       val shown = approve
       val offered = ways
+      val asks = kind
       Mark(76.dp)
       when {
-        shown != null -> Approve(shown) { model.core.logInCancel() }
+        shown != null -> Approve(shown, asks == Kind.BROWSER) { model.core.logInCancel() }
         offered == null -> {
           Text("Your music", style = Type.title)
           Text("Which chorus server is it on?", color = LocalColours.current.soft)
-          Field("Server address", server, { server = it }, "music.example.org", KeyboardType.Uri, if (gated) ImeAction.Next else ImeAction.Go, ::look)
-          if (gated) Field("Token header", gate, { gate = it }, "X-Latchkey-Token: …", KeyboardType.Password, ImeAction.Go, ::look, secret = true)
+          Field("Server address", server, { server = it }, "music.example.org", KeyboardType.Uri, if (headers.isEmpty()) ImeAction.Go else ImeAction.Next, ::look)
+          if (headers.isNotEmpty()) Headers(headers, gated, ::look)
           Problem(problem)
-          Fill(if (busy) "Looking…" else "Continue", enabled = !busy && server.isNotBlank(), onClick = ::look)
+          Fill(if (busy) "Looking…" else "Continue", Modifier.fillMaxWidth(), enabled = !busy && server.isNotBlank(), onClick = ::look)
+          Quiet(if (headers.isEmpty()) "Custom headers" else "Another header", glyph = Glyph.PLUS) { headers.add(Header()) }
+        }
+        asks == Kind.PASSWORD || asks == Kind.KEY -> {
+          Back(asks.says, !busy) { kind = null; problem = null }
+          if (asks == Kind.PASSWORD) {
+            Field("User name", user, { user = it }, "", KeyboardType.Ascii, ImeAction.Next, {})
+            Field("Password", password, { password = it }, "", KeyboardType.Password, ImeAction.Go, { enter(asks) }, secret = true)
+          } else {
+            Field("Device key", key, { key = it }, "chk_…", KeyboardType.Password, ImeAction.Go, { enter(asks) }, secret = true)
+            Text("Made on the web under Settings → Apps and devices.", style = Type.small, color = LocalColours.current.soft)
+          }
+          Problem(problem)
+          val filled = if (asks == Kind.KEY) key.isNotBlank() else user.isNotBlank() && password.isNotEmpty()
+          Fill(if (busy) "Signing in…" else "Sign in", Modifier.fillMaxWidth(), enabled = !busy && filled) { enter(asks) }
         }
         else -> {
-          BackHandler(!busy) { ways = null; problem = null }
-          Text("Sign in", style = Type.title)
-          Text(server.trim(), color = LocalColours.current.soft)
-          Column(Modifier.selectableGroup()) {
-            for ((k, says) in kinds(offered)) {
-              Row(Modifier.fillMaxWidth().selectable(k == kind, role = Role.RadioButton) { kind = k }.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                RadioButton(k == kind, null)
-                Text(says)
-              }
+          Back(server.trim().substringAfter("://").trimEnd('/'), !busy) { ways = null; problem = null }
+          Problem(problem)
+          kinds(offered).forEachIndexed { i, (k, note) ->
+            WayIn(k, note, first = i == 0, enabled = !busy) {
+              problem = null
+              if (k == Kind.BROWSER || k == Kind.CODE) enter(k) else kind = k
             }
           }
-          if (kind == Kind.PASSWORD) {
-            Field("User name", user, { user = it }, "", KeyboardType.Ascii, ImeAction.Next, {})
-            Field("Password", password, { password = it }, "", KeyboardType.Password, ImeAction.Go, ::enter, secret = true)
-          }
-          if (kind == Kind.KEY) Field("Device key", key, { key = it }, "chk_…", KeyboardType.Password, ImeAction.Go, ::enter, secret = true)
-          if (kind != Kind.KEY) Field("This phone's name there", device, { device = it }, "", KeyboardType.Text, ImeAction.Go, ::enter)
-          Problem(problem)
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Fill(if (busy) "Signing in…" else "Sign in", enabled = !busy, onClick = ::enter)
-            if (!busy) Quiet("Another server") { ways = null; problem = null }
-          }
+          Field("This phone’s name in your devices", device, { device = it }, "", KeyboardType.Text, ImeAction.Done, {})
         }
       }
     }
@@ -178,18 +227,89 @@ fun SignIn() {
 }
 
 @Composable
-private fun ColumnScope.Approve(code: Code, cancel: () -> Unit) {
-  val browser = LocalUriHandler.current
-  BackHandler(onBack = cancel)
-  Text("Approve this phone", style = Type.title)
-  Text("Open the page where you are signed in, and enter this code.", color = LocalColours.current.soft)
-  SelectionContainer { Text(code.code, style = Type.title.copy(fontSize = 40.sp, lineHeight = 48.sp, letterSpacing = 2.sp)) }
-  Text(code.page, style = Type.small, color = LocalColours.current.soft)
-  Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    Fill("Open the page") { browser.openUri(code.complete ?: code.page) }
-    Quiet("Cancel", onClick = cancel)
+private fun WayIn(kind: Kind, note: String, first: Boolean, enabled: Boolean, onClick: () -> Unit) {
+  val colours = LocalColours.current
+  val ink = if (first) colours.onFill else colours.ink
+  Row(
+    Modifier
+      .fillMaxWidth()
+      .heightIn(min = 66.dp)
+      .clip(RoundedCornerShape(14.dp))
+      .background(if (first) colours.fill else colours.hover)
+      .clickable(enabled, role = Role.Button, onClick = onClick)
+      .padding(horizontal = 16.dp, vertical = 10.dp),
+    Arrangement.spacedBy(14.dp),
+    Alignment.CenterVertically,
+  ) {
+    Drawn(kind.glyph, null, tint = ink)
+    Column(Modifier.weight(1f)) {
+      Text(kind.says, style = Type.strong, color = ink)
+      Text(note, style = Type.small, color = if (first) ink else colours.soft)
+    }
+    Drawn(Glyph.FORTH, null, size = 18.dp, tint = ink)
   }
-  Text("The code is good for ${code.expiresIn.toLong() / 60} minutes.", style = Type.small, color = LocalColours.current.soft)
+}
+
+@Composable
+private fun Back(title: String, enabled: Boolean, back: () -> Unit) {
+  BackHandler(enabled, back)
+  Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Press(Glyph.BACK, "Back", back, enabled = enabled)
+    Text(title, style = Type.heading.copy(fontSize = 22.sp, lineHeight = 28.sp))
+  }
+}
+
+@Composable
+private fun Headers(headers: MutableList<Header>, gated: Boolean, go: () -> Unit) {
+  Text(
+    if (gated) "A login page answers in front of this server. It lets apps through by a token in a header: paste it here, as the login page’s token page shows it."
+    else "Sent with every request, for a login page in front of the server that lets apps through by a token.",
+    style = Type.small,
+    color = LocalColours.current.soft,
+  )
+  headers.forEachIndexed { i, header ->
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Field("Header", header.name, { header.name = it }, "X-Token", KeyboardType.Ascii, ImeAction.Next, {}, Modifier.weight(1f))
+      Field("Value", header.value, { header.value = it }, "", KeyboardType.Password, ImeAction.Go, go, Modifier.weight(1.2f), secret = true)
+      Press(Glyph.CLOSE, "Remove header ${i + 1}", { headers.remove(header) }, size = 18.dp)
+    }
+  }
+}
+
+@Composable
+private fun ColumnScope.Approve(code: Code, inBrowser: Boolean, cancel: () -> Unit) {
+  val context = LocalContext.current
+  val colours = LocalColours.current
+  val page = code.complete ?: code.page
+  var closed by remember { mutableStateOf(false) }
+  var left by remember(code) { mutableIntStateOf(code.expiresIn.toInt()) }
+  LaunchedEffect(code) {
+    if (inBrowser) closed = !open(context, page)
+    while (left > 0) {
+      delay(1000)
+      left--
+    }
+  }
+  Back(if (inBrowser) "Go on in the browser" else "Enter this code", true, cancel)
+  Text(
+    if (inBrowser) "Sign in there as usual and let this phone in. If it asks for a code, it is this one:"
+    else "On a phone or computer where you are signed in, open ${code.page}",
+    color = colours.soft,
+  )
+  SelectionContainer {
+    Text(
+      code.code,
+      Modifier.fillMaxWidth().background(colours.hover, RoundedCornerShape(14.dp)).padding(vertical = 18.dp),
+      style = Type.title.copy(fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = 3.sp, textAlign = TextAlign.Center),
+    )
+  }
+  if (closed) Problem("No browser opened. Open ${code.page} on another device.")
+  if (inBrowser) Fill("Open the browser again", Modifier.fillMaxWidth(), Glyph.GLOBE) { closed = !open(context, page) }
+  Text(
+    if (left > 0) "Waiting for your approval… ${clock(left * 1000L)}" else "The code ran out.",
+    style = Type.small,
+    color = colours.soft,
+  )
 }
 
 @Composable
@@ -198,11 +318,11 @@ private fun Problem(text: String?) {
 }
 
 @Composable
-private fun Field(label: String, value: String, change: (String) -> Unit, hint: String, type: KeyboardType, ime: ImeAction, go: () -> Unit, secret: Boolean = false) {
+private fun Field(label: String, value: String, change: (String) -> Unit, hint: String, type: KeyboardType, ime: ImeAction, go: () -> Unit, modifier: Modifier = Modifier, secret: Boolean = false) {
   OutlinedTextField(
     value, change,
-    Modifier.fillMaxWidth(),
-    label = { Text(label) },
+    modifier.fillMaxWidth(),
+    label = { Text(label, maxLines = 1) },
     placeholder = { Text(hint, color = LocalColours.current.rest) },
     singleLine = true,
     shape = RoundedCornerShape(10.dp),

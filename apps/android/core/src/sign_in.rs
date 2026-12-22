@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use chorus_client_core::credentials;
 use chorus_client_core::gate::Gate;
-use chorus_client_core::login::{self, LoginError, Server};
+use chorus_client_core::login::{self, LoginError, Server, address};
 use chorus_client_core::session::Account;
 
 use crate::views::{Code, Prompt, Trouble, Way, Ways};
@@ -14,17 +14,6 @@ use crate::views::{Code, Prompt, Trouble, Way, Ways};
 /// The stored login, if any. The app keeps one; a second sign-in replaces it.
 pub fn stored(path: &Path) -> anyhow::Result<Option<Account>> {
     Ok(credentials::load(path)?.into_iter().next().map(|(server, stored)| Account { server, stored }))
-}
-
-/// "music.example.org" is taken as https; a typed scheme is kept.
-pub fn address(typed: &str) -> String {
-    let typed = typed.trim();
-    let lower = typed.to_lowercase();
-    if lower.starts_with("https://") || lower.starts_with("http://") {
-        typed.to_owned()
-    } else {
-        format!("https://{typed}")
-    }
 }
 
 impl From<LoginError> for Trouble {
@@ -83,15 +72,4 @@ pub async fn log_in(
     let stored = stored.ok_or_else(|| Trouble::of("the login wasn't stored"))?;
     std::fs::rename(&fresh, path).map_err(Trouble::of)?;
     Ok(Account { server: done.server, stored })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::address;
-
-    #[test]
-    fn an_address_without_a_scheme_is_https() {
-        assert_eq!(address(" music.example.org "), "https://music.example.org");
-        assert_eq!(address("HTTP://192.168.1.5:4533"), "HTTP://192.168.1.5:4533");
-    }
 }

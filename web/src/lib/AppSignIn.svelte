@@ -1,82 +1,47 @@
 <script lang="ts">
-  // The apps' connect screen (docs/design/APP.md §5): the server's address, then every way in it
-  // offers, then the code to approve when the way needs one. The core checks and stores the key.
-  //   1. address: what `server_offers` answers; a login page answering instead asks for the
-  //      gate's token (Authelia in front, latchkey tokens let apps through).
-  //   2. ways: the identity provider's code, a password (servers without an IdP), a code someone
-  //      signed in approves at <server>/pair, or a device key made elsewhere.
-  //   3. code: shown big, with the page to open; cancel goes back to the ways.
+  // The apps' way in (docs/design/APP.md §5), one step to a screen; the Kotlin app has the same (SignIn.kt).
+  //   address: the server, and headers for a login page that lets apps through by a token. A login page
+  //            that answers instead of chorus opens that part by itself.
+  //   ways:    the browser first (the login people know: Authelia, or chorus's own page), a name and
+  //            password where the server keeps its own, a code for another device, a device key.
+  //   wait:    until the browser, or somebody signed in, has said yes. The core checks and stores the key.
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { onDestroy } from "svelte";
+  import { ADMIN, headerLines, waysIn, type Header, type Offers, type WayIn } from "./signing";
+  import Icon from "./ui/Icon.svelte";
 
-  interface Offers {
-    password: boolean;
-    pairing: boolean;
-    idp: string | null;
-  }
   interface Connect {
     offers: Offers;
+    host: string;
     device_name: string;
   }
-  type Trouble = { kind: "gated" } | { kind: "bad_url" | "failed"; message: string };
   interface Shown {
     page: string;
     code: string;
     complete: string | null;
     expires_in: number;
   }
-  type WayKind = "idp" | "password" | "pair" | "key";
-  type Chosen =
-    | { kind: "idp" }
-    | { kind: "pair" }
-    | { kind: "password"; user: string; password: string }
-    | { kind: "key"; key: string };
 
-  let step: "address" | "ways" | "code" = $state("address");
   let server = $state("");
-  let gate = $state("");
-  let gateAsked = $state(false);
+  let headers: Header[] = $state([]);
+  /** A login page answered: the headers are what gets past it. */
+  let gated = $state(false);
   let connect: Connect | undefined = $state();
-  let way: WayKind = $state("pair");
+  let way: WayIn | undefined = $state();
   let name = $state("");
-  /** Ask to manage the server too (the owner: "admin in apps too"); granted to admins only. */
   let manage = $state(false);
   let user = $state("");
   let password = $state("");
   let key = $state("");
   let shown: Shown | undefined = $state();
   let left = $state(0);
+  let copied = $state(false);
   let busy = $state(false);
   let problem: string | undefined = $state();
 
-  const host = $derived.by(() => {
-    try {
-      return new URL(withScheme(server)).host;
-    } catch {
-      return server;
-    }
-  });
-  const ways = $derived.by((): { kind: WayKind; label: string }[] => {
-    if (connect === undefined) return [];
-    const o = connect.offers;
-    return [
-      ...(o.idp === null ? [] : [{ kind: "idp" as const, label: `Sign in at ${o.idp}` }]),
-      ...(o.password ? [{ kind: "password" as const, label: "Password" }] : []),
-      ...(o.pairing ? [{ kind: "pair" as const, label: "Approve from a signed-in device" }] : []),
-      { kind: "key" as const, label: "Device key" },
-    ];
-  });
-
-  /** "music.example.org" is taken as https; a typed scheme is kept. */
-  function withScheme(s: string): string {
-    const t = s.trim();
-    return /^https?:\/\//i.test(t) ? t : `https://${t}`;
-  }
-
-  function isGated(e: unknown): e is Extract<Trouble, { kind: "gated" }> {
-    return typeof e === "object" && e !== null && "kind" in e && e.kind === "gated";
-  }
+  const ways = $derived(connect === undefined ? [] : waysIn(connect.offers));
+  const gate = $derived(headerLines(headers));
 
   function said(e: unknown): string {
     if (typeof e === "string") return e;
@@ -89,75 +54,70 @@
     busy = true;
     problem = undefined;
     try {
-      connect = await invoke<Connect>("server_offers", { server: withScheme(server), gate: gateAsked ? gate : null });
+      connect = await invoke<Connect>("server_offers", { server, gate });
       name = connect.device_name;
-      way = ways[0]?.kind ?? "key";
-      step = "ways";
+      way = undefined;
     } catch (e) {
-      if (isGated(e)) {
-        problem = gateAsked
-          ? "The login page still answers: check the token header."
-          : "A login page answers in front of this server. Apps get through it with a token; paste its header below.";
-        gateAsked = true;
-      } else {
-        problem = said(e);
-      }
+      if (typeof e === "object" && e !== null && "kind" in e && e.kind === "gated") {
+        problem = gate === null ? undefined : "The login page still answers. Check the header and its token.";
+        gated = true;
+        if (headers.length === 0) headers = [{ name: "", value: "" }];
+      } else problem = said(e);
     } finally {
       busy = false;
     }
   }
 
-  function chosen(): Chosen {
-    switch (way) {
-      case "password":
-        return { kind: "password", user, password };
-      case "key":
-        return { kind: "key", key };
-      case "idp":
-        return { kind: "idp" };
-      case "pair":
-        return { kind: "pair" };
-    }
+  function pick(w: WayIn): void {
+    way = w;
+    problem = undefined;
+    // Nothing to fill in: on it goes.
+    if (w.kind === "browser" || w.kind === "code") void signIn();
+  }
+
+  function back(): void {
+    problem = undefined;
+    if (way !== undefined) way = undefined;
+    else connect = undefined;
   }
 
   let ticking: ReturnType<typeof setInterval> | undefined;
-  function stopTicking(): void {
-    if (ticking !== undefined) clearInterval(ticking);
-    ticking = undefined;
-  }
-  onDestroy(stopTicking);
+  onDestroy(() => {
+    clearInterval(ticking);
+  });
 
-  async function signIn(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
+  function show(p: Shown): void {
+    shown = p;
+    left = p.expires_in;
+    clearInterval(ticking);
+    ticking = setInterval(() => {
+      left = Math.max(0, left - 1);
+    }, 1000);
+    if (way?.kind === "browser") open();
+  }
+
+  function open(): void {
+    void openUrl(shown?.complete ?? shown?.page ?? "").catch((e: unknown) => (problem = said(e)));
+  }
+
+  async function signIn(event?: SubmitEvent): Promise<void> {
+    event?.preventDefault();
+    if (way === undefined) return;
     busy = true;
     problem = undefined;
     const prompts = new Channel<Shown>();
-    prompts.onmessage = (p) => {
-      shown = p;
-      left = p.expires_in;
-      step = "code";
-      stopTicking();
-      ticking = setInterval(() => {
-        left = Math.max(0, left - 1);
-      }, 1000);
-    };
+    prompts.onmessage = show;
+    const chosen = way.kind === "password" ? { kind: "password", user: user.trim(), password } : way.kind === "key" ? { kind: "key", key } : { kind: way.by };
     try {
-      await invoke("log_in", {
-        server: withScheme(server),
-        gate: gateAsked ? gate : null,
-        way: chosen(),
-        name,
-        admin: way !== "key" && manage,
-        prompts,
-      });
+      await invoke("log_in", { server, gate, way: chosen, name, admin: way.kind !== "key" && manage, prompts });
       window.location.reload();
     } catch (e) {
       const why = said(e);
       if (why !== "cancelled") problem = why;
-      step = "ways";
-      shown = undefined;
+      if (way.kind === "browser" || way.kind === "code") way = undefined;
     } finally {
-      stopTicking();
+      clearInterval(ticking);
+      shown = undefined;
       busy = false;
     }
   }
@@ -166,8 +126,8 @@
     void invoke("log_in_cancel");
   }
 
-  async function copy(text: string): Promise<void> {
-    await navigator.clipboard.writeText(text).catch(() => undefined);
+  async function copy(): Promise<void> {
+    await navigator.clipboard.writeText(shown?.code ?? "").then(() => (copied = true), () => undefined);
   }
 
   function clock(s: number): string {
@@ -175,158 +135,214 @@
   }
 </script>
 
-{#if step === "address"}
+{#snippet wrong()}
+  {#if problem !== undefined}<p class="problem" role="alert">{problem}</p>{/if}
+{/snippet}
+
+{#snippet title(text: string)}
+  <div class="title">
+    <button type="button" class="round" aria-label="Back" disabled={busy && shown === undefined} onclick={shown === undefined ? back : cancel}><Icon name="back" /></button>
+    <h2>{text}</h2>
+  </div>
+{/snippet}
+
+{#if connect === undefined}
   <form class="sign-in" onsubmit={(e) => void look(e)}>
-    <p class="lead">Connect to your chorus server.</p>
     <label>
-      Server address
-      <input
-        bind:value={server}
-        inputmode="url"
-        autocomplete="url"
-        autocapitalize="off"
-        spellcheck="false"
-        placeholder="music.example.org"
-        required
-        disabled={busy}
-      />
+      Your server's address
+      <input bind:value={server} inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="music.example.org" required disabled={busy} />
     </label>
-    {#if gateAsked}
-      <label>
-        Login gate token header
-        <input bind:value={gate} placeholder="X-Latchkey-Token: lk_…" autocomplete="off" spellcheck="false" disabled={busy} />
-        <small>
-          From the login page's token manager. It goes with every request, so the app gets past the login page; the
-          server still asks who you are.
-        </small>
-      </label>
+    {#if headers.length > 0}
+      <fieldset>
+        <legend>Headers sent with every request</legend>
+        <p class="soft">
+          {gated
+            ? "A login page answers in front of this server. It lets apps through by a token in a header: paste it here, as the login page's token page shows it."
+            : "For a login page in front of the server that lets apps through by a token."}
+        </p>
+        {#each headers as h, i (h)}
+          <div class="header">
+            <input aria-label="Name of header {i + 1}" bind:value={h.name} placeholder="X-Token" autocomplete="off" autocapitalize="off" spellcheck="false" disabled={busy} />
+            <input aria-label="Value of header {i + 1}" bind:value={h.value} type="password" placeholder="Value" autocomplete="off" disabled={busy} />
+            <button type="button" class="round" aria-label="Remove header {i + 1}" onclick={() => { headers.splice(i, 1); }}><Icon name="close" size={16} /></button>
+          </div>
+        {/each}
+      </fieldset>
     {/if}
-    {#if problem !== undefined}<p role="alert">{problem}</p>{/if}
-    <button type="submit" class="go" disabled={busy}>{busy ? "Connecting…" : "Connect"}</button>
-    {#if !gateAsked}
-      <button type="button" class="quiet small" onclick={() => (gateAsked = true)}>The server is behind a login page</button>
-    {/if}
+    {@render wrong()}
+    <button type="submit" class="go" disabled={busy}>{busy ? "Looking…" : "Continue"}</button>
+    <button type="button" class="quiet small" onclick={() => { headers.push({ name: "", value: "" }); }}>
+      <Icon name="plus" size={16} />{headers.length === 0 ? "Custom headers" : "Another header"}
+    </button>
   </form>
-{:else if step === "ways" && connect !== undefined}
-  <form class="sign-in" onsubmit={(e) => void signIn(e)}>
-    <p class="lead">
-      <span>Sign in to <strong>{host}</strong></span>
-      <button type="button" class="quiet small" onclick={() => ((step = "address"), (problem = undefined))}>Change</button>
+{:else if shown !== undefined}
+  <div class="sign-in">
+    {#if way?.kind === "browser"}
+      {@render title("Go on in the browser")}
+      <p class="soft">Sign in there as usual and let this device in. If it asks for a code, it is this one:</p>
+    {:else}
+      {@render title("Enter this code")}
+      <p class="soft">On a phone or computer where you are signed in, open <b>{shown.page}</b></p>
+    {/if}
+    <button type="button" class="code figures" title="Copy" onclick={() => void copy()}>{shown.code}</button>
+    {@render wrong()}
+    {#if way?.kind === "browser"}<button type="button" class="go" onclick={open}><Icon name="globe" />Open the browser again</button>{/if}
+    <p class="soft" role="status">
+      {copied ? "Copied. " : ""}{left > 0 ? "Waiting for your approval…" : "The code ran out."}
+      {#if left > 0}<span class="figures" aria-hidden="true">{clock(left)}</span>{/if}
     </p>
-    <div class="ways" role="radiogroup" aria-label="How to sign in">
-      {#each ways as w (w.kind)}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={way === w.kind}
-          class:on={way === w.kind}
-          onclick={() => ((way = w.kind), (problem = undefined))}>{w.label}</button
-        >
-      {/each}
-    </div>
-    {#if way === "idp"}
-      <p class="say">You get a code to enter at {connect.offers.idp}, where you sign in as usual.</p>
-    {:else if way === "pair"}
-      <p class="say">You get a code. On a phone or computer already signed in, open the page shown and enter it.</p>
-    {:else if way === "password"}
-      <label>User name <input bind:value={user} autocomplete="username" autocapitalize="off" required disabled={busy} /></label>
-      <label>
-        Password <input bind:value={password} type="password" autocomplete="current-password" required disabled={busy} />
-      </label>
+  </div>
+{:else if way?.kind === "password" || way?.kind === "key"}
+  <form class="sign-in" onsubmit={(e) => void signIn(e)}>
+    {@render title(way.label)}
+    {#if way.kind === "password"}
+      <label>User name <input bind:value={user} autocomplete="username" autocapitalize="off" spellcheck="false" required disabled={busy} /></label>
+      <label>Password <input bind:value={password} type="password" autocomplete="current-password" required disabled={busy} /></label>
     {:else}
       <label>
         Device key
-        <input bind:value={key} placeholder="chk_…" autocomplete="off" spellcheck="false" required disabled={busy} />
-        <small>Made under Settings → Apps and devices on the web, or by <code>chorusd device add</code>.</small>
+        <input bind:value={key} type="password" placeholder="chk_…" autocomplete="off" required disabled={busy} />
+        <small>Made on the web under Settings → Apps and devices.</small>
       </label>
     {/if}
-    {#if way !== "key"}
-      <label>
-        This device's name
-        <input bind:value={name} autocomplete="off" disabled={busy} />
-        <small>How it shows in your devices and in remote control.</small>
-      </label>
-      <label class="check">
-        <input type="checkbox" bind:checked={manage} disabled={busy} />
-        <span>Also manage the server from this device <small>(administrators only; it can be taken back on the web)</small></span>
-      </label>
-    {/if}
-    {#if problem !== undefined}<p role="alert">{problem}</p>{/if}
-    <button type="submit" class="go" disabled={busy}>{busy ? "Signing in…" : way === "idp" || way === "pair" ? "Get a code" : "Sign in"}</button>
+    {@render wrong()}
+    <button type="submit" class="go" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
   </form>
-{:else if step === "code" && shown !== undefined}
-  <div class="sign-in code-step">
-    <p class="lead">Open this page and enter the code:</p>
-    <p class="page">{shown.page}</p>
-    <button type="button" class="code figures" title="Copy" onclick={() => void copy(shown?.code ?? "")}>{shown.code}</button>
-    <div class="row">
-      <button type="button" class="go" onclick={() => void openUrl(shown?.complete ?? shown?.page ?? "")}>Open the page</button>
-      <button type="button" class="quiet" onclick={cancel}>Cancel</button>
-    </div>
-    <p class="say" aria-live="polite">
-      {left > 0 ? `Waiting for approval… the code expires in ${clock(left)}.` : "The code expired."}
-    </p>
+{:else}
+  <div class="sign-in">
+    {@render title(connect.host)}
+    {@render wrong()}
+    <ul class="ways">
+      {#each ways as w, i (w.kind)}
+        <li>
+          <button type="button" class:first={i === 0} disabled={busy} onclick={() => { pick(w); }}>
+            <Icon name={w.icon} size={22} />
+            <span><b>{w.label}</b><small>{w.note}</small></span>
+            <Icon name="forth" size={18} />
+          </button>
+        </li>
+      {/each}
+    </ul>
+    <details>
+      <summary>This device: {name}</summary>
+      <label>Its name in your devices <input bind:value={name} autocomplete="off" maxlength="80" disabled={busy} /></label>
+      <label class="check"><input type="checkbox" bind:checked={manage} disabled={busy} /><span>Manage the server from it too<small>{ADMIN}</small></span></label>
+    </details>
   </div>
 {/if}
 
 <style>
-  small,
-  .say {
+  .soft,
+  small {
     color: var(--ink-soft);
     font-weight: 400;
   }
-  .lead {
+  .soft b {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .title {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 10px;
-    margin: 0;
+    margin-inline-start: -8px;
+  }
+  .title h2 {
+    font-size: 23px;
+    overflow-wrap: anywhere;
   }
   .go {
     justify-content: center;
+    min-height: 48px;
   }
-  .quiet.small {
+  .small {
     justify-self: start;
+  }
+  fieldset {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  legend {
+    padding: 0;
+    color: var(--ink-soft);
+    font-weight: 600;
+  }
+  .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    align-items: center;
+    gap: 8px;
+  }
+  .problem {
+    padding: 10px 14px;
+    border-radius: var(--radius-control);
+    background: color-mix(in oklab, var(--accent) 16%, transparent);
+  }
+  .ways {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ways button {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 62px;
+    padding: 10px 14px;
+    border-radius: var(--radius-panel);
+    background: var(--hover);
+    text-align: start;
+  }
+  .ways button:hover {
+    background: color-mix(in oklab, var(--ink) 14%, transparent);
+  }
+  .ways span {
+    display: grid;
+    gap: 1px;
+  }
+  .ways .first,
+  .ways .first:hover {
+    background: var(--fill);
+    color: var(--on-fill);
+  }
+  .ways .first small {
+    color: inherit;
+  }
+  details {
+    color: var(--ink-soft);
+  }
+  summary {
+    padding-block: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  details label {
+    margin-top: 10px;
   }
   .check {
     display: flex;
     align-items: baseline;
     gap: 10px;
-    font-weight: 500;
+  }
+  .check span {
+    display: grid;
     color: var(--ink);
   }
-  .ways {
-    display: grid;
-    gap: 6px;
-  }
-  .ways button {
-    min-height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    text-align: left;
-    font-weight: 600;
-  }
-  .ways button.on {
-    border-color: var(--fill);
-    background: color-mix(in oklab, var(--fill) 14%, transparent);
-  }
-  .page {
-    margin: 0;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
   .code {
-    justify-self: center;
-    padding: 10px 18px;
-    border-radius: var(--radius-control);
+    justify-self: stretch;
+    padding: 18px 12px;
+    border-radius: var(--radius-panel);
     background: var(--hover);
     font: var(--weight-title) 34px / 1 var(--font-title);
-    letter-spacing: 0.14em;
-  }
-  .row {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
+    letter-spacing: 0.12em;
+    text-align: center;
   }
 </style>

@@ -58,25 +58,26 @@ One cover therefore has several addresses: unsigned from the mirror, and signed 
 
 ## 5. Signing in: the connect screen
 
-An app-only screen (`web/src/lib/AppSignIn.svelte`), shown when no login is stored. It offers every way in the server has, and only those. The owner asked for it on 2026-12-13: "a special UI for connecting to the server, with all the login possibilities".
+Both apps have the same screen: `web/src/lib/AppSignIn.svelte` (the web UI as an app, desktop and Android) and `SignIn.kt` (Kotlin). It shows when no login is stored, one step to a screen, and offers every way in the server has and only those. The owner asked for it twice: "a special UI for connecting to the server, with all the login possibilities" (2026-12-13), and "login page in kotlin, including custom headers, just doing the normal authelia login, simple login, code login, etc all of those with a nice ui, in the web version too" (2026-12-22).
 
-1. **Address.** `music.example.org` is taken as https; a typed `http://` is kept. The core's `Server::offers` reads `GET /api/auth/methods`.
-   - **A login page in front.** If a login page answers instead of chorus, that is `LoginError::Gated`: a redirect to another origin, or an answer that isn't JSON (Authelia's 302 or 401 page). The screen then asks for the gate's token header (`X-Latchkey-Token: lk_…`) and tries again with it. A "behind a login page" button opens that field up front too.
-2. **Ways**, as a radio list:
+1. **Address.** `music.example.org` is taken as https; a machine of the house (`192.168.1.5:4533`, `nas.local`, `localhost`) as http; a typed scheme is kept (`login::address`). The core's `Server::offers` reads `GET /api/auth/methods`.
+   - **Custom headers**, any number, are sent with every request (`gate.rs`: one `Name: value` to a line, checked, stored with the key, never logged). `Authorization` is refused, chorus's own key goes there.
+   - **A login page in front.** If one answers instead of chorus, that is `LoginError::Gated`: a redirect to another origin, or an answer that isn't JSON (Authelia's 302 or 401 page). The headers then open by themselves, with a sentence saying why.
+2. **Ways**, as rows; the first is the filled one (`web/src/lib/signing.ts`, tested):
 
    | Way | When it is offered | What happens |
    |---|---|---|
-   | Sign in at `<IdP host>` | the server names an IdP device flow (modes `oidc`, `oidc-gated`) | RFC 8628 at the IdP, the ID token exchanged at chorusd |
-   | Password | auth mode `local` (`methods` holds `password`) | `POST /api/auth/token` makes a new device |
-   | Approve from a signed-in device | always (pairing) | a code someone signed in enters at `<server>/pair` |
-   | Device key | always | a `chk_…` key made under Settings → Apps and devices, or by `chorusd device add`. `/api/me` now answers `device_id` for a device key, so the app stores the device the key belongs to |
+   | Name and password | auth mode `local` (`methods` holds `password`) | `POST /api/auth/token` makes a new device |
+   | Sign in with the browser | always | the browser opens by itself on the identity provider's page when the server names an IdP device flow (RFC 8628, the ID token exchanged at chorusd), else on `<server>/pair` with the code filled in, which signs the person in first. The person logs in as usual and lets the device in |
+   | With a code | always (pairing) | a code someone signed in enters at `<server>/pair`, for a device without a browser at hand |
+   | Device key | always | a `chk_…` key made under Settings → Apps and devices, or by `chorusd device add`; `/api/me` answers `device_id` for it, so the app stores the device it belongs to |
 
-   The device's name is editable; the default is "chorus app on `<host>`", or "chorus on a phone" on Android. **Also manage the server**, a checkbox, asks for `admin` (the owner, 2026-12-13: "admin in apps too"). It is granted to administrators only. The app then shows the Server page, since `/api/me`'s `manage` is true. It can be taken back under Settings → Apps and devices.
-3. **Code** (IdP and pairing): the code in large type (click to copy), the page, **Open the page** (the system browser, via `tauri-plugin-opener`; `verification_uri_complete` when the server gives one), a countdown, and **Cancel**. Cancel aborts the waiting task (`log_in_cancel`).
+   The device's name is editable. **Manage the server from it too** (web UI's app; the owner, 2026-12-13: "admin in apps too") asks for `admin`: granted to administrators only, and it can be taken back under Settings → Apps and devices.
+3. **Waiting** (browser and code): the code in large type, the page, a countdown, and Back, which aborts the waiting task (`log_in_cancel`). The Kotlin app opens the page in a tab over itself and closes the tab once it is signed in.
 
 Each login is written to a file of its own (`credentials.new.json`) and renamed over `credentials.json` only once the key has been checked. A failed or cancelled login therefore leaves the old one in place, and the app keeps exactly one login. The credentials file lives in the app's data folder; Android has no `~/.config`.
 
-**Tested** (2026-12-13): the core's ways in `crates/chorus-client-core/tests/it/sign_in.rs`. These cover offers on a local server; a login page answering 200 HTML, 401 HTML and a cross-origin 302; a pasted key stored with its device; a wrong key and a wrong password refused with nothing stored; and a password making a new device. The screen was driven in the desktop app through tauri-driver: address, login page, ways, a pairing code and cancel, a wrong password, then the right one into the library.
+**Tested** (2026-12-13, the screen before its new design): the core's ways in `crates/chorus-client-core/tests/it/sign_in.rs`. These cover offers on a local server; a login page answering 200 HTML, 401 HTML and a cross-origin 302; a pasted key stored with its device; a wrong key and a wrong password refused with nothing stored; and a password making a new device. The screen was driven in the desktop app through tauri-driver: address, login page, ways, a pairing code and cancel, a wrong password, then the right one into the library.
 
 **The stored login is waited for.** The window opens beside starting the core with the stored login,
 and the page may ask who is signed in before that is done. The question then waits for it, and a
