@@ -29,9 +29,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          last() { gh run list -w android-kotlin.yml "$@" -s success -L 1 --json databaseId -q '.[0].databaseId'; }
-          run=$(last -b "$GITHUB_REF_NAME")
-          [ -n "$run" ] || run=$(last)
+          # Any run that built one: its own walk may have failed.
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=chorus-kotlin-debug-apk&per_page=50" \
+            -q '.artifacts[] | select(.expired | not) | "\(.workflow_run.head_branch) \(.workflow_run.id)"' > "$RUNNER_TEMP/runs"
+          run=$(awk -v b="$GITHUB_REF_NAME" '$1 == b { print $2; exit }' "$RUNNER_TEMP/runs")
+          [ -n "$run" ] || run=$(awk 'NR == 1 { print $2 }' "$RUNNER_TEMP/runs")
           gh run download "$run" -n chorus-kotlin-debug-apk -D "$RUNNER_TEMP/apk"
           mv "$(find "$RUNNER_TEMP/apk" -name '*.apk' | head -1)" "$RUNNER_TEMP/chorus.apk"
       - uses: ./.github/actions/android-walk

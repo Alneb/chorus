@@ -147,6 +147,23 @@ void test("a song's menu puts it next", () =>
     await queueIs(page, ["> Gust", "Tape", "Calm"]);
   }));
 
+void test("the sleep timer pauses once its song is over", () =>
+  flow("sleep timer", DESK, async (page) => {
+    await openAlbum(page, "First Light");
+    await row(page, "Morning").dblclick({ position: { x: 400, y: 8 } });
+    const bar = page.getByRole("region", { name: "Player" });
+    await bar.getByRole("button", { name: "Pause" }).waitFor();
+    const menu = async (item: string): Promise<void> => {
+      await bar.locator(".playing").click({ button: "right", position: { x: 40, y: 40 } });
+      await page.getByRole("menuitem", { name: item }).click();
+    };
+    await menu("Sleep timer");
+    await page.getByRole("menuitem", { name: "When this song ends" }).click();
+    await bar.getByRole("button", { name: "Next", exact: true }).click();
+    await bar.getByRole("button", { name: "Play", exact: true }).waitFor();
+    await bar.getByText("Noon").first().waitFor();
+  }));
+
 void test("search finds a song, an album and an artist", () =>
   flow("search", DESK, async (page) => {
     await page.goto("/search");

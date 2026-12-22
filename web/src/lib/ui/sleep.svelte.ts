@@ -20,7 +20,8 @@ function choose(rest: Rest | undefined): void {
 }
 
 function look(): void {
-  if (set === undefined || !due(set, performance.now(), playing())) return;
+  // A song still loading can't be paused for sure: looked at again once it sounds.
+  if (set === undefined || player.waiting || !due(set, performance.now(), playing())) return;
   choose(undefined);
   if (player.playing && !player.elsewhere) player.toggle();
 }

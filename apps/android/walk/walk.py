@@ -29,7 +29,7 @@ def step(f: Step) -> Step:
 def home(p: Phone) -> None:
     for _ in range(6):
         said = {n.says for n in p.nodes()}
-        if "What shall we play?" in said:
+        if "Shuffle everything" in said:
             return
         if "Home" in said:
             p.tap("Home", last=True)
@@ -37,7 +37,7 @@ def home(p: Phone) -> None:
             p.back()
     p.stop()
     p.start()
-    p.see("What shall we play?", 30)
+    p.see("Shuffle everything", 30)
 
 
 def look(p: Phone, name: str) -> None:
@@ -319,7 +319,7 @@ def kept_songs_play_offline(p: Phone) -> None:
     try:
         p.shell("svc wifi disable; svc data disable")
         p.start()
-        p.see("What shall we play?", 30)
+        p.see("Shuffle everything", 30)
         play_album(p, "Bone Dry", "Drift")
         look(p, "offline")
     finally:
@@ -335,7 +335,7 @@ def sign_in(p: Phone, url: str) -> None:
     look(p, "sign-in")
     p.type("Password", "demo-password", last=True)
     p.tap("Sign in", last=True)
-    p.see("What shall we play?", 40)
+    p.see("Shuffle everything", 40)
     p.see("Newly added", 40)
     look(p, "home")
 
