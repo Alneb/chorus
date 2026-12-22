@@ -6,6 +6,9 @@ use chorus_domain::matching::MatchQuality;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
+use crate::library::TrackDto;
+use crate::song::SongIs;
+
 /// A listen's text as submitted (the newest one with this key).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -43,6 +46,9 @@ pub struct UnlinkedDto {
     /// How far chorus is with it.
     pub state: TextState,
     pub musicbrainz: Option<MusicBrainzDto>,
+    /// What it plays now: the best guess with the rows to choose from, else that nothing is known.
+    #[serde(default)]
+    pub song: SongIs,
     /// What the stream providers had for it; absent while nobody asked them yet (the server
     /// does, the most listened first).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,6 +90,9 @@ pub struct SuspectDto {
     /// The recording's credit and first title, as the library has them.
     pub recording_artist: String,
     pub recording_title: String,
+    /// The track that plays it, for its cover, album and length; absent when nothing does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<Box<TrackDto>>,
     pub method: LinkMethod,
     /// The link's stored confidence and reason.
     pub confidence: f64,

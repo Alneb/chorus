@@ -5,9 +5,13 @@
 
 use std::time::Duration;
 
+use chorus_domain::matching::CLEAR_LENGTH_MS;
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{RemoteRef, TrackKind};
-use chorus_domain::stream_match::{MatchProfile, Offer, OfferKind, Pick, SongOrigin, Wanted, rank, rank_versions};
+use chorus_domain::stream_match::{
+    Aliases, ArtistBasis, MatchProfile, Offer, OfferKind, Pick, SongOrigin, StreamScore, VersionAgreement, Wanted,
+    rank_versions, rank_with,
+};
 use chorus_providers::stream::{Kinds, RemoteHit};
 
 use super::{Discover, SearchStatus};
@@ -57,16 +61,41 @@ fn offer(h: &RemoteHit) -> Offer<'_> {
     }
 }
 
-/// The verdict over the rows (playable ones; albums and artists are not asked for).
-pub(super) fn judge(wanted: &Wanted<'_>, hits: &[RemoteHit]) -> Identified {
+/// Which row to take for a song whose length nobody told: its title and artist as asked for, a song and
+/// not an upload, and every such row as long as the others. They are one recording then; a concert or a
+/// long version among them would show by its length, and leaves the choice to a person.
+fn agreed(ranked: &[(usize, StreamScore)], offers: &[Offer<'_>]) -> Option<usize> {
+    let same = ranked.iter().filter(|(_, s)| {
+        s.exact
+            && s.basis == ArtistBasis::Credited
+            && s.kind == OfferKind::Song
+            && s.version != VersionAgreement::Conflicting
+    });
+    let mut lengths = Vec::new();
+    let mut first = None;
+    for (i, _) in same {
+        lengths.push(offers[*i].duration_ms?);
+        first = first.or(Some(*i));
+    }
+    let apart = lengths.iter().max()? - lengths.iter().min()?;
+    first.filter(|_| apart <= CLEAR_LENGTH_MS)
+}
+
+/// The verdict over the rows (playable ones; albums and artists are not asked for). `names`: what else
+/// the artists are called.
+pub(crate) fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) -> Identified {
     let playable: Vec<&RemoteHit> =
         hits.iter().filter(|h| matches!(h.target, RemoteRef::Track { .. }) && !h.artists.is_empty()).collect();
     let offers: Vec<Offer<'_>> = playable.iter().map(|h| offer(h)).collect();
-    let ranked = rank(wanted, &offers);
-    // Without a length to compare, a same-titled other recording can't be told apart.
-    let sure = ranked.iter().find(|(_, s)| s.pick(MatchProfile::Stream) == Pick::Take);
-    match sure.filter(|_| wanted.duration_ms.is_some() || wanted.album.is_some()) {
-        Some((i, _)) => Identified::Sure(Box::new(playable[*i].clone())),
+    let ranked = rank_with(wanted, &[], &offers, names);
+    let sure = ranked.iter().find(|(_, s)| s.pick(MatchProfile::Stream) == Pick::Take).map(|(i, _)| *i);
+    // Without a length to compare, a same-titled other recording can't be told apart, unless there is none.
+    let sure = match wanted.duration_ms {
+        Some(_) => sure,
+        None => sure.filter(|_| wanted.album.is_some()).or_else(|| agreed(&ranked, &offers)),
+    };
+    match sure {
+        Some(i) => Identified::Sure(Box::new(playable[i].clone())),
         None if ranked.is_empty() => Identified::NotFound(NotFound::NoResult),
         None => Identified::Unsure {
             hits: ranked.iter().take(OFFERED).map(|(i, _)| playable[*i].clone()).collect(),
@@ -102,6 +131,11 @@ impl Discover {
     }
 
     pub async fn identify(&self, hints: &EntryHints) -> Result<Identified> {
+        self.identify_as(hints, &Aliases::default()).await
+    }
+
+    /// [`Self::identify`], knowing what else the artists are called.
+    pub async fn identify_as(&self, hints: &EntryHints, names: &Aliases) -> Result<Identified> {
         let named = |t: &Option<String>| t.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
         let (Some(title), Some(artist)) = (named(&hints.title), named(&hints.artist)) else {
             return Ok(Identified::NotFound(NotFound::NoName));
@@ -119,7 +153,7 @@ impl Discover {
             duration_ms: hints.duration_ms,
             origin: SongOrigin::Release,
         };
-        Ok(match judge(&wanted, &answer.hits) {
+        Ok(match judge(&wanted, names, &answer.hits) {
             Identified::NotFound(NotFound::NoResult) if answered < answer.providers.len() => {
                 Identified::NotFound(NotFound::Partly)
             }
@@ -192,18 +226,47 @@ mod tests {
     fn title_artist_and_length_together_make_a_row_sure() {
         let live = row("Karma Police", "Radiohead", 301_000, RecordingVersion::Live);
         let right = row("Karma Police", "Radiohead", 263_500, RecordingVersion::Original);
-        assert_eq!(judge(&WANTED, &[live.clone(), right.clone()]), Identified::Sure(Box::new(right.clone())));
+        assert_eq!(
+            judge(&WANTED, &Aliases::default(), &[live.clone(), right.clone()]),
+            Identified::Sure(Box::new(right.clone()))
+        );
         let cover = row("Karma Police", "The Cover Band", 264_000, RecordingVersion::Original);
-        let Identified::Unsure { hits: offered, .. } = judge(&WANTED, &[cover, live]) else {
+        let Identified::Unsure { hits: offered, .. } = judge(&WANTED, &Aliases::default(), &[cover, live]) else {
             panic!("neither is sure")
         };
         assert_eq!(offered.len(), 2);
-        assert_eq!(judge(&WANTED, &[]), Identified::NotFound(NotFound::NoResult));
-        // No length and no album in the entry: a person chooses.
+        assert_eq!(judge(&WANTED, &Aliases::default(), &[]), Identified::NotFound(NotFound::NoResult));
+        // No length and no album: sure when every row of the song is one recording…
         let vague = Wanted { duration_ms: None, ..WANTED };
-        assert_eq!(
-            judge(&vague, std::slice::from_ref(&right)),
-            Identified::Unsure { hits: vec![right], partly: false }
-        );
+        let judged = |rows: &[RemoteHit]| judge(&vague, &Aliases::default(), rows);
+        let single = row("Karma Police", "Radiohead", 260_000, RecordingVersion::Original);
+        assert_eq!(judged(&[right.clone(), single]), Identified::Sure(Box::new(right.clone())));
+        // …and a person chooses between two takes.
+        let long = row("Karma Police", "Radiohead", 420_000, RecordingVersion::Original);
+        assert!(matches!(judged(&[right, long]), Identified::Unsure { .. }));
+        let upload = RemoteHit {
+            target: RemoteRef::Track { stream: "youtube:4IJI6soiQhI".parse().unwrap(), kind: TrackKind::Video },
+            ..row("Radiohead - Karma Police", "some fan", 264_000, RecordingVersion::Original)
+        };
+        assert!(matches!(judged(&[upload]), Identified::Unsure { .. }), "an upload says too little");
+    }
+
+    /// "少年の朝の歌" by 平野義久 (2026-12-22): the service writes the artist in Latin letters.
+    #[test]
+    fn an_artist_goes_by_every_name_known_for_them() {
+        use chorus_domain::stream_match::{AliasRelation, AliasSource};
+        let wanted = Wanted {
+            title: "少年の朝の歌",
+            artist: "平野義久",
+            album: None,
+            duration_ms: Some(120_000),
+            origin: SongOrigin::Release,
+        };
+        let found = row("少年の朝の歌", "Yoshihisa Hirano", 121_000, RecordingVersion::Original);
+        let rows = [found.clone()];
+        assert!(matches!(judge(&wanted, &Aliases::default(), &rows), Identified::Unsure { .. }));
+        let mut names = Aliases::default();
+        names.add("平野義久", "Yoshihisa Hirano", AliasRelation::Same, AliasSource::MusicBrainz);
+        assert_eq!(judge(&wanted, &names, &rows), Identified::Sure(Box::new(found)));
     }
 }

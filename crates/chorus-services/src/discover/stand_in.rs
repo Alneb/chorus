@@ -76,7 +76,9 @@ impl Discover {
         let answer = self.search(&words, Kinds::TRACKS, ROWS, DEADLINE).await.ok()?;
         let others: Vec<RemoteHit> =
             answer.hits.into_iter().filter(|h| house(h.target.provider()) != house(stream.provider())).collect();
-        let Identified::Sure(hit) = judge(&wanted, &others) else { return None };
+        let Identified::Sure(hit) = judge(&wanted, &chorus_domain::stream_match::Aliases::default(), &others) else {
+            return None;
+        };
         let RemoteRef::Track { stream: by, .. } = hit.target else { return None };
         self.inner.stand_ins.put(stream.clone(), by.clone());
         Some(by)

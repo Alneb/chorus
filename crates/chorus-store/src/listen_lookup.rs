@@ -2,8 +2,10 @@
 //! (docs/design/SCROBBLES.md §"Texts not in the library").
 
 use chorus_domain::id::{Id, UserId};
+use chorus_domain::key::NameKey;
 use chorus_domain::link::StreamLookup;
 use chorus_domain::listen::{ListenText, MessyKey};
+use chorus_domain::matching::MbRecording;
 use chorus_domain::time::UnixMs;
 
 use crate::scrobble::raw_text;
@@ -69,7 +71,40 @@ impl Store {
     }
 }
 
+impl Store {
+    /// Every name of the one artist called `name` here; none when several are.
+    pub async fn artist_names(&self, name: &str) -> Result<Vec<String>> {
+        let key = NameKey::artist(name);
+        let key = key.as_str();
+        Ok(sqlx::query_scalar!(
+            r#"SELECT b.text FROM artist_alias b
+               WHERE b.artist_id IN (SELECT a.artist_id FROM artist_alias a WHERE a.key = ?1) AND b.kind <> 'search_hint'
+                 AND (SELECT COUNT(DISTINCT a.artist_id) FROM artist_alias a WHERE a.key = ?1) = 1"#,
+            key
+        )
+        .fetch_all(self.reader())
+        .await?)
+    }
+}
+
 impl WriteTx {
+    /// MusicBrainz's answer about a text with more told of it (the artists' other names): worth looking
+    /// its stream up once more.
+    pub async fn put_mb_names(&mut self, key: &MessyKey, hit: &MbRecording) -> Result<()> {
+        let (k, now) = (key.as_str(), self.now().0);
+        let json =
+            serde_json::to_string(hit).map_err(|e| crate::scrobble::corrupt("mb_lookup", "hit", e.to_string()))?;
+        sqlx::query!(
+            "UPDATE mb_lookup SET hit = ?, looked_up_at = ? WHERE messy_key = ? AND outcome = 'matched'",
+            json,
+            now,
+            k
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
     /// Remember a stream lookup for a text (see [`Store::texts_to_look_up`]).
     pub async fn note_text_lookup(&mut self, user: UserId, key: &MessyKey, outcome: StreamLookup) -> Result<()> {
         let (u, k, outcome, now) = (user.raw(), key.as_str(), outcome.as_str(), self.now().0);

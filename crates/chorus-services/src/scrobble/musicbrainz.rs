@@ -267,6 +267,46 @@ pub(super) async fn link_cached(
     }
 }
 
+/// Answers kept before the artists' other names were (2026-12-22), asked for again together: a
+/// stream service may write an artist only by another of them. The inner error is MusicBrainz being busy.
+async fn learn_names<L: RecordingLookup>(
+    store: &Store,
+    lookup: &L,
+    user: UserId,
+) -> Result<Result<(), String>, ScrobbleError> {
+    let mut nameless = Vec::new();
+    for k in store.mb_matched_unlinked(user, None, LOCAL_PER_PASS).await? {
+        if let Some(MbCached::Matched { hit, .. }) = store.mb_cached(&k.key).await?
+            && hit.known_as.is_empty()
+        {
+            nameless.push((k.key, hit));
+            if nameless.len() == BY_ID_PER_PASS {
+                break;
+            }
+        }
+    }
+    if nameless.is_empty() {
+        return Ok(Ok(()));
+    }
+    let mut ids: Vec<Mbid<Recording>> = nameless.iter().map(|(_, h)| h.mbid).collect();
+    ids.sort_unstable_by_key(ToString::to_string);
+    ids.dedup();
+    let told = match lookup.recordings(&ids).await {
+        Ok(told) => told,
+        Err(e) if e.class == RetryClass::Permanent => Vec::new(),
+        Err(e) => return Ok(Err(e.message)),
+    };
+    let mut tx = store.write().await?;
+    for (key, mut hit) in nameless {
+        let names = told.iter().find(|t| t.mbid == hit.mbid).map(|t| t.known_as.clone()).unwrap_or_default();
+        // Merged away since: its own name, so it isn't asked about for ever.
+        hit.known_as = if names.is_empty() { vec![vec![hit.artist.clone()]] } else { names };
+        tx.put_mb_names(&key, &hit).await?;
+    }
+    tx.commit().await?;
+    Ok(Ok(()))
+}
+
 /// One pass for one user: cached matches first (local, no requests), then up to
 /// `network_limit` texts MusicBrainz hasn't been asked about (or whose miss is due again).
 /// Stops asking at the first transient or rate-limit failure (MusicBrainz is busy: the next pass
@@ -279,6 +319,10 @@ pub async fn sweep_user<L: RecordingLookup>(
 ) -> Result<SweepReport, ScrobbleError> {
     let mut r = SweepReport::default();
     link_cached(store, user, LOCAL_PER_PASS, &mut r).await?;
+    if let Err(busy) = learn_names(store, lookup, user).await? {
+        r.stopped = Some(busy);
+        return Ok(r);
+    }
     let due = store.mb_work(user, now(), LOCAL_PER_PASS).await?;
     let done = match by_id(store, lookup, user, &due, &mut r).await? {
         Ok(done) => done,

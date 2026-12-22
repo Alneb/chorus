@@ -554,6 +554,40 @@ impl Store {
             .collect())
     }
 
+    /// Songs that are one upload and nothing else, as they are called now. Left out: what a person
+    /// edited, what MusicBrainz knows, and what stands on an owned album.
+    pub async fn lone_uploads(&self) -> Result<Vec<NewStream>> {
+        let rows = sqlx::query!(
+            r#"SELECT c.provider AS "provider!: String", c.provider_ref AS "key!: String",
+                      a.text AS "title!: String", p.credited_as AS "artist!: String", r.duration_ms
+               FROM recording r JOIN copy c ON c.recording_id = r.id
+               JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
+               JOIN artist_credit_part p ON p.credit_id = r.credit_id
+               WHERE r.mbid IS NULL AND r.owned = 0 AND c.kind = 'remote' AND c.provider IN ('youtube', 'ytmusic', 'soundcloud')
+                 AND (SELECT COUNT(*) FROM copy o WHERE o.recording_id = r.id) = 1
+                 AND (SELECT COUNT(*) FROM artist_credit_part o WHERE o.credit_id = r.credit_id) = 1
+                 AND NOT EXISTS (SELECT 1 FROM track t JOIN release e ON e.id = t.release_id WHERE t.recording_id = r.id AND e.owned = 1)
+                 AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = r.id)
+               ORDER BY c.id"#
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| {
+                Some(NewStream {
+                    stream: StreamRef::parse(ProviderId::parse(&r.provider)?, &r.key).ok()?,
+                    title: r.title,
+                    artists: vec![TagArtist { name: r.artist, join: String::new(), mbid: None }],
+                    album: None,
+                    year: None,
+                    duration: r.duration_ms.and_then(|d| u64::try_from(d).ok()).map(DurationMs),
+                    place: TrackPlace::default(),
+                })
+            })
+            .collect())
+    }
+
     /// Uploads that name no album and stand on an owned one because it is called like them (until
     /// 2026-12-16 a lone stream found the album of its name): no number, no file, one stream.
     pub async fn strays(&self) -> Result<Vec<NewStream>> {

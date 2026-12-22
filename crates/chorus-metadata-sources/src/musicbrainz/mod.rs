@@ -387,6 +387,49 @@ struct WsCredit {
     name: String,
     #[serde(default)]
     joinphrase: String,
+    artist: Option<WsArtist>,
+}
+
+#[derive(Debug, Deserialize)]
+struct WsArtist {
+    name: Option<String>,
+    #[serde(rename = "sort-name")]
+    sort_name: Option<String>,
+    #[serde(default)]
+    aliases: Vec<WsAlias>,
+}
+
+#[derive(Debug, Deserialize)]
+struct WsAlias {
+    name: String,
+}
+
+/// Names kept per artist: the famous have a hundred misspellings.
+const MAX_NAMES: usize = 16;
+
+/// "Hirano, Yoshihisa" as it is said.
+fn unsorted(name: &str) -> String {
+    match name.split_once(", ") {
+        Some((family, given)) if !given.contains(", ") => format!("{given} {family}"),
+        _ => name.to_owned(),
+    }
+}
+
+impl WsCredit {
+    fn names(&self) -> Vec<String> {
+        let artist = self.artist.iter();
+        let all = std::iter::once(self.name.clone())
+            .chain(artist.clone().filter_map(|a| a.name.clone()))
+            .chain(artist.clone().filter_map(|a| a.sort_name.as_deref().map(unsorted)))
+            .chain(artist.flat_map(|a| a.aliases.iter().map(|x| x.name.clone())));
+        let mut names: Vec<String> = Vec::new();
+        for n in all {
+            if names.len() < MAX_NAMES && !names.contains(&n) {
+                names.push(n);
+            }
+        }
+        names
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -412,6 +455,7 @@ impl WsRecording {
         if artist.is_empty() {
             return None;
         }
+        let known_as = self.artist_credit.iter().map(WsCredit::names).collect();
         let mut releases: Vec<String> = Vec::new();
         for r in self.releases {
             if releases.len() < MAX_RELEASES && !releases.contains(&r.title) {
@@ -425,7 +469,8 @@ impl WsRecording {
                 WsIsrc::Plain(s) | WsIsrc::Object { id: s } => Isrc::parse(&s).ok(),
             })
             .collect();
-        Some(MbRecording { mbid, title: self.title, artist, length: self.length.map(DurationMs), releases, isrcs })
+        let length = self.length.map(DurationMs);
+        Some(MbRecording { mbid, title: self.title, artist, length, releases, isrcs, known_as })
     }
 }
 
@@ -443,7 +488,8 @@ mod tests {
     fn search_and_lookup_shapes_parse() {
         let search = r#"{"created":"2026-12-09T00:00:00Z","count":1,"offset":0,"recordings":[{
             "id":"4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e","score":100,"title":"Archangel","length":238000,
-            "artist-credit":[{"name":"Burial","joinphrase":" & ","artist":{"id":"x","name":"Burial"}},{"name":"Four Tet"}],
+            "artist-credit":[{"name":"Burial","joinphrase":" & ","artist":{"id":"x","name":"Burial"}},
+                {"name":"Four Tet","artist":{"id":"y","name":"Four Tet","sort-name":"Hebden, Kieran","aliases":[{"name":"フォー・テット"}]}}],
             "releases":[{"id":"r1","title":"Untrue"},{"id":"r2","title":"Untrue"},{"id":"r3","title":"Best Of"}],
             "isrcs":[{"id":"GBAYE0601498"}]}]}"#;
         let page: SearchPage = serde_json::from_str(search).unwrap();
@@ -452,6 +498,7 @@ mod tests {
         assert_eq!(r.releases, ["Untrue", "Best Of"]);
         assert_eq!(r.length, Some(DurationMs(238_000)));
         assert_eq!(r.isrcs.len(), 1);
+        assert_eq!(r.known_as, [vec!["Burial"], vec!["Four Tet", "Kieran Hebden", "フォー・テット"]]);
         let lookup = r#"{"id":"4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e","title":"Archangel","length":null,
             "artist-credit":[{"name":"Burial","joinphrase":""}],"isrcs":["GBAYE0601498"]}"#;
         let r = serde_json::from_str::<WsRecording>(lookup).unwrap().into_domain().unwrap();

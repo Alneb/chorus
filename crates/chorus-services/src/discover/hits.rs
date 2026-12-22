@@ -9,7 +9,7 @@ use std::time::Duration;
 use chorus_auth::{ServerKey, open_token, sign_token};
 use chorus_domain::stream::{RemoteRef, StreamRef, TrackKind};
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_domain::upload::{as_wanted, as_written};
+use chorus_domain::upload::{as_wanted, as_written, without_noise};
 use chorus_providers::stream::RemoteHit;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{GuestSong, Materialised, NewStream, Store, TagArtist, TrackPlace};
@@ -201,7 +201,12 @@ pub(crate) fn names(
     if kind == TrackKind::Song {
         return (title, artists);
     }
-    match wanted.and_then(|w| as_wanted(&title, w.title, w.artist)).or_else(|| as_written(&title, &artists)) {
+    // "(Official Video)" is about the upload; the row it came from keeps its text (`keep_hits`).
+    let title = without_noise(&title);
+    match wanted
+        .and_then(|w| as_wanted(&title, w.title, w.artist))
+        .or_else(|| as_written(&title, &artists, wanted.map(|w| (w.title, w.artist))))
+    {
         Some(named) => (named.title, vec![named.artist]),
         None => (title, artists),
     }

@@ -46,6 +46,11 @@ impl<'a> Songs<'a> {
         Ok(Self { state, tracks, uids, now: UnixMs(crate::now_ms()) })
     }
 
+    /// The track that plays `recording`, if one does.
+    pub(crate) fn track(&self, recording: Id<Recording>) -> Option<&TrackDto> {
+        self.tracks.get(&recording)
+    }
+
     /// One row's answer. A link wins over a guess; a guess whose song can't play any more is no
     /// answer, and the row is as unknown as it was before the guess.
     pub(crate) fn is(

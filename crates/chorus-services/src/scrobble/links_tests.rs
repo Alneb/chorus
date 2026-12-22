@@ -80,6 +80,7 @@ fn mb_hit(mbid: &str, artist: &str, title: &str, secs: u64, isrc: Option<&str>) 
         length: Some(DurationMs(secs * 1000)),
         releases: vec!["Untrue".to_owned()],
         isrcs: isrc.map(|i| vec![Isrc::parse(i).unwrap()]).unwrap_or_default(),
+        known_as: vec![vec![artist.to_owned()]],
     }
 }
 

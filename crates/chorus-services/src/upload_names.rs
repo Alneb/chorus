@@ -1,11 +1,14 @@
 //! Songs found at YouTube and SoundCloud whose upload was read the wrong way round, put right: until
 //! 2026-12-16 every "X - Y" was the song Y by X, so "Touch Off - UVERworld" was a song "UVERworld".
-//! The text each was found for says which is the artist ([`chorus_domain::upload`]).
+//! The text each was found for says which is the artist ([`chorus_domain::upload`]). Those cut inside
+//! their brackets ("Remaster)" by "Push (2019") become whole, and what only tells of the upload
+//! ("(Official Video)") leaves the titles that arrived before 2026-12-22.
 
 use std::collections::HashSet;
 
 use chorus_domain::matching::fold;
 use chorus_domain::stream::{RemoteRef, TrackKind};
+use chorus_domain::upload::{cut_apart, unbalanced, without_noise};
 use chorus_store::{FoundStream, NewStream, Store, TrackPlace};
 
 use crate::discover::hits::{Wished, credit, kept_hits, names};
@@ -26,9 +29,15 @@ fn renamed(s: &FoundStream) -> Option<(String, Vec<String>)> {
         names(TrackKind::Video, text, vec![s.artist.clone()], Some(wanted))
     };
     let artist = artists.first()?;
+    if !artist.trim().is_empty() && !title.trim().is_empty() && fold(artist) != fold(&s.artist) {
+        return Some((title, artists));
+    }
+    if unbalanced(&s.artist) && unbalanced(&s.title) {
+        let whole = cut_apart(&format!("{} - {}", s.artist, s.title), &s.wanted_title, &s.wanted_artist)?;
+        return Some((without_noise(&whole.title), vec![whole.artist]));
+    }
     // The same artist spelled otherwise is no repair, and would go back and forth between two texts.
-    (!artist.trim().is_empty() && !title.trim().is_empty() && fold(artist) != fold(&s.artist))
-        .then_some((title, artists))
+    None
 }
 
 /// Put right what is the wrong way round, and take out of owned albums the uploads that stand there
@@ -55,6 +64,16 @@ pub async fn repair(store: &Store) -> Result<u32> {
     }
     for stray in store.strays().await? {
         let moved = crate::services::write(store, async |tx| tx.replace_stream(&stray).await).await?;
+        done += u32::from(moved.is_some());
+    }
+    // Whatever they were found for.
+    for mut noisy in store.lone_uploads().await? {
+        let clean = without_noise(&noisy.title);
+        if clean == noisy.title.trim() {
+            continue;
+        }
+        noisy.title = clean;
+        let moved = crate::services::write(store, async |tx| tx.replace_stream(&noisy).await).await?;
         done += u32::from(moved.is_some());
     }
     if done > 0 {
@@ -89,5 +108,8 @@ mod tests {
         // Cut inside its brackets: the row it was chosen from still has the whole text.
         let row = r#"[{"s":"youtube:4IJI6soiQhI","k":"video","t":"Push (2019 - Remaster)","a":["Dio"],"i":0}]"#;
         assert_eq!(found("Push (2019", "Remaster)", ("Push", "Dio"), Some(row)), pair("Push (2019 - Remaster)", "Dio"));
+        // Without the row, the two halves give it back.
+        assert_eq!(found("Push (2019", "Remaster)", ("Push", "Dio"), None), pair("Push (2019 - Remaster)", "Dio"));
+        assert_eq!(found("Push (2019", "Remaster)", ("Holy Diver", "Dio"), None), None);
     }
 }

@@ -125,7 +125,12 @@ async fn a_listened_song_the_library_lacks_is_found_at_the_providers() {
     }
     tx.commit().await.unwrap();
     let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
-    let songs = [("4IJI6soiQhI", "Archangel", "Burial", 200), ("tIOBLlehkpA", "Raver", "Burial", 310)];
+    // Two takes of Archangel: without a length, nobody can tell which was heard.
+    let songs = [
+        ("4IJI6soiQhI", "Archangel", "Burial", 200),
+        ("aaaaaaaaaaa", "Archangel", "Burial", 420),
+        ("tIOBLlehkpA", "Raver", "Burial", 310),
+    ];
     state.discover = chorus_services::discover::Discover::new(
         vec![Arc::new(chorus_services::discover::Canned::ytmusic(&songs))],
         None,
@@ -168,8 +173,11 @@ async fn a_listened_song_the_library_lacks_is_found_at_the_providers() {
         let items = page["items"].as_array().unwrap();
         items.iter().find(|i| i["text"]["title"] == json!(title)).cloned().unwrap()
     };
-    assert_eq!(said("Archangel")["streams"], json!("unsure"), "no length and no album: not sure");
+    assert_eq!(said("Archangel")["streams"], json!("unsure"), "no length and no album, and two takes: not sure");
     assert_eq!(said("Nobody Has This")["streams"], json!("no_result"));
+    // The page shows the guess itself, as History does.
+    assert_eq!(said("Archangel")["song"]["track"]["title"], json!("Archangel"));
+    assert_eq!(said("Archangel")["song"]["others"].as_array().unwrap().len(), 2);
     // What was looked for and not found isn't "being identified" for ever: each state has its count.
     assert_eq!(
         (said("Archangel")["state"].clone(), said("Nobody Has This")["state"].clone()),

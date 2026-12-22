@@ -103,6 +103,10 @@ pub struct MbRecording {
     pub releases: Vec<String>,
     #[serde(default)]
     pub isrcs: Vec<Isrc>,
+    /// Every credited artist's names, the credited one first ("平野義久", "Yoshihisa Hirano"): stream
+    /// services may write another. Empty in answers kept before 2026-12-22.
+    #[serde(default)]
+    pub known_as: Vec<Vec<String>>,
 }
 
 impl MbRecording {
@@ -515,6 +519,7 @@ mod tests {
             length: None,
             releases: vec![],
             isrcs: vec![],
+            known_as: vec![],
         };
         let hits = [
             hit("00000000-0000-4000-8000-000000000001", "Burial", "Archangle"),

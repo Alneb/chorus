@@ -38,8 +38,10 @@ use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{live, uid_map};
+use crate::media::Urls;
 use crate::playlists::entry_found;
 use crate::service_call::service_err;
+use crate::song::Songs;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn internal(e: &ScrobbleError) -> ApiError {
@@ -82,9 +84,15 @@ pub async fn unlinked(
     let (limit, offset) = (q.limit.unwrap_or(100).min(1_000), q.offset.unwrap_or(0));
     let (groups, progress) =
         state.scrobbles.unlinked(auth.principal.user().id, q.state, limit, offset).await.map_err(|e| internal(&e))?;
+    let user = auth.principal.user().id;
+    let keys: Vec<_> = groups.iter().map(|g| &g.key).collect();
+    let guesses = state.svc().per_user().text_guesses(user, &keys).await.map_err(service_err)?;
+    let urls = Urls::for_principal(&auth.principal);
+    let songs = Songs::of(&state, &urls, guesses.values().map(|g| g.recording)).await?;
     let items = groups
         .into_iter()
         .map(|g| UnlinkedDto {
+            song: songs.is(None, guesses.get(g.key.as_str()), g.streams),
             key: g.key.as_str().to_owned(),
             text: text_dto(&g.text),
             listens: g.listens,
@@ -143,10 +151,12 @@ pub async fn suspicious(
     let list = state.scrobbles.suspicious(auth.principal.user().id, below, limit).await.map_err(|e| internal(&e))?;
     let recordings: Vec<Id<Recording>> = list.iter().map(|s| s.link.recording).collect();
     let uids = uid_map(&state, &recordings).await?;
+    let songs = Songs::of(&state, &Urls::for_principal(&auth.principal), recordings).await?;
     Ok(Json(
         list.into_iter()
             .filter_map(|s| Some((uids.get(&s.link.recording).copied()?, s)))
             .map(|(recording, s)| SuspectDto {
+                track: songs.track(s.link.recording).cloned().map(Box::new),
                 key: s.link.key.as_str().to_owned(),
                 text: text_dto(&s.link.text),
                 listens: s.link.listens,

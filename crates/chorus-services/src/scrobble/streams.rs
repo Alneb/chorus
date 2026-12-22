@@ -10,6 +10,7 @@ use chorus_domain::link::{Link, LinkMethod, StreamLookup};
 use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_domain::matching::fold;
 use chorus_domain::playlist::EntryHints;
+use chorus_domain::stream_match::{AliasRelation, AliasSource, Aliases};
 use chorus_store::{MbCached, RetryBefore};
 use tracing::warn;
 
@@ -47,7 +48,43 @@ fn renamed(hints: &EntryHints, known: Option<&MbCached>) -> Option<EntryHints> {
     })
 }
 
+/// What the text is looked for as, one after the other until a row is sure: as submitted, under
+/// MusicBrainz's names, and both again without a length that is only MusicBrainz's (it may be another
+/// take's, and no row would ever be as long).
+fn readings(text: &ListenText, known: Option<&MbCached>) -> Vec<EntryHints> {
+    let asked = hints(text, known);
+    let mut all: Vec<EntryHints> = renamed(&asked, known).into_iter().collect();
+    all.insert(0, asked);
+    if text.duration.is_none() && all[0].duration_ms.is_some() {
+        let timeless: Vec<EntryHints> = all.iter().map(|h| EntryHints { duration_ms: None, ..h.clone() }).collect();
+        all.extend(timeless);
+    }
+    all
+}
+
 impl Scrobbles {
+    /// What the text's artist is called elsewhere: MusicBrainz's names for whom it credits, and the
+    /// library's for an artist of that name.
+    async fn names_for(&self, text: &ListenText, known: Option<&MbCached>) -> Result<Aliases> {
+        let mut names = Aliases::default();
+        if let Some(MbCached::Matched { hit, .. }) = known {
+            for group in &hit.known_as {
+                let Some((first, others)) = group.split_first() else { continue };
+                for other in others {
+                    names.add(first, other, AliasRelation::Same, AliasSource::MusicBrainz);
+                    // A text that names one artist means this one, however it writes them.
+                    if hit.known_as.len() == 1 {
+                        names.add(text.artist(), other, AliasRelation::Same, AliasSource::MusicBrainz);
+                    }
+                }
+            }
+        }
+        for other in self.store.artist_names(text.artist()).await? {
+            names.add(text.artist(), &other, AliasRelation::Same, AliasSource::Library);
+        }
+        Ok(names)
+    }
+
     /// Find the stream `user`'s text `key` names; a sure one is linked, for every listen with the
     /// text. `None`: the user has nothing with that key.
     pub async fn find_stream(&self, user: UserId, key: &MessyKey, with: Finder<'_>) -> Result<Option<FoundEntry>> {
@@ -61,14 +98,17 @@ impl Scrobbles {
     async fn look_up(&self, user: UserId, key: &MessyKey, text: &ListenText, with: Finder<'_>) -> Result<FoundEntry> {
         let known = self.store.mb_cached(key).await?;
         let wanted = Wished { title: text.title(), artist: text.artist() };
-        let asked = hints(text, known.as_ref());
-        let mut found = with.discover.identify(&asked).await?;
-        if !matches!(found, Identified::Sure(_) | Identified::NotFound(NotFound::NoProvider))
-            && let Some(other) = renamed(&asked, known.as_ref())
-        {
-            let again = with.discover.identify(&other).await?;
-            if matches!(again, Identified::Sure(_)) || matches!(found, Identified::NotFound(NotFound::NoResult)) {
+        let names = self.names_for(text, known.as_ref()).await?;
+        let mut found = Identified::NotFound(NotFound::NoResult);
+        // The same words again are answered from memory.
+        for asked in readings(text, known.as_ref()) {
+            let again = with.discover.identify_as(&asked, &names).await?;
+            let nothing = matches!(found, Identified::NotFound(NotFound::NoResult));
+            if nothing || matches!(again, Identified::Sure(_)) {
                 found = again;
+            }
+            if matches!(found, Identified::Sure(_) | Identified::NotFound(NotFound::NoProvider)) {
+                break;
             }
         }
         let found = match found {
@@ -146,5 +186,38 @@ impl Scrobbles {
             done.tried += 1;
         }
         Ok(done)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::id::Mbid;
+    use chorus_domain::matching::MbRecording;
+    use chorus_domain::time::DurationMs;
+
+    use super::*;
+
+    #[test]
+    fn a_length_that_is_only_musicbrainzs_is_tried_and_let_go() {
+        let hit = MbRecording {
+            mbid: Mbid::parse("4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e").unwrap(),
+            title: "Dragon Roost Island".into(),
+            artist: "Kōji Kondō".into(),
+            length: Some(DurationMs(100_000)),
+            releases: vec![],
+            isrcs: vec![],
+            known_as: vec![],
+        };
+        let known = MbCached::Matched { hit, score: 1.0, why: String::new() };
+        let mut text = ListenText::new("Koji Kondo", "Dragon Roost Island", None).unwrap();
+        let of = |t: &ListenText| {
+            let all = readings(t, Some(&known));
+            all.into_iter().map(|h| (h.artist.unwrap(), h.duration_ms)).collect::<Vec<_>>()
+        };
+        let as_sent = "Koji Kondo".to_owned();
+        // The two spellings fold alike: nothing new to ask for.
+        assert_eq!(of(&text), [(as_sent.clone(), Some(100_000)), (as_sent.clone(), None)]);
+        text.duration = Some(DurationMs(130_000));
+        assert_eq!(of(&text), [(as_sent, Some(130_000))], "its own length counts");
     }
 }
