@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
 | B: discovery (M8 stream tier) | 21 | 18 | 22 | 61 |
 | C: TUI (rest of M3) | 44 | 9 | 16 | 69 |
-| D: web (M6) | 34 | 11 | 7 | 52 |
+| D: web (M6) | 35 | 11 | 7 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 12 | 28 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 9 | 33 | 48 |
-| **all** | 187 | 68 | 106 | 361 |
+| **all** | 188 | 68 | 106 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 44 | 10 | 7 | 61 |
 | M4 | 21 | 9 | 16 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
-| M6 | 29 | 10 | 8 | 47 |
+| M6 | 30 | 10 | 8 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 19 | 17 | 23 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
@@ -390,7 +390,7 @@ would belong to.
 | G-391 | done | M6 | D | A listen doesn't say whether it was skipped or heard to the end (nor how much was heard), so History can't show it **Done (2026-12-22):** a listen chorus counted says how its play ended and how much was heard; History marks the skipped ones | [WEB](design/WEB.md) |
 | G-392 | done | M6 | D | client-core's `ListKind` has no album, history or loved list: the web borrows the nearest kind and renames its first order (`sorting.svelte.ts`); add them to `sorting.rs` and `view-examples.json` **Done (2026-12-22):** `ListKind` has album, history, loved, device and downloads, with their own names for their own order; the web borrows none any more. | [WEB](design/WEB.md) |
 | G-393 | done | M6 | D | Sorting by plays and by rating: no album or song list carries either, so neither is an order anywhere **Done (2026-12-22):** Plays and stars are orders of every list of songs on the web (`/api/listens/counts`, read when a list is first sorted by plays); stars on the phone's songs too. The phone keeps no plays offline, so it has no order by them; the terminal is frozen. | [WEB](design/WEB.md) |
-| G-394 | done | M6 | D | The server-paged library lists (Albums, Artists, Songs) sort only by name, artist, newest and random: year, length, plays need server sort parameters **Done (2026-12-22):** `order=year|length|plays|rating` on albums, songs and `track-ids`: worked out once over the whole list and kept (`services/listing.rs`, which the Jellyfin side uses too). | [WEB](design/WEB.md) |
+| G-394 | done | M6 | D | The server-paged library lists (Albums, Artists, Songs) sort only by name, artist, newest and random: year, length, plays need server sort parameters **Done (2026-12-22):** `order=year`, `length`, `plays` or `rating` on albums, songs and `track-ids`: worked out once over the whole list and kept (`services/listing.rs`, which the Jellyfin side uses too). | [WEB](design/WEB.md) |
 | G-395 | done | M6 | D | An album page with songs that aren't here (the full album from the services) ignores the chosen sort **Done (2026-12-22):** The full list follows the chosen order too, and plays in it, the songs that aren't here in their places. | [WEB](design/WEB.md) |
 | G-396 | missing | M6 | D | The source mark shows the copy that plays by default; a song with both a file and a stream doesn't say it has both, and a listen shows its song's source today, not what played then | [WEB](design/WEB.md) |
 | G-397 | partial | M6 | D | The phone layout checked on a real phone and in the Android app (only headless screenshots so far); swipe gestures (down to close the player, sideways on a song row) **Checked 2026-12-16:** tried by the owner on a phone since 0.0.1; the player has its swipes. Left: sideways on a song row. | [WEB](design/WEB.md) |
