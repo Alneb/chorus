@@ -210,6 +210,7 @@ pub fn run() {
             offline::offline_songs,
             offline::offline_pin,
             offline::offline_settings,
+            offline::offline_retry,
             sign_in::account,
             sign_in::log_in,
             sign_in::log_in_cancel,

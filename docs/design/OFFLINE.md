@@ -45,10 +45,11 @@ answer, and playing on another device. This is that plan. Asked the same day, th
 - Downloads: Opus always; half files are kept and continued after a restart; a full disk is said in words and waits.
 - A heart changes its rows only.
 
-**Step 2: downloads that finish, and can be seen (built in the Kotlin app; the web's filter is left).**
+**Step 2: downloads that finish, and can be seen (built).**
 - An Android job goes on with what is missing on any network, with a notification while it works.
 - A Downloads screen: each thing kept with its progress and size, what failed and why, free space, the limit for songs kept by themselves.
-- Library: "On this phone" as a filter, chosen by itself while away. Search and Home follow it.
+- Library: "On this phone" as a filter, chosen by itself while away. Search and Home follow it. The desktop app has a page
+  for it instead, which takes the home page's place while away: what is left, what failed, albums and songs.
 
 **Step 3: another device plays at once (built).**
 - One request edits the queue and has the active device play it (`play` on `POST /api/queue`).
