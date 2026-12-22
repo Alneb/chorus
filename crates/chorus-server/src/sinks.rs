@@ -279,9 +279,10 @@ impl AccountSink {
         if self.told.swap(refusal.is_some(), Ordering::Relaxed) == refusal.is_some() {
             return;
         }
-        match &refusal {
-            Some(r) => warn!(reason = %r.reason, "Last.fm refuses this server's API account: its deliveries wait"),
-            None => info!("Last.fm accepts this server's API account again"),
+        if let Some(r) = &refusal {
+            warn!(reason = %r.reason, "Last.fm refuses this server's API account: its deliveries wait");
+        } else {
+            info!("Last.fm accepts this server's API account again");
         }
         let res = async {
             let mut tx = self.store.write().await?;
