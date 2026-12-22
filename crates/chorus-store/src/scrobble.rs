@@ -16,7 +16,7 @@ use chorus_domain::id::{
     DeviceId, Id, Isrc, ListenId, ListenUid, Mbid, RecordingId, ScrobbleAccountId, TrackId, Uid, UserId,
 };
 
-use crate::sink::AccountRef;
+use crate::sink::{AccountRef, generation};
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{
     EndReason, EventSeq, HANDOVER_WITHIN_MS, ImportSource, ListenFacts, ListenOrigin, ListenText, MAX_EVENTS_PER_PLAY,
@@ -293,6 +293,8 @@ pub struct OutgoingListen {
 pub struct Claimed {
     /// The account it goes to (its protocol is the claiming sink's).
     pub account: ScrobbleAccountId,
+    /// The credential's generation when it was claimed ([`WriteTx::credential_changed`]).
+    pub generation: u32,
     pub listen: OutgoingListen,
     pub delivery: Delivery,
 }
@@ -877,11 +879,16 @@ impl WriteTx {
         let source = l.origin.import_source().map(ImportSource::as_str);
         let play = play.map(|p| p.uuid().hyphenated().to_string());
         let (now, uuid) = (self.now().0, crate::library::public_id());
+        // SQLite hands the highest id out again once its row is deleted. A listen's id is never reused:
+        // a late answer about the deleted one would mark the new one sent, and its delete job
+        // (`listen:<id>`) would be replaced by the new one's.
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO listen (uuid, user_id, listened_at, messy_key, artist, title, release, release_artist, track_number,
-                                   duration_ms, recording_mbid, release_mbid, artist_mbids, isrc, client, origin, device_id,
-                                   import_source, play_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            r#"INSERT INTO listen (id, uuid, user_id, listened_at, messy_key, artist, title, release, release_artist,
+                                   track_number, duration_ms, recording_mbid, release_mbid, artist_mbids, isrc, client,
+                                   origin, device_id, import_source, play_id, created_at)
+               VALUES (1 + max(ifnull((SELECT max(id) FROM listen), 0),
+                               ifnull((SELECT max(id) FROM retired_uid WHERE entity = 'listen'), 0)),
+                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
             user,
             at,
@@ -1105,7 +1112,7 @@ impl WriteTx {
         let rows = sqlx::query!(
             r#"SELECT o.listen_id AS "id!: i64", o.account_id, o.state, o.attempts, o.next_at, o.last_error, o.reason,
                       o.updated_at, l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number,
-                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
+                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, a.generation
                FROM outbox o JOIN listen l ON l.id = o.listen_id JOIN scrobble_account a ON a.id = o.account_id
                WHERE a.protocol = ?1 AND a.enabled = 1 AND o.state = 'pending' AND o.next_at <= ?2
                  AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = o.listen_id AND k.account_id = o.account_id)
@@ -1143,7 +1150,8 @@ impl WriteTx {
                 at: UnixMs(r.listened_at),
                 text,
             };
-            out.push(Claimed { account: Id::from_raw(r.account_id), listen, delivery });
+            let generation = generation(r.generation)?;
+            out.push(Claimed { account: Id::from_raw(r.account_id), generation, listen, delivery });
         }
         Ok(out)
     }

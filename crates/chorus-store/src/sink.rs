@@ -96,6 +96,11 @@ pub struct NewAccount<'a> {
     pub backfill_since: Option<UnixMs>,
 }
 
+/// `scrobble_account.generation` as read.
+pub(crate) fn generation(v: i64) -> Result<u32> {
+    u32::try_from(v).map_err(|_| corrupt("generation", v.to_string()))
+}
+
 struct RawAccount {
     id: i64,
     uuid: String,
@@ -148,8 +153,7 @@ impl RawAccount {
             enabled: self.enabled != 0,
             account_name: self.account_name,
             sealed: Sealed::from_bytes(self.sealed),
-            generation: u32::try_from(self.generation)
-                .map_err(|_| corrupt("generation", self.generation.to_string()))?,
+            generation: generation(self.generation)?,
             state: AccountState::parse(&self.state).ok_or_else(|| corrupt("state", &self.state))?,
             last_error: last_error(self.last_error.as_deref(), self.last_error_text, self.last_error_at)?,
             last_ok_at: self.last_ok_at.map(UnixMs),
@@ -366,8 +370,7 @@ impl WriteTx {
             let home = (*new.base_url == new.protocol.default_url()).then_some(new.protocol);
             self.backfill(account, new.user, since, home).await?;
         }
-        let generation = u32::try_from(r.g).map_err(|_| corrupt("generation", r.g.to_string()))?;
-        Ok((account, generation))
+        Ok((account, generation(r.g)?))
     }
 
     /// Queue `user`'s listens since `since` for `account` (those it hasn't got already). When the
@@ -437,6 +440,17 @@ impl WriteTx {
             self.alerts_changed(account).await?;
         }
         Ok(written)
+    }
+
+    /// Whether the account's credential was replaced since `generation` (what a claim saw). An
+    /// answer refusing the old one must not hold the delivery: held ones are released when the
+    /// credential is set, so one held afterwards would wait for ever at a healthy account.
+    pub async fn credential_changed(&mut self, account: ScrobbleAccountId, generation: u32) -> Result<bool> {
+        let a = account.raw();
+        let current = sqlx::query_scalar!("SELECT generation FROM scrobble_account WHERE id = ?", a)
+            .fetch_optional(self.conn())
+            .await?;
+        Ok(current.is_some_and(|g| g != i64::from(generation)))
     }
 
     /// Tell the account's owner's clients that their alerts may have changed ([`Change::Alerts`]).

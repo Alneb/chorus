@@ -276,8 +276,8 @@ _Added in session 004 (M2, agent D). PLAN §2: "Edits and deletes: sent to LB th
 
 ### Deletes
 - `DELETE /api/listens/{id}` and LB `/1/delete-listen` delete the listen **here at once** (`Change::Listen` delete), queue the LB delete in the same transaction, and answer which services keep it. The play and its events stay (so re-judging the play never re-creates the listen).
-- **Known gap:** a listen deleted while its delivery is in flight (claimed, request on the wire) may reach LB after all, with no acknowledgement and so no delete. Rare (a lease window of one request); a later "delete at LB by time" tool could clean it up. [G-048]
-- **Known gap:** a client that resubmits a listen after it was deleted (an offline queue flushing late) stores it again; there is no tombstone. [G-049]
+- **Deleted while in flight:** a listen deleted while its request is on the wire has no acknowledgement yet, so the deletion queues nothing. When the service then accepts it, `settle_batch` finds the delivery gone and queues the delete itself (`WriteTx::delete_late_arrival`). Still open: a crash between the request and its answer, where nobody learns that it arrived. [G-048]
+- **Resubmitted after a delete:** a client sending a deleted listen again (an offline queue flushing late) is ignored: the deletion leaves a tombstone (question 15). [G-049]
 
 ### Ingress
 | Endpoint | Credentials | Does |
@@ -411,7 +411,7 @@ An independent security and correctness pass over all M2 code (ingress, store, o
 | Outbox state machine | `sent` is final (`settle` refuses it); claims skip acked rows; the 5-minute lease covers crashes; `needs_auth` holds per credential generation; job versions keep an in-flight answer from settling a newer wish; deleting a listen cascades its pending deliveries |
 | Units and time zones | ms inside, seconds at the LB and Last.fm boundaries (`from_secs`/`to_secs` saturate); Spotify timestamps are RFC 3339 with offsets |
 | Migration 0005 | The `listen_link` rebuild copies every row and keeps its indexes and cascade |
-| Known gaps | An in-flight delete and the missing tombstone are already documented (open question 15) [G-048, G-049] |
+| In-flight delete, resubmits | Both closed: a listen deleted while being sent is deleted there when the answer comes, and deleted listens leave a tombstone (open question 15) [G-048, G-049] |
 
 
 

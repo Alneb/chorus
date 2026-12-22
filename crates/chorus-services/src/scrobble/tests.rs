@@ -381,6 +381,106 @@ async fn a_deleted_listen_is_deleted_at_listenbrainz_only_if_it_had_it() {
     assert!(matches!(later[..], [ListenInsert::Inserted(_)]), "{later:?}");
 }
 
+/// What happens to the account or the listen while a request to the service is on the wire.
+#[derive(Clone, Copy)]
+enum Meanwhile {
+    /// The person deletes the listen being sent.
+    Deleted,
+    /// The person stores a new credential.
+    NewCredential,
+}
+
+/// A sink during whose request something happens, and which then answers `answer`.
+struct SlowSink<'a> {
+    w: &'a World,
+    meanwhile: Meanwhile,
+    answer: Outcome,
+    jobs: Mutex<Vec<Job>>,
+}
+
+impl SlowSink<'_> {
+    async fn happen(&self) {
+        match self.meanwhile {
+            Meanwhile::Deleted => {
+                let sent = self.w.s.store().recent_listens(self.w.user, ListenRange::Latest, 1).await.unwrap();
+                let done = self.w.s.delete_listen(self.w.user, sent[0].id).await.unwrap().unwrap();
+                assert!(done.deleting_at.is_empty(), "no acknowledgement yet");
+            }
+            Meanwhile::NewCredential => {
+                let mut tx = self.w.s.store().write().await.unwrap();
+                chorus_store::sink_test_support::add_account(&mut tx, self.w.user, Sink::ListenBrainz).await;
+                tx.commit().await.unwrap();
+            }
+        }
+    }
+}
+
+impl ScrobbleSink for SlowSink<'_> {
+    fn sink(&self) -> Sink {
+        Sink::ListenBrainz
+    }
+
+    async fn submit(
+        &self,
+        _account: chorus_domain::id::ScrobbleAccountId,
+        listens: &[chorus_store::OutgoingListen],
+    ) -> Vec<Outcome> {
+        self.happen().await;
+        vec![self.answer.clone(); listens.len()]
+    }
+
+    async fn now_playing(&self, _user: UserId, _text: &ListenText) -> Result<(), RetryClass> {
+        self.happen().await;
+        Ok(())
+    }
+
+    async fn run_job(&self, _account: chorus_domain::id::ScrobbleAccountId, job: &Job) -> Outcome {
+        self.jobs.lock().unwrap().push(job.clone());
+        if matches!(self.meanwhile, Meanwhile::NewCredential) {
+            self.happen().await;
+        }
+        self.answer.clone()
+    }
+}
+
+/// A listen deleted while ListenBrainz is taking it is deleted there too [G-048], and the next
+/// listen (which would get the deleted one's row id again) still goes out.
+#[tokio::test]
+async fn a_listen_deleted_while_being_sent_is_deleted_there_too() {
+    let w = world().await;
+    let old = w.s.submit(&[external(&w, 1_700_000_000_000, "Burial", "Archangel")]).await.unwrap();
+    let slow = SlowSink { w: &w, meanwhile: Meanwhile::Deleted, answer: Outcome::Accepted, jobs: Mutex::default() };
+    let r = deliver_due(w.s.store(), &slow, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.claimed, r.stale, r.jobs, r.sent), (2, 1, 1, 1), "the listen, then its delete");
+    assert!(matches!(&slow.jobs.lock().unwrap()[..], [Job::DeleteListen { title, .. }] if title == "Archangel"));
+    let new = w.s.submit(&[external(&w, 1_700_000_900_000, "Burial", "Untrue")]).await.unwrap();
+    assert_ne!(new[0].id(), old[0].id(), "a listen's id is never used again");
+    let lb = FakeSink::new(Sink::ListenBrainz, vec![]);
+    let r = deliver_due(w.s.store(), &lb, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.claimed, r.sent), (1, 1));
+}
+
+/// The service refuses the old token after the person already stored a new one: the delivery goes
+/// again with the new one, instead of waiting for a credential nobody will be asked for.
+#[tokio::test]
+async fn an_answer_about_a_replaced_credential_holds_nothing() {
+    let w = world().await;
+    w.s.submit(&[external(&w, 1_700_000_000_000, "Burial", "Archangel")]).await.unwrap();
+    let refused = Outcome::Refused { class: RetryClass::Auth, reason: "bad token".into() };
+    let slow = SlowSink { w: &w, meanwhile: Meanwhile::NewCredential, answer: refused, jobs: Mutex::default() };
+    let r = deliver_due(w.s.store(), &slow, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.claimed, r.held, r.retrying), (1, 0, 1));
+    let lb = FakeSink::new(Sink::ListenBrainz, vec![]);
+    let r = deliver_due(w.s.store(), &lb, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.claimed, r.sent), (1, 1));
+    // Jobs follow the same rule.
+    w.s.star_track(w.user, w.track, true).await.unwrap();
+    let r = deliver_due(w.s.store(), &slow, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.jobs, r.held, r.retrying), (1, 0, 1));
+    let r = deliver_due(w.s.store(), &lb, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.jobs, r.sent), (1, 1));
+}
+
 /// Open question 25: an import resolves each distinct text once (`FindCache`), and that gives
 /// exactly what resolving every listen did: the same links found, the same listens stored.
 #[tokio::test]
