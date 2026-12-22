@@ -160,7 +160,13 @@ impl Shelf {
 
     fn own(&self, recording: RecordingUid, streams: bool) -> Own {
         match &self.coming {
-            Some(coming) if streams => if coming.contains(&recording) { Own::Coming } else { Own::Can },
+            Some(coming) if streams => {
+                if coming.contains(&recording) {
+                    Own::Coming
+                } else {
+                    Own::Can
+                }
+            }
             _ => Own::No,
         }
     }
@@ -206,7 +212,11 @@ impl Shelf {
         let Some(coming) = &mut self.coming else { return };
         let coming = Arc::make_mut(coming);
         for song in songs {
-            if on { coming.insert(*song) } else { coming.remove(song) };
+            if on {
+                coming.insert(*song)
+            } else {
+                coming.remove(song)
+            };
         }
     }
 
@@ -311,7 +321,12 @@ impl Shelf {
         let known: HashSet<_> = self.songs.iter().collect();
         // One that isn't of the library, yet on this phone.
         let loose = self.here.union(&before.here).filter(|t| !known.contains(t));
-        self.songs.iter().chain(loose).filter(|t| marks(self, **t) != marks(before, **t)).filter_map(|t| self.song(*t)).collect()
+        self.songs
+            .iter()
+            .chain(loose)
+            .filter(|t| marks(self, **t) != marks(before, **t))
+            .filter_map(|t| self.song(*t))
+            .collect()
     }
 
     /// The covers of the first four albums among `tracks`.
@@ -398,7 +413,8 @@ impl Shelf {
             }
             Place::Playlist { id } => {
                 let id = id.parse().ok()?;
-                let tracks = self.library.playlist(id).map(|p| self.in_order(p).into_iter().map(|i| p.tracks[i]).collect());
+                let tracks =
+                    self.library.playlist(id).map(|p| self.in_order(p).into_iter().map(|i| p.tracks[i]).collect());
                 (ContextRef::Playlist { id }, tracks.unwrap_or_default())
             }
             Place::Songs => (ContextRef::Library, self.songs.to_vec()),
@@ -480,7 +496,15 @@ impl Shelf {
                 let shown = self.in_order(p).into_iter().filter(|i| p.editable && self.song(p.tracks[*i]).is_some());
                 let entries = shown.filter_map(|i| Some(p.places.get(i)?.to_string())).collect();
                 let order = Some(orders::sorting(self.sorts.get(&p.id).copied()));
-                Page { title: p.name.clone(), by: p.owner.clone(), entries, order, mine: p.mine, smart: p.smart, ..page }
+                Page {
+                    title: p.name.clone(),
+                    by: p.owner.clone(),
+                    entries,
+                    order,
+                    mine: p.mine,
+                    smart: p.smart,
+                    ..page
+                }
             }
             Place::Here => Page { title: "On this phone".to_owned(), ..page },
             Place::Loved => Page { title: "Loved songs".to_owned(), ..page },
@@ -826,7 +850,8 @@ pub mod tests {
         let s = shelf();
         let years: Vec<_> = s.albums(&by("year"), Where::All).into_iter().map(|a| a.year).collect();
         assert_eq!(years, [Some(2007), Some(1999)]);
-        let titles = |how: &Sorting| s.songs(how, Where::All).into_iter().map(|s| (s.letter, s.title)).collect::<Vec<_>>();
+        let titles =
+            |how: &Sorting| s.songs(how, Where::All).into_iter().map(|s| (s.letter, s.title)).collect::<Vec<_>>();
         assert_eq!(titles(&by("title")), [("A".into(), "apple".into()), ("T".into(), "The Zebra".to_owned())]);
         assert!(titles(&by("length")).iter().all(|(letter, _)| letter.is_empty()));
         let of = Of::Artist { artist: n(4), otherwise: n(5) };

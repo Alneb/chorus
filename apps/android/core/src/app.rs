@@ -23,8 +23,8 @@ use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
-    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Trouble, Way, Ways, Weight, Where,
-    Words,
+    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Trouble, Way, Ways,
+    Weight, Where, Words,
 };
 use crate::words;
 
@@ -241,7 +241,11 @@ impl Chorus {
             // Shown with the press; what is written after it says the same.
             live.mark(|s| {
                 let loved = Arc::make_mut(&mut s.loved);
-                if on { loved.insert(recording) } else { loved.remove(&recording) };
+                if on {
+                    loved.insert(recording)
+                } else {
+                    loved.remove(&recording)
+                };
             });
             let queued = client.writes().queue(Op::Like { recording, feeling: on.then_some(Feeling::Love) }).await;
             live.read_hearts().await;

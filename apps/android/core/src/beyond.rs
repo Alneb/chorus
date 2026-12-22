@@ -213,10 +213,17 @@ impl Chorus {
             let a = live.session.client.api().full_album(&format!("chorus:{edition}")).await.map_err(Trouble::of)?;
             let file = |t: &&FullTrackDto| matches!(&t.play, PlayWithDto::Ours { track } if track.streamed.is_none());
             let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-            let (here, all, known) = (count(a.tracks.iter().filter(file).count()), count(a.tracks.len()), a.list_from != "ours");
+            let (here, all, known) =
+                (count(a.tracks.iter().filter(file).count()), count(a.tracks.len()), a.list_from != "ours");
             let songs: Vec<Listed> = a.tracks.into_iter().map(|t| listed(&live, t)).collect();
             let missing = songs.iter().any(|s| s.song.is_none());
-            Ok(Some(WholeAlbum { songs: if missing { songs } else { Vec::new() }, here, all, known, can_own: live.shelf().coming.is_some() }))
+            Ok(Some(WholeAlbum {
+                songs: if missing { songs } else { Vec::new() },
+                here,
+                all,
+                known,
+                can_own: live.shelf().coming.is_some(),
+            }))
         })
         .await
     }
@@ -242,7 +249,10 @@ impl Chorus {
             };
             Ok(match saved.left {
                 0 => going,
-                n => format!("{going} It still looks for {} of it.", plural(usize::try_from(n).unwrap_or(usize::MAX), "song")),
+                n => format!(
+                    "{going} It still looks for {} of it.",
+                    plural(usize::try_from(n).unwrap_or(usize::MAX), "song")
+                ),
             })
         })
         .await

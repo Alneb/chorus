@@ -16,7 +16,8 @@ use crate::browse::Sorting;
 use crate::live::{Live, unix_now};
 use crate::shelf::{self, Shelf};
 use crate::views::{
-    Album, Alert, Button, Counted, Day, Home, Listen, Often, Place, Ranked, Since, Sounding, Statistics, Trouble, Week, Where,
+    Album, Alert, Button, Counted, Day, Home, Listen, Often, Place, Ranked, Since, Sounding, Statistics, Trouble, Week,
+    Where,
 };
 
 /// Albums on one shelf.
@@ -82,8 +83,10 @@ impl Chorus {
     pub async fn steer_app(self: Arc<Self>, device: String, button: Button) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         let device = device.parse().map_err(Trouble::of)?;
-        self.on_core(async move { live.session.client.api().steer_app(device, button.into()).await.map_err(Trouble::of) })
-            .await
+        self.on_core(
+            async move { live.session.client.api().steer_app(device, button.into()).await.map_err(Trouble::of) },
+        )
+        .await
     }
 
     /// Take a listen out of the history, here and at the services it was sent to.

@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use chorus_client_core::offline::size_label;
-use chorus_wire::downloads::{DownloadDto, DownloadFormat, DownloadNowDto, DownloadStateDto, DownloadStepDto, DownloadsDto};
+use chorus_wire::downloads::{
+    DownloadDto, DownloadFormat, DownloadNowDto, DownloadStateDto, DownloadStepDto, DownloadsDto,
+};
 
 use crate::app::Chorus;
 use crate::shelf::Shelf;
@@ -146,7 +148,8 @@ fn shown(shelf: &Shelf, all: &DownloadsDto) -> Fetches {
         Fetch { says: step(n), part: part(n), ..fetch }
     });
     let filed = of(DownloadStateDto::Filed);
-    let waiting: Vec<_> = filed.chain(of(DownloadStateDto::Waiting).filter(|d| Some(d.recording) != arriving)).collect();
+    let waiting: Vec<_> =
+        filed.chain(of(DownloadStateDto::Waiting).filter(|d| Some(d.recording) != arriving)).collect();
     let held = all.read_only || all.pause.is_some();
     let songs = waiting.len() as u64 + u64::from(now.is_some());
     Fetches {
@@ -343,7 +346,10 @@ mod tests {
         let f = shown(&crate::shelf::tests::shelf(), &all);
         let arriving = f.now.unwrap();
         assert_eq!((arriving.says.as_str(), arriving.part), ("Downloading · 2 MB of 8 MB", Some(25)));
-        assert_eq!(f.waiting.iter().map(|w| w.rows[0].says.as_str()).collect::<Vec<_>>(), ["Downloaded, being added", ""]);
+        assert_eq!(
+            f.waiting.iter().map(|w| w.rows[0].says.as_str()).collect::<Vec<_>>(),
+            ["Downloaded, being added", ""]
+        );
         assert_eq!(f.failed[0].rows[0].says, "gone from the service");
         assert!(f.done.is_empty());
     }
