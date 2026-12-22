@@ -2044,12 +2044,22 @@ impl App {
                 self.say(format!("searching the library for {artist} \u{2014} {title}…"));
                 self.services.find_candidates(key, artist, title);
             }
+            ListenItem::Heard(song) => self.play_heard(song),
             item @ ListenItem::Candidate { .. } => self.services.listens_act(self.listens.shelf, Some(item)),
             ListenItem::Listen(_) | ListenItem::Suspect { .. } => {
                 let key = self.keymap.first(Scope::Listens, Action::ListenRemove).unwrap_or_else(|| "x".into());
                 self.say(format!("{key} deletes a listen (twice) or unlinks a doubtful link"));
             }
         }
+    }
+
+    /// The most played songs from this one on (those this device's library holds).
+    fn play_heard(&mut self, song: TrackUid) {
+        let tracks: Vec<TrackUid> = self.listens.heard().filter(|t| self.library.tracks.contains_key(t)).collect();
+        let Some(start) = tracks.iter().position(|t| *t == song) else {
+            return self.say("this song isn't in the library here yet".into());
+        };
+        self.services.player(Command::Edit(QueueOp::Replace { tracks, start }));
     }
 
     /// `x`: a listen is deleted on the second press; a doubtful link is unlinked for good.
@@ -2065,7 +2075,7 @@ impl App {
                 self.listens.confirm = None;
                 self.services.listens_act(self.listens.shelf, Some(item));
             }
-            ListenItem::Text { .. } | ListenItem::Candidate { .. } => {}
+            ListenItem::Heard(_) | ListenItem::Text { .. } | ListenItem::Candidate { .. } => {}
         }
     }
 

@@ -449,7 +449,7 @@ pub fn reading(f: &mut Frame, app: &mut App, theme: Theme) {
     f.render_widget(Paragraph::new(hint).style(dim()), note);
 }
 
-/// The Listens popup [G-086]: the open shelf among the three, its lines, what the keys do.
+/// The Listens popup [G-086]: the open shelf among the five, its lines, what the keys do.
 pub fn listens(f: &mut Frame, app: &mut App, theme: Theme) {
     use crate::listens::{Item, Shelf};
     let n = app.listens.lines().len();
@@ -459,7 +459,8 @@ pub fn listens(f: &mut Frame, app: &mut App, theme: Theme) {
         .collect::<Vec<_>>()
         .join("  ");
     let empty = match app.listens.shelf {
-        Shelf::History => "No listens yet.",
+        Shelf::History | Shelf::Most => "No listens yet.",
+        Shelf::Month => "Nothing was played in the last 30 days.",
         Shelf::Unlinked => "Every listen is linked to a song.",
         Shelf::Suspicious => "No doubtful links.",
     };
@@ -481,6 +482,7 @@ pub fn listens(f: &mut Frame, app: &mut App, theme: Theme) {
         Shelf::History => {
             "x twice deletes the selected listen. Tab: the next shelf. r: link what can be linked now.".to_owned()
         }
+        Shelf::Most | Shelf::Month => "Enter plays them from the selected song on. Tab: the next shelf.".to_owned(),
         Shelf::Unlinked => format!(
             "Enter lists the library's songs for the text; Enter on one links its listens. {} unlinked in all.",
             app.listens.total.unwrap_or(0)

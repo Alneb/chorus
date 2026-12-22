@@ -377,10 +377,11 @@ the page again. On a matched entry Enter still plays from there.
 Left: playlist folders (no TUI row asks for them yet: the Playlists view is flat).
 
 ### Listens (session 017) [G-086, TUI part]
-`L` opens the Listens popup: three shelves, `Tab` / `→` / `l` between them. **History**: the
+`L` opens the Listens popup: five shelves, `Tab` / `→` / `l` between them. **History**: the
 person's listens, newest first ("2026-12-11 · Burial — Archangel · external", "· not linked"
 when no song is linked); `x` twice deletes the selected one (the first press says what the second
-does: the listen goes here and, when the account allows, where it was scrobbled). **Unlinked**:
+does: the listen goes here and, when the account allows, where it was scrobbled). **Most played** and **Last 30
+days** [G-116]: the songs with the most listens; Enter plays the shelf from that song on. **Unlinked**:
 the texts no song is linked to, with their listen counts; Enter searches the library for
 "artist title" and, when that finds nothing (a typo, a live version), lists the artist's songs;
 Enter on a candidate links every listen of that text. **Suspicious**: the links the resolver is

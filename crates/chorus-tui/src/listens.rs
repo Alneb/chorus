@@ -1,26 +1,35 @@
-//! The Listens popup [G-086] (`L`): three shelves, Tab between them. History (newest first; `x`
-//! twice deletes a listen, here and where it was scrobbled when the account allows), Unlinked
+//! The Listens popup [G-086] (`L`): five shelves, Tab between them. History (newest first; `x`
+//! twice deletes a listen, here and where it was scrobbled when the account allows), Most played
+//! and Last 30 days (the songs with the most listens [G-116]; Enter plays the shelf from there), Unlinked
 //! (texts no song is linked to; Enter searches the library for the text and lists candidates
 //! under it, Enter on one links every listen of that text) and Suspicious (links the resolver
 //! is least sure of; `x` unlinks for good). `r` runs the resolver now. Online only.
 
-use chorus_domain::id::{ListenUid, RecordingUid};
+use chorus_client_core::client::Client;
+use chorus_client_core::listens as lines;
+use chorus_domain::id::{ListenUid, RecordingUid, TrackUid};
 use ratatui::widgets::ListState;
+
+use crate::event::Event;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Shelf {
     #[default]
     History,
+    Most,
+    Month,
     Unlinked,
     Suspicious,
 }
 
 impl Shelf {
-    pub const ALL: [Self; 3] = [Self::History, Self::Unlinked, Self::Suspicious];
+    pub const ALL: [Self; 5] = [Self::History, Self::Most, Self::Month, Self::Unlinked, Self::Suspicious];
 
     pub const fn title(self) -> &'static str {
         match self {
             Self::History => "History",
+            Self::Most => "Most played",
+            Self::Month => "Last 30 days",
             Self::Unlinked => "Unlinked",
             Self::Suspicious => "Suspicious",
         }
@@ -36,6 +45,8 @@ impl Shelf {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
     Listen(ListenUid),
+    /// A song played often.
+    Heard(TrackUid),
     /// An unlinked text: its key, and what was scrobbled (searched for in the library).
     Text {
         key: String,
@@ -83,6 +94,11 @@ impl Listens {
         self.rows.selected().and_then(|i| self.lines().get(i))
     }
 
+    /// The songs of a most-played shelf, in its order.
+    pub fn heard(&self) -> impl Iterator<Item = TrackUid> {
+        self.lines().iter().filter_map(|l| if let Item::Heard(t) = l.item { Some(t) } else { None })
+    }
+
     pub fn open(&mut self, which: Shelf) {
         *self = Self { shelf: which, ..Self::default() };
     }
@@ -113,6 +129,45 @@ impl Listens {
             self.rows.select(Some(at + 1));
         }
     }
+}
+
+/// Ask the server for a shelf.
+pub async fn read(client: &Client, which: Shelf) -> Event {
+    const PAGE: u32 = 100;
+    let api = client.api();
+    let (got, total) = match which {
+        Shelf::History => (
+            api.listens(None, Some(PAGE))
+                .await
+                .map(|ls| ls.iter().map(|l| Line { text: lines::listen_line(l), item: Item::Listen(l.id) }).collect()),
+            None,
+        ),
+        Shelf::Most | Shelf::Month => (
+            api.heard_songs(true, (which == Shelf::Month).then_some(30), PAGE).await.map(|songs| {
+                songs.iter().map(|s| Line { text: lines::heard_line(s), item: Item::Heard(s.track.id) }).collect()
+            }),
+            None,
+        ),
+        Shelf::Unlinked => match api.unlinked(Some(PAGE), None).await {
+            Ok(page) => {
+                let to = |u: &chorus_wire::links::UnlinkedDto| Line {
+                    text: lines::unlinked_line(u),
+                    item: Item::Text { key: u.key.clone(), artist: u.text.artist.clone(), title: u.text.title.clone() },
+                };
+                (Ok(page.items.iter().map(to).collect()), Some(page.total))
+            }
+            Err(e) => (Err(e), None),
+        },
+        Shelf::Suspicious => (
+            api.suspicious(None, Some(PAGE)).await.map(|ss| {
+                ss.iter()
+                    .map(|s| Line { text: lines::suspect_line(s), item: Item::Suspect { key: s.key.clone() } })
+                    .collect()
+            }),
+            None,
+        ),
+    };
+    Event::Listens(which, got.map_err(|e| e.to_string()), total)
 }
 
 #[cfg(test)]

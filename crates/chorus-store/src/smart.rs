@@ -196,22 +196,11 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let places = places(songs);
-        for id in loved {
-            if let Some(s) = places.get(&id).and_then(|i| songs.get_mut(*i)) {
-                s.loved = true;
-            }
-        }
-        for r in rated {
-            if let Some(s) = places.get(&r.id).and_then(|i| songs.get_mut(*i)) {
-                s.stars = u8::try_from(r.stars).unwrap_or(0);
-            }
-        }
-        for r in heard {
-            if let Some(s) = places.get(&r.id).and_then(|i| songs.get_mut(*i)) {
-                (s.plays, s.last_heard) = (u32_of(r.plays), Some(UnixMs(r.last)));
-            }
-        }
+        mark(songs, loved.into_iter().map(|id| (id, ())), |s, ()| s.loved = true);
+        mark(songs, rated.into_iter().map(|r| (r.id, r.stars)), |s, stars| s.stars = u8::try_from(stars).unwrap_or(0));
+        mark(songs, heard.into_iter().map(|r| (r.id, r)), |s, r| {
+            (s.plays, s.last_heard) = (u32_of(r.plays), Some(UnixMs(r.last)));
+        });
         Ok(())
     }
 
@@ -222,12 +211,7 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let places = places(songs);
-        for r in rows {
-            if let Some(s) = places.get(&r.id).and_then(|i| songs.get_mut(*i)) {
-                s.genres.push(r.name);
-            }
-        }
+        mark(songs, rows.into_iter().map(|r| (r.id, r.name)), |s, name| s.genres.push(name));
         Ok(())
     }
 
@@ -239,18 +223,19 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let places = places(songs);
-        for r in rows {
-            if let Some(s) = places.get(&r.id).and_then(|i| songs.get_mut(*i)) {
-                s.composers.push(r.name);
-            }
-        }
+        mark(songs, rows.into_iter().map(|r| (r.id, r.name)), |s, name| s.composers.push(name));
         Ok(())
     }
 }
 
-fn places(songs: &[SongFacts]) -> HashMap<i64, usize> {
-    songs.iter().enumerate().map(|(i, s)| (s.recording.raw(), i)).collect()
+/// Put what was read about each recording on its song, where it is one of them.
+fn mark<T>(songs: &mut [SongFacts], read: impl Iterator<Item = (i64, T)>, put: impl Fn(&mut SongFacts, T)) {
+    let places: HashMap<i64, usize> = songs.iter().enumerate().map(|(i, s)| (s.recording.raw(), i)).collect();
+    for (recording, what) in read {
+        if let Some(s) = places.get(&recording).and_then(|i| songs.get_mut(*i)) {
+            put(s, what);
+        }
+    }
 }
 
 impl WriteTx {

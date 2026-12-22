@@ -566,7 +566,7 @@ impl Services {
     /// A shelf of the Listens popup [G-086] (online only).
     pub fn load_listens(&self, which: crate::listens::Shelf) {
         let client = self.session.client.clone();
-        self.spawn(async move { listens(&client, which).await });
+        self.spawn(async move { crate::listens::read(&client, which).await });
     }
 
     /// The library's songs an unlinked text might be: the server's search for "artist title",
@@ -610,11 +610,12 @@ impl Services {
                 Some(Item::Suspect { key }) => {
                     api.unlink_text(&key, Some(true)).await.map(|_| "unlinked; it stays unlinked".to_owned())
                 }
+                Some(Item::Heard(_)) => Ok("Enter plays it".to_owned()),
                 Some(Item::Text { .. }) => Ok("Enter lists the library's candidates".to_owned()),
                 None => api.resolve_listens().await.map(|r| format!("the resolver linked {}", r.linked)),
             };
             drop(events.send(Event::Notice(said.unwrap_or_else(|e| format!("not done: {e}")))));
-            listens(&session.client, which).await
+            crate::listens::read(&session.client, which).await
         });
     }
 
@@ -903,40 +904,6 @@ async fn library_candidates(client: &Client, artist: &str, title: &str) -> Vec<c
         return hits;
     }
     api.search(artist, Some(10)).await.map(|r| r.tracks).unwrap_or_default()
-}
-
-async fn listens(client: &Client, which: crate::listens::Shelf) -> Event {
-    use crate::listens::{Item, Line, Shelf};
-    use chorus_client_core::listens as lines;
-    const PAGE: u32 = 100;
-    let api = client.api();
-    let (got, total) = match which {
-        Shelf::History => (
-            api.listens(None, Some(PAGE))
-                .await
-                .map(|ls| ls.iter().map(|l| Line { text: lines::listen_line(l), item: Item::Listen(l.id) }).collect()),
-            None,
-        ),
-        Shelf::Unlinked => match api.unlinked(Some(PAGE), None).await {
-            Ok(page) => {
-                let to = |u: &chorus_wire::links::UnlinkedDto| Line {
-                    text: lines::unlinked_line(u),
-                    item: Item::Text { key: u.key.clone(), artist: u.text.artist.clone(), title: u.text.title.clone() },
-                };
-                (Ok(page.items.iter().map(to).collect()), Some(page.total))
-            }
-            Err(e) => (Err(e), None),
-        },
-        Shelf::Suspicious => (
-            api.suspicious(None, Some(PAGE)).await.map(|ss| {
-                ss.iter()
-                    .map(|s| Line { text: lines::suspect_line(s), item: Item::Suspect { key: s.key.clone() } })
-                    .collect()
-            }),
-            None,
-        ),
-    };
-    Event::Listens(which, got.map_err(|e| e.to_string()), total)
 }
 
 async fn deleted(client: &Client) -> Event {

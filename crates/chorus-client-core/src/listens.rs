@@ -118,6 +118,12 @@ pub fn listen_line(l: &ListenDto) -> String {
     format!("{} · {} \u{2014} {} · {}{linked}", l.at.date(), l.artist, l.title, l.origin.as_str())
 }
 
+/// "Burial — Archangel · 12 plays · last 2026-12-11".
+pub fn heard_line(s: &HeardSong) -> String {
+    let plays = crate::format::plural(usize::try_from(s.plays).unwrap_or(usize::MAX), "play");
+    format!("{} \u{2014} {} · {plays} · last {}", s.track.artist, s.track.title, s.last_at.date())
+}
+
 /// "Burial — Archangel · 3 listens · last 2026-12-11", "(kept unlinked)" when a person said so.
 pub fn unlinked_line(u: &UnlinkedDto) -> String {
     let kept = if u.kept_unlinked { " · kept unlinked" } else { "" };
