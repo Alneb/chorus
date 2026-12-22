@@ -93,7 +93,7 @@ async fn a_search_splits_the_artist_from_the_title() {
     assert_eq!(found[0].values(FieldId::Release(ReleaseField::MediumFormat)).collect::<Vec<_>>(), ["vinyl"]);
     // A song has no record of its own there: nothing to ask.
     let song = Facts { title: Some("Ebb".into()), ..Facts::default() };
-    assert!(source(&m).candidates(&query(RecordKind::Recording, song), 5).await.unwrap().is_empty());
+    assert_eq!(source(&m).candidates(&query(RecordKind::Recording, song), 5).await.unwrap(), []);
     assert_eq!(m.seen().len(), 1);
 }
 
