@@ -142,6 +142,11 @@
     left: 0;
     white-space: nowrap;
   }
+  /* At the end of a long chart a date grows to the left, or the edge would cut it. */
+  .bars li:nth-child(n + 12):nth-last-child(-n + 3) small {
+    right: 0;
+    left: auto;
+  }
   .read {
     position: absolute;
     overflow: hidden;

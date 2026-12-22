@@ -95,6 +95,13 @@ void test("an album plays whole from a song in its middle, and goes on", () =>
     await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
     await page.getByRole("button", { name: "Next", exact: true }).first().click();
     await queueIs(page, ["Morning", "Noon", "Evening", "> Midnight"]);
+    // What played takes the place of what comes, and gives it back.
+    const panel = page.getByRole("complementary").last();
+    await panel.getByRole("button", { name: "Played before" }).click();
+    await panel.getByRole("heading", { name: "Played before" }).waitFor();
+    await panel.getByText("Evening", { exact: true }).waitFor();
+    await panel.getByRole("button", { name: "Next songs" }).click();
+    await panel.getByRole("heading", { name: "Played before" }).waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Previous", exact: true }).first().click();
     await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
   }));

@@ -228,14 +228,14 @@ fun PlayerSheet(heard: Heard, sheets: PlayerSheets) {
   Box(Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat().coerceAtLeast(1f); sheets.queue.height = sheet.height; sheets.words.height = sheet.height }) {
     if (song != null && sheet.shown) {
       BackHandler(sheet.open) { sheet.go(false) }
-      Box(Modifier.offset { IntOffset(0, ((1f - sheet.at.value) * sheet.height).roundToInt()) }.unread(sheets.queue).unread(sheets.words)) { Tinted(song.cover) { Full(heard, song, sheets) } }
+      Box(Modifier.offset { IntOffset(0, ((1f - sheet.at.value) * sheet.height).roundToInt()) }.unread(sheets.queue).unread(sheets.words)) { Tinted(song.cover, Modifier.fillMaxSize()) { Full(heard, song, sheets) } }
       if (sheets.queue.shown) {
         BackHandler(sheets.queue.open) { sheets.queue.go(false) }
-        Box(Modifier.offset { IntOffset(0, ((1f - sheets.queue.at.value) * sheet.height).roundToInt()) }) { Tinted(song.cover) { QueueScreen(heard.player, sheets.queue) } }
+        Box(Modifier.offset { IntOffset(0, ((1f - sheets.queue.at.value) * sheet.height).roundToInt()) }) { Tinted(song.cover, Modifier.fillMaxSize()) { QueueScreen(heard.player, sheets.queue) } }
       }
       if (sheets.words.shown) {
         BackHandler(sheets.words.open) { sheets.words.go(false) }
-        Box(Modifier.offset { IntOffset(0, ((1f - sheets.words.at.value) * sheet.height).roundToInt()) }) { Tinted(song.cover) { WordsScreen(heard, song, sheets.words) } }
+        Box(Modifier.offset { IntOffset(0, ((1f - sheets.words.at.value) * sheet.height).roundToInt()) }) { Tinted(song.cover, Modifier.fillMaxSize()) { WordsScreen(heard, song, sheets.words) } }
       }
     }
   }

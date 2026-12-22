@@ -202,10 +202,10 @@
 <!-- Songs dragged from any list join the queue here. -->
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
 {#if back}
-  <h3 class="alone">Played before<span class="figures">{count(before.length, "song")}</span>{@render turn()}</h3>
+  <div class="head"><h3>Played before</h3><span class="figures">{count(before.length, "song")}</span>{@render turn()}</div>
   {@render beside(before)}
 {:else if entries.length === 0}
-  <h3 class="alone">Next{@render turn()}</h3>
+  <div class="head"><h3>Next</h3>{@render turn()}</div>
   {#if round.length === 0}<p><small>Nothing after this song. Songs you queue come here.</small></p>{/if}
 {:else}
   <div
@@ -215,11 +215,11 @@
     {#if gap !== undefined}<i class="here" style:top="{gap * ROW}px"></i>{/if}
     {#each drawn as { row, i } ("entry" in row ? row.entry.id : row.head)}
       {#if "head" in row}
-        <h3 class="over" class:first={i === 0} style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
-          {row.head === "queued" ? "In your queue" : "Next"}<span class="figures">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}</span>
+        <div class="head over" class:first={i === 0} style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
+          <h3>{row.head === "queued" ? "In your queue" : "Next"}</h3><span class="figures">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}</span>
           {#if row.head === "queued"}<button type="button" class="small" onclick={player.clearQueued}>Clear</button>{/if}
           {#if i === 0}{@render turn()}{/if}
-        </h3>
+        </div>
       {:else}
         {@const e = row.entry}
         {@const t = known.get(e.track)}
@@ -264,7 +264,7 @@
     margin: -12px -8px 0;
     outline: none;
   }
-  h3 {
+  .head {
     display: flex;
     align-items: center;
     height: 56px;
@@ -283,7 +283,7 @@
   .first {
     padding-top: 0;
   }
-  h3 span {
+  .head span {
     color: var(--ink-soft);
     margin-inline: 8px auto;
     font-size: var(--size-small);
@@ -317,7 +317,7 @@
   .turn {
     margin-inline: auto -8px;
   }
-  h3 span + .turn,
+  .head span + .turn,
   .small + .turn {
     margin-inline-start: 0;
   }

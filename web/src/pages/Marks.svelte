@@ -70,7 +70,7 @@
           </li>
         {/if}
       {:else}
-        <li>Love or rate a song and it shows up here.</li>
+        <li class="none"><small>Love or rate a song and it shows up here.</small></li>
       {/each}
     </ol>
     {#if last !== undefined && !end}<p><button type="button" class="quiet" onclick={() => { notices.attempt(read(last.id)); }}>Show older</button></p>{/if}
@@ -88,6 +88,10 @@
     align-items: center;
     min-height: 46px;
     border-bottom: 1px solid var(--line);
+  }
+  .none {
+    display: block;
+    border: 0;
   }
   .undone .cut {
     opacity: 0.55;

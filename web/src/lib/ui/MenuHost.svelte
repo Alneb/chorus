@@ -34,7 +34,7 @@
                 <DropdownMenu.Item onSelect={after(item.act)} textValue={item.label}>
                   {#snippet child({ props: row })}
                     <div {...row} class="item" class:checked={item.checked} aria-current={item.checked}>
-                      {#if item.icon !== undefined}<Icon name={item.icon} size={18} />{/if}
+                      {#if item.icon !== undefined}<Icon name={item.icon} size={18} />{:else if menu.items.some((i) => i.icon !== undefined)}<span class="no-icon"></span>{/if}
                       <span class="cut">{item.label}</span>
                     </div>
                   {/snippet}
@@ -127,6 +127,11 @@
     from {
       opacity: 0;
     }
+  }
+  /* Its words stand under the others' words. */
+  .no-icon {
+    flex: none;
+    width: 18px;
   }
   .heading {
     padding: 2px 12px 10px;

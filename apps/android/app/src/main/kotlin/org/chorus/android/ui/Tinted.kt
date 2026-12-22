@@ -60,7 +60,7 @@ fun Modifier.ground(colour: State<Color>): Modifier = drawBehind { drawRect(colo
 
 /** `content` in the colours of `cover`, on a panel that fades into them. */
 @Composable
-fun Tinted(cover: String?, modifier: Modifier = Modifier.fillMaxSize(), content: @Composable BoxScope.() -> Unit) {
+fun Tinted(cover: String?, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
   val colours = coloursOf(cover, LocalTheme.current)
   val panel = fading(colours.panel)
   In(colours) { Box(modifier.ground(panel)) { content() } }
