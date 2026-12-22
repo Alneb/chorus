@@ -15675,6 +15675,35 @@
           "inferred"
         ]
       },
+      "AlsoAt": {
+        "type": "object",
+        "description": "Where else a search's row is.",
+        "required": [
+          "provider",
+          "provider_ref"
+        ],
+        "properties": {
+          "hit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As [`RemoteHitDto::hit`]: this one instead."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ProviderId"
+          },
+          "provider_ref": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "AppPassword": {
         "type": "object",
         "description": "A device's derived Subsonic app password (shown on request; it is derived, not stored).",
@@ -25946,6 +25975,13 @@
               "null"
             ],
             "description": "\"Album\", \"Single\", \"EP\" for album rows."
+          },
+          "also": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlsoAt"
+            },
+            "description": "The same thing at other services, for a search's rows."
           },
           "artists": {
             "type": "array",

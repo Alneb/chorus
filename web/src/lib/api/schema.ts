@@ -3848,6 +3848,14 @@ export interface components {
         AliasKind: "name" | "legal" | "search_hint" | "credited_as" | "romanised";
         /** @enum {string} */
         AliasSource: "user" | "musicbrainz" | "file_tag" | "provider" | "scrobble" | "inferred";
+        /** @description Where else a search's row is. */
+        AlsoAt: {
+            /** @description As [`RemoteHitDto::hit`]: this one instead. */
+            hit?: string | null;
+            provider: components["schemas"]["ProviderId"];
+            provider_ref: string;
+            web_url?: string | null;
+        };
         /** @description A device's derived Subsonic app password (shown on request; it is derived, not stored). */
         AppPassword: {
             app_password: string;
@@ -6924,6 +6932,8 @@ export interface components {
             album?: string | null;
             /** @description "Album", "Single", "EP" for album rows. */
             album_type?: string | null;
+            /** @description The same thing at other services, for a search's rows. */
+            also?: components["schemas"]["AlsoAt"][];
             /** @description Every credited artist, in the provider's order. */
             artists: string[];
             /** @description Its picture, served by chorusd (add `&size=` or `?size=` for a thumbnail). */
@@ -8509,6 +8519,7 @@ export type SchemaAlgorithm = components['schemas']['Algorithm'];
 export type SchemaAliasDto = components['schemas']['AliasDto'];
 export type SchemaAliasKind = components['schemas']['AliasKind'];
 export type SchemaAliasSource = components['schemas']['AliasSource'];
+export type SchemaAlsoAt = components['schemas']['AlsoAt'];
 export type SchemaAppPassword = components['schemas']['AppPassword'];
 export type SchemaAppearanceDto = components['schemas']['AppearanceDto'];
 export type SchemaArtistDto = components['schemas']['ArtistDto'];

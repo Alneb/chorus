@@ -19,6 +19,7 @@ use chorus_domain::stream::ExtractorHealth;
 use chorus_domain::time::UnixMs;
 use chorus_services::discover::cover::{Picture, fetch_found, found_path, open_found};
 use chorus_services::discover::hits::{hit_cover, sign_hit};
+use chorus_services::discover::once::once;
 use chorus_services::discover::{
     Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
     SearchAnswer, SearchStatus, UpdateAlert, UpdateStatus, set_hold,
@@ -27,7 +28,7 @@ use chorus_services::model::RowSource;
 use chorus_services::playback::{self, http::Keep};
 use chorus_wire::alerts::{AlertDto, ExtractorUpdateEvent};
 use chorus_wire::discover::{
-    DiscoverSearch, ExtractorAdmin, ExtractorStatusDto, ExtractorVersionsDto, Materialise, Materialised,
+    AlsoAt, DiscoverSearch, ExtractorAdmin, ExtractorStatusDto, ExtractorVersionsDto, Materialise, Materialised,
     ProviderSearchStatus, ProviderStateKind, ProviderStatusDto, ProvidersStatus, RemoteHitDto, SearchOutcome,
     SetExtractorHold, UpdateHoldDto, UpdateStepDto,
 };
@@ -78,7 +79,7 @@ pub(crate) fn looks_up(headers: &HeaderMap) -> bool {
     headers.contains_key(LOOKS_UP_HEADER)
 }
 
-/// Search the stream providers (YouTube Music and YouTube today). Every configured provider is
+/// Search the stream providers, each song, album and artist once with who else has it. Every configured provider is
 /// listed in `providers` with how it did; one that failed or is paused never fails the search.
 #[utoipa::path(get, path = "/api/discover/search", tag = "discover", operation_id = "discover_search",
     params(DiscoverQuery),
@@ -105,8 +106,17 @@ pub async fn search(
 
 fn search_dto(a: SearchAnswer, key: &ServerKey, now: UnixMs) -> DiscoverSearch {
     DiscoverSearch {
-        query: a.query,
-        hits: a.hits.iter().map(|h| hit_dto(h, key, now)).collect(),
+        query: a.query.clone(),
+        hits: once(&a.query, a.hits)
+            .iter()
+            .map(|o| {
+                let also = o.also.iter().map(|h| {
+                    let RemoteHitDto { hit, provider, provider_ref, web_url, .. } = hit_dto(h, key, now);
+                    AlsoAt { hit, provider, provider_ref, web_url }
+                });
+                RemoteHitDto { also: also.collect(), ..hit_dto(&o.hit, key, now) }
+            })
+            .collect(),
         providers: a
             .providers
             .into_iter()
@@ -202,6 +212,7 @@ pub(crate) fn hit_dto(h: &RemoteHit, key: &ServerKey, now: UnixMs) -> RemoteHitD
             RemoteRef::Track { stream, .. } => stream.web_url(),
             RemoteRef::Album(_) | RemoteRef::Artist(_) => None,
         },
+        also: Vec::new(),
     }
 }
 

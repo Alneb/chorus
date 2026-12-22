@@ -1,0 +1,155 @@
+//! Each thing once in a search's answer, whoever has it [G-169] (DISCOVERY.md §9): the rows of the
+//! same song, album or artist at several services make one, with the others behind it.
+//!
+//! * **The same song:** title without its version words, first artist and version alike, and the
+//!   lengths within what a stream may differ. Two rows of one service stay apart when they differ in
+//!   what a person can tell (a live take has another version, an edit another length).
+//! * **The order:** what the words name comes first, then what has every word, then the rest; in each,
+//!   the services' own order. A song's page of a service beats a video of it.
+
+use chorus_domain::key::{KeyKind, NameKey, sort_key};
+use chorus_domain::stream::{RemoteRef, TrackKind};
+use chorus_domain::title::{RecordingVersion, Title, album_key};
+use chorus_providers::stream::RemoteHit;
+
+/// How far the lengths of one song may be apart: this, or [`SHARE`] of it (the stream matcher's own).
+const APART_MS: u64 = 6_000;
+/// A fortieth: 2.5 %.
+const SHARE: u64 = 40;
+
+/// A row, and the same thing at other services.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Once {
+    pub hit: RemoteHit,
+    pub also: Vec<RemoteHit>,
+}
+
+#[derive(PartialEq, Eq)]
+enum Name {
+    Song(NameKey, NameKey, RecordingVersion),
+    Album(String, NameKey),
+    Artist(NameKey),
+}
+
+fn name_of(h: &RemoteHit) -> Name {
+    let artist = NameKey::artist(h.artists.first().map_or("", String::as_str));
+    match &h.target {
+        RemoteRef::Track { .. } => Name::Song(Title::parse(&h.title).core_key(), artist, h.version),
+        RemoteRef::Album(_) => Name::Album(album_key(&h.title), artist),
+        RemoteRef::Artist(_) => Name::Artist(NameKey::artist(&h.title)),
+    }
+}
+
+/// A row that doesn't say its length is taken by its name.
+fn as_long(a: Option<u64>, b: Option<u64>) -> bool {
+    let (Some(a), Some(b)) = (a, b) else { return true };
+    a.abs_diff(b) <= APART_MS.max(a.max(b) / SHARE)
+}
+
+/// Which page of a song is best: the song's own, an upload, a video.
+const fn rank(h: &RemoteHit) -> u8 {
+    match &h.target {
+        RemoteRef::Track { kind: TrackKind::Video, .. } => 2,
+        RemoteRef::Track { kind: TrackKind::Upload, .. } => 1,
+        RemoteRef::Track { kind: TrackKind::Song, .. } | RemoteRef::Album(_) | RemoteRef::Artist(_) => 0,
+    }
+}
+
+/// Words as they are compared: people type without accents.
+fn plain(s: &str) -> String {
+    sort_key(s, KeyKind::Text)
+}
+
+/// How well the words name it: 0 its name (with the artist or alone), 1 every word is in it, 2 not.
+fn named(asked: &str, h: &RemoteHit) -> u8 {
+    let (title, artist) = (plain(&h.title), plain(&h.artists.join(" ")));
+    let core = plain(Title::parse(&h.title).core());
+    let whole = [title.clone(), core, format!("{title} {artist}"), format!("{artist} {title}")];
+    if whole.iter().any(|w| w == asked) {
+        return 0;
+    }
+    let all = format!("{title} {artist} {}", plain(h.album.as_deref().unwrap_or_default()));
+    let there = |word: &str| all.split(' ').any(|w| w.starts_with(word));
+    if asked.split(' ').all(there) { 1 } else { 2 }
+}
+
+/// The rows of `hits`, each thing once, in the order they answer `words`.
+pub fn once(words: &str, hits: Vec<RemoteHit>) -> Vec<Once> {
+    let mut found: Vec<(Name, Once)> = Vec::with_capacity(hits.len());
+    for hit in hits {
+        let name = name_of(&hit);
+        let same = found.iter_mut().find(|(n, o)| *n == name && as_long(o.hit.duration_ms, hit.duration_ms));
+        match same {
+            Some((_, o)) if rank(&hit) < rank(&o.hit) => o.also.insert(0, std::mem::replace(&mut o.hit, hit)),
+            Some((_, o)) => o.also.push(hit),
+            None => found.push((name, Once { hit, also: Vec::new() })),
+        }
+    }
+    let asked = plain(words);
+    let mut rows: Vec<Once> = found.into_iter().map(|(_, o)| o).collect();
+    rows.sort_by_cached_key(|o| named(&asked, &o.hit));
+    rows
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::stream::{ProviderId, StreamRef, VideoId};
+
+    use super::*;
+
+    fn song(id: &str, provider: ProviderId, title: &str, artist: &str, seconds: Option<u64>) -> RemoteHit {
+        let v = VideoId::parse(id).unwrap();
+        let (stream, kind) = match provider {
+            ProviderId::YouTube => (StreamRef::YouTube(v), TrackKind::Video),
+            _ => (StreamRef::YtMusic(v), TrackKind::Song),
+        };
+        RemoteHit {
+            target: RemoteRef::Track { stream, kind },
+            title: title.into(),
+            version: Title::parse(title).version(),
+            artists: vec![artist.into()],
+            album: None,
+            duration_ms: seconds.map(|s| s * 1000),
+            year: None,
+            thumbnail: None,
+            explicit: false,
+            album_type: None,
+            plays: None,
+        }
+    }
+
+    #[test]
+    fn a_song_two_services_have_is_one_row_and_its_own_page_leads() {
+        let (yt, music) = (ProviderId::YouTube, ProviderId::YtMusic);
+        let rows = once(
+            "radiohead karma police",
+            vec![
+                song("aaaaaaaaaaa", yt, "Karma Police (Official Video)", "Radiohead", Some(266)),
+                song("bbbbbbbbbbb", music, "Karma Police", "Radiohead", Some(264)),
+                song("ccccccccccc", music, "Karma Police (Live)", "Radiohead", Some(264)),
+                song("ddddddddddd", music, "Karma Police", "Radiohead", Some(400)),
+                song("eeeeeeeeeee", music, "Karma Police", "Somebody Else", Some(264)),
+            ],
+        );
+        let said: Vec<_> = rows.iter().map(|o| (o.hit.target.key(), o.also.len())).collect();
+        assert_eq!(said[0], ("bbbbbbbbbbb".to_owned(), 1), "{said:?}");
+        assert_eq!(rows.len(), 4, "a concert, another cut and a cover are other songs");
+        assert_eq!(rows[0].also[0].provider(), yt);
+    }
+
+    #[test]
+    fn what_the_words_name_comes_first_and_the_rest_keeps_its_order() {
+        let music = ProviderId::YtMusic;
+        let rows = once(
+            "creep",
+            vec![
+                song("aaaaaaaaaaa", music, "Nothing alike", "A", None),
+                song("bbbbbbbbbbb", music, "Creeping Death", "Metallica", None),
+                song("ccccccccccc", music, "Creep", "Radiohead", None),
+                song("ddddddddddd", music, "Creep", "TLC", None),
+            ],
+        );
+        let titles: Vec<_> = rows.iter().map(|o| o.hit.artists[0].as_str()).collect();
+        assert_eq!(titles, ["Radiohead", "TLC", "Metallica", "A"]);
+    }
+}

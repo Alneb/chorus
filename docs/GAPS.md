@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
-| B: discovery (M8 stream tier) | 23 | 17 | 21 | 61 |
+| B: discovery (M8 stream tier) | 24 | 17 | 20 | 61 |
 | C: TUI (rest of M3) | 44 | 9 | 16 | 69 |
-| D: web (M6) | 35 | 11 | 7 | 53 |
+| D: web (M6) | 36 | 10 | 7 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 12 | 28 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 9 | 33 | 48 |
-| **all** | 190 | 67 | 105 | 362 |
+| **all** | 192 | 66 | 104 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,9 +69,9 @@ would belong to.
 | M3 | 44 | 10 | 7 | 61 |
 | M4 | 21 | 9 | 16 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
-| M6 | 30 | 10 | 8 | 48 |
+| M6 | 31 | 9 | 8 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 20 | 16 | 23 | 59 |
+| M8 | 21 | 16 | 22 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
@@ -245,7 +245,7 @@ would belong to.
 | G-166 | done | M8 | B | Remote streaming: resolve, URL cache until expiry, ranged fetch, tee into the cache, remux without re-encoding, re-resolve on expiry, pre-resolve of the next items (B3). **Built (session 017):** `providers::stream::fetch`, `playback::deliver_stream`; the tee is G-167's | [DISCOVERY](design/DISCOVERY.md) |
 | G-167 | done | M8 | B | The stream cache: `stream_cache_bytes` default 25 GB, LRU eviction, pins outside the cap (owner, 2026-12-11), cached copy evictable when a local copy appears (B4) **Built (session 017):** `stream_cache_gb`; played songs are kept beside the database, loved and playlisted ones outside the limit. | [DISCOVERY](design/DISCOVERY.md) |
 | G-168 | done | M8 | B | Owning a song downloads it into the normal library (owner, 2026-12-11): the downloads library directory, Picard-compatible tags, scanner merge (B8) **Built (session 017):** songs are fetched, tagged, filed under `Downloads/` and joined with their song after a scan; TUI `g d`, the web's song menu. `like_owns` (off by default) downloads what is loved. | [DISCOVERY](design/DISCOVERY.md) |
-| G-169 | missing | M8 | B | Merged search: library + catalogue + providers, deadline streaming, clustering of the same song, ranking rules (owned first on ties, catalogue-only greyed) (B5) | [DISCOVERY](design/DISCOVERY.md) |
+| G-169 | done | M8 | B | Merged search: library + catalogue + providers, deadline streaming, clustering of the same song, ranking rules (owned first on ties, catalogue-only greyed) (B5) **Done (2026-12-22):** one list of the library and the services, each song, album and artist once with who has it, what the words name first (DISCOVERY.md §9). Songs only the catalogue file knows are left out on purpose: they can't be played | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | partial | M8 | B | Search-quality work item; target top-1 **> 95 %** tracks (owner, 2026-12-11), ≥ 90 % releases, 0 confident-wrong. **Done (session 014):** `chorus_domain::stream_match` (title cores and shape rules, typed versions, credit parts and containment, uploads, length, album, kind, plays; `sure()`), measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong (research/19 §5). **Also done (owner feedback):** `MatchProfile::{Stream, Own}`, proportional length tolerance, the `Aliases` evidence book (any source), album as weak evidence; re-measured Stream 93.4 % / Own 92.2 % top-1, 0 confident-wrong. **Also done (session 016, owner's answers):** video-origin songs from any uploader stream without asking and are owned only on the user's explicit confirmation (`Pick::Confirm`, `OwnPermit`); no channel-name aliases (`AliasSource::YouTube` removed); soundtrack-rip wrappers stripped by shape; MusicBrainz aliases gathered; the `NameEvidence`/`MatchKnowledge`/`EvidenceSink` ports for metadata (DISCOVERY §21); re-measured Stream 94.6 % / Own 93.2 % top-1, 0 confident-wrong. **Left:** feed the ports from the metadata crate (aliases, catalogue readings, video origin); wire the matcher into merged search / on-play lookup (B5); catalogue ISRC evidence; release alignment; a second query for soundtrack tracks; capture Bandcamp/SoundCloud rows in the eval for the 5.4 % absent | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | partial | M8 | B | The search-quality corpus: live runs by hand record the answers, the gate replays them as a ratchet (owner's answer A) (B5). **Done (session 014):** the private eval over the owner's history (`docs/scripts/search-eval-sample.py`, `examples/search_capture.rs`, `examples/search_eval.rs`; captures and results outside the repo). **Left:** a public, library-based corpus whose captures can live in `tests/fixtures` and the replaying gate | [DISCOVERY](design/DISCOVERY.md) |
 | G-172 | done | M8 | B | The one-off catalogue preparation script, outside chorus, run on the homeserver for both tiers and compared (owner, 2026-12-11): popularity ≥ 1 (45.2M tracks, ≈ 13 GB download, ≈ 11 GB file) and ≥ 10 (12.4M, ≈ 3 GB); resumable per part, shared name-key fixture (B6) **Built (catalogue branch, session 015; commits 2b7c0fa–c2432a6, merged into `metadata` in session 016):** the preparation script and the compact format, rebuilt and checked (`quick_check`) on the home server. ≥ 10: 12.45 M tracks, 5.20 GB with extras, 97.2 % of the library's ISRCs. ≥ 1: 47.40 M tracks (2.19 M new popularity-0 releases by artists with popularity ≥ 20, March 2025 on), 18.80 GB with extras, 99.2 %. Extras: audio features, track info and roles, artist–album links, images. Search: artist first, falling back to unranked full-text; warm p95 0.73 ms (≥ 10), 2.4 ms (≥ 1). Format and search in design/CATALOGUE.md, measurements in research/17 | [DISCOVERY](design/DISCOVERY.md), [research/17](research/17-catalogue-tiers.md) |
@@ -263,7 +263,7 @@ would belong to.
 | G-184 | missing | M9 | B | Human curation feeds: LB similar users, Bandcamp tags and fan collections, Bandcamp Daily, blog RSS, radio station plays (B11) | [DISCOVERY](design/DISCOVERY.md) |
 | G-185 | missing | M7 | B | Atlas captures: `POST /api/captures` (URLs per provider, Spotify via the catalogue, `♪ a – t`), the Captured playlist, `♪!` requests (B12) | [DISCOVERY](design/DISCOVERY.md) |
 | G-186 | partial | M8 | B | client-core `discover` module and the TUI Discover view (shelves, source badges, whys, own / not interested): session 013 built the search half — `discover::search` rows with source badges and the providers line, the TUI view on key 5 (type, Enter, a late provider asked again once). Left: shelves, whys, own / not interested (B6–B11) | [DISCOVERY](design/DISCOVERY.md) |
-| G-187 | partial | M6 | D | Web: Discover, merged search with sources, holes, requests | [DISCOVERY](design/DISCOVERY.md) |
+| G-187 | done | M6 | D | Web: Discover, merged search with sources, holes, requests **Done (2026-12-22):** Discover inside Search, the merged list with sources, missing songs of an album playable and savable on its page, downloads asked for on the Downloads page. A list of all incomplete albums is G-176 | [DISCOVERY](design/DISCOVERY.md) |
 | G-188 | missing | M8 | F | A YouTube Music account integration (owner, 2026-12-11: none now, maybe later, kept separate) | [DISCOVERY](design/DISCOVERY.md) |
 | G-189 | done | M8 | B | Provider and extractor health surfaced to clients: `/api/discover/providers`, alerts for a failed canary or a rollback (with G-033) (B1): built in session 013 — `GET /api/discover/providers` (each provider's state incl. a paused breaker, the extractor's health, versions, sandbox and counters), `extractor_update` alerts for admins in `/api/alerts` (a failed canary, a rollback, a hold), the TUI's Discover header | [DISCOVERY](design/DISCOVERY.md) |
 | G-200 | done | M6 | D | Web: library browsing (albums and editions, artist pages, a song's details and copies, library totals, covers) and search (API, Subsonic and client-core have them; the capability matrix) **Built (session 017): Albums, genres, Artists, Songs, album pages with their editions, artist pages (portrait, texts, albums by kind, related artists), a page per song with its copies, Search, Home, totals** | [CAPABILITIES](design/CAPABILITIES.md) |

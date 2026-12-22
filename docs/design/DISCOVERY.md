@@ -678,35 +678,22 @@ The encodings (exact, reversible; `meta.encoding.*` spells them out for the Rust
 <a id="merged-search"></a>
 ## 9. Merged search and ranking
 
-**One query, three phases, one answer stream** (`GET /api/discover/search?q=…`, server-sent
-events; a plain JSON variant waits for the deadline):
-1. **Library** (chorus-search, the existing index) and **catalogue** (FTS5 candidates): first
-   answer ≤ 150 ms.
-2. **Providers** in parallel (YouTube Music songs and albums ~350 ms, Bandcamp ~370 ms,
-   SoundCloud slower; YouTube only when the others are thin). Results stream in until the
-   **1.5 s deadline**. A provider that is late is reported as `late`, not as an error.
-3. **Cluster:** hits of the same song are merged into one result with several sources. The test
-   is the stream matcher (§10) at its "same song" threshold: ISRC equality when known, else name
-   + artist + duration ± 3 s + the same `Version`. The result shows the best source and the
-   others behind it.
+**As built** [G-169]: the search page asks the library and the services at the same time and shows one
+list, the library's rows at once and the services' under them as they come (1.5 s; a slow one is asked
+again and fills in).
+- **Each thing once** (`chorus-services` `discover/once.rs`): rows of the same song at several services
+  make one row that names them all. The same song means the same title without version words, first
+  artist and version, and lengths no further apart than a stream may differ (6 s or 2.5 %); a live
+  take, another cut and a cover stay rows of their own. Albums and artists by name. A song the
+  library has isn't repeated from a service.
+- **Order:** what the words name exactly, then rows with every word, then the rest; in each, the
+  services' own order. A song's own page beats a video of it. The library comes first, so an owned
+  copy wins a tie.
+- **Not in the list: songs only the catalogue file knows.** They can't be played until a service has
+  them, and then the service's own row is there. The file is used where it adds something: whole
+  albums, artists' pages, matching.
 
-**Ranking rules, in order of authority:**
-1. **Text decides between tiers** (SEARCH.md's rule; importance never lifts a worse text match).
-2. **Within a tier: owned first on ties** (owner). An owned copy beats a stream of the same text
-   score. "Tie" means the tier's text-score band: SEARCH.md's 0.35 importance budget, the same
-   band.
-3. Then the match evidence: catalogue ISRC agreement, duration, album, version agreement,
-   source kind (`song` > `upload` > `video`).
-4. Then importance: library depth and plays for owned items, popularity as a weak prior for the
-   rest (never above a text tier; no chart).
-5. Stable tie-break by id.
-
-**Catalogue-only results** (known to the catalogue, no stream found yet):
-- shown **greyed** (owner), with "find a stream" as their action;
-- playing one runs the on-play lookup of §6;
-- they never outrank a playable result of the same text tier.
-
-**Subsonic:**
+**Subsonic** (not built) [G-179]:
 - `search3` adds remote hits **only for devices that opted in** (`subsonic_remote_results`,
   default off; owner).
 - Remote hits are materialised lazily: their Subsonic ids are hit ids, which `stream` and `star`

@@ -319,6 +319,7 @@ mod tests {
             version: RecordingVersion::Live,
             album_type: None,
             web_url: None,
+            also: Vec::new(),
         };
         let s = DiscoverSearch {
             query: "karma".into(),

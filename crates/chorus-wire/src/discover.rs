@@ -42,6 +42,21 @@ pub struct RemoteHitDto {
     pub album_type: Option<String>,
     /// The provider's public page for it, when the id alone builds one.
     pub web_url: Option<String>,
+    /// The same thing at other services, for a search's rows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<AlsoAt>,
+}
+
+/// Where else a search's row is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AlsoAt {
+    pub provider: ProviderId,
+    pub provider_ref: String,
+    /// As [`RemoteHitDto::hit`]: this one instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hit: Option<String>,
+    pub web_url: Option<String>,
 }
 
 /// `GET /api/library/recordings/{id}/versions`.
@@ -106,8 +121,8 @@ pub struct ProviderSearchStatus {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DiscoverSearch {
     pub query: String,
-    /// Rows by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube), each
-    /// provider's own order kept.
+    /// Each song, album and artist once (`also`: who else has it). What the words name comes first,
+    /// then by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube).
     pub hits: Vec<RemoteHitDto>,
     /// Every configured provider, answered or not.
     pub providers: Vec<ProviderSearchStatus>,

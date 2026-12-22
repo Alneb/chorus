@@ -1,5 +1,5 @@
-//! Searching the stream providers (DISCOVERY.md §9, phase 2 of the merged search; B5 adds the
-//! library and catalogue phase, clustering and the ranking rules).
+//! Searching the stream providers (DISCOVERY.md §9). What a person asked for is then shown each
+//! thing once ([`super::once`]).
 //!
 //! Every provider runs at once, each in its own task, and the answer is assembled at the
 //! deadline. Rules:
@@ -8,7 +8,7 @@
 //! * a late provider keeps running; when it answers, its rows go into the answer cache, so the
 //!   same search a moment later shows them;
 //! * the rows come in the owner's provider order (YouTube Music, SoundCloud, Bandcamp, YouTube),
-//!   each provider's own order kept. Ranking across providers is B5's.
+//!   each provider's own order kept.
 
 use std::time::{Duration, Instant};
 

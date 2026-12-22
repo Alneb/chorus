@@ -19,6 +19,7 @@ pub mod cover;
 pub mod extractor_state;
 pub mod hits;
 pub mod identify;
+pub mod once;
 pub mod search;
 pub mod stand_in;
 pub mod stream_cache;
