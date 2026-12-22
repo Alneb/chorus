@@ -274,11 +274,13 @@ fn with_additional_info(mut t: ListenText, info: &Map<String, Value>) -> ListenT
     t
 }
 
-/// An integer sent as a number or as a string of digits.
+/// An integer sent as a number or as a string of digits. Clients that divide milliseconds send
+/// fractions ("245.3" seconds, `1700000000.0`): the whole part is meant.
 fn integer(v: &Value) -> Option<i64> {
+    let whole = |f: f64| format!("{:.0}", f.trunc()).parse().ok();
     match v {
-        Value::Number(n) => n.as_i64(),
-        Value::String(s) => s.trim().parse().ok(),
+        Value::Number(n) => n.as_i64().or_else(|| n.as_f64().and_then(whole)),
+        Value::String(s) => s.trim().parse().ok().or_else(|| s.trim().parse().ok().and_then(whole)),
         _ => None,
     }
 }
@@ -438,6 +440,9 @@ mod tests {
         assert_eq!(integer(&json!("1700000000")), Some(1_700_000_000));
         assert_eq!(integer(&json!(12)), Some(12));
         assert_eq!(integer(&json!("x")), None);
+        assert_eq!(integer(&json!(1_700_000_000.0)), Some(1_700_000_000));
+        assert_eq!((integer(&json!(245.9)), integer(&json!("245.9"))), (Some(245), Some(245)));
+        assert_eq!((integer(&json!(1e30)), integer(&json!("inf"))), (None, None));
         let k = MessyKey::of("a", "b", None);
         let m = msid(&k);
         assert_eq!((m.len(), m.matches('-').count()), (36, 4));
