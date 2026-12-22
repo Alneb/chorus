@@ -204,6 +204,7 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
         page["settings"],
         json!({
             "outbox_interval_secs": 30,
+            "playlist_files": true,
             "playlist_sync_secs": 60,
             "playlist_dir": null,
             "library_read_only": false,
@@ -219,7 +220,9 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
     );
     assert_eq!(page["history"], json!([]));
 
-    for bad in [json!({"outbox_interval_secs": 0}), json!({"playlist_sync_secs": 100_000})] {
+    for bad in
+        [json!({"outbox_interval_secs": 0}), json!({"playlist_sync_secs": 100_000}), json!({"playlist_sync_secs": 0})]
+    {
         assert_eq!(w.call(&w.admin, "PATCH", path, Some(bad)).await.0, StatusCode::BAD_REQUEST);
     }
     let page = w.ok(&w.admin, "PATCH", path, Some(json!({"outbox_interval_secs": 5, "playlist_sync_secs": 60}))).await;

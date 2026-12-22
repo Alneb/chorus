@@ -1,5 +1,5 @@
 //! Playlist files from `chorusd`: `chorusd playlist import|sync` ([`PlaylistCmd`]) and, while
-//! serving, the mirror task ([`Mirroring`]) that keeps `Playlists/<owner>/` in step with the DB
+//! serving, the mirror task ([`mirroring`]) that keeps `Playlists/<owner>/` in step with the DB
 //! (chorus-services `playlist_files`; ROADMAP A5).
 //!
 //! These are the only library writes chorus makes, and only under `Playlists/`; each takes the
@@ -7,18 +7,19 @@
 //! scan` stays read-only: it never syncs.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use chorus_domain::settings::ServerSettings;
+use chorus_services::background::Job;
 use chorus_services::library_writes::{LibraryWrite, permit};
 use chorus_services::playlist_files::import::import_dir;
 use chorus_services::playlist_files::places::Places;
 use chorus_services::playlist_files::relocate::relocate;
-use chorus_services::playlist_files::sync::{sync_all, sync_configured};
-use chorus_store::Store;
-use tokio::sync::watch;
-use tokio::task::JoinHandle;
+use chorus_services::playlist_files::sync::{sync_all, sync_configured, sync_some};
+use chorus_store::{ChangedPlaylists, Store};
+use tokio::sync::{Mutex, Notify, watch};
 use tracing::{info, warn};
 
 #[derive(Debug, clap::Subcommand)]
@@ -107,78 +108,124 @@ async fn follow_folder(store: &Store, placed: Option<Places>, w: &LibraryWrite) 
     now
 }
 
-/// One pass of the mirror: follow a moved playlist folder, then sync (when `every` > 0). In
-/// read-only library mode nothing is written or moved, and `placed` stays where the files
-/// last were (a move waits until writes are allowed again).
-async fn mirror_pass(store: &Store, placed: Option<Places>, every: u32, read_only_logged: &mut bool) -> Option<Places> {
-    let w = match permit(store).await {
-        Ok(Some(w)) => w,
-        Ok(None) => {
-            if !*read_only_logged {
+/// Edits made within this long of the first are written together.
+const BURST: Duration = Duration::from_secs(2);
+
+/// What the mirror remembers between two passes.
+#[derive(Debug, Default)]
+struct Mirror {
+    /// Where the files are now: a new playlist folder moves them.
+    placed: Option<Places>,
+    begun: bool,
+    read_only_logged: bool,
+    /// The change log was followed up to here.
+    seen: i64,
+    /// When every playlist was last looked at.
+    whole_at: Option<Instant>,
+}
+
+impl Mirror {
+    /// Follow a moved playlist folder, then write the playlists that changed, or go through all of them
+    /// when it is time, or when nothing changed (an admin asked, a setting is new). In read-only library
+    /// mode and with playlist files off nothing is written or moved, and `placed` stays where the files
+    /// last were (a move waits until writes are allowed again).
+    async fn pass(&mut self, store: &Store, settings: &ServerSettings) -> anyhow::Result<()> {
+        if !self.begun {
+            self.placed = Places::configured(store).await.ok().flatten();
+            self.begun = true;
+        }
+        if !settings.playlist_files {
+            self.whole_at = None;
+            return Ok(());
+        }
+        let Some(w) = permit(store).await.context("reading the settings")? else {
+            if !self.read_only_logged {
                 info!("the library is read-only: playlist files are neither written nor moved");
-                *read_only_logged = true;
+                self.read_only_logged = true;
             }
-            return placed;
+            self.whole_at = None;
+            return Ok(());
+        };
+        self.read_only_logged = false;
+        let latest = *store.subscribe().borrow();
+        self.placed = follow_folder(store, self.placed.clone(), &w).await;
+        let Some(places) = &self.placed else { return Ok(()) };
+        let due = self.whole_at.is_none_or(|at| at.elapsed() >= period(settings));
+        let changed = if due { ChangedPlaylists::default() } else { store.playlists_changed_since(self.seen).await? };
+        if due || changed.folders || changed.is_empty() {
+            // A pass that fails is followed by a whole one.
+            self.whole_at = None;
+            let began = Instant::now();
+            sync_all(store, places, &w).await?;
+            self.whole_at = Some(began);
+        } else if let Err(e) = sync_some(store, places, &changed.playlists, &w).await {
+            self.whole_at = None;
+            return Err(e.into());
         }
-        Err(e) => {
-            warn!(error = %e, "can't read the settings; playlist files left as they are");
-            return placed;
-        }
-    };
-    *read_only_logged = false;
-    let placed = follow_folder(store, placed, &w).await;
-    if every > 0
-        && let Some(places) = &placed
-        && let Err(e) = sync_all(store, places, &w).await
-    {
-        warn!(error = %e, "playlist file sync failed; trying again next time");
+        self.seen = latest;
+        Ok(())
     }
-    placed
 }
 
-/// The mirror task: a sync at once, then every `playlist_sync_secs` of the settings, until
-/// stopped; 0 pauses it until an admin sets a period (design/SETTINGS.md). A failed pass (a
-/// read-only library, a full disk) is logged and tried again next time; serving goes on.
-#[derive(Debug)]
-pub struct Mirroring {
-    stop: watch::Sender<bool>,
-    task: JoinHandle<()>,
+/// How often every playlist is gone through.
+fn period(settings: &ServerSettings) -> Duration {
+    Duration::from_secs(u64::from(settings.playlist_sync_secs.max(1)))
 }
 
-impl Mirroring {
-    pub fn start(store: Store, mut settings: watch::Receiver<ServerSettings>) -> Self {
-        let (stop, mut stopped) = watch::channel(false);
-        let task = tokio::spawn(async move {
-            info!(every_s = settings.borrow().playlist_sync_secs, "playlist file mirror started (0 = paused)");
-            // Where the files are now: a new playlist folder moves them, even while paused.
-            let mut placed = Places::configured(&store).await.ok().flatten();
-            let mut read_only_logged = false;
-            loop {
-                let every = settings.borrow_and_update().playlist_sync_secs;
-                placed = mirror_pass(&store, placed, every, &mut read_only_logged).await;
-                // Paused: wait for a new period (or the stop) only.
-                let wait = if every > 0 { Duration::from_secs(u64::from(every)) } else { Duration::MAX };
-                tokio::select! {
-                    () = tokio::time::sleep(wait) => {}
-                    Ok(()) = settings.changed() => {
-                        info!(every_s = settings.borrow().playlist_sync_secs, "server settings changed: playlist sync again");
-                    }
-                    _ = stopped.changed() => break,
+/// Wake the mirror when a setting or a playlist changes, for as long as the server runs.
+async fn follow_changes(store: Store, mut settings: watch::Receiver<ServerSettings>, wake: Arc<Notify>) {
+    let mut log = store.subscribe();
+    let mut seen = *log.borrow_and_update();
+    let mut before = settings.borrow_and_update().clone();
+    loop {
+        tokio::select! {
+            changed = settings.changed() => {
+                if changed.is_err() {
+                    return;
                 }
-                if *stopped.borrow() {
-                    break;
+                let after = settings.borrow_and_update().clone();
+                if after != before {
+                    wake.notify_one();
                 }
+                before = after;
             }
-            info!("playlist file mirror stopped");
-        });
-        Self { stop, task }
-    }
-
-    /// Stop after the pass in flight (waiting up to 10 s).
-    pub async fn stop(self) {
-        let _ = self.stop.send(true);
-        if tokio::time::timeout(Duration::from_secs(10), self.task).await.is_err() {
-            warn!("the playlist file mirror did not stop within 10 s; leaving it");
+            changed = log.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                tokio::time::sleep(BURST).await;
+                let latest = *log.borrow_and_update();
+                match store.playlists_changed_since(seen).await {
+                    Ok(changed) if changed.is_empty() => {}
+                    Ok(_) => wake.notify_one(),
+                    Err(e) => warn!(error = %e, "can't tell which playlists changed; the next whole pass writes them"),
+                }
+                seen = latest;
+            }
         }
     }
+}
+
+/// The mirror: a playlist is written when it changes, and all of them every `playlist_sync_secs` of the
+/// settings, which also reads edits made to the files back; `playlist_files` turns it off
+/// (design/SETTINGS.md). A pass writes files, so it is never cut off. A failed one (a full disk) is tried
+/// again next time; serving goes on.
+pub fn mirroring(store: Store, settings: watch::Receiver<ServerSettings>) -> Job {
+    let mirror = Arc::new(Mutex::new(Mirror::default()));
+    let wake = Arc::new(Notify::new());
+    tokio::spawn(follow_changes(store.clone(), settings.clone(), wake.clone()));
+    let now = settings.clone();
+    Job::new("playlist files", Duration::ZERO, move || {
+        let (store, mirror, settings) = (store.clone(), mirror.clone(), settings.borrow().clone());
+        async move {
+            mirror.lock().await.pass(&store, &settings).await?;
+            Ok(false)
+        }
+    })
+    .every(move || {
+        let settings = now.borrow();
+        settings.playlist_files.then(|| period(&settings))
+    })
+    .woken_by(wake)
+    .whole()
 }

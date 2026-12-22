@@ -237,7 +237,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-061 | missing | M1 | `retired_uid` triggers for tracks and copies |
 | G-063 | missing | M1 | Stale comments in the schema and store modules (the tables-only banner, A3 wording, old migration numbers, scanner stage 5) |
 | G-077 | partial | M3 | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 28 operations… |
-| G-196 | missing | M1 | Playlist file writes behind a `playlist_files` toggle (default on), written when a playlist changes (debounced), `playlist_sync_secs = 0` no… |
+| G-196 | done | M1 | Playlist file writes behind a `playlist_files` toggle (default on), written when a playlist changes (debounced), `playlist_sync_secs = 0` no… |
 | G-218 | missing | M1 | Subsonic: `startScan` and `getScanStatus` (the native API has scans; the dispatcher has no such method) |
 
 #### Stage 2 Shuffle and queue: its gaps

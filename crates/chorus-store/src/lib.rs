@@ -22,6 +22,7 @@ mod artist_find;
 mod artist_graph;
 mod audio_facts;
 mod auth;
+mod background_run;
 mod browse;
 mod browser_device;
 mod catalog;
@@ -93,6 +94,7 @@ pub use audio_facts::{AudioFacts, UnheardFile, VanishedFile};
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
+pub use background_run::BackgroundRun;
 pub use browse::{AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource, TrackRow};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
@@ -133,7 +135,7 @@ pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseTo
 pub use playlist::{
     DeletedImport, EntryRow, EntryToLookUp, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy,
 };
-pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
+pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace};

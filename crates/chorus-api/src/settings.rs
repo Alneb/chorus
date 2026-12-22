@@ -73,6 +73,7 @@ const HISTORY: u32 = 50;
 fn server_dto(s: ServerSettings, locks: Vec<SettingLock>) -> ServerSettingsDto {
     ServerSettingsDto {
         outbox_interval_secs: s.outbox_interval_secs,
+        playlist_files: s.playlist_files,
         playlist_sync_secs: s.playlist_sync_secs,
         playlist_dir: s.playlist_dir,
         library_read_only: s.library_writes.is_read_only(),
@@ -157,6 +158,7 @@ pub async fn server_patch(
     }
     let patch = Patch {
         outbox_interval_secs: body.outbox_interval_secs,
+        playlist_files: body.playlist_files,
         playlist_sync_secs: body.playlist_sync_secs,
         playlist_dir,
         library_writes: body.library_read_only.map(LibraryWrites::from_read_only),

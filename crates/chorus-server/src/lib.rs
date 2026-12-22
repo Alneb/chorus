@@ -25,7 +25,6 @@ pub mod sinks;
 pub mod smaller;
 pub mod smart;
 pub mod suggesting;
-pub mod sweeping;
 pub mod watcher;
 pub mod web_ui;
 pub mod weeklies;

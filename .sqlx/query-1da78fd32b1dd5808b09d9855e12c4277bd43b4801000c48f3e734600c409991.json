@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO background_run (name, ended_at, failure, version) VALUES (?, ?, ?, ?)\n             ON CONFLICT (name) DO UPDATE SET ended_at = excluded.ended_at, failure = excluded.failure,\n                 version = excluded.version",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "1da78fd32b1dd5808b09d9855e12c4277bd43b4801000c48f3e734600c409991"
+}

@@ -43,6 +43,7 @@ use chorus_providers::stream::youtube;
 use chorus_providers::stream::ytmusic::YtMusic;
 use chorus_services::Services;
 use chorus_services::art::ArtCache;
+use chorus_services::background::Job;
 use chorus_services::discover::stream_cache::Pinned;
 use chorus_services::discover::{DbState, Discover, StreamCache};
 use chorus_services::downloads::Fetcher;
@@ -52,8 +53,6 @@ use chorus_services::scrobble::Scrobbles;
 use chorus_store::{RetryBefore, Store};
 use tokio::sync::{Notify, watch};
 use tracing::{info, warn};
-
-use crate::sweeping::Sweeping;
 
 /// The baseline environment the container image ships.
 pub const IMAGE_ENV: &str = "/usr/lib/chorus/extract/env";
@@ -467,7 +466,7 @@ async fn print_status(layout: &Layout, state: &DbState) -> anyhow::Result<()> {
 const SAVES_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 /// What keeps streamed songs here: the stream cache, and the downloads into the library.
-pub fn keeping(api: &ApiState, db: &Path) -> std::io::Result<[Sweeping; 2]> {
+pub fn keeping(api: &ApiState, db: &Path) -> std::io::Result<[Job; 2]> {
     let (store, discover) = (api.store.clone(), api.discover.clone());
     let cache = keeping_streams(store.clone(), &discover, db, api.server_settings.subscribe())?;
     let (transcoder, art, scans) = (api.transcoder.clone(), api.art.clone(), api.scans.clone());
@@ -475,20 +474,13 @@ pub fn keeping(api: &ApiState, db: &Path) -> std::io::Result<[Sweeping; 2]> {
 }
 
 /// Fetch the streamed songs people asked to own [G-168].
-fn downloading(fetcher: Fetcher) -> Sweeping {
+fn downloading(fetcher: Fetcher) -> Job {
     let wake = fetcher.discover.downloads_wake();
-    Sweeping::start("downloads", Duration::from_secs(60), wake, move || {
+    Job::new("downloads", Duration::from_secs(60), move || {
         let fetcher = fetcher.clone();
-        async move {
-            match fetcher.step(chorus_services::scrobble::now()).await {
-                Ok(more) => more,
-                Err(e) => {
-                    warn!(error = %e, "the downloads stopped; trying again next time");
-                    false
-                }
-            }
-        }
+        async move { Ok(fetcher.step(chorus_services::scrobble::now()).await?) }
     })
+    .woken_by(wake)
 }
 
 /// Keep played songs beside the database (DISCOVERY.md §7). The returned sweep keeps the limit (at
@@ -498,7 +490,7 @@ fn keeping_streams(
     discover: &Discover,
     db: &Path,
     mut settings: watch::Receiver<ServerSettings>,
-) -> std::io::Result<Sweeping> {
+) -> std::io::Result<Job> {
     let limit = |s: &ServerSettings| u64::from(s.stream_cache_gb) * 1_000_000_000;
     let dir = db.parent().unwrap_or_else(|| Path::new(".")).join("stream-cache");
     let cache = StreamCache::new(&dir, limit(&settings.borrow()))?;
@@ -511,36 +503,33 @@ fn keeping_streams(
             changed.notify_one();
         }
     });
-    Ok(Sweeping::start("stream cache", Duration::from_secs(3600), wake, move || {
+    let job = Job::new("stream cache", Duration::from_secs(3600), move || {
         let (store, cache, limit) = (store.clone(), cache.clone(), limit(&now.borrow()));
         async move {
-            match Services::new(&store).library().streams_to_keep().await {
-                Ok(streams) => {
-                    let pins = cache.clone();
-                    match tokio::task::spawn_blocking(move || pins.pin(&streams)).await {
-                        Ok(p) if p != Pinned::default() => {
-                            info!(kept = p.kept, let_go = p.let_go, "songs pinned in the stream cache");
-                        }
-                        Ok(_) => {}
-                        Err(e) => warn!(error = %e, "pinning streams failed"),
-                    }
-                }
-                Err(e) => warn!(error = %e, "the songs to keep could not be read; the pinned ones stay"),
-            }
+            // The limit holds whatever becomes of the pins.
+            let pinned = pin_kept(&store, &cache).await;
             cache.set_limit(limit).await;
-            false
+            pinned?;
+            Ok(false)
         }
-    }))
+    });
+    Ok(job.woken_by(wake))
+}
+
+/// Pin the songs people keep; if they can't be read, the pinned ones stay.
+async fn pin_kept(store: &Store, cache: &StreamCache) -> anyhow::Result<()> {
+    let streams = Services::new(store).library().streams_to_keep().await?;
+    let pins = cache.clone();
+    let p = tokio::task::spawn_blocking(move || pins.pin(&streams)).await.context("pinning streams")?;
+    if p != Pinned::default() {
+        info!(kept = p.kept, let_go = p.let_go, "songs pinned in the stream cache");
+    }
+    Ok(())
 }
 
 /// Discover's background work: saved albums looked for, the stream cache and downloads, and each
 /// person's suggestions and weekly lists.
-pub fn background(
-    api: &Arc<ApiState>,
-    db: &Path,
-    metadata: Metadata,
-    key_file: &Path,
-) -> anyhow::Result<Vec<Sweeping>> {
+pub fn background(api: &Arc<ApiState>, db: &Path, metadata: Metadata, key_file: &Path) -> anyhow::Result<Vec<Job>> {
     let key = Arc::new(ServerKey::load_or_create(key_file)?);
     let (store, discover, art) = (api.store.clone(), api.discover.clone(), api.art.clone());
     let mut sweeps = vec![
@@ -572,52 +561,41 @@ fn retry_before(now: UnixMs) -> RetryBefore {
 /// (DISCOVERY.md §"Playlist songs not in the library"): a sure match is kept; for an unsure one the
 /// best guess is kept, shown with a "?". Each song is tried once, then again after two weeks
 /// (after a day when not every service answered).
-pub fn looking_up_playlist_songs(store: Store, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Sweeping {
-    Sweeping::start("playlist songs", ENTRIES_EVERY, Arc::new(tokio::sync::Notify::new()), move || {
+pub fn looking_up_playlist_songs(store: Store, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Job {
+    Job::new("playlist songs", ENTRIES_EVERY, move || {
         let (store, discover, art, key) = (store.clone(), discover.clone(), art.clone(), key.clone());
         async move {
             let now = chorus_services::scrobble::now();
             let with = Finder { discover: &discover, key: &key, art: &art, now };
             let retry = retry_before(now);
-            match Services::new(&store).playlists().look_up_entries(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await {
-                Ok(done) => {
-                    if done.tried > 0 {
-                        info!(tried = done.tried, found = done.found, more = done.more, "playlist songs looked up");
-                    }
-                    done.more
-                }
-                Err(e) => {
-                    warn!(error = %e, "looking up playlist songs failed; trying again later");
-                    false
-                }
+            let done =
+                Services::new(&store).playlists().look_up_entries(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await?;
+            if done.tried > 0 {
+                info!(tried = done.tried, found = done.found, more = done.more, "playlist songs looked up");
             }
+            Ok(done.more)
         }
     })
+    .when_due()
 }
 
 /// Find the songs of listens the library doesn't have, the most listened first (SCROBBLES.md
 /// §"Texts not in the library"), at the pace of [`looking_up_playlist_songs`].
-pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Sweeping {
-    Sweeping::start("listened songs", ENTRIES_EVERY, Arc::new(Notify::new()), move || {
+pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCache, key: Arc<ServerKey>) -> Job {
+    Job::new("listened songs", ENTRIES_EVERY, move || {
         let (scrobbles, discover, art, key) = (scrobbles.clone(), discover.clone(), art.clone(), key.clone());
         async move {
             let now = chorus_services::scrobble::now();
             let with = Finder { discover: &discover, key: &key, art: &art, now };
             let retry = retry_before(now);
-            match scrobbles.look_up_streams(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await {
-                Ok(done) => {
-                    if done.tried > 0 {
-                        info!(tried = done.tried, found = done.found, more = done.more, "listened songs looked up");
-                    }
-                    done.more
-                }
-                Err(e) => {
-                    warn!(error = %e, "looking up listened songs failed; trying again later");
-                    false
-                }
+            let done = scrobbles.look_up_streams(with, retry, ENTRY_BUDGET, ENTRY_PAUSE).await?;
+            if done.tried > 0 {
+                info!(tried = done.tried, found = done.found, more = done.more, "listened songs looked up");
             }
+            Ok(done.more)
         }
     })
+    .when_due()
 }
 
 /// Look for the songs of saved albums in the background (DISCOVERY.md §Saving an album).
@@ -627,19 +605,15 @@ pub fn looking_for_saved(
     metadata: Metadata,
     art: ArtCache,
     key: Arc<ServerKey>,
-) -> Sweeping {
-    Sweeping::start("saved albums", SAVES_EVERY, discover.saves_wake(), move || {
+) -> Job {
+    let wake = discover.saves_wake();
+    Job::new("saved albums", SAVES_EVERY, move || {
         let (store, discover, metadata) = (store.clone(), discover.clone(), metadata.clone());
         let (art, key) = (art.clone(), key.clone());
         async move {
             let whole = Services::new(&store).whole(&discover, Some(&metadata), &art, &key);
-            match whole.look_for_saved(chorus_services::scrobble::now()).await {
-                Ok(more) => more,
-                Err(e) => {
-                    warn!(error = %e, "looking for a saved album's songs failed; trying again next time");
-                    false
-                }
-            }
+            Ok(whole.look_for_saved(chorus_services::scrobble::now()).await?)
         }
     })
+    .woken_by(wake)
 }

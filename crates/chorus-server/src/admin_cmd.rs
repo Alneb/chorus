@@ -19,7 +19,7 @@ pub enum SettingsCmd {
     /// next start; change it in the web UI to apply it live. A setting locked by the last
     /// `chorusd serve` start's flags (`--read-only-library`) is refused until a start without it.
     Set {
-        /// outbox_interval_secs | playlist_sync_secs | playlist_dir | library_read_only |
+        /// outbox_interval_secs | playlist_files | playlist_sync_secs | playlist_dir | library_read_only |
         /// playlist_import_at_scan | stream_cache_gb | download_dir | download_pattern |
         /// download_format
         key: String,

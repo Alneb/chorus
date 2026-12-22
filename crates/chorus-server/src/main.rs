@@ -25,13 +25,12 @@ use chorus_domain::listen::ImportFormat;
 use chorus_domain::path::LibRoot;
 use chorus_domain::secret::Secret;
 use chorus_server::listens_cmd::ListensCmd;
-use chorus_server::lyrics::{FetchingLyrics, LrclibArgs};
+use chorus_server::lyrics::LrclibArgs;
 use chorus_server::musicbrainz::{MbLookup, MusicBrainzArgs};
-use chorus_server::playlists::Mirroring;
 use chorus_server::sink_cmd::SinkCmd;
 use chorus_server::sinks::{self, SinkArgs};
-use chorus_server::sweeping::Sweeping;
 use chorus_server::{import, scan_and_relink, scan_dirs_and_relink, seed_root};
+use chorus_services::background::Job;
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
 use chorus_subsonic::SubsonicState;
@@ -212,8 +211,9 @@ struct ServeArgs {
     /// `/api/admin/settings` and the database wins (docs/design/SETTINGS.md).
     #[arg(long, env = "CHORUS_OUTBOX_INTERVAL_SECS", default_value_t = 30)]
     outbox_interval_secs: u64,
-    /// Seconds between playlist file syncs (`Playlists/<owner>/`, both ways); 0 turns the mirror
-    /// off (a read-only library). A first-start seed, like --outbox-interval-secs.
+    /// Seconds between the passes over every playlist file (`Playlists/<owner>/`, both ways); a playlist
+    /// that changes is written at once. 0 starts with the `playlist_files` setting off. A first-start
+    /// seed, like --outbox-interval-secs.
     #[arg(long, env = "CHORUS_PLAYLIST_SYNC_SECS", default_value_t = 60)]
     playlist_sync_secs: u64,
     /// Read-only library mode: chorus writes nothing under a library directory (no playlist
@@ -408,17 +408,18 @@ async fn serve(
             .with_metadata(metadata.clone()),
         server_settings: settings.clone(),
         discover: discover.clone(),
+        background: chorus_services::background::Background::new(store.clone()),
     });
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let discovering = chorus_server::discover::background(&api, db, metadata.clone(), &key_file)?;
     let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources);
     sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
-    let background = Background::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watching.watch);
+    let beside = Beside::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watching.watch);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let served = listen_until_stopped(chorus_server::smaller::over(web.over(every_door(state, api))?), listen).await;
     // Whatever ended the server, stop the background tasks too.
-    background.stop().await;
+    beside.stop().await;
     served
 }
 
@@ -447,7 +448,7 @@ fn metadata_sweeps(
     metadata: chorus_services::metadata::Metadata,
     musicbrainz: &MusicBrainzArgs,
     sources: &chorus_server::metadata::SourceArgs,
-) -> Vec<Sweeping> {
+) -> Vec<Job> {
     let (every, catalogue) = (secs(musicbrainz.musicbrainz_sweep_secs), sources.catalogue.is_some());
     let mut sweeps = Vec::new();
     if let Some(client) = mb_client {
@@ -497,7 +498,11 @@ async fn seed_settings(
     use chorus_domain::settings::{ServerSettingKey, ServerSettings, SettingLock, SettingValue};
     let seed = ServerSettings {
         outbox_interval_secs: u32::try_from(outbox_interval_secs).context("--outbox-interval-secs is too large")?,
-        playlist_sync_secs: u32::try_from(playlist_sync_secs).context("--playlist-sync-secs is too large")?,
+        playlist_files: playlist_sync_secs > 0,
+        playlist_sync_secs: match u32::try_from(playlist_sync_secs).context("--playlist-sync-secs is too large")? {
+            0 => ServerSettings::default().playlist_sync_secs,
+            secs => secs,
+        },
         // No flag: set over the API or `chorusd settings set playlist_dir`.
         playlist_dir: None,
         ..ServerSettings::default()
@@ -539,44 +544,41 @@ fn secs(n: u64) -> Duration {
 }
 
 /// What runs beside the server, stopped with it.
-struct Background {
-    housekeeping: chorus_server::housekeeping::Housekeeping,
+struct Beside {
+    jobs: chorus_services::background::Background,
     forwarding: sinks::Forwarding,
-    mirroring: Mirroring,
-    /// The metadata and loudness sweeps.
-    sweeps: Vec<Sweeping>,
-    lyrics: Option<FetchingLyrics>,
     /// Scans the files as they change; `None` with `--watch false`.
     watcher: Option<chorus_server::watcher::Watcher>,
     scans: chorus_services::scans::Scans,
 }
 
-impl Background {
+impl Beside {
     /// The tasks that run beside the server, from what the API holds: one wiring point.
     fn start(
         api: &ApiState,
         sealer: chorus_auth::seal::Sealer,
         sink_config: &Arc<sinks::SinkConfig>,
-        sweeps: Vec<Sweeping>,
+        sweeps: Vec<Job>,
         // LRCLIB's client (shared with on-demand lookups) and the sweep's period; `None`: off.
         lrclib_sweep: Option<(Arc<chorus_server::lyrics::LrclibLookup>, std::time::Duration)>,
         watch: bool,
     ) -> Self {
         let store = api.store.clone();
+        // Expired sessions and the playlist-entry re-match, hourly.
+        api.background.start(chorus_server::housekeeping::job(store.clone(), api.art.clone()));
+        // After the startup scan, so new library files are matched first.
+        api.background.start(chorus_server::playlists::mirroring(store.clone(), api.server_settings.subscribe()));
+        // Lyrics from LRCLIB for songs the files have none for: on unless --lrclib false.
+        let lyrics = lrclib_sweep.map(|(c, every)| chorus_server::lyrics::fetching(store.clone(), c, every));
+        for job in sweeps.into_iter().chain(lyrics) {
+            api.background.start(job);
+        }
         Self {
-            // Expired sessions and the playlist-entry re-match, hourly.
-            housekeeping: chorus_server::housekeeping::Housekeeping::start(store.clone(), api.art.clone()),
+            jobs: api.background.clone(),
             // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
             forwarding: sinks::Forwarding::start(&api.scrobbles, sealer, sink_config, api.server_settings.subscribe()),
-            // The playlist file mirror (after the startup scan, so new library files are matched
-            // first); paused while its period is 0.
-            mirroring: Mirroring::start(store.clone(), api.server_settings.subscribe()),
-            sweeps,
-            // Lyrics from LRCLIB for songs the files have none for: on unless --lrclib false.
-            // The same client as on-demand lookups, so both share its pacing.
-            lyrics: lrclib_sweep.map(|(c, every)| FetchingLyrics::start(store.clone(), c, every)),
             // The files as they change (owner, 2026-12-14): a scan after a quiet moment.
-            watcher: watch.then(|| chorus_server::watcher::Watcher::start(store.clone(), api.scans.clone())),
+            watcher: watch.then(|| chorus_server::watcher::Watcher::start(store, api.scans.clone())),
             scans: api.scans.clone(),
         }
     }
@@ -587,15 +589,8 @@ impl Background {
             w.stop().await;
         }
         self.scans.stop().await;
-        self.housekeeping.stop().await;
         self.forwarding.stop().await;
-        self.mirroring.stop().await;
-        for sweep in self.sweeps {
-            sweep.stop().await;
-        }
-        if let Some(l) = self.lyrics {
-            l.stop().await;
-        }
+        self.jobs.stop().await;
     }
 }
 

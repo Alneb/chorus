@@ -32,6 +32,7 @@ pub fn state(store: Store, dir: &std::path::Path, deployment: Deployment, secure
         search: chorus_services::search::Search::empty(store.clone()),
         scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
         scans: chorus_services::scans::Scans::new(store.clone()),
+        background: chorus_services::background::Background::new(store.clone()),
         store,
         root: LibRoot::new(dir.join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),

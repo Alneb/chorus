@@ -120,6 +120,19 @@ fn file_row(r: RawFile) -> Result<PlaylistFileRow> {
     })
 }
 
+/// [`Store::playlists_changed_since`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChangedPlaylists {
+    pub playlists: Vec<PlaylistId>,
+    pub folders: bool,
+}
+
+impl ChangedPlaylists {
+    pub const fn is_empty(&self) -> bool {
+        self.playlists.is_empty() && !self.folders
+    }
+}
+
 impl Store {
     /// The facts for each matched recording (missing ones are simply absent).
     pub async fn entry_facts(&self, recordings: &[RecordingId]) -> Result<HashMap<RecordingId, EntryFacts>> {
@@ -274,6 +287,24 @@ impl Store {
             .fetch_all(self.reader())
             .await?;
         Ok(ids.into_iter().map(Id::from_raw).collect())
+    }
+
+    /// The playlists changed since `since` (a change number) that are also files. A change of their folders
+    /// names none and may move any.
+    pub async fn playlists_changed_since(&self, since: i64) -> Result<ChangedPlaylists> {
+        let rows = sqlx::query!(
+            // `+entity`: walk the change log from the cursor.
+            r#"SELECT c.uid, p.id AS "id?: i64", u.guest AS "guest?: bool"
+               FROM change c LEFT JOIN playlist p ON p.uuid = c.uid LEFT JOIN user u ON u.id = p.owner_id
+               WHERE c.seq > ? AND +c.entity = 'playlist' GROUP BY c.uid"#,
+            since
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ChangedPlaylists {
+            folders: rows.iter().any(|r| r.uid.is_none()),
+            playlists: rows.iter().filter(|r| r.guest != Some(true)).filter_map(|r| r.id.map(Id::from_raw)).collect(),
+        })
     }
 
     /// The files written for one playlist.

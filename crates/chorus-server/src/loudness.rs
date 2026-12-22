@@ -1,15 +1,11 @@
 //! The loudness sweep [G-010]: new files are measured in the background, one at a time.
 
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
+use chorus_services::background::Job;
 use chorus_services::loudness::{PER_PASS, measure};
 use chorus_store::Store;
-use tokio::sync::Notify;
-use tracing::warn;
-
-use crate::sweeping::Sweeping;
 
 const EVERY: Duration = Duration::from_secs(600);
 
@@ -23,22 +19,14 @@ pub struct LoudnessArgs {
 
 impl LoudnessArgs {
     /// The sweep, when it is on.
-    pub fn measuring(&self, store: &Store, ffmpeg: &Path) -> Option<Sweeping> {
+    pub fn measuring(&self, store: &Store, ffmpeg: &Path) -> Option<Job> {
         self.loudness.then(|| measuring(store.clone(), ffmpeg.to_owned()))
     }
 }
 
-fn measuring(store: Store, ffmpeg: std::path::PathBuf) -> Sweeping {
-    Sweeping::start("loudness", EVERY, Arc::new(Notify::new()), move || {
+fn measuring(store: Store, ffmpeg: std::path::PathBuf) -> Job {
+    Job::new("loudness", EVERY, move || {
         let (store, ffmpeg) = (store.clone(), ffmpeg.clone());
-        async move {
-            match measure(&store, &ffmpeg).await {
-                Ok(n) => n == PER_PASS,
-                Err(e) => {
-                    warn!(error = %e, "measuring loudness failed; trying again next time");
-                    false
-                }
-            }
-        }
+        async move { Ok(measure(&store, &ffmpeg).await? == PER_PASS) }
     })
 }

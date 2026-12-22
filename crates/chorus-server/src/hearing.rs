@@ -2,15 +2,11 @@
 //! (chorus-services `hearing`, docs/design/FINGERPRINTS.md).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
 
+use chorus_services::background::Job;
 use chorus_services::hearing::{Ears, hear_pass};
 use chorus_store::Store;
-use tokio::sync::Notify;
-use tracing::warn;
-
-use crate::sweeping::Sweeping;
 
 /// Files read per pass.
 const PER_PASS: u32 = 100;
@@ -43,23 +39,15 @@ impl HearingArgs {
     }
 
     /// The background reading, unless it is off.
-    pub fn sweep(&self, store: &Store, ears: &Ears) -> Option<Sweeping> {
+    pub fn sweep(&self, store: &Store, ears: &Ears) -> Option<Job> {
         let every = Duration::from_secs(self.audio_check_secs.max(1));
         self.audio_checks.then(|| hearing(store.clone(), ears.clone(), every))
     }
 }
 
-fn hearing(store: Store, ears: Ears, every: Duration) -> Sweeping {
-    Sweeping::start("audio checks", every, Arc::new(Notify::new()), move || {
+fn hearing(store: Store, ears: Ears, every: Duration) -> Job {
+    Job::new("audio checks", every, move || {
         let (store, ears) = (store.clone(), ears.clone());
-        async move {
-            match hear_pass(&store, &ears, PER_PASS).await {
-                Ok(n) => n == PER_PASS,
-                Err(e) => {
-                    warn!(error = %e, "reading the library's audio failed; trying again next time");
-                    false
-                }
-            }
-        }
+        async move { Ok(hear_pass(&store, &ears, PER_PASS).await? == PER_PASS) }
     })
 }

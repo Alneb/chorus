@@ -57,7 +57,9 @@ crate::wire_enum! {
     pub enum ServerSettingKey {
         /// Seconds between outbox passes (listens due for ListenBrainz/Last.fm).
         OutboxIntervalSecs = "outbox_interval_secs",
-        /// Seconds between playlist file syncs; 0 turns the mirror off.
+        /// Write each playlist as a file when it changes, and read edits made to those files back.
+        PlaylistFiles = "playlist_files",
+        /// Seconds between the passes over every playlist file, which read outside edits back.
         PlaylistSyncSecs = "playlist_sync_secs",
         /// The folder the playlist file mirror writes to (REFACTOR-library-dirs.md); unset is
         /// `Playlists/` in the first library directory.
@@ -187,7 +189,7 @@ impl ServerSettingKey {
         match self {
             Self::OutboxIntervalSecs | Self::PlaylistSyncSecs | Self::StreamCacheGb => ValueKind::Number,
             Self::PlaylistDir | Self::DownloadDir => ValueKind::Path,
-            Self::LibraryReadOnly | Self::PlaylistImportAtScan => ValueKind::Flag,
+            Self::LibraryReadOnly | Self::PlaylistFiles | Self::PlaylistImportAtScan => ValueKind::Flag,
             Self::DownloadPattern => ValueKind::Pattern,
             Self::DownloadFormat => ValueKind::Choice,
         }
@@ -255,6 +257,7 @@ pub enum BadSetting {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerSettings {
     pub outbox_interval_secs: u32,
+    pub playlist_files: bool,
     pub playlist_sync_secs: u32,
     /// Absolute; `None` = `Playlists/` in the first library directory.
     pub playlist_dir: Option<String>,
@@ -275,6 +278,7 @@ impl Default for ServerSettings {
     fn default() -> Self {
         Self {
             outbox_interval_secs: 30,
+            playlist_files: true,
             playlist_sync_secs: 60,
             playlist_dir: None,
             library_writes: LibraryWrites::Allowed,
@@ -304,9 +308,10 @@ fn format(text: Option<&str>) -> Result<DownloadFormat, BadSetting> {
 
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 9] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 10] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
+            (ServerSettingKey::PlaylistFiles, SettingValue::Flag(self.playlist_files)),
             (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(self.playlist_sync_secs)),
             (ServerSettingKey::PlaylistDir, SettingValue::Text(self.playlist_dir.clone())),
             (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(self.library_writes.is_read_only())),
@@ -336,6 +341,7 @@ impl ServerSettings {
     pub fn set(&mut self, key: ServerSettingKey, value: SettingValue) -> Result<(), BadSetting> {
         match (key, value) {
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(n)) => self.outbox_interval_secs = n,
+            (ServerSettingKey::PlaylistFiles, SettingValue::Flag(b)) => self.playlist_files = b,
             (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(n)) => self.playlist_sync_secs = n,
             (ServerSettingKey::PlaylistDir, SettingValue::Text(p)) => self.playlist_dir = p,
             (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(b)) => {
@@ -356,8 +362,8 @@ impl ServerSettings {
         if !(1..=3600).contains(&self.outbox_interval_secs) {
             return Some("outbox_interval_secs is 1..=3600");
         }
-        if self.playlist_sync_secs > 86_400 {
-            return Some("playlist_sync_secs is 0..=86400 (0 = off)");
+        if !(1..=86_400).contains(&self.playlist_sync_secs) {
+            return Some("playlist_sync_secs is 1..=86400 (playlist_files turns the files off)");
         }
         if self.stream_cache_gb > 100_000 {
             return Some("stream_cache_gb is 0..=100000 (0 = keep none)");
@@ -382,6 +388,7 @@ impl ServerSettings {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ServerSettingsPatch {
     pub outbox_interval_secs: Option<u32>,
+    pub playlist_files: Option<bool>,
     pub playlist_sync_secs: Option<u32>,
     pub playlist_dir: Option<Option<String>>,
     pub library_writes: Option<LibraryWrites>,
@@ -402,6 +409,7 @@ impl ServerSettingsPatch {
         let mut p = Self::default();
         match (key, value) {
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(n)) => p.outbox_interval_secs = Some(n),
+            (ServerSettingKey::PlaylistFiles, SettingValue::Flag(b)) => p.playlist_files = Some(b),
             (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(n)) => p.playlist_sync_secs = Some(n),
             (ServerSettingKey::PlaylistDir, SettingValue::Text(d)) => p.playlist_dir = Some(d),
             (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(b)) => {
@@ -432,10 +440,11 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 9] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 10] {
         let format = |f: DownloadFormat| SettingValue::Text(Some(f.as_str().to_owned()));
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
+            (ServerSettingKey::PlaylistFiles, self.playlist_files.map(SettingValue::Flag)),
             (ServerSettingKey::PlaylistSyncSecs, self.playlist_sync_secs.map(SettingValue::Number)),
             (ServerSettingKey::PlaylistDir, self.playlist_dir.map(SettingValue::Text)),
             (ServerSettingKey::LibraryReadOnly, self.library_writes.map(|w| SettingValue::Flag(w.is_read_only()))),

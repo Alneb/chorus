@@ -30,13 +30,17 @@ pub(crate) fn service_err(e: ServiceError) -> ApiError {
 
 /// A playlist-file failure (import, mirror sync) as the caller's answer. The library refusing
 /// the write is the admin's to fix, not a server bug: read-only mode (the setting
-/// `library_read_only`) and a file the system would not let chorus write are 409; anything else
+/// `library_read_only`), playlist files turned off and a file the system would not let chorus write are 409; anything else
 /// is logged and a 500.
 pub(crate) fn sync_err(e: SyncError) -> ApiError {
     match e {
         SyncError::ReadOnlyLibrary => ApiError::Conflict(
             "the library is read-only (server setting library_read_only): playlist files are not written; \
              turn it off in the server settings to sync"
+                .to_owned(),
+        ),
+        SyncError::Off => ApiError::Conflict(
+            "playlist files are off (server setting playlist_files); turn them on in the server settings to sync"
                 .to_owned(),
         ),
         SyncError::Io { path, source } => ApiError::Conflict(format!("{}: {source}", path.display())),

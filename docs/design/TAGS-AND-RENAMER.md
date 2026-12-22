@@ -420,15 +420,16 @@ the downloader trees has a `cover.png` (research/15 §12).
 - The actor of every event is the person; a device key needs `curate` too.
 
 ## Playlist file writes: the toggle
-- **New server setting `playlist_files`** (`SettingValue::Flag`, default **on**): on, the mirror
+- **Built (2026-12-22) [G-196]: the server setting `playlist_files`** (`SettingValue::Flag`, default **on**): on, the mirror
   writes a playlist's `.m3u8`/`.xspf` when it changes; off, chorus writes no playlist file (imports
   still read them). Read-only mode overrides it (no permit, no writes) [G-196].
 - **On change, not only on a timer:** the mirror wakes on a playlist change in the change log,
-  waits a short debounce (2 s, so a burst of edits is one write) and writes that playlist;
+  waits 2 s, so a burst of edits is one write, and writes the playlists that changed (all of them when
+  folders changed);
   `playlist_sync_secs` stays as the period of the full pass that also reads outside edits back.
-- **Typed, not a magic number:** today `playlist_sync_secs = 0` means "paused". With the flag,
-  the period's range becomes 1–86400 s; the flag `--playlist-sync-secs 0` seeds
-  `playlist_files = off` once and is then refused, so "off" has exactly one spelling.
+- **Typed, not a magic number:** `playlist_sync_secs = 0` used to mean "paused". The period is now
+  1–86400 s; a stored 0 became `playlist_files = off` (migration 0023), and `--playlist-sync-secs 0`
+  seeds the same on a first start.
 
 ## API routes
 | Method | Route | Scope | What |

@@ -51,7 +51,11 @@ pub struct UserSettingsPatch {
 pub struct ServerSettingsDto {
     /// Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
     pub outbox_interval_secs: u32,
-    /// Seconds between playlist file syncs (0–86400; 0 = the mirror is off).
+    /// Write each playlist as a file when it changes, and read edits made to those files back
+    /// (on by default).
+    #[serde(default)]
+    pub playlist_files: bool,
+    /// Seconds between the passes over every playlist file (1–86400), which read outside edits back.
     pub playlist_sync_secs: u32,
     /// The folder playlist files are written to (absolute, on the server); `null` is
     /// `Playlists/` in the first library directory.
@@ -110,6 +114,8 @@ impl From<chorus_domain::settings::SettingLock> for LockedSettingDto {
 pub struct ServerSettingsPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outbox_interval_secs: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist_files: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playlist_sync_secs: Option<u32>,
     /// Must be an existing directory on the server.

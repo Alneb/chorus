@@ -17,15 +17,14 @@ use chorus_metadata_sources::musicbrainz::MusicBrainz;
 use chorus_metadata_sources::web;
 use chorus_metadata_sources::wikidata::{Sites, Wikidata};
 use chorus_services::art::ArtCache;
+use chorus_services::background::Job;
 use chorus_services::hearing::Ears;
 use chorus_services::metadata::pictures::AnyPictures;
 use chorus_services::metadata::{AnySource, Metadata};
 use chorus_store::Store;
-use tokio::sync::Notify;
 use tracing::warn;
 
 use crate::musicbrainz::MusicBrainzArgs;
-use crate::sweeping::Sweeping;
 
 /// Releases asked about per pass: about two minutes at one request a second.
 const PER_PASS: u32 = 50;
@@ -225,72 +224,48 @@ pub async fn sources(
 }
 
 /// Fetch texts and pictures in the background.
-pub fn gathering(metadata: Metadata, every: Duration) -> Sweeping {
-    Sweeping::start("artist and album information", every, Arc::new(Notify::new()), move || {
+pub fn gathering(metadata: Metadata, every: Duration) -> Job {
+    Job::new("artist and album information", every, move || {
         let metadata = metadata.clone();
-        async move {
-            match metadata.gather_pass(GATHERED_PER_PASS).await {
-                Ok(r) => r.is_full(GATHERED_PER_PASS),
-                Err(e) => {
-                    warn!(error = %e, "fetching artist and album information failed; trying again next time");
-                    false
-                }
-            }
-        }
+        async move { Ok(metadata.gather_pass(GATHERED_PER_PASS).await?.is_full(GATHERED_PER_PASS)) }
     })
+    .when_due()
 }
 
 /// Find the library's neighbours in the background: similar artists, and those sharing songs in the
 /// catalogue (each nothing while its sources are off).
-pub fn relating(metadata: Metadata, every: Duration) -> Sweeping {
-    Sweeping::start("neighbouring artists", every, Arc::new(Notify::new()), move || {
+pub fn relating(metadata: Metadata, every: Duration) -> Job {
+    Job::new("neighbouring artists", every, move || {
         let metadata = metadata.clone();
         async move {
             let similar = metadata.neighbours_pass(PER_PASS).await;
             let shared = metadata.shared_songs_pass(PER_PASS).await;
-            [("similar artists", similar), ("shared songs", shared)].into_iter().fold(false, |more, (what, done)| {
-                match done {
-                    Ok(r) => more || r.is_full(PER_PASS),
-                    Err(e) => {
-                        warn!(error = %e, what, "finding neighbouring artists failed; trying again next time");
-                        more
-                    }
-                }
-            })
+            // Both were tried: one failing is no reason to skip the other.
+            let (similar, shared) = (similar?, shared?);
+            Ok(similar.is_full(PER_PASS) || shared.is_full(PER_PASS))
         }
     })
+    .when_due()
 }
 
 /// Link songs to the catalogue file in the background (local reads, whole library in one pass).
-pub fn linking(metadata: Metadata, every: Duration) -> Sweeping {
-    Sweeping::start("catalogue links", every, Arc::new(Notify::new()), move || {
+pub fn linking(metadata: Metadata, every: Duration) -> Job {
+    Job::new("catalogue links", every, move || {
         let metadata = metadata.clone();
-        async move {
-            match metadata.link_catalogue(SONGS_PER_PASS).await {
-                Ok(r) => r.asked == SONGS_PER_PASS,
-                Err(e) => {
-                    warn!(error = %e, "catalogue linking failed; trying again next time");
-                    false
-                }
-            }
-        }
+        async move { Ok(metadata.link_catalogue(SONGS_PER_PASS).await?.asked == SONGS_PER_PASS) }
     })
 }
 
 /// Match releases in the background, sharing the resolver's client (and its one request a second).
-pub fn matching(metadata: Metadata, every: Duration) -> Sweeping {
-    Sweeping::start("release matching", every, Arc::new(Notify::new()), move || {
+pub fn matching(metadata: Metadata, every: Duration) -> Job {
+    Job::new("release matching", every, move || {
         let metadata = metadata.clone();
         async move {
-            match metadata.match_pass(Source::MusicBrainz, PER_PASS).await {
-                Ok(r) => r.stopped.is_none() && r.asked + r.artists + r.albums > 0,
-                Err(e) => {
-                    warn!(error = %e, "release matching failed; trying again next time");
-                    false
-                }
-            }
+            let r = metadata.match_pass(Source::MusicBrainz, PER_PASS).await?;
+            Ok(r.stopped.is_none() && r.asked + r.artists + r.albums > 0)
         }
     })
+    .when_due()
 }
 
 /// `art_dir`: where the art cache is unless the command says otherwise.

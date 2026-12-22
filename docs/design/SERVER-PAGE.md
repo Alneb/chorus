@@ -38,7 +38,11 @@ server.
   remove).
 - **Sources:** each outside service's health (below), the stream providers and the extractor.
 - **Settings:** the server settings with their history and undo (unchanged, reworded).
-- **Activity:** background work (scrobbles waiting, MusicBrainz lookups, scans) and the log.
+- **Activity:** background work (scrobbles waiting, MusicBrainz lookups, scans), what the server does by
+  itself, and the log. Each job tells how its last round went and when the next is; it can be run now, and
+  a round can be stopped (not the playlist files': that one writes). One runtime runs them all
+  (`chorus-services` `background.rs`) [G-456]: a panic ends only the pass and is logged; jobs that ask
+  other services count their period over a restart, and run at once after a failed round or an update.
 
 The tab is in the URL (`/server/sources`), so a problem's link and the back button work.
 

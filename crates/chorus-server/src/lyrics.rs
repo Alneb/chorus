@@ -14,13 +14,12 @@ use chorus_domain::entity::Recording;
 use chorus_domain::id::Id;
 use chorus_domain::lyrics::LyricsSource;
 use chorus_providers::lrclib::{self, Found, Lrclib, Query};
+use chorus_services::background::Job;
 use chorus_services::lyrics_fetch::{
     Fetched, LookupError, LookupNow, LyricsLookup, PER_PASS, SongFacts, lookup_now, sweep,
 };
 use chorus_store::Store;
-use tokio::sync::watch;
-use tokio::task::JoinHandle;
-use tracing::{info, warn};
+use tracing::info;
 
 /// LRCLIB flags (`serve` only).
 #[derive(Debug, Clone, clap::Args)]
@@ -110,50 +109,16 @@ impl LyricsFetch for OnDemand {
     }
 }
 
-/// The background sweep of `chorusd serve`.
-#[derive(Debug)]
-pub struct FetchingLyrics {
-    stop: watch::Sender<bool>,
-    task: JoinHandle<()>,
-}
-
-impl FetchingLyrics {
-    /// A pass at start, then every `every`.
-    pub fn start(store: Store, lookup: Arc<LrclibLookup>, every: Duration) -> Self {
-        let (stop, stopped) = watch::channel(false);
-        let task = tokio::spawn(run(store, lookup, every, stopped));
-        Self { stop, task }
-    }
-
-    /// Stop (a lookup cut off mid-way is asked again next time: nothing half-done is kept).
-    pub async fn stop(self) {
-        let _ = self.stop.send(true);
-        if tokio::time::timeout(Duration::from_secs(10), self.task).await.is_err() {
-            warn!("the lyrics sweep did not stop within 10 s; leaving it");
+/// The background sweep of `chorusd serve`. A lookup cut off mid-way is asked again next time.
+pub fn fetching(store: Store, lookup: Arc<LrclibLookup>, every: Duration) -> Job {
+    Job::new("lyrics", every, move || {
+        let (store, lookup) = (store.clone(), lookup.clone());
+        async move {
+            sweep(&store, lookup.as_ref(), PER_PASS).await?;
+            Ok(false)
         }
-    }
-}
-
-async fn run(store: Store, lookup: Arc<LrclibLookup>, every: Duration, mut stop: watch::Receiver<bool>) {
-    info!(every_s = every.as_secs(), "LRCLIB lyrics sweep started");
-    loop {
-        tokio::select! {
-            r = sweep(&store, lookup.as_ref(), PER_PASS) => {
-                if let Err(e) = r {
-                    warn!(error = %e, "lyrics sweep failed; trying again next time");
-                }
-            }
-            _ = stop.changed() => break,
-        }
-        tokio::select! {
-            () = tokio::time::sleep(every) => {}
-            _ = stop.changed() => break,
-        }
-        if *stop.borrow() {
-            break;
-        }
-    }
-    info!("LRCLIB lyrics sweep stopped");
+    })
+    .when_due()
 }
 
 #[cfg(test)]
