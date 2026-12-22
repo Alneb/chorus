@@ -50,6 +50,10 @@ def library(p: Phone) -> None:
     p.tap("Library", last=True)
     if p.find("Your library") is None:
         p.tap("Library", last=True)
+    # Its tabs may be scrolled to the last ones.
+    if p.find("Albums") is None:
+        p.shell("input swipe 200 283 1000 283 200")
+        time.sleep(0.5)
 
 
 def open_player(p: Phone, song: str) -> None:
@@ -104,7 +108,7 @@ def the_player(p: Phone) -> None:
     p.tap("Love")
     p.see("No longer loved")
     p.tap("No longer loved")
-    p.tap("Choose a device")
+    p.tap("This phone")
     look(p, "devices")
     p.see("This phone")
     p.back()
