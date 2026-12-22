@@ -133,6 +133,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     assert_eq!(st, StatusCode::OK);
     assert!(bytes.starts_with(b"\xff\xd8"));
     cover_urls_repeat_and_are_kept(&app, &key, &cover_url).await;
+    a_playlist_is_pictured_by_its_albums(&app, &key, track["recording"].as_str().unwrap()).await;
 
     // Tampering with any part of the URL breaks it (another well-formed uuid included).
     let first = stream_url.as_bytes()["/stream/".len()];
@@ -366,6 +367,34 @@ async fn a_random_mix_names_its_shuffler_and_seed(app: &axum::Router, key: &str)
     let (st, body) = get(app, &format!("/api/library/shuffled?seed={seed}"), Some(key), None).await;
     let all: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!((st, all["tracks"].as_array().cloned()), (StatusCode::OK, Some(ids(&first))));
+}
+
+/// A playlist with one album in it shows that album's cover, by an address that needs no credentials and
+/// can't be changed into another playlist's.
+async fn a_playlist_is_pictured_by_its_albums(app: &axum::Router, key: &str, song: &str) {
+    let post = async |uri: &str, body: Value| {
+        let req = Request::post(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let resp = app.clone().oneshot(req).await.unwrap();
+        assert!(resp.status().is_success(), "{uri}: {}", resp.status());
+        serde_json::from_slice::<Value>(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap()
+    };
+    let made = post("/api/playlists", serde_json::json!({"name": "Night"})).await;
+    let id = made["id"].as_str().unwrap();
+    assert_eq!(made["cover_url"], Value::Null, "nothing in it, nothing to show");
+    post(&format!("/api/playlists/{id}/entries"), serde_json::json!({"recordings": [song]})).await;
+
+    let (_, body) = get(app, "/api/playlists", Some(key), None).await;
+    let list: Value = serde_json::from_slice(&body).unwrap();
+    let url = list["playlists"][0]["cover_url"].as_str().unwrap();
+    assert!(url.starts_with(&format!("/cover/playlist/{id}")), "{url}");
+    let (st, bytes) = get(app, url, None, None).await;
+    assert_eq!((st, &bytes[..2]), (StatusCode::OK, &b"\xff\xd8"[..]), "the album's own cover");
+    let (st, _) = get(app, &url.replace(id, "00000000-0000-4000-8000-000000000001"), None, None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
 }
 
 /// Asked again, the album gives the same cover URL (a new one per answer made every view fetch

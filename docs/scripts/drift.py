@@ -47,7 +47,7 @@ RESERVED_COLUMNS = {
 NOT_WEB = {
     **dict.fromkeys(["device_start", "device_token", "oidc_device_exchange", "token", "device_sign_out"],
                     "the apps' own sign-in and sign-out"),
-    **dict.fromkeys(["cover", "found_cover", "artist_image", "stream", "stream_copy"], "a signed address inside an answer"),
+    **dict.fromkeys(["cover", "found_cover", "artist_image", "playlist_cover", "stream", "stream_copy"], "a signed address inside an answer"),
     **dict.fromkeys(["oidc_login", "oidc_callback"], "a link the browser follows"),
     **dict.fromkeys(["device_approve", "device_deny"], "Pair.svelte chooses between the two paths"),
     **dict.fromkeys(["snapshot_artists", "snapshot_recording_copies", "snapshot_recordings", "snapshot_release_groups",
