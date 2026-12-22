@@ -72,7 +72,7 @@ fn related_dto(shown: &Shown<'_>, r: RelatedArtist) -> RelatedArtistDto {
         .said
         .iter()
         .filter_map(|(r, source)| Some(RelatedBy { relation: relation(*r)?, source: source.as_str().to_owned() }));
-    RelatedArtistDto { said: said.collect(), near: r.near, artist: shown.artist(r.artist) }
+    RelatedArtistDto { said: said.collect(), through: r.through, near: r.near, artist: shown.artist(r.artist) }
 }
 
 fn suggested_dto(shown: &Shown<'_>, s: SuggestedArtist) -> SuggestedArtistDto {
@@ -115,8 +115,8 @@ fn song_to_try_dto(state: &ApiState, whole: &Whole<'_>, s: SongToTry) -> FullTra
     }
 }
 
-/// Who is near an artist of the library: bands and members first, then the artists the same people
-/// play. Most aren't in the library. Empty for an artist without a MusicBrainz id, or not asked
+/// Who is near an artist of the library: bands and members first, then the library's artists that share
+/// people with them (`through`), then the artists the same people play. Most aren't in the library. Empty for an artist without a MusicBrainz id, or not asked
 /// about yet.
 #[utoipa::path(get, path = "/api/discover/artists/{id}/related", tag = "discover", operation_id = "discover_related_artists",
     params(("id" = ArtistUid, Path), RelatedParams),

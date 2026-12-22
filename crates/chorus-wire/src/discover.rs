@@ -291,8 +291,11 @@ pub struct RelatedBy {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RelatedArtistDto {
     pub artist: DiscoverArtist,
-    /// Every statement, a band or member before "similar".
+    /// Every statement, a band or member before "similar". Empty for one known by `through` alone.
     pub said: Vec<RelatedBy>,
+    /// The people both bands have had, or the bands both were in, by name. Absent from servers before 0.0.15.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub through: Vec<String>,
     /// How near, up to 1.
     pub near: f64,
 }

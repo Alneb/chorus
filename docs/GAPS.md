@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 28 | 17 | 16 | 61 |
 | C: TUI (rest of M3) | 48 | 9 | 12 | 69 |
 | D: web (M6) | 38 | 10 | 5 | 53 |
-| E: clean and complete (M4 + M5) | 24 | 12 | 24 | 60 |
+| E: clean and complete (M4 + M5) | 24 | 13 | 23 | 60 |
 | F: later milestones (M7, M9–M14) | 9 | 9 | 30 | 48 |
-| **all** | 209 | 66 | 87 | 362 |
+| **all** | 209 | 67 | 86 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 39 | 5 | 11 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 10 | 6 | 61 |
-| M4 | 26 | 9 | 11 | 46 |
+| M4 | 26 | 10 | 10 | 46 |
 | M5 | 4 | 4 | 12 | 20 |
 | M6 | 34 | 9 | 5 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -101,7 +101,7 @@ would belong to.
 | G-015 | partial | M3 | C | Shuffle: its own design pass first (the shared queue, exclusions, ratings, smart orders, prior art), then built | [CONNECT](design/CONNECT.md), [TUI](design/TUI.md), [research/07](research/07-m3-clients.md), [ROADMAP](ROADMAP.md) |
 | G-016 | done | M3 | C | Volume as part of Connect's `PlayerView` **Done (session 020):** the player reports its volume with its state | [CONNECT](design/CONNECT.md) |
 | G-017 | done | M4 | E | Audio hashes and fingerprints (`Fingerprinter`: fpcalc; AcoustID key from 2027-01-01); finding a file moved and retagged at once Written in session 017, not compiled yet: `hearing.rs` (`Ears`, `hear_pass`), `audio_facts.rs`, AcoustID on demand (`acoustid.rs`, `Metadata::identify`), FINGERPRINTS.md. Comparing fingerprints is G-072 | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
-| G-018 | missing | M4 | E | Artist relations filled (MusicBrainz, curation) and artist families | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
+| G-018 | partial | M4 | E | Artist relations filled (MusicBrainz, curation) and artist families **Built (2026-12-22):** members, bands, and the library's artists that share people, on the artist's page. Left: MusicBrainz's other relations (renamed, founded, tribute), stating one by hand, a family's radio and statistics | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
 | G-019 | partial | M4 | E | Versions and works filled (`recording_relation`, `work`) and the "same song" view **Built (2026-12-22):** versions of one song by its name and artist, on its page, one of each in a mix, the song's cover for uploads. Left: works and MusicBrainz's own relations (covers by others, samples) | [IDENTITY](design/IDENTITY.md) |
 | G-020 | done | M5 | E | Edition facts decided per folder by majority vote (the first file decides today) **Done (2026-12-22):** Each file states its edition's facts as claims and the consensus is shown (`claim.rs`, test `an_albums_files_vote_and_a_retag_supersedes`) | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
 | G-021 | missing | M4 | E | Splitting an artist into two same-name artists (waits for MusicBrainz ids) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |

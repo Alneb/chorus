@@ -94,7 +94,7 @@ use tokio::sync::watch;
 pub use album_order::{AlbumOrder, Editions, YearRow};
 pub use album_save::{AlbumSave, SaveState};
 pub use artist_find::ArtistToFind;
-pub use artist_graph::{ArtistEdge, ArtistHeard, ArtistMarks, HEARD_PERIOD_MS, KnownArtist};
+pub use artist_graph::{ArtistEdge, ArtistHeard, ArtistMarks, HEARD_PERIOD_MS, KnownArtist, SharedMembers};
 pub use audio_facts::{AudioFacts, UnheardFile, VanishedFile};
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,

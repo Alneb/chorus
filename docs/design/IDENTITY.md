@@ -17,7 +17,7 @@
 | Editions grouped into albums, a default edition | built | `release_group`, `judge_groups`, `settle_groups` |
 | One artist, many names; credits split safely | built | `artist_alias` + `NameKey`, `split`, credit rules |
 | Artist merges | built by hand; automatic only by MBID and name key | `POST /api/merges`, `merge.rs` |
-| Artist relations and families | tables only; families design only | `artist_relation`, read into artist profiles [G-018] |
+| Artist relations and families | members, bands and families shown from MusicBrainz's records (`artist_edge`); the other relations are tables only | `artist_graph.rs` `shared_members`, `/api/discover/artists/{id}/related`; `artist_relation`, read into artist profiles [G-018] |
 | Every merge an event with evidence and undo; redirects; review inbox | built | `event`, `redirect`, `review_item`, `match_label` |
 | A learned confidence scorer | hooks built, model design only (M5) | `features`, `scorer` columns |
 
@@ -36,7 +36,7 @@ The MusicBrainz-shaped layers, all in `0001_schema.sql`:
 What was missing when this proposal was written, and how it was solved:
 - *Deciding that two copies are the same thing when their tags differ:* identity no longer comes from tags. Tag keys are evidence; the identify stage judges candidate pairs (§2).
 - *Merge/split with history:* the journal (§6).
-- *Artist relations:* a typed table (§5), not filled yet. [G-018]
+- *Artist relations:* a typed table (§5) for what a person states, not filled yet; who is in which band is read from the kept MusicBrainz records. [G-018]
 - *A per-play format choice:* copy pins and rules (§3).
 
 ## 2. Copies of one song
@@ -96,7 +96,7 @@ What was missing when this proposal was written, and how it was solved:
   | `renamed_to` | name eras of one entity |
   | `collaboration`, `tribute_to`, `supporting_musician_of` | |
 
-- **§13 corrections:** `SoloProjectOf` is dropped: MusicBrainz models a solo name as the person (`is_person`, Robe). MusicBrainz has **no direct GY!BE ↔ A Silver Mt. Zion link**: **families are computed** from shared members, never stored.
+- **§13 corrections:** `SoloProjectOf` is dropped: MusicBrainz models a solo name as the person (`is_person`, Robe). MusicBrainz has **no direct GY!BE ↔ A Silver Mt. Zion link**: **families are computed** from shared members, never stored. **Built:** an artist's page names the library's artists that share people with them, and who ("Shares Efrim Menuck").
 - The source is MusicBrainz's artist-artist relations first (M4), plus Wikidata; the owner can add or correct relations (curation routes: design only).
 - **The UI (design only):** an artist page with "Related: members, other projects, spin-offs"; an optional **family view** (GY!BE + A Silver Mt. Zion + Thee More Shallows + Set Fire to Flames…; Extremoduro + Robe + Extrechinato y Tú…); a "play the family" radio (M9); stats that can roll up by family.
 

@@ -226,14 +226,14 @@ impl Chorus {
         self.on_core(async move {
             let near = live.session.client.api().related_artists(artist).await.map_err(Trouble::of)?;
             let shelf = live.shelf();
-            let note = |said: Option<ArtistRelation>| match said {
-                Some(ArtistRelation::Member) => "Member",
-                Some(ArtistRelation::MemberOf) => "Their band",
-                Some(ArtistRelation::SharedSongs) => "On the same songs",
-                Some(ArtistRelation::Similar) | None => "",
-            };
             let cards = near.into_iter().map(|r| {
-                let note = note(r.said.first().map(|s| s.relation)).to_owned();
+                let note = match r.said.first().map(|s| s.relation) {
+                    Some(ArtistRelation::Member) => "Member".to_owned(),
+                    Some(ArtistRelation::MemberOf) => "Their band".to_owned(),
+                    _ if !r.through.is_empty() => format!("Shares {}", r.through.join(", ")),
+                    Some(ArtistRelation::SharedSongs) => "On the same songs".to_owned(),
+                    Some(ArtistRelation::Similar) | None => String::new(),
+                };
                 Card { suggested: None, note, ..person(&shelf, r.artist) }
             });
             Ok(cards.collect())

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
   import { album, artistInfo, fullArtist, learn, profile, relatedArtists } from "../lib/data";
-  import { artistCard } from "../lib/found";
+  import { artistCard, nearness } from "../lib/found";
   import { prefs } from "../lib/prefs.svelte";
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
   import { count, source } from "../lib/format";
@@ -101,7 +101,7 @@
       </dl>
     {/if}
     <Load extra still load={() => relatedArtists(id).catch(() => [])} last={() => relatedArtists.last(id)}>
-      {#snippet children(near)}<FoundCards title="Related artists" cards={near.map((r) => artistCard(r.artist))} row round />{/snippet}
+      {#snippet children(near)}<FoundCards title="Related artists" cards={near.map((r) => artistCard(r.artist, nearness(r)))} row round />{/snippet}
     </Load>
     <Load extra load={() => artistInfo(id)} last={() => artistInfo.last(id)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
   {/snippet}

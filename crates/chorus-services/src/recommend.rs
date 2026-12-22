@@ -39,6 +39,8 @@ pub struct RelatedArtist {
     pub artist: NamedArtist,
     /// Every statement, the plainest first (a band before "similar").
     pub said: Vec<(Related, Source)>,
+    /// The people both have had, or the bands both were in, by name.
+    pub through: Vec<String>,
     /// The nearest of them, 0 to 1.
     pub near: f64,
 }
@@ -83,8 +85,8 @@ impl Recommend<'_> {
         fn dismiss_artist(user: UserId, artist: Mbid<Artist>, on: bool) -> bool;
     }
 
-    /// Who is near an artist of the library: bands and members first, then the similar ones and
-    /// those sharing songs.
+    /// Who is near an artist of the library: bands and members first, then the library's artists with
+    /// people in common, then the similar ones and those sharing songs.
     pub async fn related_artists(&self, artist: ArtistId, most: usize) -> Result<Vec<RelatedArtist>> {
         let Some(mbid) = self.store.artist_mbid(artist).await? else { return Ok(Vec::new()) };
         let mut found: Vec<RelatedArtist> = Vec::new();
@@ -95,15 +97,31 @@ impl Recommend<'_> {
                 r.near = r.near.max(e.share);
             } else {
                 let artist = NamedArtist { mbid: e.to, name: e.name, known: None };
-                found.push(RelatedArtist { artist, said: vec![said], near: e.share });
+                found.push(RelatedArtist { artist, said: vec![said], through: Vec::new(), near: e.share });
+            }
+        }
+        // Only the library's: a session player's every band would bury the rest.
+        let family = self.store.shared_members(mbid).await?;
+        let ours = self.store.known_artists(&family.iter().map(|f| f.artist).collect::<Vec<_>>()).await?;
+        for f in family {
+            if let Some(r) = found.iter_mut().find(|r| r.artist.mbid == f.artist) {
+                r.through = f.through;
+            } else if let Some(known) = ours.get(&f.artist) {
+                let artist = NamedArtist { mbid: f.artist, name: known.name.clone(), known: None };
+                found.push(RelatedArtist { artist, said: Vec::new(), through: f.through, near: 1.0 });
             }
         }
         let plain = |r: &(Related, Source)| matches!(r.0, Related::Similar | Related::SharedSongs);
         for r in &mut found {
             r.said.sort_by_key(plain);
         }
+        let place = |r: &RelatedArtist| match (r.said.first(), r.through.is_empty()) {
+            (Some(said), _) if !plain(said) => 0,
+            (_, false) => 1,
+            _ => 2,
+        };
         found.sort_by(|a, b| {
-            (a.said.first().is_some_and(plain).cmp(&b.said.first().is_some_and(plain)))
+            (place(a).cmp(&place(b)))
                 .then_with(|| b.near.total_cmp(&a.near))
                 .then_with(|| a.artist.name.cmp(&b.artist.name))
         });

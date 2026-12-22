@@ -41,6 +41,14 @@ pub struct ArtistEdge {
     pub share: f64,
 }
 
+/// An artist with people in common with another: two bands one person plays in, or two people of one band.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedMembers {
+    pub artist: Mbid<Artist>,
+    /// The people (or the bands) they share, by name.
+    pub through: Vec<String>,
+}
+
 /// How often a user played an artist in one period.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtistHeard {
@@ -159,6 +167,36 @@ impl Store {
             })
         })
         .collect()
+    }
+
+    /// The artists whose MusicBrainz record names a member, or a band, that this one's names too; those
+    /// with most in common first. Only artists whose record is kept (the library's, and those listened
+    /// to): the family of a band is computed, never stored (IDENTITY.md §5).
+    pub async fn shared_members(&self, of: Mbid<Artist>) -> Result<Vec<SharedMembers>> {
+        let id = of.to_string();
+        let rows = sqlx::query!(
+            r#"SELECT o.external_id AS "other!: String", theirs.name AS "through!: String"
+               FROM source_record me
+               JOIN artist_edge mine ON mine.record_id = me.id AND mine.relation IN ('member','member_of')
+               JOIN artist_edge theirs ON theirs.to_mbid = mine.to_mbid AND theirs.relation IN ('member','member_of')
+                 AND theirs.relation = mine.relation AND theirs.record_id <> mine.record_id
+               JOIN source_record o ON o.id = theirs.record_id AND o.source = 'musicbrainz' AND o.kind = 'artist'
+               WHERE me.source = 'musicbrainz' AND me.kind = 'artist' AND me.external_id = ?
+               ORDER BY o.external_id, theirs.name"#,
+            id
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let mut found: Vec<SharedMembers> = Vec::new();
+        for r in rows {
+            let artist = mbid("source_record", &r.other)?;
+            match found.last_mut().filter(|f| f.artist == artist) {
+                Some(f) => f.through.push(r.through),
+                None => found.push(SharedMembers { artist, through: vec![r.through] }),
+            }
+        }
+        found.sort_by_key(|f| std::cmp::Reverse(f.through.len()));
+        Ok(found)
     }
 
     /// The visible artists of the library with these ids.
@@ -355,6 +393,32 @@ mod tests {
         tx.commit().await.unwrap();
         let edges = store.artist_edges(&[id(BURIAL)]).await.unwrap();
         assert_eq!(edges.len(), 2, "{edges:?}");
+    }
+
+    /// Two bands of one person are a family; what the same people listen to isn't.
+    #[tokio::test]
+    async fn bands_that_share_a_person_are_found_through_them() {
+        let (store, _dir) = store().await;
+        let person = "44444444-4444-4444-8444-444444444444";
+        let band = |id: &str, relation| Record {
+            reference: RecordRef::new(Source::MusicBrainz, RecordKind::Artist, id).unwrap(),
+            related: vec![RelatedRecord {
+                relation,
+                reference: RecordRef::new(Source::MusicBrainz, RecordKind::Artist, person).unwrap(),
+                name: "Efrim".into(),
+                credited_as: None,
+                share: Share::of(1, 1),
+            }],
+            ..says(Source::MusicBrainz, &[])
+        };
+        let mut tx = store.write().await.unwrap();
+        tx.put_record(&band(BURIAL, Related::Member)).await.unwrap();
+        tx.put_record(&band(KODE9, Related::Member)).await.unwrap();
+        tx.put_record(&band(ACTRESS, Related::MemberOf)).await.unwrap();
+        tx.commit().await.unwrap();
+        let family = store.shared_members(id(BURIAL)).await.unwrap();
+        assert_eq!(family, [SharedMembers { artist: id(KODE9), through: vec!["Efrim".into()] }]);
+        assert_eq!(store.shared_members(id(ACTRESS)).await.unwrap(), [], "a band of that name is no person");
     }
 
     async fn listen(

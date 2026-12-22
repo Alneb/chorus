@@ -34,6 +34,15 @@ export const artistCard = (a: Schemas["DiscoverArtist"], note = ""): FoundCard =
   cover: a.picture_url,
 });
 
+/** What a near artist is to the one whose page it is on, where that is plain. */
+export function nearness({ said, through = [] }: Schemas["RelatedArtistDto"]): string {
+  const relation = said[0]?.relation;
+  if (relation === "member") return "Member";
+  if (relation === "member_of") return "Their band";
+  if (through.length > 0) return `Shares ${through.join(", ")}`;
+  return relation === "shared_songs" ? "On the same songs" : "";
+}
+
 /** It is here as a file; one that only streams can still be downloaded. */
 export const onFile = (t: Listed): boolean => t.play.kind === "ours" && (t.play.track.streamed === null || t.play.track.streamed === undefined);
 
