@@ -72,8 +72,8 @@ device carried `curate` whatever the user, so a non-admin could merge. Now:
   400 and the transaction is dropped, so nothing is decided. Tested.
 
 ### The journal and undo
-- Only `merge` and `split` events are ever written today, so the journal is those. Payload ids
-  are internal; the read side turns each back into the uuid it was known by: the live row's, else
+- The journal is what changed the library: merges, separations and "no" answers, edits, credit
+  rules, linked sources, and the `split` events that undid them. Payload ids are internal; the read side turns each back into the uuid it was known by: the live row's, else
   its redirect's old uuid (merged away), else its retired uuid (deleted).
 - **Entity history** finds every internal id the uuid ever named (live, redirected, retired) and
   lists the merges into or out of them plus the splits that undid those. A merged-away uuid keeps

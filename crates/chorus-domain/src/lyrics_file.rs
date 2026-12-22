@@ -57,16 +57,17 @@ fn without_marks(text: &str) -> String {
     while let Some(at) = rest.find(['<', '{']) {
         let (before, mark) = rest.split_at(at);
         out.push_str(before);
-        let (is_mark, end) = if mark.starts_with('<') {
-            (mark[1..].starts_with(|c: char| c == '/' || c.is_ascii_alphabetic()), '>')
+        let (opens, inner) = mark.split_at(1);
+        let (is_mark, end) = if opens == "<" {
+            (inner.starts_with(|c: char| c == '/' || c.is_ascii_alphabetic()), '>')
         } else {
-            (mark[1..].starts_with('\\'), '}')
+            (inner.starts_with('\\'), '}')
         };
-        rest = match mark.find(end) {
-            Some(close) if is_mark => &mark[close + 1..],
+        rest = match inner.find(end) {
+            Some(close) if is_mark => &inner[close + 1..],
             _ => {
-                out.push_str(&mark[..1]);
-                &mark[1..]
+                out.push_str(opens);
+                inner
             }
         };
     }
@@ -141,7 +142,7 @@ impl Paragraph {
         for (at, text) in &self.words {
             let text = spaced(text, out.is_empty() || out.ends_with(' '));
             if let Some(at) = at {
-                out.push_str(&format!("<{}>", stamp(at + from)));
+                out.extend(["<", &stamp(at + from), ">"]);
             }
             out.push_str(&text);
         }
