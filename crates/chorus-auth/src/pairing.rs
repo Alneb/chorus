@@ -316,6 +316,19 @@ impl Pairings {
         Ok(r.info(self.timing.ttl, now))
     }
 
+    /// Whether the request behind this device code was approved, without taking the answer:
+    /// Jellyfin's Quick Connect asks this first and collects the key in a second request. `None`:
+    /// unknown, denied or expired.
+    pub fn is_approved(&self, device_code: &str) -> Option<bool> {
+        let map = self.lock();
+        let r = map.get(&hash_api_key(device_code)).filter(|r| !r.expired(self.timing.ttl, Instant::now()))?;
+        match r.decision {
+            Decision::Pending => Some(false),
+            Decision::Approved(_) => Some(true),
+            Decision::Denied => None,
+        }
+    }
+
     /// The device polls with its device code.
     pub fn poll(&self, device_code: &str) -> Poll {
         self.poll_at(device_code, Instant::now())

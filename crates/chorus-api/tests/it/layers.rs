@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 /// The adapters this rule holds for (paths relative to `crates/`).
-const ADAPTERS: &[&str] = &["chorus-api", "chorus-subsonic", "chorus-lb"];
+const ADAPTERS: &[&str] = &["chorus-api", "chorus-subsonic", "chorus-jellyfin", "chorus-lb"];
 
 /// The one line allowed to touch the store: the services accessor.
 const ACCESSOR: &str = "Services::new(&self.store)";

@@ -4,6 +4,8 @@
 //! After an intended API change: `CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::`, then
 //! review the diff of `docs/api/openapi.json` like code.
 
+use std::collections::btree_map::Entry;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use serde_json::Value;
@@ -240,7 +242,8 @@ fn shape_of(v: &Value, named: &mut Vec<String>) -> String {
                 if let ("$ref", Some(to)) = (k.as_str(), v.as_str()) {
                     named.push(to.rsplit('/').next().unwrap().to_owned());
                 }
-                out += &format!("{}:{},", Value::from(k.as_str()), shape_of(v, named));
+                let (name, shape) = (Value::from(k.as_str()), shape_of(v, named));
+                write!(out, "{name}:{shape},").unwrap();
             }
             out + "}"
         }
@@ -257,14 +260,12 @@ fn shape_of(v: &Value, named: &mut Vec<String>) -> String {
 fn the_mirror_shape_says_what_clients_keep() {
     let spec = spec();
     let mut todo: Vec<String> = MIRRORED.iter().map(|&n| n.to_owned()).collect();
-    let mut shapes = std::collections::BTreeMap::new();
+    let mut shapes = std::collections::BTreeMap::<String, String>::new();
     while let Some(name) = todo.pop() {
-        if !shapes.contains_key(&name) {
-            let schema = &spec["components"]["schemas"][&name];
-            assert!(schema.is_object(), "no schema named {name}");
-            let shape = shape_of(schema, &mut todo);
-            shapes.insert(name, shape);
-        }
+        let Entry::Vacant(new) = shapes.entry(name) else { continue };
+        let schema = &spec["components"]["schemas"][new.key()];
+        assert!(schema.is_object(), "no schema named {}", new.key());
+        new.insert(shape_of(schema, &mut todo));
     }
     // FNV-1a.
     let text: String = shapes.into_iter().map(|(name, shape)| name + &shape).collect();

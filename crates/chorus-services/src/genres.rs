@@ -2,7 +2,7 @@
 //! genres are is decided in the store from every source's claims; nothing here writes.
 
 use chorus_domain::entity::Genre;
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, Uid};
 use chorus_store::{AlbumRow, GenreRow, TrackRow};
 
 crate::services::area!(
@@ -15,6 +15,8 @@ impl Genres<'_> {
     crate::services::pass! {
         /// Every genre some song has, by name, with its song and album counts.
         fn genres() -> Vec<GenreRow>;
+        /// The public id and name of every shown genre.
+        fn genre_ids() -> Vec<(Uid<Genre>, String)>;
         /// The genre a person means by `name`, in any spelling.
         fn genre_named(name: &str) -> Option<Id<Genre>>;
         /// One page of a genre's songs, album by album.

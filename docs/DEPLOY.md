@@ -148,7 +148,7 @@ client address. Serve chorus over HTTPS; `--insecure-cookies` is for local devel
 When a forward-auth gate (Authelia, Authentik, oauth2-proxy…) stands in front of every path,
 apps can't pass its login page. There are two ways through:
 
-- **The gate lets app routes through** (`/api/`, `/rest/`, `/stream/`, `/cover/`): chorus checks
+- **The gate lets app routes through** (`/api/`, `/rest/`, `/jellyfin/`, `/stream/`, `/cover/`): chorus checks
   their device keys and signatures itself, so the gate guards only the web pages.
 - **The gate accepts an app token** in a header of its own (an app-token gate, an API gateway).
   Give that header to each app when it logs in: `chorus login https://music.example.org --gate

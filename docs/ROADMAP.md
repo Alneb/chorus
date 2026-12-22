@@ -112,7 +112,8 @@ The numbers are generated, so they aren't repeated here: [GAPS.md](GAPS.md) (wha
 | M8 discovery and streams | In use. Left: the radar, requests, merging search results. |
 | M9, M10 recommendations, radar | A first recommender; no radar. |
 | M11 phone, M12 desktop | Released since 0.0.1 from one web UI. The phone is the weakest client (G-449); a native one is planned (G-448). |
-| M7, M14 | Not started. |
+| M7 | Not started. |
+| M14 | The Jellyfin API is built ([JELLYFIN](design/JELLYFIN.md), 2026-12-22); the rest is not started. |
 
 Order now (2026-12-16): 0.0.4; the artist page and an album's artist; the phone; the tag writer; the
 account for a friend; Discogs and fingerprints; the native Android app. The stages below are the older plan.
@@ -338,6 +339,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-029 | partial | M1 | The 100k-track perf run on the final schema (A7): run in session 013, every budget met except peak PSS 282 MiB (budget 256); search p99 is the… |
 | G-028 | missing | M1 | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator |
 | G-454, G-455, G-456, G-458 | missing | M1 | Sync by batches, a socket whose death shows, one runtime for background work, bursts of skips |
+| G-470, G-471, G-472, G-473, G-474, G-475 | missing | M1 | Sync and offline: likes past 10,000, an unsent playlist deleted, a server at a new address, a write that always fails, a late seek, plays from a wrong clock |
 | G-457 | missing | M2 | The scrobble outbox's waiting after a failure |
 | G-003 | missing | M1 | Persist the last scan's identify summary (in memory only) |
 | G-004 | missing | M5 | A durable general jobs table; cancelling a scan |
@@ -464,6 +466,9 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-031 | missing | M14 | Public share links (`createShare`) |
 | G-039 | missing | M14 | Concerts and setlists as their own tables (owner: later) |
 | G-141 | missing | M14 | Video playback for the Blu-ray concerts (chapters as songs, video in clients with a screen; owner: lowest priority, the very end) |
+| G-460 | missing | M14 | The Jellyfin API: HLS in short pieces |
+| G-461 | missing | M14 | The Jellyfin API: its apps as Chorus Connect players |
+| G-462 | missing | M14 | The Jellyfin API: found on the network |
 | G-036 | missing | M9 | Radio's audio analysis and embeddings |
 | G-069 | missing | M9 | ListenBrainz playlists beyond the personalised ones G-180 imports: exporting chorus playlists to ListenBrainz and following other users' (an… |
 | G-188 | missing | M8 | A YouTube Music account integration (owner, 2026-12-11: none now, maybe later, kept separate) |

@@ -2,7 +2,7 @@
 # Architecture: docs/ARCHITECTURE.md; plan: docs/PLAN.md.
 #
 # Hexagonal layout: chorus-domain (pure types and rules) sits at the centre; store/services/jobs/auth
-# are the core; api/subsonic/lb are adapters that all call the same services, so a feature built
+# are the core; api/subsonic/jellyfin/lb are adapters that all call the same services, so a feature built
 # once reaches every client.
 [workspace]
 resolver = "3"
@@ -115,6 +115,7 @@ chorus-auth = { path = "crates/chorus-auth" }
 chorus-api = { path = "crates/chorus-api" }
 chorus-subsonic = { path = "crates/chorus-subsonic" }
 chorus-lb = { path = "crates/chorus-lb" }
+chorus-jellyfin = { path = "crates/chorus-jellyfin" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 uuid = { version = "1", features = ["serde", "v7"] }
