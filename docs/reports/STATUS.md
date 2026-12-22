@@ -5,40 +5,36 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## Schema
 
-29 migrations, 108 tables, 98 in use.
+30 migrations, 109 tables, 102 in use.
 
 | Kept ready, not in use | Waits for |
 |---|---|
-| `artist_relation` | G-018 |
 | `copy.stream_index` | G-060 |
-| `credit_role.work_id` | G-019 |
 | `external_id.label_id` | G-057 |
 | `external_id.series_id` | G-057 |
-| `external_id.work_id` | G-019 |
 | `file.content_hash` | G-443 |
 | `label` | G-057 |
 | `library_root.scan_rules` | G-443 |
 | `mb_redirect` | G-443 |
 | `medium.disc_id` | G-443 |
-| `recording_work` | G-019 |
 | `release_group_series` | G-057 |
 | `release_label` | G-057 |
 | `release_video` | G-057 |
 | `series` | G-057 |
 | `work` | G-019 |
-| `work_alias` | G-019 |
+| `work_alias.locale` | G-019 |
 
 ## API
 
-232 operations.
+240 operations.
 
 | Area | Operations | The web calls | Needs no page | Not in the web yet | No test reaches |
 |---|---:|---:|---:|---:|---:|
 | accounts | 10 | 9 | 1 | 0 | 0 |
 | admin | 34 | 34 | 0 | 0 | 0 |
 | auth | 15 | 7 | 8 | 0 | 0 |
-| connect | 4 | 4 | 0 | 0 | 0 |
-| curation | 35 | 33 | 2 | 0 | 0 |
+| connect | 5 | 5 | 0 | 0 | 0 |
+| curation | 42 | 40 | 2 | 0 | 2 |
 | discover | 11 | 10 | 1 | 0 | 0 |
 | imports | 3 | 3 | 0 | 0 | 0 |
 | library | 37 | 34 | 3 | 0 | 0 |
@@ -55,3 +51,5 @@ Not in the web yet:
 
 Operations no test reaches:
 
+- `apply_move`
+- `undo_move`

@@ -40,7 +40,7 @@ BY_NAME = {"release_image", "release_group_image", "artist_image", "retired_uid"
 # Columns nothing names, in tables that are used.
 RESERVED_COLUMNS = {
     "copy.stream_index": "G-060", "file.content_hash": "G-443", "library_root.scan_rules": "G-443",
-    "medium.disc_id": "G-443",
+    "medium.disc_id": "G-443", "work_alias.locale": "G-019",
     "external_id.label_id": "G-057", "external_id.series_id": "G-057",
 }
 # Operations the web doesn't call, and why.

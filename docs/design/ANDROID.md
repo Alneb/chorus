@@ -136,6 +136,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
 | Names and lyrics in other scripts, with their Latin reading | `latin` |  |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
+| Another app's player (what it plays now; pause, next, volume from here) | `steer_app` |  |  |
 | The queues left before, to go back to | `past_queues`, `go_back_to` |  |  |
 | Browse playlists | `playlists` |  |  |
 | Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |
@@ -158,6 +159,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Review inbox (merge suggestions, batch decisions) | web only: curating the library stays on the web |  |  |
 | Library history and undo | web only: curating the library stays on the web |  |  |
 | Write the library's values into the files' tags (preview, write, take back) | web only: curating the library stays on the web |  |  |
+| Put the files where the naming rules say (rules, preview, move, take back) | web only: curating the library stays on the web |  |  |
 | Edit the library (artist, album, edition, song, copy; move a track) | web only: curating the library stays on the web |  |  |
 | Merge and split (songs, editions, albums) | web only: curating the library stays on the web |  |  |
 | Credit rules (how artist credits are split) | web only: curating the library stays on the web |  |  |

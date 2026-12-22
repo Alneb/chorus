@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 57 done, 0 partial, 0 missing, of 57; and 27 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 58 done, 0 partial, 0 missing, of 58; and 28 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (57)
+## Done (58)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -52,6 +52,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Most played artists, and listening statistics — `statistics`
 - Names and lyrics in other scripts, with their Latin reading — `latin`
 - The shared queue and Chorus Connect (play here, move playback, remote control) — `queue`, `play_on`, `arrange`, `jump`, `unqueue`
+- Another app's player (what it plays now; pause, next, volume from here) — `steer_app`
 - The queues left before, to go back to — `past_queues`, `go_back_to`
 - Browse playlists — `playlists`
 - Create, rename, copy or delete a playlist — `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist`
@@ -71,7 +72,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
-## Left to the web (27)
+## Left to the web (28)
 
 - Download folder, name pattern preview and format (administration stays on the web)
 - Choose an artist's picture, and take it back (editing the library stays on the web)
@@ -88,6 +89,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Review inbox (merge suggestions, batch decisions) (curating the library stays on the web)
 - Library history and undo (curating the library stays on the web)
 - Write the library's values into the files' tags (preview, write, take back) (curating the library stays on the web)
+- Put the files where the naming rules say (rules, preview, move, take back) (curating the library stays on the web)
 - Edit the library (artist, album, edition, song, copy; move a track) (curating the library stays on the web)
 - Merge and split (songs, editions, albums) (curating the library stays on the web)
 - Credit rules (how artist credits are split) (curating the library stays on the web)

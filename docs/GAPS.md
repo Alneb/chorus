@@ -58,17 +58,17 @@ would belong to.
 | B: discovery (M8 stream tier) | 28 | 17 | 16 | 61 |
 | C: TUI (rest of M3) | 48 | 10 | 11 | 69 |
 | D: web (M6) | 38 | 10 | 5 | 53 |
-| E: clean and complete (M4 + M5) | 24 | 14 | 22 | 60 |
-| F: later milestones (M7, M9–M14) | 9 | 9 | 30 | 48 |
-| **all** | 209 | 69 | 84 | 362 |
+| E: clean and complete (M4 + M5) | 24 | 19 | 17 | 60 |
+| F: later milestones (M7, M9–M14) | 9 | 10 | 29 | 48 |
+| **all** | 209 | 75 | 78 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 39 | 5 | 11 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
-| M4 | 26 | 11 | 9 | 46 |
-| M5 | 4 | 4 | 12 | 20 |
+| M4 | 26 | 12 | 8 | 46 |
+| M5 | 4 | 8 | 8 | 20 |
 | M6 | 34 | 9 | 5 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 26 | 16 | 17 | 59 |
@@ -76,7 +76,7 @@ would belong to.
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
 | M12 | 3 | 2 | 5 | 10 |
-| M14 | 2 | 0 | 8 | 10 |
+| M14 | 2 | 1 | 7 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 
 <!-- gaps:status:end -->
