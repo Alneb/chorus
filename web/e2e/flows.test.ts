@@ -402,7 +402,7 @@ void test("a corrected song is written into its file, and taken back", () =>
       assert.fail(`the album never said ${title}`);
     };
     await page.goto(`/edit/recording/${tape.recording}`);
-    await page.getByLabel("Title").fill("Reel");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("Reel");
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByText("Saved").first().waitFor();
 
