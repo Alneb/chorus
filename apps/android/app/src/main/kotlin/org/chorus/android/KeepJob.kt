@@ -46,6 +46,9 @@ class KeepJob : JobService() {
           } else if (status.reached != Reached.HERE) {
             delay(AWAY_AT_MOST_MS)
             end(params, again = true)
+          } else {
+            delay(STUCK_AT_MOST_MS)
+            end(params, again = true)
           }
         }
       }
@@ -105,6 +108,8 @@ class KeepJob : JobService() {
     private const val JOB = 1
     /** Without the server for this long, Android is asked to try again later. */
     private const val AWAY_AT_MOST_MS = 60_000L
+    /** So long without one more song (a full phone, a file the server can't read): the phone may sleep meanwhile. */
+    private const val STUCK_AT_MOST_MS = 10 * 60_000L
 
     /** Songs have to arrive. One that waits or runs already does for these too. */
     fun ask(context: Context) {
