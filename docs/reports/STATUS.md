@@ -42,7 +42,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 | curation | 33 | 31 | 2 | 0 | 0 |
 | discover | 11 | 10 | 0 | 1 | 0 |
 | imports | 3 | 3 | 0 | 0 | 0 |
-| library | 36 | 33 | 3 | 1 | 0 |
+| library | 36 | 33 | 3 | 0 | 0 |
 | likes | 3 | 3 | 0 | 0 | 0 |
 | media | 6 | 1 | 5 | 0 | 0 |
 | personal | 18 | 16 | 1 | 1 | 0 |
@@ -55,7 +55,6 @@ Not in the web yet:
 
 - `alerts` (GET /api/alerts): G-033
 - `discover_providers` (GET /api/discover/providers): G-187
-- `metadata_record` (GET /api/metadata/records/{source}/{kind}/{external_id}): G-305
 
 Operations no test reaches:
 
