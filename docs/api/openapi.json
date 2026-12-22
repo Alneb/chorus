@@ -4308,7 +4308,7 @@
         "tags": [
           "discover"
         ],
-        "summary": "Search the stream providers (YouTube Music and YouTube today). Every configured provider is\nlisted in `providers` with how it did; one that failed or is paused never fails the search.",
+        "summary": "Search the stream providers, each song, album and artist once with who else has it. Every configured provider is\nlisted in `providers` with how it did; one that failed or is paused never fails the search.",
         "operationId": "discover_search",
         "parameters": [
           {
@@ -8757,7 +8757,6 @@
         "operationId": "play_counts",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -14789,6 +14788,131 @@
         ]
       }
     },
+    "/cover/playlist/{id}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`GET /cover/playlist/{playlist}?s&exp&sig`: its first albums' covers in one picture. `v` in the\naddress is only there to make it another one after a change.",
+        "operationId": "playlist_cover",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          },
+          {
+            "name": "s",
+            "in": "query",
+            "description": "Signer (`d<device>` or `u<user>`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "description": "Expiry, Unix ms.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Transcode to this format (`opus` default when transcoding, `mp3` on request).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_kbps",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Start this many seconds in (transcodes only).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "network",
+            "in": "query",
+            "description": "The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.\nLeft out: `any`, only the rules for every network.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to\n64, 128, 256, 512 or 1024; larger, or left out: the original).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the picture",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/cover/{id}": {
       "get": {
         "tags": [
@@ -16476,6 +16600,12 @@
                 "$ref": "#/components/schemas/Speed",
                 "description": "In percent: how fast the position moves on until the next report."
               },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "state"
+                ]
+              },
               "volume": {
                 "type": [
                   "integer",
@@ -16484,12 +16614,6 @@
                 "format": "int32",
                 "description": "0–100.",
                 "minimum": 0
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "state"
-                ]
               }
             }
           },
@@ -18135,7 +18259,7 @@
             "items": {
               "$ref": "#/components/schemas/RemoteHitDto"
             },
-            "description": "Rows by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube), each\nprovider's own order kept."
+            "description": "Each song, album and artist once (`also`: who else has it). What the words name comes first,\nthen by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube)."
           },
           "providers": {
             "type": "array",
@@ -18616,11 +18740,11 @@
           "streamed": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ProviderId",
                 "description": "The provider it streams from; absent when a file here plays."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -21243,11 +21367,11 @@
           "ended": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/EndReason",
                 "description": "How its play ended, for one chorus counted itself."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -22273,6 +22397,56 @@
           }
         }
       },
+      "MirrorShapes": {
+        "type": "object",
+        "description": "See [`MIRROR_SHAPES`].",
+        "properties": {
+          "albums": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0,
+            "minimum": 0
+          },
+          "artists": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0,
+            "minimum": 0
+          },
+          "copies": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0,
+            "minimum": 0
+          },
+          "editions": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0,
+            "minimum": 0
+          },
+          "own": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The person's own: playlists, loves, stars, ratings, the queue, the settings.",
+            "default": 0,
+            "minimum": 0
+          },
+          "recordings": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0,
+            "minimum": 0
+          },
+          "sees": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Which part of everything this account and key may see (a guest, a key that may not read the\nlists). When it changes no change in the log says so: only a fresh snapshot is right.",
+            "default": 0,
+            "minimum": 0
+          }
+        }
+      },
       "MixAround": {
         "type": "object",
         "description": "A mix around one item (`GET /api/library/mix-around`) [G-248], and the seed that repeats it while the\nlibrary is unchanged.",
@@ -22683,11 +22857,11 @@
           "track": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TrackUid",
                 "description": "What plays it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -27151,6 +27325,10 @@
             },
             "description": "Settings a start flag holds: a change away from their value answers 409 until the\nserver restarts without the flag. Show them disabled, naming the flag."
           },
+          "lyrics_lookup": {
+            "type": "boolean",
+            "description": "Look up the lyrics of songs whose files have none at LRCLIB (their artist, title, album\nand length are sent)."
+          },
           "outbox_interval_secs": {
             "type": "integer",
             "format": "int32",
@@ -27183,10 +27361,6 @@
             "format": "int32",
             "description": "GB of songs played from providers kept on the server (0–100000; 0 keeps none). Songs somebody\nloves or has in a playlist are kept besides.",
             "minimum": 0
-          },
-          "lyrics_lookup": {
-            "type": "boolean",
-            "description": "Look up the lyrics of songs whose files have none at LRCLIB (their artist, title, album\nand length are sent)."
           }
         }
       },
@@ -27245,6 +27419,12 @@
             ],
             "description": "Refused (409) while `--read-only-library` locks it on."
           },
+          "lyrics_lookup": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "outbox_interval_secs": {
             "type": [
               "integer",
@@ -27287,12 +27467,6 @@
             ],
             "format": "int32",
             "minimum": 0
-          },
-          "lyrics_lookup": {
-            "type": [
-              "boolean",
-              "null"
-            ]
           }
         }
       },
@@ -28345,6 +28519,13 @@
                       "type": "null"
                     }
                   ]
+                },
+                "versions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OtherVersion"
+                  },
+                  "description": "The song it is a version of (first, `is_song`), and the other versions of it that are here."
                 }
               }
             }
@@ -29196,11 +29377,11 @@
           "track": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TrackDto",
                 "description": "The track that plays it, for its cover, album and length; absent when nothing does."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -29640,8 +29821,19 @@
               "null"
             ],
             "format": "int32",
-            "description": "The server's [`MIRROR_SHAPE`]: one a client hasn't seen asks for a fresh snapshot. Absent from\nservers before 0.0.14.",
+            "description": "[`MIRROR_SHAPE`], for clients of 0.0.14. Absent from servers before.",
             "minimum": 0
+          },
+          "shapes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MirrorShapes",
+                "description": "The server's [`MIRROR_SHAPES`]. Absent from servers before 0.0.15."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
