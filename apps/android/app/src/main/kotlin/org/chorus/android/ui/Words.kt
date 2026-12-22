@@ -1,6 +1,5 @@
 package org.chorus.android.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -73,7 +72,7 @@ fun WordsScreen(heard: Heard, song: Song, sheet: Sheet) {
       Read.Failed(e.said())
     }
   }
-  Column(Modifier.fillMaxSize().background(colours.panel).pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
+  Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
     Row(Modifier.pulls(sheet).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.DOWN, "Close the lyrics", { sheet.go(false) })
       Column(Modifier.weight(1f)) {

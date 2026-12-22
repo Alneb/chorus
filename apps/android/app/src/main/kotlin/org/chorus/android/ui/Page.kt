@@ -64,6 +64,8 @@ fun PageScreen(place: Place) {
   LaunchedEffect(place, turn) {
     if (first) first = false else page = withContext(Dispatchers.Default) { model.core.page(place) }
   }
+  // A playlist's four covers have no colour in common.
+  PageColours(page?.covers?.singleOrNull())
   Column(Modifier.fillMaxSize()) {
     if (!arranging) Row(Modifier.padding(start = 4.dp)) { Press(Glyph.BACK, "Back", LocalNav.current::back) }
     when (val p = page) {
@@ -120,6 +122,9 @@ private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
       }
       // A playlist may hold a song twice: the place is part of the key.
       if (whole.isEmpty()) itemsIndexed(page.songs, { i, s -> "$i ${s.id}" }) { i, song ->
+        if (album) song.disc?.takeIf { it != page.songs.getOrNull(i - 1)?.disc }?.let { disc ->
+          DiscHead(disc) { core.play(Place.Picked(page.songs.filter { it.disc == disc }.map { it.id }), null, false) }
+        }
         SongLine(
           song, song.id == playing, { model.core.play(place, At(i.toUInt(), song.id), false) },
           number = album,
@@ -140,6 +145,14 @@ private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
     }
   }
 }
+
+/** Where another disc of an album begins. */
+@Composable
+private fun DiscHead(disc: String, play: () -> Unit) =
+  Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = 4.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(disc, Modifier.weight(1f), style = Type.heading)
+    Press(Glyph.PLAY, "Play $disc", play, fill = true, size = 20.dp)
+  }
 
 @Composable
 fun Section(says: String) = Text(says, Modifier.padding(GUTTER, 18.dp, GUTTER, 10.dp), style = Type.heading)

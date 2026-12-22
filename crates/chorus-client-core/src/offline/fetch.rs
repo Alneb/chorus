@@ -131,7 +131,13 @@ impl Begun {
 
     /// Where an answer of `now` is written. `None`: ask again from the start, because it is the middle (`resumed`)
     /// of other bytes than those here.
-    fn take(&mut self, parts: &Parts, track: TrackUid, now: Identity, resumed: bool) -> std::io::Result<Option<&mut Self>> {
+    fn take(
+        &mut self,
+        parts: &Parts,
+        track: TrackUid,
+        now: Identity,
+        resumed: bool,
+    ) -> std::io::Result<Option<&mut Self>> {
         if self.got > 0 && (!resumed || self.of.as_ref() != Some(&now)) {
             *self = Self::default();
             if resumed {

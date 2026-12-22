@@ -12,6 +12,8 @@ pub struct Song {
     /// For [`crate::app::Chorus::cover`].
     pub cover: Option<String>,
     pub number: Option<String>,
+    /// "Disc 2", on an album of several.
+    pub disc: Option<String>,
     pub duration_ms: u64,
     pub loved: bool,
     /// It plays without the server.
@@ -76,6 +78,13 @@ pub struct Playlist {
     pub folder: Option<String>,
     /// How many of its songs play without the server.
     pub here: u32,
+}
+
+/// A screen's colours, taken from a cover: `0xRRGGBB`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct Tint {
+    pub panel: u32,
+    pub accent: u32,
 }
 
 /// Something with songs, opened.

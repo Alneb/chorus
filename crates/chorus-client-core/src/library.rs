@@ -16,7 +16,7 @@ use chorus_domain::id::{
 use chorus_domain::like::Feeling;
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::stream_match::text_key;
-use chorus_wire::catalog::{ArtistProfile, EditionPage, ReleaseGroupPage};
+use chorus_wire::catalog::{ArtistProfile, EditionPage, MediumDto, ReleaseGroupPage};
 use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
 use chorus_wire::playlists::{EntryDto, FolderDto};
@@ -69,6 +69,8 @@ pub struct Track {
     pub album: Option<ReleaseGroupUid>,
     pub album_title: String,
     pub number: Option<String>,
+    /// "Disc 2", "Disc 2: Live at Leeds"; `None` on an edition of one disc.
+    pub disc: Option<String>,
     pub duration_ms: Option<u64>,
 }
 
@@ -129,6 +131,14 @@ pub struct Marks {
     pub hidden: HashSet<TargetRef>,
 }
 
+/// What a disc is called, when there are several.
+fn disc(page: &EditionPage, m: &MediumDto) -> Option<String> {
+    (page.media.len() > 1).then(|| match &m.title {
+        Some(title) => format!("Disc {}: {title}", m.position),
+        None => format!("Disc {}", m.position),
+    })
+}
+
 impl Library {
     /// Read every album, edition and artist from the mirror (offline-capable).
     pub async fn load(mirror: &Mirror) -> Result<Self, MirrorError> {
@@ -156,7 +166,7 @@ impl Library {
         // Every edition's tracks, so any track id has a title.
         for (id, page) in &editions {
             let Some(g) = album_of_edition.get(id) else { continue };
-            for t in page.media.iter().flat_map(|m| &m.tracks) {
+            for (disc, t) in page.media.iter().flat_map(|m| m.tracks.iter().map(|t| (disc(page, m), t))) {
                 c.tracks.insert(
                     t.id,
                     Track {
@@ -167,6 +177,7 @@ impl Library {
                         album: Some(g.group.id),
                         album_title: g.group.title.clone(),
                         number: t.number.clone(),
+                        disc,
                         duration_ms: t.duration_ms,
                     },
                 );
@@ -224,6 +235,7 @@ impl Library {
             album: self.by_edition.get(&t.album_id).copied(),
             album_title: t.album.clone(),
             number: t.number.map(|n| n.to_string()),
+            disc: None,
             duration_ms: t.duration_ms,
         };
         self.outside.insert(t.id, track);

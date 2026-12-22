@@ -53,6 +53,7 @@ fun FarScreen(screen: Screen.Far) {
       problem = e.said()
     }
   }
+  PageColours(far?.cover)
   Column(Modifier.fillMaxSize()) {
     Row(Modifier.padding(start = 4.dp)) { Press(Glyph.BACK, "Back", nav::back) }
     val shown = far

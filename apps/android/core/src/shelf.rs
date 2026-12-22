@@ -98,6 +98,7 @@ impl Shelf {
                 album_id: t.album.map(|a| a.to_string()),
                 cover: album.filter(|a| a.has_cover).and_then(|a| a.edition).map(|e| e.to_string()),
                 number: t.number.clone(),
+                disc: t.disc.clone(),
                 duration_ms: t.duration_ms.unwrap_or(0),
                 loved: self.loved.contains(&t.recording),
                 here: self.here.contains(&id),
@@ -121,6 +122,7 @@ impl Shelf {
             album_id: self.library.by_edition.get(&t.album_id).map(|a| a.to_string()),
             cover: Some(t.album_id.to_string()),
             number: None,
+            disc: None,
             duration_ms: t.duration_ms.unwrap_or(0),
             loved: self.loved.contains(&t.recording),
             here: self.here.contains(&t.id),
@@ -519,6 +521,7 @@ pub mod tests {
                     album: Some(n(album)),
                     album_title: format!("Album {album}"),
                     number: None,
+                    disc: None,
                     duration_ms: Some(60_000),
                 },
             );

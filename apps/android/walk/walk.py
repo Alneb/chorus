@@ -165,6 +165,8 @@ def words_in_another_script(p: Phone) -> None:
 @step
 def marks_on_a_song(p: Phone) -> None:
     album(p, "Rust")
+    p.reach("Disc 2")
+    look(p, "discs")
     p.tap("More about Signal")
     look(p, "song-menu")
     p.tap("Rate…")

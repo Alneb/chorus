@@ -205,6 +205,7 @@ mod tests {
                     album: Some(g),
                     album_title: String::new(),
                     number: None,
+                    disc: None,
                     duration_ms: None,
                 },
             );

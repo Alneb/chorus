@@ -148,19 +148,50 @@ pub fn pick(pixels: &[Rgb]) -> Option<Rgb> {
 /// `colour` with its saturation capped and its lightness moved away from `background` until
 /// they contrast by at least [`MIN_CONTRAST`] (always reachable: white and black both pass).
 pub fn readable(colour: Rgb, background: Background) -> Rgb {
-    let bg = background.reference();
+    readable_on(colour, background.reference())
+}
+
+fn readable_on(colour: Rgb, bg: Rgb) -> Rgb {
     let (h, s, mut l) = colour.to_hsl();
     let s = s.min(MAX_SATURATION);
-    let step = match background {
-        Background::Dark => 0.02,
-        Background::Light => -0.02,
-    };
+    // Where white and black contrast alike.
+    let step = if bg.luminance() < 0.18 { 0.02 } else { -0.02 };
     let mut out = Rgb::from_hsl(h, s, l);
     while out.contrast(bg) < MIN_CONTRAST && (0.0..=1.0).contains(&(l + step)) {
         l += step;
         out = Rgb::from_hsl(h, s, l);
     }
     out
+}
+
+/// A screen in a cover's colours: solid ones (STYLE.md), made of the theme's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tint {
+    pub panel: Rgb,
+    /// Reads on `panel`, and `panel` on it.
+    pub accent: Rgb,
+}
+
+/// How much of the cover's colour goes into the panel at most.
+const TINT: f64 = 0.3;
+/// The text on a tinted panel keeps this contrast (WCAG AAA): it is read in bed and in the sun.
+const TEXT_CONTRAST: f64 = 7.0;
+
+/// The theme's `panel`, on which `ink` is written, with some of the cover's `pick` in it.
+pub fn tint(pick: Rgb, panel: Rgb, ink: Rgb) -> Tint {
+    let (h, s, l) = pick.to_hsl();
+    let pick = Rgb::from_hsl(h, s.min(MAX_SATURATION), l);
+    let mix = |a: u8, b: u8, share: f64| channel((f64::from(a) * (1.0 - share) + f64::from(b) * share) / 255.0);
+    let mut share = TINT;
+    let mut out = panel;
+    while share > 0.0 {
+        out = Rgb(mix(panel.0, pick.0, share), mix(panel.1, pick.1, share), mix(panel.2, pick.2, share));
+        if out.contrast(ink) >= TEXT_CONTRAST {
+            break;
+        }
+        (share, out) = (share - 0.05, panel);
+    }
+    Tint { panel: out, accent: readable_on(pick, out) }
 }
 
 /// What a client shows: the cover's readable accent, if it has one.
@@ -183,6 +214,19 @@ mod tests {
         px.extend(fill(100, Rgb(30, 30, 220)));
         let c = pick(&px).unwrap();
         assert!(c.0 > 150 && c.1 < 60 && c.2 < 60, "{c:?}");
+    }
+
+    #[test]
+    fn a_tinted_screen_is_read_as_well_whatever_the_cover() {
+        let themes = [(Rgb(26, 16, 10), Rgb(246, 233, 216)), (Rgb(255, 243, 191), Rgb(36, 31, 8))];
+        for (panel, ink) in themes {
+            for pick in [Rgb(200, 30, 30), Rgb(20, 30, 90), Rgb(250, 240, 60), Rgb(90, 220, 140)] {
+                let t = tint(pick, panel, ink);
+                assert!(t.panel.contrast(ink) >= TEXT_CONTRAST, "{pick:?} on {panel:?}: {t:?}");
+                assert!(t.accent.contrast(t.panel) >= MIN_CONTRAST, "{pick:?} on {panel:?}: {t:?}");
+            }
+        }
+        assert_ne!(tint(Rgb(200, 30, 30), themes[0].0, themes[0].1).panel, themes[0].0);
     }
 
     #[test]

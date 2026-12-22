@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
+use chorus_client_core::accent::{self, Rgb};
 use chorus_client_core::cover::Of;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::Audio;
@@ -20,8 +21,8 @@ use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
-    Account, Album, AlbumOrder, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Trouble, Way,
-    Ways, Words,
+    Account, Album, AlbumOrder, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Tint,
+    Trouble, Way, Ways, Words,
 };
 use crate::words;
 
@@ -194,6 +195,18 @@ impl Chorus {
             }
         });
         path.await.ok()??.to_str().map(str::to_owned)
+    }
+
+    /// The theme's `panel`, on which `ink` is written, in the colours of a cover ([`Self::cover`]'s names);
+    /// `None` for a grey one, or none. Colours are `0xRRGGBB`.
+    pub async fn tint(self: Arc<Self>, cover: String, panel: u32, ink: u32) -> Option<Tint> {
+        let path = self.clone().cover(cover, TINT_EDGE).await?;
+        let work = self.runtime.spawn_blocking(move || {
+            let (_, pick) = chorus_client_core::cover::decode(&std::fs::read(path).ok()?).ok()?;
+            Some(accent::tint(pick?, rgb(panel), rgb(ink)))
+        });
+        let tint = work.await.ok()??;
+        Some(Tint { panel: number(tint.panel), accent: number(tint.accent) })
     }
 
     // ---- what a person does with songs ----
@@ -374,6 +387,18 @@ impl Chorus {
     fn edit(&self, op: QueueOp) {
         self.ask(Ask::Edit(vec![op]));
     }
+}
+
+/// A cover this small says its colours as well as a large one.
+const TINT_EDGE: u32 = 64;
+
+fn rgb(n: u32) -> Rgb {
+    let [_, r, g, b] = n.to_be_bytes();
+    Rgb(r, g, b)
+}
+
+fn number(c: Rgb) -> u32 {
+    u32::from_be_bytes([0, c.0, c.1, c.2])
 }
 
 /// The song a track is a copy of.

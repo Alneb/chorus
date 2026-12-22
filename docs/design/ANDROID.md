@@ -174,9 +174,9 @@ In this order, each shipped by itself:
 
 | # | What | Seen in | Here |
 |---|---|---|---|
-| 1 | The player and an album's page take their colours from the cover | Finamp | the core computes a cover's accent already; the screens use only the theme |
-| 2 | An album of several discs says so, and one disc can be played | Finamp, Auxio | a song's number holds its disc; no headings |
-| 3 | Swipe a row to put the song next | Finamp | only in the menu |
+| 1 | The player and an album's page take their colours from the cover | Finamp | **built**: `tint` in the core keeps text readable; the panel stays one solid colour |
+| 2 | An album of several discs says so, and one disc can be played | Finamp, Auxio | **built** |
+| 3 | Swipe a row to put the song next | Finamp | **built**: to the right plays next, to the left goes to the end of the queue |
 | 4 | Lists: only the loved ones, grid or lines, a letter to jump to | Finamp, Auxio | only albums can be sorted; no filter but "On this phone" |
 | 5 | Android Auto, and carrying on from the lock screen after a restart | Finamp, Auxio | the media session has no library behind it |
 | 6 | A mix from a song, an album, an artist or a genre, and music that goes on when the queue ends | Finamp ("radio", "instant mix") | needs the server's part first |

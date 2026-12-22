@@ -159,6 +159,7 @@ mod tests {
                 album: Some(g),
                 album_title: "x".into(),
                 number: None,
+                disc: None,
                 duration_ms: None,
             },
         );

@@ -80,6 +80,9 @@ enum class Theme(val says: String, val day: Colours, val night: Colours) {
 
 val LocalColours = staticCompositionLocalOf { Theme.LAMPLIGHT.night }
 
+/** The theme's own, also under a page that takes a cover's. */
+val LocalTheme = staticCompositionLocalOf { Theme.LAMPLIGHT.night }
+
 @OptIn(ExperimentalTextApi::class)
 private fun family(font: Int, vararg weights: Int) = FontFamily(
   weights.map { Font(font, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) },
@@ -114,6 +117,7 @@ fun Look(theme: Theme, content: @Composable () -> Unit) {
   MaterialTheme(colorScheme = scheme) {
     CompositionLocalProvider(
       LocalColours provides colours,
+      LocalTheme provides colours,
       LocalContentColor provides colours.ink,
       LocalTextStyle provides Type.text,
       content = content,

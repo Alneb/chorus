@@ -1,7 +1,6 @@
 package org.chorus.android.ui
 
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +67,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
       haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
     }
   }
-  Column(Modifier.fillMaxSize().background(colours.panel).pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
+  Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
     Row(Modifier.pulls(sheet).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.DOWN, "Close the queue", { sheet.go(false) })
       Text("Queue", Modifier.weight(1f), style = Type.heading)

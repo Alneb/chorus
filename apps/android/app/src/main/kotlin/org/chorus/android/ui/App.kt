@@ -104,21 +104,24 @@ private fun Shell() {
   val status by model.status.collectAsStateWithLifecycle()
   val away = status.reached != Reached.HERE
   val picking = remember { Picking() }
-  CompositionLocalProvider(LocalNav provides nav, LocalAway provides away, LocalPicking provides picking) {
+  val cover = remember { mutableStateOf<String?>(null) }
+  CompositionLocalProvider(LocalNav provides nav, LocalAway provides away, LocalPicking provides picking, LocalPageCover provides cover) {
     BackHandler(nav.deep) { nav.back() }
     AskToNotify(status.left > 0u)
     // Asked before the page's: the one added last is.
     BackHandler(picking.on) { picking.clear() }
     Menus {
       Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().unread(sheet.player)) {
-          Column(Modifier.weight(1f).statusBarsPadding()) {
-            Word(status)
-            Pages(nav)
+        Tinted(cover.value) {
+          Column(Modifier.fillMaxSize().unread(sheet.player)) {
+            Column(Modifier.weight(1f).statusBarsPadding()) {
+              Word(status)
+              Pages(nav)
+            }
+            PickedBar()
+            MiniPlayer(heard, sheet)
+            Tabs(nav)
           }
-          PickedBar()
-          MiniPlayer(heard, sheet)
-          Tabs(nav)
         }
         PlayerSheet(heard, sheet)
         Said(Modifier.align(Alignment.BottomCenter))
@@ -208,7 +211,7 @@ private val TABS = listOf(
 private fun Tabs(nav: Nav) {
   val colours = LocalColours.current
   Row(
-    Modifier.fillMaxWidth().background(colours.panel).navigationBarsPadding().padding(vertical = 6.dp).selectableGroup(),
+    Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp).selectableGroup(),
     Arrangement.SpaceEvenly,
   ) {
     for ((tab, glyph, says) in TABS) {

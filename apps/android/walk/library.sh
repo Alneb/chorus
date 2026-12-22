@@ -11,9 +11,12 @@ album() { # artist, album, year, genre, composer, the first song's title
   i=0
   for title in "$6" Harbour Signal Lantern Drift; do
     i=$((i + 1))
+    # The last album has two discs.
+    disc=1 track=$i
+    if [ "$2" = Rust ] && [ "$i" -gt 3 ]; then disc=2 track=$((i - 3)); fi
     ffmpeg -nostdin -v error -f lavfi -i "sine=frequency=$((180 + n * 60 + i * 11)):duration=60" -af "tremolo=f=0.2:d=0.8" -c:a flac \
       -metadata artist="$1" -metadata album_artist="$1" -metadata album="$2" -metadata date="$3" -metadata genre="$4" \
-      -metadata composer="$5" -metadata track="$i" -metadata title="$title" "$d/0$i $title.flac"
+      -metadata composer="$5" -metadata track="$track" -metadata disc="$disc" -metadata title="$title" "$d/0$i $title.flac"
   done
 }
 album "Harbour Lights" "First Light" 1994 Ambient "Ada Moor" Morning
