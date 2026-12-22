@@ -33,6 +33,13 @@ Without a container: every release (`.github/workflows/release.yml`, on a tag `v
 `chorusd-X.Y.Z-x86_64-linux.tar.gz` (generic x86-64, no AVX2 needed), an aarch64 build when that
 runner succeeded, and `SHA256SUMS`. `ffmpeg` must be installed on the host.
 
+```sh
+tar xzf chorusd-*-x86_64-linux.tar.gz && cd chorusd-*/
+./chorusd --db chorus.db user add me --admin
+./chorusd --db chorus.db user passwd me
+./chorusd --db chorus.db serve --root /path/to/music --scan
+```
+
 The image is Debian 13 (trixie) with ffmpeg 7.1. It runs `chorusd serve --scan` as an unprivileged
 user (uid 10001) with
 `CHORUS_DB=/data/chorus.db`, `CHORUS_LIBRARY=/music` and `CHORUS_LISTEN=0.0.0.0:4533`.

@@ -3,6 +3,20 @@
 Thanks for your interest. chorus is pre-release and its schema is still being finalised, so open
 an issue to discuss anything larger than a fix before writing it.
 
+## Building from source
+
+Stable Rust (edition 2024), Node 24 for the web app, `ffmpeg` at run time, and on Linux the ALSA
+headers (`libasound2-dev`) for the clients' audio.
+
+```sh
+npm ci --prefix web && npm --prefix web run build     # the web app chorusd serves
+cargo build --release -p chorus-server -p chorus-tui   # target/release/chorusd and chorus
+```
+
+What each crate holds is in [ARCHITECTURE.md](ARCHITECTURE.md). The desktop app (and the older Android app)
+is a Tauri crate, `apps/chorus` ([design/APP.md](design/APP.md)); the Kotlin Android app is `apps/android`
+([design/ANDROID.md](design/ANDROID.md)); the helper around yt-dlp is `extract/`.
+
 ## The gate
 
 Every change must pass the quality gate, which CI runs on each push and pull request:
@@ -41,6 +55,11 @@ Tests need `ffmpeg`; on Linux the client crates need the ALSA headers (`libasoun
   never copied or translated.
 - Documentation lives in `docs/` (only `README.md` at the root) and is indexed in
   [INDEX.md](INDEX.md).
+
+## Releases
+
+Bump `[workspace.package] version` in `Cargo.toml`, then push an annotated tag `vX.Y.Z`. Its message
+becomes the release text, and `.github/workflows/release.yml` builds and publishes everything.
 
 ## Licence
 

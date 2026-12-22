@@ -7,34 +7,37 @@ What gets built, in order. One page on purpose: every open item with its details
 library; suggestions, mixes and downloads; the web app, the Android apps, the terminal app, and the
 OpenSubsonic and Jellyfin APIs for other players.
 
-## 1. Now: finish the apps
-The web app (which is also the desktop app) and the Kotlin Android app.
-- **Bugs first**, playback before anything else.
-- **Sign-in** in both: server address, custom headers, the browser (OIDC), name and password, a code.
-- **Pages redesigned:** Settings, Server and Tidy up; the full player; the wide layout.
-- **History that explains itself:** what plays now, what was skipped [G-391], and the best
-  guess shown beside each old listen that has no sure song.
-- **Android:** music that goes on when the queue ends, earlier queues, a home you arrange, playback
-  speed, a widget [G-448].
+## 1. Built, waiting for its release
+What was agreed on 2026-12-22 for the apps, and the parts of the next step that were ready:
+- **Playback** that always goes on to the next song or says why; the queue goes on with similar songs;
+  earlier queues; speed from 0.5 to 2.
+- **Sign-in** in both apps: server address, custom headers, the browser, name and password, a code.
+- **Pages redesigned:** Settings, Server and Tidy up; the full player; the wide layout; album, artist and song pages.
+- **History that explains itself:** what plays now, where and on which device, what was skipped, and
+  the best guess beside each old listen that has no sure song.
+- **Android:** a home you arrange, Downloads like the library, a widget [G-448].
+- **Discovery:** new releases by the artists you like, and one search over everything.
+- **Library:** pieces of one album join it, a song's page lists its versions [G-019], cleaner titles.
+
+First comes trying all of it on real phones and the real library, and fixing what turns up.
 
 ## 2. Next: discovery and the library
-Two lines of work that can run side by side; they start once step 1 is done.
+Two lines of work that can run side by side.
 
 **Discovery**
-1. **A model of your taste** [G-183], planned in [TASTE-MODEL](design/TASTE-MODEL.md). It learns from what you play, skip, love and keep, starting from
-   patterns in public listening data. It proposes; one ranker mixes it with the other sources, says
-   why, and has a dial from familiar to adventurous. First a design with a measured baseline: it
-   ships only if it beats today's suggestions on listens held back from it. Streaming popularity is
-   not used.
+1. **A model of your taste** [G-183], planned in [TASTE-MODEL](design/TASTE-MODEL.md). It learns from
+   what you play, skip, love and keep, starting from patterns in public listening data. It proposes; one
+   ranker mixes it with the other sources, says why, and has a dial from familiar to adventurous. First a
+   design with a measured baseline: it ships only if it beats today's suggestions on listens held back
+   from it. Streaming popularity is not used.
 2. **Picks from people:** listeners with similar taste, Bandcamp, blogs, radio stations [G-184].
 
 **Library**
-1. **Better matching:** more songs linked to MusicBrainz, clean titles, fewer questions, and
-   questions that show what differs [G-235, G-382].
+1. **Better matching:** more songs linked to MusicBrainz, and fewer questions [G-235, G-382].
 2. **Genres** from more sources; they feed the taste model too [G-330].
-3. **Mass tag editor:** many songs at once, with a preview and undo [G-199].
+3. **Mass tag editor:** values for many songs at once, with a preview and undo [G-199].
 4. **File reorganiser:** names and folders by a pattern you set, with a preview and undo [G-193, G-194].
-5. **Versions of a song** (live, remaster, cover, demo) together on its page [G-018, G-019].
+5. **Relations from MusicBrainz:** covers by others, samples, who is in which band [G-018, G-019].
 
 ## 3. Later
 - Bandcamp purchases as FLAC [G-219]; songs caught from other apps [G-185].
