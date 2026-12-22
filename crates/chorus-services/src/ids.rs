@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 
 use chorus_domain::id::{Id, Uid};
-use chorus_store::{HasUid, Resolved};
+use chorus_store::{HasUid, Named, Resolved};
+use uuid::Uuid;
 
 use crate::error::Result;
 use crate::services::area;
@@ -29,6 +30,11 @@ impl Ids<'_> {
     /// The public ids of these rows (one query).
     pub async fn uids_of<T: HasUid>(&self, ids: &[Id<T>]) -> Result<HashMap<Id<T>, Uid<T>>> {
         Ok(self.store.uids_of(ids).await?)
+    }
+
+    /// What each of these ids names, whatever its kind; unknown ones are left out (one query).
+    pub async fn named(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, Named>> {
+        Ok(self.store.named(ids).await?)
     }
 
     /// One row's public id.

@@ -3,7 +3,7 @@
 **Your own music service.** One self-hosted server that plays the music you own and the music you
 don't yet, side by side: your files, streams from YouTube Music, YouTube, SoundCloud and Bandcamp,
 your whole listening history, and your playlists, in one catalogue. It has its own apps (web,
-desktop, Android, terminal), and any OpenSubsonic player works with it too.
+desktop, Android, terminal), and any OpenSubsonic or Jellyfin music player works with it too.
 
 [![CI](https://github.com/Alneb/chorus/actions/workflows/ci.yml/badge.svg)](https://github.com/Alneb/chorus/actions/workflows/ci.yml)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
@@ -35,6 +35,7 @@ desktop, Android, terminal), and any OpenSubsonic player works with it too.
 | **Desktop** (Linux) | The web app in a window, with the player built in (Tauri) | `.flatpak`, `.deb`, `.rpm`, `.AppImage` from the [releases](https://github.com/Alneb/chorus/releases) |
 | **Android** | The same app for phones; it shows a code you approve in the web app (or your IdP's) | The signed `.apk` from the [releases](https://github.com/Alneb/chorus/releases) |
 | **Terminal** | `chorus`, a keyboard-driven player with synced lyrics and a visualiser | The `chorus-*.tar.gz` from the [releases](https://github.com/Alneb/chorus/releases) |
+| **Finamp and other Jellyfin apps** | Android, iOS, desktop | Server address `http://<host>:4533/jellyfin`, then Quick Connect ([how](docs/design/JELLYFIN.md)) |
 | **Any OpenSubsonic player** | Symfonium, Feishin, Tempus… | Point it at `http://<host>:4533` with an app password |
 
 ## Quick start (Docker)
@@ -97,6 +98,7 @@ The desktop and Android apps are one Tauri crate, `apps/chorus`; how to build th
 | `crates/chorus-api` | The native HTTP API (axum, utoipa) |
 | `crates/chorus-lb` | The ListenBrainz and Last.fm (Audioscrobbler) endpoints scrobblers send to |
 | `crates/chorus-subsonic` | The OpenSubsonic adapter |
+| `crates/chorus-jellyfin` | The Jellyfin adapter (its music part) |
 | `crates/chorus-auth` | Passwords, device keys, OIDC, signed URLs, sealed secrets |
 | `crates/chorus-wire` | The types the server and the clients exchange |
 | `crates/chorus-client-core` | The library every chorus client is built on: API, offline mirror, player |

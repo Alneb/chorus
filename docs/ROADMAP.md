@@ -112,7 +112,8 @@ The numbers are generated, so they aren't repeated here: [GAPS.md](GAPS.md) (wha
 | M8 discovery and streams | In use. Left: the radar, requests, merging search results. |
 | M9, M10 recommendations, radar | A first recommender; no radar. |
 | M11 phone, M12 desktop | Released since 0.0.1 from one web UI. The phone is the weakest client (G-449); a native one is planned (G-448). |
-| M7, M14 | Not started. |
+| M7 | Not started. |
+| M14 | The Jellyfin API is built ([JELLYFIN](design/JELLYFIN.md), 2026-12-22); the rest is not started. |
 
 Order now (2026-12-16): 0.0.4; the artist page and an album's artist; the phone; the tag writer; the
 account for a friend; Discogs and fingerprints; the native Android app. The stages below are the older plan.
@@ -465,6 +466,9 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-031 | missing | M14 | Public share links (`createShare`) |
 | G-039 | missing | M14 | Concerts and setlists as their own tables (owner: later) |
 | G-141 | missing | M14 | Video playback for the Blu-ray concerts (chapters as songs, video in clients with a screen; owner: lowest priority, the very end) |
+| G-460 | missing | M14 | The Jellyfin API: HLS in short pieces |
+| G-461 | missing | M14 | The Jellyfin API: its apps as Chorus Connect players |
+| G-462 | missing | M14 | The Jellyfin API: found on the network |
 | G-036 | missing | M9 | Radio's audio analysis and embeddings |
 | G-069 | missing | M9 | ListenBrainz playlists beyond the personalised ones G-180 imports: exporting chorus playlists to ListenBrainz and following other users' (an… |
 | G-188 | missing | M8 | A YouTube Music account integration (owner, 2026-12-11: none now, maybe later, kept separate) |
