@@ -87,6 +87,9 @@ class Live {
       });
     } else {
       this.#open();
+      // A tab nobody looks at is frozen after some minutes, and music sent here would wait for a click on it; one that
+      // holds a lock isn't.
+      if ("locks" in navigator) void navigator.locks.request(`chorus-${this.#instance}`, () => new Promise(() => undefined)).catch(() => undefined);
       // Closed cleanly, a page that goes isn't waited for.
       window.addEventListener("pagehide", () => this.#socket?.close(1000));
       window.addEventListener("online", this.#now);

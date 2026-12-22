@@ -207,6 +207,7 @@ mod tests {
             transport: Transport::Paused,
             position: Position(0),
             position_at: std::time::Duration::ZERO,
+            length: None,
             volume: Volume::MAX,
             error: None,
             pending_edits: 0,

@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use chorus_domain::id::Uid;
 use chorus_domain::time::DurationMs;
@@ -30,10 +30,13 @@ impl EventSink for VecSink {
 }
 
 /// Track n plays from `t<n>`; track 99 can't be played. Tracks 80 to 89 need the server, which is away for
-/// them; of the rest, 1 to 9 are on this device. Track 50 streams: a minute long, with a
+/// them until it is `back`; of the rest, 1 to 9 are on this device. Track 50 streams: a minute long, with a
 /// 10 s intro and talk from 0:40 to its end.
 #[derive(Debug)]
-struct Urls(/** Whether the server is away. */ bool);
+struct Urls {
+    away: bool,
+    back: Arc<AtomicBool>,
+}
 
 impl TrackSource for Urls {
     fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
@@ -45,7 +48,7 @@ impl TrackSource for Urls {
             duration: streamed.then_some(DurationMs(60_000)),
             sound: crate::audio::sound::TrackSound::default(),
         };
-        let r = if (80..90).contains(&n) {
+        let r = if (80..90).contains(&n) && !self.back.load(Ordering::SeqCst) {
             Err("not on this device".to_owned())
         } else if n == 99 {
             Err("no such file".to_owned())
@@ -56,7 +59,7 @@ impl TrackSource for Urls {
     }
 
     fn kept_while_away(&self) -> BoxFuture<'static, Option<HashSet<TrackUid>>> {
-        let away = self.0;
+        let away = self.away && !self.back.load(Ordering::SeqCst);
         Box::pin(async move { away.then(|| (1..10).map(tid).collect()) })
     }
 
@@ -73,6 +76,8 @@ struct Rig {
     ctl: FakeControl,
     clock: ManualClock,
     sink: Arc<VecSink>,
+    /// The server is there again.
+    back: Arc<AtomicBool>,
 }
 
 fn rig() -> Rig {
@@ -83,16 +88,17 @@ fn rig_at(away: bool) -> Rig {
     let clock = ManualClock::new(T0);
     let (backend, ctl, events) = fake(Arc::new(clock.clone()));
     let sink = Arc::new(VecSink::default());
+    let back = Arc::new(AtomicBool::new(false));
     let (player, snaps, _task) = spawn(PlayerParts {
         backend: Box::new(backend),
         backend_events: events,
-        source: Arc::new(Urls(away)),
+        source: Arc::new(Urls { away, back: back.clone() }),
         sink: sink.clone(),
         clock: Arc::new(clock.clone()),
         queue_remote: None,
         pending: None,
     });
-    Rig { player, snaps, ctl, clock, sink }
+    Rig { player, snaps, ctl, clock, sink, back }
 }
 
 fn tracks(ids: &[i64]) -> Vec<TrackUid> {
@@ -200,8 +206,8 @@ async fn without_the_server_the_next_song_that_is_here_plays() {
     assert!(r.snaps.borrow().error.as_deref().unwrap().contains("on this device"));
 
     r.send(Command::Next).await;
-    let s = r.until("the end", |s| s.transport == Transport::Stopped).await;
-    assert_eq!(s.error.as_deref(), Some("not on this device"), "none is left");
+    let s = r.until("none is left: it waits", |s| s.error.as_deref().is_some_and(|e| e.contains("back"))).await;
+    assert_eq!(s.transport, Transport::Loading);
 
     // With the server there the song itself is at fault: the next one plays, wherever it is kept.
     let mut r = rig();
@@ -355,6 +361,9 @@ async fn an_unplayable_track_stops_with_a_reason_and_no_play() {
     r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1]), start: 0 })).await;
     r.playing(1).await;
     r.clock.advance(Duration::from_secs(7));
+    r.ctl.fail("decoder error");
+    r.until("asked for again", |s| s.transport == Transport::Loading).await;
+    r.playing(1).await;
     r.ctl.fail("decoder error");
     let s = r.until("stopped again", |s| s.transport == Transport::Stopped).await;
     assert_eq!(s.error.as_deref(), Some("decoder error"));
@@ -546,16 +555,17 @@ fn rig_remote(remote: Arc<dyn QueueRemote>, pending: Option<Arc<Kept>>) -> Rig {
     let clock = ManualClock::new(T0);
     let (backend, ctl, events) = fake(Arc::new(clock.clone()));
     let sink = Arc::new(VecSink::default());
+    let back = Arc::new(AtomicBool::new(false));
     let (player, snaps, _task) = spawn(PlayerParts {
         backend: Box::new(backend),
         backend_events: events,
-        source: Arc::new(Urls(false)),
+        source: Arc::new(Urls { away: false, back: back.clone() }),
         sink: sink.clone(),
         clock: Arc::new(clock.clone()),
         queue_remote: Some(remote),
         pending: pending.map(|p| p as Arc<dyn PendingStore>),
     });
-    Rig { player, snaps, ctl, clock, sink }
+    Rig { player, snaps, ctl, clock, sink, back }
 }
 
 /// G-009: an edit the server hasn't confirmed survives a restart and is pending again.
@@ -692,4 +702,83 @@ async fn a_song_without_sound_is_passed_over_but_not_a_whole_queue_of_them() {
     let s = r.until("it stops", |s| s.transport == Transport::Stopped).await;
     let third = s.queue.entries()[2].id;
     assert_eq!((s.queue.current(), s.failures), (Some(third), 1), "after the third");
+}
+
+/// "it just does not play the next one" (owner, 2026-12-22): the next song's connection had died in a long
+/// pause, which showed only once the sound had gone over to it.
+#[tokio::test]
+async fn a_next_song_that_broke_as_it_took_over_is_begun_anew() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2, 3]), start: 0 })).await;
+    r.playing(1).await;
+    r.until_preloaded().await;
+    let (dead, _) = r.ctl.preloaded().unwrap();
+    r.clock.advance(Duration::from_secs(9));
+    r.ctl.emit(BackendEvent::Failed { load: dead, at: Position(0), error: "connection reset".into() });
+    r.ctl.finish();
+    r.playing(2).await;
+    assert_ne!(r.ctl.loaded().map(|l| l.0), Some(dead));
+    let ends: Vec<_> = r.events().iter().map(|e| (e.0, e.3)).collect();
+    assert_eq!(ends, [(1, started(0)), (1, ended(9_000, EndReason::Completed)), (2, started(0))]);
+}
+
+#[tokio::test]
+async fn a_next_song_made_ready_before_a_long_pause_is_made_ready_again() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2]), start: 0 })).await;
+    r.playing(1).await;
+    r.until_preloaded().await;
+    let (before, _) = r.ctl.preloaded().unwrap();
+    r.send(Command::Pause).await;
+    r.clock.advance(Duration::from_secs(14 * 60));
+    r.send(Command::Play).await;
+    r.until_preloaded().await;
+    assert_ne!(r.ctl.preloaded().unwrap().0, before);
+}
+
+/// The server was restarted as a song ended (owner's server, 2026-12-22): nothing started, and nobody said why.
+#[tokio::test]
+async fn at_the_end_of_a_song_the_server_is_waited_for() {
+    let mut r = rig_at(true);
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 80]), start: 0 })).await;
+    r.playing(1).await;
+    r.clock.advance(Duration::from_secs(9));
+    r.ctl.finish();
+    let s = r.until("it says what it waits for", |s| s.error.is_some()).await;
+    assert_eq!((s.transport, s.queue.current_track()), (Transport::Loading, Some(tid(80))));
+    r.clock.advance(Duration::from_secs(300));
+    assert_eq!(r.snaps.borrow().position_now(&r.clock), Position(0), "no song runs meanwhile");
+    r.back.store(true, Ordering::SeqCst);
+    r.playing(80).await;
+    assert_eq!(r.snaps.borrow().error, None);
+    assert_eq!(r.plays().len(), 2);
+}
+
+#[tokio::test]
+async fn a_song_that_breaks_off_goes_on_as_the_same_play() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1]), start: 0 })).await;
+    r.playing(1).await;
+    r.clock.advance(Duration::from_secs(20));
+    r.ctl.fail("connection reset");
+    r.until("asked for again", |s| s.transport == Transport::Loading).await;
+    let s = r.until("plays again", |s| s.transport == Transport::Playing).await;
+    assert_eq!(s.position, Position(20_000));
+    assert_eq!(r.events(), [(1, 0, 0, started(0))]);
+}
+
+/// The other device had counted on past the end of its song: that is no play of its own.
+#[tokio::test]
+async fn a_start_past_the_end_begins_the_song() {
+    let mut r = rig();
+    r.send(Command::OtherPlayer(true)).await;
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[50, 2]), start: 0 })).await;
+    r.send(Command::OtherPlayer(false)).await;
+    r.send(Command::StartAt { at: Position(307_919), play: true }).await;
+    r.playing(50).await;
+    r.until("the intro is passed over", |s| s.position == Position(10_000)).await;
+    assert_eq!(r.events()[0], (50, 0, 0, started(0)));
+    r.clock.advance(Duration::from_secs(3_600));
+    let shown = r.snaps.borrow().position_now(&r.clock);
+    assert!(shown <= Position(60_000), "{shown:?}");
 }

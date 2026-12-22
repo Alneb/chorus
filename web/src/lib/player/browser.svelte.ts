@@ -10,6 +10,7 @@ import { canMix, Deck, levelled, source } from "./deck";
 import { CROSSFADES, leadsInto, PRESETS, startsNow } from "./effects";
 import type { SoundMenu } from "./sound";
 import { waitsAfter } from "./loading";
+import { atEnd, patience, pauseBefore, startAt, TRIES } from "./onward";
 import { PlayLog } from "./plays";
 import { failureReason } from "../streaming.svelte";
 import { sections } from "./queue";
@@ -30,8 +31,22 @@ function seed(): number {
   return (a % 2 ** 21) * 2 ** 32 + b;
 }
 
+/** The browser plays nothing before a press on the page: `wantsPress` says so here, the message is for the other devices. */
+class WantsPress extends Error {}
+
+/** The server wasn't reached, or something in front of it answered for it. */
+function away(e: unknown): boolean {
+  return !(e instanceof Refused) || e.status >= 500;
+}
+
+/** A song that got this much further is asked for again when it breaks off once more. */
+const MENDED = 10_000;
 const REPORT_EVERY = 10_000;
 const PREPARE_BEFORE = 25_000;
+/** An answer to an edit or about the queue comes within this, or not at all. */
+const ANSWERS_WITHIN = 20_000;
+/** A start that is refused is refused at once; one that loads may take longer than the next command waits. */
+const REFUSED_WITHIN = 1500;
 /** After this many songs in a row without sound the player stops. */
 const SILENT_AT_MOST = 3;
 
@@ -46,13 +61,15 @@ export class BrowserPlayer extends Queued implements Player {
   #loudThere = new Wish<number>();
   waiting = $state(false);
   buffered = $state<number | undefined>(undefined);
+  wantsPress = $state(false);
   #shared: Shared | undefined = $state.raw();
 
   /** Another device is the player, so the controls steer it. */
   elsewhere = $derived(
     this.#seat === "remote" && this.#shared?.active !== null && this.#shared?.active !== undefined && this.#shared.active !== live.me,
   );
-  movingTo = $derived(live.endpoints.find((e) => e.id === this.#shared?.moving_to)?.name);
+  // Handed here and still loading, the song itself says so.
+  movingTo = $derived(this.#shared?.active === live.me ? undefined : live.endpoints.find((e) => e.id === this.#shared?.moving_to)?.name);
   /** Another device is on a song whose queue edit is still on its way here. */
   #behind = $derived(this.elsewhere && this.#shared?.entry !== null && this.#shared?.entry !== undefined && this.#shared.entry !== this.queue?.current);
   freshness: Freshness = $derived(this.elsewhere && this.queue === undefined ? "checking" : "current");
@@ -80,6 +97,8 @@ export class BrowserPlayer extends Queued implements Player {
     },
     waiting: (on) => {
       this.waiting = waitsAfter(on ? "stalled" : "sounds");
+      this.#watch(on);
+      if (!on) this.#sounds();
     },
     buffered: (percent) => {
       this.buffered = percent;
@@ -100,7 +119,13 @@ export class BrowserPlayer extends Queued implements Player {
   #ready: { entry: number; track: Track } | undefined;
   stopsAfterSong = false;
   #begun = false;
-  #retried = false;
+  /** Whether the song on the deck has made a sound: until then nobody is told that it plays. */
+  #heard = false;
+  /** What the music needs the server for, asked again until it answers; without a timer, when the user presses play. */
+  #waits: { again: () => Promise<void>; tries: number; timer: ReturnType<typeof setTimeout> | undefined } | undefined;
+  #stall: ReturnType<typeof setTimeout> | undefined;
+  /** Where the song broke off last. */
+  #brokeAt: number | undefined;
   /** Skips asked for and not done yet. */
   #skipping = 0;
   /** Songs in a row that gave no sound. */
@@ -129,6 +154,7 @@ export class BrowserPlayer extends Queued implements Player {
         this.#on({ back: { sounding: this.#sounding } });
         // The queue may have changed meanwhile.
         void this.#refresh().catch(() => undefined);
+        if (this.#waits?.timer !== undefined) this.#goOn();
       },
       sounds: () => this.#sounding,
       refused: (why) => {
@@ -221,8 +247,15 @@ export class BrowserPlayer extends Queued implements Player {
       return;
     }
     if (this.#sounding) this.#deck.pause();
+    else if (this.#waits !== undefined) this.#goOn();
     else this.#do(() => this.#playHere());
   };
+
+  pressed(play: boolean): void {
+    this.wantsPress = false;
+    // From where the other device is meanwhile, if the music went back to it.
+    if (play) this.#do(() => this.#playHere());
+  }
 
   next = (): void => {
     if (this.elsewhere) {
@@ -313,13 +346,15 @@ export class BrowserPlayer extends Queued implements Player {
   #do(what: () => Promise<unknown>): void {
     const done = this.#edits.then(what);
     this.#edits = done.catch(() => undefined);
-    notices.attempt(done);
+    notices.attempt(done.catch((e: unknown) => {
+      if (!(e instanceof WantsPress)) throw e;
+    }));
   }
 
   async #edit(op: Op, play = false): Promise<void> {
     for (let tries = 0; tries < 4; tries++) {
       const expect = this.queue?.version ?? (await this.#read()).version;
-      const answer = await api.POST("/api/queue", { body: { expect, op, play } });
+      const answer = await api.POST("/api/queue", { body: { expect, op, play }, signal: AbortSignal.timeout(ANSWERS_WITHIN) });
       if (answer.response.status === 409) {
         // Someone edited first: the same intent on the newer queue.
         this.queue = await this.#read();
@@ -332,7 +367,7 @@ export class BrowserPlayer extends Queued implements Player {
   }
 
   async #read(): Promise<Queue> {
-    return must(await api.GET("/api/queue"));
+    return must(await api.GET("/api/queue", { signal: AbortSignal.timeout(ANSWERS_WITHIN) }));
   }
 
   async #refresh(resume = false): Promise<void> {
@@ -362,7 +397,7 @@ export class BrowserPlayer extends Queued implements Player {
       return;
     }
     this.track = await fetchTrack(current.track);
-    if (position !== undefined && !this.elsewhere) this.position = position;
+    if (position !== undefined && !this.elsewhere) this.position = startAt(position, this.track.duration_ms);
   }
 
   #current(): Schemas["Entry"] | undefined {
@@ -383,6 +418,7 @@ export class BrowserPlayer extends Queued implements Player {
   /** Make the sound follow the queue's current entry, from `position` or where it stands. */
   async #playHere(position?: number, still: () => boolean = () => true, mix = 0): Promise<void> {
     if (!still()) return;
+    this.#waitsNoMore();
     const current = this.#current();
     if (current === undefined) {
       this.#silence();
@@ -394,15 +430,17 @@ export class BrowserPlayer extends Queued implements Player {
       const url = source(track);
       this.track = track;
       if (url === undefined) throw new Refused(`“${track.title}” has no file or stream to play.`, 404);
-      const at = position ?? this.position;
+      const at = startAt(position ?? this.position, track.duration_ms);
       if (this.#begun) this.#leave("skipped");
       this.#loaded = current.id;
-      this.#retried = false;
+      this.#brokeAt = undefined;
       this.position = at;
       this.waiting = waitsAfter("put");
       this.buffered = undefined;
       this.#mixing = undefined;
+      this.#heard = false;
       this.#deck.put(url, at, mix);
+      this.#watch(true);
       this.#level();
       this.#skips = new Skips();
       if (track.streamed !== null && track.streamed !== undefined) void this.#askSkips(track.id, current.id);
@@ -421,22 +459,55 @@ export class BrowserPlayer extends Queued implements Player {
     if (parts !== undefined && this.#loaded === entry) this.#skips = new Skips(parts);
   }
 
+  /** Start it. The next command doesn't wait until it sounds: that may take as long as the stream does. */
   async #sound(): Promise<void> {
-    try {
-      await this.#deck.play();
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return;
-      if (e instanceof DOMException && e.name === "NotAllowedError") {
-        this.waiting = waitsAfter("refused");
-        // We said we would play: the others must see that we wait for the click.
-        this.#report();
-        throw new Refused("The browser wants a click before it plays sound. Press play.", 403);
-      }
+    const refused = this.#deck.play().then(
+      () => false,
       // The element's own error event deals with the rest.
-    }
+      (e: unknown) => e instanceof DOMException && e.name === "NotAllowedError",
+    );
+    const enough = new Promise<false>((done) => setTimeout(() => { done(false); }, REFUSED_WITHIN));
+    if (!(await Promise.race([refused, enough]))) return;
+    this.#sounding = false;
+    this.waiting = waitsAfter("refused");
+    this.#watch(false);
+    this.wantsPress = true;
+    // We said we would play: the others must see that we wait for the press.
+    this.#report();
+    throw new WantsPress("the browser there wants a press on the page before it plays sound");
+  }
+
+  /** The song on the deck makes its first sound. */
+  #sounds(): void {
+    if (this.#heard) return;
+    this.#heard = true;
+    this.#silent = 0;
+    this.wantsPress = false;
+    this.#begins();
+    this.#report();
+  }
+
+  #begins(): void {
+    if (this.#begun || !this.#heard || !this.#sounding || this.track === undefined) return;
+    this.#log.begin(this.track.id, this.#at());
+    this.#begun = true;
+  }
+
+  /** A connection can die without a word: audio that doesn't come is a broken stream, or at the very end the end. */
+  #watch(waits: boolean): void {
+    clearTimeout(this.#stall);
+    if (!waits) return;
+    this.#stall = setTimeout(() => {
+      if (!this.#sounding || !this.waiting) return;
+      if (atEnd(this.position, this.duration)) void this.#finished();
+      else void this.#broke();
+    }, patience(this.position, this.duration));
   }
 
   #silence(): void {
+    this.#waitsNoMore();
+    this.#watch(false);
+    this.wantsPress = false;
     this.#deck.stop();
     this.#loaded = undefined;
     this.#begun = false;
@@ -476,12 +547,15 @@ export class BrowserPlayer extends Queued implements Player {
       this.#do(() => this.#playHere(0));
       return;
     }
+    const from = this.queue?.current ?? null;
     this.#do(async () => {
       try {
-        await this.#edit({ op: "advance", from: this.queue?.current ?? null });
+        await this.#edit({ op: "advance", from });
         await this.#playHere(0, undefined, mix);
+      } catch (e) {
+        // Mixed over its end, the song isn't over: its own end asks again.
+        if (this.#mixing === undefined || mix === 0) this.#endsWithout(from, e);
       } finally {
-        // Where that failed, the song's own end asks again.
         this.#mixing = undefined;
       }
       if (this.#current() === undefined) this.#report();
@@ -489,46 +563,118 @@ export class BrowserPlayer extends Queued implements Player {
     await this.#edits;
   }
 
-  /** A stream that failed is tried once with a fresh URL, then skipped with a word about it. */
+  /** The song `from` is over, and going on failed with `why`. */
+  #endsWithout(from: EntryId | null, why: unknown): void {
+    if (why instanceof WantsPress) throw why;
+    if (away(why)) {
+      this.#awaits(0, async () => {
+        // The edit may have arrived though its answer didn't.
+        this.queue = await this.#read();
+        if ((this.queue.current ?? null) === from) await this.#edit({ op: "advance", from });
+        await this.#playHere(0);
+      });
+      return;
+    }
+    // The next song itself: the one after it.
+    notices.say(messageOf(why));
+    this.#passOver(messageOf(why));
+  }
+
+  /** The server doesn't answer: `again` until it does, and it is said that the music waits. */
+  #awaits(tries: number, again: () => Promise<void>): void {
+    if (this.#begun && this.#sounding) this.#log.note({ kind: "paused", at: this.#at() });
+    this.#sounding = false;
+    this.waiting = waitsAfter("paused");
+    this.#watch(false);
+    this.#report();
+    if (tries === 0) notices.say("The server doesn't answer. The music goes on when it does.");
+    if (tries === TRIES) notices.say("The server can't be reached. Press play to try again.");
+    this.#waits = tries === TRIES ? { again, tries: 0, timer: undefined } : { again, tries, timer: setTimeout(this.#goOn, pauseBefore(tries)) };
+  }
+
+  #waitsNoMore(): void {
+    clearTimeout(this.#waits?.timer);
+    this.#waits = undefined;
+  }
+
+  readonly #goOn = (): void => {
+    const waits = this.#waits;
+    if (waits === undefined) return;
+    this.#waitsNoMore();
+    this.#do(async () => {
+      if (this.#sounding || this.elsewhere) return;
+      try {
+        await waits.again();
+      } catch (e) {
+        if (!away(e) || e instanceof WantsPress) throw e;
+        this.#awaits(waits.tries + 1, waits.again);
+      }
+    });
+  };
+
+  /** The song on the deck once more, from where it stands and with a fresh address: the same play goes on. */
+  async #anew(track: Track): Promise<void> {
+    const url = source(await fetchTrack(track.id, true));
+    // Another song was put on meanwhile.
+    if (this.track?.id !== track.id) return;
+    if (url === undefined) throw new Refused("it has no file or stream", 404);
+    this.waiting = waitsAfter("put");
+    this.#heard = false;
+    this.#deck.put(url, this.position);
+    this.#watch(true);
+    await this.#sound();
+  }
+
+  /** A stream that failed is tried once more where it broke, then skipped with a word about it. */
   async #broke(): Promise<void> {
     const track = this.track;
+    const entry = this.#loaded;
     if (track === undefined) return;
-    if (!this.#retried) {
-      this.#retried = true;
-      const fresh = await fetchTrack(track.id, true).catch(() => undefined);
-      const url = fresh === undefined ? undefined : source(fresh);
-      if (url !== undefined) {
-        this.waiting = waitsAfter("put");
-        this.#deck.put(url, this.position);
-        await this.#sound().catch(() => undefined);
+    if (this.#brokeAt === undefined || this.position > this.#brokeAt + MENDED) {
+      this.#brokeAt = this.position;
+      try {
+        await this.#anew(track);
         return;
+      } catch (e) {
+        if (e instanceof WantsPress) return;
+        if (away(e)) {
+          this.#awaits(0, async () => {
+            if (this.#loaded === entry) await this.#anew(track);
+          });
+          return;
+        }
       }
     }
     const why = await failureReason(track.id);
     notices.say(why === undefined ? `“${track.title}” could not be played.` : `“${track.title}” could not be played: ${why}`);
     this.#leave("error");
+    this.#passOver(why ?? "the song can't be played");
+  }
+
+  /** One song is passed over; several in a row mean that something else is wrong. */
+  #passOver(why: string): void {
     this.#silent += 1;
-    // One song is passed over; several in a row mean that something else is wrong.
     if (this.#silent < SILENT_AT_MOST && this.#after !== undefined) {
       this.#skip("advance");
       return;
     }
     this.#silent = 0;
-    this.#cannot(why ?? "the song can't be played");
+    this.#cannot(why);
     this.#sounding = false;
     this.waiting = waitsAfter("silent");
+    this.#watch(false);
     this.#report();
   }
 
   #turned(on: boolean): void {
-    if (on) this.#silent = 0;
     this.#sounding = on;
     // Played again before it loaded, the element says itself that it waits.
-    if (!on) this.waiting = waitsAfter("paused");
-    if (on && !this.#begun && this.track !== undefined) {
-      this.#log.begin(this.track.id, this.#at());
-      this.#begun = true;
-    } else if (this.#begun) {
+    if (!on) {
+      this.waiting = waitsAfter("paused");
+      this.#watch(false);
+    }
+    if (on && !this.#begun) this.#begins();
+    else if (this.#begun) {
       this.#log.note({ kind: on ? "resumed" : "paused", at: this.#at() });
     }
     this.#describe();
@@ -601,7 +747,11 @@ export class BrowserPlayer extends Queued implements Player {
     this.#seat = seat;
     if (act === "claim") live.send({ type: "claim", position_ms: Math.round(this.position), entry: this.#current()?.id ?? null });
     else if (act === "report") this.#report();
-    else if (act === "silence") this.#deck.pause();
+    else if (act === "silence") {
+      this.#waitsNoMore();
+      if (!this.#sounding) this.waiting = waitsAfter("paused");
+      this.#deck.pause();
+    }
     else if (act !== null) live.send({ type: "ack", epoch: act.begin });
     return act;
   }
@@ -609,6 +759,8 @@ export class BrowserPlayer extends Queued implements Player {
   /** Only the player reports, in its turn: anything else the server would take for stale. */
   #report(): void {
     if (typeof this.#seat !== "object") return;
+    // Loading, it says nothing yet: "playing" is for sound.
+    if (this.#sounding && !this.#heard) return;
     this.#reported = Date.now();
     live.send({
       type: "state",
@@ -639,7 +791,11 @@ export class BrowserPlayer extends Queued implements Player {
 
   #share(view: Shared): void {
     const before = this.elsewhere;
-    if (view.entry !== this.#shared?.entry) this.#head.reset();
+    if (view.entry !== this.#shared?.entry) {
+      this.#head.reset();
+      // The song the press was for is over.
+      if (this.elsewhere) this.wantsPress = false;
+    }
     this.#shared = view;
     this.#on({ session: { whose: whose(view, live.me), sounding: this.#sounding } });
     clearInterval(this.#ticker);
@@ -663,13 +819,18 @@ export class BrowserPlayer extends Queued implements Player {
   /** The server hands playback here, in turn `epoch`. */
   async #begin(epoch: number, position: number, play: boolean): Promise<void> {
     const still = (): boolean => typeof this.#seat === "object" && this.#seat.player >= epoch;
-    const queue = await this.#read();
-    if (!still()) return;
-    this.queue = queue;
+    if (play) this.waiting = waitsAfter("put");
+    // With the song at hand it starts at once; the queue's own news brings the rest.
+    const known = this.queue !== undefined && this.queue.current !== null && this.queue.current === this.#shared?.entry;
+    if (!known) {
+      const queue = await this.#read();
+      if (!still()) return;
+      this.queue = queue;
+    }
     if (play) await this.#playHere(position, still);
     else {
       await this.#show();
-      this.position = position;
+      this.position = startAt(position, this.track?.duration_ms);
     }
   }
 

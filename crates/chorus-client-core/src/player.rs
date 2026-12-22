@@ -27,7 +27,7 @@ use chorus_domain::id::TrackUid;
 use chorus_domain::listen::{EndReason, EventSeq, PlayEventKind, PlayId};
 use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, Repeat};
 use chorus_domain::skip::SkipSegment;
-use chorus_domain::time::{Position, UnixMs};
+use chorus_domain::time::{DurationMs, Position, UnixMs};
 use chorus_wire::queue::{Edit, QueueDto};
 use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
@@ -104,6 +104,8 @@ pub struct Snapshot {
     /// The position at `position_at` (the clock's monotonic time); extrapolate while playing.
     pub position: Position,
     pub position_at: Duration,
+    /// The song's length, where it is known: the position never runs past it.
+    pub length: Option<DurationMs>,
     pub volume: Volume,
     /// The last problem (a track that can't be played, a sink that failed), for the status line.
     pub error: Option<String>,
@@ -214,6 +216,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         transport: Transport::Idle,
         position: Position(0),
         position_at: parts.clock.monotonic(),
+        length: None,
         volume: Volume::default(),
         error: None,
         pending_edits: 0,
@@ -248,6 +251,8 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         clock: parts.clock,
         current: None,
         preload: None,
+        preload_rests: None,
+        paused_at: None,
         next_load: 0,
         resolved_tx,
         snapshots: snap_tx,
@@ -264,6 +269,24 @@ const BURST: Duration = Duration::from_millis(400);
 
 /// After this many songs in a row without sound the player stops.
 const SILENT_AT_MOST: u32 = 3;
+
+/// The next song is made ready this long before the end: opened at a song's start, its connection would lie
+/// unused until then, and be dead when it is needed.
+const PRELOAD_WITHIN_MS: u64 = 60_000;
+/// After a preload that failed, the next try.
+const PRELOAD_AGAIN: Duration = Duration::from_secs(10);
+/// A preload that waited through a pause this long is made anew.
+const STALE: Duration = Duration::from_secs(30);
+
+/// A song that breaks off is asked for again where it stopped; so soon after the last time it isn't.
+const MENDED_MS: u64 = 10_000;
+/// Without the server the song that comes next is waited for: asked again after this, longer each time, and
+/// given up after so many tries (some ten minutes).
+const AWAY_FIRST: Duration = Duration::from_secs(1);
+const AWAY_MOST: Duration = Duration::from_secs(10);
+const AWAY_TRIES: u32 = 60;
+/// A start this near the end, or past it (another device counted on), begins the song again.
+const NEAR_END_MS: u64 = 1_000;
 
 /// One playthrough in progress (its events share the id and count up `seq`).
 #[derive(Debug)]
@@ -289,6 +312,10 @@ struct Current {
     start_at: Position,
     play: Option<Play>,
     skips: Skips,
+    /// Where it broke off last.
+    broke_at: Option<Position>,
+    /// How often it was asked for while the server was away.
+    waits: u32,
 }
 
 /// What a track's lookups answer, off the actor's loop.
@@ -353,6 +380,10 @@ struct Actor {
     clock: Arc<dyn Clock>,
     current: Option<Current>,
     preload: Option<Preload>,
+    /// After a preload that failed: none before this (monotonic).
+    preload_rests: Option<Duration>,
+    /// Paused since (monotonic).
+    paused_at: Option<Duration>,
     next_load: u64,
     resolved_tx: UnboundedSender<(LoadId, Found)>,
     snapshots: watch::Sender<Snapshot>,
@@ -410,6 +441,7 @@ impl Actor {
                 _ = skip_tick.tick(), if self.may_skip() => self.skip().await,
                 _ = tick.tick(), if self.transport == Transport::Playing || !self.unstored.is_empty() => {
                     self.store_left_over().await;
+                    self.refresh_preload();
                     self.publish();
                 }
             }
@@ -451,6 +483,7 @@ impl Actor {
             transport: self.transport,
             position: self.position(),
             position_at: self.clock.monotonic(),
+            length: self.current.as_ref().and_then(|c| c.skips.duration),
             volume: self.volume,
             error: self.error.clone(),
             pending_edits: self.qs.pending(),
@@ -462,7 +495,8 @@ impl Actor {
     fn position(&self) -> Position {
         match &self.current {
             Some(c) if c.loaded => self.backend.position(),
-            _ => Position(0),
+            Some(c) => c.start_at,
+            None => Position(0),
         }
     }
 
@@ -629,13 +663,32 @@ impl Actor {
             start_at: at,
             play: None,
             skips: Skips::default(),
+            broke_at: None,
+            waits: 0,
         });
+        self.preload_rests = None;
         self.transport = Transport::Loading;
         self.error = None;
         // Skipped twice in a moment, more skips may follow: what is passed over isn't asked for.
         let now = self.clock.monotonic();
         let hurried = self.begun_at.replace(now).is_some_and(|before| now.saturating_sub(before) < BURST);
         let looking = self.resolve(load, track, if hurried { BURST } else { Duration::ZERO });
+        if let Some(before) = self.looking.replace(looking) {
+            before.abort();
+        }
+    }
+
+    /// Load the current song anew from `at` once `wait` has passed. Its play goes on.
+    fn load_again(&mut self, at: Position, wait: Duration) {
+        let load = self.new_load();
+        let Some(cur) = self.current.as_mut() else { return };
+        (cur.load, cur.loaded, cur.start_at) = (load, false, at);
+        let track = cur.track;
+        if self.preload.take().is_some_and(|p| p.handed) {
+            self.backend.cancel_preload();
+        }
+        self.transport = Transport::Loading;
+        let looking = self.resolve(load, track, wait);
         if let Some(before) = self.looking.replace(looking) {
             before.abort();
         }
@@ -673,13 +726,23 @@ impl Actor {
     }
 
     /// `entry` can't be played ([`Self::error`] is for `why`). Without the server the music goes on with
-    /// the next song that is on this device; otherwise, or when none is, it stops.
+    /// the next song that is on this device, and when none is it waits for the server, saying so; a server that
+    /// is there has other songs. It stops when all of that led nowhere.
     async fn cannot_play(&mut self, entry: EntryId, play: bool, why: String) {
         let kept = self.source.kept_while_away().await;
         let next = kept.as_ref().filter(|_| play).and_then(|kept| self.next_of(entry, kept));
         if let Some(next) = next {
             self.start(next, true, EndReason::Error).await;
             self.error = Some("Without the server, only the songs on this device play.".into());
+            return;
+        }
+        let waits = self.current.as_ref().map_or(0, |c| c.waits);
+        if play && kept.is_some() && waits < AWAY_TRIES {
+            if let Some(cur) = self.current.as_mut() {
+                cur.waits += 1;
+            }
+            self.load_again(self.position(), (AWAY_FIRST * 2u32.saturating_pow(waits)).min(AWAY_MOST));
+            self.error = Some(format!("{}. The music goes on when it is back.", why.trim_end_matches('.')));
             return;
         }
         self.silent += 1;
@@ -720,6 +783,9 @@ impl Actor {
             match res {
                 Ok(found) => {
                     cur.skips.duration = found.duration;
+                    if found.duration.is_some_and(|d| cur.start_at.0 + NEAR_END_MS >= d.0) {
+                        cur.start_at = Position(0);
+                    }
                     let ask = found.streamed.then_some(cur.track);
                     self.backend.describe(load, found.sound);
                     self.backend.load(load, found.source, cur.start_at, cur.want_play);
@@ -749,18 +815,28 @@ impl Actor {
                         self.ask_skips(load, track);
                     }
                 }
-                // The next track will be tried again when it becomes current.
-                Err(_) => self.preload = None,
+                Err(_) => self.preload_failed(),
             }
         }
     }
 
-    /// Keep the right entry preloaded for gapless playback.
+    /// Tried again in a while, and in any case when it becomes current.
+    fn preload_failed(&mut self) {
+        self.preload = None;
+        self.preload_rests = Some(self.clock.monotonic() + PRELOAD_AGAIN);
+    }
+
+    /// Keep the right entry preloaded for gapless playback, once the end is near.
     fn refresh_preload(&mut self) {
+        let near = |c: &Current| c.skips.duration.is_none_or(|d| self.position().0 + PRELOAD_WITHIN_MS >= d.0);
         let wanted = match &self.current {
-            Some(c) if c.loaded => self.after(c.entry, true),
+            Some(c) if c.loaded && near(c) => self.after(c.entry, true),
             _ => None,
         };
+        if self.preload_rests.is_some_and(|until| self.clock.monotonic() < until) {
+            return;
+        }
+        self.preload_rests = None;
         if self.preload.as_ref().map(|p| p.entry) == wanted {
             return;
         }
@@ -782,20 +858,31 @@ impl Actor {
         let current = self.current.as_ref().map(|c| c.load);
         match ev {
             BackendEvent::Started { load } if Some(load) == current => {
-                if let Some(c) = self.current.as_mut() {
-                    c.loaded = true;
+                let Some(c) = self.current.as_mut() else { return };
+                c.loaded = true;
+                if std::mem::take(&mut c.waits) > 0 {
+                    self.error = None;
+                }
+                self.silent = 0;
+                let (goes_on, wanted) = (c.play.is_some(), c.want_play);
+                if !wanted {
+                    // Paused while it loaded.
+                    self.backend.pause();
+                    self.transport = Transport::Paused;
+                    return;
                 }
                 self.transport = Transport::Playing;
-                self.silent = 0;
-                self.begin_play(self.backend.position()).await;
+                if !goes_on {
+                    self.begin_play(self.backend.position()).await;
+                }
                 self.refresh_preload();
             }
             BackendEvent::Advanced { from, ended_at, load } if Some(from) == current => {
                 self.end_play_at(ended_at, EndReason::Completed).await;
-                let Some(p) = self.preload.take().filter(|p| p.load == load) else {
-                    // A preload we no longer wanted took over: stop rather than play the wrong thing.
-                    self.halt(EndReason::Stopped).await;
-                    self.transport = Transport::Stopped;
+                let Some(p) = self.preload.take_if(|p| p.load == load) else {
+                    // The one that took over broke at once, or is no longer wanted: what comes next is
+                    // begun like after any other end (owner, 2026-12-22: "it just does not play the next one").
+                    self.go_on().await;
                     return;
                 };
                 // The queue advances itself; should it pick another entry than the preloaded one
@@ -813,25 +900,29 @@ impl Actor {
                     start_at: Position(0),
                     play: None,
                     skips: p.skips,
+                    broke_at: None,
+                    waits: 0,
                 });
+                self.preload_rests = None;
                 self.transport = Transport::Playing;
                 self.begin_play(Position(0)).await;
                 self.refresh_preload();
             }
             BackendEvent::Ended { load, at } if Some(load) == current => {
                 self.end_play_at(at, EndReason::Completed).await;
-                let entry = self.current.as_ref().map(|c| c.entry);
-                let next = entry.and_then(|e| self.advance_from(e, true));
-                self.start_or(next, true, EndReason::Completed, Transport::Stopped).await;
+                self.go_on().await;
             }
             BackendEvent::Failed { load, at, error } if Some(load) == current => {
+                if self.mend(load, at, &error).await {
+                    return;
+                }
                 self.end_play_at(at, EndReason::Error).await;
                 if let Some((entry, play)) = self.current.as_ref().map(|c| (c.entry, c.want_play)) {
                     self.cannot_play(entry, play, error).await;
                 }
             }
             BackendEvent::Failed { load, .. } if self.preload.as_ref().is_some_and(|p| p.load == load) => {
-                self.preload = None;
+                self.preload_failed();
             }
             // About a load that was replaced since: nothing to do (the race LoadIds exist for).
             BackendEvent::Started { .. }
@@ -839,6 +930,31 @@ impl Actor {
             | BackendEvent::Ended { .. }
             | BackendEvent::Failed { .. } => {}
         }
+    }
+
+    /// The current song has ended: the next one.
+    async fn go_on(&mut self) {
+        let entry = self.current.as_ref().map(|c| c.entry);
+        let next = entry.and_then(|e| self.advance_from(e, true));
+        self.start_or(next, true, EndReason::Completed, Transport::Stopped).await;
+    }
+
+    /// A song that plays broke off at `at` (its connection died, perhaps in a long pause): it is asked for once
+    /// more from there. `false`: that was just done, or nobody waits for it.
+    async fn mend(&mut self, load: LoadId, at: Position, error: &str) -> bool {
+        let Some(cur) = self.current.as_mut().filter(|c| c.load == load && c.want_play) else { return false };
+        if cur.broke_at.is_some_and(|before| at.0 < before.0 + MENDED_MS) {
+            return false;
+        }
+        warn!(error, at = at.0, "player: the song broke off; asking for it again");
+        cur.broke_at = Some(at);
+        if cur.loaded && cur.skips.duration.is_some_and(|d| at.0 + NEAR_END_MS >= d.0) {
+            self.end_play_at(at, EndReason::Completed).await;
+            self.go_on().await;
+        } else {
+            self.load_again(at, Duration::ZERO);
+        }
+        true
     }
 
     // ---- commands ----
@@ -903,6 +1019,10 @@ impl Actor {
                 }
             }
             Transport::Paused => {
+                let paused = self.paused_at.take().map(|since| self.clock.monotonic().saturating_sub(since));
+                if paused.is_some_and(|p| p >= STALE) && self.preload.take().is_some_and(|p| p.handed) {
+                    self.backend.cancel_preload();
+                }
                 self.backend.play();
                 self.transport = Transport::Playing;
                 let at = self.backend.position();
@@ -914,8 +1034,8 @@ impl Actor {
                 } else {
                     // Loaded paused (restored after a restart): this is where the play begins.
                     self.begin_play(at).await;
-                    self.refresh_preload();
                 }
+                self.refresh_preload();
             }
             Transport::Idle | Transport::Stopped => {
                 let entry = self.queue.current().or_else(|| self.queue.entries().first().map(|e| e.id));
@@ -931,6 +1051,7 @@ impl Actor {
             Transport::Playing => {
                 self.backend.pause();
                 self.transport = Transport::Paused;
+                self.paused_at = Some(self.clock.monotonic());
                 if let Some(c) = self.current.as_mut() {
                     c.want_play = false;
                 }

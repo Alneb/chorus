@@ -51,6 +51,8 @@ pub const GRACE_MS: i64 = 15_000;
 /// A player paused this long ago stops being the player: otherwise the phone that was paused
 /// yesterday is "what plays now" today, and every other device's play button starts it.
 pub const PAUSED_FOR_MS: i64 = 10 * 60_000;
+/// How long a device that took the music over may load before it sounds; then the music goes back.
+pub const SOUNDS_WITHIN_MS: i64 = 30_000;
 /// A queue longer than this isn't sent around with every edit (some 100 bytes an entry, uncompressed).
 const QUEUE_TOLD: usize = 500;
 /// Names are shown, not parsed; capped so one client can't bloat every `devices` message.
@@ -161,6 +163,13 @@ struct Came {
     position_ms: u64,
 }
 
+/// The player was handed music and hasn't said yet that it sounds.
+#[derive(Debug, Clone, Copy)]
+struct Starting {
+    by: Seat,
+    deadline: UnixMs,
+}
+
 #[derive(Debug, Default)]
 struct Room {
     conns: BTreeMap<EndpointId, Conn>,
@@ -170,6 +179,7 @@ struct Room {
     asked: Option<Asked>,
     owed: Option<Owed>,
     came: Option<Came>,
+    starting: Option<Starting>,
 }
 
 impl Room {
@@ -241,7 +251,8 @@ impl Room {
             at: Some(now),
             entry: self.heard.entry,
             epoch: seat.map(|s| s.epoch).unwrap_or_default(),
-            moving_to: self.session.moving_to().map(|s| s.who),
+            // Until it sounds there the music is still on its way, and nobody is told that it plays.
+            moving_to: self.session.moving_to().or(self.starting.map(|s| s.by)).map(|s| s.who),
             volume: self.heard.volume,
         }
     }
@@ -335,6 +346,8 @@ impl Room {
             }
             self.claim(who, now);
         }
+        // Silent again (paused there while it loaded), it isn't waited for either.
+        self.starting = None;
         if said.playing {
             self.came = None;
         }
@@ -346,7 +359,7 @@ impl Room {
     }
 
     fn claim(&mut self, who: EndpointId, now: UnixMs) {
-        (self.asked, self.owed, self.came) = (None, None, None);
+        (self.asked, self.owed, self.came, self.starting) = (None, None, None, None);
         for other in self.session.claim(who, now) {
             self.stop(other, who);
         }
@@ -362,7 +375,9 @@ impl Room {
         if let Some(Asked { position_ms, play }) = self.asked.take() {
             // Only music that played: a paused song that can't be loaded is no reason to move it.
             self.came = taken.stops.filter(|_| play && self.heard.playing).map(|from| Came { from, position_ms });
-            self.heard = Heard { playing: play, position_ms, at: now, paused: now, volume: None, ..self.heard };
+            // Only the device itself knows whether it sounds: it may load for seconds, or not be allowed to.
+            self.heard = Heard { playing: false, position_ms, at: now, paused: now, volume: None, ..self.heard };
+            self.starting = play.then(|| Starting { by: seat, deadline: UnixMs(now.0 + SOUNDS_WITHIN_MS) });
         }
         self.tell_player(now);
     }
@@ -398,7 +413,7 @@ impl Room {
         if let Some(d) = dropped {
             self.stop(d, by);
         }
-        (self.asked, self.owed, self.came) = (Some(asked), None, None);
+        (self.asked, self.owed, self.came, self.starting) = (Some(asked), None, None, None);
         let Asked { position_ms, play } = asked;
         let start = Handoff::Start { epoch: seat.epoch, position_ms, play };
         self.order(to, by, Command::Handoff(start));
@@ -411,6 +426,7 @@ impl Room {
         if self.session.player() != Some(Seat { who, epoch }) {
             return;
         }
+        self.starting = None;
         let back = self.came.take().filter(|c| self.session.is_settled() && self.reachable(c.from).is_ok());
         let failure = ConnectFailure::CouldNotPlay {
             device: self.name(who),
@@ -456,6 +472,7 @@ impl Room {
         self.devices.remove(&id);
         self.owed.take_if(|o| o.to == id);
         if self.session.gone(id, at) == Gone::Player {
+            self.starting = None;
             self.rest_at(at);
             self.tell_player(at);
         }
@@ -476,6 +493,9 @@ impl Room {
     fn tick(&mut self, now: UnixMs) -> Option<SavePosition> {
         if self.session.is_overdue(now) {
             self.no_answer(now);
+        }
+        if let Some(Starting { by, .. }) = self.starting.take_if(|s| now >= s.deadline) {
+            self.could_not_play(by.who, by.epoch, "no sound came from it", now);
         }
         let overdue = |d: &Device| match d.link {
             Link::Down { since } if now.0 - since.0 >= GRACE_MS => Some(since),
@@ -614,6 +634,8 @@ impl Hub {
             }
             ClientMsg::Transfer { to, play, position_ms } => {
                 let position_ms = position_ms.unwrap_or(room.heard.position_ms);
+                // Picked on while it loads elsewhere, it isn't playing for anybody to see, and still wanted.
+                let play = play || room.starting.is_some();
                 room.transfer(conn, to, Asked { position_ms, play }, now)
             }
         }

@@ -110,7 +110,8 @@ pub struct Controls {
 /// The controls now; this device is called `here` in the picker.
 pub fn controls(snapshot: &Snapshot, connect: &ConnectView, clock: &dyn Clock, here: &str) -> Controls {
     let away = elsewhere(snapshot, connect);
-    let to = connect.player.moving_to;
+    // Handed here and still loading, it says so itself.
+    let to = connect.player.moving_to.filter(|_| !connect.active_here());
     Controls {
         away,
         playing: if away { connect.player.playing } else { snapshot.transport == Transport::Playing },
@@ -263,14 +264,16 @@ fn now(stage: &Stage, loaded: bool, facts: Option<&Facts>) -> Now {
     }
     let playing = if away { connect.player.playing } else { snapshot.transport != Transport::Paused };
     let song = facts.map(|f| &f.song);
+    let length = song.and_then(|s| s.duration_ms).unwrap_or(0);
+    let at = position(&snapshot, &connect, stage.session.clock.as_ref());
     Now {
         title: song.map_or_else(|| "Chorus".to_owned(), |s| s.title.clone()),
         artist: song.map(|s| s.artist.clone()).unwrap_or_default(),
         album: song.map(|s| s.album.clone()).unwrap_or_default(),
-        duration_ms: song.and_then(|s| s.duration_ms).unwrap_or(0),
+        duration_ms: length,
         cover: facts.and_then(|f| f.cover.clone()),
         state: if playing { State::Playing } else { State::Paused },
-        position_ms: position(&snapshot, &connect, stage.session.clock.as_ref()),
+        position_ms: if length > 0 { at.min(length) } else { at },
         volume,
         on,
     }

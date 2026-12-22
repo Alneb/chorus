@@ -504,17 +504,18 @@ impl Worker {
             self.previous = None;
             return;
         }
-        let (Some(prev), Some(mut next)) = (self.previous.take(), self.current.take()) else { return };
-        let rewound = next.decoder.seek(Position(0)).and_then(|()| self.conformer_for(&next.decoder));
-        match rewound {
-            Ok(c) => {
-                next.conformer = c;
-                next.done = false;
-                self.next = Some((next.load, Some(next)));
+        let Some(prev) = self.previous.take() else { return };
+        // The next one may be gone already (it broke at its first bytes): the one that is heard still counts.
+        if let Some(mut next) = self.current.replace(prev) {
+            match next.decoder.seek(Position(0)).and_then(|()| self.conformer_for(&next.decoder)) {
+                Ok(c) => {
+                    next.conformer = c;
+                    next.done = false;
+                    self.next = Some((next.load, Some(next)));
+                }
+                Err(e) => self.fail(next.load, Position(0), &e),
             }
-            Err(e) => self.fail(next.load, Position(0), &e),
         }
-        self.current = Some(prev);
     }
 
     fn open(&self, load: LoadId, source: Source) {

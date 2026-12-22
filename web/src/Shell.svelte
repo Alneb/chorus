@@ -22,6 +22,7 @@
   import { palette } from "./lib/ui/palette.svelte";
   import NowPanel from "./lib/ui/NowPanel.svelte";
   import Offline from "./lib/ui/Offline.svelte";
+  import Press from "./lib/ui/Press.svelte";
   import PlayerBar from "./lib/ui/PlayerBar.svelte";
   import SideBar from "./lib/ui/SideBar.svelte";
   import TopPlaces from "./lib/ui/TopPlaces.svelte";
@@ -186,6 +187,7 @@
 <MenuHost />
 <CommandPalette />
 <AskHost />
+<Press />
 <div class="notice" role="status">{#if notices.text !== ""}<p>{notices.text}{#if notices.offer !== undefined}<button type="button" onclick={notices.accept}>{notices.offer.label}</button>{/if}</p>{/if}</div>
 
 <style>

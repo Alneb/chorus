@@ -18,7 +18,9 @@ impl Snapshot {
             return self.position;
         }
         let elapsed = clock.monotonic().saturating_sub(self.position_at);
-        Position(self.position.0 + u64::try_from(elapsed.as_millis()).unwrap_or(0))
+        let at = self.position.0 + u64::try_from(elapsed.as_millis()).unwrap_or(0);
+        // It may have ended without anybody hearing of it yet.
+        Position(self.length.map_or(at, |l| at.min(l.0.max(self.position.0))))
     }
 
     /// The current entry's index in the queue.
@@ -122,6 +124,7 @@ mod tests {
             transport,
             position: Position(1_000),
             position_at: clock.monotonic(),
+            length: None,
             volume: Volume::default(),
             error: None,
             pending_edits: 0,

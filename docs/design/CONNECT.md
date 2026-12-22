@@ -119,6 +119,9 @@ Idle ──claim──► Active{who, epoch} ──transfer──► Handing{fro
 - **Claim ("play here")** takes effect at once: the user is at that device. The old player gets `stop`.
 - **Transfer** asks first. The old player plays on until the new one answers. Without an answer within 5 s nothing moves, and the
   user's devices are told (`failed`).
+- **Nobody is told that a new player plays before it says so.** From its answer to its first report the view has `playing: false`
+  and `moving_to` still names it ("Moving to Desk…"); a client reports `playing` only once sound came. After 30 s without it the
+  hub treats it as `could_not_play` (owner, 2026-12-22).
 - **A new player without sound gives the music back.** Until its first report with `playing`, the hub remembers where the
   music came from; `could_not_play` hands it back there, from where it left, once (never to and fro). Any `could_not_play`
   is told to the user's other devices (`failed`), also one in the middle of a queue. A page the browser won't let sound says

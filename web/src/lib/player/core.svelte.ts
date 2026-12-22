@@ -78,6 +78,11 @@ export class CorePlayer extends Queued implements Player {
   movingTo = $derived(this.#view?.moving_to ?? undefined);
   playing = $derived(this.#turned.over(this.#view?.playing ?? false));
   waiting = $derived(this.#view?.waiting ?? false);
+  /** The app's own sound needs no browser's leave. */
+  readonly wantsPress = false;
+  pressed(): void {
+    // Never asked.
+  }
   buffered: number | undefined = undefined;
   duration = $derived(this.track?.duration_ms ?? 0);
   volume = $derived(this.#loud.over(this.#view?.volume ?? prefs.volume));

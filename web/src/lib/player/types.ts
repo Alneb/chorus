@@ -38,6 +38,8 @@ export interface Snapshot {
   readonly playing: boolean;
   /** The sound is late: still loading. */
   readonly waiting: boolean;
+  /** Music was sent here, and the browser plays nothing until somebody presses something on this page. */
+  readonly wantsPress: boolean;
   /** How much of the song is buffered, 0–100; `undefined` when the platform can't say. */
   readonly buffered: number | undefined;
   readonly shuffled: boolean;
@@ -95,6 +97,8 @@ export interface Player extends Snapshot {
   setSound: (kind: keyof SoundMenu, which: number) => Promise<SoundMenu>;
   /** The sleep timer waits for this song's end: the next one mustn't start over it. */
   stopsAfterSong: boolean;
+  /** The answer to `wantsPress`: play it here, or leave it. */
+  pressed: (play: boolean) => void;
   /** Hand the music to another device, or bring it here. */
   transfer: (to: DeviceId) => void;
 }
