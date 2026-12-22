@@ -1,4 +1,4 @@
-//! The TUI holds only UI (owner, session 010; TUI.md, ROADMAP §Phase A close-out, G-076): of the
+//! The TUI holds only UI (owner, session 010; TUI.md, G-076): of the
 //! workspace's own crates, `chorus-tui` may depend on chorus-client-core, chorus-domain and
 //! chorus-wire, never on the server's (store, services, api…). Dev-dependencies are free: its
 //! render tests start a real chorusd in process. Read from `cargo metadata`, so a dependency

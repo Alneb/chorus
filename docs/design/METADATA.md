@@ -3,7 +3,7 @@
 **Status:** design (MD0), written 2026-12-11 on the `metadata` branch from main `f86e23e`, after a
 review of the code on three branches: main, `catalogue` (`f9c3840`) and `discovery` (`b7d17a8`).
 Nothing in this document is built yet unless a section says "today" or "built". It is the plan
-for the metadata track (ROADMAP §0: MD0 → MD8), and the work items carry gap ids
+for the metadata track ([the old roadmap](../history/roadmap-2026-12-11-to-12-22.md) §0: MD0 → MD8), and the work items carry gap ids
 (§18). The questions this design can't settle alone are in §17, each with a recommended default.
 
 ## The owner's words, and the decisions this design starts from

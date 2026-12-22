@@ -559,7 +559,7 @@ const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
     ("sink_retry", "needs a scrobble account"),
 ];
 
-/// API ↔ client decoding (ROADMAP §Phase A close-out, G-077): every 2xx body the server sends
+/// API ↔ client decoding (G-077): every 2xx body the server sends
 /// to a client-core method decodes. Driven by the OpenAPI document, not a list: each operation
 /// that declares a JSON success body is either answered 2xx somewhere in the sweep (and then
 /// no call may have failed to decode), exempt from the client (layer parity's [`EXEMPT`]), or
