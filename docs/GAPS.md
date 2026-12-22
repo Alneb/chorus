@@ -59,12 +59,12 @@ would belong to.
 | C: TUI (rest of M3) | 49 | 10 | 10 | 69 |
 | D: web (M6) | 38 | 10 | 5 | 53 |
 | E: clean and complete (M4 + M5) | 24 | 19 | 17 | 60 |
-| F: later milestones (M7, M9–M14) | 10 | 11 | 27 | 48 |
-| **all** | 214 | 74 | 74 | 362 |
+| F: later milestones (M7, M9–M14) | 10 | 12 | 26 | 48 |
+| **all** | 214 | 75 | 73 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 41 | 5 | 9 | 55 |
+| M1 | 41 | 6 | 8 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
 | M4 | 26 | 12 | 8 | 46 |
@@ -314,7 +314,7 @@ would belong to.
 | G-248 | partial | M9 | F | Top and similar songs: `getTopSongs` (from listens and ListenBrainz popularity), `getSimilarSongs(2)` and a native radio from a song or artist (instant mix), over the artist graph of G-181 (owner's inventory request, 2026-12-11) **Built (2026-12-22):** `chorus-services` `around.rs` (a mix around a song, album, artist or genre: own artist, related artists, genre), `GET /api/library/mix-around`, Subsonic `getSimilarSongs(2)` and `getTopSongs` (the user's own plays), Jellyfin `InstantMix`; "Start a mix" in the web and Android menus; tests `similar_and_top_songs_answer`, `a_mix_draws_from_every_pool_and_fills_up_from_what_is_left`. The terminal app's `g M`. Left: ListenBrainz popularity for an artist never played | [18-inventory](research/18-feature-inventory.md) |
 | G-249 | done | M1 | F | Now playing: Subsonic `getNowPlaying` and `reportPlayback` (the Playback Report extension) mapped onto the devices' play reports; one user today, so low (owner's inventory request, 2026-12-11) **Done (2026-12-22):** the caller's own song, with its state and position when the app reports them; the reports are read by the same rules as a Jellyfin app's; jsonp answers too | [18-inventory](research/18-feature-inventory.md) |
 | G-250 | done | M1 | A | Subsonic user calls: `getUser` (clients read their roles on start), then `getUsers`/`createUser`/`updateUser`/`deleteUser`/`changePassword` mapped onto the admin and account API (owner's inventory request, 2026-12-11) **Built (session 015):** `getUser` for the caller's own user, roles = the device's scopes (`crates/chorus-subsonic/src/user.rs`); then other users and `getUsers` for a device with the `admin` scope. The calls that change accounts are left out on purpose: people and passwords are changed in a browser session (SUBSONIC.md §Users) | [18-inventory](research/18-feature-inventory.md) |
-| G-251 | missing | M1 | F | OpenSubsonic Transcoding extension: `getTranscodeDecision`/`getTranscodeStream` over the device stream quality; the Transcode Offset extension (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-251 | partial | M1 | F | OpenSubsonic Transcoding extension: `getTranscodeDecision`/`getTranscodeStream` over the device stream quality. **Done:** the Transcode Offset extension (`stream` with `timeOffset`, advertised). **Left:** the two calls (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-252 | partial | M1 | F | Download an album or playlist as one archive. **Done:** Subsonic `download` of an album or playlist id; `GET /api/library/albums/{id}/archive` and `/api/playlists/{id}/archive`, the original files in a ZIP made while it is sent. **Left:** a button in the web (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-253 | done | M4 | E | Library watching: rescan a folder when its files change (inotify/fanotify, Navidrome's watcher), next to the scan schedule of G-092 (owner's inventory request, 2026-12-11) **Built (2026-12-14, fixed after its reviews of 2026-12-14 and 2026-12-15):** `chorus-server::watcher`, design/API-CURATION.md §Scans "Watching the files"; network shares still need the scan schedule (G-092); G-410, G-430 and G-431 are what the watcher still misses. | [18-inventory](research/18-feature-inventory.md), [API-CURATION](design/API-CURATION.md) |
 | G-254 | missing | M14 | F | Network renderers: a UPnP/DLNA media server and Sonos (Jellyfin, Plex, Lyrion have them); deferred, not refused (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
