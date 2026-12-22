@@ -53,7 +53,8 @@ pub struct ImportFileReport {
     pub deleted_before: u64,
     /// Rows whose text chorus refuses (a field over 1,000 characters…).
     pub refused: u64,
-    /// Spotify: under 4 minutes of a track chorus doesn't know; import again once it does.
+    /// Before 0.0.13, Spotify rows left out until the library knew their song; now always 0.
+    #[serde(default)]
     pub undecided: u64,
     /// Spotify: played too little to count.
     pub not_listens: u64,

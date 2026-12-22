@@ -5063,9 +5063,9 @@ export interface components {
             stored: number;
             /**
              * Format: int64
-             * @description Spotify: under 4 minutes of a track chorus doesn't know; import again once it does.
+             * @description Before 0.0.13, Spotify rows left out until the library knew their song; now always 0.
              */
-            undecided: number;
+            undecided?: number;
         };
         /** @enum {string} */
         ImportFormat: "listenbrainz" | "lastfm" | "maloja" | "spotify";

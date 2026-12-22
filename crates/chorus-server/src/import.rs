@@ -10,9 +10,8 @@
 //!   store's dedup returns instead of inserting. So re-running an import, or importing
 //!   overlapping exports, changes nothing.
 //! * **Spotify** rows carry how long they played, not whether they counted
-//!   (`judge_imported`): 4 minutes or more always counts; shorter plays count only when the row
-//!   links to a library recording of known length and pass the rule against it. The rest are
-//!   reported as "undecided" and not stored; importing again after the library grows decides them.
+//!   (`judge_imported`): a row that links to a library recording of known length passes the
+//!   listen rule against it; any other counts from 30 seconds, as Spotify counts a stream.
 
 use std::fs::File;
 use std::io::BufReader;
@@ -46,9 +45,7 @@ pub struct FileReport {
     pub deleted_before: u64,
     /// Rows whose text chorus refuses (a field over 1,000 characters…).
     pub refused: u64,
-    /// Played less than 4 minutes of a track whose length isn't known (Spotify).
-    pub undecided: u64,
-    /// Played too little to be a listen, measured against the library's length (Spotify).
+    /// Played too little to be a listen (Spotify).
     pub not_listens: u64,
 }
 
@@ -148,10 +145,6 @@ async fn to_listen(
                 report.not_listens += 1;
                 return Ok(None);
             }
-            ImportedPlay::Undecided => {
-                report.undecided += 1;
-                return Ok(None);
-            }
         }
     }
     Ok(Some(NewListen {
@@ -191,11 +184,8 @@ pub fn print_report(r: &FileReport) {
         "  rows {}  listens found {}  stored {}  already there {}  deleted before {}  refused {}",
         p.rows, p.listens, r.inserted, r.duplicates, r.deleted_before, r.refused
     );
-    if r.undecided + r.not_listens > 0 {
-        println!(
-            "  spotify: {} under 4 min of a track chorus doesn't know (not stored; import again once the library has it), {} too short to count",
-            r.undecided, r.not_listens
-        );
+    if r.not_listens > 0 {
+        println!("  spotify: {} too short to count", r.not_listens);
     }
     if p.skipped_total() > 0 {
         let reasons: Vec<String> = p.skipped.iter().map(|(why, n)| format!("{why:?} {n}")).collect();

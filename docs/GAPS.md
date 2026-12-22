@@ -54,18 +54,18 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 34 | 7 | 18 | 59 |
+| A: base schema + close-out | 34 | 8 | 17 | 59 |
 | B: discovery (M8 stream tier) | 17 | 19 | 25 | 61 |
 | C: TUI (rest of M3) | 39 | 12 | 18 | 69 |
 | D: web (M6) | 21 | 11 | 21 | 53 |
 | E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 8 | 31 | 43 |
-| **all** | 128 | 69 | 148 | 345 |
+| **all** | 128 | 70 | 147 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 15 | 4 | 25 | 44 |
-| M2 | 11 | 1 | 12 | 24 |
+| M2 | 11 | 2 | 11 | 24 |
 | M3 | 39 | 13 | 9 | 61 |
 | M4 | 15 | 9 | 22 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
@@ -210,7 +210,7 @@ would belong to.
 | G-134 | missing | M5 | E | The tagger, "at least as good as Picard" (owner, session 005): multi-source consensus (MusicBrainz, Discogs, Deezer, Bandcamp, iTunes, AcoustID), a review queue for its proposals, undo and history of every write, one library-wide consistency policy; embedded cover + `cover.jpg`, ReplayGain 2 tags, synced lyrics in files and `.lrc`, rename and move by a template; songs with no usable tags identified from the audio (AcoustID first; survey Panako/Olaf, SongRec). **File writes are manual only** (owner, 2026-12-11, replacing "automatic when confident"): the writer, its Picard mapping and its safety are designed in TAGS-AND-RENAMER.md (G-190–G-192, G-197) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md), [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-135 | missing | M5 | E | The library reorganisation: a job recreating the folder structure on disk (owner, session 009: paths are data, not identity), and the old-copy cleanup suggestion tucked away in settings. Renamer and reorganiser designed in TAGS-AND-RENAMER.md (manual, dry-run preview, journaled, undoable; the default template reproduces 85.3 % of the owner's paths: G-193–G-195) | [IDENTITY](design/IDENTITY.md), [AUDIT](history/AUDIT-owner-requests.md), [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-136 | partial | — | F | CI with the clients: Windows and macOS jobs, an ARM image (native runner), client binaries published in GitHub releases (owner, session 009: all "later, with the clients") **Checked 2026-12-16:** releases carry the Linux packages, the Flatpak and the signed Android app. Left: Windows, macOS, ARM for the server and the desktop. | [AUDIT](history/AUDIT-owner-requests.md) |
-| G-137 | missing | M2 | A | Spotify import listen rule: rows of tracks not in the library count from 30 s (Q10), library tracks get the listen rule once linked; today every row of 15 s or more counts and `played` is never read | [SCROBBLES](design/SCROBBLES.md) |
+| G-137 | partial | M2 | A | Spotify import listen rule: rows of tracks not in the library count from 30 s (Q10), library tracks get the listen rule. **Built (2026-12-22):** both, while importing (`judge_imported`). Left: judging listens again when their song joins the library later (`played` isn't stored) | [SCROBBLES](design/SCROBBLES.md) |
 | G-138 | done | M2 | A | Maloja's `"Main • Feature"` artist strings split at import (decided, owner delegated); the importer still keeps the raw names **Done (session 017):** `import::maloja::names`, for track and album artists; each name once | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-139 | missing | M2 | F | Strong (MBID/ISRC) listen links shared between users (Q6/Q19); `listen_link` is per user (one user today, so low priority) | [SCROBBLES](design/SCROBBLES.md) |
 | G-140 | missing | M6 | D | The web player registers one device per browser on its first play (Q5) | [SCROBBLES](design/SCROBBLES.md) |

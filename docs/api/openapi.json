@@ -19497,7 +19497,6 @@
           "stored",
           "already_there",
           "refused",
-          "undecided",
           "not_listens",
           "skipped"
         ],
@@ -19560,7 +19559,7 @@
           "undecided": {
             "type": "integer",
             "format": "int64",
-            "description": "Spotify: under 4 minutes of a track chorus doesn't know; import again once it does.",
+            "description": "Before 0.0.13, Spotify rows left out until the library knew their song; now always 0.",
             "minimum": 0
           }
         }

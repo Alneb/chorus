@@ -46,18 +46,16 @@ async fn every_format_imports_once_and_nothing_is_forwarded() {
         for path in files_for(source, &fixture(rel)).unwrap() {
             let first = import_file(&s, user, source, &path).await.unwrap();
             assert!(first.inserted > 0, "{source:?}: {first:?}");
-            assert_eq!(
-                first.parsed.listens,
-                first.inserted + first.duplicates + first.refused + first.undecided + first.not_listens
-            );
+            assert_eq!(first.parsed.listens, first.inserted + first.duplicates + first.refused + first.not_listens);
             let again = import_file(&s, user, source, &path).await.unwrap();
             assert_eq!(again.inserted, 0, "{source:?}: a second import stores nothing new");
             assert_eq!(again.duplicates, first.inserted + first.duplicates, "{source:?}");
             assert_eq!(again.parsed, first.parsed);
             if source == ImportFormat::Spotify {
                 // "Next After Three Minutes": 180 s of the library's 200 s counts by the rule;
-                // "First Song": 215 s of a track chorus doesn't know waits (under 4 min).
-                assert_eq!((first.inserted, first.undecided), (1, 1), "{first:?}");
+                // "First Song": 215 s of a track chorus doesn't know, over Spotify's 30 s:
+                // counted, and already here from the other services' files.
+                assert_eq!((first.inserted, first.duplicates, first.not_listens), (1, 1, 0), "{first:?}");
             }
             total += first.inserted;
         }
