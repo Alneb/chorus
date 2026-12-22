@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
 | B: discovery (M8 stream tier) | 24 | 17 | 20 | 61 |
 | C: TUI (rest of M3) | 44 | 9 | 16 | 69 |
-| D: web (M6) | 36 | 10 | 7 | 53 |
+| D: web (M6) | 37 | 9 | 7 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 12 | 28 | 60 |
 | F: later milestones (M7, M9–M14) | 7 | 9 | 32 | 48 |
-| **all** | 193 | 66 | 103 | 362 |
+| **all** | 194 | 65 | 103 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 44 | 10 | 7 | 61 |
 | M4 | 21 | 9 | 16 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
-| M6 | 31 | 9 | 8 | 48 |
+| M6 | 32 | 8 | 8 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 21 | 16 | 22 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
@@ -235,7 +235,7 @@ would belong to.
 | G-196 | done | M1 | A | Playlist file writes behind a `playlist_files` toggle (default on), written when a playlist changes (debounced), `playlist_sync_secs = 0` no longer meaning "paused" (owner, 2026-12-11) **Done (2026-12-22):** the setting `playlist_files` (on by default); a playlist is written about 2 s after it changes, all of them once a period, which reads outside edits back; the period is 1 to 86400 seconds, and a stored 0 became "off" | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-197 | partial | M5 | E | Tag-write and move routes, wire DTOs, OpenAPI, `chorusd tags`, `moves` and `templates` commands and client-core methods **Built (2026-12-16):** the five `/api/tag-writes` operations with their client-core methods. They write what the library says; values typed only for a file are left out on purpose (correct the library, then write). Left: labels and catalogue numbers, moves, templates, `chorusd tags`. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | TUI: tag editor (library / file / new columns, several files), write preview and reorganise screens | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-199 | partial | M6 | E | Web: tag editor, write preview, reorganise screen and the template editor with a live check **Built (2026-12-16):** "Tags in the files" on the edit page (what would change, write, take back) and the list of writes under Tidy up. Left: choosing the fields, the reorganise screen, the template editor. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-199 | partial | M6 | E | Web: tag editor, write preview, reorganise screen and the template editor with a live check **Built (2026-12-16):** "Tags in the files" on the edit page (what would change, write, take back) and the list of writes under Tidy up. **2026-12-22:** which tags are written can be chosen. Left: values typed for many songs at once, the reorganise screen, the template editor. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-160 | done | M8 | B | `chorus-extract` sidecar (yt-dlp as a library + ytmusicapi): typed JSON-lines protocol, sandbox, Rust supervisor (timeouts, restart, memory cap), warnings classified as health (B1): built in session 013 — `extract/` (uv-locked; search/resolve/album/artist/watch/health/version), `chorus-providers::extract` (bwrap → systemd-run → none with a loud warning; 5 s/10 s deadlines; restart with backoff after a crash or two hangs; RSS cap), recorded + fake-sidecar tests ([REFACTOR-discovery-b1](history/REFACTOR-discovery-b1.md)) | [DISCOVERY](design/DISCOVERY.md) |
 | G-161 | partial | M8 | B | Extractor updates: versioned venvs, PyPI SHA-256 verification, canary suite before the swap, atomic swap, 30-minute watch with automatic rollback, admin hold, history (owner, 2026-12-11: automatic update + test + rollback) (B1): built in session 013 — `chorus-providers::extract::update` (all of the above; the state in the database, `extractor_env`/`extractor_hold`/`extractor_step`, session 014), `chorusd extract` status/hold/release/update, `/api/admin/extractor` (+ `/hold`, `/check`), fake-PyPI tests and a real end-to-end run. Image: baseline env + `uv` + QuickJS + bwrap in the Dockerfile (session 014). Left: the canary's latency-vs-baseline check, SoundCloud/Bandcamp probes (with B2), a web admin panel (G-187) | [DISCOVERY](design/DISCOVERY.md) |
 | G-162 | partial | M8 | B | `StreamProvider` trait; YouTube Music (filtered search, album, artist + related, watch, explore) and YouTube adapters (B1): built in session 013 — the trait, both adapters behind a per-provider breaker + rate bucket, `GET /api/discover/search` (per-provider deadline; late answers fill a 10-minute cache), client-core `discover`, the TUI Discover view (key 5). Left: YTM `explore` (moods, charts, new releases; B6), playing a hit (B3) | [DISCOVERY](design/DISCOVERY.md) |
@@ -393,7 +393,7 @@ would belong to.
 | G-394 | done | M6 | D | The server-paged library lists (Albums, Artists, Songs) sort only by name, artist, newest and random: year, length, plays need server sort parameters **Done (2026-12-22):** `order=year`, `length`, `plays` or `rating` on albums, songs and `track-ids`: worked out once over the whole list and kept (`services/listing.rs`, which the Jellyfin side uses too). | [WEB](design/WEB.md) |
 | G-395 | done | M6 | D | An album page with songs that aren't here (the full album from the services) ignores the chosen sort **Done (2026-12-22):** The full list follows the chosen order too, and plays in it, the songs that aren't here in their places. | [WEB](design/WEB.md) |
 | G-396 | missing | M6 | D | The source mark shows the copy that plays by default; a song with both a file and a stream doesn't say it has both, and a listen shows its song's source today, not what played then | [WEB](design/WEB.md) |
-| G-397 | partial | M6 | D | The phone layout checked on a real phone and in the Android app (only headless screenshots so far); swipe gestures (down to close the player, sideways on a song row) **Checked 2026-12-16:** tried by the owner on a phone since 0.0.1; the player has its swipes. Left: sideways on a song row. | [WEB](design/WEB.md) |
+| G-397 | done | M6 | D | The phone layout checked on a real phone and in the Android app (only headless screenshots so far); swipe gestures (down to close the player, sideways on a song row) **Checked 2026-12-16:** tried by the owner on a phone since 0.0.1; the player has its swipes. Left: sideways on a song row. **Done (2026-12-22):** a swipe on a song row puts it in the queue | [WEB](design/WEB.md) |
 | G-398 | done | M6 | D | Connect on the phone: the picker, the mini player's device button and the Now page's "Playing on" are built; moving playback back to the phone depends on the server listing it as a device after a handoff **Done (session 020):** devices outlive a broken connection and handoffs are answered; to be confirmed on the owner's phone | [WEB](design/WEB.md) |
 | G-399 | done | M6 | D | Sorting History orders only the listens loaded so far (the newest 500 and each "Show older"): a sort over all of them needs a server order **Done (2026-12-22):** `/api/listens?order=…&reversed=&offset=`: History in another order than time shows every listen, a page at a time. | [WEB](design/WEB.md) |
 | G-400 | done | M12 | F | The desktop Flatpak's CI job (`release.yml` `flatpak`) has not run on GitHub yet; after its first green run its bundle becomes a required release file **Checked 2026-12-16:** green, part of 0.0.3. | [APP](design/APP.md) |

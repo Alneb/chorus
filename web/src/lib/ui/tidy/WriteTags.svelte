@@ -2,6 +2,7 @@
   // What the library says, written into the files' own tags: first what would change, then, when the
   // person says so, the writing, and taking it back.
   import { onDestroy } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import { api, type Schemas } from "../../api/client";
   import { must } from "../../data";
   import { count } from "../../format";
@@ -10,6 +11,15 @@
   type Write = Schemas["TagWriteDto"];
   type File = Schemas["TagWriteFileDto"];
   const { of }: { of: Ref } = $props();
+
+  type Tag = NonNullable<Schemas["TagWriteIn"]["fields"]>[number];
+  /** What is written unless another choice is made: the server's own list. */
+  const USUAL: readonly Tag[] = ["title", "artist", "album", "album_artist", "track_number", "disc_number", "date"];
+  /** What the library may know besides. */
+  const MORE: readonly Tag[] = ["genre", "original_date", "artists", "disc_subtitle", "media", "release_type", "release_status", "release_country", "barcode", "isrc", "recording_mbid", "release_mbid", "release_group_mbid", "artist_mbids", "album_artist_mbids", "chorus_recording"];
+  const NAMES: Partial<Record<Tag, string>> = { artists: "Each artist", isrc: "ISRC", recording_mbid: "MusicBrainz song", release_mbid: "MusicBrainz edition", release_group_mbid: "MusicBrainz album", artist_mbids: "MusicBrainz artists", album_artist_mbids: "MusicBrainz album artists", chorus_recording: "chorus’s own id" };
+  const tag = (t: Tag): string => NAMES[t] ?? words(t);
+  const chosen = new SvelteSet<Tag>(USUAL);
 
   let write: Write | undefined = $state.raw();
   let files: File[] = $state.raw([]);
@@ -32,7 +42,7 @@
   async function look(): Promise<void> {
     looking = true;
     try {
-      await page(must(await api.POST("/api/tag-writes", { body: { of } })).id);
+      await page(must(await api.POST("/api/tag-writes", { body: { of, fields: [...chosen] } })).id);
     } finally {
       looking = false;
     }
@@ -53,7 +63,15 @@
 
 {#if write === undefined}
   <p>Your files keep the tags they have until you write these into them. You see every change first, and can take it back.</p>
-  <button type="button" class="quiet" disabled={looking} onclick={() => { notices.attempt(look()); }}>{looking ? "Reading the files…" : "See what would change"}</button>
+  <details>
+    <summary>Which tags</summary>
+    <div class="tags">
+      {#each [...USUAL, ...MORE] as t (t)}
+        <label class="choice"><input type="checkbox" checked={chosen.has(t)} onchange={(e) => { if (e.currentTarget.checked) chosen.add(t); else chosen.delete(t); }} />{tag(t)}</label>
+      {/each}
+    </div>
+  </details>
+  <button type="button" class="quiet" disabled={looking || chosen.size === 0} onclick={() => { notices.attempt(look()); }}>{looking ? "Reading the files…" : "See what would change"}</button>
 {:else}
   {@const w = write}
   <p role="status">
@@ -66,7 +84,7 @@
       {#each told as f (f.path)}
         <li><span class="what"><span title={f.path}>{name(f.path)}</span>
           {#if f.note !== null && f.note !== undefined}<small class="note">Left alone: {f.note}</small>{/if}
-          {#each f.changes as c (c.field)}<small>{words(c.field)}: <s>{value(c.before)}</s> → <b>{value(c.after)}</b></small>{/each}</span></li>
+          {#each f.changes as c (c.field)}<small>{tag(c.field)}: <s>{value(c.before)}</s> → <b>{value(c.after)}</b></small>{/each}</span></li>
       {/each}
     </ul>
   {/if}
@@ -87,6 +105,14 @@
   }
   s {
     opacity: 0.7;
+  }
+  summary {
+    cursor: pointer;
+    padding: 8px 0;
+  }
+  .tags {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   }
   .acts {
     display: flex;
