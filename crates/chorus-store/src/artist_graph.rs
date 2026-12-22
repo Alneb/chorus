@@ -1,29 +1,22 @@
-//! Who is near whom, and who a user listens to, both in MusicBrainz ids (docs/REFACTOR-discovery-unified.md §4).
+//! Who is near whom, in MusicBrainz ids (docs/REFACTOR-discovery-unified.md §4); who a user listens to is
+//! in `artist_taste.rs`.
 //!
-//! * **`artist_edge`**: an index of the artist records kept from the sources (`source_record`): an
-//!   artist's bands and members (MusicBrainz), the artists the same people play (ListenBrainz),
-//!   those credited on the same songs (the catalogue).
-//!   Written with the record ([`WriteTx::put_record`]), gone with it. Keyed by the source's id, not by
-//!   our artist: most neighbours aren't in the library, and a merge or a corrected link changes
-//!   nothing here.
-//! * **What a user listens to** ([`Store::artists_heard`]): the artist of the recording a listen is
-//!   linked to (a person may have corrected it), else the one the listen names itself. So artists the
-//!   library doesn't have count too.
+//! **`artist_edge`** is an index of the artist records kept from the sources (`source_record`): an
+//! artist's bands and members (MusicBrainz), the artists the same people play (ListenBrainz),
+//! those credited on the same songs (the catalogue).
+//! Written with the record ([`WriteTx::put_record`]), gone with it. Keyed by the source's id, not by
+//! our artist: most neighbours aren't in the library, and a merge or a corrected link changes
+//! nothing here.
 
 use std::collections::HashMap;
 
 use chorus_domain::entity::Artist;
-use chorus_domain::id::{Mbid, Uid, UserId};
-use chorus_domain::rating::ExclusionScope;
+use chorus_domain::id::{Mbid, Uid};
 use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::{Record, Related};
 use chorus_metadata::model::{RecordKind, Source};
 
 use crate::{Result, Store, StoreError, WriteTx};
-
-/// The length of the periods [`Store::artists_heard`] counts in: fine enough for a taste that fades
-/// over a year, coarse enough to stay one row per artist and season.
-pub const HEARD_PERIOD_MS: i64 = 90 * 86_400_000;
 
 /// Listens, of everybody here together, that make an artist worth asking about.
 const ENOUGH_LISTENS: i64 = 5;
@@ -49,26 +42,6 @@ pub struct SharedMembers {
     pub through: Vec<String>,
 }
 
-/// How often a user played an artist in one period.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ArtistHeard {
-    pub artist: Mbid<Artist>,
-    /// Periods of [`HEARD_PERIOD_MS`] ago; 0 is the current one.
-    pub periods_ago: u32,
-    pub listens: u32,
-}
-
-/// What a user said about an artist of the library.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ArtistMarks {
-    pub artist: Mbid<Artist>,
-    pub loved_songs: u32,
-    pub stars: Option<u8>,
-    pub starred: bool,
-    /// Left out of recommendations.
-    pub excluded: bool,
-}
-
 /// An artist of the library with a MusicBrainz id.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnownArtist {
@@ -76,7 +49,7 @@ pub struct KnownArtist {
     pub name: String,
 }
 
-fn mbid(table: &'static str, value: &str) -> Result<Mbid<Artist>> {
+pub(crate) fn mbid(table: &'static str, value: &str) -> Result<Mbid<Artist>> {
     Mbid::parse(value).map_err(|_| StoreError::Corrupt { table, column: "mbid", value: value.to_owned() })
 }
 
@@ -113,26 +86,6 @@ impl WriteTx {
             .await?;
         }
         Ok(())
-    }
-
-    /// Remember, or forget, that the user doesn't want this artist suggested.
-    pub async fn dismiss_artist(&mut self, user: UserId, artist: Mbid<Artist>, on: bool) -> Result<bool> {
-        let (user, artist, now) = (user.raw(), artist.to_string(), self.now().0);
-        let done = if on {
-            sqlx::query!(
-                "INSERT OR IGNORE INTO dismissed_artist (user_id, mbid, dismissed_at) VALUES (?, ?, ?)",
-                user,
-                artist,
-                now
-            )
-            .execute(self.conn())
-            .await?
-        } else {
-            sqlx::query!("DELETE FROM dismissed_artist WHERE user_id = ? AND mbid = ?", user, artist)
-                .execute(self.conn())
-                .await?
-        };
-        Ok(done.rows_affected() > 0)
     }
 }
 
@@ -253,101 +206,15 @@ impl Store {
         // What a client submitted is kept as it came: ids that aren't are no artist.
         Ok(due.iter().filter_map(|m| Mbid::parse(m).ok()).take(limit as usize).collect())
     }
-
-    /// How often the user played each artist, by period (module docs). A listen counts for the
-    /// first artist it credits. The listens are counted per song and period first, so the four
-    /// joins run once per song heard rather than once per listen (a slow statement on the
-    /// Discover home with a long imported history).
-    pub async fn artists_heard(&self, user: UserId, now: UnixMs) -> Result<Vec<ArtistHeard>> {
-        let user = user.raw();
-        let rows = sqlx::query!(
-            r#"WITH heard AS (
-                   SELECT messy_key, artist_mbids ->> 0 AS listed, max(0, ?2 - listened_at) / ?3 AS ago,
-                          count(*) AS n
-                   FROM listen WHERE user_id = ?1 GROUP BY 1, 2, 3)
-               SELECT coalesce(a.mbid, h.listed) AS "mbid: String", h.ago AS "ago!: i64",
-                      sum(h.n) AS "listens!: i64"
-               FROM heard h
-               LEFT JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = h.messy_key
-               LEFT JOIN recording c ON c.id = k.recording_id
-               LEFT JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0
-               LEFT JOIN artist a ON a.id = p.artist_id
-               GROUP BY 1, 2"#,
-            user,
-            now.0,
-            HEARD_PERIOD_MS
-        )
-        .fetch_all(self.reader())
-        .await?;
-        let count = |n: i64| u32::try_from(n).unwrap_or(u32::MAX);
-        // What a client submitted is kept as it came: ids that aren't are no artist.
-        Ok(rows
-            .into_iter()
-            .filter_map(|r| {
-                let artist = Mbid::parse(r.mbid?.as_str()).ok()?;
-                Some(ArtistHeard { artist, periods_ago: count(r.ago), listens: count(r.listens) })
-            })
-            .collect())
-    }
-
-    /// The user's marks on artists of the library that have any.
-    pub async fn artist_marks(&self, user: UserId) -> Result<Vec<ArtistMarks>> {
-        let (user, scope) = (user.raw(), ExclusionScope::Recommendations.as_str());
-        sqlx::query!(
-            r#"WITH loved AS MATERIALIZED (
-                   SELECT p.artist_id AS artist, count(*) AS n FROM liked k JOIN recording c ON c.id = k.recording_id
-                   JOIN artist_credit_part p ON p.credit_id = c.credit_id AND p.position = 0
-                   WHERE k.user_id = ?1 AND k.feeling = 'love' GROUP BY 1)
-               SELECT a.mbid AS "mbid!: String", ifnull(l.n, 0) AS "loved!: i64",
-                      (SELECT stars FROM rating r WHERE r.user_id = ?1 AND r.artist_id = a.id) AS "stars?: i64",
-                      EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?1 AND s.artist_id = a.id) AS "starred!: bool",
-                      EXISTS (SELECT 1 FROM exclusion x WHERE x.user_id = ?1 AND x.artist_id = a.id AND x.scope = ?2)
-                        AS "excluded!: bool"
-               FROM artist a LEFT JOIN loved l ON l.artist = a.id
-               WHERE a.mbid IS NOT NULL AND (l.n IS NOT NULL
-                  OR a.id IN (SELECT artist_id FROM rating WHERE user_id = ?1)
-                  OR a.id IN (SELECT artist_id FROM star WHERE user_id = ?1)
-                  OR a.id IN (SELECT artist_id FROM exclusion WHERE user_id = ?1))"#,
-            user,
-            scope
-        )
-        .fetch_all(self.reader())
-        .await?
-        .into_iter()
-        .map(|r| {
-            Ok(ArtistMarks {
-                artist: mbid("artist", &r.mbid)?,
-                loved_songs: u32::try_from(r.loved).unwrap_or(u32::MAX),
-                stars: r.stars.and_then(|s| u8::try_from(s).ok()),
-                starred: r.starred,
-                excluded: r.excluded,
-            })
-        })
-        .collect()
-    }
-
-    /// The artists the user doesn't want suggested.
-    pub async fn dismissed_artists(&self, user: UserId) -> Result<Vec<Mbid<Artist>>> {
-        let user = user.raw();
-        sqlx::query_scalar!("SELECT mbid FROM dismissed_artist WHERE user_id = ?", user)
-            .fetch_all(self.reader())
-            .await?
-            .iter()
-            .map(|m| mbid("dismissed_artist", m))
-            .collect()
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::audio::Codec;
-    use chorus_domain::id::{DeviceId, RecordingId};
-    use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
     use chorus_metadata::lookup::RelatedRecord;
     use chorus_metadata::model::{Facts, RecordRef, Share};
 
     use super::*;
-    use crate::testutil::{add_file, file, scrobbler, store};
+    use crate::testutil::store;
 
     const BURIAL: &str = "11111111-1111-4111-8111-111111111111";
     const KODE9: &str = "22222222-2222-4222-8222-222222222222";
@@ -419,67 +286,5 @@ mod tests {
         let family = store.shared_members(id(BURIAL)).await.unwrap();
         assert_eq!(family, [SharedMembers { artist: id(KODE9), through: vec!["Efrim".into()] }]);
         assert_eq!(store.shared_members(id(ACTRESS)).await.unwrap(), [], "a band of that name is no person");
-    }
-
-    async fn listen(
-        tx: &mut WriteTx,
-        (user, client): (UserId, DeviceId),
-        title: &str,
-        recording: Option<RecordingId>,
-        named: Option<&str>,
-        at: i64,
-    ) {
-        let mut text = ListenText::new("as the client wrote it", title, None).unwrap();
-        text.artist_mbids = named.map(id).into_iter().collect();
-        let l = NewListen { user, at: UnixMs(at), text, origin: ListenOrigin::External { client }, recording };
-        tx.insert_listen(&l, None, None).await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn listens_count_for_the_linked_artist_or_the_one_they_name() {
-        let (store, _dir) = store().await;
-        let mut f = file("Sync/a.opus", "Archangel", 1, Codec::Opus);
-        for a in f.tags.artists.iter_mut().chain(&mut f.tags.album_artists) {
-            a.mbid = Some(id(BURIAL));
-        }
-        let (recording, _) = add_file(&store, &f).await;
-        let mut tx = store.write().await.unwrap();
-        let who = scrobbler(&mut tx).await;
-        let (user, now) = (who.0, UnixMs(1_700_000_000_000));
-        // The library's song, though the client named somebody else; then an artist it doesn't have,
-        // twice long ago; then nobody known.
-        listen(&mut tx, who, "Archangel", Some(recording), Some(ACTRESS), now.0 - 1_000).await;
-        listen(&mut tx, who, "9 Samurai", None, Some(KODE9), now.0 - HEARD_PERIOD_MS * 2 - 5).await;
-        listen(&mut tx, who, "Black Sun", None, Some(KODE9), now.0 - HEARD_PERIOD_MS * 2 - 9).await;
-        listen(&mut tx, who, "Nothing", None, None, now.0 - 5).await;
-        tx.commit().await.unwrap();
-
-        let mut heard = store.artists_heard(user, now).await.unwrap();
-        heard.sort_by_key(|h| h.periods_ago);
-        let heard: Vec<_> = heard.into_iter().map(|h| (h.artist, h.periods_ago, h.listens)).collect();
-        assert_eq!(heard, [(id(BURIAL), 0, 1), (id(KODE9), 2, 2)]);
-        assert_eq!(
-            store.artists_to_relate(Source::ListenBrainz, now, 9).await.unwrap(),
-            [id(BURIAL)],
-            "two listens are not enough"
-        );
-        let mut tx = store.write().await.unwrap();
-        // Ten minutes apart: closer ones are one listen.
-        for n in 0..3 {
-            listen(&mut tx, who, "Ghosts", None, Some(KODE9), now.0 - n * 600_000).await;
-        }
-        tx.commit().await.unwrap();
-        let mut both = [id(BURIAL), id(KODE9)];
-        both.sort_by_key(ToString::to_string);
-        let asked = store.artists_to_relate(Source::ListenBrainz, now, 9).await.unwrap();
-        assert_eq!(asked, both, "an artist the library lacks, played often");
-        let known = store.known_artists(&[id(BURIAL), id(KODE9)]).await.unwrap();
-        assert_eq!((known.len(), known[&id(BURIAL)].name.as_str()), (1, "Burial"));
-
-        let mut tx = store.write().await.unwrap();
-        assert!(tx.dismiss_artist(user, id(KODE9), true).await.unwrap());
-        assert!(!tx.dismiss_artist(user, id(KODE9), true).await.unwrap(), "already");
-        tx.commit().await.unwrap();
-        assert_eq!(store.dismissed_artists(user).await.unwrap(), [id(KODE9)]);
     }
 }

@@ -12,12 +12,12 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
 | Functions over 80 lines (production code) | 23 | 23 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 7 | 7 | big files collect unrelated code; split by responsibility |
-| Layer exemptions (operations excused from a layer or a 2xx test) | 62 | 62 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
+| Layer exemptions (operations excused from a layer or a 2xx test) | 64 | 64 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Web features the Kotlin app lacks (in full or in part) | 0 | 0 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
 | Files doing several unrelated jobs (cohesion split candidates) | 12 | 12 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
-| Copied blocks in production code (jscpd clones) | 63 | 63 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
+| Copied blocks in production code (jscpd clones) | 64 | 63 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 19 | 19 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 46 | 46 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
@@ -105,8 +105,8 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-server/src/sink_cmd.rs:258 clippy::too_many_arguments`
 - `crates/chorus-services/src/lyrics_fetch.rs:258 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit.rs:453 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:330 clippy::unwrap_used, clippy::missing_panics_doc`
-- `crates/chorus-store/src/merge.rs:1278 clippy::too_many_lines`
+- `crates/chorus-store/src/lib.rs:336 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/merge.rs:1279 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:326 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
 - `crates/chorus-tui/src/app.rs:834 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
@@ -125,9 +125,9 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/audio/test_audio.rs:14 clippy::cast_precision_loss`
 - `crates/chorus-client-core/src/audio/test_audio.rs:16 clippy::cast_possible_truncation`
 - `crates/chorus-client-core/src/player/tests.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/layers.rs:165 clippy::too_many_lines`
+- `crates/chorus-client-core/tests/it/layers.rs:167 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/parity.rs:416 clippy::too_many_lines`
+- `crates/chorus-client-core/tests/it/parity.rs:417 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/support/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/writes.rs:24 clippy::too_many_lines`
 - `crates/chorus-jellyfin/tests/it/main.rs:3 clippy::unwrap_used, clippy::expect_used`
@@ -138,7 +138,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-server/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-services/src/metadata/matching_tests.rs:86 clippy::unused_async_trait_impl`
 - `crates/chorus-services/src/scrobble/links_tests.rs:49 clippy::unused_async_trait_impl`
-- `crates/chorus-services/src/scrobble/tests.rs:301 clippy::unused_async_trait_impl`
+- `crates/chorus-services/src/scrobble/tests.rs:308 clippy::unused_async_trait_impl`
 - `crates/chorus-subsonic/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-tui/tests/render.rs:5 clippy::unwrap_used, clippy::expect_used`
 
@@ -150,7 +150,7 @@ None.
 
 ### Ignored tests (8)
 
-- `crates/chorus-client-core/src/audio/output.rs:314`
+- `crates/chorus-client-core/src/audio/output.rs:201`
 - `crates/chorus-domain/src/lyrics.rs:852`
 - `crates/chorus-services/src/rawtags.rs:690`
 - `crates/chorus-services/src/rawtags.rs:724`
@@ -204,13 +204,13 @@ None.
 - `crates/chorus-store/src/catalog.rs:710 recording_details (99 lines)`
 - `crates/chorus-store/src/catalog.rs:973 artist_profiles (89 lines)`
 - `crates/chorus-store/src/edit.rs:275 edit_because (97 lines)`
-- `crates/chorus-store/src/merge.rs:502 merge_rows (102 lines)`
+- `crates/chorus-store/src/merge.rs:503 merge_rows (102 lines)`
 - `crates/chorus-store/src/playlist_mirror/edit.rs:37 apply_file_edit (87 lines)`
 - `crates/chorus-store/src/review.rs:93 decide_review (93 lines)`
 - `crates/chorus-store/src/scrobble.rs:720 append_play_events (101 lines)`
 - `crates/chorus-store/src/scrobble.rs:917 insert_listen (83 lines)`
 - `crates/chorus-store/src/search.rs:147 search_library (99 lines)`
-- `crates/chorus-subsonic/src/lib.rs:471 dispatch (106 lines)`
+- `crates/chorus-subsonic/src/lib.rs:471 dispatch (107 lines)`
 - `crates/chorus-tui/src/action.rs:243 group_of (98 lines)`
 - `crates/chorus-tui/src/app.rs:910 run (102 lines)`
 - `crates/chorus-tui/src/ui/mod.rs:298 draw_player (109 lines)`
@@ -222,16 +222,16 @@ None.
 - `crates/chorus-store/src/auth.rs 1140 lines`
 - `crates/chorus-store/src/catalog.rs 1319 lines`
 - `crates/chorus-store/src/library.rs 1875 lines`
-- `crates/chorus-store/src/merge.rs 1392 lines`
+- `crates/chorus-store/src/merge.rs 1393 lines`
 - `crates/chorus-store/src/playlist.rs 1717 lines`
 - `crates/chorus-store/src/scrobble.rs 1694 lines`
 - `crates/chorus-tui/src/app.rs 1851 lines`
 
-### Layer exemptions (operations excused from a layer or a 2xx test) (62)
+### Layer exemptions (operations excused from a layer or a 2xx test) (64)
 
 | File | Count |
 |---|---:|
-| `crates/chorus-client-core/tests/it/layers.rs` | 62 |
+| `crates/chorus-client-core/tests/it/layers.rs` | 64 |
 
 <details><summary>every location</summary>
 
@@ -271,32 +271,34 @@ None.
 - `crates/chorus-client-core/tests/it/layers.rs:66 EXEMPT ("found_cover", "a signed image URL the UI fetches"),`
 - `crates/chorus-client-core/tests/it/layers.rs:67 EXEMPT ("playlist_cover", "a signed image URL the UI fetches"),`
 - `crates/chorus-client-core/tests/it/layers.rs:68 EXEMPT ("artist_image", "a signed image URL the UI fetches"),`
-- `crates/chorus-client-core/tests/it/layers.rs:70 EXEMPT ("batch", "the web UI bundles its own reads; the app's bridge passes them throug`
-- `crates/chorus-client-core/tests/it/layers.rs:72 EXEMPT ("events", "the event socket, opened by the Connect client"),`
-- `crates/chorus-client-core/tests/it/layers.rs:541 NO_2XX_IN_SWEEP ("admin_extractor_hold", "the test server runs no extractor updater (409)"),`
-- `crates/chorus-client-core/tests/it/layers.rs:543 NO_2XX_IN_SWEEP ("device_token", "a completed pairing needs a browser approval"),`
-- `crates/chorus-client-core/tests/it/layers.rs:544 NO_2XX_IN_SWEEP ("token", "a password login needs the account password (session.rs logs in anoth`
-- `crates/chorus-client-core/tests/it/layers.rs:545 NO_2XX_IN_SWEEP ("oidc_device_exchange", "needs an identity provider"),`
-- `crates/chorus-client-core/tests/it/layers.rs:547 NO_2XX_IN_SWEEP ("genre_tracks", "the fixture has no genres"),`
-- `crates/chorus-client-core/tests/it/layers.rs:548 NO_2XX_IN_SWEEP ("genre_albums", "the fixture has no genres"),`
-- `crates/chorus-client-core/tests/it/layers.rs:549 NO_2XX_IN_SWEEP ("undo_tag_write", "the fixture's songs are only rows: nothing is written, so no`
-- `crates/chorus-client-core/tests/it/layers.rs:550 NO_2XX_IN_SWEEP ("get_review", "the fixture's inbox is empty"),`
-- `crates/chorus-client-core/tests/it/layers.rs:551 NO_2XX_IN_SWEEP ("decide_review", "the fixture's inbox is empty"),`
-- `crates/chorus-client-core/tests/it/layers.rs:552 NO_2XX_IN_SWEEP ("delete_listen", "the sweep's play makes no listen (too short)"),`
-- `crates/chorus-client-core/tests/it/layers.rs:553 NO_2XX_IN_SWEEP ("link", "needs an unlinked listen text"),`
-- `crates/chorus-client-core/tests/it/layers.rs:554 NO_2XX_IN_SWEEP ("find_listen", "needs an unlinked listen text"),`
-- `crates/chorus-client-core/tests/it/layers.rs:555 NO_2XX_IN_SWEEP ("unlink", "needs a linked listen text"),`
-- `crates/chorus-client-core/tests/it/layers.rs:556 NO_2XX_IN_SWEEP ("merge_entities", "needs two recordings that may merge"),`
-- `crates/chorus-client-core/tests/it/layers.rs:557 NO_2XX_IN_SWEEP ("split_recording", "needs a recording with two tracks"),`
-- `crates/chorus-client-core/tests/it/layers.rs:558 NO_2XX_IN_SWEEP ("set_member", "needs a second user"),`
-- `crates/chorus-client-core/tests/it/layers.rs:559 NO_2XX_IN_SWEEP ("transfer_playlist", "needs a second user"),`
-- `crates/chorus-client-core/tests/it/layers.rs:560 NO_2XX_IN_SWEEP ("undo_playlist_edit", "the sweep undoes a made-up edit"),`
-- `crates/chorus-client-core/tests/it/layers.rs:562 NO_2XX_IN_SWEEP ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),`
-- `crates/chorus-client-core/tests/it/layers.rs:563 NO_2XX_IN_SWEEP ("sink_lastfm_start", "needs the installation's Last.fm key"),`
-- `crates/chorus-client-core/tests/it/layers.rs:564 NO_2XX_IN_SWEEP ("sink_lastfm_finish", "needs a Last.fm handshake"),`
-- `crates/chorus-client-core/tests/it/layers.rs:565 NO_2XX_IN_SWEEP ("sink_enable", "needs a scrobble account"),`
-- `crates/chorus-client-core/tests/it/layers.rs:566 NO_2XX_IN_SWEEP ("sink_disable", "needs a scrobble account"),`
-- `crates/chorus-client-core/tests/it/layers.rs:567 NO_2XX_IN_SWEEP ("sink_retry", "needs a scrobble account"),`
+- `crates/chorus-client-core/tests/it/layers.rs:69 EXEMPT ("choose_artist_picture", "a picture file sent by the web's edit page; the apps `
+- `crates/chorus-client-core/tests/it/layers.rs:70 EXEMPT ("unchoose_artist_picture", "goes with `choose_artist_picture`"),`
+- `crates/chorus-client-core/tests/it/layers.rs:72 EXEMPT ("batch", "the web UI bundles its own reads; the app's bridge passes them throug`
+- `crates/chorus-client-core/tests/it/layers.rs:74 EXEMPT ("events", "the event socket, opened by the Connect client"),`
+- `crates/chorus-client-core/tests/it/layers.rs:553 NO_2XX_IN_SWEEP ("admin_extractor_hold", "the test server runs no extractor updater (409)"),`
+- `crates/chorus-client-core/tests/it/layers.rs:555 NO_2XX_IN_SWEEP ("device_token", "a completed pairing needs a browser approval"),`
+- `crates/chorus-client-core/tests/it/layers.rs:556 NO_2XX_IN_SWEEP ("token", "a password login needs the account password (session.rs logs in anoth`
+- `crates/chorus-client-core/tests/it/layers.rs:557 NO_2XX_IN_SWEEP ("oidc_device_exchange", "needs an identity provider"),`
+- `crates/chorus-client-core/tests/it/layers.rs:559 NO_2XX_IN_SWEEP ("genre_tracks", "the fixture has no genres"),`
+- `crates/chorus-client-core/tests/it/layers.rs:560 NO_2XX_IN_SWEEP ("genre_albums", "the fixture has no genres"),`
+- `crates/chorus-client-core/tests/it/layers.rs:561 NO_2XX_IN_SWEEP ("undo_tag_write", "the fixture's songs are only rows: nothing is written, so no`
+- `crates/chorus-client-core/tests/it/layers.rs:562 NO_2XX_IN_SWEEP ("get_review", "the fixture's inbox is empty"),`
+- `crates/chorus-client-core/tests/it/layers.rs:563 NO_2XX_IN_SWEEP ("decide_review", "the fixture's inbox is empty"),`
+- `crates/chorus-client-core/tests/it/layers.rs:564 NO_2XX_IN_SWEEP ("delete_listen", "the sweep's play makes no listen (too short)"),`
+- `crates/chorus-client-core/tests/it/layers.rs:565 NO_2XX_IN_SWEEP ("link", "needs an unlinked listen text"),`
+- `crates/chorus-client-core/tests/it/layers.rs:566 NO_2XX_IN_SWEEP ("find_listen", "needs an unlinked listen text"),`
+- `crates/chorus-client-core/tests/it/layers.rs:567 NO_2XX_IN_SWEEP ("unlink", "needs a linked listen text"),`
+- `crates/chorus-client-core/tests/it/layers.rs:568 NO_2XX_IN_SWEEP ("merge_entities", "needs two recordings that may merge"),`
+- `crates/chorus-client-core/tests/it/layers.rs:569 NO_2XX_IN_SWEEP ("split_recording", "needs a recording with two tracks"),`
+- `crates/chorus-client-core/tests/it/layers.rs:570 NO_2XX_IN_SWEEP ("set_member", "needs a second user"),`
+- `crates/chorus-client-core/tests/it/layers.rs:571 NO_2XX_IN_SWEEP ("transfer_playlist", "needs a second user"),`
+- `crates/chorus-client-core/tests/it/layers.rs:572 NO_2XX_IN_SWEEP ("undo_playlist_edit", "the sweep undoes a made-up edit"),`
+- `crates/chorus-client-core/tests/it/layers.rs:574 NO_2XX_IN_SWEEP ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),`
+- `crates/chorus-client-core/tests/it/layers.rs:575 NO_2XX_IN_SWEEP ("sink_lastfm_start", "needs the installation's Last.fm key"),`
+- `crates/chorus-client-core/tests/it/layers.rs:576 NO_2XX_IN_SWEEP ("sink_lastfm_finish", "needs a Last.fm handshake"),`
+- `crates/chorus-client-core/tests/it/layers.rs:577 NO_2XX_IN_SWEEP ("sink_enable", "needs a scrobble account"),`
+- `crates/chorus-client-core/tests/it/layers.rs:578 NO_2XX_IN_SWEEP ("sink_disable", "needs a scrobble account"),`
+- `crates/chorus-client-core/tests/it/layers.rs:579 NO_2XX_IN_SWEEP ("sink_retry", "needs a scrobble account"),`
 
 </details>
 
@@ -331,14 +333,14 @@ None.
 - `crates/chorus-client-core/src/audio/engine.rs 906 lines, 4 big groups, z = 16.3`
 - `crates/chorus-client-core/src/player.rs 873 lines, 3 big groups, z = 3.2`
 - `crates/chorus-providers/src/stream/guard.rs 719 lines, 2 big groups, z = 2.7`
-- `crates/chorus-services/src/scrobble/tests.rs 688 lines, 2 big groups, z = 7.6`
+- `crates/chorus-services/src/scrobble/tests.rs 695 lines, 2 big groups, z = 7.6`
 - `crates/chorus-store/src/claim.rs 667 lines, 2 big groups, z = 2.7`
 - `crates/chorus-metadata-sources/src/musicbrainz/records.rs 641 lines, 2 big groups, z = 4.9`
 - `crates/chorus-services/src/scrobble/links_tests.rs 481 lines, 2 big groups, z = 4.8`
 - `crates/chorus-lb/src/audioscrobbler.rs 453 lines, 2 big groups, z = 4.5`
 - `crates/chorus-domain/src/queue/tests.rs 446 lines, 2 big groups, z = 2.6`
 
-### Copied blocks in production code (jscpd clones) (63)
+### Copied blocks in production code (jscpd clones) (64)
 
 | File | Count |
 |---|---:|
@@ -360,6 +362,7 @@ None.
 | `crates/chorus-metadata-sources/src/coverart.rs` | 1 |
 | `crates/chorus-services/src/playlist_files/jspf.rs` | 1 |
 | `crates/chorus-services/src/scrobble/links.rs` | 1 |
+| `crates/chorus-store/src/artist_graph.rs` | 1 |
 | `crates/chorus-api/src/sinks.rs` | 1 |
 | `crates/chorus-auth/src/device_flow.rs` | 1 |
 | `crates/chorus-client-core/src/mirror/doc.rs` | 1 |
@@ -397,15 +400,16 @@ None.
 - `crates/chorus-metadata-sources/src/coverart.rs:9-17 = crates/chorus-metadata-sources/src/fanart.rs:6-13 (9 lines)`
 - `crates/chorus-services/src/playlist_files/jspf.rs:144-152 = crates/chorus-services/src/playlist_files/xspf.rs:57-65 (9 lines)`
 - `crates/chorus-services/src/scrobble/links.rs:111-119 = crates/chorus-services/src/scrobble/links.rs:138-146 (9 lines)`
+- `crates/chorus-store/src/artist_graph.rs:217-225 = crates/chorus-store/src/artist_taste.rs:152-160 (9 lines)`
 - `crates/chorus-api/src/sinks.rs:192-199 = crates/chorus-api/src/sinks.rs:208-215 (8 lines)`
 - `crates/chorus-auth/src/device_flow.rs:70-77 = crates/chorus-auth/src/oidc.rs:221-228 (8 lines)`
 - `crates/chorus-client-core/src/mirror/doc.rs:4-11 = crates/chorus-client-core/src/reads.rs:16-22 (8 lines)`
-- `crates/chorus-store/src/browse.rs:332-339 = crates/chorus-store/src/browse.rs:380-387 (8 lines)`
-- `crates/chorus-store/src/browse.rs:483-490 = crates/chorus-store/src/browse.rs:512-519 (8 lines)`
+- `crates/chorus-store/src/browse.rs:337-344 = crates/chorus-store/src/browse.rs:385-392 (8 lines)`
+- `crates/chorus-store/src/browse.rs:488-495 = crates/chorus-store/src/browse.rs:517-524 (8 lines)`
 - `crates/chorus-store/src/catalog.rs:197-204 = crates/chorus-wire/src/catalog.rs:251-258 (8 lines)`
-- `crates/chorus-store/src/claim.rs:519-526 = crates/chorus-store/src/source_link.rs:694-701 (8 lines)`
-- `crates/chorus-store/src/merge.rs:1031-1038 = crates/chorus-store/src/separate.rs:410-417 (8 lines)`
-- `crates/chorus-store/src/merge.rs:1064-1071 = crates/chorus-store/src/merge.rs:1099-1106 (8 lines)`
+- `crates/chorus-store/src/claim.rs:519-526 = crates/chorus-store/src/source_link.rs:711-718 (8 lines)`
+- `crates/chorus-store/src/merge.rs:1032-1039 = crates/chorus-store/src/separate.rs:410-417 (8 lines)`
+- `crates/chorus-store/src/merge.rs:1065-1072 = crates/chorus-store/src/merge.rs:1100-1107 (8 lines)`
 - `crates/chorus-api/src/likes.rs:10-16 = crates/chorus-api/src/links.rs:17-23 (7 lines)`
 - `crates/chorus-api/src/per_user.rs:150-156 = crates/chorus-api/src/per_user.rs:165-171 (7 lines)`
 - `crates/chorus-auth/src/lib.rs:108-114 = crates/chorus-client-core/src/credentials.rs:70-76 (7 lines)`
@@ -429,19 +433,19 @@ None.
 - `crates/chorus-api/src/per_user.rs:287-292 = crates/chorus-api/src/per_user.rs:304-309 (6 lines)`
 - `crates/chorus-api/src/status.rs:281-286 = crates/chorus-api/src/status.rs:295-300 (6 lines)`
 - `crates/chorus-api/src/status.rs:286-291 = crates/chorus-api/src/status.rs:300-305 (6 lines)`
-- `crates/chorus-client-core/src/cover.rs:330-335 = crates/chorus-services/src/art.rs:531-536 (6 lines)`
+- `crates/chorus-client-core/src/cover.rs:330-335 = crates/chorus-services/src/art.rs:532-537 (6 lines)`
 - `crates/chorus-client-core/src/login.rs:313-318 = crates/chorus-client-core/src/login.rs:364-369 (6 lines)`
 - `crates/chorus-domain/src/id.rs:137-142 = crates/chorus-domain/src/id.rs:248-253 (6 lines)`
 - `crates/chorus-metadata-sources/src/musicbrainz/mod.rs:203-208 = crates/chorus-providers/src/lrclib.rs:85-90 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:301-306 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:348-353 (6 lines)`
 - `crates/chorus-providers/src/http.rs:382-387 = crates/chorus-services/src/scrobble/mod.rs:391-396 (6 lines)`
-- `crates/chorus-providers/src/http.rs:382-387 = crates/chorus-store/src/lib.rs:320-325 (6 lines)`
+- `crates/chorus-providers/src/http.rs:382-387 = crates/chorus-store/src/lib.rs:326-331 (6 lines)`
 - `crates/chorus-providers/src/import/listenbrainz.rs:28-33 = crates/chorus-providers/src/import/youtube_music.rs:36-41 (6 lines)`
 - `crates/chorus-server/src/discover.rs:572-577 = crates/chorus-server/src/discover.rs:592-597 (6 lines)`
 - `crates/chorus-services/src/playlist_files/places.rs:108-113 = crates/chorus-services/src/playlist_files/places.rs:130-133 (6 lines)`
 - `crates/chorus-services/src/playlists.rs:335-340 = crates/chorus-services/src/playlists.rs:378-383 (6 lines)`
-- `crates/chorus-services/src/scanner.rs:218-223 = crates/chorus-services/src/scanner.rs:389-394 (6 lines)`
+- `crates/chorus-services/src/scanner.rs:218-223 = crates/chorus-services/src/scanner.rs:393-398 (6 lines)`
 - `crates/chorus-store/src/auth.rs:413-418 = crates/chorus-store/src/auth.rs:854-859 (6 lines)`
 - `crates/chorus-store/src/auth.rs:446-451 = crates/chorus-store/src/auth.rs:462-467 (6 lines)`
 - `crates/chorus-store/src/like.rs:154-159 = crates/chorus-store/src/rating.rs:170-175 (6 lines)`
@@ -484,7 +488,7 @@ None.
 - `sound::step_crossfade crates/chorus-client-core/src/audio/sound.rs:135`
 - `PlaylistPage::play_from crates/chorus-client-core/src/explore.rs:346`
 - `OfflineSettings::step_smart crates/chorus-client-core/src/offline.rs:173`
-- `SyncEngine::with_pages crates/chorus-client-core/src/sync.rs:354`
+- `SyncEngine::with_pages crates/chorus-client-core/src/sync.rs:353`
 - `Uid::new_v7 crates/chorus-domain/src/id.rs:121`
 - `AuthMode::reads_remote_user crates/chorus-domain/src/login.rs:46`
 - `Line::word_at crates/chorus-domain/src/lyrics.rs:223`
@@ -579,7 +583,7 @@ None.
 - `Edit::place crates/chorus-store/src/edit.rs:141 (CCN 17)`
 - `payload::content_type crates/chorus-subsonic/src/payload.rs:233 (CCN 17)`
 - `App::overlay_list crates/chorus-tui/src/app.rs:1445 (CCN 17)`
-- `ApiError::into_response crates/chorus-api/src/lib.rs:539 (CCN 16)`
+- `ApiError::into_response crates/chorus-api/src/lib.rs:541 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:145 (CCN 16)`
 - `sync::plan crates/chorus-client-core/src/sync.rs:182 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:872 (CCN 16)`
