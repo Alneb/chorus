@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT uuid AS \"uid!: String\", name AS \"name!: String\" FROM genre WHERE hidden = 0 ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "name": "uid!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "genre",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "genre",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "56781cec042e287ccc614560e47fb0845ff97c94cdd97a40e0ae35d3176f2f2b"
+}

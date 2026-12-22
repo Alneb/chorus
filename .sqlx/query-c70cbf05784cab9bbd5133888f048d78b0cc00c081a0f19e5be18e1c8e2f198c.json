@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH w AS MATERIALIZED (SELECT value AS uuid FROM json_each(?1))\n               SELECT 'track' AS \"kind!: String\", t.id AS \"id!: i64\", t.uuid AS \"uid!: String\" FROM w JOIN track t ON t.uuid = w.uuid\n               UNION ALL SELECT 'release', r.id, r.uuid FROM w JOIN release r ON r.uuid = w.uuid\n               UNION ALL SELECT 'artist', a.id, a.uuid FROM w JOIN artist a ON a.uuid = w.uuid\n               UNION ALL SELECT 'playlist', p.id, p.uuid FROM w JOIN playlist p ON p.uuid = w.uuid\n               UNION ALL SELECT 'genre', g.id, g.uuid FROM w JOIN genre g ON g.uuid = w.uuid\n               UNION ALL SELECT d.entity, d.new_id, d.old_uuid FROM w JOIN redirect d ON d.old_uuid = w.uuid",
+  "describe": {
+    "columns": [
+      {
+        "name": "kind!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "id!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uid!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "uuid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c70cbf05784cab9bbd5133888f048d78b0cc00c081a0f19e5be18e1c8e2f198c"
+}

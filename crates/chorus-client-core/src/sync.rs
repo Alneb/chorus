@@ -148,14 +148,23 @@ pub struct PassReport {
     pub refetched: u32,
     /// The cursor after the pass.
     pub cursor: i64,
-    /// The mirrored queue was replaced (a snapshot, or a `queue` change): hand it to the player.
-    pub queue: bool,
+    /// Whether the mirrored queue was replaced: hand it to the player.
+    pub queue: QueueNews,
     /// The user's alerts may have changed (a snapshot, or an `alerts` change): ask
     /// `Api::alerts` again. Alerts are online only, never mirrored.
     pub alerts: bool,
-    /// The server began another history (a backup was restored): what it says now counts, also where its numbers
-    /// are lower than those known here.
-    pub restored: bool,
+}
+
+/// What a pass brought of the mirrored queue; of two, the later one here counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum QueueNews {
+    #[default]
+    Same,
+    /// A snapshot, or a `queue` change.
+    Changed,
+    /// The server began another history (a backup was restored): its queue counts, though its version may be lower
+    /// than the one known here.
+    Restored,
 }
 
 /// What a page of changes asks for.
@@ -415,8 +424,7 @@ impl SyncEngine {
             (_, Some(_)) => {
                 report.snapshot = true;
                 // What began it is not known any more; it may have been a restored server.
-                report.restored = true;
-                report.queue = true;
+                report.queue = QueueNews::Restored;
                 report.alerts = true;
                 self.snapshot(None).await?
             }
@@ -425,7 +433,7 @@ impl SyncEngine {
             (None, None) => {
                 let latest = Place::after(&retrying(|| self.api.sync(i64::MAX, 1)).await?);
                 report.snapshot = true;
-                report.queue = true;
+                report.queue = QueueNews::Changed;
                 report.alerts = true;
                 self.snapshot(Some(latest)).await?
             }
@@ -439,7 +447,7 @@ impl SyncEngine {
             if page.reset || far_behind || outgrown {
                 let from = if page.reset {
                     info!(cursor = page.cursor, "sync: the server reset our cursor; taking a new snapshot");
-                    report.restored = true;
+                    report.queue = QueueNews::Restored;
                     Place::after(&page)
                 } else if outgrown {
                     info!("sync: an upgrade added to what is mirrored; taking a fresh snapshot");
@@ -452,7 +460,7 @@ impl SyncEngine {
                     Place { cursor: page.latest, mark: None, ..Place::after(&page) }
                 };
                 report.snapshot = true;
-                report.queue = true;
+                report.queue = report.queue.max(QueueNews::Changed);
                 report.alerts = true;
                 at = self.snapshot(Some(from)).await?;
                 continue;
@@ -463,13 +471,15 @@ impl SyncEngine {
             let batch = self.refetch(&plan).await?;
             report.refetched +=
                 u32::try_from(batch.put.len() + batch.gone.len() + batch.moved.len()).unwrap_or(u32::MAX);
-            report.queue |= batch.put.iter().any(|d| matches!(d, Doc::Queue(_)));
+            if batch.put.iter().any(|d| matches!(d, Doc::Queue(_))) {
+                report.queue = report.queue.max(QueueNews::Changed);
+            }
             let flipped = self.hidden_flipped(&batch).await?;
             if flipped {
                 // Hidden rows appear or vanish everywhere: no change names them all (SETTINGS.md). The new
                 // setting comes with the snapshot: written before it, an app stopped in between never took one.
                 info!("sync: \"show hidden\" changed; taking a new snapshot");
-                (report.snapshot, report.queue) = (true, true);
+                (report.snapshot, report.queue) = (true, report.queue.max(QueueNews::Changed));
                 at = self.snapshot(Some(Place::after(&page))).await?;
                 continue;
             }

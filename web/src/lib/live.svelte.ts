@@ -202,8 +202,9 @@ class Live {
     try {
       do {
         this.#again = false;
+        const mark = this.#mark === undefined ? {} : { mark: this.#mark };
         const page = must(
-          await api.GET("/api/sync", { params: { query: { since: this.#cursor ?? 0, mark: this.#mark, limit: 500 } } }),
+          await api.GET("/api/sync", { params: { query: { since: this.#cursor ?? 0, ...mark, limit: 500 } } }),
         );
         this.#cursor = page.cursor;
         this.#mark = page.mark ?? undefined;

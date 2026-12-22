@@ -13,7 +13,7 @@ use chorus_client_core::outbox::Outbox;
 use chorus_client_core::player::{
     self, Command, Playable, PlayerHandle, PlayerParts, ServerSource, Snapshot, TrackSource, Transport,
 };
-use chorus_client_core::sync::SyncEngine;
+use chorus_client_core::sync::{QueueNews, SyncEngine};
 use chorus_domain::id::TrackUid;
 use chorus_domain::listen::{EndReason, PlayEventKind};
 use chorus_domain::queue::{QueueOp, QueueVersion};
@@ -103,7 +103,7 @@ fn follow_sync(engine: SyncEngine, player: PlayerHandle, wake: Arc<Notify>) -> t
         loop {
             wake.notified().await;
             match engine.pass().await {
-                Ok(r) if r.queue => match engine.mirror().queue().await {
+                Ok(r) if r.queue != QueueNews::Same => match engine.mirror().queue().await {
                     Ok(Some(q)) => {
                         if player.send(Command::Adopt(q)).await.is_err() {
                             return;

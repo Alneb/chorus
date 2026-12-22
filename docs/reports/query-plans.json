@@ -304,6 +304,12 @@
   ],
   "query": "SELECT position AS \"p!: i64\", format, title FROM medium ORDER BY position"
  },
+ "4e6a6cd124c7": {
+  "plan": [
+   "scan artist_alias by an index"
+  ],
+  "query": "SELECT a.id AS \"id!: i64\", al.text AS \"name!: String\", al.text AS \"artist!: String\", '' AS \"album!: String\", 0 AS \"disc!: i64\", 0 AS \"number!: i64\", NULL AS \"year?: i64\", a.created_at AS \"added!: i64\", 0 AS \"duration_ms!: i64\" FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1 WHERE a.hidden = 0 AND (EXISTS (SELECT 1 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = a.id AND r.hidden = 0 AND r.owned = 1) OR (NOT ?1 AND EXISTS (SELECT 1 FROM artist_credit_part c JOIN track t ON t.credit_id = c.credit_id JOIN recording rec ON rec.id = t.recording_id WHERE c.artist_id = a.id AND rec.hidden = 0 AND rec.owned = 1))) AND (?2 IS NULL OR a.id IN (SELECT c.artist_id FROM track_genre g JOIN track t ON t.id = g.track_id JOIN release r ON r.id = t.release_id JOIN artist_credit_part c ON c.credit_id = r.credit_id OR (NOT ?1 AND c.credit_id = t.credit_id) WHERE g.genre_id IN (SELECT value FROM json_each(?2))))"
+ },
  "4e7e5a14baa3": {
   "plan": [
    "scan track",
@@ -958,6 +964,12 @@
    "sort"
   ],
   "query": "SELECT f.id AS \"file!: i64\", f.dir_id AS \"dir!: i64\", d.path AS \"dir_path!: String\", f.path AS \"path!: String\", f.size AS \"size!: i64\", f.mtime_ms AS \"mtime!: i64\" FROM file f JOIN library_dir d ON d.id = f.dir_id AND d.enabled = 1 AND d.role = 'library' JOIN copy c ON c.file_id = f.id AND c.kind = 'local' AND c.segment_start_ms IS NULL JOIN track t ON t.id = c.track_id JOIN release r ON r.id = t.release_id WHERE f.kind = 'audio' AND f.missing_since IS NULL AND (?1 IS NULL OR r.release_group_id = ?1) AND (?2 IS NULL OR r.id = ?2) AND (?3 IS NULL OR c.recording_id = ?3) ORDER BY f.dir_id, f.path"
+ },
+ "da2bc50e4600": {
+  "plan": [
+   "scan track"
+  ],
+  "query": "SELECT t.id AS \"id!: i64\", t.title AS \"name!: String\", ifnull(c.credited_as, '') AS \"artist!: String\", ra.text AS \"album!: String\", m.position AS \"disc!: i64\", ifnull(t.position, 0) AS \"number!: i64\", y.year AS \"year?: i64\", rec.created_at AS \"added!: i64\", ifnull(rec.duration_ms, 0) AS \"duration_ms!: i64\" FROM track t JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1 JOIN release r ON r.id = t.release_id AND r.hidden = 0 JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 JOIN medium m ON m.id = t.medium_id LEFT JOIN release_year y ON y.release_id = r.id LEFT JOIN artist_credit_part c ON c.credit_id = t.credit_id AND c.position = 0 WHERE EXISTS (SELECT 1 FROM copy k WHERE k.track_id = t.id AND k.playable = 1) AND (?1 IS NULL OR t.release_id IN (SELECT value FROM json_each(?1))) AND (?2 IS NULL OR t.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?2)))) AND (?3 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?3)))) AND (?4 IS NULL OR t.id IN (SELECT g.track_id FROM track_genre g WHERE g.genre_id IN (SELECT value FROM json_each(?4))))"
  },
  "dba0e6a40c41": {
   "plan": [
