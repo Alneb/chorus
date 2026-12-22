@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT loves_refused_at FROM scrobble_account WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "loves_refused_at",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "loves_refused_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "1504e3de9751270add399c5c7e0b5696df1d88e32855b442230ac9c021ddf41a"
+}

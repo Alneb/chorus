@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT generation FROM scrobble_account WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "generation",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "generation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d9bfce3f7dae2998e9d945b15d3c265c32b5dfc69754abaa8b8db7fc6ac2a412"
+}

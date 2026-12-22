@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM source_link WHERE state = 'blocked' AND id IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "42a73c7554ff7bb971db9d2094f605f7871bdd1df611aa36add74368ecd3ee8e"
+}

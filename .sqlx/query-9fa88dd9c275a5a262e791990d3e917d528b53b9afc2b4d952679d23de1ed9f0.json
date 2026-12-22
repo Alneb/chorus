@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT recording_id, text FROM recording_alias WHERE title_key IS NULL LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "recording_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording_alias",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "text",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording_alias",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "9fa88dd9c275a5a262e791990d3e917d528b53b9afc2b4d952679d23de1ed9f0"
+}

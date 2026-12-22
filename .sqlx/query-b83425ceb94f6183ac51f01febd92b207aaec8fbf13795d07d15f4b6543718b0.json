@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET status = 'present' WHERE file_id = ? AND status = 'missing'\n               RETURNING recording_id AS \"recording!: i64\", track_id AS \"track?: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "recording!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "track?: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "track_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "b83425ceb94f6183ac51f01febd92b207aaec8fbf13795d07d15f4b6543718b0"
+}

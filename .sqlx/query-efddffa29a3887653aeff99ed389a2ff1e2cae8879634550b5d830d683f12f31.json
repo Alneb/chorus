@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE scrobble_account SET loves_refused_at = NULL WHERE id = ? AND loves_refused_at IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "efddffa29a3887653aeff99ed389a2ff1e2cae8879634550b5d830d683f12f31"
+}

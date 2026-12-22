@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.id AS \"id!: i64\", d.path AS \"dir!: String\", f.path AS \"path!: String\",\n                      f.size AS \"size!: i64\", f.mtime_ms AS \"mtime!: i64\"\n               FROM file f JOIN library_dir d ON d.id = f.dir_id LEFT JOIN audio_check a ON a.file_id = f.id\n               WHERE f.kind = 'audio' AND f.missing_since IS NULL AND d.enabled = 1\n                 AND (a.file_id IS NULL OR a.size <> f.size OR a.mtime_ms <> f.mtime_ms\n                      OR (?1 AND a.fingerprinted = 0))\n                 AND f.id > ?2\n               ORDER BY f.id LIMIT ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "dir!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "path!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "size!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "name": "mtime!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "mtime_ms"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1d5bb0f1c9a1d84a6a5359eda15fc0bb0df65a276dea80ea2bb729a8e4bba7d8"
+}

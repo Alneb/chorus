@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM sink_job WHERE account_id = ? AND kind = 'feedback' AND state IN ('pending', 'held')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "0545c8d0387c7576466430052e6f508df3de0f6fc05ae3af57841666b0991989"
+}
