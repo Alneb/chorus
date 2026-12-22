@@ -84,6 +84,9 @@ crate::wire_enum! {
         DownloadPattern = "download_pattern",
         /// What a download is made as ([`DownloadFormat`]).
         DownloadFormat = "download_format",
+        /// Ask LRCLIB for the lyrics of songs whose files have none (LYRICS.md); `--lrclib false`
+        /// turns it off whatever this says.
+        LyricsLookup = "lyrics_lookup",
     }
 }
 
@@ -194,7 +197,9 @@ impl ServerSettingKey {
         match self {
             Self::OutboxIntervalSecs | Self::PlaylistSyncSecs | Self::StreamCacheGb => ValueKind::Number,
             Self::PlaylistDir | Self::DownloadDir => ValueKind::Path,
-            Self::LibraryReadOnly | Self::PlaylistFiles | Self::PlaylistImportAtScan => ValueKind::Flag,
+            Self::LibraryReadOnly | Self::PlaylistFiles | Self::PlaylistImportAtScan | Self::LyricsLookup => {
+                ValueKind::Flag
+            }
             Self::DownloadPattern => ValueKind::Pattern,
             Self::DownloadFormat => ValueKind::Choice,
         }
@@ -277,6 +282,8 @@ pub struct ServerSettings {
     /// `None` = [`crate::download::DEFAULT_PATTERN`].
     pub download_pattern: Option<NamePattern>,
     pub download_format: DownloadFormat,
+    /// Artist, title, album and length of songs without lyrics go to LRCLIB.
+    pub lyrics_lookup: bool,
 }
 
 impl Default for ServerSettings {
@@ -292,6 +299,7 @@ impl Default for ServerSettings {
             download_dir: None,
             download_pattern: None,
             download_format: DownloadFormat::Original,
+            lyrics_lookup: true,
         }
     }
 }
@@ -313,7 +321,7 @@ fn format(text: Option<&str>) -> Result<DownloadFormat, BadSetting> {
 
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 10] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 11] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
             (ServerSettingKey::PlaylistFiles, SettingValue::Flag(self.playlist_files)),
@@ -328,6 +336,7 @@ impl ServerSettings {
                 SettingValue::Text(self.download_pattern.as_ref().map(|p| p.as_str().to_owned())),
             ),
             (ServerSettingKey::DownloadFormat, SettingValue::Text(Some(self.download_format.as_str().to_owned()))),
+            (ServerSettingKey::LyricsLookup, SettingValue::Flag(self.lyrics_lookup)),
         ]
     }
 
@@ -357,6 +366,7 @@ impl ServerSettings {
             (ServerSettingKey::DownloadDir, SettingValue::Text(p)) => self.download_dir = p,
             (ServerSettingKey::DownloadPattern, SettingValue::Text(t)) => self.download_pattern = pattern(t)?,
             (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => self.download_format = format(t.as_deref())?,
+            (ServerSettingKey::LyricsLookup, SettingValue::Flag(b)) => self.lyrics_lookup = b,
             (k, _) => return Err(k.wrong_kind()),
         }
         Ok(())
@@ -403,6 +413,7 @@ pub struct ServerSettingsPatch {
     /// As typed; checked when it is applied.
     pub download_pattern: Option<Option<String>>,
     pub download_format: Option<DownloadFormat>,
+    pub lyrics_lookup: Option<bool>,
 }
 
 impl ServerSettingsPatch {
@@ -427,6 +438,7 @@ impl ServerSettingsPatch {
             (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => {
                 p.download_format = Some(format(t.as_deref())?);
             }
+            (ServerSettingKey::LyricsLookup, SettingValue::Flag(b)) => p.lyrics_lookup = Some(b),
             (k, _) => return Err(k.wrong_kind()),
         }
         Ok(p)
@@ -445,7 +457,7 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 10] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 11] {
         let format = |f: DownloadFormat| SettingValue::Text(Some(f.as_str().to_owned()));
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
@@ -458,6 +470,7 @@ impl ServerSettingsPatch {
             (ServerSettingKey::DownloadDir, self.download_dir.map(SettingValue::Text)),
             (ServerSettingKey::DownloadPattern, self.download_pattern.map(SettingValue::Text)),
             (ServerSettingKey::DownloadFormat, self.download_format.map(format)),
+            (ServerSettingKey::LyricsLookup, self.lyrics_lookup.map(SettingValue::Flag)),
         ]
     }
 }

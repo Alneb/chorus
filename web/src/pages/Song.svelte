@@ -94,7 +94,7 @@
         </ul>
       </section>
     </div>
-    <Load on={changes.library} load={() => copies(id)}>{#snippet children(list)}<Copies recording={id} copies={list} />{/snippet}</Load>
+    <Load on={changes.library} load={() => copies(id)}>{#snippet children(list)}<Copies recording={id} copies={list} albums={r.appearances} />{/snippet}</Load>
     <Versions recording={id} />
   {/snippet}
 </Load>

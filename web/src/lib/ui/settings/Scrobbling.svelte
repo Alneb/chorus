@@ -25,6 +25,7 @@
   let format: Format = $state("listenbrainz");
   let files: FileList | undefined = $state();
   let sending = $state(false);
+  let forward = $state(false);
 
   const load = async (): Promise<void> => {
     all = must(await api.GET("/api/sinks"));
@@ -96,8 +97,9 @@
     for (const f of files) form.append("file", f);
     sending = true;
     try {
-      const job = must(await api.POST("/api/imports", { params: { query: { format } }, body: { file: [] }, bodySerializer: () => form }));
+      const job = must(await api.POST("/api/imports", { params: { query: { format, forward } }, body: { file: [] }, bodySerializer: () => form }));
       files = undefined;
+      forward = false;
       let now = job;
       while (now.state === "running") {
         imports = [now, ...imports.filter((i) => i.id !== job.id)];
@@ -183,6 +185,7 @@
     <form onsubmit={(e) => { notices.attempt(bring(e)); }}>
       <select class="field" aria-label="Where the files come from" bind:value={format}>{#each FORMATS as [f, name] (f)}<option value={f}>{name}</option>{/each}</select>
       <input class="field file" type="file" multiple aria-label="Export files" bind:files />
+      <label class="choice"><input type="checkbox" bind:checked={forward} /><span>Send them to your connected accounts too<small> only what they don’t have from elsewhere: an account they came from would get them twice</small></span></label>
       <button type="submit" class="quiet" disabled={sending || files === undefined || files.length === 0}>{sending ? "Reading…" : "Import"}</button>
     </form>
     {#if format === "youtube_music"}<p><small>Ask takeout.google.com for “YouTube and YouTube Music”, only the history, and choose JSON for it instead of HTML. The zip it gives you goes here as it is.</small></p>{/if}

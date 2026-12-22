@@ -14,7 +14,7 @@
   const NAMES: Record<Key, string> = {
     library_read_only: "Never write in the music folders", playlist_files: "Keep every playlist as a file too", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files", stream_cache_gb: "GB kept of songs you streamed (0: none)",
     playlist_sync_secs: "Seconds between playlist file checks", outbox_interval_secs: "Seconds between scrobble deliveries",
-    download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads",
+    download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads", lyrics_lookup: "Look up lyrics the files don’t have",
   };
   let page: Schemas["ServerSettingsPage"] | undefined = $state.raw();
   let patternDraft: string | null = $state(null);
@@ -77,7 +77,7 @@
 {#snippet number(key: "stream_cache_gb" | "playlist_sync_secs" | "outbox_interval_secs", max: number, now: number | undefined)}
   <label class="choice">{NAMES[key]}<input class="field" type="number" min={key === "stream_cache_gb" ? 0 : 1} {max} value={now} onchange={(e) => { notices.attempt(change({ [key]: whole(e.currentTarget.value) })); }} /></label>
 {/snippet}
-{#snippet turn(key: "library_read_only" | "playlist_files" | "playlist_import_at_scan", o: Options)}
+{#snippet turn(key: "library_read_only" | "playlist_files" | "playlist_import_at_scan" | "lyrics_lookup", o: Options)}
   {@const flag = lock(o, key)}
   <label class="choice"><input type="checkbox" checked={o[key]} disabled={flag !== undefined} onchange={(e) => { notices.attempt(change({ [key]: e.currentTarget.checked })); }} /><span>{NAMES[key]}{#if flag !== undefined}<small> held by <code>{flag}</code></small>{/if}</span></label>
 {/snippet}
@@ -128,6 +128,11 @@
     <fieldset>
       <legend>Scrobbles</legend>
       {@render number("outbox_interval_secs", 3600, o.outbox_interval_secs)}
+    </fieldset>
+    <fieldset>
+      <legend>Lyrics</legend>
+      {@render turn("lyrics_lookup", o)}
+      <small>At LRCLIB, a free collection: it is sent the artist, title, album and length of a song.</small>
     </fieldset>
     {#if page.history.length > 0}
       <fieldset>

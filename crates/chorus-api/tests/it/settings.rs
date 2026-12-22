@@ -214,6 +214,7 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
             "download_pattern": null,
             "download_pattern_default": chorus_domain::download::DEFAULT_PATTERN,
             "download_format": "original",
+            "lyrics_lookup": true,
             "locked": []
         }),
         "defaults"

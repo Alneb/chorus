@@ -120,8 +120,8 @@ refused because later changes sit on top.
   already skip, so a shared ISRC or MBID never merges them back.
 - **Data that knows the file follows it** (owner: "plays follow the file, everything"): plays of a
   moved copy, playlist entries pinned to it, copy pins. Likes, ratings, stars and unpinned playlist
-  entries name only the song, so they stay on the original. The owner's chosen option also has
-  the split screen list them so any can be moved by hand: that list is not built yet [G-024].
+  entries name only the song, so they stay on the original. The web lists
+  the person's own ones after a split, each with a button that moves it [G-024].
 - **The new recording** is named and credited as its first track prints it, keeps the original's
   version, and gets no MBID, ISRC or tag key: those stay evidence of the original.
 - **The scanner:** `library.rs::split_copy` keeps a split file on its new recording while its tags

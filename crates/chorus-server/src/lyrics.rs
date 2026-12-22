@@ -104,9 +104,17 @@ impl LyricsFetch for OnDemand {
     fn lookup_now(&self, recording: Id<Recording>) -> BoxFuture<'_, Option<Result<LookupNow, String>>> {
         Box::pin(async move {
             let lookup = self.lookup.as_ref()?;
+            if !wanted(&self.store).await {
+                return None;
+            }
             Some(lookup_now(&self.store, lookup.as_ref(), recording).await.map_err(|e| e.to_string()))
         })
     }
+}
+
+/// The server's setting, read each time: a change needs no restart.
+async fn wanted(store: &Store) -> bool {
+    store.server_settings().await.is_ok_and(|s| s.lyrics_lookup)
 }
 
 /// The background sweep of `chorusd serve`. A lookup cut off mid-way is asked again next time.
@@ -114,7 +122,9 @@ pub fn fetching(store: Store, lookup: Arc<LrclibLookup>, every: Duration) -> Job
     Job::new("lyrics", every, move || {
         let (store, lookup) = (store.clone(), lookup.clone());
         async move {
-            sweep(&store, lookup.as_ref(), PER_PASS).await?;
+            if wanted(&store).await {
+                sweep(&store, lookup.as_ref(), PER_PASS).await?;
+            }
             Ok(false)
         }
     })

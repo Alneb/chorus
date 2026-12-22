@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
 | B: discovery (M8 stream tier) | 20 | 18 | 23 | 61 |
 | C: TUI (rest of M3) | 43 | 10 | 16 | 69 |
-| D: web (M6) | 23 | 12 | 18 | 53 |
+| D: web (M6) | 27 | 11 | 15 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 12 | 28 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 9 | 33 | 48 |
-| **all** | 174 | 70 | 118 | 362 |
+| **all** | 178 | 69 | 115 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 43 | 11 | 7 | 61 |
 | M4 | 21 | 9 | 16 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
-| M6 | 18 | 11 | 19 | 48 |
+| M6 | 22 | 10 | 16 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 18 | 17 | 24 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
@@ -107,7 +107,7 @@ would belong to.
 | G-021 | missing | M4 | E | Splitting an artist into two same-name artists (waits for MusicBrainz ids) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-022 | missing | M5 | E | Splitting copies on the same track (the same song in two formats) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-023 | missing | M1 | D | A playlist's history of renames, folder moves and member changes | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
-| G-024 | missing | M6 | D | After a split, list the likes, ratings, stars and entries left on the original so the owner can move any by hand (the owner's chosen option) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
+| G-024 | done | M6 | D | After a split, list the likes, ratings, stars and entries left on the original so the owner can move any by hand (the owner's chosen option) **Done (2026-12-22):** after a split the web lists what stayed with the first song (love or “don’t like”, stars, kept out of shuffles, places in one’s playlists), each with a button that moves it; one’s own only, as they are private | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-025 | done | M3 | C | Offline playlist editing beyond entries (owner: wanted) **Done (2026-12-22):** made, renamed and put in order offline, in every app; a refused change is taken back and holds nothing up | [MIRROR](design/MIRROR.md) |
 | G-026 | done | M12 | F | Re-signing mirrored URLs for the desktop web UI over IPC **Done (session 020):** covers come from the core's cache by their unsigned URL; sound from the kept files | [MIRROR](design/MIRROR.md) |
 | G-027 | done | M3 | C | Offline search over playlists and the user's lists; typo tolerance offline **Done (2026-12-22):** in every app; the web's search also shows playlists | [MIRROR](design/MIRROR.md) |
@@ -116,7 +116,7 @@ would belong to.
 | G-030 | missing | M1 | F | OpenSubsonic bookmarks (`bookmark` table) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-031 | missing | M14 | F | Public share links (`createShare`) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-032 | done | M8 | A | Remote copies in the schema: the provider list, one copy per stream, `stream` provenance (`0001`, session 009) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
-| G-033 | partial | M6 | D | In-app alerts (`notification`): a paused Last.fm, an account needing credentials, a review waiting. **Built (session 013):** `GET /api/alerts` (`AlertDto::SinkNeedsCredentials`), the `alerts` sync change from every sink write that can change it, client-core `Api::alerts` + `SyncView::alerts`, the TUI (a notice once, listed on Settings). Left: a paused Last.fm and reviews waiting as alert kinds, the web display (phase D) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md), [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
+| G-033 | done | M6 | D | In-app alerts (`notification`): a paused Last.fm, an account needing credentials, a review waiting. **Built (session 013):** `GET /api/alerts` (`AlertDto::SinkNeedsCredentials`), the `alerts` sync change from every sink write that can change it, client-core `Api::alerts` + `SyncView::alerts`, the TUI (a notice once, listed on Settings). Left: a paused Last.fm and reviews waiting as alert kinds, the web display (phase D) **Done (2026-12-22):** a strip over the page in the web, one sentence each, put away with a button; a service that needs a new sign-in, hearts that need Last.fm Pro, a refused server key and broken streams. What waits for a person is Tidy up’s own number | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md), [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-034 | missing | M4 | C | A per-copy lyrics timing offset (`lyrics_offset`) and a user's nudge (the text's own `[offset:]` is applied since session 012) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md), [LYRICS](design/LYRICS.md) |
 | G-035 | missing | M5 | E | Requests and acquisitions (like-to-own, captures, the want list) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-036 | missing | M9 | F | Radio's audio analysis and embeddings | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
@@ -163,7 +163,7 @@ would belong to.
 | G-077 | partial | M3 | A | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 28 operations still get no 2xx from the fixture: `NO_2XX_IN_SWEEP`) | [ROADMAP](ROADMAP.md) |
 | G-078 | done | M3 | A | The offline plan (what works offline, what doesn't), enforced by a test (CLIENT-CORE.md §The offline plan, session 012) | [ROADMAP](ROADMAP.md), [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-079 | done | M3 | C | The TUI redesign: cover column, accent from the cover, borderless, player bar, popups, touch (merged 319253c, session 012); what is left is the Now view and help rework (G-222) | [ROADMAP](ROADMAP.md) |
-| G-080 | done | M2 | A | Q3: forwarding imported listens is opt-in per import **Built (2026-12-22):** `forward=true`, `chorusd import --forward`; no switch in the web yet | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
+| G-080 | done | M2 | A | Q3: forwarding imported listens is opt-in per import **Built (2026-12-22):** `forward=true`, `chorusd import --forward`, and a checkbox beside the web's import | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-081 | done | M2 | A | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI **Done (2026-12-22):** checked on the real history: the limits hold, concerts named by date and credits cut short on the same album are told apart, another take is no longer linked by its MBID (SCROBBLES.md) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-082 | done | M2 | A | Q20: a MusicBrainz match for a song not owned feeds LB loves and a "listened but not owned" list **Done (2026-12-22):** the love gets its MBID as soon as MusicBrainz knows the text; "Played, but not in the library" in Statistics (`/api/listens/songs?owned=false`) | [SCROBBLES](design/SCROBBLES.md) |
 | G-083 | done | M2 | A | Q27: the normalised-title index for the resolver's text step **Built (2026-12-22):** `recording_alias.title_key`, migration 0017 | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
@@ -179,7 +179,7 @@ would belong to.
 | G-093 | missing | M4 | E | Lyrics: songLyrics v2 (`enhanced=true`: kinds, word cues), choosing or hiding a version, a user's own lyrics | [LYRICS](design/LYRICS.md) |
 | G-094 | done | M4 | E | Lyrics sidecars other than `.lrc`: `.txt` built (session 013, c295e60); `.elrc`, `.ttml`, `.srt` left **Built (2026-12-22):** all of them, beside the song | [LYRICS](design/LYRICS.md) |
 | G-095 | done | M4 | E | ID3 `SYLT` lyrics with MPEG-frame timestamps (skipped with a log line) **Built (2026-12-22):** by the frames of the file | [LYRICS](design/LYRICS.md) |
-| G-096 | missing | M6 | D | The LRCLIB on/off switch on the web settings page | [LYRICS](design/LYRICS.md) |
+| G-096 | done | M6 | D | The LRCLIB on/off switch on the web settings page **Done (2026-12-22):** the server setting `lyrics_lookup` (Server → Settings → Lyrics), applied without a restart; `--lrclib false` still wins | [LYRICS](design/LYRICS.md) |
 | G-097 | missing | M4 | E | Musixmatch and Genius lyrics providers (unofficial APIs, last resort, each switchable); NetEase/QQ word-synced lyrics | [LYRICS](design/LYRICS.md) |
 | G-101 | partial | M6 | D | Cover thumbnails as AVIF/WebP with content-addressed `immutable` URLs (JPEG thumbnails at five edges built in session 012) **Checked 2026-12-16:** thumbnails and found pictures are WebP. Left: addresses by content. | [COVER-ART](design/COVER-ART.md) |
 | G-102 | done | M4 | F | Artist images, release-group art and the Cover Art Archive as cover sources Written in session 017, not compiled yet: `PictureSource` with the Cover Art Archive, fanart.tv and Wikidata, `gather_pass`, `release_group_image`, `/artist-image/{id}`; tests `an_albums_picture_stands_for_an_edition_without_one`, `the_cover_art_archive_is_followed_to_the_picture` | [COVER-ART](design/COVER-ART.md) |
@@ -269,7 +269,7 @@ would belong to.
 | G-200 | done | M6 | D | Web: library browsing (albums and editions, artist pages, a song's details and copies, library totals, covers) and search (API, Subsonic and client-core have them; the capability matrix) **Built (session 017): Albums, genres, Artists, Songs, album pages with their editions, artist pages (portrait, texts, albums by kind, related artists), a page per song with its copies, Search, Home, totals** | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-201 | partial | M6 | D | Web: the player (a track's stream, lyrics, listens recorded) and the shared queue with Chorus Connect; the device per browser is G-140, shuffle and the two-layer queue G-155 **Built: the player, lyrics, listens, the queue and remote control; left: the follow settings of Connect** | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-202 | done | M6 | D | Web: playlists (browse, create, rename, copy, delete, entries, history and undo, members, folders, restoring a deleted import); the transfer control is G-131 **Built (session 017): browsing and playing, adding songs from any menu, creating, renaming, copying, deleting, reordering, removing, undo, sharing and handing over, folders, matching by hand or at the stream sources, restoring a deleted import** | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-203 | partial | M6 | D | Web: a person's marks (love and hate, ratings, stars, hides, the journal with undo, copy pins and copy rules) **Built: loves, hates, ratings and hides for songs, albums and artists, the journal with undo, choosing the copy a song plays, copy rules for everything, an artist or an album; left: a copy pinned on one edition only, rules per network** | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-203 | partial | M6 | D | Web: a person's marks (love and hate, ratings, stars, hides, the journal with undo, copy pins and copy rules) **Built: loves, hates, ratings and hides for songs, albums and artists, the journal with undo, choosing the copy a song plays (everywhere, or on one album only), copy rules for everything, an artist or an album; left: rules per network** | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-204 | done | M6 | D | Web: curation (the review inbox, library history and undo, edits, merges and splits, credit rules, scans) **Built (session 017):** Tidy up (questions, changes with undo, credit rules, sources) and a page to correct a song, edition, album or artist: details, merge, split, moving songs, hiding. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-205 | done | M6 | D | Web: the account page (own devices and app passwords, password change, log out everywhere, personal settings, this device's stream quality); scrobble accounts are G-050 **Built (session 017):** Settings, with each device’s own sound quality in its list. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-206 | done | M6 | D | Web: the admin pages (users, every user's devices, library folders, jobs, every user's scrobble accounts, importing a playlist folder, writing playlist files); settings are G-092 **Built (session 017):** the Server page. | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -406,7 +406,7 @@ would belong to.
 | G-407 | partial | M4 | E | Covers: the desktop app's media scheme still proxies to the server rather than reading `client-core`'s cover cache (no covers offline in the app); `/cover` re-checks the signer in the DB per request with no memo (folder listings are remembered since 2026-12-15); an embedded picture changed since the scan is looked up under the scan's old hash until a rescan **Checked 2026-12-16:** the app shows covers from its own cache first (0.0.3). Left: the other two. | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-408 | missing | M8 | B | Extractor: a running request can't be cancelled (its worker stays busy until the provider answers or the process counts as stuck; a queued one past its deadline is dropped since 2026-12-15); `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after the whole line is buffered, `Out.send` failing in the error branch leaves a request unanswered, and `YTMusic()`'s session timeout is unverified | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-410 | done | M4 | E | A scan of an empty library directory (an unmounted disk's mount point) marks all its files missing; skip it while the index has files there **Done (session 020):** a directory without a single song left keeps its files | [API-CURATION](design/API-CURATION.md) |
-| G-411 | missing | M6 | D | The web shows where a copy came from: `CopyDto.service` (Spotify, YouTube Music, Bandcamp…) beside its provenance in the copy list | [IDENTITY](design/IDENTITY.md) |
+| G-411 | done | M6 | D | The web shows where a copy came from: `CopyDto.service` (Spotify, YouTube Music, Bandcamp…) beside its provenance in the copy list **Done (2026-12-22):** the copy list says “downloaded from Spotify” and the like | [IDENTITY](design/IDENTITY.md) |
 | G-412 | missing | M4 | E | Songs chorus downloaded before migration 0008 keep a NULL service: `download_done` forgot the provider and a `Downloads/` path names none. The owner can set it by hand since 2026-12-15 | [IDENTITY](design/IDENTITY.md) |
 | G-413 | done | M5 | E | A copy's `service` cannot be set by the owner or from tags (only provenance has an override): a purchase in `Bought/` or a misnamed folder keeps a NULL or wrong service **Done (session 020, 2026-12-15):** `Edit::CopyService`, `PATCH /api/library/copies/{id}` `{service}`, kept by `copy.origin_by`; not read from tags. | [STORE](design/STORE.md) |
 | G-420 | missing | M8 | B | The TUI has no Downloads screen: the queue, progress, history, retry and pattern preview are only in the web UI | [DISCOVERY](design/DISCOVERY.md) |

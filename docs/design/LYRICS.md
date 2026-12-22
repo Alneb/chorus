@@ -220,7 +220,7 @@ title, album, duration → `Found(texts) | Instrumental | NotFound`, errors clas
 - **On by default** (like MusicBrainz lookups, owner Q17), turned off with
   `chorusd serve --lrclib false` (`CHORUS_LRCLIB=false`); `--lrclib-url`, `--lrclib-interval-ms`
   and `--lrclib-sweep-secs` beside it. A `chorusd.toml` key waits for the config file [G-013],
-  the settings page switch is [G-096]. Each future source (Musixmatch, Genius) gets its own
+  and the server setting `lyrics_lookup` (Server → Settings, on by default) stops new lookups without a restart [G-096]. Each future source (Musixmatch, Genius) gets its own
   switch [G-097].
 - A background sweep in `chorusd` (like the MusicBrainz sweep): recordings with a present copy,
   **no synced version and no instrumental verdict** (so a song with only plain lyrics, e.g. a
@@ -288,7 +288,6 @@ none, loading and unreadable stay blank. The lyrics keys (scrub, select, copy: t
 
 - [G-093] songLyrics v2 (`enhanced=true`: kinds, word cues) and choosing/hiding a version or
   adding a user's own.
-- [G-096] the LRCLIB switch on the web settings page (M6).
 - [G-097] Musixmatch and Genius providers (unofficial APIs, last resort, each with its own
   switch), NetEase/QQ word-synced lyrics.
 - [G-034] the per-copy timing offset (`lyrics_offset`) and a user's nudge.

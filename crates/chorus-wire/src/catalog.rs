@@ -18,7 +18,7 @@ use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
 
 /// `owned` from a server or a mirror page older than the field: everything listed was owned.
-const fn yes() -> bool {
+pub(crate) const fn yes() -> bool {
     true
 }
 

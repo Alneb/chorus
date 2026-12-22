@@ -7211,7 +7211,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "download_dir" | "download_pattern" | "download_format";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -7270,6 +7270,11 @@ export interface components {
              *     loves or has in a playlist are kept besides.
              */
             stream_cache_gb?: number;
+            /**
+             * @description Look up the lyrics of songs whose files have none at LRCLIB (their artist, title, album
+             *     and length are sent).
+             */
+            lyrics_lookup?: boolean;
         };
         /** @description `GET /api/admin/settings`: the settings in force and their latest changes. */
         ServerSettingsPage: {
@@ -7299,6 +7304,7 @@ export interface components {
             playlist_sync_secs?: number | null;
             /** Format: int32 */
             stream_cache_gb?: number | null;
+            lyrics_lookup?: boolean | null;
         };
         /**
          * @description The Server page's tabs.

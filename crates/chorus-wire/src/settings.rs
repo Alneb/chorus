@@ -90,6 +90,10 @@ pub struct ServerSettingsDto {
     /// What a downloaded song is made as; `original` keeps the stream as it is.
     #[serde(default)]
     pub download_format: chorus_domain::download::DownloadFormat,
+    /// Look up the lyrics of songs whose files have none at LRCLIB (their artist, title, album
+    /// and length are sent).
+    #[serde(default = "crate::catalog::yes")]
+    pub lyrics_lookup: bool,
     /// Settings a start flag holds: a change away from their value answers 409 until the
     /// server restarts without the flag. Show them disabled, naming the flag.
     #[serde(default)]
@@ -141,6 +145,8 @@ pub struct ServerSettingsPatch {
     pub download_pattern: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_format: Option<chorus_domain::download::DownloadFormat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyrics_lookup: Option<bool>,
 }
 
 /// One change to the server settings.

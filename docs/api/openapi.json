@@ -26920,7 +26920,8 @@
           "stream_cache_gb",
           "download_dir",
           "download_pattern",
-          "download_format"
+          "download_format",
+          "lyrics_lookup"
         ]
       },
       "ServerSettingsDto": {
@@ -26998,6 +26999,10 @@
             "format": "int32",
             "description": "GB of songs played from providers kept on the server (0–100000; 0 keeps none). Songs somebody\nloves or has in a playlist are kept besides.",
             "minimum": 0
+          },
+          "lyrics_lookup": {
+            "type": "boolean",
+            "description": "Look up the lyrics of songs whose files have none at LRCLIB (their artist, title, album\nand length are sent)."
           }
         }
       },
@@ -27098,6 +27103,12 @@
             ],
             "format": "int32",
             "minimum": 0
+          },
+          "lyrics_lookup": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },

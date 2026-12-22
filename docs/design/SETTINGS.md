@@ -75,6 +75,9 @@ only **how** the chosen copy is delivered: the original bytes, or a transcode.
 Prior art: Navidrome's per-player max bit rate and transcoding (GPL-3, the per-device idea);
 Plexamp and Symfonium keep per-network quality on the client (the Wi-Fi/mobile split).
 
+## Looking up lyrics
+`lyrics_lookup` (on or off, default on): whether the server asks LRCLIB for the words of songs that have none [G-096]. Read before every lookup, so a change counts at once; `--lrclib false` turns it off whatever it says.
+
 ## The stream cache's size
 `stream_cache_gb` (number, 0–100000, default 25): how many GB of streamed songs the server keeps
 ([DISCOVERY](DISCOVERY.md) §7). 0 keeps nothing new. Pinned songs are outside it. A change counts at once.

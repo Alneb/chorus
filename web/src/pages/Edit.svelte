@@ -15,6 +15,7 @@
   import Claims from "../lib/ui/tidy/Claims.svelte";
   import Fields, { type Field } from "../lib/ui/tidy/Fields.svelte";
   import Songs from "../lib/ui/tidy/EditionSongs.svelte";
+  import Left, { wasSplit } from "../lib/ui/tidy/Left.svelte";
   import WriteTags from "../lib/ui/tidy/WriteTags.svelte";
   const { of }: { of: Ref } = $props();
 
@@ -91,6 +92,7 @@
     if (of.kind !== "recording") return;
     const made = must(await api.POST("/api/library/recordings/{id}/split", { params: { path: { id: of.id } }, body: { tracks } }));
     reread();
+    wasSplit(of.id, made.id);
     router.go({ page: "edit", of: { kind: "recording", id: made.id } });
   }
 
@@ -108,6 +110,7 @@
         {#snippet acts()}<button type="button" class="quiet" onclick={() => { notices.attempt(named(of).then((n) => { router.go(n.to); })); }}>Back to it</button>{/snippet}
       </PageHead>
       <div class="settings">
+        {#if of.kind === "recording"}<Left song={of.id} />{/if}
         <fieldset><legend>Details</legend><Fields fields={e.fields} {save} /></fieldset>
 
         {#if of.kind === "release_group"}

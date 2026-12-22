@@ -5,6 +5,8 @@ class Changes {
   library = $state(0);
   playlists = $state(0);
   history = $state(0);
+  /** What the server wants somebody to know (ui/Alerts). */
+  alerts = $state(0);
   /** Changes made on this page only: a form reloads for these, never under somebody typing. */
   own = $state(0);
 
