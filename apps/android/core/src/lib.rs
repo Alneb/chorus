@@ -4,6 +4,7 @@
 //! * [`app`]: the object Kotlin holds: sign-in, the lists, the player's controls;
 //! * [`views`]: what the screens draw, and the [`views::Listener`] that tells them of news;
 //! * [`shelf`]: the library in memory, in the orders the screens show;
+//! * [`browse`]: the lists' orders and letters;
 //! * [`live`]: one login's running session and its followers;
 //! * [`steer`]: the controls, for this phone or the device that plays;
 //! * [`now`]: what plays, for Android's media session;
@@ -19,6 +20,7 @@
 
 pub mod app;
 mod beyond;
+mod browse;
 mod copies;
 mod detail;
 mod folders;

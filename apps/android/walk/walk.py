@@ -301,6 +301,31 @@ def the_library(p: Phone) -> None:
 
 
 @step
+def how_a_list_is_looked_at(p: Phone) -> None:
+    library(p)
+    p.tap("Albums")
+    p.tap("Date added, newest first")
+    p.see("The one in use turns round.")
+    look(p, "sort")
+    p.tap("Title, A–Z")
+    p.tap("Show lines")
+    p.see("Show covers")
+    look(p, "library-lines")
+    p.tap("Title, A–Z")
+    p.see("The one in use turns round.")
+    p.tap("Title, A–Z", last=True)
+    p.see("Title, Z–A")
+    p.tap("Show covers")
+    p.tap("Songs")
+    p.see("Letters")
+    look(p, "library-letters")
+    p.tap("Only what you love")
+    look(p, "library-loved")
+    p.tap("Only what you love")
+    p.see("Letters")
+
+
+@step
 def an_artist(p: Phone) -> None:
     library(p)
     p.tap("Artists")

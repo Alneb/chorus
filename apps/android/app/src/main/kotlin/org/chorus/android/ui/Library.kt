@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -28,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -43,9 +47,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.chorus.android.Lists
 import org.chorus.android.Model
 import uniffi.chorus.Album
-import uniffi.chorus.AlbumOrder
 import uniffi.chorus.Artist
 import uniffi.chorus.At
+import uniffi.chorus.Browsed
 import uniffi.chorus.By
 import uniffi.chorus.Copying
 import uniffi.chorus.Folder
@@ -55,7 +59,6 @@ import uniffi.chorus.Song
 
 /** The first ones are read from this phone. */
 private val KINDS = listOf("Albums", "Artists", "Playlists", "Songs", "Genres", "Composers", "Decades")
-private val ORDERS = listOf(AlbumOrder.ADDED to "Newest here", AlbumOrder.TITLE to "Title", AlbumOrder.ARTIST to "Artist", AlbumOrder.YEAR to "Year")
 val GUTTER = 16.dp
 
 @Composable
@@ -88,9 +91,10 @@ fun LibraryScreen() {
       itemsIndexed(kinds) { i, says -> Quiet(says, on = i == kind) { kind = i } }
     }
     if (lists.empty) return@Column Empty()
-    val shown = if (only) lists.here() else lists
-    if (only && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Open an album, an artist or a playlist and tap the arrow: its songs then play without a connection.", null) {}
-    places.SaveableStateProvider("$kind $only") { Kind(kind, shown, if (only) Place.Here else Place.Songs) }
+    val loved by model.onlyLoved.collectAsStateWithLifecycle()
+    val shown = remember(lists, only, loved) { (if (only) lists.here() else lists).run { if (loved) loved() else this } }
+    if (only && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Open an album, an artist or a playlist and tap the arrow: its songs then play without a connection.", null) {}
+    places.SaveableStateProvider("$kind $only") { Kind(kind, shown, only) }
   }
 }
 
@@ -130,6 +134,9 @@ private fun Lists.here() = copy(
   songs = songs.filter { it.here },
 )
 
+/** The playlists are left as they are: a heart is for music. */
+private fun Lists.loved() = copy(albums = albums.filter { it.loved }, artists = artists.filter { it.loved }, songs = songs.filter { it.loved })
+
 /** What plays without the server, said of an album, an artist or a playlist; nothing where nothing does. */
 fun hereOf(here: UInt, all: UInt): String = when (here) {
   0u -> ""
@@ -150,34 +157,70 @@ fun Empty() {
 }
 
 @Composable
-private fun Kind(kind: Int, lists: Lists, songs: Place) {
-  val model = LocalModel.current
-  val nav = LocalNav.current
-  val menus = LocalMenus.current
+private fun Kind(kind: Int, lists: Lists, only: Boolean) {
   when (kind) {
-    0 -> {
-      val order by model.order.collectAsStateWithLifecycle()
-      val now = ORDERS.indexOfFirst { it.first == order }
-      Albums(lists.albums) {
-        Text(
-          "Sorted by: ${ORDERS[now].second}",
-          Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClickLabel = "Sort another way", role = Role.Button) { menus.pick("Sort albums by", ORDERS.map { it.second }, now, { model.order(ORDERS[it].first) }) }
-            .padding(vertical = 8.dp),
-          style = Type.small,
-          color = LocalColours.current.soft,
-        )
-      }
-    }
-    1 -> LazyColumn(Modifier.fillMaxSize()) {
-      items(lists.artists, { it.id }) { ArtistLine(it) { nav.open(Place.Artist(it.id)) } }
-    }
+    0 -> Albums(lists.albums)
+    1 -> Artists(lists.artists)
     2 -> Lists(lists)
-    3 -> Songs(songs, lists.songs)
+    3 -> Songs(lists.songs, only)
     4 -> Heaps(By.GENRE)
     5 -> Heaps(By.COMPOSER)
     else -> Heaps(By.DECADE)
+  }
+}
+
+/** Over a list: its order, and what else changes how it is looked at. */
+@Composable
+private fun Tools(list: Browsed, modifier: Modifier = Modifier, hearts: Boolean = true, more: @Composable () -> Unit = {}) {
+  val model = LocalModel.current
+  val menus = LocalMenus.current
+  val colours = LocalColours.current
+  val sorting by model.sorting.collectAsStateWithLifecycle()
+  val now = sorting.getValue(list)
+  val ways = model.ways.getValue(list)
+  val way = ways.find { it.by == now.by } ?: ways.first()
+  Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+      Modifier
+        .weight(1f, fill = false)
+        .heightIn(min = 48.dp)
+        .clip(RoundedCornerShape(8.dp))
+        .clickable(onClickLabel = "Sort another way", role = Role.Button) {
+          menus.open(
+            "Sort by", "The one in use turns round.", null,
+            ways.map { w -> Choice(if (w == way) Glyph.GOT else Glyph.RING, "${w.says}, ${if (w == way && now.reversed) w.turned else w.usual}") { model.sort(list, w.by) } },
+          )
+        },
+      Arrangement.spacedBy(4.dp),
+      Alignment.CenterVertically,
+    ) {
+      Text("${way.says}, ${if (now.reversed) way.turned else way.usual}", style = Type.small, color = colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Drawn(Glyph.DOWN, null, size = 14.dp, tint = colours.soft)
+    }
+    Spacer(Modifier.weight(0.01f))
+    if (hearts) {
+      val loved by model.onlyLoved.collectAsStateWithLifecycle()
+      Press(Glyph.HEART, "Only what you love", { model.onlyLoved.value = !loved }, fill = loved, size = 20.dp, tint = if (loved) colours.accent else colours.soft, state = if (loved) "On" else "Off")
+    }
+    more()
+  }
+}
+
+/** Said in a list the heart left empty. */
+@Composable
+private fun NoHearts() = Text("Nothing here has a heart yet.", Modifier.padding(GUTTER), style = Type.text, color = LocalColours.current.soft)
+
+@Composable
+private fun Artists(artists: List<Artist>) {
+  val nav = LocalNav.current
+  val at = rememberLazyListState()
+  val jumps = remember(artists) { jumps(artists.map { it.letter }) }
+  Letters(jumps, { at.scrollToItem(it + 1) }) {
+    LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
+      item("tools") { Tools(Browsed.ARTISTS, Modifier.padding(start = GUTTER, end = 4.dp)) }
+      if (artists.isEmpty()) item("none") { NoHearts() }
+      items(artists, { it.id }) { ArtistLine(it) { nav.open(Place.Artist(it.id)) } }
+    }
   }
 }
 
@@ -198,6 +241,7 @@ private fun Lists(lists: Lists) {
           Quiet("New", glyph = Glyph.PLUS) { menus.open("New", "", null, model.newPlaylists(nav, menus)) }
         }
       }
+      if (lists.playlists.size > 1) item("tools") { Tools(Browsed.PLAYLISTS, Modifier.padding(start = GUTTER, end = 4.dp), hearts = false) }
       item("loved") {
         Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, lead = { Cover(null, "♥", 52.dp) })
       }
@@ -258,15 +302,31 @@ fun PlaylistLine(playlist: Playlist, onClick: () -> Unit) {
   Line(playlist.name, "${songs(playlist.songs.toInt())} · ${playlist.owner}${hereOf(playlist.here, playlist.songs)}", onClick, Modifier.faint(playlist.here), lead = { Covers(playlist.covers, playlist.name, 52.dp) })
 }
 
-/** The songs of `place`, a tap playing from there on. */
+/** The songs, a tap playing the list as it is shown from there on. */
 @Composable
-private fun Songs(place: Place, songs: List<Song>) {
+private fun Songs(songs: List<Song>, only: Boolean) {
   val playing = playingSong()
   val model = LocalModel.current
-  LazyColumn(Modifier.fillMaxSize()) {
-    item("acts") { Acts(place, songs.isNotEmpty(), songs(songs.size)) }
-    itemsIndexed(songs, { _, s -> s.id }) { i, song ->
-      SongLine(song, song.id == playing, { model.core.play(place, At(i.toUInt(), song.id), false) })
+  val loved by model.onlyLoved.collectAsStateWithLifecycle()
+  val sorting by model.sorting.collectAsStateWithLifecycle()
+  val usual = sorting.getValue(Browsed.SONGS).let { !it.reversed && it.by == model.ways.getValue(Browsed.SONGS).first().by }
+  val place = remember(songs, only, loved, usual) {
+    when {
+      loved || !usual -> Place.Picked(songs.map { it.id })
+      only -> Place.Here
+      else -> Place.Songs
+    }
+  }
+  val at = rememberLazyListState()
+  val jumps = remember(songs) { jumps(songs.map { it.letter }) }
+  Letters(jumps, { at.scrollToItem(it + 2) }) {
+    LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
+      item("acts") { Acts(place, songs.isNotEmpty(), songs(songs.size)) }
+      item("tools") { Tools(Browsed.SONGS, Modifier.padding(start = GUTTER, end = 4.dp)) }
+      if (songs.isEmpty()) item("none") { NoHearts() }
+      itemsIndexed(songs, { _, s -> s.id }) { i, song ->
+        SongLine(song, song.id == playing, { model.core.play(place, At(i.toUInt(), song.id), false) })
+      }
     }
   }
 }
@@ -288,21 +348,70 @@ fun Acts(place: Place, any: Boolean, facts: String) {
   }
 }
 
-/** Albums two or more to a row, whatever the screen. */
+/** Albums as covers, two or more to a row whatever the screen, or as lines. */
 @Composable
-fun Albums(albums: List<Album>, header: @Composable () -> Unit) {
-  BoxWithConstraints(Modifier.fillMaxSize()) {
-    val (columns, size) = tiles(maxWidth)
-    LazyVerticalGrid(
-      GridCells.Fixed(columns),
-      Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(GUTTER, 0.dp, GUTTER, GUTTER),
-      horizontalArrangement = Arrangement.spacedBy(GAP),
-      verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-      item("header", { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { header() }
-      items(albums, { it.id }) { AlbumTile(it, size) }
+private fun Albums(albums: List<Album>) {
+  val model = LocalModel.current
+  val lines by model.asLines.collectAsStateWithLifecycle()
+  val jumps = remember(albums) { jumps(albums.map { it.letter }) }
+  val end = if (jumps.isEmpty()) 0.dp else RAIL
+  val tools: @Composable (Modifier) -> Unit = { modifier ->
+    Tools(Browsed.ALBUMS, modifier) {
+      Press(if (lines) Glyph.ALBUMS else Glyph.LIST, if (lines) "Show covers" else "Show lines", { model.asLines(!lines) }, size = 20.dp, tint = LocalColours.current.soft)
     }
+  }
+  if (lines) {
+    val at = rememberLazyListState()
+    Letters(jumps, { at.scrollToItem(it + 1) }) {
+      LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(end = end)) {
+        item("tools") { tools(Modifier.padding(start = GUTTER, end = 4.dp)) }
+        if (albums.isEmpty()) item("none") { NoHearts() }
+        items(albums, { it.id }) { AlbumLine(it) }
+      }
+    }
+  } else BoxWithConstraints(Modifier.fillMaxSize()) {
+    val (columns, size) = tiles(maxWidth - (end - GUTTER).coerceAtLeast(0.dp))
+    val at = rememberLazyGridState()
+    Letters(jumps, { at.scrollToItem(it + 1) }) {
+      LazyVerticalGrid(
+        GridCells.Fixed(columns),
+        Modifier.fillMaxSize(),
+        at,
+        contentPadding = PaddingValues(GUTTER, 0.dp, maxOf(GUTTER, end), GUTTER),
+        horizontalArrangement = Arrangement.spacedBy(GAP),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+      ) {
+        item("tools", { GridItemSpan(maxLineSpan) }) { tools(Modifier) }
+        if (albums.isEmpty()) item("none", { GridItemSpan(maxLineSpan) }) { NoHearts() }
+        items(albums, { it.id }) { AlbumTile(it, size) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun AlbumLine(album: Album) {
+  val nav = LocalNav.current
+  val under = listOfNotNull(album.artist, album.year?.toString()).joinToString(" · ") + hereOf(album.here, album.songs)
+  Line(album.title, under, { nav.open(Place.Album(album.id)) }, Modifier.faint(album.here), onHold = albumMenu(album), lead = { Cover(album.cover, album.title, 52.dp) })
+}
+
+/** What a finger held on an album offers. */
+@Composable
+private fun albumMenu(album: Album): () -> Unit {
+  val menus = LocalMenus.current
+  val model = LocalModel.current
+  val place = Place.Album(album.id)
+  return {
+    menus.open(
+      album.title, album.artist, album.cover,
+      listOf(
+        Choice(Glyph.PLAY, "Play", fill = true) { model.core.play(place, null, false) },
+        Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) },
+        Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) },
+        Choice(Glyph.PLUS, "Add to a playlist") { menus.ask(Question.Which(album.title, place)) },
+      ),
+    )
   }
 }
 
@@ -318,23 +427,10 @@ fun tiles(width: Dp): Pair<Int, Dp> {
 @Composable
 fun AlbumTile(album: Album, size: Dp, modifier: Modifier = Modifier, under: String = album.artist) {
   val nav = LocalNav.current
-  val menus = LocalMenus.current
-  val model = LocalModel.current
-  val place = Place.Album(album.id)
   Column(
     modifier.faint(album.here).clip(RoundedCornerShape(8.dp)).combinedClickable(
-      onLongClick = {
-        menus.open(
-          album.title, album.artist, album.cover,
-          listOf(
-            Choice(Glyph.PLAY, "Play", fill = true) { model.core.play(place, null, false) },
-            Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) },
-            Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) },
-            Choice(Glyph.PLUS, "Add to a playlist") { menus.ask(Question.Which(album.title, place)) },
-          ),
-        )
-      },
-    ) { nav.open(place) },
+      onLongClick = albumMenu(album),
+    ) { nav.open(Place.Album(album.id)) },
     Arrangement.spacedBy(2.dp),
   ) {
     Cover(album.cover, album.title, size)
