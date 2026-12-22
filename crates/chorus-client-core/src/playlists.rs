@@ -3,7 +3,7 @@
 //! §Playlist routes.
 
 use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
-use chorus_domain::playlist::{FolderContents, Role};
+use chorus_domain::playlist::{FolderContents, PlaylistKind, Role};
 use chorus_domain::smart::SmartRules;
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryFound, FindEntry, FolderDto, FolderPatch,
@@ -13,6 +13,7 @@ use chorus_wire::playlists::{
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
+use crate::format::plural;
 
 impl Api {
     /// The playlists the user owns or was invited to, and the user's folders.
@@ -39,6 +40,26 @@ impl Api {
     /// The songs these rules would hold now.
     pub async fn preview_smart_playlist(&self, rules: &SmartRules) -> Result<SmartPreview, Failure> {
         self.send(Method::POST, "api/playlists/preview", Some(rules)).await
+    }
+
+    /// [`Self::create_smart_playlist`], or why there is none in words.
+    pub async fn make_smart(&self, name: &str, rules: SmartRules) -> Result<PlaylistDto, String> {
+        let made = self.create_smart_playlist(name.trim(), rules).await.map_err(|e| e.to_string())?;
+        if made.kind == PlaylistKind::Smart {
+            return Ok(made);
+        }
+        // A server from before smart playlists made an ordinary one: taken back.
+        self.delete_playlist(made.id).await.map_err(|e| e.to_string())?;
+        Err("This server is too old for smart playlists. They need chorus 0.0.13.".to_owned())
+    }
+
+    /// [`Self::preview_smart_playlist`] in a line: "12 songs: Archangel, Near Dark, Homeless…".
+    pub async fn smart_holds(&self, rules: &SmartRules) -> Result<String, String> {
+        let seen = self.preview_smart_playlist(rules).await.map_err(|e| e.to_string())?;
+        let first: Vec<_> = seen.first.iter().take(3).map(|t| t.title.as_str()).collect();
+        let more = if seen.songs > 3 { "…" } else { "" };
+        let songs = plural(usize::try_from(seen.songs).unwrap_or(usize::MAX), "song");
+        Ok(if first.is_empty() { songs } else { format!("{songs}: {}{more}", first.join(", ")) })
     }
 
     /// "Save a copy" of a playlist the user can see (the way to edit a chorus-made one): a new

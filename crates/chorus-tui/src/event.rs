@@ -129,6 +129,8 @@ pub enum Event {
     EntryFound(crate::app::Lookup, Result<Box<chorus_wire::playlists::EntryFound>, String>),
     /// The library's candidates for an unmatched playlist entry [G-133].
     Matches(chorus_domain::id::PlaylistEntryUid, Result<Vec<crate::playlist_edit::Candidate>, String>),
+    /// The rules of a smart playlist, and the songs some rules hold [G-117].
+    Rules(crate::rules::News),
     /// A playlist's members as the server now has them [G-133].
     Members(chorus_domain::id::PlaylistUid, Vec<chorus_wire::playlists::MemberDto>),
     /// A playlist's history of entry edits [G-133].

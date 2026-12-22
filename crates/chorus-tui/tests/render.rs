@@ -58,6 +58,8 @@ mod info;
 /// Playlist editing's steps [G-133].
 #[path = "render/playlists.rs"]
 mod playlists;
+#[path = "render/rules.rs"]
+mod rules;
 
 struct Server {
     url: String,
@@ -315,6 +317,7 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     genres::browses(&mut app);
     info::reads(&mut app);
     playlists::edits(&mut app, &mut inputs).await;
+    rules::fill_a_playlist(&mut app, &mut inputs).await;
     playlists::seed_unmatched(&srv).await;
     services.session.client.sync().await.unwrap();
     playlists::matching(&mut app, &mut inputs).await;

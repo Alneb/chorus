@@ -9,12 +9,15 @@ use chorus_client_core::explore;
 use chorus_client_core::library::Library;
 use chorus_client_core::writes::Op;
 use chorus_domain::id::{PlaylistEntryUid, PlaylistUid};
+use chorus_domain::smart::SmartRules;
+use chorus_wire::playlists::PlaylistPatch;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::Services;
 use crate::event::Event;
 use crate::page::{Kind, Page};
 use crate::playlist_edit::Songs;
+use crate::rules::News;
 
 impl Services {
     /// The library's candidates for an unmatched entry, from what its file said.
@@ -182,7 +185,7 @@ impl Services {
     /// Rename a playlist or save a copy of it (both need the server), then the library again.
     pub fn name_playlist(&self, naming: crate::playlist_edit::Naming, name: String) {
         use crate::playlist_edit::Naming;
-        use chorus_wire::playlists::{CopyPlaylist, PlaylistPatch};
+        use chorus_wire::playlists::CopyPlaylist;
         let (client, events) = (self.session.client.clone(), self.events.clone());
         self.spawn(async move {
             let api = client.api();
@@ -213,6 +216,47 @@ impl Services {
     pub fn playlist_history(&self, id: PlaylistUid) {
         let client = self.session.client.clone();
         self.spawn(async move { playlist_history(&client, id).await });
+    }
+
+    /// The rules of a smart playlist, to edit [G-117].
+    pub fn load_rules(&self, id: PlaylistUid) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let got = client.api().playlist(id).await.map_err(|e| e.to_string());
+            let rules = got.and_then(|d| d.rules.ok_or_else(|| "no rules fill this playlist".to_owned()));
+            Event::Rules(News::Are(id, rules))
+        });
+    }
+
+    /// The songs these rules would hold now.
+    pub fn count_rules(&self, rules: SmartRules) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let holds = client.api().smart_holds(&rules).await.unwrap_or_else(|e| format!("not counted: {e}"));
+            Event::Rules(News::Hold(rules, holds))
+        });
+    }
+
+    /// Other rules for a playlist; its page, when open, and the library follow.
+    pub fn save_rules(&self, id: PlaylistUid, name: String, rules: SmartRules) {
+        let patch = PlaylistPatch { rules: Some(rules), ..PlaylistPatch::default() };
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        self.spawn(async move {
+            let done = client.api().patch_playlist(id, &patch).await;
+            let after = library_after(&client, &events, done.map(|_| format!("{name} has its new rules"))).await;
+            drop(events.send(playlist_again(&client, id, 0).await));
+            after
+        });
+    }
+
+    pub fn make_smart(&self, name: String, rules: SmartRules) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        self.spawn(async move {
+            match client.api().make_smart(&name, rules).await {
+                Ok(p) => library_after(&client, &events, Ok(format!("made {}", p.name))).await,
+                Err(e) => Event::Notice(format!("couldn't make the playlist: {e}")),
+            }
+        });
     }
 
     /// Take an edit back, then sync and show the playlist and its history again.

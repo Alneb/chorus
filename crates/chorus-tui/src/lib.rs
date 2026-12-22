@@ -32,6 +32,7 @@ pub mod marks;
 pub mod page;
 pub mod playlist_edit;
 pub mod reading;
+pub mod rules;
 pub mod run;
 pub mod services;
 pub mod sources;

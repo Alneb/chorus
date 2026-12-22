@@ -18,6 +18,8 @@ enum TextBox {
     Name,
     /// The user to share a playlist with.
     Invite,
+    /// A part of a smart playlist's rules.
+    Rule,
 }
 
 impl TextBox {
@@ -28,6 +30,7 @@ impl TextBox {
             Overlay::AddTo => Some(Self::NewPlaylist),
             Overlay::Name => Some(Self::Name),
             Overlay::Sharing => Some(Self::Invite),
+            Overlay::Rules => Some(Self::Rule),
             Overlay::Help
             | Overlay::Devices
             | Overlay::Deleted
@@ -47,7 +50,7 @@ impl TextBox {
         match self {
             Self::Token => "token",
             Self::ImportPath => "path",
-            Self::NewPlaylist | Self::Name | Self::Invite => "name",
+            Self::NewPlaylist | Self::Name | Self::Invite | Self::Rule => "name",
         }
     }
 }
@@ -61,6 +64,7 @@ impl App {
             TextBox::NewPlaylist => self.add_to.name.as_mut(),
             TextBox::Name => self.playlist_edits.naming.as_mut().map(|(_, t)| t),
             TextBox::Invite => self.sharing.name.as_mut(),
+            TextBox::Rule => self.rules.asked.as_mut().map(|(_, t)| t),
         }
     }
 
@@ -72,6 +76,7 @@ impl App {
             TextBox::NewPlaylist => self.add_to.name.as_ref().map(|_| "create"),
             TextBox::Name => self.playlist_edits.naming.as_ref().map(|(n, _)| n.verb()),
             TextBox::Invite => self.sharing.name.as_ref().map(|_| "invite"),
+            TextBox::Rule => self.rules.asked.as_ref().map(|_| "done"),
         }
     }
 
@@ -81,14 +86,27 @@ impl App {
         match k.code {
             KeyCode::Char(c) if !k.modifiers.intersects(KeyModifiers::CONTROL) => text.push(c),
             KeyCode::Backspace => drop(text.pop()),
-            KeyCode::Esc => {
-                self.accounts.token = None;
-                self.imports.path = None;
-            }
+            KeyCode::Esc => self.leave_box(),
             KeyCode::Enter => self.submit_box(),
             _ => return false,
         }
         true
+    }
+
+    /// Esc in a text box: what was typed is forgotten. A popup that is only its box closes with it.
+    fn leave_box(&mut self) {
+        match self.overlay.and_then(TextBox::of) {
+            Some(TextBox::Token) => self.accounts.token = None,
+            Some(TextBox::ImportPath) => self.imports.path = None,
+            Some(TextBox::NewPlaylist) => self.add_to.name = None,
+            Some(TextBox::Invite) => self.sharing.name = None,
+            Some(TextBox::Name) => {
+                self.playlist_edits.naming = None;
+                self.overlay = None;
+            }
+            Some(TextBox::Rule) => drop(self.rules.back()),
+            None => {}
+        }
     }
 
     /// Enter in a text box: send what was typed (an empty box sends nothing).
@@ -100,6 +118,7 @@ impl App {
             TextBox::NewPlaylist => self.add_to.name.take(),
             TextBox::Name => self.playlist_edits.naming.as_mut().map(|(_, t)| std::mem::take(t)),
             TextBox::Invite => self.sharing.name.take(),
+            TextBox::Rule => return self.answer_rule(),
         };
         let typed = typed.unwrap_or_default().trim().to_owned();
         if typed.is_empty() {
@@ -129,6 +148,7 @@ impl App {
                 self.say(format!("inviting {typed}…"));
                 self.services.set_member(id, typed, Some(Role::Viewer));
             }
+            TextBox::Rule => {}
             TextBox::Name => {
                 let Some((naming, _)) = self.playlist_edits.naming.take() else { return };
                 self.overlay = None;

@@ -33,10 +33,12 @@ pub enum Scope {
     Playlists,
     /// The Sharing popup.
     Sharing,
+    /// The popup of a smart playlist's rules.
+    Rules,
 }
 
 impl Scope {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Global,
         Self::List,
         Self::Library,
@@ -50,6 +52,7 @@ impl Scope {
         Self::Playlist,
         Self::Playlists,
         Self::Sharing,
+        Self::Rules,
     ];
 
     pub const fn title(self) -> &'static str {
@@ -67,6 +70,7 @@ impl Scope {
             Self::Playlist => "Playlist page",
             Self::Playlists => "Playlists",
             Self::Sharing => "Sharing",
+            Self::Rules => "Rules",
         }
     }
 }
@@ -193,6 +197,9 @@ actions! {
     PlaylistDelete = "playlist-delete", "playlists: delete the selected playlist (press twice)";
     PlaylistHistory = "playlist-history", "playlist page: its history of edits; Enter takes one back";
     PlaylistSharing = "playlist-sharing", "playlist page: who it is shared with (the owner changes it)";
+    PlaylistRules = "playlist-rules", "playlists: the rules that fill a smart playlist";
+    NewSmart = "new-smart-playlist", "playlists: a new smart playlist, filled by rules";
+    RuleRemove = "rule-remove", "rules: take the selected rule off";
     MemberRemove = "member-remove", "sharing: take the selected person off";
     MemberOwner = "member-owner", "sharing: hand the playlist to the selected person (press twice)";
     Listens = "listens", "listens: history, unlinked texts, doubtful links (delete, link, unlink)";
@@ -269,6 +276,9 @@ const fn group_of(a: Action) -> Group {
         | A::PlaylistDelete
         | A::PlaylistHistory
         | A::PlaylistSharing
+        | A::PlaylistRules
+        | A::NewSmart
+        | A::RuleRemove
         | A::MemberRemove
         | A::MemberOwner
         | A::Love
@@ -461,7 +471,7 @@ const fn k(code: KeyCode) -> Key {
 use Action as A;
 use Scope::{
     Accounts as Ac, Global as G, Imports as Im, Journal as Jo, Library as L, List as Li, Listens as Ls, Playlist as Pl,
-    Playlists as Ps, Queue as Q, Settings as S, Sharing as Sh, Sources as So,
+    Playlists as Ps, Queue as Q, Rules as Ru, Settings as S, Sharing as Sh, Sources as So,
 };
 
 /// The defaults: tuna's keys (research/07 §1), plus `f`/`F` love/hate, `d` devices, `o` pages,
@@ -577,6 +587,11 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Ps, A::PlaylistRename, &[&[c('E')]]),
     b(Ps, A::PlaylistCopy, &[&[c('Y')]]),
     b(Ps, A::PlaylistDelete, &[&[c('x')], &[k(KeyCode::Delete)]]),
+    // `b`: "build", what a smart playlist is built from [G-117].
+    b(Ps, A::PlaylistRules, &[&[c('b')]]),
+    b(Pl, A::PlaylistRules, &[&[c('b')]]),
+    b(Ps, A::NewSmart, &[&[c('B')]]),
+    b(Ru, A::RuleRemove, &[&[c('x')], &[k(KeyCode::Delete)]]),
     // `L`: listens [G-086].
     b(G, A::Listens, &[&[c('L')]]),
     b(Ls, A::ListensNext, &[&[k(KeyCode::Tab)], &[k(KeyCode::Right)], &[c('l')]]),

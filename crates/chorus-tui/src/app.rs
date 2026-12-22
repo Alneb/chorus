@@ -149,6 +149,8 @@ pub enum Overlay {
     Sort,
     /// Every genre, and one genre's songs (`g e`) [G-245].
     Genres,
+    /// A smart playlist's rules (`b`, `B`) [G-117].
+    Rules,
 }
 
 impl Overlay {
@@ -161,6 +163,7 @@ impl Overlay {
             Self::Journal => Some(Scope::Journal),
             Self::Listens => Some(Scope::Listens),
             Self::Sharing => Some(Scope::Sharing),
+            Self::Rules => Some(Scope::Rules),
             Self::Help
             | Self::Devices
             | Self::Deleted
@@ -391,6 +394,7 @@ pub struct App {
     pub listens: Listens,
     /// The Genres popup [G-245].
     pub genres: crate::genres::Genres,
+    pub rules: crate::rules::Rules,
     /// Copies of recordings, for the album page's format line.
     pub copies: HashMap<RecordingUid, Vec<CopyRow>>,
     /// The playing recording's lyrics, as Now playing follows them.
@@ -522,6 +526,7 @@ impl App {
             reading: Reading::default(),
             listens: Listens::default(),
             genres: crate::genres::Genres::default(),
+            rules: crate::rules::Rules::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
             sleep: SleepTimer::default(),
@@ -570,14 +575,7 @@ impl App {
             Event::Search { .. } | Event::Discover { .. } => {}
             Event::Materialised { track: Ok(t), then } => self.use_placed(&t, then),
             Event::Materialised { track: Err(e), .. } => self.say(format!("can't use that result: {e}")),
-            Event::Outside(tracks) => {
-                let library = Arc::make_mut(&mut self.library);
-                for t in &tracks {
-                    library.note(t);
-                }
-                self.publish_media();
-                self.follow_lyrics();
-            }
+            Event::Outside(tracks) => self.outside_arrived(&tracks),
             Event::Full(Ok(page)) => self.full_arrived(*page),
             Event::Full(Err(e)) => self.say(format!("can't open all of it: {e}")),
             Event::DiscoverHome(Ok(rows)) => self.home_arrived(rows),
@@ -631,6 +629,7 @@ impl App {
             Event::Listens(which, got, total) => self.listens.arrived(which, got, total),
             Event::PlaylistAgain(page) => self.playlist_again(page),
             Event::PlaylistHistory(id, got) => self.playlist_history.arrived(id, got),
+            Event::Rules(news) => self.rules_news(news),
             Event::Members(id, members) => self.sharing.arrived(id, members),
             Event::Matches(entry, found) => self.matching.arrived(entry, found),
             Event::EntryFound(lookup, got) => self.entry_found(lookup, got),
@@ -638,6 +637,15 @@ impl App {
             Event::Candidates(key, found) => self.listens.candidates(&key, found),
             Event::Lookup(about, got) => self.sources.looked_up(&about, got),
         }
+    }
+
+    fn outside_arrived(&mut self, tracks: &[chorus_wire::library::TrackDto]) {
+        let library = Arc::make_mut(&mut self.library);
+        for t in tracks {
+            library.note(t);
+        }
+        self.publish_media();
+        self.follow_lyrics();
     }
 
     fn library_arrived(&mut self, mut l: Arc<Library>) {
@@ -984,6 +992,7 @@ impl App {
             Action::SourceRecord => self.open_source_record(),
             Action::PlaylistSharing => self.open_sharing(),
             Action::MemberRemove => self.remove_member(),
+            Action::PlaylistRules | Action::NewSmart | Action::RuleRemove => self.rule_key(action),
             Action::MemberOwner => self.hand_over(),
             Action::Listens => self.open_listens(Shelf::History),
             Action::ListensNext => self.open_listens(self.listens.shelf.step(true)),
@@ -1343,6 +1352,9 @@ impl App {
             self.overlay = self.reading.back.take();
             return;
         }
+        if self.overlay == Some(Overlay::Rules) && self.rules.back() {
+            return;
+        }
         if self.close_genre() || self.overlay.take().is_some() {
             return;
         }
@@ -1568,6 +1580,7 @@ impl App {
                 (&mut self.sort_menu.rows, n)
             }
             Overlay::Genres => self.genres.moving(),
+            Overlay::Rules => self.rules.moving(),
             Overlay::Help | Overlay::Name => return None,
         })
     }
@@ -1688,7 +1701,7 @@ impl App {
             Overlay::Sharing => self.activate_member(),
             Overlay::Match => self.choose_match(),
             Overlay::Sort => self.choose_sort(),
-            Overlay::Genres => self.activate_genre(),
+            Overlay::Genres | Overlay::Rules => self.activate_browse(),
             Overlay::Name | Overlay::Reading | Overlay::Help => {}
         }
     }

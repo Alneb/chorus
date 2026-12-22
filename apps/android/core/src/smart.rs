@@ -3,10 +3,8 @@
 
 use std::sync::Arc;
 
-use chorus_client_core::format::plural;
 use chorus_client_core::smart_draft::{self, About, Draft, Fields, HOWS, ORDERS, Row};
 use chorus_domain::id::PlaylistUid;
-use chorus_domain::playlist::PlaylistKind;
 use chorus_domain::smart::Meets;
 use chorus_wire::playlists::PlaylistPatch;
 
@@ -152,12 +150,7 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let api = live.session.client.api();
-            let made = api.create_smart_playlist(name.trim(), smart_draft::first()).await.map_err(Trouble::of)?;
-            if made.kind != PlaylistKind::Smart {
-                // A server from before smart playlists made an ordinary one: taken back.
-                api.delete_playlist(made.id).await.map_err(Trouble::of)?;
-                return Err(Trouble::of("This server is too old for smart playlists. They need chorus 0.0.13."));
-            }
+            let made = api.make_smart(&name, smart_draft::first()).await.map_err(Trouble::of)?;
             changed(&live).await;
             Ok(made.id.to_string())
         })
@@ -180,14 +173,7 @@ impl Chorus {
     pub async fn preview_rules(self: Arc<Self>, draft: RuleDraft) -> Result<String, Trouble> {
         let live = self.signed_in()?;
         let rules = rules(&draft)?;
-        self.on_core(async move {
-            let seen = live.session.client.api().preview_smart_playlist(&rules).await.map_err(Trouble::of)?;
-            let first: Vec<_> = seen.first.iter().take(3).map(|t| t.title.as_str()).collect();
-            let more = if seen.songs > 3 { "…" } else { "" };
-            let songs = plural(usize::try_from(seen.songs).unwrap_or(usize::MAX), "song");
-            Ok(if first.is_empty() { songs } else { format!("{songs}: {}{more}", first.join(", ")) })
-        })
-        .await
+        self.on_core(async move { live.session.client.api().smart_holds(&rules).await.map_err(Trouble::of) }).await
     }
 
     pub async fn change_rules(self: Arc<Self>, playlist: String, draft: RuleDraft) -> Result<(), Trouble> {

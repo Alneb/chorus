@@ -354,6 +354,12 @@ the box starts with the current name), saves a copy as the person's (`Y`, the bo
 shared with). All three need the server; after each, a sync and the library read again bring
 the list up to date. `E` / `Y` were free (`R` is Repeat; `y` is the review inbox's accept).
 
+**Smart playlists** [G-117]: `B` in the Playlists view starts a new one, `b` there or on its page opens the
+rules of one's own (online). One line each: whether all or any of the rules count, the rules, the order, the
+limit, Save; under them the songs they hold now. Enter opens a line's choices or its box, `x` takes a rule
+off, Esc goes back one step. A rule enters the list only when it is complete (`src/rules.rs`; the rows are
+client-core's `smart_draft`, as on the phone).
+
 Part 3: `u` on a playlist page opens its History (online): the entry edits, newest first
 ("2026-12-12 · owner removed 1 song", "· undone", "(taking an edit back)"; lines are
 client-core's `explore::playlist_edit_line`). Enter takes the selected edit back; an edit already

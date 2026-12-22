@@ -7,6 +7,7 @@ mod details;
 mod discover;
 mod genres;
 mod overlay;
+mod rules;
 mod views;
 
 use chorus_client_core::format::clock;
@@ -136,6 +137,7 @@ fn draw_overlay(f: &mut Frame, app: &mut App, theme: Theme) {
         Some(Overlay::Sort) => overlay::sort(f, app, theme),
         Some(Overlay::Reading) => overlay::reading(f, app, theme),
         Some(Overlay::Genres) => genres::genres(f, app, theme),
+        Some(Overlay::Rules) => rules::rules(f, app, theme),
         None => {}
     }
 }
@@ -478,8 +480,8 @@ fn hints(app: &App) -> Vec<Hint> {
 fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
     use Action as A;
     use Scope::{
-        Accounts as Ac, Global as G, Imports as Im, Journal as Jo, List as Li, Listens as Ls, Sharing as Sh,
-        Sources as So,
+        Accounts as Ac, Global as G, Imports as Im, Journal as Jo, List as Li, Listens as Ls, Rules as Ru,
+        Sharing as Sh, Sources as So,
     };
     if app.box_label().is_some() {
         return &[];
@@ -500,6 +502,7 @@ fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
         Overlay::Match => &[(Li, A::Activate, "match"), (G, A::Home, "close")],
         Overlay::Sort => &[(Li, A::Activate, "sort · again: turn round"), (G, A::Home, "close")],
         Overlay::Reading => &[(G, A::Home, "back")],
+        Overlay::Rules => &[(Li, A::Activate, "change · save"), (Ru, A::RuleRemove, "take off"), (G, A::Home, "close")],
         Overlay::Genres => &[
             (Li, A::Activate, "open · play"),
             (Li, A::OpenPage, "album"),
@@ -568,6 +571,7 @@ fn view_picks(app: &App) -> Picks {
             (Ps, A::PlaylistRename, "rename"),
             (Ps, A::PlaylistCopy, "copy"),
             (Ps, A::PlaylistDelete, "delete"),
+            (Ps, A::NewSmart, "new smart one"),
         ],
         View::Discover if !app.discover.pages.is_empty() => &[
             (Li, A::Activate, "play · open"),
@@ -612,6 +616,9 @@ fn page_picks(app: &App) -> Picks {
             (Pl, A::PlaylistSharing, "sharing"),
             (G, A::Home, "back"),
         ],
+        Some(crate::page::Kind::Playlist(p)) if app.library.playlist(p.id).is_some_and(|l| l.smart && l.mine) => {
+            &[(Li, A::Activate, "play from here"), (Pl, A::PlaylistRules, "its rules"), (G, A::Home, "back")]
+        }
         Some(crate::page::Kind::Song(_)) if app.page().is_some_and(|p| p.selected_copy().is_some()) => &[
             (Li, A::Activate, "play this copy · automatic"),
             (Li, A::PinOnEdition, "on its edition"),
