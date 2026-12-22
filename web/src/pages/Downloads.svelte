@@ -7,10 +7,13 @@
   import { again, clear, formatLabel, forget, STATES, STEPS } from "../lib/downloads";
   import { amount, elapsed, progress } from "../lib/downloadProgress";
   import { downloading } from "../lib/downloading.svelte";
-  import { ago } from "../lib/format";
+  import { ago, count } from "../lib/format";
   import { live } from "../lib/live.svelte";
   import { notices } from "../lib/notices.svelte";
   import { href } from "../lib/router.svelte";
+  import Collection from "../lib/ui/Collection.svelte";
+  import Cover from "../lib/ui/Cover.svelte";
+  import DownloadTabs from "../lib/ui/DownloadTabs.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
 
@@ -51,13 +54,14 @@
 </script>
 
 <PageHead title="Downloads" />
-<div class="settings downloads">
-  <Load on={key} {load}>
-    {#snippet children(all)}
-      {@const now = live.connected ? downloading.now : (all.now ?? undefined)}
-      {@const queue = all.items.filter((d) => (d.state === "waiting" && d.recording !== now?.recording) || d.state === "filed")}
-      {@const failed = all.items.filter((d) => d.state === "failed")}
-      {@const done = all.items.filter((d) => d.state === "done")}
+<DownloadTabs />
+<Load on={key} {load}>
+  {#snippet children(all)}
+    {@const done = all.items.filter((d) => d.state === "done")}
+    {@const now = live.connected ? downloading.now : (all.now ?? undefined)}
+    {@const queue = all.items.filter((d) => (d.state === "waiting" && d.recording !== now?.recording) || d.state === "filed")}
+    {@const failed = all.items.filter((d) => d.state === "failed")}
+    <div class="settings downloads">
       {#if all.read_only}
         <p role="status" class="warn">Waiting: the music folders are read-only (Server settings).</p>
       {/if}
@@ -85,6 +89,7 @@
           <ul>
             {#each queue as d (d.recording)}
               <li>
+                <Cover url={d.track?.cover_url} name={d.track?.album ?? title(d)} size={40} />
                 <span class="what">
                   <a href={href({ page: "song", id: d.recording })}><b>{title(d)}</b></a>
                   <small title={d.reason ?? ""}>{[d.track?.artist ?? "", d.state === "waiting" ? "" : STATES[d.state], d.state === "waiting" && (d.attempts ?? 0) > 0 && d.next_at !== null && d.next_at !== undefined ? `next try ${new Date(d.next_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""].filter((x) => x !== "").join(" · ")}</small>
@@ -107,6 +112,7 @@
           <ul>
             {#each failed as d (d.recording)}
               <li>
+                <Cover url={d.track?.cover_url} name={d.track?.album ?? title(d)} size={40} />
                 <span class="what">
                   <a href={href({ page: "song", id: d.recording })}><b>{title(d)}</b></a>
                   <small>{[d.track?.artist ?? "", d.finished_at !== null && d.finished_at !== undefined ? ago(d.finished_at) : ""].filter((x) => x !== "").join(" · ")}</small>
@@ -119,31 +125,19 @@
           </ul>
         </section>
       {/if}
-      {#if done.length > 0}
-        <section aria-label="Download history">
-          <div class="head">
-            <h2>In the library ({done.length.toLocaleString()})</h2>
-            <button type="button" class="quiet small" onclick={() => { notices.attempt(wipe("done")); }}>Clear</button>
-          </div>
-          <ul>
-            {#each done as d (d.recording)}
-              <li>
-                <span class="what">
-                  <a href={href({ page: "song", id: d.recording })}><b>{title(d)}</b></a>
-                  <small title={d.path ?? ""}>{[d.track?.artist ?? "", formatLabel(d.format), d.finished_at !== null && d.finished_at !== undefined ? ago(d.finished_at) : ""].filter((x) => x !== "").join(" · ")}</small>
-                </span>
-                <button type="button" class="quiet" onclick={() => { notices.attempt(takeOff(d.recording)); }}>Remove</button>
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/if}
       {#if now === undefined && all.items.length === 0}
-        <p class="soft empty">Nothing is downloading.</p>
+        <p class="soft empty">Nothing was downloaded yet. A streamed song, album or playlist has “Download” in its menu: it becomes files in the library.</p>
       {/if}
-    {/snippet}
-  </Load>
-</div>
+    </div>
+    {#if done.length > 0}
+      <div class="head in">
+        <h2>In the library <small>{count(done.length, "song")}</small></h2>
+        <button type="button" class="quiet small" title="Forget this list; the files stay" onclick={() => { notices.attempt(wipe("done")); }}>Clear the list</button>
+      </div>
+      <Collection tracks={done.toSorted((a, b) => (b.finished_at ?? 0) - (a.finished_at ?? 0)).flatMap((d) => d.track ?? [])} order="downloads" what="the downloads" />
+    {/if}
+  {/snippet}
+</Load>
 
 <style>
   .soft {
@@ -175,6 +169,9 @@
     min-height: 50px;
     padding: 5px 0;
     border-bottom: 1px solid var(--line);
+  }
+  .in {
+    padding: 8px 28px 14px;
   }
   .live .row {
     display: grid;
@@ -216,6 +213,9 @@
     list-style: none;
   }
   @media (max-width: 720px) {
+    .in {
+      padding-inline: 18px;
+    }
     .live .row {
       grid-template-columns: minmax(0, 1fr);
     }

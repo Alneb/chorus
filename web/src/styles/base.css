@@ -283,6 +283,42 @@ input[type='search']::-webkit-search-cancel-button {
   color: var(--ink);
 }
 
+/* One of a few: a strip, the chosen part raised. Buttons (aria-pressed) or radio buttons in labels. */
+.segments {
+  display: flex;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: var(--hover);
+}
+
+.segments > * {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: calc(var(--radius-control) - 3px);
+  color: var(--ink-soft);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.segments > :is([aria-pressed='true'], :has(:checked)) {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.segments > label:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.segments input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Pages of settings: groups of controls, and lists of things with their buttons. */
 .settings {
   display: grid;

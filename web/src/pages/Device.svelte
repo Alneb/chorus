@@ -5,21 +5,16 @@
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { offline, offlineSongs, type Kept } from "../lib/offline.svelte";
-  import { player } from "../lib/player";
-  import { plain } from "../lib/search";
+  import Collection from "../lib/ui/Collection.svelte";
   import Cover from "../lib/ui/Cover.svelte";
+  import DownloadTabs from "../lib/ui/DownloadTabs.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import KeepHere from "../lib/ui/KeepHere.svelte";
   import { openKept } from "../lib/ui/kept";
   import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
-  import SongTable from "../lib/ui/SongTable.svelte";
-  import SortBy from "../lib/ui/SortBy.svelte";
-  import { sorts } from "../lib/ui/sorting.svelte";
-  import { trackKeys } from "../lib/view";
 
   let known: ReadonlyMap<string, Track> = $state.raw(new Map());
   let problem = $state("");
-  let words = $state("");
   /** Not reactive: only the effect below reads it. */
   const asked: Partial<Record<string, boolean>> = {};
   const view = $derived(offline.view);
@@ -43,32 +38,6 @@
   });
 
   const here = $derived((view?.here ?? []).flatMap((id) => known.get(id) ?? []));
-  const albums = $derived.by(() => {
-    const songs: Partial<Record<string, Track[]>> = {};
-    for (const t of here) (songs[t.album_id] ??= []).push(t);
-    return Object.values(songs)
-      .flatMap((of) => {
-        const one = of?.[0];
-        if (of === undefined || one === undefined) return [];
-        const artist = of.every((t) => t.artist === one.artist) ? one.artist : "Various artists";
-        return [{ id: one.album_id, name: one.album, artist, cover: one.cover_url, songs: of.length }];
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
-  });
-  /** The album whose songs alone are listed; gone from the device, all are again. */
-  let picked: Track["album_id"] | undefined = $state();
-  const album = $derived(albums.find((a) => a.id === picked));
-  const found = $derived.by(() => {
-    const parts = plain(words).split(" ");
-    const all = here.filter((t) => {
-      if (album !== undefined && t.album_id !== album.id) return false;
-      const name = plain(`${t.title} ${t.artist} ${t.album}`);
-      return parts.every((w) => name.includes(w));
-    });
-    if (album !== undefined) return all.sort((a, b) => (a.disc ?? 1) - (b.disc ?? 1) || (a.number ?? 0) - (b.number ?? 0));
-    return sorts.arrange("device", all, trackKeys);
-  });
-  const ids = $derived(found.map((t) => t.id));
   const coverOf = (k: Kept): string | null | undefined =>
     here.find((t) => (k.pin.kind === "artist" ? t.artist : k.pin.kind === "track" ? t.title : t.album) === k.title)?.cover_url;
 </script>
@@ -77,6 +46,7 @@
   <h1>On this device</h1>
   {#if view !== undefined}<p class="soft">{view.line}</p>{/if}
 </header>
+<DownloadTabs />
 
 {#if !offline.available}
   <p class="soft empty">Music is kept on a device by the chorus app, not by the browser.</p>
@@ -119,31 +89,8 @@
   {#if view.here.length === 0}
     <p class="soft empty">Nothing is here yet. Open an album, an artist or a playlist and press <Icon name="keep" size={16} /> to download it. What you play is kept too, for a while.</p>
   {:else}
-    {#if albums.length > 1}
-      <section>
-        <h2>Albums</h2>
-        <ul class="grid kept">
-          {#each albums as a (a.id)}
-            <li>
-              <button type="button" aria-pressed={a.id === album?.id} onclick={() => { picked = a.id === picked ? undefined : a.id; }}>
-                <Cover url={a.cover} name={a.name} size={180} />
-                <b class="cut">{a.name}</b>
-                <small class="cut soft">{a.artist} · {count(a.songs, "song")}</small>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-    <h2 class="songs"><span class="cut">{album?.name ?? "Songs"}</span>
-      {#if album !== undefined}<button type="button" class="quiet" onclick={() => { picked = undefined; }}>All songs</button>{:else}<SortBy view="device" />{/if}</h2>
-    <div class="acts">
-      <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "tracks" }, ids, player.shuffled ? undefined : 0); }}><Icon name="play" fill />Play</button>
-      <button type="button" class="quiet" disabled={ids.length === 0} onclick={() => { player.shuffle({ kind: "tracks" }, ids); }}><Icon name="shuffle" />Shuffle</button>
-      <input class="field" type="search" placeholder="Find a song here" aria-label="Find a song on this device" bind:value={words} />
-    </div>
-    {#if found.length === 0 && words !== ""}<p class="soft empty">No song on this device has those words.</p>{/if}
-    <SongTable tracks={found} play={(i) => { player.play({ kind: "tracks" }, ids, i); }} />
+    <h2>Everything here <small>{count(here.length, "song")}</small></h2>
+    <Collection tracks={here} order="device" what="this device" />
   {/if}
 {/if}
 
@@ -164,24 +111,6 @@
   .empty :global(svg) {
     display: inline;
     vertical-align: -3px;
-  }
-  .songs {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .songs .cut {
-    flex: 1;
-  }
-  .songs {
-    gap: 10px;
-  }
-  .kept [aria-pressed="true"] {
-    color: var(--accent);
-  }
-  h2 .quiet {
-    min-height: 38px;
-    font-size: 15px;
   }
   .arriving {
     max-width: 480px;
@@ -232,23 +161,11 @@
     border-radius: 2px;
     background: var(--accent);
   }
-  .acts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    padding: 0 28px 12px;
-  }
-  .acts .field {
-    flex: 1 1 180px;
-    max-width: 320px;
-  }
   @media (max-width: 720px) {
     header,
     h2,
     .empty,
-    .failed ul,
-    .acts {
+    .failed ul {
       padding-inline: 18px;
     }
   }
