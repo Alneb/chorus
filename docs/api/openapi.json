@@ -3966,7 +3966,7 @@
         "tags": [
           "discover"
         ],
-        "summary": "Who is near an artist of the library: bands and members first, then the artists the same people\nplay. Most aren't in the library. Empty for an artist without a MusicBrainz id, or not asked\nabout yet.",
+        "summary": "Who is near an artist of the library: bands and members first, then the library's artists that share\npeople with them (`through`), then the artists the same people play. Most aren't in the library. Empty for an artist without a MusicBrainz id, or not asked\nabout yet.",
         "operationId": "discover_related_artists",
         "parameters": [
           {
@@ -5990,6 +5990,125 @@
         ]
       }
     },
+    "/api/library/artists/{id}/picture": {
+      "put": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Choose an artist's picture: the body is the image. It is shown before any other.",
+        "operationId": "choose_artist_picture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "description": "no picture, or a larger one than 20 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Take a chosen picture back: the one from their folder or a source is shown again.",
+        "operationId": "unchoose_artist_picture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "none was chosen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/artists/{id}/profile": {
       "get": {
         "tags": [
@@ -6653,6 +6772,92 @@
           {
             "device_key": [
               "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Move the lines of one version for the caller (positive: sooner), and show it before the others or\nwhere it belongs; answers the versions as they stand then. Only the caller's own words change\nplace: nothing of the text or the files does.",
+        "operationId": "say_recording_lyrics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LyricsSayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsList"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "moved by more than a minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
             ]
           },
           {
@@ -9024,6 +9229,91 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NowOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/listens/recap": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "A year or a month of the user's listening told back: what it adds up to, what they played most,\nthe artists they met, the busiest day and the longest run of days with music.",
+        "operationId": "listen_recap",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 9999,
+              "minimum": 1970
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "description": "Only this month of it (1 to 12).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 12,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "utc_offset_minutes",
+            "in": "query",
+            "description": "How far the caller's clock is ahead of UTC (default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 840,
+              "minimum": -840
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListenRecap"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -21433,6 +21723,92 @@
           }
         }
       },
+      "ListenRecap": {
+        "type": "object",
+        "description": "`GET /api/listens/recap`: a year or a month of listening told back.",
+        "required": [
+          "stats",
+          "before",
+          "songs",
+          "albums",
+          "artists",
+          "met",
+          "met_in_all"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeardAlbum"
+            }
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeardArtist"
+            }
+          },
+          "before": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The listens of the year or month before it.",
+            "minimum": 0
+          },
+          "busiest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StatsPoint",
+                "description": "The day with the most listens."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The year of the user's first listen: the years there are to tell begin with it.",
+            "minimum": 0
+          },
+          "met": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeardArtist"
+            },
+            "description": "Artists heard for the first time, the most played first, and how many there were in all."
+          },
+          "met_in_all": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeardSong"
+            },
+            "description": "The most played first, five at most of each."
+          },
+          "stats": {
+            "$ref": "#/components/schemas/ListenStats"
+          },
+          "streak": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListenStreak",
+                "description": "The longest run of days with a listen on each."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ListenStats": {
         "type": "object",
         "description": "What the user's listens add up to over a time. Every listen counts, linked to a song or not.",
@@ -21490,6 +21866,24 @@
           },
           "step": {
             "$ref": "#/components/schemas/StatsStep"
+          }
+        }
+      },
+      "ListenStreak": {
+        "type": "object",
+        "required": [
+          "days",
+          "start"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start": {
+            "type": "string",
+            "description": "Its first day, `YYYY-MM-DD` on the caller's clock."
           }
         }
       },
@@ -21813,6 +22207,10 @@
           "content": {
             "$ref": "#/components/schemas/LyricsContent"
           },
+          "first": {
+            "type": "boolean",
+            "description": "The caller chose it: it stands first, whatever its kind and source."
+          },
           "id": {
             "type": "string",
             "description": "The version's public id (a uuid)."
@@ -21920,6 +22318,29 @@
             }
           }
         }
+      },
+      "LyricsSayIn": {
+        "type": "object",
+        "description": "What a person says about one version of a song's words.",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "first": {
+            "type": "boolean",
+            "description": "Show it before the others."
+          },
+          "offset_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds the lines come sooner (negative: later), a minute at most; 0 as they are."
+          },
+          "version": {
+            "type": "string",
+            "description": "The version's id."
+          }
+        },
+        "additionalProperties": false
       },
       "LyricsSource": {
         "type": "string",
@@ -23938,6 +24359,10 @@
           "since": {
             "$ref": "#/components/schemas/UnixMs"
           },
+          "song": {
+            "$ref": "#/components/schemas/SongIs",
+            "description": "The song it is, as every list shows it."
+          },
           "title": {
             "type": "string"
           }
@@ -25686,7 +26111,14 @@
             "items": {
               "$ref": "#/components/schemas/RelatedBy"
             },
-            "description": "Every statement, a band or member before \"similar\"."
+            "description": "Every statement, a band or member before \"similar\". Empty for one known by `through` alone."
+          },
+          "through": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The people both bands have had, or the bands both were in, by name. Absent from servers before 0.0.15."
           }
         }
       },

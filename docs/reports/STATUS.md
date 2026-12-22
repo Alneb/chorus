@@ -5,7 +5,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## Schema
 
-27 migrations, 107 tables, 97 in use.
+29 migrations, 108 tables, 98 in use.
 
 | Kept ready, not in use | Waits for |
 |---|---|
@@ -30,7 +30,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## API
 
-227 operations.
+232 operations.
 
 | Area | Operations | The web calls | Needs no page | Not in the web yet | No test reaches |
 |---|---:|---:|---:|---:|---:|
@@ -38,15 +38,15 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 | admin | 34 | 34 | 0 | 0 | 0 |
 | auth | 15 | 7 | 8 | 0 | 0 |
 | connect | 4 | 4 | 0 | 0 | 0 |
-| curation | 33 | 31 | 2 | 0 | 0 |
+| curation | 35 | 33 | 2 | 0 | 2 |
 | discover | 11 | 10 | 1 | 0 | 0 |
 | imports | 3 | 3 | 0 | 0 | 0 |
 | library | 37 | 34 | 3 | 0 | 0 |
 | likes | 3 | 3 | 0 | 0 | 0 |
-| media | 6 | 1 | 5 | 0 | 0 |
-| personal | 18 | 17 | 1 | 0 | 0 |
+| media | 7 | 1 | 6 | 0 | 0 |
+| personal | 19 | 18 | 1 | 0 | 0 |
 | playlists | 22 | 22 | 0 | 0 | 0 |
-| scrobbles | 15 | 15 | 0 | 0 | 0 |
+| scrobbles | 16 | 16 | 0 | 0 | 0 |
 | sinks | 8 | 8 | 0 | 0 | 0 |
 | sync | 8 | 1 | 7 | 0 | 0 |
 
@@ -55,3 +55,5 @@ Not in the web yet:
 
 Operations no test reaches:
 
+- `choose_artist_picture`
+- `unchoose_artist_picture`

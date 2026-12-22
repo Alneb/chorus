@@ -1027,8 +1027,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Who is near an artist of the library: bands and members first, then the artists the same people
-         *     play. Most aren't in the library. Empty for an artist without a MusicBrainz id, or not asked
+         * Who is near an artist of the library: bands and members first, then the library's artists that share
+         *     people with them (`through`), then the artists the same people play. Most aren't in the library. Empty for an artist without a MusicBrainz id, or not asked
          *     about yet.
          */
         get: operations["discover_related_artists"];
@@ -1534,6 +1534,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/artists/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose an artist's picture: the body is the image. It is shown before any other. */
+        put: operations["choose_artist_picture"];
+        post?: never;
+        /** Take a chosen picture back: the one from their folder or a source is shown again. */
+        delete: operations["unchoose_artist_picture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/artists/{id}/profile": {
         parameters: {
             query?: never;
@@ -1682,7 +1700,12 @@ export interface paths {
          *     plain, the owner's files before providers). No lyrics: an empty list, not a 404.
          */
         get: operations["list_recording_lyrics"];
-        put?: never;
+        /**
+         * Move the lines of one version for the caller (positive: sooner), and show it before the others or
+         *     where it belongs; answers the versions as they stand then. Only the caller's own words change
+         *     place: nothing of the text or the files does.
+         */
+        put: operations["say_recording_lyrics"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2226,6 +2249,26 @@ export interface paths {
         };
         /** What the user is playing now, on whichever client reports it. */
         get: operations["playing_now"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listens/recap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A year or a month of the user's listening told back: what it adds up to, what they played most,
+         *     the artists they met, the busiest day and the longest run of days with music.
+         */
+        get: operations["listen_recap"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5594,6 +5637,30 @@ export interface components {
             song?: components["schemas"]["SongIs"];
             title: string;
         };
+        /** @description `GET /api/listens/recap`: a year or a month of listening told back. */
+        ListenRecap: {
+            albums: components["schemas"]["HeardAlbum"][];
+            artists: components["schemas"]["HeardArtist"][];
+            /**
+             * Format: int32
+             * @description The listens of the year or month before it.
+             */
+            before: number;
+            busiest?: components["schemas"]["StatsPoint"] | null;
+            /**
+             * Format: int32
+             * @description The year of the user's first listen: the years there are to tell begin with it.
+             */
+            first_year?: number | null;
+            /** @description Artists heard for the first time, the most played first, and how many there were in all. */
+            met: components["schemas"]["HeardArtist"][];
+            /** Format: int32 */
+            met_in_all: number;
+            /** @description The most played first, five at most of each. */
+            songs: components["schemas"]["HeardSong"][];
+            stats: components["schemas"]["ListenStats"];
+            streak?: components["schemas"]["ListenStreak"] | null;
+        };
         /** @description What the user's listens add up to over a time. Every listen counts, linked to a song or not. */
         ListenStats: {
             /** Format: int32 */
@@ -5617,6 +5684,12 @@ export interface components {
             /** Format: int32 */
             songs: number;
             step: components["schemas"]["StatsStep"];
+        };
+        ListenStreak: {
+            /** Format: int32 */
+            days: number;
+            /** @description Its first day, `YYYY-MM-DD` on the caller's clock. */
+            start: string;
         };
         /**
          * Format: uuid
@@ -5718,6 +5791,8 @@ export interface components {
         /** @description One version. */
         LyricsDto: {
             content: components["schemas"]["LyricsContent"];
+            /** @description The caller chose it: it stands first, whatever its kind and source. */
+            first?: boolean;
             /** @description The version's public id (a uuid). */
             id: string;
             kind: components["schemas"]["LyricsKind"];
@@ -5756,6 +5831,18 @@ export interface components {
         LyricsList: {
             recording: components["schemas"]["RecordingUid"];
             versions: components["schemas"]["LyricsDto"][];
+        };
+        /** @description What a person says about one version of a song's words. */
+        LyricsSayIn: {
+            /** @description Show it before the others. */
+            first?: boolean;
+            /**
+             * Format: int64
+             * @description Milliseconds the lines come sooner (negative: later), a minute at most; 0 as they are.
+             */
+            offset_ms?: number;
+            /** @description The version's id. */
+            version: string;
         };
         /** @enum {string} */
         LyricsSource: "file" | "embedded" | "lrclib" | "musixmatch" | "genius" | "netease" | "qq" | "user";
@@ -6375,6 +6462,8 @@ export interface components {
             device?: string | null;
             release?: string | null;
             since: components["schemas"]["UnixMs"];
+            /** @description The song it is, as every list shows it. */
+            song?: components["schemas"]["SongIs"];
             title: string;
         };
         /** @description `GET /api/playlists/{id}`. */
@@ -6869,8 +6958,10 @@ export interface components {
              * @description How near, up to 1.
              */
             near: number;
-            /** @description Every statement, a band or member before "similar". */
+            /** @description Every statement, a band or member before "similar". Empty for one known by `through` alone. */
             said: components["schemas"]["RelatedBy"][];
+            /** @description The people both bands have had, or the bands both were in, by name. Absent from servers before 0.0.15. */
+            through?: string[];
         };
         /** @description One source's statement. */
         RelatedBy: {
@@ -8759,7 +8850,9 @@ export type SchemaLinkOut = components['schemas']['LinkOut'];
 export type SchemaListenDeleted = components['schemas']['ListenDeleted'];
 export type SchemaListenDelivery = components['schemas']['ListenDelivery'];
 export type SchemaListenDto = components['schemas']['ListenDto'];
+export type SchemaListenRecap = components['schemas']['ListenRecap'];
 export type SchemaListenStats = components['schemas']['ListenStats'];
+export type SchemaListenStreak = components['schemas']['ListenStreak'];
 export type SchemaListenUid = components['schemas']['ListenUid'];
 export type SchemaLockedSettingDto = components['schemas']['LockedSettingDto'];
 export type SchemaLogLevel = components['schemas']['LogLevel'];
@@ -8778,6 +8871,7 @@ export type SchemaLyricsFetchResult = components['schemas']['LyricsFetchResult']
 export type SchemaLyricsKind = components['schemas']['LyricsKind'];
 export type SchemaLyricsLineDto = components['schemas']['LyricsLineDto'];
 export type SchemaLyricsList = components['schemas']['LyricsList'];
+export type SchemaLyricsSayIn = components['schemas']['LyricsSayIn'];
 export type SchemaLyricsSource = components['schemas']['LyricsSource'];
 export type SchemaLyricsWordDto = components['schemas']['LyricsWordDto'];
 export type SchemaMarkDto = components['schemas']['MarkDto'];
@@ -13077,6 +13171,90 @@ export interface operations {
             };
         };
     };
+    choose_artist_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no picture, or a larger one than 20 MB */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unchoose_artist_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description none was chosen */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_artist_profile: {
         parameters: {
             query?: never;
@@ -13467,6 +13645,65 @@ export interface operations {
             };
             /** @description merged: `Location` names the survivor */
             308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    say_recording_lyrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LyricsSayIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsList"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description moved by more than a minute */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14809,6 +15046,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NowOut"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listen_recap: {
+        parameters: {
+            query: {
+                year: number;
+                /** @description Only this month of it (1 to 12). */
+                month?: number;
+                /** @description How far the caller's clock is ahead of UTC (default 0). */
+                utc_offset_minutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListenRecap"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             403: {

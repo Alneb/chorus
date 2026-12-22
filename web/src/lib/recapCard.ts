@@ -24,7 +24,7 @@ async function picture(url: string | null | undefined): Promise<ImageBitmap | nu
 /** `text` cut to what fits, with "…". */
 function fitted(on: CanvasRenderingContext2D, text: string, width: number): string {
   if (on.measureText(text).width <= width) return text;
-  const letters = [...text];
+  const letters = Array.from(new Intl.Segmenter().segment(text), (s) => s.segment);
   while (letters.length > 1 && on.measureText(`${letters.join("")}…`).width > width) letters.pop();
   return `${letters.join("").trimEnd()}…`;
 }

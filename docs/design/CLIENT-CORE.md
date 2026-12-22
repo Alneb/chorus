@@ -404,6 +404,9 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `find_entry` | `POST /api/playlists/{id}/entries/find` | online | `find_entry` (the server searches the providers) |
 | `list_recording_lyrics` | `GET /api/library/recordings/{id}/lyrics` | online | `recording_lyrics`; `lyrics::LyricsStore` keeps each answer on disk, so a song heard online shows its words offline (LYRICS.md §9) |
 | `fetch_recording_lyrics` | `POST /api/library/recordings/{id}/lyrics/fetch` | online | `fetch_recording_lyrics`; `LyricsStore` asks once per song per session when it has nothing synced (the server's provider looks it up now; G-220) |
+| `say_recording_lyrics` | `PUT /api/library/recordings/{id}/lyrics` | online | `say_recording_lyrics` (`LyricsStore::say` keeps the answer on disk too) |
+| `choose_artist_picture` | `PUT /api/library/artists/{id}/picture` | online | — (the web's edit page) |
+| `unchoose_artist_picture` | `DELETE /api/library/artists/{id}/picture` | online | — (the web's edit page) |
 | `list_release_groups` | `GET /api/library/release-groups` | mirror | `release_groups, release_groups_after` online; `Reads` answers from the mirror offline |
 | `list_reviews` | `GET /api/reviews` | online | `reviews` |
 | `downloads` | `GET /api/downloads` | online | `downloads` [G-168] |

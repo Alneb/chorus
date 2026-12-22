@@ -433,7 +433,7 @@ async fn a_playlist_has_a_picture(
         let bytes = resp.into_body().collect().await.unwrap().to_bytes();
         serde_json::from_slice::<Value>(&bytes).unwrap_or_default()
     };
-    let made = send("POST", "/api/playlists", serde_json::json!({ "name": "Night" })).await;
+    let made = send("POST", "/api/playlists", serde_json::json!({ "name": "Pictured" })).await;
     assert_eq!(made["cover_url"], Value::Null, "nothing in it: {made}");
     let url = format!("/api/playlists/{}", made["id"].as_str().unwrap());
     let songs = serde_json::json!({ "recordings": [recording] });
@@ -444,7 +444,7 @@ async fn a_playlist_has_a_picture(
     assert_eq!((st, bytes.starts_with(b"\xff\xd8")), (StatusCode::OK, true));
     let after = send("POST", &format!("{url}/entries"), songs).await;
     assert_ne!(after["playlist"]["cover_url"], Value::from(picture.clone()), "another one after a change");
-    let list = store.playlists(owner).await.unwrap().into_iter().find(|p| p.name == "Night").unwrap().id;
+    let list = store.playlists(owner).await.unwrap().into_iter().find(|p| p.name == "Pictured").unwrap().id;
     let mut tx = store.write().await.unwrap();
     tx.delete_playlist(owner, list).await.unwrap();
     tx.commit().await.unwrap();

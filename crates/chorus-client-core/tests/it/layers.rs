@@ -17,9 +17,11 @@ use chorus_client_core::login::LoginError;
 use chorus_client_core::login::Server as LoginServer;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::Uid;
+use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
 use chorus_domain::queue::QueueOp;
 use chorus_domain::smart::SmartRules;
 use chorus_wire::curation::LibraryRef;
+use chorus_wire::lyrics::LyricsSayIn;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -536,11 +538,14 @@ async fn call_with_real_changes(server: &support::Server, seen: &mut Seen) {
     api.set_like(rec, Some(de(json!("love")))).await.unwrap();
     let mine = api.my_journal(None, Some(1)).await.unwrap().items[0].id;
     ok("undo_my_change", api.undo_my_change(mine).await.err().map(|e| e.to_string()));
-    let version = api.recording_lyrics(rec).await.unwrap().versions.first().map(|v| v.id.clone());
-    if let Some(version) = version {
-        let say = chorus_wire::lyrics::LyricsSayIn { version, offset_ms: 500, first: true };
-        ok("say_recording_lyrics", api.say_recording_lyrics(rec, &say).await.err().map(|e| e.to_string()));
-    }
+    let row = server.store.tracks_page(10, 0).await.unwrap().into_iter().find(|t| t.recording_uid == rec).unwrap();
+    let words = Version::from_text("[00:01.00] Tell me", LyricsKind::Original, None).unwrap();
+    let mut tx = server.store.write().await.unwrap();
+    tx.replace_fetched_lyrics(row.recording, LyricsSource::Lrclib, &[words]).await.unwrap();
+    tx.commit().await.unwrap();
+    let version = api.recording_lyrics(rec).await.unwrap().versions[0].id.clone();
+    let say = LyricsSayIn { version, offset_ms: 500, first: true };
+    ok("say_recording_lyrics", api.say_recording_lyrics(rec, &say).await.err().map(|e| e.to_string()));
     ok("set_copy_pin", api.set_copy_pin(rec, None, Some(copy)).await.err().map(|e| e.to_string()));
     ok("clear_copy_pin", api.set_copy_pin(rec, None, None).await.err().map(|e| e.to_string()));
 }
