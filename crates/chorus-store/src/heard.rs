@@ -222,14 +222,14 @@ impl Store {
                    SELECT p.recording_id AS rec, count(*) AS plays, max(p.started_at) AS last
                    FROM play p JOIN recording c ON c.id = p.recording_id AND c.hidden = 0
                    WHERE p.user_id = ?1 AND p.started_at >= ?2 AND p.started_at <= ?7 AND p.ended = 'skipped' AND p.listens_emitted = 0
-                     AND (?6 IS NULL OR c.owned = ?6) GROUP BY p.recording_id),
+                     AND (?6 IS NULL OR c.owned = ?6) GROUP BY +p.recording_id),
                placed AS MATERIALIZED (
                    SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id
                            WHERE t.recording_id = s.rec AND r.hidden = 0
                            ORDER BY r.owned DESC, r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, s.plays, s.last
                    FROM skipped s)
-               SELECT CASE WHEN ?3 THEN t.release_id ELSE t.id END AS "id!: i64", sum(p.plays) AS "plays!: i64", max(p.last) AS "last!: i64"
-               FROM placed p JOIN track t ON t.id = p.track
+               SELECT CASE WHEN ?3 THEN t.release_id ELSE t.id END AS "id!: i64", sum(w.plays) AS "plays!: i64", max(w.last) AS "last!: i64"
+               FROM placed w JOIN track t ON t.id = w.track
                GROUP BY 1 ORDER BY 2 DESC, 3 DESC, 1 LIMIT ?4 OFFSET ?5"#,
             user,
             q.since.0,

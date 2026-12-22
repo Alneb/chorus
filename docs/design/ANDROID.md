@@ -110,7 +110,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Own a streamed song: its file comes into the library | `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches` |  |  |
 | Download folder, name pattern preview and format | web only: administration stays on the web |  |  |
 | How a playing stream is loading (resolving, bytes, buffering, failure reason) | `loading` |  |  |
-| Artists related to an artist (bands, members, similar) | `related` |  |  |
+| Artists related to an artist (bands, members, those who share people, similar) | `related` |  |  |
 | Waveform in the position bar | `waveform` |  |  |
 | Skip the parts of a stream that aren't music (SponsorBlock) | `start` |  |  |
 | Play a track (its preferred copy, a signed stream URL) | `play` |  |  |
@@ -118,6 +118,9 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Artist and album information | `about` |  |  |
 | Lyrics (synced when the file has timings) | `words` |  |  |
 | Look a song's lyrics up now (LRCLIB, on demand) | `words` |  |  |
+| Move a song's lines sooner or later; pick a version of its words | `say_words` |  |  |
+| A year or a month told back, with a picture to share | `recap` | G-228 | the picture to share |
+| Choose an artist's picture, and take it back | web only: editing the library stays on the web |  |  |
 | Where each value came from: every source's claims and the links (sources explorer) | web only: curating the library stays on the web |  |  |
 | Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | web only: curating the library stays on the web |  |  |
 | Link a song, album, edition or artist to a source's record by hand | web only: curating the library stays on the web |  |  |

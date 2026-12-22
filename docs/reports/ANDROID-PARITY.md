@@ -3,15 +3,16 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 55 done, 0 partial, 0 missing, of 55; and 26 left to the web on purpose.
+**99 %** of what the phone should do (a partial feature counts half): 56 done, 1 partial, 0 missing, of 57; and 27 left to the web on purpose.
 
 ## Missing (0)
 
 
-## Partial (0)
+## Partial (1)
 
+- A year or a month told back, with a picture to share — `recap`: the picture to share
 
-## Done (55)
+## Done (56)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -36,7 +37,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Open an album or artist in full (every track, missing albums too), find a song's stream, save an album — `far_album`, `far_artist`, `whole_album`, `save_far`
 - Own a streamed song: its file comes into the library — `own`, `fetches`, `retry_fetch`, `forget_fetch`, `clear_fetches`
 - How a playing stream is loading (resolving, bytes, buffering, failure reason) — `loading`
-- Artists related to an artist (bands, members, similar) — `related`
+- Artists related to an artist (bands, members, those who share people, similar) — `related`
 - Waveform in the position bar — `waveform`
 - Skip the parts of a stream that aren't music (SponsorBlock) — `start`
 - Play a track (its preferred copy, a signed stream URL) — `play`
@@ -44,6 +45,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Artist and album information — `about`
 - Lyrics (synced when the file has timings) — `words`
 - Look a song's lyrics up now (LRCLIB, on demand) — `words`
+- Move a song's lines sooner or later; pick a version of its words — `say_words`
 - Record a listen (scrobble) — `play`
 - Listen history (browse, what plays now, delete a listen) — `history`, `sounding`, `forget_listen`
 - Recently and most played albums and songs — `home`, `read_heard`
@@ -69,9 +71,10 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
-## Left to the web (26)
+## Left to the web (27)
 
 - Download folder, name pattern preview and format (administration stays on the web)
+- Choose an artist's picture, and take it back (editing the library stays on the web)
 - Where each value came from: every source's claims and the links (sources explorer) (curating the library stays on the web)
 - Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) (curating the library stays on the web)
 - Link a song, album, edition or artist to a source's record by hand (curating the library stays on the web)

@@ -74,7 +74,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Own a streamed song: its file comes into the library | `downloads`, `ask_downloads`, `forget_download`, `clear_downloads` | n/a (no such call) | `downloads`, `ask_downloads`, `forget_download`, `clear_downloads` | `Download` | `Downloads`, `Playlist`, `Album`, `Tidy` | G-168, G-175, G-420 |
 | Download folder, name pattern preview and format | `preview_download_pattern` | n/a | `preview_download_pattern` | n/a (frozen) | `Server` | G-168 |
 | How a playing stream is loading (resolving, bytes, buffering, failure reason) | `streams` | n/a (its apps see the HTTP stream) | `streams` | n/a (frozen) | `Now`, `Songs` | G-421 |
-| Artists related to an artist (bands, members, similar) | `discover_related_artists` | `getArtistInfo2` | `related_artists` | n/a (frozen) | `Artist` | G-181, G-247, G-187 |
+| Artists related to an artist (bands, members, those who share people, similar) | `discover_related_artists` | `getArtistInfo2` | `related_artists` | n/a (frozen) | `Artist` | G-181, G-247, G-187 |
 | Waveform in the position bar | `track_waveform` | n/a (no such call) | `track_waveform` | n/a (frozen) | `Now` | G-344 |
 | Skip the parts of a stream that aren't music (SponsorBlock) | `track_skips` | n/a (no such call) | `track_skips` | n/a (frozen) | `Now` | G-187 |
 | Get a stream from YouTube by itself, without the server's address | `track_look_up` | n/a (no such call) | `track_look_up` | n/a (frozen) | — | G-450 |
