@@ -62,7 +62,7 @@ pub struct Group {
 }
 
 /// A streaming service by the name people know.
-fn service(of: ProviderId) -> String {
+pub(crate) fn service(of: ProviderId) -> String {
     match of {
         ProviderId::YtMusic => "YouTube Music",
         ProviderId::YouTube => "YouTube",

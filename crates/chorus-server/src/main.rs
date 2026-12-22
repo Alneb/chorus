@@ -459,6 +459,9 @@ fn metadata_sweeps(
     if catalogue {
         sweeps.push(chorus_server::metadata::linking(metadata.clone(), every));
     }
+    if metadata.on().contains(&chorus_metadata::model::Source::ListenBrainz) || catalogue {
+        sweeps.push(chorus_server::metadata::genres(metadata.clone(), every));
+    }
     if metadata.on().contains(&chorus_metadata::model::Source::ListenBrainz) {
         sweeps.push(chorus_server::metadata::relating(metadata, every));
     }

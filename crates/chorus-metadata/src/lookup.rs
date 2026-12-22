@@ -117,6 +117,9 @@ pub struct SourceError {
     pub message: String,
 }
 
+/// A genre as a source names it, and how strongly.
+pub type GenreShare = (String, Share);
+
 /// One metadata source.
 pub trait MetadataSource: Send + Sync {
     fn source(&self) -> Source;
@@ -150,6 +153,15 @@ pub trait MetadataSource: Send + Sync {
     /// Which of the source's artists these web pages are (the page as asked, the artist's id).
     /// Pages it doesn't know are left out; nothing by default: the source has no such links.
     fn artists_at(&self, _pages: &[String]) -> impl Future<Output = Result<Vec<(String, String)>, SourceError>> + Send {
+        std::future::ready(Ok(Vec::new()))
+    }
+    /// The genres the source gives these records (its ids), each with its share of the most voted one's. Those it
+    /// says nothing about are left out; nothing by default.
+    fn genres(
+        &self,
+        _kind: RecordKind,
+        _ids: &[String],
+    ) -> impl Future<Output = Result<Vec<(String, Vec<GenreShare>)>, SourceError>> + Send {
         std::future::ready(Ok(Vec::new()))
     }
 }

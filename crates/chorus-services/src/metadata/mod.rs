@@ -23,6 +23,7 @@ pub use matching::LookedUp;
 pub mod explore;
 #[cfg(any(test, feature = "test-util"))]
 pub mod fixed;
+pub mod genres;
 pub mod identify;
 pub mod matching;
 #[cfg(test)]
@@ -42,7 +43,7 @@ use std::sync::Arc;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::aliases::{AliasBook, Relation};
-use chorus_metadata::lookup::{Capabilities, MetadataSource, SourceError};
+use chorus_metadata::lookup::{Capabilities, GenreShare, MetadataSource, SourceError};
 use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, Source};
 use chorus_store::{Store, StoreError};
 
@@ -65,6 +66,7 @@ pub trait AnySource: Send + Sync {
     fn inside<'a>(&'a self, of: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
     fn best_known<'a>(&'a self, artist: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
     fn artists_at<'a>(&'a self, pages: &'a [String]) -> Answer<'a, Vec<(String, String)>>;
+    fn genres_of<'a>(&'a self, kind: RecordKind, ids: &'a [String]) -> Answer<'a, Vec<(String, Vec<GenreShare>)>>;
 }
 
 impl<S: MetadataSource> AnySource for S {
@@ -91,6 +93,9 @@ impl<S: MetadataSource> AnySource for S {
     }
     fn artists_at<'a>(&'a self, pages: &'a [String]) -> Answer<'a, Vec<(String, String)>> {
         Box::pin(MetadataSource::artists_at(self, pages))
+    }
+    fn genres_of<'a>(&'a self, kind: RecordKind, ids: &'a [String]) -> Answer<'a, Vec<(String, Vec<GenreShare>)>> {
+        Box::pin(self.genres(kind, ids))
     }
 }
 

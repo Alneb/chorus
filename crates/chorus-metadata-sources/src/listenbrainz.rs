@@ -5,10 +5,11 @@
 //!
 //! An artist record here is only its neighbours: no names or facts are stated.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use chorus_domain::id::Mbid;
-use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, Related, RelatedRecord, SourceError};
+use chorus_metadata::lookup::{Capabilities, GenreShare, MetadataSource, Query, Record, Related, RelatedRecord, SourceError};
 use chorus_metadata::model::{Facts, RecordKind, RecordRef, Share, Source};
 use chorus_providers::http::ProviderError;
 use serde::Deserialize;
@@ -16,6 +17,8 @@ use serde::Deserialize;
 use crate::web::Web;
 
 pub const DEFAULT_BASE_URL: &str = "https://labs.api.listenbrainz.org";
+/// The stable API: genres and their votes (`/1/metadata/…`).
+pub const DEFAULT_API_URL: &str = "https://api.listenbrainz.org";
 /// ListenBrainz asks for at most one request a second.
 pub const INTERVAL: Duration = Duration::from_secs(1);
 /// The data set ListenBrainz' own artist pages use: 7500 days of sittings (songs at most 300 s
@@ -26,12 +29,14 @@ const ALGORITHM: &str = "session_based_days_7500_session_300_contribution_5_thre
 pub struct SimilarArtists {
     web: Web,
     base: String,
+    /// ListenBrainz proper, for genres.
+    api: String,
 }
 
 impl SimilarArtists {
     pub fn new(base: &str, agent: &str, interval: Duration) -> Result<Self, ProviderError> {
         let web = Web::new(Source::ListenBrainz, "ListenBrainz", agent, interval)?;
-        Ok(Self { web, base: base.trim_end_matches('/').to_owned() })
+        Ok(Self { web, base: base.trim_end_matches('/').to_owned(), api: DEFAULT_API_URL.to_owned() })
     }
 }
 
@@ -41,6 +46,40 @@ struct Row {
     artist_mbid: Option<String>,
     name: Option<String>,
     score: u32,
+}
+
+/// What `/1/metadata/…?inc=tag` says of one record.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Tagged {
+    artist_mbid: Option<String>,
+    tag: Tags,
+}
+
+/// Its own tags beside those of its artists and its album.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Tags {
+    artist: Vec<Tag>,
+    recording: Vec<Tag>,
+    release_group: Vec<Tag>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Tag {
+    tag: String,
+    #[serde(default)]
+    count: i64,
+    /// Only the tags that are genres have one ("seen live" hasn't).
+    #[serde(default)]
+    genre_mbid: Option<String>,
+}
+
+/// The genres among `tags`, each with its share of the most voted one's; those voted down are left out.
+fn shares(tags: &[Tag]) -> Vec<GenreShare> {
+    let votes = |t: &Tag| u32::try_from(t.count).ok().filter(|n| *n > 0 && t.genre_mbid.is_some());
+    let top = tags.iter().filter_map(votes).max().unwrap_or(1);
+    tags.iter().filter_map(|t| Some((t.tag.clone(), Share::of(votes(t)?, top)))).collect()
 }
 
 impl MetadataSource for SimilarArtists {
@@ -87,6 +126,26 @@ impl MetadataSource for SimilarArtists {
             related,
             payload: payload.to_owned(),
         })
+    }
+
+    async fn genres(&self, kind: RecordKind, ids: &[String]) -> Result<Vec<(String, Vec<GenreShare>)>, SourceError> {
+        let (path, name) = match kind {
+            RecordKind::Artist => ("artist", "artist_mbids"),
+            RecordKind::ReleaseGroup => ("release_group", "release_group_mbids"),
+            RecordKind::Recording => ("recording", "recording_mbids"),
+            _ => return Ok(Vec::new()),
+        };
+        let url = format!("{}/1/metadata/{path}/", self.api);
+        let joined = ids.join(",");
+        let asked = self.web.http.get(url).query(&[(name, joined.as_str()), ("inc", "tag")]);
+        let Some(body) = self.web.text(asked).await? else { return Ok(Vec::new()) };
+        if kind == RecordKind::Artist {
+            let rows: Vec<Tagged> = self.web.parse(&body)?;
+            return Ok(rows.into_iter().filter_map(|r| Some((r.artist_mbid?, shares(&r.tag.artist)))).collect());
+        }
+        let rows: HashMap<String, Tagged> = self.web.parse(&body)?;
+        let of = |t: Tagged| if kind == RecordKind::Recording { t.tag.recording } else { t.tag.release_group };
+        Ok(rows.into_iter().map(|(id, t)| (id, shares(&of(t)))).collect())
     }
 
     fn candidates(&self, _: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> {

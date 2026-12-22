@@ -15,8 +15,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use chorus_domain::retry::RetryClass;
-use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError};
-use chorus_metadata::model::{RecordKind, RecordRef, Source};
+use chorus_metadata::lookup::{Capabilities, GenreShare, MetadataSource, Query, Record, SourceError};
+use chorus_metadata::model::{RecordKind, RecordRef, Share, Source};
 use chorus_metadata::neighbours::{Neighbour, SharedSongs};
 use chorus_metadata::normal::{NameKey, Title};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
@@ -433,5 +433,26 @@ impl MetadataSource for Catalogue {
             Vec::new()
         };
         Ok(found.into_iter().take(limit).filter_map(Document::record).collect())
+    }
+
+    async fn genres(&self, kind: RecordKind, ids: &[String]) -> Result<Vec<(String, Vec<GenreShare>)>, SourceError> {
+        if kind != RecordKind::Artist {
+            return Ok(Vec::new());
+        }
+        let mut out = Vec::new();
+        for id in ids {
+            let Some(bytes) = spotify_bytes(id) else { continue };
+            let names = sqlx::query_scalar::<_, String>(
+                "SELECT g.name FROM artist_genre a JOIN genre g ON g.code = a.genre
+                 WHERE a.artist = (SELECT rowid FROM artist WHERE sp_id = ?) ORDER BY g.name",
+            )
+            .bind(bytes.to_vec())
+            .fetch_all(&self.db)
+            .await
+            .map_err(|e| failed(&e))?;
+            // It lists them without votes.
+            out.push((id.clone(), names.into_iter().map(|n| (n, Share::FULL)).collect()));
+        }
+        Ok(out)
     }
 }

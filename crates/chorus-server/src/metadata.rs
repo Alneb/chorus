@@ -249,6 +249,15 @@ pub fn relating(metadata: Metadata, every: Duration) -> Job {
     .when_due()
 }
 
+/// Ask the sources beside MusicBrainz for genres in the background [G-330].
+pub fn genres(metadata: Metadata, every: Duration) -> Job {
+    Job::new("genres", every, move || {
+        let metadata = metadata.clone();
+        async move { Ok(metadata.genres_pass(PER_PASS).await?) }
+    })
+    .when_due()
+}
+
 /// Link songs to the catalogue file in the background (local reads, whole library in one pass).
 pub fn linking(metadata: Metadata, every: Duration) -> Job {
     Job::new("catalogue links", every, move || {

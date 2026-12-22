@@ -111,7 +111,7 @@ pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
 pub use download::{Download, DownloadFacts, DownloadRow, DownloadState, Filed, FiledAt};
 pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
-pub use genre::GenreRow;
+pub use genre::{GenreRow, genre_key};
 pub use guess::KeptGuess;
 pub use guest::{GuestSong, GuestTrack};
 pub use heard::{Forgotten, Heard, HeardOrder, HeardQuery};
