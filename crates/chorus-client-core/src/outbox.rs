@@ -14,6 +14,7 @@ use chorus_domain::listen::{EventSeq, PlayEventKind, PlayId};
 use chorus_domain::time::UnixMs;
 use chorus_wire::plays::PlayEventIn;
 use sqlx::Row;
+use sqlx::sqlite::SqliteRow;
 use thiserror::Error;
 use tokio::sync::Notify;
 use tracing::{info, warn};
@@ -104,7 +105,6 @@ impl Outbox {
         rows.iter().map(|r| Ok((r.try_get(0)?, r.try_get(1)?))).collect()
     }
 
-    /// The oldest events, at most `limit`, optionally of one play only.
     /// The oldest unsent events (a "waiting to be sent" view; tests).
     pub async fn peek(&self, limit: u32) -> Result<Vec<PlayEventIn>, OutboxError> {
         self.oldest(limit, None).await
@@ -123,21 +123,20 @@ impl Outbox {
         }
         .fetch_all(self.mirror.pool())
         .await?;
-        rows.iter()
-            .map(|r| {
-                let event: String = r.try_get(4)?;
-                Ok(PlayEventIn {
-                    play: r.try_get(0)?,
-                    seq: r.try_get(1)?,
-                    track: {
-                        let t: String = r.try_get(2)?;
-                        Uid::parse(&t).map_err(|_| OutboxError::Corrupt(format!("track {t:?}")))?
-                    },
-                    at: UnixMs(r.try_get(3)?),
-                    event: serde_json::from_str(&event).map_err(|e| OutboxError::Corrupt(format!("{event}: {e}")))?,
-                })
-            })
-            .collect()
+        rows.iter().map(event_of).collect()
+    }
+
+    /// The first play waiting that this version can't read (a newer one wrote it), and why.
+    async fn unreadable(&self) -> Result<Option<(String, String)>, OutboxError> {
+        let rows = sqlx::query("SELECT play, seq, track, at, event FROM play_outbox ORDER BY rowid")
+            .fetch_all(self.mirror.pool())
+            .await?;
+        for r in &rows {
+            if let Err(OutboxError::Corrupt(why)) = event_of(r) {
+                return Ok(Some((r.try_get(0)?, why)));
+            }
+        }
+        Ok(None)
     }
 
     async fn delete(&self, sent: &[PlayEventIn]) -> Result<(), OutboxError> {
@@ -181,12 +180,21 @@ impl Outbox {
     pub async fn flush(&self, api: &Api) -> Result<Flushed, OutboxError> {
         let (mut sent, mut refused) = (0, 0);
         loop {
-            let batch = self.oldest(BATCH, None).await?;
+            let batch = match self.oldest(BATCH, None).await {
+                Err(OutboxError::Corrupt(why)) => {
+                    // One row nobody can read would hold every later play for ever.
+                    let Some((play, why)) = self.unreadable().await? else { return Err(OutboxError::Corrupt(why)) };
+                    warn!(play, why, "outbox: a play this version can't read; set aside");
+                    refused += self.set_aside(&play, &why).await?;
+                    continue;
+                }
+                read => read?,
+            };
             if batch.is_empty() {
                 return Ok(Flushed::Done { sent, refused });
             }
             match api.post_plays(&batch).await {
-                Ok(_) => {
+                Ok(_) | Err(Failure::Unknown(_)) => {
                     self.delete(&batch).await?;
                     sent += batch.len() as u64;
                 }
@@ -256,4 +264,16 @@ impl Outbox {
             }
         })
     }
+}
+
+/// A row of `play, seq, track, at, event`.
+fn event_of(r: &SqliteRow) -> Result<PlayEventIn, OutboxError> {
+    let (track, event): (String, String) = (r.try_get(2)?, r.try_get(4)?);
+    Ok(PlayEventIn {
+        play: r.try_get(0)?,
+        seq: r.try_get(1)?,
+        track: Uid::parse(&track).map_err(|_| OutboxError::Corrupt(format!("track {track:?}")))?,
+        at: UnixMs(r.try_get(3)?),
+        event: serde_json::from_str(&event).map_err(|e| OutboxError::Corrupt(format!("{event}: {e}")))?,
+    })
 }

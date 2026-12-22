@@ -44,7 +44,6 @@ use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
 use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
 use chorus_wire::sinks::{AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
-use chorus_wire::sync::SyncPage;
 use reqwest::header::HeaderMap;
 use reqwest::{Method, StatusCode, Url};
 use serde::Serialize;
@@ -73,6 +72,9 @@ pub enum Failure {
     /// A success whose body isn't what this client expects.
     #[error("unexpected answer from the server: {0}")]
     Decode(String),
+    /// A success that is whole, but says something this version doesn't know: the server is newer.
+    #[error("this version doesn't understand the server's answer: {0}")]
+    Unknown(String),
 }
 
 /// What went wrong with a connection, in words for a person: reqwest's own name the whole address, which
@@ -105,7 +107,7 @@ impl Failure {
             Self::BadUrl(_) => Admission::Refused,
             // A decode failure is retried too: only safe because every request this client
             // retries is idempotent (play events are keyed by (play, seq); sync is read-only).
-            Self::Unreachable(_) | Self::Away(_) | Self::Decode(_) => Admission::Retry,
+            Self::Unreachable(_) | Self::Away(_) | Self::Decode(_) | Self::Unknown(_) => Admission::Retry,
             Self::Status { status, .. } => match status.as_u16() {
                 401 | 403 => Admission::HoldForCredentials,
                 408 | 429 | 500..=599 => Admission::Retry,
@@ -226,6 +228,11 @@ impl Api {
         decode(path, &bytes)
     }
 
+    /// The answer as it came.
+    pub(crate) async fn bytes(&self, method: Method, path: &str) -> Result<Vec<u8>, Failure> {
+        self.call::<()>(method, self.at(path)?, None).await
+    }
+
     /// For routes that answer `204 No Content`.
     pub(crate) async fn send_empty<B: Serialize + ?Sized>(
         &self,
@@ -317,18 +324,6 @@ impl Api {
         let bytes = self.call(method, url, body).await?;
         decode(path, &bytes)
     }
-
-    /// `GET /api/sync?since&limit`.
-    pub async fn sync(&self, since: i64, limit: u32) -> Result<SyncPage, Failure> {
-        self.sync_from(since, None, limit).await
-    }
-
-    /// [`Self::sync`] with the mark that came with the cursor `since`.
-    pub async fn sync_from(&self, since: i64, mark: Option<i64>, limit: u32) -> Result<SyncPage, Failure> {
-        let mark = mark.map(|m| format!("&mark={m}")).unwrap_or_default();
-        self.get(&format!("api/sync?since={since}{mark}&limit={limit}")).await
-    }
-
     /// One page of artists, alphabetical.
     /// Artists by id after `after` (keyset paging: full copies; `0` for the first page).
     pub async fn artists_after(&self, after: i64, limit: u32) -> Result<Page<ArtistDto>, Failure> {
@@ -875,8 +870,11 @@ pub enum QueueEditError {
     Failed(#[from] Failure),
 }
 
-fn decode<T: DeserializeOwned>(what: &str, bytes: &[u8]) -> Result<T, Failure> {
-    serde_json::from_slice(bytes).map_err(|e| Failure::Decode(format!("{what}: {e}")))
+pub(crate) fn decode<T: DeserializeOwned>(what: &str, bytes: &[u8]) -> Result<T, Failure> {
+    serde_json::from_slice(bytes).map_err(|e| {
+        let why = format!("{what}: {e}");
+        if e.is_data() { Failure::Unknown(why) } else { Failure::Decode(why) }
+    })
 }
 
 /// The server's `{"error": "…"}` message, else the body as text (cut to 500 characters).
@@ -944,7 +942,7 @@ mod tests {
 
     #[test]
     fn sync_pages_decode_flattened_changes() {
-        let page: SyncPage = serde_json::from_str(
+        let page: chorus_wire::sync::SyncPage = serde_json::from_str(
             r#"{"reset":false,"changes":[{"seq":41,"at":1,"entity":"release","id":"0190f3a4-7b2c-7d3e-8f40-123456789abc","op":"upsert"},
                 {"seq":42,"at":2,"entity":"queue","version":3}],"cursor":42,"latest":42,"more":false}"#,
         )

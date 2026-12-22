@@ -59,6 +59,35 @@ async fn what_is_kept_plays_with_no_network() {
     session.shutdown().await;
 }
 
+/// Two songs whose files the server can't read: asked for again and again, they kept every song after them away.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_song_the_server_cannot_send_holds_up_no_other() {
+    use chorus_domain::audio::Codec;
+    use chorus_store::testutil::{add_file, file};
+    let server = support::start().await;
+    crate::audio::write_tracks(&server, 48_000, 96_000);
+    let mut wanted = Vec::new();
+    for n in 3..=4 {
+        let at = format!("Sync/Burial/Untrue/0{n}.flac");
+        std::fs::write(server.dir.path().join("lib").join(&at), b"not music").unwrap();
+        let (_, track) = add_file(&server.store, &file(&at, &format!("Broken {n}"), n, Codec::Flac)).await;
+        wanted.push(server.store.uid_of(track).await.unwrap().unwrap());
+    }
+    let good = server.tracks[1].0;
+    wanted.push(good);
+    let data = tempfile::tempdir().unwrap();
+    let (account, opts) = setting(&server, data.path());
+    let (session, streams) = session::start(&account, &opts).await.unwrap();
+    until(&streams.sync, "the first sync", SyncView::synced).await;
+    let mirror = session.client.reads();
+    for song in wanted {
+        mirror.set_pin(Pin::Track(song), true).await.unwrap();
+    }
+    session.offline.retry();
+    until(&session.offline.view(), "the song that can be had", |v| v.here.contains(&good)).await;
+    session.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_session_syncs_browses_searches_and_plays() {
     let server = support::start().await;

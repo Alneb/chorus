@@ -637,6 +637,11 @@ impl Hub {
         }
         // Another song is current now: the one still to be told is no longer wanted.
         room.owed.take_if(|o| Some(o.entry) != entry);
+        // Nobody who plays is there to say where it is: what was heard of the song before is not where this one is.
+        let there = room.session.player().is_some_and(|s| room.reachable(s.who).is_ok());
+        if !there && room.heard.entry.is_some_and(|heard| Some(heard) != entry) {
+            room.heard = Heard { playing: false, position_ms: 0, entry, ..room.heard };
+        }
         if let (true, Some(entry)) = (play, entry) {
             room.picked(entry);
         }

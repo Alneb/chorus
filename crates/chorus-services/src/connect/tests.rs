@@ -487,3 +487,24 @@ fn a_song_picked_for_a_player_that_is_away_waits_for_it() {
     let mut again = Client::join_quietly(&hub, "phone", 10_000);
     assert_eq!(again.commands(), []);
 }
+
+/// A phone lost the network in the middle of a song, and another device went on to the next one: that one had the
+/// first one's position when the phone was given up.
+#[test]
+fn a_lost_players_position_is_not_the_next_songs() {
+    use chorus_domain::queue::{Queue, QueueOp};
+    let hub = Hub::new();
+    let (phone, _desk, epoch) = phone_plays(&hub);
+    let mut q = Queue::default();
+    q.apply(QueueOp::Replace { tracks: vec![Uid::from_u128(1), Uid::from_u128(2)], start: 0 }).unwrap();
+    let at_first =
+        ClientMsg::State { epoch: Some(epoch), playing: true, position_ms: 60_000, entry: q.current(), volume: None };
+    phone.say(&hub, at_first, 2_000);
+    assert_eq!(hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000)), Some(SavePosition(63_000)));
+    let second = q.entries()[1].id;
+    q.apply(QueueOp::Jump { entry: second }).unwrap();
+    let (entries, current) = (q.entries(), q.current());
+    let queue = QueueDto { version: q.version(), entries, current, repeat: q.repeat(), position_ms: 0, state: None };
+    hub.edited(U, queue, false);
+    assert_eq!(hub.tick(U, UnixMs(5_000 + GRACE_MS)), Some(SavePosition(0)));
+}

@@ -62,23 +62,23 @@ impl Api {
         after: i64,
         limit: u32,
     ) -> Result<SnapshotPage<ReleaseGroupPage>, Failure> {
-        self.get(&format!("api/sync/snapshot/release-groups?after={after}&limit={limit}")).await
+        self.mirrored(&format!("api/sync/snapshot/release-groups?after={after}&limit={limit}"), "items").await
     }
 
     pub async fn snapshot_releases(&self, after: i64, limit: u32) -> Result<SnapshotPage<EditionPage>, Failure> {
-        self.get(&format!("api/sync/snapshot/releases?after={after}&limit={limit}")).await
+        self.mirrored(&format!("api/sync/snapshot/releases?after={after}&limit={limit}"), "items").await
     }
 
     pub async fn snapshot_recordings(&self, after: i64, limit: u32) -> Result<SnapshotPage<RecordingPage>, Failure> {
-        self.get(&format!("api/sync/snapshot/recordings?after={after}&limit={limit}")).await
+        self.mirrored(&format!("api/sync/snapshot/recordings?after={after}&limit={limit}"), "items").await
     }
 
     pub async fn snapshot_recording_copies(&self, after: i64, limit: u32) -> Result<SnapshotPage<CopyList>, Failure> {
-        self.get(&format!("api/sync/snapshot/recording-copies?after={after}&limit={limit}")).await
+        self.mirrored(&format!("api/sync/snapshot/recording-copies?after={after}&limit={limit}"), "items").await
     }
 
     pub async fn snapshot_artists(&self, after: i64, limit: u32) -> Result<SnapshotPage<ArtistProfile>, Failure> {
-        self.get(&format!("api/sync/snapshot/artists?after={after}&limit={limit}")).await
+        self.mirrored(&format!("api/sync/snapshot/artists?after={after}&limit={limit}"), "items").await
     }
 
     // Manual edits (MANUAL-EDITS.md, scope `curate`): each field present is one undoable

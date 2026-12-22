@@ -218,6 +218,16 @@ pub(crate) async fn change_uid(conn: &mut SqliteConnection, change: &Change) -> 
         .await?)
 }
 
+/// Whether `uuid` named a row of `entity` that was deleted.
+pub(crate) async fn is_retired(conn: &mut SqliteConnection, entity: &str, uuid: Uuid) -> Result<bool> {
+    let found: Option<i64> = sqlx::query_scalar("SELECT 1 FROM retired_uid WHERE entity = ? AND uuid = ?")
+        .bind(entity)
+        .bind(uuid.to_string())
+        .fetch_optional(conn)
+        .await?;
+    Ok(found.is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec;

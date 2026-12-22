@@ -520,7 +520,14 @@ impl WriteTx {
         .await
         .map_err(StoreError::from)
         .map_err(taken)?;
+        self.folders_changed(owner);
         Ok(Id::from_raw(id))
+    }
+
+    /// Tell `owner`'s devices that their folders changed: an empty one shows in no playlist's change. It is said
+    /// as a change of a playlist that isn't there, which makes every client read the list again.
+    fn folders_changed(&mut self, owner: UserId) {
+        self.record(Change::Playlist { user: owner, id: Id::from_raw(0), op: Op::Upsert });
     }
 
     /// A new, empty, static playlist of `owner`'s.
@@ -551,21 +558,12 @@ impl WriteTx {
         match found {
             Some(f) if f.owner == owner.raw() => Ok(Id::from_raw(f.id)),
             Some(_) => Err(StoreError::Refused(format!("playlist id {uuid} is already used"))),
-            None if self.playlist_is_gone(&text).await? => {
-                Err(StoreError::Refused(format!("playlist {uuid} was deleted")))
+            // Its answer was lost and it was deleted since: sent again, it would come back empty.
+            None if crate::uid::is_retired(self.conn(), "playlist", uuid.uuid()).await? => {
+                Err(StoreError::Refused("this playlist was deleted meanwhile".into()))
             }
             None => self.insert_playlist(owner, folder, name, None, Some(uuid)).await,
         }
-    }
-
-    async fn playlist_is_gone(&mut self, uuid: &str) -> Result<bool> {
-        let gone = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM retired_uid WHERE entity = 'playlist' AND uuid = ?) AS "gone!: bool""#,
-            uuid
-        )
-        .fetch_one(self.conn())
-        .await?;
-        Ok(gone)
     }
 
     /// A new, empty playlist mirroring one made elsewhere (`kind = 'external'`), e.g. a
@@ -796,6 +794,7 @@ impl WriteTx {
             .map_err(StoreError::from)
             .map_err(taken)?;
         if r.rows_affected() > 0 {
+            self.folders_changed(owner);
             self.touch_folder_tree(folder).await?;
         }
         Ok(())
@@ -831,6 +830,7 @@ impl WriteTx {
             .map_err(StoreError::from)
             .map_err(taken)?;
         if r.rows_affected() > 0 {
+            self.folders_changed(owner);
             self.touch_folder_tree(folder).await?;
         }
         Ok(())
@@ -848,6 +848,7 @@ impl WriteTx {
         contents: FolderContents,
     ) -> Result<()> {
         self.require_folder(owner, folder).await?;
+        self.folders_changed(owner);
         let f = folder.raw();
         if contents == FolderContents::Delete {
             for playlist in self.folder_tree_playlists(folder).await? {

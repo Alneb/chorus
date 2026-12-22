@@ -103,6 +103,7 @@ pub async fn changes(
     Query(q): Query<SyncQuery>,
 ) -> Result<Json<SyncPage>, ApiError> {
     let read_failed = internal("sync read failed");
+    let p = &auth.principal;
     let limit = q.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     // The window is read first: every seq <= window.latest was committed before the page query
     // starts, so jumping the cursor to it (below) can't skip a change the page didn't see.
@@ -114,12 +115,11 @@ pub async fn changes(
             changes: Vec::new(),
             cursor: window.latest,
             mark: mark_of(&state, window.latest).await.map_err(|e| read_failed(&e))?,
-            shape: Some(MIRROR_SHAPE),
+            shape: Some(shape_for(p)),
             latest: window.latest,
             more: false,
         }));
     }
-    let p = &auth.principal;
     let entries = told_since(&state, p, q.since, limit).await.map_err(|e| read_failed(&e))?;
     let more = entries.len() == limit as usize;
     let last = entries.last().map_or(q.since, |e| e.seq);
@@ -132,10 +132,17 @@ pub async fn changes(
         changes,
         cursor,
         mark,
-        shape: Some(MIRROR_SHAPE),
+        shape: Some(shape_for(p)),
         latest: window.latest.max(last),
         more,
     }))
+}
+
+/// [`MIRROR_SHAPE`], and another number for each way of holding less than everything (a guest, a key that may
+/// not read the lists): when that changes, no change in the log says so, and the client copies afresh.
+fn shape_for(p: &Principal) -> u32 {
+    let less = [guests::guest(p).is_some(), !p.holds(Scope::Playlists)];
+    MIRROR_SHAPE ^ less.into_iter().enumerate().map(|(bit, on)| u32::from(on) << bit).sum::<u32>()
 }
 
 /// A cursor's mark: when the change it names was committed.
@@ -192,6 +199,7 @@ fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
         && !matches!(
             c,
             Change::Listen { .. }
+                | Change::Playlist { .. }
                 | Change::Queue { .. }
                 | Change::Request { .. }
                 | Change::Settings { .. }
@@ -214,7 +222,8 @@ fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
         Change::Release { op, .. } => S::Release { id: Uid::from_uuid(uid?), op },
         Change::Recording { op, .. } => S::Recording { id: Uid::from_uuid(uid?), op },
         Change::Assets { .. } => S::Assets { recording: Uid::from_uuid(uid?) },
-        Change::Playlist { op, .. } => S::Playlist { id: Uid::from_uuid(uid?), op },
+        // Without an id: the folders changed. No playlist has the nil id, and the list is read again.
+        Change::Playlist { op, .. } => S::Playlist { id: Uid::from_uuid(uid.unwrap_or_default()), op },
         Change::Like { op, .. } => S::Like { recording: Uid::from_uuid(uid?), op },
         Change::AlbumStar { op, .. } => S::AlbumStar { group: Uid::from_uuid(uid?), op },
         Change::ArtistStar { op, .. } => S::ArtistStar { artist: Uid::from_uuid(uid?), op },

@@ -56,6 +56,8 @@ struct Intent {
     late: bool,
     /// Picked for the device that plays, which is told to play it.
     play: bool,
+    /// It was sent and nothing was heard of it: the server may have it.
+    unsure: bool,
 }
 
 /// Whether `op` adds songs and leaves what plays alone.
@@ -98,6 +100,8 @@ impl QueueSync {
         let mut qs = Self::new(base);
         let dropped = ops.into_iter().filter_map(|op| qs.edit(op.clone()).err().map(|e| (op, e))).collect();
         qs.mark_late();
+        // The app may have ended just before the answer.
+        qs.mark_unsure();
         (qs, dropped)
     }
 
@@ -138,7 +142,7 @@ impl QueueSync {
         let created = apply(&mut self.local, &op)?;
         self.next_seq += 1;
         self.revision += 1;
-        self.pending.push_back(Intent { seq: self.next_seq, op, created, late: false, play });
+        self.pending.push_back(Intent { seq: self.next_seq, op, created, late: false, play, unsure: false });
         Ok(())
     }
 
@@ -147,10 +151,17 @@ impl QueueSync {
         self.pending.iter_mut().for_each(|i| (i.late, i.play) = (true, false));
     }
 
+    /// The answer to the edit sent last was lost: it may be in the server's queue already.
+    pub fn mark_unsure(&mut self) {
+        if let Some(first) = self.pending.front_mut() {
+            first.unsure = true;
+        }
+    }
+
     /// Before adopting `server`: if the queue moved on, forget the late intents that don't only
     /// add songs. Answers how many.
     pub fn forget_late(&mut self, server: &Queue) -> usize {
-        if server.version() <= self.base.version() {
+        if server.version() == self.base.version() {
             return 0;
         }
         let before = self.pending.len();
@@ -182,14 +193,35 @@ impl QueueSync {
         self.rederive(ids)
     }
 
-    /// A newer server queue (someone else's edit, or a 409's body): replay the intents on it.
-    /// An older or equal version changes nothing.
-    pub fn adopt(&mut self, server: Queue) -> Option<Remap> {
-        if server.version() <= self.base.version() {
-            return None;
+    /// Whether a queue the server told is older than what is known here (or the same): two edits at once can be
+    /// told in the wrong order.
+    pub fn is_old(&self, server: &Queue) -> bool {
+        server.version() <= self.base.version()
+    }
+
+    /// The server's queue now, whatever its version (a restored server counts from a lower one again): someone
+    /// else's edit, or a 409's body. The intents are replayed on it, save songs that turn out to be in it.
+    pub fn adopt(&mut self, server: Queue) -> Remap {
+        if self.first_landed(&server)
+            && let Some(first) = self.pending.front().map(|i| i.seq)
+        {
+            return self.confirmed(first, server);
         }
         self.base = server;
-        Some(self.rederive(HashMap::new()))
+        self.rederive(HashMap::new())
+    }
+
+    /// Whether the songs the first intent adds are in `server` though its answer never came. It was made on `base`,
+    /// so nothing can have been added before them. Other intents may be repeated: they say how things end up.
+    fn first_landed(&self, server: &Queue) -> bool {
+        let Some(first) = self.pending.front().filter(|i| i.unsure && only_adds(&i.op)) else { return false };
+        let tracks = |entries: &[Entry]| {
+            let mut t: Vec<TrackUid> = entries.iter().map(|e| e.track).collect();
+            t.sort_unstable();
+            t
+        };
+        let new = new_entries(&self.base, server);
+        !self.is_old(server) && new.get(..first.created.len()).is_some_and(|n| tracks(n) == tracks(&first.created))
     }
 
     /// The server refused intent `seq` (422/400): forget it.
@@ -208,7 +240,7 @@ impl QueueSync {
             match apply(&mut local, &op) {
                 Ok(created) => {
                     pair(&intent.created, &created, &mut ids);
-                    kept.push_back(Intent { seq: intent.seq, op, created, late: intent.late, play: intent.play });
+                    kept.push_back(Intent { op, created, ..intent });
                 }
                 Err(e) => dropped.push((op, e)),
             }
@@ -332,13 +364,13 @@ mod tests {
         let moved =
             server(&[QueueOp::Append { tracks: t(&[1, 2]) }, QueueOp::Replace { tracks: t(&[5, 6]), start: 0 }]);
         assert_eq!(s.forget_late(&moved), 1);
-        s.adopt(moved.clone()).unwrap();
+        s.adopt(moved.clone());
         assert_eq!(tracks(s.local()), [5, 7, 6], "what plays stays; the added song waits in the user's queue");
 
         let mut live = QueueSync::new(base);
         live.pick(ops[1].clone()).unwrap();
         assert_eq!(live.forget_late(&moved), 0, "just asked for: it wins, as before");
-        live.adopt(moved).unwrap();
+        live.adopt(moved);
         assert!(live.next_to_send().unwrap().1.play, "replayed after a conflict, it is still picked");
         live.mark_late();
         assert!(!live.picks(), "nothing starts to play hours later");
@@ -374,7 +406,7 @@ mod tests {
         assert_eq!(first.expect, QueueVersion(0));
 
         let theirs = server(&[QueueOp::Append { tracks: t(&[1, 2]) }]);
-        let remap = s.adopt(theirs.clone()).unwrap();
+        let remap = s.adopt(theirs.clone());
         assert_eq!(remap.dropped, vec![]);
         // Replace wins (it replaces), the ids moved past the server's, the jump followed.
         assert_eq!(tracks(s.local()), [10, 11]);
@@ -434,13 +466,13 @@ mod tests {
         // Someone else removed entry 2 first.
         let mut srv = base;
         srv.apply(QueueOp::Remove { entries: vec![ids[1]] }).unwrap();
-        let r = s.adopt(srv.clone()).unwrap();
+        let r = s.adopt(srv.clone());
         assert_eq!(r.dropped.len(), 1);
         assert!(matches!(r.dropped[0].1, QueueError::UnknownEntry(_)));
         assert_eq!(tracks(s.local()), [1, 3, 4]);
         assert_eq!(s.pending(), 1);
         // A stale server queue is ignored; a refusal forgets the intent.
-        assert_eq!(s.adopt(srv.clone()), None);
+        assert!(s.is_old(&srv));
         let (seq, _) = s.next_to_send().unwrap();
         s.refused(seq);
         assert_eq!((s.pending(), tracks(s.local())), (0, vec![1, 3]));

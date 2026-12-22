@@ -285,7 +285,7 @@ pub use source_link::{LinkCandidate, Linked, LookupAnswer, SourceCounts, SourceL
 /// One step of a merge, as needed to reverse it. Replayed backwards by [`WriteTx::undo_event`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
-enum Step {
+pub(crate) enum Step {
     /// These rows (found by their keys *after* the move) had `column = from`.
     Moved { table: String, column: String, from: i64, keys: Vec<Map<String, Value>> },
     /// This row was deleted.
@@ -587,7 +587,7 @@ impl WriteTx {
                     self.record_credited(into).await?;
                 }
             }
-            Ok(())
+            self.record_marks(kind, into).await
         })
     }
 
@@ -655,7 +655,7 @@ impl WriteTx {
         Ok(())
     }
 
-    async fn release_ids_where(&mut self, column: &'static str, id: i64) -> Result<Vec<i64>> {
+    pub(crate) async fn release_ids_where(&mut self, column: &'static str, id: i64) -> Result<Vec<i64>> {
         let sql = match column {
             "recording_id" => "SELECT DISTINCT release_id FROM track WHERE recording_id = ?",
             _ => "SELECT id FROM release WHERE release_group_id = ?",
@@ -856,6 +856,7 @@ impl WriteTx {
             }
             self.record_unmerge(&payload);
             self.record_artist_unmerge(&payload).await?;
+            self.record_split(&steps).await?;
         }
         if row.kind == "link_source" {
             self.after_link_undo(&payload).await?;
