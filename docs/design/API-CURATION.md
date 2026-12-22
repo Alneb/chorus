@@ -122,8 +122,8 @@ The server also watches the enabled library directories (`chorus-server::watcher
   "Vol. 2", "St. Anger" or "R.E.M." was dropped before, its name read as an extension; inotify sends
   one event for a whole tree moved in); a moved-away entry, which nothing can look at any more; an
   overflowed kernel queue (below). A file being created
-  or growing (`Modify(Data)`) never counts, so a slow copy is read once it is complete instead of
-  every 30 s half-written. Cover images don't count: covers are looked up on disk when asked for,
+  or growing (`Modify(Data)`) starts no scan, so a slow copy is read once it is complete instead of
+  half-written; it does keep a burst going (below). Cover images don't count: covers are looked up on disk when asked for,
   never indexed. Tools' hidden entries (`.stfolder`, `.tuna-incoming`) and chorus's own playlist
   folder (`Places::playlists()`, which the mirror writes and the playlist import skips) never count.
   Links are not followed (`with_follow_symlinks(false)`), as the scan doesn't follow them; a library
@@ -135,7 +135,10 @@ The server also watches the enabled library directories (`chorus-server::watcher
   scanned. In that order: whatever lands in between is either seen by the new watch or found by
   the scan.
 - **One flag, not a queue.** notify's thread sets a `dirty` flag and wakes the loop; nothing grows
-  with the number of events. A burst ends after 3 s without a change, or 30 s after it began.
+  with the number of events. A burst ends after 3 s in which nothing changed and
+  no file grew, or 15 minutes after it began. The long limit is for a move from another disk: it copies
+  every file before it removes the first, and a scan in the middle would take the copies for new
+  files and lose what a move keeps [G-430]. A copy that never rests is still scanned four times an hour.
 - **Scans never overlap.** The watcher starts one scan and waits for it to end; a scan already
   running (a person's, a download's) is waited out first. A change during a scan sets the flag
   again, so exactly one more scan follows. A scan that panics gives its slot back
@@ -168,7 +171,8 @@ The server also watches the enabled library directories (`chorus-server::watcher
 
 What it still misses:
 
-- **A long copy.** The 30 s cap scans in the middle of it [G-430].
+- **A copy of more than 15 minutes.** The limit scans in the middle of it, so such a move between
+  disks still looks like new files.
 - **A disk mounted inside a library directory.** Only the library directory's own mount is compared
   [G-431].
 - **Kernels before 6.8** have no mount id that is never reused (`STATX_MNT_ID_UNIQUE`). They give the
