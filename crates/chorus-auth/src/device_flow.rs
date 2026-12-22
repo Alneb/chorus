@@ -33,6 +33,7 @@ use openidconnect::core::{
 use openidconnect::{AccessToken, Client, ClientId, IdToken, IdTokenVerifier, IssuerUrl, JsonWebKeySet, Nonce};
 
 use crate::hash_api_key;
+use crate::keys::{KeySet, Keys, may_be_newer};
 use crate::oidc::{GroupsClaim, Identity, OidcClient, OidcError, OidcPolicy, back_channel, top_up};
 
 /// The default client id of chorus's own device-flow client (registered at the IdP as public).
@@ -46,11 +47,29 @@ const SPENT_MAX: usize = 1000;
 
 type DeviceIdToken = IdToken<GroupsClaim, CoreGenderClaim, CoreJweContentEncryptionAlgorithm, CoreJwsSigningAlgorithm>;
 
+/// Why a token was refused, and whether the IdP's newer keys may change that.
+struct Refused {
+    why: OidcError,
+    newer_keys: bool,
+}
+
+impl From<OidcError> for Refused {
+    fn from(why: OidcError) -> Self {
+        Self { why, newer_keys: false }
+    }
+}
+
+impl From<Refused> for OidcError {
+    fn from(r: Refused) -> Self {
+        r.why
+    }
+}
+
 /// Verifies ID tokens the device client brings, and remembers which were spent.
 pub struct DeviceTokens {
-    issuer: String,
+    issuer: IssuerUrl,
     client_id: String,
-    verifier: IdTokenVerifier<'static, CoreJsonWebKey>,
+    keys: Keys,
     /// Asks the userinfo endpoint; `None` without discovery (tests).
     userinfo: Option<(OidcClient, openidconnect::reqwest::Client)>,
     spent: Mutex<HashMap<[u8; 32], Instant>>,
@@ -59,7 +78,7 @@ pub struct DeviceTokens {
 impl std::fmt::Debug for DeviceTokens {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DeviceTokens")
-            .field("issuer", &self.issuer)
+            .field("issuer", &self.issuer.as_str())
             .field("client_id", &self.client_id)
             .finish_non_exhaustive()
     }
@@ -74,7 +93,7 @@ impl DeviceTokens {
         let meta = CoreProviderMetadata::discover_async(issuer_url, &http)
             .await
             .map_err(|e| OidcError::Discovery { issuer: issuer.to_owned(), reason: e.to_string() })?;
-        let tokens = Self::new(issuer, client_id, meta.jwks().clone())?;
+        let tokens = Self { keys: Keys::of(&meta, http.clone()), ..Self::new(issuer, client_id, meta.jwks().clone())? };
         let client = Client::from_provider_metadata(meta, ClientId::new(client_id.to_owned()), None);
         Ok(Self { userinfo: Some((client, http)), ..tokens })
     }
@@ -83,18 +102,17 @@ impl DeviceTokens {
     pub fn new(issuer: &str, client_id: &str, jwks: JsonWebKeySet<CoreJsonWebKey>) -> Result<Self, OidcError> {
         let issuer_url =
             IssuerUrl::new(issuer.to_owned()).map_err(|e| OidcError::Config(format!("issuer URL: {e}")))?;
-        let verifier = IdTokenVerifier::new_public_client(ClientId::new(client_id.to_owned()), issuer_url, jwks);
         Ok(Self {
-            issuer: issuer.to_owned(),
+            issuer: issuer_url,
             client_id: client_id.to_owned(),
-            verifier,
+            keys: Keys::fixed(jwks),
             userinfo: None,
             spent: Mutex::new(HashMap::new()),
         })
     }
 
     pub fn issuer(&self) -> &str {
-        &self.issuer
+        self.issuer.as_str()
     }
 
     pub fn client_id(&self) -> &str {
@@ -109,7 +127,14 @@ impl DeviceTokens {
         access_token: Option<&str>,
         policy: &OidcPolicy,
     ) -> Result<Identity, OidcError> {
-        let mut identity = self.verify(id_token)?;
+        let known = self.keys.known();
+        let mut identity = match self.verify_with(&known.set, id_token, Utc::now(), Instant::now()) {
+            Err(Refused { why, newer_keys: true }) => match self.keys.newer(&known).await {
+                Some(new) => self.verify_with(&new.set, id_token, Utc::now(), Instant::now())?,
+                None => return Err(why),
+            },
+            out => out?,
+        };
         if let (Some(access), Some((client, http))) = (access_token, &self.userinfo)
             && identity.lacks_profile(policy)
         {
@@ -124,11 +149,25 @@ impl DeviceTokens {
     }
 
     fn verify_at(&self, id_token: &str, now: DateTime<Utc>, mono: Instant) -> Result<Identity, OidcError> {
+        Ok(self.verify_with(&self.keys.known().set, id_token, now, mono)?)
+    }
+
+    fn verifier(&self, keys: &KeySet) -> IdTokenVerifier<'static, CoreJsonWebKey> {
+        IdTokenVerifier::new_public_client(ClientId::new(self.client_id.clone()), self.issuer.clone(), keys.clone())
+    }
+
+    fn verify_with(
+        &self,
+        keys: &KeySet,
+        id_token: &str,
+        now: DateTime<Utc>,
+        mono: Instant,
+    ) -> Result<Identity, Refused> {
         let max_age = TimeDelta::from_std(MAX_ID_TOKEN_AGE).unwrap_or(TimeDelta::MAX);
         let skew = TimeDelta::from_std(CLOCK_SKEW).unwrap_or(TimeDelta::MAX);
         let token: DeviceIdToken =
             id_token.trim().parse().map_err(|e| OidcError::IdToken(format!("not a JWT: {e}")))?;
-        let verifier = self.verifier.clone().set_time_fn(move || now).set_issue_time_verifier_fn(move |iat| {
+        let verifier = self.verifier(keys).set_time_fn(move || now).set_issue_time_verifier_fn(move |iat| {
             if now - iat > max_age {
                 Err(format!(
                     "issued {}s ago; log in again (at most {}s)",
@@ -143,9 +182,11 @@ impl DeviceTokens {
         });
         // No nonce: the device grant has no authorization request to bind one to (module docs).
         let no_nonce = |_: Option<&Nonce>| Ok(());
-        let claims = token.claims(&verifier, no_nonce).map_err(|e| OidcError::IdToken(e.to_string()))?;
+        let claims = token
+            .claims(&verifier, no_nonce)
+            .map_err(|e| Refused { newer_keys: may_be_newer(&e), why: OidcError::IdToken(e.to_string()) })?;
         let identity = Identity {
-            issuer: self.issuer.clone(),
+            issuer: self.issuer.as_str().to_owned(),
             subject: claims.subject().to_string(),
             // The same claims as the browser login (oidc.rs): only `preferred_username` may link.
             preferred_username: claims.preferred_username().map(|u| u.to_string()),
@@ -264,6 +305,21 @@ mod tests {
         assert_eq!((id.issuer.as_str(), id.groups.as_deref()), (ISSUER, Some(["music".to_owned()].as_slice())));
         let again = t.verify_at(&jwt, now, Instant::now()).unwrap_err();
         assert!(again.to_string().contains("already exchanged"), "{again}");
+    }
+
+    /// The IdP changed its key while chorus ran: the next login works, and a forged one still doesn't.
+    #[tokio::test]
+    async fn a_key_the_idp_made_since_is_fetched() {
+        let (keys, asked) = crate::keys::tests::rotated(KeySet::new(vec![]), &jwks()).await;
+        let t = DeviceTokens { keys, ..tokens() };
+        let policy = OidcPolicy::default();
+        let jwt = mint("chorus-tui", "s1", "owner", &["music"], Utc::now());
+        assert!(t.verify(&jwt).is_err(), "not with the old keys");
+        assert_eq!(t.identify(&jwt, None, &policy).await.unwrap().subject, "s1");
+        let again = t.identify(&jwt, None, &policy).await.unwrap_err();
+        assert!(again.to_string().contains("already exchanged"), "{again}");
+        assert!(t.identify(&mint("chorus", "s1", "owner", &[], Utc::now()), None, &policy).await.is_err());
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[test]
