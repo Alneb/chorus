@@ -209,18 +209,18 @@ impl Store {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use chorus_metadata::lookup::RelatedRecord;
     use chorus_metadata::model::{Facts, RecordRef, Share};
 
     use super::*;
     use crate::testutil::store;
 
-    const BURIAL: &str = "11111111-1111-4111-8111-111111111111";
-    const KODE9: &str = "22222222-2222-4222-8222-222222222222";
-    const ACTRESS: &str = "33333333-3333-4333-8333-333333333333";
+    pub(crate) const BURIAL: &str = "11111111-1111-4111-8111-111111111111";
+    pub(crate) const KODE9: &str = "22222222-2222-4222-8222-222222222222";
+    pub(crate) const ACTRESS: &str = "33333333-3333-4333-8333-333333333333";
 
-    fn id(s: &str) -> Mbid<Artist> {
+    pub(crate) fn id(s: &str) -> Mbid<Artist> {
         Mbid::parse(s).unwrap()
     }
 

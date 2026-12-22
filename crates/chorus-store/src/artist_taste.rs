@@ -147,17 +147,11 @@ mod tests {
     use chorus_domain::audio::Codec;
     use chorus_domain::id::{DeviceId, RecordingId};
     use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
+    use chorus_metadata::model::Source;
 
     use super::*;
+    use crate::artist_graph::tests::{ACTRESS, BURIAL, KODE9, id};
     use crate::testutil::{add_file, file, scrobbler, store};
-
-    const BURIAL: &str = "11111111-1111-4111-8111-111111111111";
-    const KODE9: &str = "22222222-2222-4222-8222-222222222222";
-    const ACTRESS: &str = "33333333-3333-4333-8333-333333333333";
-
-    fn id(s: &str) -> Mbid<Artist> {
-        Mbid::parse(s).unwrap()
-    }
 
     async fn listen(
         tx: &mut WriteTx,
