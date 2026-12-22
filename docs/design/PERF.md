@@ -18,6 +18,8 @@ PLAN §3.5 promises these budgets at **100k tracks**:
 bash docs/scripts/perf.sh                 # `perf-release` profile build (release opt, thin LTO) + 100k-track run; exit 1 if a budget is missed
 PERF_PROFILE=release bash docs/scripts/perf.sh   # the deploy build (fat LTO, ~2.5 min more to build)
 bash docs/scripts/perf.sh --tracks 5000   # a quick shakedown
+bash docs/scripts/perf.sh --mode snapshot # a new device's first sync: every page of the five snapshot routes
+bash docs/scripts/perf.sh --mode covers   # a grid of 300 thumbnails, made and then kept
 ./target/perf-release/chorus-perf --help       # --requests, --concurrency, --rebuild, --work-dir, --chorusd
 ```
 
@@ -46,12 +48,13 @@ micro-benchmarks of hot functions, if a regression ever needs one.
    The time covers migrations, `Store::warm`, the bind and the first authentication. The OS page
    cache is warm (the DB was just copied), and dropping it needs root: this is a "process-cold"
    start, not a "disk-cold" one.
-4. **Load.** 11 request kinds × `--requests` (default 200), interleaved, from `--concurrency`
+4. **Load.** 17 request kinds × `--requests` (default 200), interleaved, from `--concurrency`
    (default 8) clients:
    - album pages (all four orders) and single albums;
    - artist pages and single artists;
+   - what the newer clients ask: pages of albums as works, one of them, an edition, a song, an artist's profile;
    - single tracks, search, sync pages, the queue;
-   - Subsonic `getAlbumList2`, `getAlbum` and `search3`, authenticated with `apiKey`.
+   - Subsonic `getAlbumList2`, `getAlbum`, `getArtists` and `search3`, authenticated with `apiKey`.
 
    A request is timed until its whole body has arrived. A 404 counts as an answer (ids are
    random); any other failure fails the run.
@@ -62,6 +65,10 @@ micro-benchmarks of hot functions, if a regression ever needs one.
    reported only). Why PSS: see "RSS vs PSS" below.
 7. **Report:** per-endpoint p50/p95/p99/max (nearest-rank) and the budget table, printed and
    written to `target/perf/report.json`.
+
+**On GitHub:** pushing a branch named `perf/…` runs `.github/workflows/perf.yml`: the server built and run several ways,
+taking turns on one machine, side by side in the run's summary. A shared runner's numbers compare with each other, not with
+the budgets.
 
 It isn't in `gate.sh`: a 100k run takes minutes the first time. Run it before a milestone closes
 and after any change to queries, the store or the server's start-up.

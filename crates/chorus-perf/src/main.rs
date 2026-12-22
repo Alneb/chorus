@@ -7,7 +7,7 @@
 //! ```
 //!
 //! `--mode scrobbles` measures M2 instead (imports, submit-listens, the outbox, listen pages):
-//! see `scrobbles.rs`.
+//! see `scrobbles.rs`; `--mode snapshot` and `--mode covers`: see `walks.rs`.
 //!
 //! Why a runner and not criterion: the budgets are about a whole process (cold start, peak RSS)
 //! and about HTTP as clients see it (p99 under concurrent load, first audio byte), which an
@@ -16,6 +16,7 @@
 
 mod scrobbles;
 mod synth;
+mod walks;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -56,7 +57,8 @@ struct Args {
     /// Rebuild the synthetic database even if a cached one exists.
     #[arg(long)]
     rebuild: bool,
-    /// What to measure: PLAN §3.5's budgets, or M2's scrobble paths (docs/design/PERF.md).
+    /// What to measure: PLAN §3.5's budgets, M2's scrobble paths, a first sync, or a grid of covers
+    /// (docs/design/PERF.md).
     #[arg(long, value_enum, default_value_t = Mode::Budgets)]
     mode: Mode,
     /// Scrobbles mode: listens in the synthetic ListenBrainz export to import.
@@ -71,6 +73,8 @@ struct Args {
 enum Mode {
     Budgets,
     Scrobbles,
+    Snapshot,
+    Covers,
 }
 
 /// PLAN §3.5. Change them only with the owner's agreement: they are the product's promise.
@@ -100,8 +104,11 @@ async fn main() -> Result<()> {
     stage("prepare the synthetic library (cached per size and generator version)");
     let cached = prepare(&args).await?;
 
-    if args.mode == Mode::Scrobbles {
-        return scrobbles::run(&args, &cached).await;
+    match args.mode {
+        Mode::Budgets => {}
+        Mode::Scrobbles => return scrobbles::run(&args, &cached).await,
+        Mode::Snapshot => return walks::snapshot(&args, &cached).await,
+        Mode::Covers => return walks::covers(&args, &cached).await,
     }
     let (run, db, key) = fresh_run(&args, &cached)?;
     let counts = {
@@ -138,7 +145,7 @@ async fn main() -> Result<()> {
         "peak PSS {} MiB (budgeted), peak anonymous {} MiB, peak RSS {} MiB (counts mmapped DB pages once per connection)",
         memory.pss, memory.anon, memory.rss
     );
-    let _ = server.kill().await;
+    stop(server).await?;
     eprintln!("total wall time with the server up: {:.1} s", started.elapsed().as_secs_f64());
 
     let report = Report::new(&args, cold, &samples, direct, transcoded, memory);
@@ -267,7 +274,12 @@ fn free_port() -> Result<u16> {
 fn spawn(args: &Args, run: &Path, port: u16, global: &[&str]) -> Result<Child> {
     let log = std::fs::OpenOptions::new().create(true).append(true).open(run.join("chorusd.log"))?;
     let lib = args.work_dir.join("lib");
-    Command::new(&args.chorusd)
+    let mut server = Command::new(&args.chorusd);
+    // Another allocator, tried without building it in: only the server gets it.
+    if let Some(preload) = std::env::var_os("CHORUS_PERF_PRELOAD").filter(|p| !p.is_empty()) {
+        server.env("LD_PRELOAD", preload);
+    }
+    server
         .args(global)
         .arg("--db")
         .arg(run.join("chorus.db"))
@@ -286,6 +298,17 @@ fn spawn(args: &Args, run: &Path, port: u16, global: &[&str]) -> Result<Child> {
         .kill_on_drop(true)
         .spawn()
         .with_context(|| format!("spawn {}", args.chorusd.display()))
+}
+
+/// Ask the server to stop and wait for it: it closes its database, and an instrumented build writes what it counted.
+async fn stop(mut server: Child) -> Result<()> {
+    if let Some(pid) = server.id() {
+        Command::new("kill").arg(pid.to_string()).status().await.context("run kill")?;
+        if tokio::time::timeout(Duration::from_secs(20), server.wait()).await.is_err() {
+            server.kill().await?;
+        }
+    }
+    Ok(())
 }
 
 /// Poll `/api/me` every 2 ms until it answers 200; the elapsed time is the cold start
@@ -316,6 +339,9 @@ struct Targets {
     /// Releases (the API's and Subsonic's "albums").
     albums: Vec<String>,
     artists: Vec<String>,
+    /// Albums as works, and songs: what the newer clients ask by.
+    groups: Vec<String>,
+    songs: Vec<String>,
     album_count: u64,
     artist_count: u64,
     track_count: u64,
@@ -337,12 +363,14 @@ impl Targets {
             tracks: sample("SELECT uuid FROM track ORDER BY id LIMIT ?").await?,
             albums: sample("SELECT uuid FROM release ORDER BY id LIMIT ?").await?,
             artists: sample("SELECT uuid FROM artist ORDER BY id LIMIT ?").await?,
+            groups: sample("SELECT uuid FROM release_group ORDER BY id LIMIT ?").await?,
+            songs: sample("SELECT uuid FROM recording ORDER BY id LIMIT ?").await?,
             album_count: counts.releases,
             artist_count: counts.artists,
             track_count: counts.files,
         };
         pool.close().await;
-        if t.tracks.is_empty() || t.albums.is_empty() || t.artists.is_empty() {
+        if [&t.tracks, &t.albums, &t.artists, &t.groups, &t.songs].iter().any(|ids| ids.is_empty()) {
             bail!("the run database has no tracks, releases or artists to ask for");
         }
         Ok(t)
@@ -387,10 +415,16 @@ fn requests(t: &Targets, per_kind: usize, key: &str) -> Vec<(&'static str, Strin
         out.push(("track", format!("/api/library/tracks/{}", rng.pick(&t.tracks))));
         out.push(("search", format!("/api/search?q={}&limit=20", rng.pick(SEARCH_WORDS))));
         out.push(("sync page", format!("/api/sync?since={}&limit=500", rng.next() % t.track_count.max(1))));
+        out.push(("groups page", format!("/api/library/release-groups?offset={page}&limit=50")));
+        out.push(("group", format!("/api/library/release-groups/{}", rng.pick(&t.groups))));
+        out.push(("edition", format!("/api/library/releases/{}", rng.pick(&t.albums))));
+        out.push(("song", format!("/api/library/recordings/{}", rng.pick(&t.songs))));
+        out.push(("artist profile", format!("/api/library/artists/{}/profile", rng.pick(&t.artists))));
         out.push(("queue", "/api/queue".to_owned()));
         let sub = format!("apiKey={key}&f=json&v=1.16.1&c=perf");
         out.push(("subsonic albumList2", format!("/rest/getAlbumList2?type=newest&size=50&offset={page}&{sub}")));
         out.push(("subsonic album", format!("/rest/getAlbum?id=al-{}&{sub}", rng.pick(&t.albums))));
+        out.push(("subsonic artists", format!("/rest/getArtists?{sub}")));
         out.push(("subsonic search3", format!("/rest/search3?query={}&{sub}", rng.pick(SEARCH_WORDS))));
     }
     out

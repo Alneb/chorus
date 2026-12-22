@@ -1,0 +1,82 @@
+# The performance harness (docs/design/PERF.md) on GitHub, asked for by pushing a `perf/**` branch or by hand:
+# the same server built and run several ways on one machine, so the rows compare with each other.
+# A shared runner is slower and noisier than a real server: its numbers are not the budgets' numbers.
+name: Perf
+
+on:
+  push:
+    branches: ["perf/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  SQLX_OFFLINE: "true"
+  CARGO_PROFILE_PERF_RELEASE_DEBUG: "0"
+
+jobs:
+  compare:
+    name: Builds and allocators side by side
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: ffmpeg, the allocators,
+        run: sudo apt-get update -q && sudo apt-get install -qy ffmpeg libmimalloc2.0 libjemalloc2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: ./.github/actions/rust-cache
+        with:
+          image: ubuntu-24.04
+      - name: The builds
+        run: |
+          build() { local dir=$1; shift; env "$@" cargo build -q --profile perf-release --target-dir "target/$dir" -p chorus-server; }
+          cargo build -q --profile perf-release --target-dir target/plain -p chorus-server -p chorus-perf
+          build v3 RUSTFLAGS="-Ctarget-cpu=x86-64-v3" CFLAGS="-march=x86-64-v3"
+          # --target: build scripts and macros stay out of the counting
+          RUSTFLAGS="-Cprofile-generate=$PWD/target/traces" cargo build -q --profile perf-release --target x86_64-unknown-linux-gnu --target-dir target/traced -p chorus-server
+      - name: A training run, then the build it guides
+        run: |
+          perf() { target/plain/perf-release/chorus-perf --work-dir target/work "$@"; }
+          perf --chorusd target/traced/x86_64-unknown-linux-gnu/perf-release/chorusd --requests 400 || true
+          perf --chorusd target/traced/x86_64-unknown-linux-gnu/perf-release/chorusd --mode snapshot
+          tools=$(dirname "$(find "$(rustc --print sysroot)" -name llvm-profdata)")
+          "$tools/llvm-profdata" merge -o target/guide.profdata target/traces
+          RUSTFLAGS="-Cprofile-use=$PWD/target/guide.profdata" cargo build -q --profile perf-release --target x86_64-unknown-linux-gnu --target-dir target/pgo -p chorus-server
+          ln -s x86_64-unknown-linux-gnu/perf-release target/pgo/perf-release
+      - name: Three rounds of each, taking turns
+        run: |
+          lib=/usr/lib/x86_64-linux-gnu
+          mkdir -p target/reports
+          one() {
+            local name=$1 build=$2 preload=${3:-}
+            CHORUS_PERF_PRELOAD=$preload target/plain/perf-release/chorus-perf --work-dir target/work --requests 400 \
+              --chorusd "target/$build/perf-release/chorusd" > "target/reports/$name-$round.md" || true
+            cp target/work/report.json "target/reports/$name-$round.json"
+          }
+          for round in 1 2 3; do
+            one plain plain
+            one v3 v3
+            one pgo pgo
+            one mimalloc plain "$lib/libmimalloc.so.2.0"
+            one jemalloc plain "$lib/libjemalloc.so.2"
+          done
+          python3 docs/scripts/perf_compare.py target/reports | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: A first sync, and a grid of covers
+        run: |
+          for mode in snapshot covers; do
+            target/plain/perf-release/chorus-perf --work-dir target/work --mode "$mode" \
+              --chorusd target/plain/perf-release/chorusd | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-reports
+          path: target/reports
