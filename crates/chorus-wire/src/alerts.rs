@@ -70,34 +70,53 @@ pub struct Alerts {
 }
 
 impl AlertDto {
-    /// One line a client can show as is ("Last.fm (alice) needs new credentials: …").
+    /// One line a client can show as is (the web's words, `web/src/lib/alerts.ts`).
     pub fn line(&self) -> String {
         match self {
             Self::SinkNeedsCredentials { protocol, account_name, .. } => format!(
-                "{} ({account_name}) refused its credential: nothing is sent until you set a new one (web UI → Settings → Scrobbling)",
-                protocol.as_str()
+                "{} no longer accepts your account {account_name}. Your listens wait here until you connect it again.",
+                name(*protocol)
             ),
-            Self::LovesNeedPro { protocol, account_name, .. } => format!(
-                "{} ({account_name}) takes loves only from servers with Last.fm Pro: yours stay in chorus, scrobbles still go",
-                protocol.as_str()
+            Self::LovesNeedPro { protocol, .. } => format!(
+                "{} doesn\u{2019}t take your hearts from here: that needs Last.fm Pro. Your listens are sent as always.",
+                name(*protocol)
             ),
             Self::ApiAccountRefused { protocol, detail, .. } => format!(
-                "{} refuses this server's API account, so everyone's scrobbles to it wait (web UI → Settings → Scrobbling): {detail}",
-                protocol.as_str()
+                "{} refuses this server\u{2019}s own key ({detail}). Nobody\u{2019}s listens reach it until a new one is entered.",
+                name(*protocol)
             ),
-            Self::ExtractorUpdate { event, env, detail, .. } => {
-                let env = env.as_deref().unwrap_or("the extractor");
-                match event {
-                    ExtractorUpdateEvent::Broken => {
-                        format!("YouTube Music and YouTube are not working right now ({env}): {detail}")
-                    }
-                    ExtractorUpdateEvent::CanaryFailed => {
-                        format!("extractor update {env} failed its canary (the old one keeps running): {detail}")
-                    }
-                    ExtractorUpdateEvent::RolledBack => format!("extractor update {env} was rolled back: {detail}"),
-                    ExtractorUpdateEvent::Held => format!("extractor updates are held: {detail}"),
+            Self::ExtractorUpdate { event, .. } => match event {
+                ExtractorUpdateEvent::Broken => {
+                    "Songs from YouTube can\u{2019}t play right now. The server tries again by itself."
+                }
+                ExtractorUpdateEvent::CanaryFailed => {
+                    "An update of what reads the streaming services failed its test: the old one stays."
+                }
+                ExtractorUpdateEvent::RolledBack => "An update of what reads the streaming services was taken back.",
+                ExtractorUpdateEvent::Held => {
+                    "What reads the streaming services isn\u{2019}t updated: an admin holds it."
                 }
             }
+            .to_owned(),
         }
+    }
+
+    /// The same for as long as it lasts, another when it comes back: what a client remembers of one
+    /// that was put away.
+    pub fn key(&self) -> String {
+        let at = |t: &Option<UnixMs>| t.map_or(0, |t| t.0);
+        match self {
+            Self::SinkNeedsCredentials { account, since, .. } => format!("credentials {account} {}", at(since)),
+            Self::LovesNeedPro { account, .. } => format!("pro {account}"),
+            Self::ApiAccountRefused { protocol, since, .. } => format!("key {} {}", protocol.as_str(), since.0),
+            Self::ExtractorUpdate { event, at, .. } => format!("extractor {event:?} {}", at.0),
+        }
+    }
+}
+
+const fn name(service: Sink) -> &'static str {
+    match service {
+        Sink::ListenBrainz => "ListenBrainz",
+        Sink::LastFm => "Last.fm",
     }
 }

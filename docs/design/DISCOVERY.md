@@ -833,7 +833,7 @@ one household, so CF comes from ListenBrainz and the *personal* part is ours.
 
 | Source | What it yields | From | Needs |
 |---|---|---|---|
-| `LbCollaborative` | recordings LB's ALS model recommends for the user | `/1/cf/recommendation/user/{u}/recording` | the user's LB account |
+| `LbCollaborative` | recordings LB's ALS model recommends for the user | `/1/cf/recommendation/user/{u}/recording`; it is slow and often fails, so ListenBrainz's own Weekly Exploration playlist stands in when it doesn't answer | the user's LB account |
 | `LbPlaylist` | Weekly Exploration / Weekly Jams / Daily Jams entries (§12) | `createdfor` | LB account |
 | `LbSimilarUsers` | loves and recent top recordings of the N most similar LB users, minus known ones | `similar-users`, feedback, statistics | LB account |
 | `ArtistGraph` | top songs of artists one hop from liked/most-played artists; side projects and members (MB); producers/remixers you like | MB relationships, LB similar artists, YouTube Music related, Last.fm similar (optional), catalogue co-credit and genre overlap | — |

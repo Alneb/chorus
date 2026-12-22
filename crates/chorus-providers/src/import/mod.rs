@@ -96,6 +96,9 @@ pub struct ExternalListen {
     pub lb_msid: Option<String>,
     /// The software that played or submitted it, as the file names it.
     pub client: Option<String>,
+    /// The page and the service it was heard on, as the file names them.
+    pub page: Option<String>,
+    pub service: Option<String>,
     pub spotify: Option<SpotifyPlay>,
     /// The row's JSON as read (Spotify's IP address, user agent and username removed).
     pub original: String,
@@ -114,6 +117,8 @@ impl ExternalListen {
         t.artist_mbids = self.artist_mbids.iter().filter_map(|m| Mbid::parse(m).ok()).collect();
         t.isrc = self.isrc.as_deref().and_then(|i| Isrc::parse(i).ok());
         t.client = chorus_domain::listen::optional("client", self.client.as_deref())?;
+        t.page = self.page.as_deref().and_then(chorus_domain::listen::page_url);
+        t.service = chorus_domain::listen::optional("service", self.service.as_deref()).ok().flatten();
         Ok(t)
     }
 }
@@ -306,6 +311,8 @@ pub(crate) fn base(
         mapped_recording_mbid: None,
         lb_msid: None,
         client: None,
+        page: None,
+        service: None,
         spotify: None,
         original,
     }

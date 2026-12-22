@@ -87,6 +87,31 @@ async fn a_play_counts_once_however_its_events_arrive() {
     assert_eq!(listens.len(), 1);
     assert_eq!((listens[0].at, listens[0].recording), (UnixMs(start), Some(w.recording)));
     assert_eq!(listens[0].origin, ListenOrigin::Played { device: w.phone });
+    let went = listens[0].play.unwrap();
+    assert_eq!((went.ended, went.heard), (Some(EndReason::Stopped), DurationMs(130_000)));
+    assert!(listens[0].device.is_some(), "it says where");
+    assert_eq!(listens[0].text.page, None, "a file has no page");
+}
+
+/// A song put on and skipped at once is no listen; it is told as a skip [G-056].
+#[tokio::test]
+async fn a_song_skipped_early_is_counted_as_a_skip() {
+    use chorus_store::{HeardOrder, HeardQuery, StatsQuery};
+    let w = world().await;
+    let start = now().0;
+    let events = [
+        ev(&w, 0, start, PlayEventKind::Started { at: Position(0) }),
+        ev(&w, 1, start + 9_000, PlayEventKind::Ended { at: Position(9_000), reason: EndReason::Skipped }),
+    ];
+    w.s.play_events(w.user, w.phone, play(), w.track, &events).await.unwrap();
+    let store = w.s.store();
+    let q = HeardQuery { order: HeardOrder::Skipped, since: UnixMs(0), owned: None, limit: 10, offset: 0 };
+    let skips = store.heard_songs(w.user, q).await.unwrap();
+    assert_eq!(skips.iter().map(|h| (h.item.id, h.plays)).collect::<Vec<_>>(), [(w.track, 1)]);
+    let heard = store.heard_songs(w.user, HeardQuery { order: HeardOrder::Most, ..q }).await.unwrap();
+    assert!(heard.is_empty(), "a skip is no listen");
+    let sum = StatsQuery { since: None, until: UnixMs(start + 10_000), utc_offset_minutes: 0 };
+    assert_eq!(store.listen_stats(w.user, sum).await.unwrap().skipped, 1);
 }
 
 /// A phone back online sends last week's play, cut off without its end: it isn't playing now, here

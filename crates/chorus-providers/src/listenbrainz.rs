@@ -563,6 +563,14 @@ fn track_metadata(t: &ListenText) -> Value {
     if let Some(c) = &t.client {
         info.insert("media_player".into(), c.clone().into());
     }
+    if let Some(p) = &t.page {
+        info.insert("origin_url".into(), p.clone().into());
+    }
+    if let Some(s) = &t.service {
+        // LB: a domain goes as `music_service`, any other name as `music_service_name`.
+        let key = if s.contains('.') && !s.contains(' ') { "music_service" } else { "music_service_name" };
+        info.insert(key.into(), s.clone().into());
+    }
     if let Some(d) = t.duration {
         info.insert("duration_ms".into(), d.0.into());
     }

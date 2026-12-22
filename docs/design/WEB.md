@@ -152,8 +152,8 @@ art and the choices are in [REFACTOR-phone-ui.md](../history/REFACTOR-phone-ui.m
   "···") and `views` (only yours, sort), the views apart on the right, on their own line on a phone.
 - **History** (item 1): what plays now on top (on which device, since when, its cover and links
   when it is the player's own song), then rows with time, cover, linked names, source, length,
-  undelivered scrobbles and a menu. Listens don't say on which device they played [G-390] nor
-  whether they were skipped [G-391].
+  undelivered scrobbles and a menu. A skipped one says so; the time's tooltip names the device and how
+  much was heard [G-390] [G-391].
 - **The phone** (item 11): the menu is a bottom sheet with its subject's name; touch targets are
   44 px; the Now page fills the screen with a close bar, the song's menu and a "Playing on"
   button; the mini player has a device button, and says "Playing on …" in the accent colour when

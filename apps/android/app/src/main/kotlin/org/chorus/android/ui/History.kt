@@ -139,7 +139,7 @@ private fun Listened(listen: Listen) {
   }
   Line(
     listen.title,
-    listOfNotNull(listen.artist, listen.album.ifEmpty { null }, "best guess".takeIf { listen.guess }, listen.late).joinToString(" · "),
+    listOfNotNull(listen.artist, listen.album.ifEmpty { null }, "best guess".takeIf { listen.guess }, listen.how, listen.late).joinToString(" · "),
     { model.play(listen) },
     onHold = menu,
     lead = { Cover(song?.cover, listen.album.ifEmpty { listen.title }, 46.dp) },

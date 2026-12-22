@@ -139,7 +139,7 @@ fun StatisticsView() {
     val s = sum ?: return@Column
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
       FlowRow(Modifier.padding(GUTTER), Arrangement.spacedBy(28.dp), Arrangement.spacedBy(12.dp)) {
-        for ((what, n) in listOf("Listens" to "${s.listens}", "Time" to s.heard, "Different songs" to "${s.songs}", "Different artists" to "${s.artists}")) {
+        for ((what, n) in listOf("Listens" to "${s.listens}", "Time" to s.heard, "Different songs" to "${s.songs}", "Different artists" to "${s.artists}", "Skipped early" to "${s.skipped}")) {
           Column(Modifier.semantics(mergeDescendants = true) {}) {
             Text(what, style = Type.small, color = LocalColours.current.soft)
             Text(n, style = Type.heading.copy(fontFeatureSettings = "tnum"))
@@ -155,6 +155,7 @@ fun StatisticsView() {
       Top("Artists", s.topArtists, round = true)
       Top("Albums", s.topAlbums)
       Top("Songs", s.topSongs)
+      if (s.mostSkipped.isNotEmpty()) Top("Skipped the most", s.mostSkipped)
     }
   }
 }

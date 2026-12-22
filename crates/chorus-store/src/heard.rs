@@ -13,6 +13,8 @@ pub enum HeardOrder {
     Recent,
     /// The one played most first; equals by the last play.
     Most,
+    /// Not what was heard: what was begun and skipped before it counted, the most often first [G-056].
+    Skipped,
 }
 
 /// Which listens count, and how much of the answer.
@@ -146,6 +148,9 @@ impl Store {
     /// Plays per release (`albums`) or per track. Counted per text first, from an index alone: the joins
     /// then run once a text, not once a listen (0.28 s became 0.11 s with 106,000 of them, 2026-12-16).
     async fn counted(&self, user: UserId, albums: bool, q: HeardQuery) -> Result<Vec<Counted>> {
+        if q.order == HeardOrder::Skipped {
+            return self.skipped(user, albums, q).await;
+        }
         let (user, most) = (user.raw(), q.order == HeardOrder::Most);
         let (limit, offset) = (i64::from(q.limit), i64::from(q.offset));
         Ok(sqlx::query_as!(
@@ -170,6 +175,35 @@ impl Store {
             q.since.0,
             albums,
             most,
+            limit,
+            offset,
+            q.owned
+        )
+        .fetch_all(self.reader())
+        .await?)
+    }
+
+    /// Skips per release (`albums`) or per track: plays that ended by moving on and never counted.
+    async fn skipped(&self, user: UserId, albums: bool, q: HeardQuery) -> Result<Vec<Counted>> {
+        let (user, limit, offset) = (user.raw(), i64::from(q.limit), i64::from(q.offset));
+        Ok(sqlx::query_as!(
+            Counted,
+            r#"WITH skipped AS MATERIALIZED (
+                   SELECT p.recording_id AS rec, count(*) AS plays, max(p.started_at) AS last
+                   FROM play p JOIN recording c ON c.id = p.recording_id AND c.hidden = 0
+                   WHERE p.user_id = ?1 AND p.started_at >= ?2 AND p.ended = 'skipped' AND p.listens_emitted = 0
+                     AND (?6 IS NULL OR c.owned = ?6) GROUP BY p.recording_id),
+               placed AS MATERIALIZED (
+                   SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id
+                           WHERE t.recording_id = s.rec AND r.hidden = 0
+                           ORDER BY r.owned DESC, r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, s.plays, s.last
+                   FROM skipped s)
+               SELECT CASE WHEN ?3 THEN t.release_id ELSE t.id END AS "id!: i64", sum(p.plays) AS "plays!: i64", max(p.last) AS "last!: i64"
+               FROM placed p JOIN track t ON t.id = p.track
+               GROUP BY 1 ORDER BY 2 DESC, 3 DESC, 1 LIMIT ?4 OFFSET ?5"#,
+            user,
+            q.since.0,
+            albums,
             limit,
             offset,
             q.owned

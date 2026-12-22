@@ -227,6 +227,17 @@ pub struct StoredListen {
     pub origin: ListenOrigin,
     /// Through the key's link, if linked.
     pub recording: Option<RecordingId>,
+    /// The name of the device that played or sent it (`None`: imported).
+    pub device: Option<String>,
+    /// How the play it was counted from went (`None`: counted elsewhere, or a play still going).
+    pub play: Option<StoredPlay>,
+}
+
+/// How far a counted play went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoredPlay {
+    pub ended: Option<EndReason>,
+    pub heard: DurationMs,
 }
 
 /// How one listen stands with one scrobble account.
@@ -432,9 +443,12 @@ impl Store {
         let rows = sqlx::query!(
             r#"SELECT l.id AS "id!: i64", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,
                       l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client,
-                      l.origin, l.device_id, l.import_source, k.recording_id
+                      l.origin, l.device_id, l.import_source, l.page, l.service, k.recording_id,
+                      d.name AS "device?: String", p.ended AS "ended?: String", p.heard_ms AS "heard_ms?: i64"
                FROM listen l
                LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
+               LEFT JOIN device d ON d.id = l.device_id
+               LEFT JOIN play p ON p.id = l.play_id
                WHERE l.user_id = ?1 AND l.listened_at > ?2 AND l.listened_at < ?3
                ORDER BY l.listened_at DESC, l.id DESC LIMIT ?4"#,
             u,
@@ -456,7 +470,16 @@ impl Store {
                     .ok_or_else(|| corrupt("listen", "origin", format!("{} without its device or source", r.origin)))?;
                 let key =
                     MessyKey::from_stored(&r.messy_key).ok_or_else(|| corrupt("listen", "messy_key", &r.messy_key))?;
-                let text = raw_text!(r).into_text("listen")?;
+                let play = r.heard_ms.map(|heard| {
+                    let ended = r.ended.as_deref();
+                    let ended = ended.map(|e| EndReason::parse(e).ok_or_else(|| corrupt("play", "ended", e)));
+                    Ok::<_, StoreError>(StoredPlay {
+                        ended: ended.transpose()?,
+                        heard: DurationMs(u64::try_from(heard).unwrap_or(0)),
+                    })
+                });
+                let mut text = raw_text!(r).into_text("listen")?;
+                (text.page, text.service) = (r.page, r.service);
                 Ok(StoredListen {
                     id: Id::from_raw(r.id),
                     uid: Uid::parse(&r.uuid).map_err(|_| corrupt("listen", "uuid", &r.uuid))?,
@@ -466,6 +489,8 @@ impl Store {
                     text,
                     origin,
                     recording: r.recording_id.map(Id::from_raw),
+                    device: r.device,
+                    play: play.transpose()?,
                 })
             })
             .collect()
@@ -803,6 +828,20 @@ impl WriteTx {
             .collect()
     }
 
+    /// The public page of the stream a play came from; `None` for a file, or a service without one.
+    pub async fn page_of_play(&mut self, play: PlayId) -> Result<Option<String>> {
+        let id = play.uuid().hyphenated().to_string();
+        let r = sqlx::query!(
+            r#"SELECT c.provider, c.provider_ref FROM play p JOIN copy c ON c.id = p.copy_id
+               WHERE p.id = ? AND c.kind = 'remote'"#,
+            id
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        let Some(r) = r else { return Ok(None) };
+        Ok(crate::browse::stream_of(r.provider, r.provider_ref)?.web_url())
+    }
+
     /// Record that a play has produced `n` more listens.
     pub async fn add_listens_emitted(&mut self, play: PlayId, n: u32) -> Result<()> {
         let id = play.uuid().hyphenated().to_string();
@@ -856,10 +895,10 @@ impl WriteTx {
         let id = sqlx::query_scalar!(
             r#"INSERT INTO listen (id, uuid, user_id, listened_at, messy_key, artist, title, release, release_artist,
                                    track_number, duration_ms, recording_mbid, release_mbid, artist_mbids, isrc, client,
-                                   origin, device_id, import_source, play_id, created_at)
+                                   origin, device_id, import_source, play_id, created_at, page, service)
                VALUES (1 + max(ifnull((SELECT max(id) FROM listen), 0),
                                ifnull((SELECT max(id) FROM retired_uid WHERE entity = 'listen'), 0)),
-                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
             user,
             at,
@@ -879,7 +918,9 @@ impl WriteTx {
             device,
             source,
             play,
-            now
+            now,
+            t.page,
+            t.service
         )
         .fetch_one(self.conn())
         .await?;
@@ -1107,7 +1148,7 @@ impl WriteTx {
         let rows = sqlx::query!(
             r#"SELECT o.listen_id AS "id!: i64", o.account_id, o.state, o.attempts, o.next_at, o.last_error, o.reason,
                       o.updated_at, l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number,
-                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, a.generation
+                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, l.page, l.service, a.generation
                FROM outbox o JOIN listen l ON l.id = o.listen_id JOIN scrobble_account a ON a.id = o.account_id
                WHERE a.protocol = ?1 AND a.enabled = 1 AND o.state = 'pending' AND o.next_at <= ?2
                  AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = o.listen_id AND k.account_id = o.account_id)
@@ -1139,7 +1180,8 @@ impl WriteTx {
                 updated_at: r.updated_at,
             }
             .into_delivery()?;
-            let text = raw_text!(r).into_text("listen")?;
+            let mut text = raw_text!(r).into_text("listen")?;
+            (text.page, text.service) = (r.page, r.service);
             let listen = OutgoingListen {
                 id: Id::from_raw(r.id),
                 user: Id::from_raw(r.user_id),

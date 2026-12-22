@@ -45,6 +45,13 @@
     return late.length === 0 ? undefined : late.map((d) => `${services[d.service]} ${says[d.state]}${d.reason ? ` (${d.reason})` : ""}`).join("; ");
   }
 
+  /** What is known of how it was heard: the device, and how much of it. */
+  function heard(l: Listen): string {
+    const part = l.heard_ms ? `${clock(l.heard_ms)} heard` : "";
+    const end = l.ended === "skipped" ? "then skipped" : l.ended === "completed" ? "to the end" : "";
+    return [l.device ? `on ${l.device}` : "", [part, end].filter((x) => x !== "").join(", "), l.service ?? ""].filter((x) => x !== "").join(" · ");
+  }
+
   // Nothing tells of a song that another kind of app starts, so it is asked for while somebody looks.
   let turn = $state(0);
   $effect(() => {
@@ -140,7 +147,7 @@
 
 {#snippet when(l: Listen)}
   {@const at = new Date(l.at)}
-  <time class="figures soft" datetime={at.toISOString()} title={at.toLocaleString("en-GB")}>{sorts.usual("history") ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : day(l.at)}</time>
+  <time class="figures soft" datetime={at.toISOString()} title={[at.toLocaleString("en-GB"), heard(l)].filter((x) => x !== "").join("\n")}>{sorts.usual("history") ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : day(l.at)}</time>
 {/snippet}
 
 <!-- One listen: when, its cover (plays it), its names (each goes to its page), where it played from,
@@ -159,10 +166,10 @@
       {:else}
         <b class="cut"><To to={songTo(t?.recording ?? id)}>{l.title}</To></b>
       {/if}
-      <small class="cut"><To to={artistTo(t?.artist_id)} artist={l.artist}>{l.artist}</To>{#if guessed(guess) && !standing.guest} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, (x) => link(l, x)); }}>?</button>{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span></small>
+      <small class="cut"><To to={artistTo(t?.artist_id)} artist={l.artist}>{l.artist}</To>{#if guessed(guess) && !standing.guest} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, (x) => link(l, x)); }}>?</button>{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>{#if l.ended === "skipped"}<span title={heard(l)}> · skipped</span>{/if}</small>
     </span>
     <span class="soft cut album"><To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>
-    <span class="from">{#if t !== undefined}<Source streamed={t.streamed} track={t.id} />{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>
+    <span class="from">{#if t !== undefined}<Source streamed={t.streamed} track={t.id} />{:else if l.page}<a class="soft" href={l.page} target="_blank" rel="noreferrer" title="Open where it was heard" aria-label="Open where {l.title} was heard"><Icon name="link" size={15} /></a>{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>
     <small class="figures soft length">{clock(t?.duration_ms)}</small>
     {#if undelivered(l) !== undefined}<span class="late" title={undelivered(l)} aria-label={undelivered(l)} role="img">!</span>{:else}<span></span>{/if}
     {@render when(l)}

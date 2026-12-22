@@ -416,6 +416,11 @@ pub struct ListenText {
     pub isrc: Option<Isrc>,
     /// The submitting software as it names itself ("Pano Scrobbler 3.9"), for display only.
     pub client: Option<String>,
+    /// The page it was heard on ([`page_url`]): a scrobbler's `origin_url`, or the page of the
+    /// stream chorus played.
+    pub page: Option<String>,
+    /// The service it was heard at, as the scrobbler names it ("youtube.com", "Spotify").
+    pub service: Option<String>,
 }
 
 impl ListenText {
@@ -433,6 +438,8 @@ impl ListenText {
             artist_mbids: Vec::new(),
             isrc: None,
             client: None,
+            page: None,
+            service: None,
         })
     }
 
@@ -462,6 +469,16 @@ impl ListenText {
 
 fn required(field: &'static str, s: &str) -> Result<String, ListenTextError> {
     optional(field, Some(s))?.ok_or(ListenTextError::Blank(field))
+}
+
+/// A page a listen names, when it is one a browser may open: `http(s)`, no longer than [`MAX_TEXT`],
+/// without a user name in it.
+pub fn page_url(s: &str) -> Option<String> {
+    let s = s.trim();
+    let rest = s.strip_prefix("https://").or_else(|| s.strip_prefix("http://"))?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let fine = !host.is_empty() && !host.contains('@') && s.len() <= MAX_TEXT;
+    (fine && !s.contains(|c: char| c.is_whitespace() || c.is_control())).then(|| s.to_owned())
 }
 
 /// Trim; blank is `None`; longer than [`MAX_TEXT`] is an error.
@@ -834,6 +851,15 @@ mod tests {
     fn listen_text_is_trimmed_and_validated() {
         let t = ListenText::new("  Burial ", "Archangel", Some("  ")).unwrap();
         assert_eq!((t.artist(), t.title(), t.release()), ("Burial", "Archangel", None));
+        assert_eq!(
+            page_url(" https://music.youtube.com/watch?v=4IJI6soiQhI ").as_deref(),
+            Some("https://music.youtube.com/watch?v=4IJI6soiQhI")
+        );
+        for bad in
+            ["javascript:alert(1)", "https://", "https://me:pw@a.org/x", "file:///etc/passwd", "https://a.org/a b"]
+        {
+            assert_eq!(page_url(bad), None, "{bad}");
+        }
         assert_eq!(ListenText::new(" ", "x", None), Err(ListenTextError::Blank("artist")));
         assert_eq!(ListenText::new("x", &"y".repeat(MAX_TEXT + 1), None), Err(ListenTextError::TooLong("title")));
         assert_eq!(t.key(), MessyKey::of("burial", "archangel", None));

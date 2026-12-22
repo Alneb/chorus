@@ -271,6 +271,9 @@ fn with_additional_info(mut t: ListenText, info: &Map<String, Value>) -> ListenT
     let version = s("submission_client_version").or_else(|| s("media_player_version"));
     let named = client.map(|c| version.map_or_else(|| c.to_owned(), |v| format!("{c} {v}")));
     t.client = chorus_domain::listen::optional("client", named.as_deref()).ok().flatten();
+    t.page = s("origin_url").and_then(chorus_domain::listen::page_url);
+    let service = s("music_service_name").or_else(|| s("music_service"));
+    t.service = chorus_domain::listen::optional("service", service).ok().flatten();
     t
 }
 
@@ -420,6 +423,12 @@ fn track_metadata(t: &ListenText, stored: Option<&StoredListen>) -> Value {
     if let Some(c) = &t.client {
         put("submission_client", json!(c));
     }
+    if let Some(p) = &t.page {
+        put("origin_url", json!(p));
+    }
+    if let Some(s) = &t.service {
+        put("music_service_name", json!(s));
+    }
     let mut meta = json!({ "artist_name": t.artist(), "track_name": t.title(), "additional_info": info });
     if let Some(r) = t.release() {
         meta["release_name"] = json!(r);
@@ -454,7 +463,8 @@ mod tests {
         let info = json!({
             "recording_mbid": "not-a-uuid", "release_mbid": "f5093c06-23e3-404f-aeaa-40f72885ee3a",
             "isrc": "GB-AYE-06-01498", "tracknumber": "3", "duration": 245, "submission_client": "Web Scrobbler",
-            "submission_client_version": "3.9", "release_artist_name": "Burial"
+            "submission_client_version": "3.9", "release_artist_name": "Burial",
+            "origin_url": "https://www.youtube.com/watch?v=4IJI6soiQhI", "music_service": "youtube.com"
         });
         let t = with_additional_info(ListenText::new("Burial", "Archangel", None).unwrap(), info.as_object().unwrap());
         assert_eq!(t.recording_mbid, None);
@@ -463,6 +473,8 @@ mod tests {
         assert_eq!((t.track_number, t.duration), (Some(3), Some(DurationMs(245_000))));
         assert_eq!(t.client.as_deref(), Some("Web Scrobbler 3.9"));
         assert_eq!(t.release_artist.as_deref(), Some("Burial"));
+        assert_eq!(t.page.as_deref(), Some("https://www.youtube.com/watch?v=4IJI6soiQhI"));
+        assert_eq!(t.service.as_deref(), Some("youtube.com"));
     }
 }
 

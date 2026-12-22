@@ -50,7 +50,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Love / hate a song | `put`, `delete`, `list` | `star`, `unstar`, `getStarred2` | `set_like`, `likes` | `Love`, `Hate` | `Song`, `Songs` | G-203 |
 | Rate a song, album or artist (a song's rating wins over love/hate) | `rate`, `unrate`, `ratings` | `setRating` | `set_rating`, `ratings`, `rate`, `rating` | `Rate1`, `Rate2`, `Rate3`, `Rate4`, `Rate5`, `Unrate` | `Song`, `Album`, `Artist` | G-203 |
 | This device's stream quality | `device_stream_quality`, `set_device_stream_quality` | n/a (a Subsonic app is a device; its key's override applies) | `device_stream_quality`, `set_device_stream_quality` | `view:Settings` | `Settings` | G-205 |
-| Alerts (an account needing credentials) | `alerts` | n/a | `alerts` | `view:Settings` | — | G-033 |
+| Alerts (an account needing credentials) | `alerts` | n/a | `alerts` | `view:Settings` | `Alerts` | G-033 |
 | Resumable listen imports | `import_start`, `import_list`, `import_get` | n/a | `start_import`, `imports`, `import`, `files_at`, `import_line` | `view:Settings` | `Settings` | G-131 |
 | Hand a playlist over | `transfer_playlist` | n/a | `transfer_playlist` | `MemberOwner` | `Playlist` | G-131, G-202 |
 | Browse albums and their editions | `list_release_groups`, `get_release_group`, `get_release` | `getAlbumList2`, `getAlbumList`, `getAlbum` | `release_groups`, `release_groups_after`, `release_group`, `release`, `album_page`, `arranged` | `ShowLibrary`, `OpenPage`, `LibraryFilter`, `Sort`, `view:Library`, `view:Page` | `Grid`, `Album` | G-200 |

@@ -283,11 +283,13 @@ impl Scrobbles {
         if progress.listens > progress.emitted
             && let Some(start) = progress.since
         {
+            let mut text = facts.text.clone();
+            text.page = tx.page_of_play(play).await?;
             for n in progress.emitted..progress.listens {
                 let l = NewListen {
                     user,
                     at: split_listen_at(start, n, progress.duration.or(facts.text.duration)),
-                    text: facts.text.clone(),
+                    text: text.clone(),
                     origin: ListenOrigin::Played { device },
                     recording: Some(facts.recording),
                 };

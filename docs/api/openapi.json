@@ -8512,7 +8512,8 @@
               "type": "string",
               "enum": [
                 "recent",
-                "most"
+                "most",
+                "skipped"
               ]
             }
           },
@@ -8609,7 +8610,8 @@
               "type": "string",
               "enum": [
                 "recent",
-                "most"
+                "most",
+                "skipped"
               ]
             }
           },
@@ -9005,7 +9007,8 @@
               "type": "string",
               "enum": [
                 "recent",
-                "most"
+                "most",
+                "skipped"
               ]
             }
           },
@@ -21102,6 +21105,33 @@
             },
             "description": "How it stands with each of the user's scrobble accounts it was meant for."
           },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device that played or sent it, by name (`null`: imported)."
+          },
+          "ended": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EndReason",
+                "description": "How its play ended, for one chorus counted itself."
+              }
+            ]
+          },
+          "heard_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How much of it was heard, for one chorus counted itself.",
+            "minimum": 0
+          },
           "id": {
             "$ref": "#/components/schemas/ListenUid"
           },
@@ -21111,6 +21141,13 @@
           },
           "origin": {
             "$ref": "#/components/schemas/OriginKind"
+          },
+          "page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The page it was heard on (`http(s)`), and the service, where known."
           },
           "recording": {
             "oneOf": [
@@ -21124,6 +21161,12 @@
             ]
           },
           "release": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "service": {
             "type": [
               "string",
               "null"
@@ -21181,6 +21224,12 @@
               "$ref": "#/components/schemas/StatsPoint"
             },
             "description": "Every step of the time, oldest first, the silent ones too."
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Songs begun and skipped before they counted as a listen (chorus's own players only).",
+            "minimum": 0
           },
           "songs": {
             "type": "integer",

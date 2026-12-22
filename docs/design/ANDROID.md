@@ -149,6 +149,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Choose which copy plays (copy pins and copy rules) | `choose_copy`, `copy_rules`, `set_copy_rule`, `drop_copy_rule` |  |  |
 | My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) | `settings`, `change_setting`, `metered` |  |  |
 | My scrobble accounts: see them | `scrobblers` |  |  |
+| Alerts (an account needing credentials) | `alerts` |  |  |
 | My scrobble accounts: link, switch on or off, retry, remove | `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler` |  |  |
 | My devices, app passwords, password and "log out everywhere"; letting a device manage the server | `sign_out`, `webPage` |  | the server lets only a signed-in browser do the rest: the phone opens its page |
 | Review inbox (merge suggestions, batch decisions) | web only: curating the library stays on the web |  |  |

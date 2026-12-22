@@ -49,6 +49,8 @@ pub struct ListenStats {
     pub over_time: Vec<StatsPoint>,
     /// Listens by the hour of the user's day they started in.
     pub by_hour: [u32; 24],
+    /// Plays skipped before they counted [G-056].
+    pub skipped: u32,
 }
 
 impl Store {
@@ -90,6 +92,14 @@ impl Store {
                 *slot = count(h.listens);
             }
         }
+        let skipped = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "n!: i64" FROM play
+               WHERE user_id = ? AND started_at >= ? AND ended = 'skipped' AND listens_emitted = 0"#,
+            u,
+            since
+        )
+        .fetch_one(self.reader())
+        .await?;
         Ok(ListenStats {
             listens: count(t.listens),
             songs: count(t.songs),
@@ -98,6 +108,7 @@ impl Store {
             step: if months { StatsStep::Month } else { StatsStep::Day },
             over_time,
             by_hour,
+            skipped: count(skipped),
         })
     }
 

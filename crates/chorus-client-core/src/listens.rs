@@ -45,6 +45,13 @@ impl Api {
         self.with_query::<(), _>(Method::GET, "api/listens/songs", &heard(most, days, limit), None).await
     }
 
+    /// The songs one skipped before they counted, the most often first: `plays` is how often.
+    pub async fn skipped_songs(&self, days: Option<u32>, limit: u32) -> Result<Vec<HeardSong>, Failure> {
+        let mut query = vec![("by", "skipped".to_owned()), ("limit", limit.to_string())];
+        query.extend(days.map(|d| ("days", d.to_string())));
+        self.with_query::<(), _>(Method::GET, "api/listens/songs", &query, None).await
+    }
+
     /// The artists one played, as [`Self::heard_albums`].
     pub async fn heard_artists(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardArtist>, Failure> {
         self.with_query::<(), _>(Method::GET, "api/listens/artists", &heard(most, days, limit), None).await
@@ -168,6 +175,11 @@ mod tests {
             key: "k".into(),
             deliveries: Vec::new(),
             song: chorus_wire::song::SongIs::default(),
+            device: None,
+            ended: None,
+            heard_ms: None,
+            page: None,
+            service: None,
         };
         assert_eq!(listen_line(&l), "2025-12-06 · Burial \u{2014} Archangel · imported · not linked");
     }

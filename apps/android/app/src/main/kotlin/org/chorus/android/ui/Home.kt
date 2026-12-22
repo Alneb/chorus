@@ -47,6 +47,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.chorus.Album
+import uniffi.chorus.Alert
 import uniffi.chorus.At
 import uniffi.chorus.Home
 import uniffi.chorus.Often
@@ -96,18 +97,20 @@ fun HomeScreen() {
   fun read() = model.core.home(seed.toULong(), utcOffset())
   var home by remember { mutableStateOf(read()) }
   LaunchedEffect(turn) { home = withContext(Dispatchers.Default) { read() } }
+  var alerts by remember { mutableStateOf(emptyList<Alert>()) }
   // Another song, or the app looked at again: something more was played.
   LaunchedEffect(heard.player.song?.id) {
     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
       model.readHeard()
       home = withContext(Dispatchers.Default) { read() }
+      alerts = model.core.alerts()
     }
   }
   if (lists.empty) return Column(Modifier.fillMaxSize()) {
     Bar()
     Empty()
   }
-  Page(if (LocalAway.current) home.here() else home, lists.albums)
+  Page(if (LocalAway.current) home.here() else home, lists.albums, alerts)
 }
 
 /** Of what the home page shows, what plays without the server. */
@@ -121,14 +124,17 @@ private fun Home.here() = copy(
 )
 
 @Composable
-private fun Page(home: Home, albums: List<Album>) {
+private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>) {
   val away = LocalAway.current
   val shelves by Shelves.chosen.collectAsStateWithLifecycle()
   val here = remember(albums, away) { if (away) albums.filter { it.here > 0u }.take(HERE_SHOWN) else emptyList() }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
-      item("head") { Bar() }
+      item("head") {
+        Bar()
+        Alerts(alerts)
+      }
       if (away) item("here") {
         Section("On this phone")
         if (here.isEmpty()) Text("No album yet. With a connection, open one and tap the arrow: it then plays anywhere.", Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft)

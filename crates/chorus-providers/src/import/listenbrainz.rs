@@ -117,6 +117,8 @@ fn row(line: &str) -> RowResult {
     l.isrc = text(&info["isrc"]);
     l.mapped_recording_mbid = text(&mapping["recording_mbid"]);
     l.lb_msid = text(&v["recording_msid"]).or_else(|| text(&info["recording_msid"]));
+    l.page = text(&info["origin_url"]);
+    l.service = text(&info["music_service_name"]).or_else(|| text(&info["music_service"]));
     l.client = text(&info["media_player"])
         .or_else(|| text(&info["submission_client"]))
         .or_else(|| text(&info["music_service_name"]))

@@ -18,7 +18,7 @@
   const of = (d: number | undefined): (() => Promise<Stats>) => async () =>
     must(await api.GET("/api/listens/stats", { params: { query: { ...lately(d), utc_offset_minutes: -new Date().getTimezoneOffset() } } }));
   const most = (d: number | undefined): { params: { query: { by: "most"; days?: number; limit: number } } } => ({ params: { query: { by: "most", ...lately(d), limit: 10 } } });
-  const songs = async (query: { by: "most"; days?: number; limit: number; owned?: boolean }): Promise<Schemas["HeardSong"][]> =>
+  const songs = async (query: { by: "most" | "skipped"; days?: number; limit: number; owned?: boolean }): Promise<Schemas["HeardSong"][]> =>
     must(await api.GET("/api/listens/songs", { params: { query } }));
 
   const artists = async (d: number | undefined): Promise<Schemas["HeardArtist"][]> => must(await api.GET("/api/listens/artists", most(d)));
@@ -68,6 +68,7 @@
         <div><dt>Time</dt><dd>{span(s.heard_ms)}</dd></div>
         <div><dt>Different songs</dt><dd>{s.songs.toLocaleString()}</dd></div>
         <div><dt>Different artists</dt><dd>{s.artists.toLocaleString()}</dd></div>
+        {#if (s.skipped ?? 0) > 0}<div><dt>Skipped early</dt><dd>{(s.skipped ?? 0).toLocaleString()}</dd></div>{/if}
       </dl>
       {@render chart(inMonths(s) ? "Month by month" : "Day by day", dated(s))}
       {@render chart("Time of day", hourly(s))}
@@ -76,7 +77,7 @@
   <div class="tops">
     <Load on={changes.history} load={() => artists(days)}>{#snippet children(all)}{@render ranked("Artists", all.map((h) => ({ id: h.artist.id, to: href({ page: "artist", id: h.artist.id }), name: h.artist.name, by: "", plays: h.plays, cover: h.artist.picture_url })), true)}{/snippet}</Load>
     <Load on={changes.history} load={async () => must(await api.GET("/api/listens/albums", most(days)))}>{#snippet children(all)}{@render ranked("Albums", all.map((h) => ({ id: h.album.id, to: href({ page: "album", id: h.album.id }), name: h.album.name, by: h.album.artist ?? "", plays: h.plays, cover: h.album.cover_url })))}{/snippet}</Load>
-    {#each [["Songs", {}], ["Played, but not in the library", { owned: false }]] as const as [title, which] (title)}
+    {#each [["Songs", {}], ["Played, but not in the library", { owned: false }], ["Skipped the most", { by: "skipped" }]] as const as [title, which] (title)}
       <Load on={changes.history} load={() => songs({ ...most(days).params.query, ...which })}>{#snippet children(all)}{@render ranked(title, all.map((h) => ({ id: h.track.id, to: href({ page: "song", id: h.track.recording }), name: h.track.title, by: h.track.artist, plays: h.plays, cover: h.track.cover_url })))}{/snippet}</Load>
     {/each}
   </div>

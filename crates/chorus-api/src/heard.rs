@@ -26,6 +26,9 @@ pub enum HeardBy {
     Recent,
     /// The one played most first.
     Most,
+    /// Songs and albums begun and skipped before they counted, the most often first: `plays` is how
+    /// often, `last_at` when last.
+    Skipped,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -51,6 +54,7 @@ impl HeardParams {
             order: match self.by {
                 HeardBy::Recent => HeardOrder::Recent,
                 HeardBy::Most => HeardOrder::Most,
+                HeardBy::Skipped => HeardOrder::Skipped,
             },
             since: self.days.map_or(UnixMs(0), |d| UnixMs(crate::now_ms() - i64::from(d) * DAY_MS)),
             owned: self.owned,
@@ -115,6 +119,9 @@ pub async fn heard_artists(
     State(state): State<Arc<ApiState>>,
     Query(p): Query<HeardParams>,
 ) -> Result<Json<Vec<HeardArtist>>, ApiError> {
+    if matches!(p.by, HeardBy::Skipped) {
+        return Err(ApiError::Invalid("skips are counted per song and album".to_owned()));
+    }
     let user = auth.principal.user().id;
     let rows = state.svc().per_user().heard_artists(user, p.query()).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
@@ -166,5 +173,6 @@ pub async fn listen_stats(
         },
         over_time: s.over_time.into_iter().map(|p| StatsPoint { start: p.start, listens: p.listens }).collect(),
         by_hour: s.by_hour.to_vec(),
+        skipped: s.skipped,
     }))
 }

@@ -5,7 +5,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## Schema
 
-25 migrations, 107 tables, 97 in use.
+26 migrations, 107 tables, 97 in use.
 
 | Kept ready, not in use | Waits for |
 |---|---|
@@ -44,7 +44,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 | library | 37 | 34 | 3 | 0 | 0 |
 | likes | 3 | 3 | 0 | 0 | 0 |
 | media | 6 | 1 | 5 | 0 | 0 |
-| personal | 18 | 16 | 1 | 1 | 0 |
+| personal | 18 | 17 | 1 | 0 | 0 |
 | playlists | 22 | 22 | 0 | 0 | 0 |
 | scrobbles | 14 | 14 | 0 | 0 | 0 |
 | sinks | 8 | 8 | 0 | 0 | 0 |
@@ -52,7 +52,6 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 Not in the web yet:
 
-- `alerts` (GET /api/alerts): G-033
 - `discover_providers` (GET /api/discover/providers): G-187
 
 Operations no test reaches:

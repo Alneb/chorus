@@ -48,6 +48,13 @@ Earlier notes: [research/02](../research/02-servers-scrobblers-recommenders.md) 
 - **`ListenOrigin`**: `Played{device}` (chorus counted it) | `External{client}` (the client counted it: LB API, Audioscrobbler, Subsonic `scrobble`) | `Imported{source: listenbrainz|lastfm|maloja|spotify}`. Each case carries exactly what it needs; the store's CHECK mirrors that.
 - **Forwarding:** `Played` and `External` go to the outbox; **an import does only when it asks to** (question 3; the history is already where it came from, and replaying years of it would flood the account).
 
+**Where and how it was heard** (2026-12-22): the history names the device ([G-390]), whether chorus's own play
+was skipped and how much of it was heard ([G-391]), and the page and service it was heard at ([G-257]):
+`listen.page` and `listen.service`, from ListenBrainz's `origin_url` and `music_service` (submitted or
+imported), and for a stream chorus played its public page. Both go to ListenBrainz too; Last.fm has no such
+field. Only `http(s)` pages are kept. A play skipped before it counts is no listen: it is told in the
+statistics ("Skipped early", `GET /api/listens/songs?by=skipped`) [G-056].
+
 ### Linking (`chorus_domain::link`)
 - A link is per **MessyKey**: `listen_link(user, key) → recording, method, confidence, why`. Every listen with that key follows it, so fixing one fixes all.
 - `LinkMethod`, strongest first: `manual` (1.0, never overwritten by the resolver) → `library` (1.0: our own track was played) → `mbid` (0.99) → `isrc` (0.95) → `library_text` (0.8) → `musicbrainz` (score × 0.9, see "Matching"). Which link wins is decided by the method's **rank**, not its confidence: the resolver only replaces a link with a stronger *method* (`LinkMethod::rank`), so an exact text match in our own library beats any fuzzy MusicBrainz score.
@@ -449,5 +456,16 @@ Owner, 2026-12-14: "no song found" means not found in the metadata engine and at
 - **Every listen says its song:** `ListenDto.song` (`SongIs`: `sure` with the track, `guess`, `silent`,
   `unknown` with how the last lookup ended), so History shows covers, album and artist links for every
   row, owned or streamed, without a second request.
+- **How a text is read** (2026-12-22, owner: "make a more general fix … more languages"): as submitted, then
+  under MusicBrainz's names, then both without a length that only MusicBrainz gave (it may be another take's).
+  The first sure row wins (`readings`, `scrobble/streams.rs`).
+- **An artist by any of their names:** `MbRecording::known_as` holds every credited artist's names, and the
+  library adds those it knows (`artist_names`), so "平野義久" finds "Yoshihisa Hirano". Answers kept before
+  2026-12-22 are asked for again, together (`learn_names`).
+- **An upload's title** loses its decorations ("(Official Video)", "Video Oficial", "4K", a channel's name)
+  before it is compared (`chorus_domain::upload`), in the languages listed there; what says another take stays.
+- **No length anywhere:** the best row is sure when the leading rows agree on artist and title.
+- **To check** (History): a listen is shown beside the song it is taken for, with what differs, so a person
+  answers with both in sight.
 - **Clear matches** (`matching::Score::clear`): the title equal, the artist equal up to its guests, lengths
   within 10 s when both are known. "Possibly wrong" never lists them.

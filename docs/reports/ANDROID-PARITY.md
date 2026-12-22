@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 54 done, 0 partial, 0 missing, of 54; and 26 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 55 done, 0 partial, 0 missing, of 55; and 26 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (54)
+## Done (55)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -65,6 +65,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Choose which copy plays (copy pins and copy rules) — `choose_copy`, `copy_rules`, `set_copy_rule`, `drop_copy_rule`
 - My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) — `settings`, `change_setting`, `metered`
 - My scrobble accounts: see them — `scrobblers`
+- Alerts (an account needing credentials) — `alerts`
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 

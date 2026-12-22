@@ -29,7 +29,7 @@ class HeardTest {
   }
 
   private fun over(monthly: Boolean, vararg starts: String) = staves(
-    Statistics(0u, 0u, 0u, "", monthly, starts.map { Since(it, 1u) }, emptyList(), emptyList(), emptyList(), emptyList()),
+    Statistics(0u, 0u, 0u, "", monthly, starts.map { Since(it, 1u) }, emptyList(), emptyList(), emptyList(), emptyList(), 0u, emptyList()),
   )
 
   @Test fun someBarsHaveAWordUnderThem() {

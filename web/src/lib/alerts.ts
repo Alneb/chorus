@@ -29,4 +29,6 @@ export function told(a: Alert): { says: string; to?: "scrobbling" | "server" } {
 
 /** The same alert keeps its name; when it comes back later it is a new one. */
 export const nameOf = (a: Alert): string =>
-  a.kind === "extractor_update" ? `${a.kind} ${a.event} ${String(a.at)}` : [a.kind, a.protocol, "account" in a ? a.account : "", String(a.since ?? "")].join(" ");
+  // `since` of the hearts is the last one refused: it moves, the alert is the same.
+  a.kind === "loves_need_pro" ? `${a.kind} ${a.account}`
+  : a.kind === "extractor_update" ? `${a.kind} ${a.event} ${String(a.at)}` : [a.kind, a.protocol, "account" in a ? a.account : "", String(a.since ?? "")].join(" ");

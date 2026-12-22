@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use chorus_client_core::library::Hit;
 use chorus_domain::id::{ReleaseUid, TrackUid};
+use chorus_domain::listen::EndReason;
 use chorus_domain::outbox::{DeliveryState, Sink};
 use chorus_domain::time::UnixMs;
 use chorus_wire::plays::{HeardAlbum, ListenDelivery, ListenDto, StatsStep};
@@ -15,7 +16,7 @@ use crate::browse::Sorting;
 use crate::live::{Live, unix_now};
 use crate::shelf::{self, Shelf};
 use crate::views::{
-    Album, Counted, Day, Home, Listen, Often, Place, Ranked, Since, Sounding, Statistics, Trouble, Week,
+    Album, Alert, Counted, Day, Home, Listen, Often, Place, Ranked, Since, Sounding, Statistics, Trouble, Week,
 };
 
 /// Albums on one shelf.
@@ -47,9 +48,18 @@ impl Chorus {
             let listens = live.session.client.api().listens(before_ms, Some(PAGE)).await.map_err(Trouble::of)?;
             live.know(listens.iter().filter_map(|l| l.song.track().cloned()));
             let shelf = live.shelf();
-            Ok(listens.into_iter().map(|l| listen(&shelf, l)).collect())
+            let here = live.session.device.clone();
+            Ok(listens.into_iter().map(|l| listen(&shelf, l, &here)).collect())
         })
         .await
+    }
+
+    /// What the server wants this person to know; empty when it can't be asked.
+    pub async fn alerts(self: Arc<Self>) -> Vec<Alert> {
+        let Ok(live) = self.signed_in() else { return Vec::new() };
+        let asked = self.on_core(async move { live.session.client.api().alerts().await.map_err(Trouble::of) }).await;
+        let all = asked.map(|a| a.alerts).unwrap_or_default();
+        all.iter().map(|a| Alert { key: a.key(), says: a.line() }).collect()
     }
 
     /// What plays now, on any device.
@@ -142,7 +152,8 @@ fn edition(shelf: &Shelf, id: ReleaseUid) -> Option<Album> {
     shelf.album(*shelf.library.by_edition.get(&id)?)
 }
 
-fn listen(shelf: &Shelf, l: ListenDto) -> Listen {
+fn listen(shelf: &Shelf, l: ListenDto, here: &str) -> Listen {
+    let how = how(&l, here);
     let song = l.song.track().map(|t| shelf.named(t));
     Listen {
         id: l.id.to_string(),
@@ -154,7 +165,16 @@ fn listen(shelf: &Shelf, l: ListenDto) -> Listen {
         guess: matches!(l.song, SongIs::Guess { .. }),
         key: l.key,
         late: late(&l.deliveries),
+        how,
     }
+}
+
+/// How it was heard, as far as that isn't the usual: skipped, or on another device than this one.
+fn how(l: &ListenDto, here: &str) -> Option<String> {
+    let skipped = (l.ended == Some(EndReason::Skipped)).then(|| "skipped".to_owned());
+    let on = l.device.as_deref().filter(|d| *d != here).map(|d| format!("on {d}"));
+    let all: Vec<_> = skipped.into_iter().chain(on).collect();
+    (!all.is_empty()).then(|| all.join(" · "))
 }
 
 /// The services that haven't got a listen yet, and why.
@@ -179,14 +199,15 @@ fn late(deliveries: &[ListenDelivery]) -> Option<String> {
 
 async fn statistics(live: &Live, days: Option<u32>, utc_offset_minutes: i32) -> Result<Statistics, Trouble> {
     let api = live.session.client.api();
-    let (sum, artists, albums, songs) = tokio::try_join!(
+    let (sum, artists, albums, songs, skips) = tokio::try_join!(
         api.listen_stats(days, utc_offset_minutes),
         api.heard_artists(true, days, TOP),
         api.heard_albums(true, days, TOP),
         api.heard_songs(true, days, TOP),
+        api.skipped_songs(days, TOP),
     )
     .map_err(Trouble::of)?;
-    live.know(songs.iter().map(|h| h.track.clone()));
+    live.know(songs.iter().chain(&skips).map(|h| h.track.clone()));
     let shelf = live.shelf();
     let artist = |h: chorus_wire::plays::HeardArtist| Ranked {
         place: shelf.library.artist(h.artist.id).map(|a| Place::Artist { id: a.id.to_string() }),
@@ -227,6 +248,8 @@ async fn statistics(live: &Live, days: Option<u32>, utc_offset_minutes: i32) -> 
         top_artists: artists.into_iter().map(artist).collect(),
         top_albums: albums.into_iter().map(album).collect(),
         top_songs: songs.into_iter().map(song).collect(),
+        skipped: sum.skipped,
+        most_skipped: skips.into_iter().map(song).collect(),
     })
 }
 

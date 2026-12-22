@@ -5525,12 +5525,23 @@ export interface components {
             at: components["schemas"]["UnixMs"];
             /** @description How it stands with each of the user's scrobble accounts it was meant for. */
             deliveries?: components["schemas"]["ListenDelivery"][];
+            /** @description The device that played or sent it, by name (`null`: imported). */
+            device?: string | null;
+            ended?: null | components["schemas"]["EndReason"];
+            /**
+             * Format: int64
+             * @description How much of it was heard, for one chorus counted itself.
+             */
+            heard_ms?: number | null;
             id: components["schemas"]["ListenUid"];
             /** @description Its text key: every listen with this key follows one link (`/api/listens/links/{key}`). */
             key: string;
             origin: components["schemas"]["OriginKind"];
+            /** @description The page it was heard on (`http(s)`), and the service, where known. */
+            page?: string | null;
             recording?: components["schemas"]["RecordingUid"] | null;
             release?: string | null;
+            service?: string | null;
             /**
              * @description The song it is, as every list shows it: sure (`recording` is set), a kept guess, or not
              *     known yet.
@@ -5553,6 +5564,11 @@ export interface components {
             listens: number;
             /** @description Every step of the time, oldest first, the silent ones too. */
             over_time: components["schemas"]["StatsPoint"][];
+            /**
+             * Format: int32
+             * @description Songs begun and skipped before they counted as a listen (chorus's own players only).
+             */
+            skipped?: number;
             /** Format: int32 */
             songs: number;
             step: components["schemas"]["StatsStep"];
@@ -14423,7 +14439,7 @@ export interface operations {
     heard_albums: {
         parameters: {
             query?: {
-                by?: "recent" | "most";
+                by?: "recent" | "most" | "skipped";
                 /** @description Only listens of the last so many days (default: all of them). */
                 days?: number;
                 /**
@@ -14462,7 +14478,7 @@ export interface operations {
     heard_artists: {
         parameters: {
             query?: {
-                by?: "recent" | "most";
+                by?: "recent" | "most" | "skipped";
                 /** @description Only listens of the last so many days (default: all of them). */
                 days?: number;
                 /**
@@ -14700,7 +14716,7 @@ export interface operations {
     heard_songs: {
         parameters: {
             query?: {
-                by?: "recent" | "most";
+                by?: "recent" | "most" | "skipped";
                 /** @description Only listens of the last so many days (default: all of them). */
                 days?: number;
                 /**

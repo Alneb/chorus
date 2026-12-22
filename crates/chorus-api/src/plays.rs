@@ -208,6 +208,11 @@ pub async fn listens(
                 recording: l.recording.filter(|r| reached(*r)).and_then(|r| uids.get(&r).copied()),
                 key: l.key.as_str().to_owned(),
                 deliveries: sent.remove(&l.id).unwrap_or_default(),
+                device: l.device,
+                ended: l.play.and_then(|p| p.ended),
+                heard_ms: l.play.map(|p| p.heard.0),
+                page: l.text.page,
+                service: l.text.service,
             })
             .collect(),
     ))

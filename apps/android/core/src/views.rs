@@ -214,6 +214,14 @@ pub struct Day {
     pub songs: u32,
 }
 
+/// What the server wants a person to know: a service that refuses an account, broken streams.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Alert {
+    /// What to remember of one that was put away.
+    pub key: String,
+    pub says: String,
+}
+
 /// One song played, once.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Listen {
@@ -232,6 +240,8 @@ pub struct Listen {
     pub key: String,
     /// The service that hasn't got it yet, and why: "ListenBrainz: waits to be sent".
     pub late: Option<String>,
+    /// What is known of how it was heard, where it says something: "skipped · on Kitchen".
+    pub how: Option<String>,
 }
 
 /// What plays now, on any device.
@@ -259,6 +269,9 @@ pub struct Statistics {
     pub top_artists: Vec<Ranked>,
     pub top_albums: Vec<Ranked>,
     pub top_songs: Vec<Ranked>,
+    /// Begun and skipped before they counted: how many, and which the most often.
+    pub skipped: u32,
+    pub most_skipped: Vec<Ranked>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

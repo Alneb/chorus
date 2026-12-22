@@ -1,7 +1,7 @@
 //! Raw play events (`POST /api/plays`) and the listens they count (`/api/listens`).
 
 use chorus_domain::id::{ListenUid, RecordingUid, TrackUid};
-use chorus_domain::listen::{OriginKind, PlayEventKind};
+use chorus_domain::listen::{EndReason, OriginKind, PlayEventKind};
 use chorus_domain::outbox::{DeliveryState, Sink};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
@@ -78,6 +78,20 @@ pub struct ListenDto {
     /// known yet.
     #[serde(default)]
     pub song: SongIs,
+    /// The device that played or sent it, by name (`null`: imported).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// How its play ended, for one chorus counted itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<EndReason>,
+    /// How much of it was heard, for one chorus counted itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard_ms: Option<u64>,
+    /// The page it was heard on (`http(s)`), and the service, where known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<String>,
 }
 
 /// One listen at one scrobble account.
@@ -148,6 +162,9 @@ pub struct ListenStats {
     pub over_time: Vec<StatsPoint>,
     /// Listens by the hour of the day they started in: 24 numbers, from midnight.
     pub by_hour: Vec<u32>,
+    /// Songs begun and skipped before they counted as a listen (chorus's own players only).
+    #[serde(default)]
+    pub skipped: u32,
 }
 
 /// A time of up to 92 days is told by day, a longer one by month.

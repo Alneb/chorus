@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
-| B: discovery (M8 stream tier) | 20 | 18 | 23 | 61 |
+| B: discovery (M8 stream tier) | 21 | 18 | 22 | 61 |
 | C: TUI (rest of M3) | 43 | 10 | 16 | 69 |
-| D: web (M6) | 27 | 11 | 15 | 53 |
+| D: web (M6) | 30 | 11 | 12 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 12 | 28 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 9 | 33 | 48 |
-| **all** | 178 | 69 | 115 | 362 |
+| **all** | 182 | 69 | 111 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,9 +69,9 @@ would belong to.
 | M3 | 43 | 11 | 7 | 61 |
 | M4 | 21 | 9 | 16 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
-| M6 | 22 | 10 | 16 | 48 |
+| M6 | 25 | 10 | 13 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 18 | 17 | 24 | 59 |
+| M8 | 19 | 17 | 23 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
@@ -139,7 +139,7 @@ would belong to.
 | G-053 | done | M2 | A | Q16: a Subsonic rating of 5 loves, 1 hates (the 1–5 rating kept; `Stars::feeling` and the `setRating` wiring through `Scrobbles::rate_track`, session 012) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-054 | done | M2 | A | Q17: MusicBrainz lookups on by default, with an off switch (`--musicbrainz false`, session 012) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-055 | done | M2 | A | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin **Built (2026-12-22):** deliveries wait, one tries again each hour, the administrators are alerted | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
-| G-056 | missing | M6 | D | Skip statistics from short plays | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
+| G-056 | done | M6 | D | Skip statistics from short plays **Done (2026-12-22):** plays skipped before they count: how many, and the songs skipped the most, in the statistics (web and phone) | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-057 | partial | M4 | E | The "tables only" group filled by later milestones (works, series, labels, images, tags, genres…; `lyrics` filled in session 012). Tags and genres are filled (session 017, G-245); left: works, series, labels and the other groups (images: G-102) | [STORE](design/STORE.md) |
 | G-058 | done | M1 | A | `FileLoc`/`LibDirs` newtypes, so forgetting a file's directory is a compile error **Done (2026-12-22):** the store hands out a `FileLoc`; `LibDirs` finds a directory by its id | [STORE](design/STORE.md) |
 | G-059 | done | M1 | E | Tag reading: vinyl-style track numbers ("A1"); ffmpeg's `TXXX:RELEASETYPE`/`TXXX:MEDIA` and APEv2 `DATE` **Built (2026-12-22):** the number as printed is kept, sides in order | [STORE](design/STORE.md) |
@@ -320,7 +320,7 @@ would belong to.
 | G-254 | missing | M14 | F | Network renderers: a UPnP/DLNA media server and Sonos (Jellyfin, Plex, Lyrion have them); deferred, not refused (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-255 | done | M3 | C | Player conveniences in the clients: sleep timer, equalizer, playback speed (Plexamp, Symfonium) (owner's inventory request, 2026-12-11) **Built:** the sleep timer, in the TUI and (2026-12-22) the Kotlin app and the web's pages. The equalizer's presets, in the apps and the web. The speed, 0.5× to 2× at the same pitch, in the Kotlin app, the desktop app and the web. Left: both in other people's clients, which have their own. **Done (2026-12-22):** speed, 0.5× to 2× at the same pitch, told to the other devices too. | [18-inventory](research/18-feature-inventory.md) |
 | G-256 | done | M8 | B | SponsorBlock: skip a video's non-music segments (intro, outro, talk, `music_offtopic`) when a YouTube stream plays; the segments fetched with the resolve and cached with it (owner, 2026-12-11: "sponsorblock for non music parts is important in general"). **Built (session 017):** `chorus_providers::stream::sponsorblock` behind `stream::skips::SkipSource`, the segments cached with the resolve, `--sponsorblock` (off by default). `GET /api/library/tracks/{id}/skips` and client-core's player jump by `skip::skip_target`; DISCOVERY.md §6 | [18-inventory](research/18-feature-inventory.md) |
-| G-257 | missing | M8 | B | Where a listen was played: keep ListenBrainz's `origin_url`, `music_service` and `media_player` on each listen (imports read them; today only the client name is kept), and send them for chorus's own plays (a remote copy's provider URL, e.g. the YouTube page) so the history says where a song was heard and can play it again from there. ListenBrainz only; Last.fm has no such field. Measured on the owner's export of 2026-12-11: Pano Scrobbler's 13,942 listens carry only the client name, version and duration (no player, service or URL), so only chorus's own plays and Web Scrobbler can fill it (owner, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-257 | done | M8 | B | Where a listen was played: keep ListenBrainz's `origin_url`, `music_service` and `media_player` on each listen (imports read them; today only the client name is kept), and send them for chorus's own plays (a remote copy's provider URL, e.g. the YouTube page) so the history says where a song was heard and can play it again from there. ListenBrainz only; Last.fm has no such field. Measured on the owner's export of 2026-12-11: Pano Scrobbler's 13,942 listens carry only the client name, version and duration (no player, service or URL), so only chorus's own plays and Web Scrobbler can fill it (owner, 2026-12-11) **Done (2026-12-22):** kept from ListenBrainz (submitted and imported) and from chorus’s own streams, sent on, and a link in the web’s History | [18-inventory](research/18-feature-inventory.md) |
 | G-258 | done | M3 | C | TUI: the song page (`I`): the recording's facts, credits with their sources, the editions it is on (Enter opens one), every copy with all its facts; read from the mirror (owner, session 014: "the interesting metadata of the server is all hidden"). **Built (session 015):** `crates/chorus-tui/src/page.rs` `Kind::Song`, client-core `details::song_page`, render test `explore` | [TUI](design/TUI.md) |
 | G-259 | done | M3 | C | client-core + TUI: a random mix ("play a mix": `GET /api/library/random-tracks` into the queue as a context; the server and Subsonic have it since session 016) **Built (session 016):** client-core `playing::play_mix` (shuffle off, `ContextRef::Mix`, the mix's seed), TUI `g m` (`PlayMix`, `Services::mix`, songs the mirror lacks dropped; offline says `g r`), render test `mix_and_imports` | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-300 | done | M4 | E | The `chorus-metadata` crate, rules only, with adapters in `chorus-metadata-sources` (owner, session 016: two crates; owner, 2026-12-11: "the whole brain of our app … everything will go through it"): facades over today's rules, one `Source` enum, observations, claims, field policies, one `Features` extractor, purposes, length profiles, the layer rule (MD1.2). **Built (session 016–017):** `chorus-metadata` (`normal`, `model`, `consensus`, `rules`, `aliases`, `lookup`), `chorus_domain::source::Source`, the store's identity pass through the facade, the layer test `tests/it/layers.rs` | [METADATA](design/METADATA.md) |
@@ -386,8 +386,8 @@ would belong to.
 | G-334 | missing | M4 | F | Kept source records older than 30 days are refreshed only when something asks for them; no pass walks the old ones | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-335 | missing | M4 | F | An artist's own picture: read `artist.jpg` in their folder, and let a person choose or upload a picture for an artist or album | [COVER-ART](design/COVER-ART.md) |
 | G-336 | missing | M5 | E | The scanner recognises a file moved outside chorus from one library directory to another (today a missing file plus a new one) | [FINGERPRINTS](design/FINGERPRINTS.md) |
-| G-390 | missing | M6 | D | A listen doesn't say on which device it was played (`ListenDto` has no device), so History names the device only for what plays now | [WEB](design/WEB.md) |
-| G-391 | missing | M6 | D | A listen doesn't say whether it was skipped or heard to the end (nor how much was heard), so History can't show it | [WEB](design/WEB.md) |
+| G-390 | done | M6 | D | A listen doesn't say on which device it was played (`ListenDto` has no device), so History names the device only for what plays now **Done (2026-12-22):** the listen names its device; History shows it (web: beside the time; phone: when it is another device) | [WEB](design/WEB.md) |
+| G-391 | done | M6 | D | A listen doesn't say whether it was skipped or heard to the end (nor how much was heard), so History can't show it **Done (2026-12-22):** a listen chorus counted says how its play ended and how much was heard; History marks the skipped ones | [WEB](design/WEB.md) |
 | G-392 | missing | M6 | D | client-core's `ListKind` has no album, history or loved list: the web borrows the nearest kind and renames its first order (`sorting.svelte.ts`); add them to `sorting.rs` and `view-examples.json` | [WEB](design/WEB.md) |
 | G-393 | missing | M6 | D | Sorting by plays and by rating: no album or song list carries either, so neither is an order anywhere | [WEB](design/WEB.md) |
 | G-394 | missing | M6 | D | The server-paged library lists (Albums, Artists, Songs) sort only by name, artist, newest and random: year, length, plays need server sort parameters | [WEB](design/WEB.md) |
