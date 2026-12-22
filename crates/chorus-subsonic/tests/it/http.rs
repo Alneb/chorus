@@ -191,9 +191,40 @@ async fn token_info_and_get_user_describe_the_calling_device() {
     );
 
     assert_eq!(json(&app, &format!("/rest/getUser?{auth}&username=bob")).await["error"]["code"], 50);
+    // A name is one name in any case, as at sign-in.
+    let other_case = json(&app, &format!("/rest/getUser?{auth}&username=Owner")).await;
+    assert_eq!(other_case["user"]["username"], "owner", "{other_case}");
+    assert_eq!(json(&app, &format!("/rest/getPlaylists?{auth}&username=OWNER")).await["status"], "ok");
     assert_eq!(json(&app, &format!("/rest/getUser?{auth}")).await["error"]["code"], 10);
     // No credentials at all: the dispatcher's one rule for every method (exactly one auth mechanism).
     assert_eq!(json(&app, "/rest/tokenInfo?f=json&v=1.16.1&c=t").await["error"]["code"], 43);
+}
+
+/// Everyone is told only to a device with the `admin` scope; the rest see themselves [G-250].
+#[tokio::test]
+async fn users_are_listed_to_an_admin_device_only() {
+    let (app, dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
+    let store = scrobbles.store();
+    second_user(store, dir.path()).await;
+    let alone = json(&app, &format!("/rest/getUsers?{auth}")).await;
+    let names = |v: &Value| -> Vec<String> {
+        let users = v["users"]["user"].as_array().unwrap();
+        users.iter().map(|u| u["username"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(names(&alone), ["owner"], "the owner's own app has no admin scope: {alone}");
+
+    let owner = chorus_domain::id::Id::from_raw(1);
+    let admin = [chorus_domain::scope::Scope::Admin];
+    let mut tx = store.write().await.unwrap();
+    let desk = tx.create_device(owner, "desk", DeviceKind::SubsonicApp, &admin, true).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = ServerKey::load_or_create(&dir.path().join("server.key")).unwrap();
+    let password = app_password(&key, &store.device(desk).await.unwrap().unwrap());
+    let auth = format!("u=owner&p={}&v=1.16.1&c=t&f=json", password.expose());
+    assert_eq!(names(&json(&app, &format!("/rest/getUsers?{auth}")).await), ["owner", "bob"]);
+    let bob = json(&app, &format!("/rest/getUser?{auth}&username=Bob")).await["user"].clone();
+    assert_eq!((&bob["streamRole"], &bob["adminRole"]), (&json!(true), &json!(false)), "{bob}");
+    assert_eq!(json(&app, &format!("/rest/getUser?{auth}&username=nobody")).await["error"]["code"], 70);
 }
 
 /// Scans need `curate`, which no Subsonic app has by default; with it, `startScan` runs the

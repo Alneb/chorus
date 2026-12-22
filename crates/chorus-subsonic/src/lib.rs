@@ -150,6 +150,7 @@ enum Method {
     GetLyricsBySongId,
     TokenInfo,
     GetUser,
+    GetUsers,
     StartScan,
     GetScanStatus,
     /// The play queue, flattened (`by_index`: OpenSubsonic's `indexBasedQueue` forms) [G-153].
@@ -203,6 +204,7 @@ impl Method {
             "getLyricsBySongId" => Self::GetLyricsBySongId,
             "tokenInfo" => Self::TokenInfo,
             "getUser" => Self::GetUser,
+            "getUsers" => Self::GetUsers,
             "startScan" => Self::StartScan,
             "getScanStatus" => Self::GetScanStatus,
             "getPlayQueue" => Self::GetPlayQueue { by_index: false },
@@ -218,7 +220,7 @@ impl Method {
     const fn kind(self) -> Kind {
         match self {
             Self::GetOpenSubsonicExtensions => Kind::Public,
-            Self::Ping | Self::GetLicense | Self::TokenInfo | Self::GetUser => Kind::Connection,
+            Self::Ping | Self::GetLicense | Self::TokenInfo | Self::GetUser | Self::GetUsers => Kind::Connection,
             Self::GetArtists
             | Self::GetArtist
             | Self::GetIndexes
@@ -524,7 +526,8 @@ async fn dispatch(
         Method::GetLyricsBySongId => lyrics::by_song_id(svc, p, f).await?,
         Method::GetLyrics => lyrics::by_name(svc, &app.search, p, f).await?,
         Method::TokenInfo => user::token_info(need_device(device, "tokenInfo needs credentials")?, f)?,
-        Method::GetUser => user::get_user(need_device(device, "getUser needs credentials")?, p, f)?,
+        Method::GetUser => user::get_user(svc, need_device(device, "getUser needs credentials")?, p, f).await?,
+        Method::GetUsers => user::get_users(svc, need_device(device, "getUsers needs credentials")?, f).await?,
         Method::StartScan | Method::GetScanStatus => scans::answer(app, method == Method::StartScan, f).await?,
         Method::GetPlayQueue { .. } | Method::SavePlayQueue { .. } => {
             queue::answer(svc, method, p, f, need_device(device, "the play queue is a user's")?, &st).await?
