@@ -243,6 +243,25 @@ async fn last_fm_scrobbles_are_signed_with_the_users_session() {
     assert_eq!(seen[1].param("method").as_deref(), Some("track.updateNowPlaying"));
 }
 
+/// Last.fm said to wait: a song played meanwhile isn't sent to ask again [G-457].
+#[tokio::test]
+async fn a_new_listen_does_not_cut_the_wait_last_fm_asked_for() {
+    let w = world().await;
+    let m = Mock::start(|_| ok(r#"{"error":29,"message":"Rate limit exceeded"}"#)).await;
+    let acc = w.set_account(Sink::LastFm, &format!("{}/2.0", m.base), "test-session-key").await;
+    let sink = w.sink(Sink::LastFm, w.lastfm_config(&m));
+    w.listen("Archangel", 600).await;
+    assert_eq!(deliver_due(w.store(), &sink, later(1)).await.unwrap().retrying, 1);
+    let new = w.listen("Near Dark", 300).await;
+    assert_eq!(deliver_due(w.store(), &sink, later(2)).await.unwrap().retrying, 1);
+    assert_eq!(m.seen().len(), 1, "only the first asked");
+    let waits = w.delivery(new, acc).await;
+    assert!(
+        matches!(&waits, Delivery::Pending { next_at, last_error: Some(FailureClass::RateLimited), .. } if *next_at > later(30)),
+        "{waits:?}"
+    );
+}
+
 /// The installation's API key is suspended [G-055]: nobody's account is marked, the listens wait, and
 /// after the first answer nothing more is sent.
 #[tokio::test]

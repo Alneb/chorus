@@ -32,6 +32,7 @@ use chorus_wire::queue::{Edit, QueueDto};
 use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
+use tokio::task::AbortHandle;
 use tracing::{info, warn};
 
 use crate::api::{Api, QueueEditError};
@@ -239,6 +240,9 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         source: parts.source,
         sink: parts.sink,
         unstored: VecDeque::new(),
+        silent: 0,
+        looking: None,
+        begun_at: None,
         refusals: 0,
         clock: parts.clock,
         current: None,
@@ -252,6 +256,13 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
     let task = tokio::spawn(actor.run(rx, parts.backend_events, resolved_rx, queue_rx));
     (PlayerHandle { tx }, snap_rx, task)
 }
+
+/// Songs begun closer together than this are a burst of skips: from the second on, a song is looked up only
+/// when it stayed for as long.
+const BURST: Duration = Duration::from_millis(400);
+
+/// After this many songs in a row without sound the player stops.
+const SILENT_AT_MOST: u32 = 3;
 
 /// One playthrough in progress (its events share the id and count up `seq`).
 #[derive(Debug)]
@@ -330,6 +341,12 @@ struct Actor {
     sink: Arc<dyn EventSink>,
     /// Play events the sink hasn't taken yet, oldest first.
     unstored: VecDeque<PlayEventRecord>,
+    /// Songs in a row that gave no sound.
+    silent: u32,
+    /// The lookup of the current song; the next song calls it off.
+    looking: Option<AbortHandle>,
+    /// When a song was last begun (monotonic).
+    begun_at: Option<Duration>,
     /// How many ticks in a row couldn't store them.
     refusals: u32,
     clock: Arc<dyn Clock>,
@@ -614,7 +631,13 @@ impl Actor {
         });
         self.transport = Transport::Loading;
         self.error = None;
-        self.resolve(load, track);
+        // Skipped twice in a moment, more skips may follow: what is passed over isn't asked for.
+        let now = self.clock.monotonic();
+        let hurried = self.begun_at.replace(now).is_some_and(|before| now.saturating_sub(before) < BURST);
+        let looking = self.resolve(load, track, if hurried { BURST } else { Duration::ZERO });
+        if let Some(before) = self.looking.replace(looking) {
+            before.abort();
+        }
     }
 
     /// Start `next`, or when there is none, end the play with `reason`, silence the backend and
@@ -628,13 +651,17 @@ impl Actor {
         }
     }
 
-    /// Resolve a track off the actor's loop; the answer comes back as a message.
-    fn resolve(&self, load: LoadId, track: TrackUid) {
-        let fut = self.source.source(track);
+    /// Resolve a track off the actor's loop, once `wait` has passed; the answer comes back as a message.
+    fn resolve(&self, load: LoadId, track: TrackUid, wait: Duration) -> AbortHandle {
+        let source = self.source.clone();
         let tx = self.resolved_tx.clone();
         tokio::spawn(async move {
-            let _ = tx.send((load, Found::Source(fut.await)));
-        });
+            if !wait.is_zero() {
+                tokio::time::sleep(wait).await;
+            }
+            let _ = tx.send((load, Found::Source(source.source(track).await)));
+        })
+        .abort_handle()
     }
 
     /// Ask what to skip in a streamed track; the answer comes back as a message.
@@ -692,6 +719,20 @@ impl Actor {
             self.error = Some("Without the server, only the songs on this device play.".into());
             return;
         }
+        self.silent += 1;
+        // One song is passed over; several in a row mean that something else is wrong, and running through the
+        // queue would only lose the place in it.
+        if play
+            && kept.is_none()
+            && self.silent < SILENT_AT_MOST
+            && self.after(entry, false).is_some_and(|next| next != entry)
+            && let Some(next) = self.advance_from(entry, false)
+        {
+            self.start(next, true, EndReason::Error).await;
+            self.error = Some(why);
+            return;
+        }
+        self.silent = 0;
         self.halt(EndReason::Error).await;
         self.transport = Transport::Stopped;
         self.failures = self.failures.wrapping_add(1);
@@ -768,7 +809,7 @@ impl Actor {
         {
             let load = self.new_load();
             self.preload = Some(Preload { load, entry, track, handed: false, skips: Skips::default() });
-            self.resolve(load, track);
+            self.resolve(load, track, Duration::ZERO);
         }
     }
 
@@ -782,6 +823,7 @@ impl Actor {
                     c.loaded = true;
                 }
                 self.transport = Transport::Playing;
+                self.silent = 0;
                 self.begin_play(self.backend.position()).await;
                 self.refresh_preload();
             }

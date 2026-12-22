@@ -32,6 +32,8 @@ function seed(): number {
 
 const REPORT_EVERY = 10_000;
 const PREPARE_BEFORE = 25_000;
+/** After this many songs in a row without sound the player stops. */
+const SILENT_AT_MOST = 3;
 
 export class BrowserPlayer extends Queued implements Player {
   track: Track | undefined = $state.raw();
@@ -99,6 +101,10 @@ export class BrowserPlayer extends Queued implements Player {
   stopsAfterSong = false;
   #begun = false;
   #retried = false;
+  /** Skips asked for and not done yet. */
+  #skipping = 0;
+  /** Songs in a row that gave no sound. */
+  #silent = 0;
   #reported = 0;
   #edits: Promise<unknown> = Promise.resolve();
   #ticker: ReturnType<typeof setInterval> | undefined;
@@ -222,7 +228,7 @@ export class BrowserPlayer extends Queued implements Player {
       this.#steer({ kind: "next" });
       return;
     }
-    this.#do(() => this.#step("advance"));
+    this.#skip("advance");
   };
 
   previous = (): void => {
@@ -231,7 +237,7 @@ export class BrowserPlayer extends Queued implements Player {
       return;
     }
     if (this.position > 4000) this.seek(0);
-    else this.#do(() => this.#step("previous"));
+    else this.#skip("previous");
   };
 
   seek(ms: number): void {
@@ -440,10 +446,20 @@ export class BrowserPlayer extends Queued implements Player {
     this.position = 0;
   }
 
+  /** Of a burst of skips only the last song is loaded; the others are only passed in the queue. */
+  #skip(op: "advance" | "previous"): void {
+    this.#skipping += 1;
+    this.#do(async () => {
+      this.#skipping -= 1;
+      await this.#step(op);
+    });
+  }
+
   async #step(op: "advance" | "previous"): Promise<void> {
     const from = this.queue?.current ?? null;
     this.#leave("skipped");
     await this.#edit({ op, from });
+    if (this.#skipping > 0) return;
     await this.#playHere(0);
   }
 
@@ -489,14 +505,22 @@ export class BrowserPlayer extends Queued implements Player {
     }
     const why = await failureReason(track.id);
     notices.say(why === undefined ? `“${track.title}” could not be played.` : `“${track.title}” could not be played: ${why}`);
-    this.#cannot(why ?? "the song can't be played");
     this.#leave("error");
+    this.#silent += 1;
+    // One song is passed over; several in a row mean that something else is wrong.
+    if (this.#silent < SILENT_AT_MOST && this.#after !== undefined) {
+      this.#skip("advance");
+      return;
+    }
+    this.#silent = 0;
+    this.#cannot(why ?? "the song can't be played");
     this.#sounding = false;
     this.waiting = waitsAfter("silent");
     this.#report();
   }
 
   #turned(on: boolean): void {
+    if (on) this.#silent = 0;
     this.#sounding = on;
     // Played again before it loaded, the element says itself that it waits.
     if (!on) this.waiting = waitsAfter("paused");

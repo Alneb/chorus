@@ -132,7 +132,8 @@ A tokio task owning, and alone owning:
 | the backend finished it (or advanced gaplessly) | `ended{at, completed}`; the next track gets a new play |
 | next, jump, previous, replace while playing | `ended{at, skipped}` |
 | stop, clear, the device handing off, quitting | `ended{at, stopped}` |
-| the backend failed | `ended{at, error}` (never counted against the track as a skip) |
+| the backend failed | `ended{at, error}` (never counted against the track as a skip); the next song plays, but after three in a row without sound the player stops [G-458] |
+| the third skip within moments | nothing is asked for until a song stays 0.4 s [G-458] |
 
 `at` (wall time) comes from a per-play clock: the system time at `started`, plus a **monotonic** elapsed time for the play's later events. A wall-clock jump mid-play (NTP, a phone changing time zone) therefore can't make the server see time running backwards or a 3-hour pause; the server caps heard time by wall time + 2 s (SCROBBLES.md), and a monotonic clock is what keeps honest clients inside that cap.
 
