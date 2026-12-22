@@ -59,6 +59,8 @@
  },
  "109e3c84a252": {
   "plan": [
+   "scan track",
+   "scan track by an index",
    "sort"
   ],
   "query": "SELECT t.release_id AS \"album!: i64\", g.name AS \"name!: String\" FROM track_genre tg JOIN track t ON t.id = tg.track_id JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0 WHERE tg.track_id IN (SELECT x.id FROM track x WHERE x.release_id IN (SELECT value FROM json_each(?1))) GROUP BY t.release_id, g.id ORDER BY t.release_id, SUM(tg.weight) DESC, g.name"
@@ -854,6 +856,7 @@
  "cb8fdc117706": {
   "plan": [
    "scan recording",
+   "scan track by an index",
    "sort"
   ],
   "query": "WITH mine AS MATERIALIZED ( SELECT id FROM recording WHERE owned = 1 UNION SELECT recording_id FROM liked WHERE user_id = ?1 AND recording_id IS NOT NULL AND feeling = 'love' UNION SELECT recording_id FROM listen_link WHERE user_id = ?1) SELECT rec.id AS \"id!: i64\", t.title AS \"title!: String\", t.credit_id AS \"credit!: i64\", r.credit_id AS \"album_credit!: i64\", ra.text AS \"album!: String\", ifnull(r.date_year, CAST(substr(g.first_date, 1, 4) AS INTEGER)) AS \"year?: i64\", m.position AS \"disc!: i64\", t.position AS number, rec.duration_ms, rec.owned AS \"owned!: bool\", rec.created_at AS \"added!: i64\", EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = rec.id AND c.playable = 1 AND c.lossless = 1) AS \"lossless!: bool\" FROM mine JOIN recording rec ON rec.id = mine.id AND rec.hidden = 0 JOIN track t ON t.recording_id = rec.id JOIN release r ON r.id = t.release_id AND r.hidden = 0 JOIN release_group g ON g.id = r.release_group_id JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 JOIN medium m ON m.id = t.medium_id WHERE EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = rec.id AND c.playable = 1) AND NOT EXISTS (SELECT 1 FROM liked l WHERE l.user_id = ?1 AND l.recording_id = rec.id AND l.feeling = 'hate') ORDER BY rec.id, r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id"
