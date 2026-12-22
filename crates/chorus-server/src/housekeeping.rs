@@ -1,6 +1,7 @@
 //! Periodic upkeep that serves no request (API-FINISH.md), once at start and then hourly:
 //! expired browser sessions are deleted, and playlist entries without a recording are matched
-//! again (a scan or a merge may have brought their song), and pictures kept in heavier formats become WebP. Changes too old for any client to catch up from are dropped from the log. A failed pass is logged and tried
+//! again (a scan or a merge may have brought their song), and pictures kept in heavier formats become WebP. The artists' own pictures are
+//! read from their folders. Changes too old for any client to catch up from are dropped from the log. A failed pass is logged and tried
 //! next time.
 
 use std::sync::Arc;
@@ -65,6 +66,7 @@ pub fn job(store: Store, art: ArtCache) -> Job {
                 ),
             }
             lighten(&art).await;
+            chorus_services::art::portraits::beside(&store, &art).await?;
             Ok(false)
         }
     })

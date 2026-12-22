@@ -6,6 +6,7 @@
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Artist, Release, ReleaseGroup};
 use chorus_domain::id::Id;
+use chorus_domain::path::FileLoc;
 use chorus_domain::source::Source;
 use chorus_metadata::model::{EntityKind, LinkMethod};
 use sqlx::Row;
@@ -117,6 +118,22 @@ impl WriteTx {
         );
         sqlx::query(audited(sql)).bind(id).bind(hash).bind(source.as_str()).execute(self.conn()).await?;
         self.record_pictured(of).await
+    }
+
+    /// Forget `source`'s picture of `of`; the next one in order stands for it again. `false`: there was none.
+    pub async fn drop_picture(&mut self, of: PictureOf, source: Source) -> Result<bool> {
+        let (table, column, id) = of.table();
+        let gone = sqlx::query(audited(format!("DELETE FROM {table} WHERE {column} = ? AND source = ?")))
+            .bind(id)
+            .bind(source.as_str())
+            .execute(self.conn())
+            .await?
+            .rows_affected()
+            > 0;
+        if gone {
+            self.record_pictured(of).await?;
+        }
+        Ok(gone)
     }
 
     /// Clients learn of a new picture through the entity's change.
@@ -238,6 +255,34 @@ impl Store {
                 })
             })
             .collect()
+    }
+
+    /// Where a picture of each artist may lie (`artist.jpg` in their folder): the artist of an owned album,
+    /// and one file of it. An album credited to several artists is nobody's folder.
+    pub async fn artist_folder_files(&self) -> Result<Vec<(Id<Artist>, FileLoc)>> {
+        let rows = sqlx::query!(
+            r#"SELECT min(p.artist_id) AS "artist!: i64", d.path AS "dir!: String",
+                      (SELECT f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
+                       WHERE t.release_id = r.id AND c.kind = 'local' AND c.status = 'present' AND f.dir_id = d.id
+                       ORDER BY f.id LIMIT 1) AS "path?: String"
+               FROM release r JOIN artist_credit_part p ON p.credit_id = r.credit_id CROSS JOIN library_dir d
+               WHERE r.owned = 1 AND r.hidden = 0
+               GROUP BY r.id, d.id HAVING count(DISTINCT p.artist_id) = 1"#
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let placed =
+            rows.into_iter().filter_map(|r| Some((Id::from_raw(r.artist), FileLoc::read(&r.dir, &r.path?).ok()?)));
+        Ok(placed.collect())
+    }
+
+    /// The artists with a picture from their folder.
+    pub async fn artists_pictured_beside(&self) -> Result<Vec<Id<Artist>>> {
+        let rows =
+            sqlx::query_scalar!(r#"SELECT artist_id AS "artist!: i64" FROM artist_image WHERE source = 'sidecar'"#)
+                .fetch_all(self.reader())
+                .await?;
+        Ok(rows.into_iter().map(Id::from_raw).collect())
     }
 
     /// An edition's kept pictures: its own, then its album's (release-group art stands for

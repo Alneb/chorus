@@ -66,6 +66,8 @@ const EXEMPT: &[(&str, &str)] = &[
     ("found_cover", "a signed image URL the UI fetches"),
     ("playlist_cover", "a signed image URL the UI fetches"),
     ("artist_image", "a signed image URL the UI fetches"),
+    ("choose_artist_picture", "a picture file sent by the web's edit page; the apps have no picture picker yet"),
+    ("unchoose_artist_picture", "goes with `choose_artist_picture`"),
     // The page's reads, bundled by the page itself (web/src/lib/api/patient.ts) and passed on as they are.
     ("batch", "the web UI bundles its own reads; the app's bridge passes them through"),
     // A WebSocket: chorus_client_core::connect holds it (tests/connect.rs).

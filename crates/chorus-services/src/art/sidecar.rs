@@ -90,6 +90,30 @@ fn folders_of(root: &Path, file: &Path) -> Vec<PathBuf> {
     std::iter::once(own).chain(up).map(|dir| root.join(dir)).collect()
 }
 
+/// The names of an artist's picture in their own folder (Kodi's and Navidrome's too).
+const ARTIST_STEMS: [&str; 1] = ["artist"];
+
+/// The folder of the artist of `file`'s album: above the album's own, and below the library directory.
+/// `None`: the album doesn't lie in one ("Artist - Album/01.flac").
+pub(super) fn artist_folder(root: &Path, file: &Path) -> Option<PathBuf> {
+    let own = file.parent()?;
+    let album = if is_disc_folder(own) { own.parent()? } else { own };
+    let artist = album.parent().filter(|up| !up.as_os_str().is_empty())?;
+    Some(root.join(artist))
+}
+
+/// The artist's picture in `dir`, and whether `dir` could be looked at.
+pub(super) fn portrait_in(dir: &Path) -> std::io::Result<Option<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if let Some(rank) = rank_among(&ARTIST_STEMS, &path).filter(|_| path.is_file()) {
+            found.push((rank, path));
+        }
+    }
+    Ok(found.into_iter().min().map(|(_, path)| path))
+}
+
 /// The picture in `dir` named like a cover, the best by stem then extension precedence.
 fn list(dir: &Path) -> Option<PathBuf> {
     let entries = std::fs::read_dir(dir).ok()?.filter_map(Result::ok).map(|e| e.path());
@@ -99,9 +123,13 @@ fn list(dir: &Path) -> Option<PathBuf> {
 
 /// Where a file name stands among the sidecar names (lower is better); `None`: not one.
 fn rank(path: &Path) -> Option<(usize, usize)> {
+    rank_among(&STEMS, path)
+}
+
+fn rank_among(stems: &[&str], path: &Path) -> Option<(usize, usize)> {
     let stem = path.file_stem()?.to_str()?.to_lowercase();
     let ext = path.extension()?.to_str()?.to_lowercase();
-    Some((STEMS.iter().position(|s| *s == stem)?, EXTS.iter().position(|e| *e == ext)?))
+    Some((stems.iter().position(|s| *s == stem)?, EXTS.iter().position(|e| *e == ext)?))
 }
 
 /// A disc's own folder: "CD1", "Disc 2", "disk-03" (a word, then only a number).
@@ -144,6 +172,16 @@ mod tests {
         }
         for other in ["Album", "CDs", "Discography", "cd", "Disc 2 bonus"] {
             assert!(!is_disc_folder(Path::new(other)), "{other}");
+        }
+    }
+
+    #[test]
+    fn an_artists_folder_is_above_the_album() {
+        let of = |file: &str| artist_folder(Path::new("/lib"), Path::new(file));
+        assert_eq!(of("Burial/Untrue/01.flac"), Some("/lib/Burial".into()));
+        assert_eq!(of("Music/Burial/Untrue/CD 1/01.flac"), Some("/lib/Music/Burial".into()));
+        for nowhere in ["Burial - Untrue/01.flac", "01.flac"] {
+            assert_eq!(of(nowhere), None, "{nowhere}");
         }
     }
 

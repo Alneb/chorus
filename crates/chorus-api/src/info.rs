@@ -4,18 +4,21 @@
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use chorus_domain::entity::{Artist, ReleaseGroup};
 use chorus_domain::id::{ArtistUid, ReleaseGroupUid};
-use chorus_domain::scope::LibraryScope;
+use chorus_domain::scope::{CurateScope, LibraryScope};
+use chorus_services::art::portraits::LARGEST;
 use chorus_services::info::About;
 use chorus_services::playback;
 use chorus_wire::info::{InfoDto, InfoTextDto, PictureDto, WebLinkDto};
 
 use crate::extract::{Json, Path, Query};
 use crate::found::{Found, live};
-use crate::library::store_err;
+use crate::library::{portrait_url, store_err};
 use crate::media::{Signed, SignedKind, Urls, check_signed};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
@@ -47,10 +50,11 @@ fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
 pub async fn artist_info(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
-    Found { id, uid }: Found<Artist>,
+    Found { id, .. }: Found<Artist>,
 ) -> Result<Json<InfoDto>, ApiError> {
     let about = state.svc().info().artist(id).await.map_err(|e| store_err(&e))?;
-    let portrait = Urls::for_principal(&auth.principal).signed(&state, SignedKind::ArtistImage, uid);
+    let row = state.svc().library().artist(id).await.map_err(|e| store_err(&e))?;
+    let portrait = row.and_then(|a| portrait_url(&state, &Urls::for_principal(&auth.principal), &a));
     Ok(Json(info_dto(about, portrait)))
 }
 
@@ -64,6 +68,44 @@ pub async fn release_group_info(
     Found { id, .. }: Found<ReleaseGroup>,
 ) -> Result<Json<InfoDto>, ApiError> {
     Ok(Json(info_dto(state.svc().info().album(id).await.map_err(|e| store_err(&e))?, None)))
+}
+
+/// Choose an artist's picture: the body is the image. It is shown before any other.
+#[utoipa::path(put, path = "/api/library/artists/{id}/picture", tag = "curation", operation_id = "choose_artist_picture",
+    params(("id" = ArtistUid, Path)), request_body(content = String, content_type = "application/octet-stream"),
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 204), (status = 400, body = ErrorBody, description = "no picture, or a larger one than 20 MB"),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn choose_artist_picture(
+    _auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Artist>,
+    req: Request,
+) -> Result<StatusCode, ApiError> {
+    let bytes = axum::body::to_bytes(req.into_body(), LARGEST)
+        .await
+        .map_err(|_| ApiError::BadRequest("a picture may have 20 MB at most"))?;
+    if state.svc().library().choose_portrait(&state.art, id, &bytes).await.map_err(service_err)? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::BadRequest("this is not a picture: send a JPEG, PNG or WebP"))
+    }
+}
+
+/// Take a chosen picture back: the one from their folder or a source is shown again.
+#[utoipa::path(delete, path = "/api/library/artists/{id}/picture", tag = "curation", operation_id = "unchoose_artist_picture",
+    params(("id" = ArtistUid, Path)), security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody, description = "none was chosen")))]
+pub async fn unchoose_artist_picture(
+    _auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Artist>,
+) -> Result<StatusCode, ApiError> {
+    if state.svc().library().unchoose_portrait(id).await.map_err(service_err)? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound("chosen picture"))
+    }
 }
 
 /// `GET /artist-image/{artist}?s&exp&sig`: the portrait `artist_info` gives the URL of.

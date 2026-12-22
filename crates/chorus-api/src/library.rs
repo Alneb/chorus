@@ -176,12 +176,7 @@ impl Paging {
 }
 
 pub(crate) fn artist_dto(state: &ApiState, urls: &Urls, a: &ArtistRow) -> ArtistDto {
-    ArtistDto {
-        id: a.uid,
-        name: a.name.clone(),
-        album_count: a.album_count,
-        picture_url: a.has_image.then(|| urls.signed(state, SignedKind::ArtistImage, a.uid)).flatten(),
-    }
+    ArtistDto { id: a.uid, name: a.name.clone(), album_count: a.album_count, picture_url: portrait_url(state, urls, a) }
 }
 
 pub(crate) fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {
@@ -195,6 +190,12 @@ pub(crate) fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto
         duration_ms: a.duration_ms,
         cover_url: urls.signed(state, SignedKind::Cover, a.uid),
     }
+}
+
+/// The address of an artist's picture, another one when the picture changed: clients keep what they fetched.
+pub(crate) fn portrait_url(state: &ApiState, urls: &Urls, a: &ArtistRow) -> Option<String> {
+    let mark = a.image_mark.as_ref()?;
+    Some(format!("{}&v={mark}", urls.signed(state, SignedKind::ArtistImage, a.uid)?))
 }
 
 pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto {

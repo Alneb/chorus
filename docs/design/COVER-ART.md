@@ -250,9 +250,17 @@ The real-library count is `real_library_cover_counts` (ignored; see Measured).
 The adapter tests (chorus-api `library.rs`, chorus-subsonic `http.rs`) still pass unchanged
 through the cache.
 
+## An artist's own picture [G-335]
+In order: one a person chose (`PUT /api/library/artists/{id}/picture`, scope `curate`; the web's edit page),
+`artist.(jpg|jpeg|png|webp)` in the artist's folder, then the fetched ones.
+- **The artist's folder** is the one above the album's (and above a disc's), never the library directory itself,
+  and only when every album in it is by that one artist: `Compilations/` is nobody's.
+- Read by housekeeping, at start and hourly. One that is gone from its folder is forgotten; a folder that can't
+  be looked at (a disk that is away) says nothing.
+- A picture's address says which picture it is (`&v=`), so a client that kept the old one asks for the new.
+
 ## Open
-- A portrait kept in an artist's folder (`artist.jpg`) isn't read yet, and no client can choose or
-  upload a picture [G-335].
+- An album's cover can't be chosen in chorus yet: the file's own picture or `cover.jpg` is what counts.
 - The art cache budget is a flag, not yet a server setting in the DB (with G-092's others).
 
 ## Decided

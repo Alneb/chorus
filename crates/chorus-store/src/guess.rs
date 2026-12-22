@@ -77,7 +77,11 @@ impl Store {
     }
 
     /// The song each of `user`'s texts is linked to, by text key; unlinked ones are absent.
-    pub async fn text_links(&self, user: UserId, keys: &[&MessyKey]) -> Result<HashMap<String, Id<Recording>>> {
+    pub async fn text_links(
+        &self,
+        user: UserId,
+        keys: &[&MessyKey],
+    ) -> Result<HashMap<String, chorus_domain::id::RecordingId>> {
         let (u, list) = (user.raw(), keys_json(keys)?);
         let rows = sqlx::query!(
             r#"SELECT messy_key, recording_id AS "recording!: i64" FROM listen_link

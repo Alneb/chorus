@@ -30,6 +30,9 @@ pub struct ArtistRow {
     pub album_count: u32,
     /// A fetched portrait is kept for them.
     pub has_image: bool,
+    /// Another one whenever the pictures kept of them change: part of the picture's address, so a client
+    /// that keeps the old one asks again.
+    pub image_mark: Option<String>,
 }
 
 /// A release as listed.
@@ -243,7 +246,7 @@ impl Store {
         let rows = sqlx::query!(
             r#"SELECT al.artist_id AS "id!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
                       (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0 AND r.owned = 1) AS "albums!: i64",
-                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = al.artist_id) AS "pictured!: i64"
+                      (SELECT group_concat(substr(lower(hex(i.image_hash)), 1, 8), '') FROM artist_image i WHERE i.artist_id = al.artist_id) AS "pictured: String"
                FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
                WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))"#,
             list
@@ -260,7 +263,8 @@ impl Store {
                     uid,
                     name: r.name,
                     album_count: u32_of(r.albums),
-                    has_image: r.pictured != 0,
+                    has_image: r.pictured.is_some(),
+                    image_mark: r.pictured,
                 },
             ));
         }
@@ -272,7 +276,7 @@ impl Store {
         let row = sqlx::query!(
             r#"SELECT al.text AS "name!: String", a.uuid AS "uid!: String",
                       (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0 AND r.owned = 1) AS "albums!: i64",
-                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = ?1) AS "pictured!: i64"
+                      (SELECT group_concat(substr(lower(hex(i.image_hash)), 1, 8), '') FROM artist_image i WHERE i.artist_id = ?1) AS "pictured: String"
                FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
                WHERE al.artist_id = ?1 AND al.is_primary = 1"#,
             raw
@@ -285,7 +289,8 @@ impl Store {
                 uid: uid_of("artist", r.uid)?,
                 name: r.name,
                 album_count: u32_of(r.albums),
-                has_image: r.pictured != 0,
+                has_image: r.pictured.is_some(),
+                image_mark: r.pictured,
             })
         })
         .transpose()

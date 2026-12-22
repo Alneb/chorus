@@ -36,6 +36,7 @@ use tracing::{debug, warn};
 
 use crate::disk_cache;
 
+pub mod portraits;
 mod sidecar;
 
 /// The edges live in the domain: clients round their wishes the same way.

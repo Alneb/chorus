@@ -10,6 +10,7 @@
   import { ask } from "../lib/ui/ask.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import ArtistPicture from "../lib/ui/tidy/ArtistPicture.svelte";
   import Changes from "../lib/ui/tidy/Changes.svelte";
   import Choose from "../lib/ui/tidy/Choose.svelte";
   import Claims from "../lib/ui/tidy/Claims.svelte";
@@ -112,6 +113,7 @@
       <div class="settings">
         {#if of.kind === "recording"}<Left song={of.id} />{/if}
         <fieldset><legend>Details</legend><Fields fields={e.fields} {save} /></fieldset>
+        {#if of.kind === "artist"}<fieldset><legend>Picture</legend><ArtistPicture id={of.id} name={e.title} done={reread} /></fieldset>{/if}
 
         {#if of.kind === "release_group"}
           <fieldset><legend>Editions</legend>

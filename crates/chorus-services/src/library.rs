@@ -245,7 +245,17 @@ impl Library<'_> {
         crate::discover::cover::keep_cover_soon(self.store, art, release, cover).await;
     }
 
-    /// `artist`'s portrait as a file in the art cache, if one was fetched (METADATA.md MD2).
+    /// A person's picture of `artist` [G-335]; `false`: the bytes are no picture.
+    pub async fn choose_portrait(&self, art: &ArtCache, artist: Id<Artist>, bytes: &[u8]) -> Result<bool> {
+        art::portraits::choose(self.store, art, artist, bytes).await
+    }
+
+    /// That picture goes again; `false`: there was none.
+    pub async fn unchoose_portrait(&self, artist: Id<Artist>) -> Result<bool> {
+        art::portraits::unchoose(self.store, artist).await
+    }
+
+    /// `artist`'s portrait as a file in the art cache, if there is one (METADATA.md MD2).
     pub async fn portrait(&self, art: &ArtCache, artist: Id<Artist>, size: Option<u32>) -> Result<Option<PathBuf>> {
         Ok(art::portrait(self.store, art, artist, size).await?)
     }
