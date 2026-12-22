@@ -230,7 +230,7 @@ void test("a song put on a playlist is taken back", () =>
   }));
 
 void test("an album's files are saved as one ZIP", () =>
-  signedIn(async (page) => {
+  flow("files", DESK, async (page) => {
     await openAlbum(page, "Lo fi");
     await page.getByRole("main").getByRole("button", { name: "More about Lo fi" }).click();
     const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Save its files (ZIP)" }).click()]);
