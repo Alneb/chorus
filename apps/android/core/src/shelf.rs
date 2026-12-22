@@ -125,7 +125,7 @@ impl Shelf {
                 streams: t.streamed.map(service),
                 own: self.own(t.recording, t.streamed.is_some()),
                 pinned: self.pins.contains(&Pin::Track(id)),
-                kept_with: self.covered.get(&id).map(|name| name.to_string()),
+                kept_with: self.covered.get(&id).map(ToString::to_string),
                 ..self.marked(t.recording)
             });
         }
@@ -153,7 +153,7 @@ impl Shelf {
             streams: t.streamed.map(service),
             own: self.own(t.recording, t.streamed.is_some()),
             pinned: self.pins.contains(&Pin::Track(t.id)),
-            kept_with: self.covered.get(&t.id).map(|name| name.to_string()),
+            kept_with: self.covered.get(&t.id).map(ToString::to_string),
             ..self.marked(t.recording)
         }
     }

@@ -44,6 +44,9 @@ const STRANGERS: usize = 30;
 /// A download that ended this lately may not be in the copy of the library yet.
 const JUST_CAME_MS: i64 = 10 * 60_000;
 
+/// A song the server downloads now, and how far it is in percent when that is known.
+type Arriving = (RecordingUid, Option<u8>);
+
 #[derive(Clone)]
 pub struct Live {
     pub session: Session,
@@ -60,7 +63,7 @@ pub struct Live {
     /// Moves when a list is started: an older one still being looked for stops.
     pub started: Arc<AtomicU64>,
     /// What the server downloads now, and how far it is in percent when that is known.
-    pub arriving: Arc<Mutex<Option<(RecordingUid, Option<u8>)>>>,
+    pub arriving: Arc<Mutex<Option<Arriving>>>,
     /// The sleep timer.
     pub rest: Rest,
     /// Where the app's files are.
@@ -195,7 +198,7 @@ impl Live {
                     // These may have changed while it was read.
                     shelf.here = now.here.clone();
                     shelf.pins = now.pins.clone();
-                    shelf.coming = now.coming.clone();
+                    shelf.coming.clone_from(&now.coming);
                     shelf.strangers = now.strangers.clone();
                     shelf.heard = now.heard.clone();
                     shelf.groups = now.groups.clone();
