@@ -216,7 +216,7 @@ void test("a song put on a playlist is taken back", () =>
     assert.equal(made.status(), 201);
     await openAlbum(page, "Lo fi");
     await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
-    await page.getByRole("menuitem", { name: "Add to a playlist…" }).click();
+    await page.getByRole("menuitem", { name: "Add to a playlist" }).click();
     await page.getByRole("menuitem", { name: "Undone" }).click();
     const held = async (): Promise<number> => {
       const { playlists } = await ask<{ playlists: { name: string; entries: number }[] }>(page, "/api/playlists");
@@ -234,7 +234,7 @@ void test("rules fill a smart playlist, and change", () =>
     await page.goto("/playlists");
     await page.getByRole("main").getByRole("button", { name: "New playlist" }).click();
     await page.getByText("New smart playlist…").click();
-    await page.getByLabel("Name").fill("Early");
+    await page.getByLabel("Name", { exact: true }).fill("Early");
     await page.getByRole("button", { name: "Create" }).click();
     const rules = page.getByRole("region", { name: "Rules" });
     await rules.getByLabel("What the rule asks about").selectOption({ label: "Year" });
