@@ -59,12 +59,12 @@ would belong to.
 | C: TUI (rest of M3) | 49 | 10 | 10 | 69 |
 | D: web (M6) | 38 | 10 | 5 | 53 |
 | E: clean and complete (M4 + M5) | 24 | 19 | 17 | 60 |
-| F: later milestones (M7, M9–M14) | 10 | 11 | 27 | 48 |
-| **all** | 214 | 74 | 74 | 362 |
+| F: later milestones (M7, M9–M14) | 11 | 10 | 27 | 48 |
+| **all** | 215 | 73 | 74 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 41 | 5 | 9 | 55 |
+| M1 | 42 | 4 | 9 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
 | M4 | 26 | 12 | 8 | 46 |
@@ -315,7 +315,7 @@ would belong to.
 | G-249 | done | M1 | F | Now playing: Subsonic `getNowPlaying` and `reportPlayback` (the Playback Report extension) mapped onto the devices' play reports; one user today, so low (owner's inventory request, 2026-12-11) **Done (2026-12-22):** the caller's own song, with its state and position when the app reports them; the reports are read by the same rules as a Jellyfin app's; jsonp answers too | [18-inventory](research/18-feature-inventory.md) |
 | G-250 | done | M1 | A | Subsonic user calls: `getUser` (clients read their roles on start), then `getUsers`/`createUser`/`updateUser`/`deleteUser`/`changePassword` mapped onto the admin and account API (owner's inventory request, 2026-12-11) **Built (session 015):** `getUser` for the caller's own user, roles = the device's scopes (`crates/chorus-subsonic/src/user.rs`); then other users and `getUsers` for a device with the `admin` scope. The calls that change accounts are left out on purpose: people and passwords are changed in a browser session (SUBSONIC.md §Users) | [18-inventory](research/18-feature-inventory.md) |
 | G-251 | missing | M1 | F | OpenSubsonic Transcoding extension: `getTranscodeDecision`/`getTranscodeStream` over the device stream quality; the Transcode Offset extension (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
-| G-252 | partial | M1 | F | Download an album or playlist as one archive. **Done:** Subsonic `download` of an album or playlist id; `GET /api/library/albums/{id}/archive` and `/api/playlists/{id}/archive`, the original files in a ZIP made while it is sent. **Left:** a button in the web (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-252 | done | M1 | F | Download an album or playlist as one archive. **Done:** Subsonic `download` of an album or playlist id; `GET /api/library/albums/{id}/archive` and `/api/playlists/{id}/archive`, the original files in a ZIP made while it is sent. "Save its files (ZIP)" in the web's album and playlist menus (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-253 | done | M4 | E | Library watching: rescan a folder when its files change (inotify/fanotify, Navidrome's watcher), next to the scan schedule of G-092 (owner's inventory request, 2026-12-11) **Built (2026-12-14, fixed after its reviews of 2026-12-14 and 2026-12-15):** `chorus-server::watcher`, design/API-CURATION.md §Scans "Watching the files"; network shares still need the scan schedule (G-092); G-410, G-430 and G-431 are what the watcher still misses. | [18-inventory](research/18-feature-inventory.md), [API-CURATION](design/API-CURATION.md) |
 | G-254 | missing | M14 | F | Network renderers: a UPnP/DLNA media server and Sonos (Jellyfin, Plex, Lyrion have them); deferred, not refused (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-255 | done | M3 | C | Player conveniences in the clients: sleep timer, equalizer, playback speed (Plexamp, Symfonium) (owner's inventory request, 2026-12-11) **Built:** the sleep timer, in the TUI and (2026-12-22) the Kotlin app and the web's pages. The equalizer's presets, in the apps and the web. The speed, 0.5× to 2× at the same pitch, in the Kotlin app, the desktop app and the web. Left: both in other people's clients, which have their own. **Done (2026-12-22):** speed, 0.5× to 2× at the same pitch, told to the other devices too. | [18-inventory](research/18-feature-inventory.md) |

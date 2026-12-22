@@ -229,6 +229,15 @@ void test("a song put on a playlist is taken back", () =>
     assert.equal(await held(), 0);
   }));
 
+void test("an album's files are saved as one ZIP", () =>
+  signedIn(async (page) => {
+    await openAlbum(page, "Lo fi");
+    await page.getByRole("main").getByRole("button", { name: "More about Lo fi" }).click();
+    const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Save its files (ZIP)" }).click()]);
+    assert.match(saved.suggestedFilename(), /\.zip$/);
+    assert.equal(await saved.failure(), null);
+  }));
+
 void test("rules fill a smart playlist, and change", () =>
   flow("smart playlist", DESK, async (page) => {
     await page.goto("/playlists");

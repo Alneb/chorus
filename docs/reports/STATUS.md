@@ -26,7 +26,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## API
 
-242 operations.
+243 operations.
 
 | Area | Operations | The web calls | Needs no page | Not in the web yet | No test reaches |
 |---|---:|---:|---:|---:|---:|
@@ -39,17 +39,15 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 | imports | 3 | 3 | 0 | 0 | 0 |
 | library | 37 | 34 | 3 | 0 | 0 |
 | likes | 3 | 3 | 0 | 0 | 0 |
-| media | 9 | 1 | 6 | 2 | 0 |
+| media | 9 | 3 | 6 | 0 | 0 |
 | personal | 19 | 18 | 1 | 0 | 0 |
-| playlists | 22 | 22 | 0 | 0 | 0 |
+| playlists | 23 | 23 | 0 | 0 | 0 |
 | scrobbles | 16 | 16 | 0 | 0 | 0 |
 | sinks | 8 | 8 | 0 | 0 | 0 |
 | sync | 8 | 1 | 7 | 0 | 0 |
 
 Not in the web yet:
 
-- `album_archive` (GET /api/library/albums/{id}/archive): G-252
-- `playlist_archive` (GET /api/playlists/{id}/archive): G-252
 
 Operations no test reaches:
 
