@@ -60,6 +60,7 @@
 <HistoryHead page="stats" />
 <div class="times" role="group" aria-label="Which time">
   {#each TIMES as [d, name] (name)}<button type="button" class="quiet small" aria-pressed={days === d} onclick={() => { days = d; }}>{name}</button>{/each}
+  <a class="quiet small recap" href="/recap">Your {String(new Date().getFullYear())}</a>
 </div>
   <Load on={changes.history} load={of(days)}>
     {#snippet children(s)}
@@ -87,6 +88,9 @@
     display: flex;
     gap: 6px;
     padding: 0 28px 14px;
+  }
+  .recap {
+    margin-left: auto;
   }
   .times [aria-pressed="true"] {
     background: color-mix(in oklab, var(--accent) 26%, var(--panel));

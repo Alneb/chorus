@@ -196,6 +196,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(heard::heard_artists))
         .routes(routes!(heard::play_counts))
         .routes(routes!(heard::listen_stats))
+        .routes(routes!(heard::listen_recap))
         .routes(routes!(likes::list))
         .routes(routes!(likes::put, likes::delete))
         .routes(routes!(likes::delete_listen))

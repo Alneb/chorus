@@ -7,7 +7,7 @@ use chorus_wire::library::SearchResult;
 use chorus_wire::likes::ListenDeleted;
 use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedDto, UnlinkedPage};
 use chorus_wire::playlists::EntryFound;
-use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenStats, NowOut, SongPlays};
+use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenRecap, ListenStats, NowOut, SongPlays};
 use chorus_wire::romanise::{RomaniseIn, RomaniseOut};
 use reqwest::Method;
 
@@ -68,6 +68,18 @@ impl Api {
         let mut query = vec![("utc_offset_minutes", utc_offset_minutes.to_string())];
         query.extend(days.map(|d| ("days", d.to_string())));
         self.with_query::<(), _>(Method::GET, "api/listens/stats", &query, None).await
+    }
+
+    /// A year (or a month of it) of one's listening told back.
+    pub async fn listen_recap(
+        &self,
+        year: u16,
+        month: Option<u8>,
+        utc_offset_minutes: i32,
+    ) -> Result<ListenRecap, Failure> {
+        let mut query = vec![("year", year.to_string()), ("utc_offset_minutes", utc_offset_minutes.to_string())];
+        query.extend(month.map(|m| ("month", m.to_string())));
+        self.with_query::<(), _>(Method::GET, "api/listens/recap", &query, None).await
     }
 
     /// Delete one of one's listens (and ask the services that have it to delete it too).

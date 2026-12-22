@@ -23,6 +23,8 @@ pub struct HeardQuery {
     pub order: HeardOrder,
     /// Only listens from this time on.
     pub since: UnixMs,
+    /// And only until this one, itself included.
+    pub until: UnixMs,
     /// Only songs the library has a file of, or only those it hasn't (artists: all of them).
     pub owned: Option<bool>,
     pub limit: u32,
@@ -46,10 +48,10 @@ pub struct Forgotten {
     pub last: UnixMs,
 }
 
-struct Counted {
-    id: i64,
-    plays: i64,
-    last: i64,
+pub(crate) struct Counted {
+    pub id: i64,
+    pub plays: i64,
+    pub last: i64,
 }
 
 impl Store {
@@ -69,7 +71,14 @@ impl Store {
 
     /// How often and when last `user` played each song (`albums`: each album), by row id.
     pub async fn play_counts(&self, user: UserId, albums: bool) -> Result<crate::PlayCounts> {
-        let every = HeardQuery { order: HeardOrder::Recent, since: UnixMs(0), owned: None, limit: u32::MAX, offset: 0 };
+        let every = HeardQuery {
+            order: HeardOrder::Recent,
+            since: UnixMs(0),
+            until: UnixMs(i64::MAX),
+            owned: None,
+            limit: u32::MAX,
+            offset: 0,
+        };
         let counted = self.counted(user, albums, every).await?;
         Ok(counted.into_iter().map(|c| (c.id, (u32_of(c.plays), UnixMs(c.last)))).collect())
     }
@@ -103,13 +112,14 @@ impl Store {
                FROM listen l JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
                JOIN recording c ON c.id = k.recording_id JOIN artist_credit_part p ON p.credit_id = c.credit_id
                JOIN artist a ON a.id = p.artist_id AND a.hidden = 0
-               WHERE l.user_id = ?1 AND l.listened_at >= ?2
+               WHERE l.user_id = ?1 AND l.listened_at >= ?2 AND l.listened_at <= ?6
                GROUP BY 1 ORDER BY CASE WHEN ?3 THEN count(*) END DESC, 3 DESC, 1 LIMIT ?4 OFFSET ?5"#,
             user,
             q.since.0,
             most,
             limit,
-            offset
+            offset,
+            q.until.0
         )
         .fetch_all(self.reader())
         .await?;
@@ -176,7 +186,7 @@ impl Store {
             Counted,
             r#"WITH keyed AS MATERIALIZED (
                    SELECT messy_key, count(*) AS plays, max(listened_at) AS last
-                   FROM listen WHERE user_id = ?1 AND listened_at >= ?2 GROUP BY messy_key),
+                   FROM listen WHERE user_id = ?1 AND listened_at >= ?2 AND listened_at <= ?8 GROUP BY messy_key),
                heard AS MATERIALIZED (
                    SELECT k.recording_id AS rec, sum(l.plays) AS plays, max(l.last) AS last
                    FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key
@@ -196,7 +206,8 @@ impl Store {
             most,
             limit,
             offset,
-            q.owned
+            q.owned,
+            q.until.0
         )
         .fetch_all(self.reader())
         .await?)
@@ -210,7 +221,7 @@ impl Store {
             r#"WITH skipped AS MATERIALIZED (
                    SELECT p.recording_id AS rec, count(*) AS plays, max(p.started_at) AS last
                    FROM play p JOIN recording c ON c.id = p.recording_id AND c.hidden = 0
-                   WHERE p.user_id = ?1 AND p.started_at >= ?2 AND p.ended = 'skipped' AND p.listens_emitted = 0
+                   WHERE p.user_id = ?1 AND p.started_at >= ?2 AND p.started_at <= ?7 AND p.ended = 'skipped' AND p.listens_emitted = 0
                      AND (?6 IS NULL OR c.owned = ?6) GROUP BY p.recording_id),
                placed AS MATERIALIZED (
                    SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id
@@ -225,19 +236,20 @@ impl Store {
             albums,
             limit,
             offset,
-            q.owned
+            q.owned,
+            q.until.0
         )
         .fetch_all(self.reader())
         .await?)
     }
 }
 
-fn ids(counted: &[Counted]) -> Vec<i64> {
+pub(crate) fn ids(counted: &[Counted]) -> Vec<i64> {
     counted.iter().map(|c| c.id).collect()
 }
 
 /// The rows keep the counts' order; one that vanished in between is left out.
-fn joined<T>(counted: &[Counted], rows: Vec<T>, id: impl Fn(&T) -> i64) -> Vec<Heard<T>> {
+pub(crate) fn joined<T>(counted: &[Counted], rows: Vec<T>, id: impl Fn(&T) -> i64) -> Vec<Heard<T>> {
     let mut rest = counted.iter();
     rows.into_iter()
         .filter_map(|item| {
@@ -297,7 +309,14 @@ mod tests {
         }
         tx.commit().await.unwrap();
 
-        let q = HeardQuery { order: HeardOrder::Most, since: UnixMs(0), owned: None, limit: 10, offset: 0 };
+        let q = HeardQuery {
+            order: HeardOrder::Most,
+            since: UnixMs(0),
+            until: UnixMs(i64::MAX),
+            owned: None,
+            limit: 10,
+            offset: 0,
+        };
         let told = |h: Vec<Heard<TrackRow>>| -> Vec<(String, u32)> {
             h.into_iter().map(|h| (h.item.title, h.plays)).collect()
         };
@@ -305,6 +324,9 @@ mod tests {
         assert_eq!(most, [("Archangel".to_owned(), 2), ("Near Dark".to_owned(), 1)]);
         let recent = told(store.heard_songs(user, HeardQuery { order: HeardOrder::Recent, ..q }).await.unwrap());
         assert_eq!(recent, [("Near Dark".to_owned(), 1), ("Archangel".to_owned(), 2)]);
+        let early = HeardQuery { until: UnixMs(1_700_000_000_000 + 50 * DAY), ..q };
+        assert_eq!(told(store.heard_songs(user, early).await.unwrap()), [("Archangel".to_owned(), 2)]);
+        assert_eq!(store.heard_artists(user, early).await.unwrap()[0].plays, 2);
         let late = HeardQuery { since: UnixMs(1_700_000_000_000 + 50 * DAY), ..q };
         assert_eq!(told(store.heard_songs(user, late).await.unwrap()), [("Near Dark".to_owned(), 1)]);
         assert_eq!(

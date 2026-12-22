@@ -187,6 +187,39 @@ pub struct StatsPoint {
     pub listens: u32,
 }
 
+/// `GET /api/listens/recap`: a year or a month of listening told back.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ListenRecap {
+    pub stats: ListenStats,
+    /// The listens of the year or month before it.
+    pub before: u32,
+    /// The most played first, five at most of each.
+    pub songs: Vec<HeardSong>,
+    pub albums: Vec<HeardAlbum>,
+    pub artists: Vec<HeardArtist>,
+    /// Artists heard for the first time, the most played first, and how many there were in all.
+    pub met: Vec<HeardArtist>,
+    pub met_in_all: u32,
+    /// The day with the most listens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busiest: Option<StatsPoint>,
+    /// The longest run of days with a listen on each.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streak: Option<ListenStreak>,
+    /// The year of the user's first listen: the years there are to tell begin with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_year: Option<u16>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ListenStreak {
+    pub days: u32,
+    /// Its first day, `YYYY-MM-DD` on the caller's clock.
+    pub start: String,
+}
+
 /// How often the user played a song (`GET /api/listens/counts`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

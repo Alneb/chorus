@@ -105,7 +105,14 @@ async fn a_song_skipped_early_is_counted_as_a_skip() {
     ];
     w.s.play_events(w.user, w.phone, play(), w.track, &events).await.unwrap();
     let store = w.s.store();
-    let q = HeardQuery { order: HeardOrder::Skipped, since: UnixMs(0), owned: None, limit: 10, offset: 0 };
+    let q = HeardQuery {
+        order: HeardOrder::Skipped,
+        since: UnixMs(0),
+        until: UnixMs(i64::MAX),
+        owned: None,
+        limit: 10,
+        offset: 0,
+    };
     let skips = store.heard_songs(w.user, q).await.unwrap();
     assert_eq!(skips.iter().map(|h| (h.item.id, h.plays)).collect::<Vec<_>>(), [(w.track, 1)]);
     let heard = store.heard_songs(w.user, HeardQuery { order: HeardOrder::Most, ..q }).await.unwrap();

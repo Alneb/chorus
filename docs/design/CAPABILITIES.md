@@ -96,6 +96,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Record a listen (scrobble) | `post_events` | `scrobble` | `post_plays`, `push`, `flush`, `spawn_flusher` | n/a (automatic: client-core's player records a play; no user action) | `Now` | G-201 |
 | Listen history (browse, what plays now, delete a listen) | `listens`, `playing_now`, `delete_listen` | n/a (no listen history call) | `listens`, `playing_now`, `delete_listen` | `Listens`, `ListenRemove` | `History` | G-086 |
 | Recently and most played albums and songs | `heard_albums`, `heard_songs`, `play_counts` | `getAlbumList2` | `heard_albums`, `heard_songs`, `play_counts` | `Listens` | `Home` | G-116 |
+| A year or a month told back, with a picture to share | `listen_recap` | n/a (no such call) | `listen_recap` | n/a (frozen) | `Recap` | G-228 |
 | Most played artists, and listening statistics | `heard_artists`, `listen_stats` | n/a (no such call) | `heard_artists`, `listen_stats` | n/a (frozen) | `Stats` | G-086 |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `unlinked`, `suspicious`, `link`, `unlink`, `resolve`, `find_listen` | n/a | `unlinked`, `suspicious`, `link_text`, `unlink_text`, `resolve_listens`, `find_listen` | `Listens`, `Activate`, `ListenRemove`, `ListensResolve` | `Links` | G-086 |
 | Names and lyrics in other scripts, with their Latin reading | `romanise` | n/a (search finds by the reading) | `romanise` | n/a (frozen) | `Songs`, `Album`, `Artist`, `Now`, `Search` | G-367 |

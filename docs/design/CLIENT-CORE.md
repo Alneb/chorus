@@ -392,6 +392,7 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `play_counts` | `GET /api/listens/counts` | online | `play_counts` |
 | `heard_artists` | `GET /api/listens/artists` | online | `heard_artists` |
 | `listen_stats` | `GET /api/listens/stats` | online | `listen_stats` |
+| `listen_recap` | `GET /api/listens/recap` | online | `listen_recap` |
 | `listens` | `GET /api/listens` | online | `listens` |
 | `playing_now` | `GET /api/listens/now` | online | `playing_now` |
 | `list_history` | `GET /api/history` | online | `history` |

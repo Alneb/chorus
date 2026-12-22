@@ -5,8 +5,13 @@ use std::sync::Arc;
 use axum::extract::State;
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
-use chorus_services::model::{HeardOrder, HeardQuery, StatsQuery, StatsStep as Step};
-use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenStats, SongPlays, StatsPoint, StatsStep};
+use chorus_services::model::{
+    AlbumRow, ArtistRow, Heard, HeardOrder, HeardQuery, ListenStats as Summed, RecapQuery, StatsQuery,
+    StatsStep as Step, TrackRow,
+};
+use chorus_wire::plays::{
+    HeardAlbum, HeardArtist, HeardSong, ListenRecap, ListenStats, ListenStreak, SongPlays, StatsPoint, StatsStep,
+};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
@@ -57,6 +62,7 @@ impl HeardParams {
                 HeardBy::Skipped => HeardOrder::Skipped,
             },
             since: self.days.map_or(UnixMs(0), |d| UnixMs(crate::now_ms() - i64::from(d) * DAY_MS)),
+            until: UnixMs(i64::MAX),
             owned: self.owned,
             limit: self.limit.unwrap_or(50).clamp(1, 500),
             offset: self.offset,
@@ -76,9 +82,19 @@ pub async fn heard_albums(
     let user = auth.principal.user().id;
     let rows = state.svc().per_user().heard_albums(user, p.query()).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
-    let told =
-        rows.iter().map(|h| HeardAlbum { album: album_dto(&state, &urls, &h.item), plays: h.plays, last_at: h.last });
-    Ok(Json(told.collect()))
+    Ok(Json(rows.iter().map(|h| heard_album(&state, &urls, h)).collect()))
+}
+
+fn heard_album(state: &ApiState, urls: &Urls, h: &Heard<AlbumRow>) -> HeardAlbum {
+    HeardAlbum { album: album_dto(state, urls, &h.item), plays: h.plays, last_at: h.last }
+}
+
+fn heard_song(state: &ApiState, urls: &Urls, h: &Heard<TrackRow>) -> HeardSong {
+    HeardSong { track: track_dto(state, urls, &h.item), plays: h.plays, last_at: h.last }
+}
+
+fn heard_artist(state: &ApiState, urls: &Urls, h: &Heard<ArtistRow>) -> HeardArtist {
+    HeardArtist { artist: artist_dto(state, urls, &h.item), plays: h.plays, last_at: h.last }
 }
 
 /// The songs the user played, the last or the most played first.
@@ -105,9 +121,7 @@ pub async fn heard_songs(
         });
         return Ok(Json(told.collect()));
     }
-    let told =
-        rows.iter().map(|h| HeardSong { track: track_dto(&state, &urls, &h.item), plays: h.plays, last_at: h.last });
-    Ok(Json(told.collect()))
+    Ok(Json(rows.iter().map(|h| heard_song(&state, &urls, h)).collect()))
 }
 
 /// The artists the user played, the last or the most played first.
@@ -125,12 +139,7 @@ pub async fn heard_artists(
     let user = auth.principal.user().id;
     let rows = state.svc().per_user().heard_artists(user, p.query()).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
-    let heard = rows.iter().map(|h| HeardArtist {
-        artist: artist_dto(&state, &urls, &h.item),
-        plays: h.plays,
-        last_at: h.last,
-    });
-    Ok(Json(heard.collect()))
+    Ok(Json(rows.iter().map(|h| heard_artist(&state, &urls, h)).collect()))
 }
 
 /// How often the user played each song they played: for sorting a list an app has already.
@@ -174,7 +183,11 @@ pub async fn listen_stats(
         utc_offset_minutes: p.utc_offset_minutes.clamp(-840, 840),
     };
     let s = state.svc().per_user().listen_stats(auth.principal.user().id, q).await.map_err(|e| store_err(&e))?;
-    Ok(Json(ListenStats {
+    Ok(Json(stats_dto(s)))
+}
+
+fn stats_dto(s: Summed) -> ListenStats {
+    ListenStats {
         listens: s.listens,
         songs: s.songs,
         artists: s.artists,
@@ -186,5 +199,57 @@ pub async fn listen_stats(
         over_time: s.over_time.into_iter().map(|p| StatsPoint { start: p.start, listens: p.listens }).collect(),
         by_hour: s.by_hour.to_vec(),
         skipped: s.skipped,
+    }
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct RecapParams {
+    #[param(minimum = 1970, maximum = 9999)]
+    pub year: u16,
+    /// Only this month of it (1 to 12).
+    #[param(minimum = 1, maximum = 12)]
+    pub month: Option<u8>,
+    /// How far the caller's clock is ahead of UTC (default 0).
+    #[serde(default)]
+    #[param(minimum = -840, maximum = 840)]
+    pub utc_offset_minutes: i32,
+}
+
+/// How many of the most played songs, albums and artists a recap names.
+const MOST: u32 = 5;
+
+/// A year or a month of the user's listening told back: what it adds up to, what they played most,
+/// the artists they met, the busiest day and the longest run of days with music.
+#[utoipa::path(get, path = "/api/listens/recap", tag = "scrobbles", params(RecapParams),
+    security(("device_key" = ["scrobble"]), ("session" = [])),
+    responses((status = 200, body = ListenRecap), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody)))]
+pub async fn listen_recap(
+    auth: Authed<ScrobbleScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<RecapParams>,
+) -> Result<Json<ListenRecap>, ApiError> {
+    if !(1970..=9999).contains(&p.year) || p.month.is_some_and(|m| !(1..=12).contains(&m)) {
+        return Err(ApiError::Invalid("a year from 1970 on, and a month from 1 to 12".to_owned()));
+    }
+    let q = RecapQuery {
+        year: p.year,
+        month: p.month,
+        utc_offset_minutes: p.utc_offset_minutes.clamp(-840, 840),
+        most: MOST,
+    };
+    let r = state.svc().per_user().recap(auth.principal.user().id, q).await.map_err(|e| store_err(&e))?;
+    let urls = Urls::for_principal(&auth.principal);
+    Ok(Json(ListenRecap {
+        stats: stats_dto(r.stats),
+        before: r.before,
+        songs: r.songs.iter().map(|h| heard_song(&state, &urls, h)).collect(),
+        albums: r.albums.iter().map(|h| heard_album(&state, &urls, h)).collect(),
+        artists: r.artists.iter().map(|h| heard_artist(&state, &urls, h)).collect(),
+        met: r.met.iter().map(|h| heard_artist(&state, &urls, h)).collect(),
+        met_in_all: r.met_in_all,
+        busiest: r.busiest.map(|d| StatsPoint { start: d.start, listens: d.listens }),
+        streak: r.streak.map(|s| ListenStreak { days: s.days, start: s.start }),
+        first_year: r.first_year,
     }))
 }

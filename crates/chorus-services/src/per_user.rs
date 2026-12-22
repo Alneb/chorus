@@ -13,7 +13,7 @@ use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
     AlbumRow, ArtistRow, GuestTrack, Heard, HeardQuery, KeptGuess, ListenDelivery, ListenOrder, ListenRange,
-    ListenStats, Mark, MarkEvent, Personal, StatsQuery, StoredLike, StoredListen, TrackRow,
+    ListenStats, Mark, MarkEvent, Personal, Recap, RecapQuery, StatsQuery, StoredLike, StoredListen, TrackRow,
 };
 
 use crate::services::{area, pass, pass_write};
@@ -73,6 +73,8 @@ impl PerUser<'_> {
         fn heard_artists(user: UserId, q: HeardQuery) -> Vec<Heard<ArtistRow>>;
         /// What the user's listens add up to over a time [G-086].
         fn listen_stats(user: UserId, q: StatsQuery) -> ListenStats;
+        /// A year or a month of listening told back [G-228].
+        fn recap(user: UserId, q: RecapQuery) -> Recap;
         /// The user's listens in `range`, newest first.
         fn recent_listens(user: UserId, range: ListenRange, count: u32) -> Vec<StoredListen>;
         /// One page of all the user's listens in another order (`true`: turned round) [G-399].

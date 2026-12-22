@@ -16,7 +16,7 @@ const MOST_DAYS: i64 = 92;
 pub struct StatsQuery {
     /// From the start of the user's day this falls in; `None`: from the first listen.
     pub since: Option<UnixMs>,
-    /// The last day told (today).
+    /// No listen after this one counts, and its day is the last told.
     pub until: UnixMs,
     /// The user's clock, as minutes ahead of UTC.
     pub utc_offset_minutes: i32,
@@ -64,9 +64,10 @@ impl Store {
                       COALESCE(sum(COALESCE(l.duration_ms, r.duration_ms)), 0) AS "heard!: i64", min(l.listened_at) AS "first?: i64"
                FROM listen l LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
                LEFT JOIN recording r ON r.id = k.recording_id
-               WHERE l.user_id = ? AND l.listened_at >= ?"#,
+               WHERE l.user_id = ? AND l.listened_at >= ? AND l.listened_at <= ?"#,
             u,
-            since
+            since,
+            q.until.0
         )
         .fetch_one(self.reader())
         .await?;
@@ -80,10 +81,11 @@ impl Store {
         let mut by_hour = [0; 24];
         let hours = sqlx::query!(
             r#"SELECT (listened_at + ?1) / 3600000 % 24 AS "hour!: i64", count(*) AS "listens!: i64"
-               FROM listen WHERE user_id = ?2 AND listened_at >= ?3 GROUP BY 1"#,
+               FROM listen WHERE user_id = ?2 AND listened_at >= ?3 AND listened_at <= ?4 GROUP BY 1"#,
             ahead,
             u,
-            since
+            since,
+            q.until.0
         )
         .fetch_all(self.reader())
         .await?;
@@ -94,9 +96,10 @@ impl Store {
         }
         let skipped = sqlx::query_scalar!(
             r#"SELECT count(*) AS "n!: i64" FROM play
-               WHERE user_id = ? AND started_at >= ? AND ended = 'skipped' AND listens_emitted = 0"#,
+               WHERE user_id = ? AND started_at >= ? AND started_at <= ? AND ended = 'skipped' AND listens_emitted = 0"#,
             u,
-            since
+            since,
+            q.until.0
         )
         .fetch_one(self.reader())
         .await?;
@@ -121,7 +124,7 @@ impl Store {
                    UNION ALL SELECT date(start, ?5) FROM step WHERE start < strftime(?1, (?3 + ?4) / 1000, 'unixepoch')),
                heard AS MATERIALIZED (
                    SELECT strftime(?1, (listened_at + ?4) / 1000, 'unixepoch') AS start, count(*) AS listens
-                   FROM listen WHERE user_id = ?6 AND listened_at >= ?2 GROUP BY 1)
+                   FROM listen WHERE user_id = ?6 AND listened_at >= ?2 AND listened_at <= ?3 GROUP BY 1)
                SELECT s.start AS "start!: String", COALESCE(h.listens, 0) AS "listens!: i64"
                FROM step s LEFT JOIN heard h ON h.start = s.start ORDER BY s.start"#,
             format,

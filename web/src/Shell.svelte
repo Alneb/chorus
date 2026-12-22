@@ -53,6 +53,7 @@
   import Songs from "./pages/Songs.svelte";
   import Loved from "./pages/Loved.svelte";
   import Tidy from "./pages/Tidy.svelte";
+  import Recap from "./pages/Recap.svelte";
   import Stats from "./pages/Stats.svelte";
 
   const { me }: { me: Me } = $props();
@@ -81,7 +82,7 @@
         : [["/", "Home", "home"], ["/search", "Search", "search"], ["/albums", "Library", "albums"], ["/history", "History", "history"]],
   );
   const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder", "genres", "genre", "composers", "composer"]);
-  const historyPages = new Set(["history", "stats", "marks", "links"]);
+  const historyPages = new Set(["history", "stats", "recap", "marks", "links"]);
   const tabOn = (to: string): boolean => router.path === to || (to === "/search" && route.page === "search") || (to === "/playlists" && (route.page === "playlist" || route.page === "folder")) || (to === "/albums" && libraryPages.has(route.page)) || (to === "/history" && historyPages.has(route.page));
   /** The player shows a cover, and what stands on it takes a little of its colour. */
   const cover = tint(() => player.track?.cover_url);
@@ -163,6 +164,7 @@
     {:else if route.page === "marks"}<Marks />
     {:else if route.page === "links"}<Links />
     {:else if route.page === "stats"}<Stats />
+    {:else if route.page === "recap"}<Recap />
     {:else if route.page === "server" && me.manage}<Server user={me.user} tab={"tab" in route ? route.tab : "library"} />
     {:else if route.page === "edit" && me.curate}{#key route.of.id}<Edit of={route.of} />{/key}
     {:else if route.page === "tidy" && me.curate}<Tidy tab={"tab" in route ? route.tab : "todo"} />
