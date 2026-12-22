@@ -42,4 +42,17 @@
   .sort:hover {
     background: var(--hover);
   }
+  /* A phone has room for the mark alone; the menu it opens ticks the order. */
+  @media (max-width: 720px) {
+    .sort {
+      justify-content: center;
+      flex: none;
+      width: 44px;
+      padding: 0;
+      border: 0;
+    }
+    .cut {
+      display: none;
+    }
+  }
 </style>

@@ -88,6 +88,7 @@
     display: flex;
     gap: 6px;
     padding: 0 28px 14px;
+    white-space: nowrap;
   }
   .recap {
     margin-left: auto;

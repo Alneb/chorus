@@ -87,4 +87,13 @@
     min-height: 32px;
     align-items: center;
   }
+  @media (max-width: 720px) {
+    .acts {
+      padding: 0 18px 12px;
+    }
+    .empty,
+    section {
+      padding-inline: 18px;
+    }
+  }
 </style>

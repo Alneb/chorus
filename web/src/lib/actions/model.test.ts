@@ -106,6 +106,7 @@ void test("albums and artists have the play actions and their marks", () => {
   const p = actionsFor({ kind: "artist", artist: { id: id("p1"), name: "B" } }, anybody);
   assert.ok(!p.includes("goArtist"));
   assert.ok(p.includes("enqueue"));
+  assert.ok(p.includes("refuse") && !a.includes("refuse"), "an artist is hated, an album is not");
 });
 
 void test("a playlist: its owner manages it, others may copy it", () => {

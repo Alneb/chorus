@@ -95,6 +95,7 @@ export const ACTIONS = {
   addToPlaylist: { label: "Add to a playlist…", icon: "plus", section: "quick", asks: true },
   love: { label: "Love", icon: "heart", section: "library" },
   hate: { label: "Hate this song", icon: "close", section: "library" },
+  refuse: { label: "Hate this artist", icon: "close", section: "library" },
   rate: { label: "Rate…", icon: "discover", section: "library", asks: true },
   hide: { label: "Keep out of shuffle", icon: "minus", section: "play" },
   keepHere: { label: "Download to this device", icon: "keep", section: "library" },
@@ -183,7 +184,7 @@ function album(a: AlbumRef, can: Can): Action[] {
 }
 
 function artist(can: Can): Action[] {
-  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
+  const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "refuse", "rate", "hide", "whichFiles"];
   if (can.link) out.push("copyLink");
   if (can.curate) out.push("correct");
   return out;
@@ -202,7 +203,7 @@ function playlist(p: Playlist, can: Can): Action[] {
 }
 
 /** What the server refuses a guest, or leads to a page it lacks. Going to the artist is by name. */
-const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["mix", "rate", "hide", "download", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
+const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["mix", "refuse", "rate", "hide", "download", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
 
 /** Its name over its menu (a phone's menu sheet says what it is about). */
 export function subjectName(s: Subject): string {

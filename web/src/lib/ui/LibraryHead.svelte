@@ -39,7 +39,7 @@
     display: none;
   }
   @media (max-width: 720px) {
-    /* The buttons stand beside the title, as icons where they have a `word`; where the music is, below. */
+    /* The buttons stand beside the title, as icons where they have a `word`. */
     header {
       flex-wrap: wrap;
       gap: 12px 4px;
@@ -47,9 +47,6 @@
     }
     .acts {
       display: contents;
-    }
-    .acts :global(.where) {
-      order: 1;
     }
     .acts :global(.quiet:has(.word)) {
       justify-content: center;

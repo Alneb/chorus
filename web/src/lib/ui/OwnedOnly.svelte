@@ -5,4 +5,4 @@
   import Icon from "./Icon.svelte";
 </script>
 
-{#if !standing.guest}<button type="button" class="quiet" aria-pressed={prefs.ownedOnly} onclick={() => { prefs.ownedOnly = !prefs.ownedOnly; }}><Icon name={prefs.ownedOnly ? "check" : "albums"} />{prefs.ownedOnly ? "Only yours" : "Yours and the rest"}</button>{/if}
+{#if !standing.guest}<button type="button" class="quiet" aria-pressed={prefs.ownedOnly} aria-label="Only yours" title={prefs.ownedOnly ? "Only yours" : "Yours and the rest"} onclick={() => { prefs.ownedOnly = !prefs.ownedOnly; }}><Icon name={prefs.ownedOnly ? "check" : "albums"} /><span class="word">{prefs.ownedOnly ? "Only yours" : "Yours and the rest"}</span></button>{/if}

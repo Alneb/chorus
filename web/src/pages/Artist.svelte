@@ -108,7 +108,9 @@
 </Load>
 
 <style>
-  .soft,
+  .soft {
+    color: var(--ink-soft);
+  }
   .asking {
     min-height: 44px;
     padding: 14px 28px;
@@ -123,7 +125,8 @@
     text-decoration: underline;
   }
   @media (max-width: 720px) {
-    dl {
+    dl,
+    .asking {
       padding-inline: 18px;
     }
   }

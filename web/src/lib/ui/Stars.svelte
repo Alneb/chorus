@@ -24,6 +24,9 @@
     color: var(--ink-soft);
   }
   @media (pointer: coarse) {
+    span {
+      margin-inline-start: -12px;
+    }
     button {
       padding: 12px;
     }

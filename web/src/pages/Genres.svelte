@@ -56,6 +56,9 @@
     color: var(--ink-soft);
   }
   @media (max-width: 720px) {
+    .field {
+      width: 128px;
+    }
     ul {
       padding-inline: 18px;
     }

@@ -108,6 +108,18 @@
     color: var(--ink);
   }
   @media (max-width: 720px) {
+    .views {
+      gap: 0;
+      margin-inline-end: -10px;
+    }
+    .views :global(.quiet:has(.word)) {
+      justify-content: center;
+      width: 44px;
+      min-height: 44px;
+    }
+    .views :global(.word) {
+      display: none;
+    }
     .bar,
     .kinds {
       padding-inline: 18px;

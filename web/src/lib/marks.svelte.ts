@@ -9,6 +9,7 @@ import { standing } from "./standing.svelte";
 /** A song (`recording`), an album with all its editions (`release_group`) or an artist. */
 export type Target = Schemas["TargetRef"];
 type Song = Extract<Target, { kind: "recording" }>;
+type Artist = Extract<Target, { kind: "artist" }>;
 type Feeling = Schemas["Feeling"];
 type Stars = Schemas["Stars"];
 export const STARS: readonly Stars[] = [1, 2, 3, 4, 5];
@@ -35,6 +36,7 @@ class Marks {
   #ratings = new SvelteMap<string, Stars>();
   #starred = new SvelteMap<string, true>();
   #hidden = new SvelteMap<string, true>();
+  #refused = new SvelteMap<string, true>();
   readonly #turns = new InTurn();
 
   /** Read these kinds from the server (all of them at the start). A guest has loves only. */
@@ -56,7 +58,12 @@ class Marks {
         become(this.#starred, new Map(must(await api.GET("/api/stars")).map((x) => [keyOf(x.target), true] as const)));
         break;
       case "exclusion":
-        become(this.#hidden, new Map(must(await api.GET("/api/exclusions", { params: { query: { scope: "shuffle_radio" } } })).map((h) => [keyOf(h.target), true] as const)));
+        {
+          const all = must(await api.GET("/api/exclusions"));
+          const kept = (scope: Schemas["ExclusionScope"]): Map<string, true> => new Map(all.filter((x) => x.scope === scope).map((x) => [keyOf(x.target), true] as const));
+          become(this.#hidden, kept("shuffle_radio"));
+          become(this.#refused, kept("recommendations"));
+        }
         break;
     }
   }
@@ -64,6 +71,8 @@ class Marks {
   loved = (t: Target): boolean => (t.kind === "recording" ? this.#feelings.get(keyOf(t)) === "love" : this.#starred.has(keyOf(t)));
   hated = (t: Song): boolean => this.#feelings.get(keyOf(t)) === "hate";
   stars = (t: Target): Stars | undefined => this.#ratings.get(keyOf(t));
+  /** An artist never to be suggested or picked. */
+  refused = (t: Artist): boolean => this.#refused.has(keyOf(t));
   /** Kept out of shuffles. */
   hidden = (t: Target): boolean => this.#hidden.has(keyOf(t));
 
@@ -98,6 +107,15 @@ class Marks {
     this.#change(this.#hidden, t, on ? true : undefined, () =>
       on ? api.PUT("/api/exclusions/{kind}/{id}", { params }) : api.DELETE("/api/exclusions/{kind}/{id}", { params }),
     );
+  }
+
+  /** Hate an artist: never suggested, and out of shuffles, mixes and radios. Picked on purpose they still play. */
+  refuse(t: Artist, on: boolean): void {
+    const params = { path: { kind: t.kind, id: t.id }, query: { scope: "recommendations" as const } };
+    this.#change(this.#refused, t, on ? true : undefined, () =>
+      on ? api.PUT("/api/exclusions/{kind}/{id}", { params }) : api.DELETE("/api/exclusions/{kind}/{id}", { params }),
+    );
+    this.hide(t, on);
   }
 
   #feel(t: Song, feeling: Feeling | undefined): void {

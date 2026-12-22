@@ -65,7 +65,7 @@
       now ? "1 on its way" : "",
       waiting > 0 ? `${waiting.toLocaleString()} waiting` : "",
       failed > 0 ? `${failed.toLocaleString()} failed` : "",
-      `${came.toLocaleString()} came today`,
+      came > 0 ? `${came.toLocaleString()} came today` : "",
       wait === undefined ? "" : `${wait} left`,
       all.free_bytes === null || all.free_bytes === undefined ? "" : `${size(all.free_bytes)} free on the music disk`,
     ].filter((x) => x !== "").join(" · ");

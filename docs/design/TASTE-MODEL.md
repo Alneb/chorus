@@ -67,9 +67,14 @@ than the catalogue go by facts and company only.
 
 ### 3. Your groups
 - **Each song you played gets a weight:** `log(1 + plays)`, times an age factor that halves every year but
-  never falls below 0.3. Early skips take a little away. Hearts and ratings add when there are any, but
+  never falls below 0.3. Skips count as said below. Hearts and ratings add when there are any, but
   nothing depends on them. **Most listened is the main signal.** Playlists count only while you still play
   them, so an old favourites folder says nothing by itself.
+- **Skips weigh little, so that no echo chamber forms.** One skip says nothing. A song skipped early
+  several times, on different days, with hardly a full play in between comes up less often. That touches
+  this song only, not its artist or its kind, and it fades with time.
+- **"Not for me" is the only hard no.** It takes out that song or that artist for good and leaves everything
+  similar alone.
 - **The songs are gathered into about 5 to 20 groups** on the map (Ward clustering). Each is stood for by
   real songs of yours, not by an average, as in [PinnerSage](https://arxiv.org/abs/2007.03634).
 - **Each group knows its sound:** its usual range of energy, mood and tempo.

@@ -52,6 +52,7 @@
       padding: 22px 0 12px;
     }
     .top {
+      min-height: 44px;
       padding-inline: 18px;
     }
     h1 {

@@ -303,6 +303,11 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "hate":
       if (of?.kind === "recording") marks.hate(of, !marks.hated(of));
       return;
+    case "refuse":
+      if (of?.kind !== "artist") return;
+      marks.refuse(of, !marks.refused(of));
+      notices.say(marks.refused(of) ? "Never suggested, shuffled or put in a mix again." : "Back in suggestions, shuffles and mixes.");
+      return;
     case "rate":
       if (of !== undefined) chooseStars(e, of);
       return;
@@ -420,6 +425,7 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
 function checked(a: Action, s: Subject, of: Target | undefined): boolean | undefined {
   if (a === "love") return s.kind === "songs" && of === undefined ? s.tracks.every((t) => marks.loved({ kind: "recording", id: t.recording })) : of !== undefined && marks.loved(of);
   if (a === "hate") return of?.kind === "recording" && marks.hated(of);
+  if (a === "refuse") return of?.kind === "artist" && marks.refused(of);
   if (a === "hide") return of !== undefined && marks.hidden(of);
   return undefined;
 }

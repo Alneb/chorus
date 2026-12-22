@@ -48,6 +48,7 @@
       case "rating":
         return m.after === null || m.after === undefined ? "Took the rating off" : `Gave ${count(m.after, "star")} to`;
       case "exclusion":
+        if (m.scope === "recommendations") return m.on ? "Never suggested again:" : "Suggested again:";
         return m.on ? "Kept out of shuffle" : "Back in shuffle";
     }
   }
