@@ -48,8 +48,11 @@
   dl {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px 34px;
-    padding: 4px 28px 18px;
+    gap: 12px 34px;
+    margin: 4px 28px 18px;
+    padding: 16px 20px;
+    border-radius: var(--radius-panel);
+    background: var(--panel);
   }
   dt {
     color: var(--ink-soft);
@@ -73,7 +76,9 @@
     background: color-mix(in oklab, var(--accent) 14%, transparent);
   }
   @media (max-width: 720px) {
-    dl,
+    dl {
+      margin-inline: 18px;
+    }
     section {
       padding-inline: 18px;
     }

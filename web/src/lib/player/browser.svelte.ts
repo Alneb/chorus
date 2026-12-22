@@ -969,6 +969,12 @@ export class BrowserPlayer extends Queued implements Player {
     if (!("mediaSession" in navigator)) return;
     const session = navigator.mediaSession;
     const track = this.track;
+    // Between two songs the next one's names may not be known yet: the session stays. Plasma gives the keys
+    // to the last player that played for as long as it stays registered, else to the first it finds.
+    if (track === undefined && (this.queue?.current ?? undefined) !== undefined) {
+      session.playbackState = this.playing ? "playing" : "paused";
+      return;
+    }
     if (track === undefined) {
       session.metadata = null;
       session.playbackState = "none";

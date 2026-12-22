@@ -1,9 +1,9 @@
 <script lang="ts">
-  // One song: who made it, the albums it is on, and the files and streams it can play from.
+  // One song: who made it, the albums it is on, its other versions, and the files and streams it can play from.
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { copies, recording, track } from "../lib/data";
-  import { clock } from "../lib/format";
+  import { copies, recording, track, type Track } from "../lib/data";
+  import { clock, count } from "../lib/format";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import { menuAt } from "../lib/ui/actions";
@@ -16,9 +16,25 @@
   import Load from "../lib/ui/Load.svelte";
   import { menu } from "../lib/ui/menu.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import SongTable from "../lib/ui/SongTable.svelte";
+  import Source from "../lib/ui/Source.svelte";
   import Stars from "../lib/ui/Stars.svelte";
   import Versions from "../lib/ui/Versions.svelte";
   const { id }: { id: Schemas["RecordingUid"] } = $props();
+
+  interface All { r: Awaited<ReturnType<typeof recording>>; plays: Track | undefined; others: Track[] }
+  /** The song, what of it plays, and the other versions of it that are here: on screen together. */
+  async function load(): Promise<All> {
+    const r = await recording(id);
+    const at = r.appearances[0]?.track;
+    const some = (t: Schemas["TrackUid"]): Promise<Track | undefined> => track(t).catch(() => undefined);
+    const [plays, ...others] = await Promise.all([at === undefined ? undefined : some(at), ...(r.versions ?? []).flatMap((v) => (v.track === null || v.track === undefined ? [] : [some(v.track)]))]);
+    return { r, plays, others: others.filter((t) => t !== undefined) };
+  }
+  const said = (v: string | null | undefined): string => (v === null || v === undefined || v === "unknown" || v === "original" ? "" : v.replaceAll("_", " "));
+  const year = (t: Track | undefined): string => (t?.year === null || t?.year === undefined ? "" : ` (${String(t.year)})`);
+
+  const capital = (x: string): string => x.charAt(0).toUpperCase() + x.slice(1);
 
   const of = $derived({ kind: "recording", id } as const);
 
@@ -28,17 +44,19 @@
   }
 </script>
 
-<Load on={changes.library} load={() => recording(id)}>
-  {#snippet children(r)}
+<Load on={changes.library} {load}>
+  {#snippet children({ r, plays, others })}
     {@const first = r.appearances[0]}
-    <PageHead title={r.title}>
-      {#snippet picture()}
-        {#if first === undefined}<Cover url={undefined} name={r.title} size={216} />{:else}
-          <Load on={changes.library} load={() => track(first.track)}>{#snippet children(t)}<Cover url={t.cover_url} name={t.album} size={216} />{/snippet}</Load>
-        {/if}
-      {/snippet}
+    {@const song = r.versions?.find((v) => v.is_song)}
+    <PageHead title={r.title} cover={plays?.cover_url ?? null}>
+      {#snippet picture()}<Cover url={plays?.cover_url} name={plays?.album ?? r.title} size={216} />{/snippet}
       <p><Credit credit={r.credit} /></p>
-      {#if first !== undefined}<p class="on">From <a href={href({ page: "album", id: first.edition })}>{first.edition_title}</a></p>{/if}
+      {#if song !== undefined}<p class="on">{capital(said(r.version) === "" ? "another" : said(r.version))} version of <a href={href({ page: "song", id: song.id })}>{song.title}</a></p>{/if}
+      <p class="on facts">
+        {#if first !== undefined}<span>From <a href={href({ page: "album", id: first.edition })}>{first.edition_title}</a>{year(plays)}</span>{/if}
+        <span>{clock(r.duration_ms)}</span>
+        {#if plays !== undefined}<Source streamed={plays.streamed} track={plays.id} named />{/if}
+      </p>
       <Stars {of} title={r.title} />
       {#snippet acts()}
         <button type="button" class="go" disabled={first === undefined} onclick={() => { if (first !== undefined) player.play({ kind: "tracks" }, [first.track]); }}>
@@ -48,12 +66,18 @@
         <button type="button" class="round" aria-label="More about {r.title}" disabled={first === undefined} onclick={(e) => { if (first !== undefined) notices.attempt(more(e, first.track)); }}><Icon name="more" /></button>
       {/snippet}
     </PageHead>
+    {#if others.length > 0}
+      <section class="others">
+        <h2>Other versions here <small>{count(others.length, "version")}</small></h2>
+        <SongTable tracks={others} play={(i) => { const t = others[i]; if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); }} />
+      </section>
+    {/if}
     <div class="parts">
       <section>
         <h2>Details</h2>
         <dl>
           <dt>Length</dt><dd>{clock(r.duration_ms)}</dd>
-          {#if r.version !== null && r.version !== undefined && r.version !== "unknown"}<dt>Version</dt><dd>{r.version.replaceAll("_", " ")}</dd>{/if}
+          {#if said(r.version) !== ""}<dt>Version</dt><dd>{said(r.version)}</dd>{/if}
           {#each r.roles as p, i (i)}<dt class="role">{p.role.replaceAll("_", " ")}</dt><dd><a href={href({ page: "artist", id: p.artist })}>{p.credited_as ?? p.name}</a></dd>{/each}
           {#if r.isrc !== null && r.isrc !== undefined}<dt>ISRC</dt><dd class="figures">{r.isrc}</dd>{/if}
           {#if r.mbid !== null && r.mbid !== undefined}
@@ -83,10 +107,27 @@
     color: var(--ink);
     font-weight: 600;
   }
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+    align-items: center;
+  }
+  .others {
+    padding: 8px 0 14px;
+  }
+  .others h2 {
+    padding: 0 28px 6px;
+  }
+  .parts section {
+    padding: 18px 20px 20px;
+    border-radius: var(--radius-panel);
+    background: var(--panel);
+  }
   .parts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-    gap: 20px 40px;
+    gap: 16px;
     padding: 8px 28px 18px;
   }
   dl {
@@ -114,7 +155,8 @@
     text-decoration: underline;
   }
   @media (max-width: 720px) {
-    .parts {
+    .parts,
+    .others h2 {
       padding-inline: 18px;
     }
   }
