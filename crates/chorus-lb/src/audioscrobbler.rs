@@ -402,7 +402,7 @@ async fn update_now_playing(state: &LbState, p: &Params) -> Result<Answer, Fault
     let d = session(state, p).await?;
     match item_text(p, 0) {
         Ok(text) => {
-            state.scrobbles.set_now_playing(d.user.id, NowPlaying { text, device: d.id, since: now() });
+            state.scrobbles.set_now_playing(d.user.id, NowPlaying { text, device: d.id, since: now(), track: None });
             Ok(Answer::NowPlaying(echo(p, 0, None, 0)))
         }
         Err(code) => Ok(Answer::NowPlaying(echo(p, 0, None, code))),

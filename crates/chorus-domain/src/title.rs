@@ -195,11 +195,35 @@ fn names_an_evening(s: &str) -> bool {
 /// Behind the core of a live album's title in [`album_key`].
 pub const LIVE_ALBUM: &str = "\u{1f}live";
 
-/// What two spellings of one album's title share: its core, with a concert kept apart from the
-/// studio album of the same name.
+/// Between the core and the version of an album of other takes in [`album_key`].
+const TAKE: char = '\u{1e}';
+
+/// What two spellings of one album's title share: its core, with a concert and an album of other
+/// takes ("(Instrumentals)", "(Remixes)", "(Acoustic)") kept apart from the studio album of the same
+/// name. A new mix sold as an edition of the album ("2004 Remix / Expanded Edition") is that album.
 pub fn album_key(album: &str) -> String {
-    let live = if mentions_live(album) { LIVE_ALBUM } else { "" };
-    format!("{}{live}", Title::parse(album).core_key().as_str())
+    use RecordingVersion::{ACappella, Acoustic, Demo, Instrumental, Karaoke, ReRecording, Remix};
+    let title = Title::parse(album);
+    let core = title.core_key();
+    match title.version() {
+        _ if mentions_live(album) => format!("{}{LIVE_ALBUM}", core.as_str()),
+        v @ (ACappella | Acoustic | Demo | Instrumental | Karaoke | ReRecording | Remix)
+            if !title.has_edition_word() =>
+        {
+            format!("{}{TAKE}{}", core.as_str(), v.as_str())
+        }
+        _ => core.into_string(),
+    }
+}
+
+/// Whether one of two [`album_key`]s is an album and the other the same album in other takes.
+pub fn is_in_other_takes(a: &str, b: &str) -> bool {
+    match (a.split_once(TAKE), b.split_once(TAKE)) {
+        (Some((core, _)), None) => core == b,
+        (None, Some((core, _))) => core == a,
+        (Some((x, one)), Some((y, other))) => x == y && one != other,
+        (None, None) => false,
+    }
 }
 
 /// Phrases an album of already released songs names itself by, folded (English and Spanish).

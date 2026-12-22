@@ -50,7 +50,6 @@ pub fn router(api: &Arc<ApiState>) -> Router {
         door: Arc::new(NativeDoor(api.clone())),
         server_id: api.server_id(),
         lists: Lists::default(),
-        plays: chorus_jellyfin::plays::Reports::default(),
     };
     chorus_jellyfin::router(Arc::new(state))
 }

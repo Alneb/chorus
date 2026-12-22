@@ -63,14 +63,14 @@ as missing.
 | lists | `getAlbumList2` | built |
 | lists | `getRandomSongs` | built [G-246] |
 | lists | `getSongsByGenre` | built (session 017, G-245) |
-| lists | `getNowPlaying` | missing [G-249] |
+| lists | `getNowPlaying` | done [G-249] |
 | lists | `getStarred` | built |
 | lists | `getStarred2` | built |
 | media annotation | `star` | built |
 | media annotation | `unstar` | built |
 | media annotation | `setRating` | built |
 | media annotation | `scrobble` | built |
-| media annotation | `reportPlayback` | missing [G-249] |
+| media annotation | `reportPlayback` | done [G-249] |
 | media library scanning | `getScanStatus` | built [G-218] |
 | media library scanning | `startScan` | built [G-218] |
 | media retrieval | `stream` | built |
@@ -134,7 +134,6 @@ and the clients' own behaviour; G-233 checks Symfonium and Feishin for real befo
 - **Metadata the server already has, or will:**
   - `getArtistInfo2`, `getAlbumInfo2` [G-247]: biography, images, MusicBrainz links, similar artists.
   - `getTopSongs`, `getSimilarSongs2` [G-248]: from listens and the artist graph (G-181).
-  - `getNowPlaying`, `reportPlayback` [G-249]: devices already report what they play.
 - **Deferred by the owner, with ids already:** bookmarks (G-030), shares (G-031), jukebox
   (G-122), internet radio (G-123), podcasts (G-124), video (G-141), sonic similarity (G-036).
 - **Won't** (owner, 2026-12-11): the chat pair, `getAvatar`.

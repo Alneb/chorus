@@ -16,6 +16,8 @@
 //!    "Lord of Light" twice). At **one place of one release** (the CD's rip and a download of it),
 //!    equal in name and within [`SAME_PLACE_MS`] → merge (owner, 2026-12-16: *Thick as a Brick*,
 //!    whose 1997 remaster runs 10 s longer, was listed twice);
+//!    A plain title on an album and on that album in other takes ("Untrue" and "Untrue (Instrumentals)",
+//!    "(Remixes)", "(Acoustic)") → distinct, however equal the lengths;
 //! 5. durations within [`SAME_LENGTH_MS`] → merge (the owner's "strict" rule: equal titles once a
 //!    remaster suffix is gone, same artists, within 2 s). **But** when both carry ISRCs and they
 //!    differ, only with a remaster word in a song or album title; otherwise review (owner,
@@ -52,7 +54,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::release::SecondaryType;
-use crate::title::{LIVE_ALBUM, RecordingVersion, Title, mentions_live, names_compilation};
+use crate::title::{LIVE_ALBUM, RecordingVersion, Title, is_in_other_takes, mentions_live, names_compilation};
 
 /// Recordings this close in length, otherwise equal, are one (owner: "within 2 s").
 pub const SAME_LENGTH_MS: u64 = 2_000;
@@ -293,6 +295,15 @@ fn album_in_common<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
     shared(&a.albums, &b.albums).is_some()
 }
 
+/// One on an album, the other on the same album in other takes (its instrumentals, its remixes), under a
+/// plain title: the album says what the title leaves out, and the lengths are often the same.
+fn in_other_takes<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
+    let plain = a.title.version() == RecordingVersion::Original;
+    plain
+        && shared(&a.albums, &b.albums).is_none()
+        && a.albums.iter().any(|x| b.albums.iter().any(|y| is_in_other_takes(x, y)))
+}
+
 /// The same artists, title core and version (rule 4).
 fn same_name<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<Evidence> {
     let core = a.title.core_key();
@@ -312,6 +323,9 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
         return (Verdict::Merge { confidence: 0.99 }, vec![Evidence::Isrc { value: i.clone() }]);
     }
     let Some(text) = same_name(a, b) else { return (Verdict::Distinct, Vec::new()) };
+    if in_other_takes(a, b) {
+        return (Verdict::Distinct, Vec::new());
+    }
     let (same_album, at_most) = match together(&a.releases, &b.releases) {
         Together::Apart => return (Verdict::Distinct, Vec::new()),
         Together::SamePlace => (true, SAME_PLACE_MS),
@@ -495,6 +509,19 @@ mod tests {
         assert_eq!(verdict(&owned, &on("Echoes", None, "Live at the Barn")), Verdict::Distinct);
         assert_eq!(verdict(&owned, &on("Echoes", None, "Breathless (Live)")), Verdict::Distinct);
         assert_eq!(verdict(&owned, &on("Echoes", None, "Echoes")), Verdict::Distinct);
+    }
+
+    /// An album's instrumentals run exactly as long as its songs, under the same titles.
+    #[test]
+    fn an_album_of_other_takes_is_not_the_album() {
+        let song = on("Archangel", Some(238_000), "Untrue");
+        for other in ["Untrue (Instrumentals)", "Untrue (Instrumental)", "Untrue (Acoustic)", "Untrue (Remix)"] {
+            assert_eq!(verdict(&song, &on("Archangel", Some(238_000), other)), Verdict::Distinct, "{other}");
+        }
+        // An edition of the album, and an album that only sounds like one, are judged as ever.
+        for same in ["Untrue (2017 Remix / Expanded Edition)", "Untrue (Deluxe)", "Rival Dealer"] {
+            assert!(matches!(verdict(&song, &on("Archangel", Some(238_000), same)), Verdict::Merge { .. }), "{same}");
+        }
     }
 
     fn verdict(a: &RecordingFacts, b: &RecordingFacts) -> Verdict {

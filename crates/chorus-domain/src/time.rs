@@ -46,6 +46,17 @@ impl Speed {
         })
     }
 
+    /// Of a factor as other APIs give it: 1.0 is the song's own speed, and so is nonsense.
+    pub fn of_rate(rate: f64) -> Self {
+        if !rate.is_finite() || rate <= 0.0 {
+            return Self::default();
+        }
+        // Within 25 to 400 after the clamp.
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped to 25..=400")]
+        let percent = (rate * 100.0).round().clamp(25.0, 400.0) as u16;
+        Self::of_percent(percent)
+    }
+
     pub const fn percent(self) -> u16 {
         self.0
     }

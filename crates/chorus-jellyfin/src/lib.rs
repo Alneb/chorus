@@ -77,7 +77,6 @@ pub struct JellyfinState {
     /// This server's id towards its apps: 32 hex digits that never change.
     pub server_id: String,
     pub lists: Lists,
-    pub plays: plays::Reports,
 }
 
 impl JellyfinState {

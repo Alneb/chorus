@@ -25,6 +25,7 @@ pub fn extensions() -> Vec<Extension> {
         Extension { name: "transcodeOffset", versions: vec![1] },
         Extension { name: "songLyrics", versions: vec![1] },
         Extension { name: "indexBasedQueue", versions: vec![1] },
+        Extension { name: "playbackReport", versions: vec![1] },
     ]
 }
 

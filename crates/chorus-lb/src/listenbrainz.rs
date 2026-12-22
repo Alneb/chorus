@@ -181,7 +181,9 @@ async fn submit(
     if kind == ListenType::PlayingNow {
         let (text, _) = texts.swap_remove(0);
         let key = text.key();
-        state.scrobbles.set_now_playing(device.user.id, NowPlaying { text, device: device.id, since: now() });
+        state
+            .scrobbles
+            .set_now_playing(device.user.id, NowPlaying { text, device: device.id, since: now(), track: None });
         // `return_msid` gives the client an id for the playing track (LB: the MSID).
         let ok = if q.return_msid.as_deref().is_some_and(|v| v.eq_ignore_ascii_case("true")) {
             json!({ "status": "ok", "recording_msid": msid(&key) })

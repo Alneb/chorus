@@ -304,6 +304,28 @@ async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
     assert_eq!(latest().await.unwrap().len(), 2);
 }
 
+/// An app that reports its position: chorus says where it is and counts the listen, unless told not to.
+#[tokio::test]
+async fn reported_playback_is_now_playing() {
+    let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
+    let (tr, _, _) = ids(&app, &auth).await;
+    let owner = chorus_domain::id::Id::from_raw(1);
+    let report = |state: &str, at: u32, more: &str| {
+        format!("/rest/reportPlayback?{auth}&mediaId={tr}&mediaType=song&positionMs={at}&state={state}{more}")
+    };
+    let none = json(&app, &format!("/rest/getNowPlaying?{auth}")).await;
+    assert_eq!((&none["status"], &none["nowPlaying"]["entry"]), (&"ok".into(), &serde_json::Value::Null));
+    assert_eq!(json(&app, &report("starting", 0, "&ignoreScrobble=true")).await["status"], "ok");
+    assert_eq!(json(&app, &report("paused", 1_000, "&ignoreScrobble=true&playbackRate=1.5")).await["status"], "ok");
+    let now = json(&app, &format!("/rest/getNowPlaying?{auth}")).await;
+    let entry = &now["nowPlaying"]["entry"][0];
+    assert_eq!((&entry["id"], &entry["state"]), (&tr.as_str().into(), &"paused".into()), "{now}");
+    assert_eq!((&entry["positionMs"], &entry["playbackRate"]), (&1_000.into(), &1.5.into()), "{now}");
+    assert_eq!(json(&app, &report("stopped", 1_000, "&ignoreScrobble=true")).await["status"], "ok");
+    assert!(scrobbles.now_playing(owner, chorus_services::scrobble::now()).is_none());
+    assert_eq!(json(&app, &report("humming", 0, "")).await["status"], "failed");
+}
+
 /// Folder-mode clients walk the library as directories, with the ID3 calls' ids [G-243].
 #[tokio::test]
 async fn folders_go_from_letter_to_artist_to_album_to_song() {

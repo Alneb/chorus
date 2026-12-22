@@ -8,6 +8,7 @@
 //! * Now playing: kept in memory per user ([`NowPlaying`]); it means nothing after a restart. A
 //!   new track is also handed to [`Scrobbles::forward_now_playing`]'s receiver (best effort, never
 //!   queued: a full channel drops the report).
+//! * [`reports`]: apps that report their position (Jellyfin's, OpenSubsonic's), turned into events.
 //! * [`outbox`]: delivery to ListenBrainz/Last.fm through the [`outbox::ScrobbleSink`] seam.
 //!   [`Scrobbles::outbox_wake`] is notified whenever a forwarded listen is stored, so the
 //!   delivery task doesn't have to wait for its timer.
@@ -21,6 +22,7 @@ pub mod likes;
 pub mod links;
 pub mod musicbrainz;
 pub mod outbox;
+pub mod reports;
 pub mod resolve;
 pub mod streams;
 
@@ -60,6 +62,8 @@ pub struct NowPlaying {
     pub text: ListenText,
     pub device: DeviceId,
     pub since: UnixMs,
+    /// The song of the library it is, when the report named one.
+    pub track: Option<TrackId>,
 }
 
 impl NowPlaying {
@@ -102,6 +106,7 @@ pub struct Scrobbles {
     now_playing: Arc<Mutex<HashMap<UserId, NowPlaying>>>,
     outbox_wake: Arc<Notify>,
     now_playing_out: Arc<OnceLock<mpsc::Sender<NowPlayingReport>>>,
+    reports: Arc<reports::Reports>,
     musicbrainz_on: Arc<AtomicBool>,
     musicbrainz_wake: Arc<Notify>,
 }
@@ -113,6 +118,7 @@ impl Scrobbles {
             now_playing: Arc::default(),
             outbox_wake: Arc::default(),
             now_playing_out: Arc::default(),
+            reports: Arc::default(),
             musicbrainz_on: Arc::default(),
             musicbrainz_wake: Arc::default(),
         }
@@ -310,7 +316,8 @@ impl Scrobbles {
         if v.ended.is_some() {
             self.clear_now_playing_if(user, &facts.text);
         } else if let Some(last) = events.iter().map(|e| e.at).max() {
-            let playing = NowPlaying { text: facts.text, device, since: v.started_at.unwrap_or(last) };
+            let playing =
+                NowPlaying { text: facts.text, device, since: v.started_at.unwrap_or(last), track: Some(track) };
             // A phone that was offline sends plays of days ago, some without their end: they are
             // not playing now. Judged by the newest event, so one resumed after a long pause is.
             if playing.lasts_from(last, now()) {

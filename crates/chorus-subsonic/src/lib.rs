@@ -29,6 +29,7 @@ mod info;
 mod lyrics;
 mod payload;
 mod playlists;
+mod plays;
 mod queue;
 pub mod response;
 mod scans;
@@ -137,6 +138,8 @@ enum Method {
     Download,
     GetCoverArt,
     Scrobble,
+    ReportPlayback,
+    GetNowPlaying,
     Star,
     Unstar,
     SetRating,
@@ -194,6 +197,8 @@ impl Method {
             "download" => Self::Download,
             "getCoverArt" => Self::GetCoverArt,
             "scrobble" => Self::Scrobble,
+            "reportPlayback" => Self::ReportPlayback,
+            "getNowPlaying" => Self::GetNowPlaying,
             "star" => Self::Star,
             "unstar" => Self::Unstar,
             "setRating" => Self::SetRating,
@@ -237,6 +242,7 @@ impl Method {
             | Self::GetSimilarSongs
             | Self::GetSimilarSongs2
             | Self::GetTopSongs
+            | Self::GetNowPlaying
             | Self::GetStarred
             | Self::GetStarred2 => Kind::Browse,
             Self::GetMusicFolders
@@ -255,7 +261,7 @@ impl Method {
             | Self::SavePlayQueue { .. } => Kind::Personal,
             Self::GetPlaylist | Self::CreatePlaylist | Self::GetPlayQueue { .. } => Kind::PersonalSongs,
             Self::Stream | Self::Download | Self::GetCoverArt => Kind::Media,
-            Self::Scrobble => Kind::Scrobble,
+            Self::Scrobble | Self::ReportPlayback => Kind::Scrobble,
             Self::StartScan | Self::GetScanStatus => Kind::Scans,
         }
     }
@@ -350,18 +356,28 @@ async fn handle(
     req: Request,
 ) -> Response {
     let p = Params(params);
+    if p.get("f") == Some("jsonp") {
+        return match p.require("callback").and_then(response::callback) {
+            Ok(name) => response::call(name, answer(&app, &method, &p, Format::Json, req).await).await,
+            Err(e) => response::error(Format::Json, &e),
+        };
+    }
     let format = Format::from_param(p.get("f"));
-    let Some(m) = Method::parse(&method) else {
+    answer(&app, &method, &p, format, req).await
+}
+
+async fn answer(app: &SubsonicState, method: &str, p: &Params, format: Format, req: Request) -> Response {
+    let Some(m) = Method::parse(method) else {
         let err = SubsonicError::new(ErrorCode::Generic, format!("`{method}` is not implemented by chorus yet"));
         let mut resp = response::error(format, &err);
         *resp.status_mut() = StatusCode::NOT_FOUND;
         return resp;
     };
-    let device = match authorise(&app, m.access(), &p).await {
+    let device = match authorise(app, m.access(), p).await {
         Ok(d) => d,
         Err(e) => return response::error(format, &e),
     };
-    match dispatch(&app, m, &p, format, req, device.as_ref()).await {
+    match dispatch(app, m, p, format, req, device.as_ref()).await {
         Ok(r) => r,
         Err(e) => response::error(format, &e),
     }
@@ -469,8 +485,16 @@ async fn dispatch(
     Ok(match method {
         Method::Ping => ok(f, None, None),
         Method::Scrobble => {
-            scrobble(app, p, need_device(device, "scrobble needs a device")?).await?;
+            plays::scrobble(app, p, need_device(device, "scrobble needs a device")?).await?;
             ok(f, None, None)
+        }
+        Method::ReportPlayback => {
+            plays::report(app, p, need_device(device, "reportPlayback needs a device")?).await?;
+            ok(f, None, None)
+        }
+        Method::GetNowPlaying => {
+            let playing = plays::now_playing(app, need_device(device, "getNowPlaying needs a device")?, &st).await?;
+            ok(f, Some("nowPlaying"), Some(playing))
         }
         Method::GetLicense => ok(f, Some("license"), Some(serde_json::json!({ "valid": true }))),
         Method::GetOpenSubsonicExtensions => {
@@ -635,61 +659,6 @@ async fn random_songs(
     Ok(ok(f, Some("randomSongs"), Some(serde_json::json!({ "song": to_value(&payload::songs(&songs, st))? }))))
 }
 
-/// `scrobble`: `id` (repeatable), `time` (ms, repeatable, matched to the ids by position),
-/// `submission` (default true). Submissions are listens the app counted, stamped with `time` or,
-/// without it, estimated to have started one track length ago (apps report at the end);
-/// `submission=false` is "now playing" only, as on Navidrome. An id that names no song is said so once
-/// the others are stored: one song gone from the library must not lose the plays sent with it.
-async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
-    let ids: Vec<&str> = p.all("id");
-    if ids.is_empty() {
-        return Err(SubsonicError::missing("id"));
-    }
-    let times: Vec<Option<i64>> = p.all("time").iter().map(|t| t.parse().ok()).collect();
-    // Checked before anything is stored: a `time` in seconds (read as ms, 1970) or years ahead
-    // would make a listen both services refuse.
-    let now = chorus_services::scrobble::now();
-    for t in times.iter().flatten() {
-        chorus_domain::listen::check_listen_time(chorus_domain::time::UnixMs(*t), now)
-            .map_err(|why| SubsonicError::new(ErrorCode::Generic, format!("time {t} (ms) is {why}")))?;
-    }
-    let submission = p.get("submission").is_none_or(|v| !v.eq_ignore_ascii_case("false"));
-    let fail = |e: &chorus_services::scrobble::ScrobbleError| {
-        warn!(error = %e, "scrobble failed");
-        SubsonicError::new(ErrorCode::Generic, "scrobble failed; see the server log")
-    };
-    let user = device.user.id;
-    let mut unknown = false;
-    for (i, raw) in ids.iter().enumerate() {
-        let Some(SubsonicId::Track(track)) = SubsonicId::find(app.svc(), raw).await.map_err(|e| internal(&e))? else {
-            unknown = true;
-            continue;
-        };
-        if submission {
-            let at = times.get(i).copied().flatten().map(chorus_domain::time::UnixMs);
-            match app.scrobbles.library_listen(user, device.id, track, at).await {
-                Ok(_) => {}
-                Err(chorus_services::scrobble::ScrobbleError::UnknownTrack(_)) => unknown = true,
-                Err(e) => return Err(fail(&e)),
-            }
-        } else {
-            let text = match app.scrobbles.track_text(track).await {
-                Ok(t) => t,
-                Err(chorus_services::scrobble::ScrobbleError::UnknownTrack(_)) => {
-                    unknown = true;
-                    continue;
-                }
-                Err(e) => return Err(fail(&e)),
-            };
-            let since = chorus_services::scrobble::now();
-            app.scrobbles
-                .set_now_playing(user, chorus_services::scrobble::NowPlaying { text, device: device.id, since });
-        }
-    }
-    if unknown { Err(SubsonicError::not_found("song")) } else { Ok(()) }
-}
-
-/// The user's starred albums, one page (by id: the order they were added to the library).
 /// The albums the user played last, or most [G-116].
 async fn heard_albums(
     svc: Services<'_>,
@@ -704,6 +673,7 @@ async fn heard_albums(
     Ok(heard.into_iter().map(|h| h.item).collect())
 }
 
+/// The user's starred albums, one page (by id: the order they were added to the library).
 async fn starred_albums(
     svc: Services<'_>,
     st: &Personal,

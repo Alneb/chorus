@@ -121,7 +121,7 @@ async fn an_old_play_sent_late_is_not_playing_now() {
     let w = world().await;
     let mut playing = w.s.forward_now_playing(4);
     let current = ListenText::new("Burial", "Near Dark", None).unwrap();
-    w.s.set_now_playing(w.user, NowPlaying { text: current.clone(), device: w.pano, since: now() });
+    w.s.set_now_playing(w.user, NowPlaying { text: current.clone(), device: w.pano, since: now(), track: None });
     let old = now().0 - 7 * 86_400_000;
     let r = w
         .s
@@ -388,6 +388,7 @@ async fn forwarded_listens_wake_the_outbox_and_new_tracks_are_reported_as_playin
         text: ListenText::new("Burial", title, None).unwrap(),
         device: w.phone,
         since: now(),
+        track: None,
     };
     w.s.set_now_playing(w.user, np("Near Dark"));
     w.s.set_now_playing(w.user, np("Near Dark"));

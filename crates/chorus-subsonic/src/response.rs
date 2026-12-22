@@ -11,7 +11,7 @@
 //! Errors use Subsonic's codes and still answer HTTP 200, as the spec requires (clients read
 //! `status="failed"`, not the HTTP status).
 
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -91,6 +91,34 @@ pub fn error(format: Format, err: &SubsonicError) -> Response {
     let mut body = base("failed");
     body.insert("error".into(), json!({ "code": err.code as u8, "message": err.message }));
     render(format, body)
+}
+
+/// The function name `f=jsonp` asks for: a plain or dotted name and nothing else, since it is sent
+/// back as a script.
+pub fn callback(name: &str) -> Result<&str, SubsonicError> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '.');
+    if name.is_empty() || name.len() > 128 || !name.chars().all(plain) {
+        return Err(SubsonicError::new(ErrorCode::Generic, "`callback` is not a function's name"));
+    }
+    Ok(name)
+}
+
+/// A JSON answer as a call of `name` (`f=jsonp`, for old web players). Audio and pictures pass as they are.
+pub async fn call(name: &str, answer: Response) -> Response {
+    let json = answer.headers().get(header::CONTENT_TYPE).is_some_and(|t| t == "application/json");
+    if !json {
+        return answer;
+    }
+    let (mut parts, body) = answer.into_parts();
+    let Ok(body) = axum::body::to_bytes(body, usize::MAX).await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    // JSON is JavaScript except for these two line ends, which a script can't hold in a string.
+    let body = String::from_utf8_lossy(&body).replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029");
+    parts.headers.remove(header::CONTENT_LENGTH);
+    parts.headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/javascript; charset=utf-8"));
+    parts.headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    Response::from_parts(parts, format!("/**/{name}({body});").into())
 }
 
 fn base(status: &str) -> Map<String, Value> {
@@ -226,6 +254,17 @@ mod tests {
     fn format_defaults_to_xml() {
         assert_eq!(Format::from_param(None), Format::Xml);
         assert_eq!(Format::from_param(Some("json")), Format::Json);
-        assert_eq!(Format::from_param(Some("jsonp")), Format::Xml);
+    }
+
+    #[tokio::test]
+    async fn jsonp_calls_the_name_it_is_given_and_no_other_script() {
+        let answer = call(callback("app.done_1").unwrap(), ok(Format::Json, None, None)).await;
+        assert_eq!(answer.headers()[header::CONTENT_TYPE], "text/javascript; charset=utf-8");
+        let body = axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.starts_with("/**/app.done_1({\"subsonic-response\":{") && body.ends_with("});"), "{body}");
+        for bad in ["", "alert(1)//", "a b", "<b>"] {
+            assert!(callback(bad).is_err(), "{bad}");
+        }
     }
 }

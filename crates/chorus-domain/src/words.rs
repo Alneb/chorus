@@ -57,7 +57,7 @@ const TABLE: &[(Says, Words)] = &[
         "unplugged", "акустик*", "акустич*", "アコースティック", "弾き語り", "어쿠스틱", "ακουστικ*",
     ]),
     (Says::Version(Is::Instrumental), &[
-        "instrumental", "instrumentale", "instrumentala", "strumentale", "instrumentaal", "instrumentalny",
+        "instrumental", "instrumentals", "instrumentale", "instrumentala", "strumentale", "instrumentaal", "instrumentalny",
         "instrumentalna", "enstrumantal", "инструментал*", "インストゥルメンタル", "インスト", "연주곡", "ορχηστρικ*",
     ]),
     (Says::Version(Is::ACappella), &["a cappella", "a capella", "acapella", "acappella", "а капелла", "アカペラ", "아카펠라"]),

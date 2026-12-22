@@ -85,7 +85,6 @@ async fn world() -> World {
         door: door.clone(),
         server_id: "0".repeat(32),
         lists: Lists::default(),
-        plays: chorus_jellyfin::plays::Reports::default(),
     };
     World { app: router(Arc::new(state)), store, door, user, _dir: dir }
 }
