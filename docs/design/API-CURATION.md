@@ -10,7 +10,7 @@ the journal underneath: [IDENTITY.md](IDENTITY.md), [STORE.md](STORE.md).
 |---|---|---|---|
 | GET | `/api/reviews?kind&state&limit&offset` | `curate` | the inbox: open first, then oldest first; each item with evidence, confidence, scorer, both sides as they are today, `decidable`; the page carries `total` and `open` |
 | GET | `/api/reviews/{id}` | `curate` | one item |
-| POST | `/api/reviews/{id}` `{verdict: accept\|reject}` | `curate` | accept = merge as the caller; reject = keep apart for good |
+| POST | `/api/reviews/{id}` `{verdict: accept\|reject}` | `curate` | accept = merge as the caller; reject = keep apart, until its event is undone |
 | POST | `/api/reviews/batch` `{decisions: [{id, verdict}]}` | `curate` | one transaction: all decided, or (on the first refusal) none |
 | GET | `/api/history?actor&kind&entity&before&limit` | `curate` | the journal, newest first, keyset-paged (`next` = the `before` of the next page) |
 | GET | `/api/library/{kind}/{id}/history` | `curate` | every event that touched one entity, under any uuid it was known by |
@@ -62,8 +62,11 @@ device carried `curate` whatever the user, so a non-admin could merge. Now:
   can't decide yet (`group_editions`, `merge_artists`, `split_credit`, `link_listen`, `tag_write`) lists with `decidable: false` and is refused (400) on decide.
 - **`match_mb` is decided like the others** (2026-12-15): the item carries the proposed records
   (`candidates`: title, artist, date, songs, picture, page); accept links the first (an event that can be undone),
-  reject refuses them all (no event, like every reject: it can't be undone) [G-441]. Another candidate is chosen with
+  reject refuses them all. Another candidate is chosen with
   `POST /api/metadata/release/{id}/links`.
+- **A "no" is journaled too** [G-441]: one `separate` event naming both sides (or the album, for
+  `match_mb`) with `review` in its payload, and `event` in the answer. Undoing it opens the same
+  question again, deletes its training label and lifts the records it blocked (`reject.rs`).
 - **Batch = one write transaction.** Every id is resolved first (an unknown id 404s before
   anything is written), then each decision runs in the same `WriteTx`; the first refusal returns
   400 and the transaction is dropped, so nothing is decided. Tested.

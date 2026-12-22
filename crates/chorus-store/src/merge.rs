@@ -264,6 +264,8 @@ mod separate;
 pub use separate::Separate;
 #[path = "playlist_journal.rs"]
 mod playlist_journal;
+#[path = "reject.rs"]
+mod reject;
 pub use playlist_journal::{EntryEdit, PlaylistEditRow};
 #[path = "credit_rule.rs"]
 mod credit_rule;
@@ -278,7 +280,6 @@ pub(crate) use mark::Journal;
 pub use mark::{Mark, MarkEvent};
 pub use server_settings::SettingEvent;
 pub(crate) use source_link::link_candidates;
-
 pub use source_link::{LinkCandidate, Linked, LookupAnswer, SourceCounts, SourceLink, StoredSourceLink};
 
 /// One step of a merge, as needed to reverse it. Replayed backwards by [`WriteTx::undo_event`].
@@ -358,7 +359,7 @@ const ALL_REFS: [&[Ref]; 7] =
     [RECORDING_REFS, GROUP_REFS, RELEASE_REFS, TRACK_REFS, ARTIST_REFS, CREDIT_REFS, OTHER_MOVES];
 
 /// Tables a merge deletes rows of without moving them (a folded credit).
-const OTHER_TABLES: &[&str] = &["artist_credit", "server_setting", "match_label"];
+const OTHER_TABLES: &[&str] = &["artist_credit", "server_setting", "match_label", "review_item"];
 
 fn known_table(name: &str) -> Option<&'static str> {
     ALL_REFS
@@ -814,7 +815,7 @@ impl WriteTx {
         if row.kind == "merge" {
             self.refuse_if_survivor_moved(&payload).await?;
         }
-        if row.kind == "separate" {
+        if row.kind == "separate" && payload["review"].is_null() {
             // The split-off entity goes last, once nothing else points at it.
             for step in steps.iter().skip(1).rev() {
                 self.reverse(step).await?;
@@ -863,8 +864,7 @@ impl WriteTx {
             self.after_edit_undo(&payload).await?;
         }
         if row.kind == "separate" {
-            self.settle_library().await?;
-            self.record_separated(&payload);
+            self.after_separate_undo(&payload).await?;
         }
         Ok(split)
     }
