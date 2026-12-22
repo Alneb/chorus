@@ -408,7 +408,7 @@ fn clients_cannot_send_start_or_stop() {
     let ok = r#"{"type":"command","target":3,"command":{"kind":"seek","position_ms":9000}}"#;
     assert_eq!(
         serde_json::from_str::<ClientMsg>(ok).unwrap(),
-        ClientMsg::Command { target: Some(EndpointId(3)), command: Remote::Seek { position_ms: 9000 } }
+        ClientMsg::Command { target: Some(EndpointId(3)), command: Remote::Seek { position_ms: 9000, entry: None } }
     );
 }
 
@@ -417,7 +417,10 @@ fn clients_cannot_send_start_or_stop() {
 #[test]
 fn relayed_commands_carry_one_kind() {
     let json = |c: Command| serde_json::to_string(&c).unwrap();
-    assert_eq!(json(Command::Remote(Remote::Seek { position_ms: 5 })), r#"{"kind":"seek","position_ms":5}"#);
+    assert_eq!(
+        json(Command::Remote(Remote::Seek { position_ms: 5, entry: None })),
+        r#"{"kind":"seek","position_ms":5}"#
+    );
     assert_eq!(json(Command::Handoff(Handoff::Stop { epoch: Epoch(2) })), r#"{"kind":"stop","epoch":2}"#);
     let start = Command::Handoff(Handoff::Start { epoch: Epoch(3), position_ms: 7, play: false });
     assert_eq!(json(start), r#"{"kind":"start","epoch":3,"position_ms":7,"play":false}"#);

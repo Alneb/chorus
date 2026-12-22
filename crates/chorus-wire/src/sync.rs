@@ -174,6 +174,8 @@ pub enum Push {
 pub enum SyncPush {
     /// Sent once on connect: the newest seq (a client further behind should pull now).
     Hello { latest: i64 },
+    /// Browsers only, every few seconds: the server is still there. A page can't see a socket's pings.
+    Alive,
     /// Something visible to this user was committed.
     Changed { latest: i64 },
     /// A client message was refused (malformed, or a Connect rule said no).

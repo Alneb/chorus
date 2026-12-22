@@ -13,7 +13,7 @@ chorus-wire.workspace = true
 # `blocking`: the audio engine reads stream URLs on its own threads (audio/source.rs).
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "blocking", "multipart", "http2", "gzip"] }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time", "sync", "rt", "macros"] }
 dirs = "6"

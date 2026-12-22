@@ -41,7 +41,7 @@ impl Hope {
                 (hope.view.playing, hope.playing) = (command == Remote::Play, true);
             }
             Remote::Volume { percent } => (hope.view.volume, hope.volume) = (Some(percent), true),
-            Remote::Seek { position_ms } => go(view.entry, position_ms),
+            Remote::Seek { position_ms, .. } => go(view.entry, position_ms),
             Remote::Next => go(Some(beside(queue, view.entry?, 1)?), 0),
             Remote::Previous if view.position_ms > RESTART_AFTER.0 => go(view.entry, 0),
             // With nothing before it, the song starts again.
@@ -136,7 +136,8 @@ mod tests {
     fn several_things_asked_are_all_waited_for() {
         let (queue, view) = setting();
         let first = Hope::of(None, Remote::Volume { percent: 30 }, view, &queue, NOW).unwrap();
-        let both = Hope::of(Some(first), Remote::Seek { position_ms: 5_000 }, first.view, &queue, NOW).unwrap();
+        let both =
+            Hope::of(Some(first), Remote::Seek { position_ms: 5_000, entry: None }, first.view, &queue, NOW).unwrap();
         assert_eq!((both.view.volume, both.view.position_ms), (Some(30), 5_000));
         let later = NOW + Duration::from_secs(1);
         assert!(!both.answered(&PlayerView { volume: Some(30), ..view }, later));

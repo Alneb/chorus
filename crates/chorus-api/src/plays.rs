@@ -52,6 +52,15 @@ async fn device_of(state: &ApiState, p: &Principal) -> Result<DeviceId, ApiError
     }
 }
 
+/// A client's clock this close to ours is right: the way here takes time too.
+const CLOCK_SLACK_MS: i64 = 60_000;
+
+/// How far ahead of ours a client's clock is; 0 when it is right.
+const fn clock_off(theirs: UnixMs, ours: UnixMs) -> i64 {
+    let off = theirs.0.saturating_sub(ours.0);
+    if off.saturating_abs() > CLOCK_SLACK_MS { off } else { 0 }
+}
+
 /// Post raw play events; chorus counts the listens.
 #[utoipa::path(post, path = "/api/plays", tag = "scrobbles", request_body = PlayEventsIn,
     security(("device_key" = ["scrobble"]), ("session" = [])),
@@ -70,7 +79,9 @@ pub async fn post_events(
     // Group by play; a play names one track.
     let now = chorus_services::scrobble::now();
     let mut plays: BTreeMap<PlayId, (TrackUid, Vec<PlayEvent>)> = BTreeMap::new();
-    for e in body.events {
+    let off = body.sent_at.map_or(0, |theirs| clock_off(theirs, now));
+    for mut e in body.events {
+        e.at.0 = e.at.0.saturating_sub(off);
         let play = PlayId::parse(&e.play)
             .ok_or_else(|| ApiError::Invalid(format!("`{}` is not a play id (a UUID)", e.play)))?;
         // A clock can't say 1970 or next year: such a play would make listens dated then.

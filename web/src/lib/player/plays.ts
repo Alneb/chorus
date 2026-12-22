@@ -49,7 +49,7 @@ export class PlayLog {
           localStorage.removeItem(key);
           continue;
         }
-        const { response } = await api.POST("/api/plays", { body: { events }, keepalive: true });
+        const { response } = await api.POST("/api/plays", { body: { sent_at: Date.now(), events }, keepalive: true });
         if (!response.ok && (response.status >= 500 || response.status === 401)) return;
         if (!response.ok) console.warn("chorus refused a play:", response.status, events);
         // Events noted while this was on its way stay for the next round.

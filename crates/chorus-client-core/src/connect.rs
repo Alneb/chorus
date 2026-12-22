@@ -403,7 +403,8 @@ impl Link {
             }
             // These are for the screens that show them; the playback link has no use for them.
             Push::Sync(
-                SyncPush::Reviews { .. }
+                SyncPush::Alive
+                | SyncPush::Reviews { .. }
                 | SyncPush::Scan { .. }
                 | SyncPush::Downloads { .. }
                 | SyncPush::Streams { .. },
@@ -513,7 +514,14 @@ impl Link {
             }
             Order::Remote(Remote::Play) => Command::Play,
             Order::Remote(Remote::Pause) => Command::Pause,
-            Order::Remote(Remote::Seek { position_ms }) => Command::Seek(Position(position_ms)),
+            Order::Remote(Remote::Seek { position_ms, entry }) => {
+                let current = self.parts.snapshots.borrow().queue.current();
+                if entry.is_some() && entry != current {
+                    debug!(?entry, ?current, "connect: a seek meant for another song");
+                    return Ok(None);
+                }
+                Command::Seek(Position(position_ms))
+            }
             Order::Remote(Remote::Next) => Command::Next,
             Order::Remote(Remote::Previous) => Command::Previous,
             Order::Remote(Remote::Volume { percent }) => Command::SetVolume(Volume::new(percent)),
@@ -552,6 +560,13 @@ impl Link {
         self.view.send_modify(|v| v.error = None);
         let msg = match ask {
             Ask::Remote { target, command } => {
+                let command = match command {
+                    // For the song seen here.
+                    Remote::Seek { position_ms, entry: None } => {
+                        Remote::Seek { position_ms, entry: self.view.borrow().player.entry }
+                    }
+                    other => other,
+                };
                 self.expect(target, command);
                 ClientMsg::Command { target, command }
             }

@@ -118,7 +118,10 @@ web. For the sync the server sends two messages:
 - **What moves by itself** is sent whole: `downloads` (the download being made, and whether the list
   changed) to curators, `streams` (the user's own loading streams) to the listener
   ([REFACTOR-downloads-live](../history/REFACTOR-downloads-live.md)).
-- **Keep-alive:** a ping every 30 s (nginx drops idle WebSockets after 60 s by default).
+- **Keep-alive:** a ping every 10 s (nginx drops idle WebSockets after 60 s by default). A page can't see pings, so a browser
+  also gets `{"type":"alive"}` with each: 30 s without a word and it connects again (`web/src/lib/pulse.ts`).
+- **An upgrade:** a page that connects again looks whether the start page names another script than its own, and if so loads
+  itself again once it is hidden, silent and nobody is writing in it (`web/src/lib/upgrade.ts`).
 - Client messages are ignored for now. Chorus Connect adds its messages on this same socket.
 
 ## Measured on the real library (2026-12-08, release build)

@@ -308,3 +308,122 @@ async fn a_playlist_deleted_elsewhere_is_not_made_again() {
     assert_eq!(server.api().playlists().await.unwrap().playlists, []);
     assert_eq!(client.reads().playlists().await.unwrap().playlists, []);
 }
+
+/// A phone back after a day asked for every changed page by itself: a request each, over a slow line.
+#[tokio::test]
+async fn many_changed_songs_are_read_in_one_request() {
+    let (server, _dir, engine) = synced().await;
+    for n in 3..=40 {
+        add_file(
+            &server.store,
+            &file(&format!("Sync/Burial/Untrue/{n:02}.opus"), &format!("Song {n}"), n, Codec::Opus),
+        )
+        .await;
+    }
+    server.hits.lock().unwrap().clear();
+    let report = engine.pass().await.unwrap();
+    assert!(!report.snapshot && report.refetched > 70, "{report:?}");
+    let asked: Vec<String> =
+        server.hits.lock().unwrap().iter().map(|(method, path)| format!("{method} {path}")).collect();
+    assert!(asked.len() <= 8, "{} documents took {} requests: {asked:?}", report.refetched, asked.len());
+    let songs = |m: &serde_json::Value| m["total"].as_u64();
+    let there = j(&server.api().release_groups(0, 10).await.unwrap());
+    assert_eq!(songs(&j(&engine.mirror().release_groups(0, Some(10)).await.unwrap())), songs(&there));
+    for (_, recording) in &server.tracks {
+        let there = server.api().recording(*recording).await.unwrap();
+        assert_eq!(j(&engine.mirror().recording(*recording).await.unwrap()), j(&there));
+    }
+}
+
+/// One answer holds 10,000 likes at most: the ones after them were never copied.
+#[tokio::test]
+async fn likes_beyond_one_answer_are_mirrored_too() {
+    let (server, dir, _) = synced().await;
+    for (_, song) in &server.tracks {
+        server.call("PUT", &format!("/api/likes/{song}"), Some(json!({"feeling": "love"}))).await;
+    }
+    let engine = SyncEngine::new(server.api(), server.mirror(dir.path()).await).with_likes_page(1);
+    engine.pass().await.unwrap();
+    let there = Reads::likes(&server.api(), 10).await.unwrap();
+    assert_eq!(there.len(), 2);
+    assert_eq!(j(&engine.mirror().likes(10).await.unwrap()), j(&there));
+}
+
+/// Made on a train and not wanted after all: the server never hears of it.
+#[tokio::test]
+async fn a_playlist_the_server_never_had_is_deleted_here() {
+    use chorus_client_core::writes::Op;
+    let server = support::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let client = Client::new(server.api(), server.mirror(dir.path()).await);
+    client.sync().await.unwrap();
+    let (id, make) = Op::create_playlist("Tunnel".to_owned());
+    let (kept, make_kept) = Op::create_playlist("Bridge".to_owned());
+    for op in [make, make_kept, Op::add_entries(id, vec![server.tracks[0].1])] {
+        client.writes().queue(op).await.unwrap();
+    }
+    client.delete_playlist(id).await.unwrap();
+    let names = |l: chorus_wire::playlists::PlaylistList| l.playlists.into_iter().map(|p| p.id).collect::<Vec<_>>();
+    assert_eq!(names(client.reads().playlists().await.unwrap()), [kept]);
+    let r = client.sync().await.unwrap();
+    assert_eq!((r.flush.sent, r.flush.refused, r.flush.left), (1, 0, 0));
+    assert_eq!(names(server.api().playlists().await.unwrap()), [kept]);
+    // One the server has is deleted there.
+    client.delete_playlist(kept).await.unwrap();
+    assert_eq!(names(server.api().playlists().await.unwrap()), []);
+}
+
+/// A write the server always fails at: those about other things still go, and nothing is thrown away.
+#[tokio::test]
+async fn a_write_the_server_fails_at_holds_up_only_its_own_kind() {
+    use axum::http::StatusCode;
+    use axum::routing::any;
+    use chorus_client_core::api::Admission;
+    use chorus_client_core::writes::Op;
+    use chorus_domain::like::Feeling;
+    let hearts = Arc::new(AtomicU32::new(0));
+    let counted = hearts.clone();
+    let failing = move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+        async { (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(json!({"error": "internal error"}))) }
+    };
+    let app = axum::Router::new()
+        .route("/api/likes/{song}", any(failing))
+        .route("/api/exclusions/{*rest}", any(async || axum::Json(json!({}))));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = Mirror::open(&dir.path().join("mirror.db"), &url, "owner").await.unwrap();
+    let client = Client::new(Api::new(&url, "chk_x".into()).unwrap(), mirror);
+    let song = RecordingUid::from_u128(7);
+    let hide = Op::Exclude {
+        target: chorus_wire::per_user::TargetRef::Recording(song),
+        scope: chorus_domain::rating::ExclusionScope::ShuffleRadio,
+        on: true,
+    };
+    for op in
+        [Op::Like { recording: song, feeling: Some(Feeling::Love) }, Op::Like { recording: song, feeling: None }, hide]
+    {
+        client.writes().queue(op).await.unwrap();
+    }
+    let r = client.send_writes().await.unwrap();
+    assert_eq!((r.sent, r.refused, r.left, r.stopped), (1, 0, 2, Some(Admission::Retry)));
+    assert_eq!(hearts.load(Ordering::SeqCst), 1, "the later one about that song waits behind it");
+
+    // Many tries in a short while are not enough: the server may be about to be mended.
+    for _ in 0..6 {
+        assert_eq!(client.send_writes().await.unwrap().refused, 0);
+    }
+    // A day later, the app started again: the one it always fails at steps aside, with the reason kept.
+    sqlx::query("UPDATE write_outbox SET failed_since = failed_since - 86400000")
+        .execute(&beneath(&dir).await)
+        .await
+        .unwrap();
+    drop(client);
+    let mirror = Mirror::open(&dir.path().join("mirror.db"), &url, "owner").await.unwrap();
+    let client = Client::new(Api::new(&url, "chk_x".into()).unwrap(), mirror);
+    let r = client.send_writes().await.unwrap();
+    assert_eq!((r.refused, r.left), (1, 1), "the one behind it has its own tries");
+    assert!(client.writes().refused().await.unwrap()[0].reason.contains("500"));
+}

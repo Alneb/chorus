@@ -5,6 +5,7 @@
 //! UI how current its mirrored reads are. The desktop app's Tauri commands call this; the TUI
 //! and Android use it the same way.
 
+use chorus_domain::id::PlaylistUid;
 use chorus_domain::time::UnixMs;
 
 use crate::api::{Admission, Api};
@@ -87,6 +88,14 @@ impl Client {
             tracing::warn!(error = %e, "a refused write stays on screen until its document changes");
         }
         Ok(report)
+    }
+
+    /// Delete a playlist: on the server, or here alone while it was never sent there.
+    pub async fn delete_playlist(&self, id: PlaylistUid) -> Result<(), SyncError> {
+        if self.writes.forget_unmade(id).await? {
+            return Ok(());
+        }
+        Ok(self.api.delete_playlist(id).await?)
     }
 
     /// Send the outbox, then pull the server's changes.

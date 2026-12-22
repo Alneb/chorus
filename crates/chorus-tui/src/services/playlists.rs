@@ -209,7 +209,7 @@ impl Services {
     pub fn delete_playlist(&self, id: PlaylistUid, name: String) {
         let (client, events) = (self.session.client.clone(), self.events.clone());
         self.spawn(async move {
-            let done = client.api().delete_playlist(id).await.map(|()| format!("deleted {name}"));
+            let done = client.delete_playlist(id).await.map(|()| format!("deleted {name}"));
             library_after(&client, &events, done).await
         });
     }
@@ -255,7 +255,7 @@ impl Services {
         let (client, events) = (self.session.client.clone(), self.events.clone());
         self.spawn(async move {
             match client.api().make_smart(&name, rules).await {
-                Ok(p) => library_after(&client, &events, Ok(format!("made {}", p.name))).await,
+                Ok(p) => library_after(&client, &events, Ok::<_, Failure>(format!("made {}", p.name))).await,
                 Err(e) => Event::Notice(format!("couldn't make the playlist: {e}")),
             }
         });
@@ -279,7 +279,11 @@ impl Services {
 }
 
 /// After a change the server made: say so, sync, and read the library again (its playlists).
-async fn library_after(client: &Client, events: &UnboundedSender<Event>, done: Result<String, Failure>) -> Event {
+async fn library_after<E: std::fmt::Display>(
+    client: &Client,
+    events: &UnboundedSender<Event>,
+    done: Result<String, E>,
+) -> Event {
     match done {
         Ok(said) => drop(events.send(Event::Notice(said))),
         Err(e) => return Event::Notice(format!("not done (that needs the server): {e}")),

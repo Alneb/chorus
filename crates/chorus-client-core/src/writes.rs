@@ -100,6 +100,22 @@ pub enum Op {
     },
 }
 
+/// See [`Op::subject`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Subject {
+    Like(RecordingUid),
+    Star(StarTarget),
+    Rating(TargetRef),
+    Exclusion(TargetRef),
+    Playlist(PlaylistUid),
+}
+
+/// Writes in a row that the server fails at (500) before it counts as broken for all of them.
+const FAILS_IN_A_ROW: usize = 3;
+/// One the server failed at this often, over at least this long, is set aside like a refused one.
+const FAILS_BEFORE_ASIDE: i64 = 5;
+const FAILS_FOR_MS: i64 = 24 * 60 * 60 * 1000;
+
 /// A playlist's name as the server takes it, or why it won't.
 pub fn playlist_name(name: &str) -> Result<String, &'static str> {
     let name = name.trim();
@@ -117,6 +133,21 @@ impl Op {
     pub fn create_playlist(name: String) -> (PlaylistUid, Self) {
         let playlist = Uid::from_uuid(uuid::Uuid::now_v7());
         (playlist, Self::CreatePlaylist { playlist, name })
+    }
+
+    /// What it is about: writes about one thing go in their order, those about others don't wait for them.
+    fn subject(&self) -> Subject {
+        match self {
+            Self::Like { recording, .. } => Subject::Like(*recording),
+            Self::Star { target, .. } => Subject::Star(*target),
+            Self::Rate { target, .. } => Subject::Rating(*target),
+            Self::Exclude { target, .. } => Subject::Exclusion(*target),
+            Self::AddEntries { playlist, .. }
+            | Self::RemoveEntries { playlist, .. }
+            | Self::CreatePlaylist { playlist, .. }
+            | Self::RenamePlaylist { playlist, .. }
+            | Self::MoveEntries { playlist, .. } => Subject::Playlist(*playlist),
+        }
     }
 
     /// The documents it changes in the mirror.
@@ -355,15 +386,19 @@ impl Writes {
 
     /// Send the queue in order. Each op leaves the queue once the server took it; a refused one
     /// is set aside with the reason; an unreachable server or a credentials problem stops the
-    /// flush with the rest kept. Sync afterwards to read the server's truth.
+    /// flush with the rest kept. One the server fails at (500) stays, with those about the same thing. Sync afterwards to read the server's truth.
     pub async fn flush(&self, api: &Api) -> Result<FlushReport, MirrorError> {
         let _alone = self.sending.lock().await;
         let mut report = FlushReport::default();
+        let (mut last, mut failing, mut in_a_row) = (i64::MIN, Vec::new(), 0);
         loop {
-            let oldest: Option<(i64, String)> = sqlx::query_as("SELECT seq, op FROM write_outbox ORDER BY seq LIMIT 1")
-                .fetch_optional(self.mirror.pool())
-                .await?;
-            let Some((seq, json)) = oldest else { break };
+            let next: Option<(i64, String)> =
+                sqlx::query_as("SELECT seq, op FROM write_outbox WHERE seq > ? ORDER BY seq LIMIT 1")
+                    .bind(last)
+                    .fetch_optional(self.mirror.pool())
+                    .await?;
+            let Some((seq, json)) = next else { break };
+            last = seq;
             let op = match op_of(&json) {
                 Ok(op) => op,
                 Err(e) => {
@@ -372,6 +407,9 @@ impl Writes {
                     continue;
                 }
             };
+            if failing.contains(&op.subject()) {
+                continue;
+            }
             let failed = match op.send(api).await {
                 // Taken, by a server that says more about it than this version understands.
                 Ok(()) | Err(Failure::Unknown(_)) => {
@@ -380,10 +418,27 @@ impl Writes {
                         .execute(&*self.mirror.writing().await)
                         .await?;
                     report.sent += 1;
+                    in_a_row = 0;
                     continue;
                 }
                 Err(e) => e,
             };
+            if failed.is_its_fault() {
+                if self.failed_for_good(seq).await? {
+                    self.set_aside(seq, &failed.to_string()).await?;
+                    report.undo.extend(op.changes());
+                    report.refused += 1;
+                    continue;
+                }
+                info!(seq, error = %failed, "write outbox: the server fails at this one; it waits");
+                failing.push(op.subject());
+                in_a_row += 1;
+                report.stopped = Some(Admission::Retry);
+                if in_a_row >= FAILS_IN_A_ROW {
+                    break;
+                }
+                continue;
+            }
             match refusal(&op, &failed) {
                 Admission::Refused => {
                     self.set_aside(seq, &failed.to_string()).await?;
@@ -399,6 +454,38 @@ impl Writes {
         }
         report.left = self.counts().await?.0;
         Ok(report)
+    }
+
+    /// Forget playlist `id` and all that waits for it, if it waits to be made itself: the server never heard of it.
+    /// `false`: it did, or may have.
+    pub async fn forget_unmade(&self, id: PlaylistUid) -> Result<bool, MirrorError> {
+        let _alone = self.sending.lock().await;
+        let about: Vec<Pending> =
+            self.pending().await?.into_iter().filter(|p| p.op.subject() == Subject::Playlist(id)).collect();
+        if !about.iter().any(|p| matches!(p.op, Op::CreatePlaylist { .. })) {
+            return Ok(false);
+        }
+        let mut tx = self.mirror.write().await?;
+        for p in about {
+            sqlx::query("DELETE FROM write_outbox WHERE seq = ?").bind(p.seq).execute(tx.conn()).await?;
+        }
+        playlists::forget(&mut tx, id).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Count one more failure of the server at `seq`; whether that was enough.
+    async fn failed_for_good(&self, seq: i64) -> Result<bool, MirrorError> {
+        let at = now().0;
+        let (times, since): (i64, i64) = sqlx::query_as(
+            "UPDATE write_outbox SET failed = failed + 1, failed_since = coalesce(failed_since, ?) WHERE seq = ?
+             RETURNING failed, failed_since",
+        )
+        .bind(at)
+        .bind(seq)
+        .fetch_one(&*self.mirror.writing().await)
+        .await?;
+        Ok(times >= FAILS_BEFORE_ASIDE && at - since >= FAILS_FOR_MS)
     }
 
     /// Out of the queue, kept with why.

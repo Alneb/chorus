@@ -227,3 +227,32 @@ async fn a_browser_plays_under_the_users_one_browser_device() {
     let names: Vec<String> = store.devices_of(user).await.unwrap().into_iter().map(|d| d.name).collect();
     assert_eq!(names, ["Web browser"]);
 }
+
+/// A phone whose clock is a day ahead: every play it sent was refused.
+#[tokio::test]
+async fn a_clock_that_is_off_is_put_right() {
+    let (store, dir) = store().await;
+    let (_, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let track = store.uid_of(track).await.unwrap().unwrap().to_string();
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let phone = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap();
+    let app = router(Arc::new(common::state(store, dir.path(), Deployment::local(), false)));
+    let key = phone.api_key.expose();
+    let now = chorus_services::scrobble::now().0;
+    let ahead = now + 24 * 3_600_000;
+    let ev = |seq: u32, at: i64, event: Value| json!({ "play": "0b6b1f4e-2f0e-4d7e-b8f7-2b1f0a4f5c12", "track": &track, "seq": seq, "at": at, "event": event });
+    let events = json!([
+        ev(0, ahead - 200_000, json!({ "kind": "started", "at": 0 })),
+        ev(1, ahead, json!({ "kind": "ended", "at": 200_000, "reason": "completed" })),
+    ]);
+    let (s, b) = common::call(&app, post(key, &json!({ "events": &events }))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "without the client's time nobody can tell: {b}");
+    let (s, b) = common::call(&app, post(key, &json!({ "sent_at": ahead, "events": &events }))).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let (_, b) = common::call(&app, common::req("GET", "/api/listens", key, None)).await;
+    let v: Value = serde_json::from_str(&b).unwrap();
+    let at = v[0]["at"].as_i64().unwrap();
+    assert!((at - (now - 200_000)).abs() < 30_000, "the listen is dated by our clock: {at}, now {now}");
+}

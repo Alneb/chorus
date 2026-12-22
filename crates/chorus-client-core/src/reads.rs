@@ -28,7 +28,6 @@ use crate::mirror::{DocKey, DocKind, Mirror, MirrorError};
 /// The server's list defaults and caps, which the mirror applies the same way.
 const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 500;
-const MAX_LIKES: u32 = 10_000;
 
 /// How many rows a page has when `limit` were asked for.
 pub(crate) fn page_size(limit: Option<u32>) -> u32 {
@@ -177,7 +176,8 @@ impl Reads for Mirror {
     }
     async fn likes(&self, limit: u32) -> ReadResult<Vec<LikeDto>> {
         let mut all: Vec<LikeDto> = self.doc(DocKey::Likes).await?;
-        all.truncate(usize::try_from(limit.min(MAX_LIKES)).unwrap_or(usize::MAX));
+        // One answer of the server holds 10,000; here are all of them.
+        all.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
         Ok(all)
     }
     async fn stars(&self) -> ReadResult<Vec<StarDto>> {

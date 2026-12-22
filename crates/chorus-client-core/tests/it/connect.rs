@@ -216,6 +216,13 @@ async fn two_clients_hand_playback_over() {
     until(&a.snaps, "a plays t2", |s| playing(s, t2)).await;
     until(&b.view, "b sees a on t2", |v| v.player.entry == a.snaps.borrow().queue.current()).await;
 
+    // A seek dragged on the song before arrives late: it is not this one's.
+    b.connect.command(None, Remote::Seek { position_ms: 90_000, entry: Some(entry) }).await;
+    b.connect.command(None, Remote::Volume { percent: 32 }).await;
+    until(&a.snaps, "a heard both", |s| s.volume.percent() == 32).await;
+    let sought = kinds(&a).await.into_iter().any(|(_, k)| matches!(k, PlayEventKind::Seeked { .. }));
+    assert!(!sought, "the song after was moved");
+
     // Transfer to B: A stops, B plays the same entry.
     b.connect.transfer(eb, true).await;
     until(&b.snaps, "b plays t2", |s| playing(s, t2)).await;

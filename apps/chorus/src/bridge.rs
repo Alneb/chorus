@@ -74,6 +74,16 @@ async fn read(core: &Core, path: &str, kind: Option<&str>, body: Vec<u8>) -> Raw
 
 /// A change that can't wait for the server.
 async fn send(core: &Core, (method, path, kind, body): Sent<'_>) -> RawAnswer {
+    // A playlist the server never heard of is deleted here alone.
+    if method == Method::DELETE
+        && let Some(Ok(id)) = path.strip_prefix("/api/playlists/").map(str::parse)
+    {
+        match core.session.client.writes().forget_unmade(id).await {
+            Ok(true) => return RawAnswer { status: StatusCode::NO_CONTENT, content_type: None, body: Vec::new() },
+            Ok(false) => {}
+            Err(e) => return failed(&e),
+        }
+    }
     match core.session.client.api().raw(method, path, kind, body).await {
         Ok(answer) => heard(core, path, answer),
         Err(e) if lost(&e, path) => unreachable(),

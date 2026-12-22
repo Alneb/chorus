@@ -66,7 +66,7 @@ The exhaustive `match` stays, and every variant now has an action:
 | `Device` | Nothing: devices come live from Connect |
 | `Listen`, `Request` | Nothing: listens and curation are online-only (see the question below) |
 
-Fetches are de-duplicated per page with at most 8 in flight. The writes and the new cursor are applied in one transaction, as in M3.
+Fetches are de-duplicated per page of changes and go up to 64 in one request (`POST /api/batch`), at most 8 requests at once; what the batch couldn't give is asked for by itself. Likes come in pages of 10,000 (`offset`) [G-470]. The writes and the new cursor are applied in one transaction, as in M3.
 
 ## Reads: one interface, two implementations
 - **`trait Reads`** in client-core has one method per mirrored read route, returning the **wire DTO**.
@@ -84,8 +84,9 @@ Fetches are de-duplicated per page with at most 8 in flight. The writes and the 
   remembers it, and the first start at an address without a mirror looks for one of the same user and id, one with something
   unsent first, and moves its folder there (`mirror/moved.rs`). One that is open elsewhere stays. A mirror that hasn't synced
   since the server said its id (0.0.14) isn't found.
-- **Not done:** likes past the newest 10,000 [G-470]; deleting a playlist before it was sent [G-471]; a write the server always fails at [G-473].
-- **Online-only writes** (members, deletes, curation) go straight to `Api`. They fail fast offline with a typed `Offline` error the UI shows.
+- **A playlist the server never had** is deleted here alone, with all that waits for it (`Client::delete_playlist`) [G-471].
+- **A write the server fails at (500)** waits, and with it only the later ones about the same thing; the others go. After three such failures in a row the server counts as broken, and all wait. A write failed at five times over at least a day is set aside like a refused one; the count is in the outbox, so it holds over restarts [G-473].
+- **Online-only writes** (members, deletes of what the server has, curation) go straight to `Api`. They fail fast offline with a typed `Offline` error the UI shows.
 - **Playlist entry ops** name entries by uuid. An add made offline gets a client-made uuid, kept by the server (the API accepts client-supplied entry uuids: a small server change); so does a playlist made offline (`NewPlaylist.id`).
 
 ## The parity test

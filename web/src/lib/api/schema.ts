@@ -6007,6 +6007,7 @@ export interface components {
         };
         PlayEventsIn: {
             events: components["schemas"]["PlayEventIn"][];
+            sent_at?: components["schemas"]["UnixMs"] | null;
         };
         PlayEventsOut: {
             plays: components["schemas"]["PlayOut"][];
@@ -6669,6 +6670,7 @@ export interface components {
             /** @enum {string} */
             kind: "pause";
         } | {
+            entry?: components["schemas"]["EntryId"] | null;
             /** @enum {string} */
             kind: "seek";
             /** Format: int64 */
@@ -7811,6 +7813,9 @@ export interface components {
             latest: number;
             /** @enum {string} */
             type: "hello";
+        } | {
+            /** @enum {string} */
+            type: "alive";
         } | {
             /** Format: int64 */
             latest: number;
@@ -13841,6 +13846,8 @@ export interface operations {
             query?: {
                 /** @description At most this many (default 500, at most 10,000). */
                 limit?: number;
+                /** @description Without the newest this many: the next page of a list longer than one answer. */
+                offset?: number;
                 /**
                  * @description Without the songs: each like's `song` is `unknown`. For a reader of the feelings alone (the
                  *     hearts of a page): the songs are nine tenths of the answer.

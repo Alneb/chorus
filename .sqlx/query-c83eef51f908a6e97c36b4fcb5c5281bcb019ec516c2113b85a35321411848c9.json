@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT feeling, recording_id, artist, title, release, recording_mbid, updated_at\n               FROM liked WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?",
+  "query": "SELECT feeling, recording_id, artist, title, release, recording_mbid, updated_at\n               FROM liked WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
   "describe": {
     "columns": [
       {
@@ -82,7 +82,7 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false,
@@ -94,5 +94,5 @@
       false
     ]
   },
-  "hash": "1fb36571ef83448d852aa7f08f119b2fb697034476b9df7a5ef5e8109d93a530"
+  "hash": "c83eef51f908a6e97c36b4fcb5c5281bcb019ec516c2113b85a35321411848c9"
 }

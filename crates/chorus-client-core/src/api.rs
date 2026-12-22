@@ -13,6 +13,7 @@ use std::time::Duration;
 
 mod admin;
 mod bytes;
+mod many;
 mod songs;
 
 pub use bytes::RawAnswer;
@@ -134,6 +135,11 @@ impl Failure {
     }
 
     /// The server says the object doesn't exist (any more).
+    /// The server failed at what was asked (500): it is there, and may well do something else.
+    pub(crate) fn is_its_fault(&self) -> bool {
+        matches!(self, Self::Status { status: StatusCode::INTERNAL_SERVER_ERROR, .. })
+    }
+
     pub fn is_not_found(&self) -> bool {
         matches!(self, Self::Status { status, .. } if *status == StatusCode::NOT_FOUND)
     }
@@ -660,7 +666,7 @@ impl Api {
 
     /// `POST /api/plays`: raw play events; the server counts the listens.
     pub async fn post_plays(&self, events: &[PlayEventIn]) -> Result<PlayEventsOut, Failure> {
-        let body = PlayEventsIn { events: events.to_vec() };
+        let body = PlayEventsIn { sent_at: Some(crate::writes::now()), events: events.to_vec() };
         self.send(Method::POST, "api/plays", Some(&body)).await
     }
 

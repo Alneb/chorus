@@ -111,12 +111,18 @@ fn feeling(v: &str) -> Result<Feeling> {
 impl Store {
     /// The user's likes, newest first.
     pub async fn likes(&self, user: UserId, limit: u32) -> Result<Vec<StoredLike>> {
-        let (u, limit) = (user.raw(), i64::from(limit));
+        self.likes_after(user, 0, limit).await
+    }
+
+    /// The user's likes after the first `skip`, newest first.
+    pub async fn likes_after(&self, user: UserId, skip: u32, limit: u32) -> Result<Vec<StoredLike>> {
+        let (u, skip, limit) = (user.raw(), i64::from(skip), i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT feeling, recording_id, artist, title, release, recording_mbid, updated_at
-               FROM liked WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?"#,
+               FROM liked WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?"#,
             u,
-            limit
+            limit,
+            skip
         )
         .fetch_all(self.reader())
         .await?;
