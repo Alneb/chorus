@@ -470,7 +470,7 @@ pub async fn marks(mirror: &Mirror) -> Result<Marks, MirrorError> {
 }
 
 pub async fn likes(mirror: &Mirror) -> Result<HashMap<RecordingUid, Feeling>, MirrorError> {
-    let all = or_empty(mirror.likes(crate::sync::MAX_LIKES).await)?;
+    let all = or_empty(mirror.likes(u32::MAX).await)?;
     Ok(all.into_iter().filter_map(|l| Some((l.recording?, l.feeling))).collect())
 }
 

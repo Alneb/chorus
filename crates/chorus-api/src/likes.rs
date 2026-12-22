@@ -43,6 +43,9 @@ fn internal(e: &ScrobbleError) -> ApiError {
 pub struct LikesQuery {
     /// At most this many (default 500, at most 10,000).
     pub limit: Option<u32>,
+    /// Without the newest this many: the next page of a list longer than one answer.
+    #[serde(default)]
+    pub offset: u32,
     /// Without the songs: each like's `song` is `unknown`. For a reader of the feelings alone (the
     /// hearts of a page): the songs are nine tenths of the answer.
     #[serde(default)]
@@ -59,7 +62,7 @@ pub async fn list(
     Query(q): Query<LikesQuery>,
 ) -> Result<Json<Vec<LikeDto>>, ApiError> {
     let limit = q.limit.unwrap_or(500).min(10_000);
-    let rows = state.svc().per_user().likes(auth.principal.user().id, limit).await.map_err(|e| {
+    let rows = state.svc().per_user().likes_after(auth.principal.user().id, q.offset, limit).await.map_err(|e| {
         warn!(error = %e, "reading likes failed");
         ApiError::Internal
     })?;

@@ -7,7 +7,9 @@ import { must, type Changed } from "./data";
 import { downloading } from "./downloading.svelte";
 import { libraryChange, merged } from "./staleness";
 import { marks, type Mark } from "./marks.svelte";
+import { Pulse } from "./pulse";
 import { streaming } from "./streaming.svelte";
+import { look } from "./upgrade";
 
 export type Endpoint = Schemas["EndpointView"];
 export type Shared = Extract<Push, { type: "player" }>;
@@ -23,6 +25,8 @@ interface Player {
   shared: (view: Shared) => void;
   /** The socket is open again (or for the first time), and this device announced. */
   back: () => void;
+  /** Whether it sounds here. */
+  sounds?: () => boolean;
   /** Something asked of Connect failed. */
   refused: (why: string) => void;
 }
@@ -47,6 +51,8 @@ function browserName(): string {
 const READ_AGAIN = 5000;
 /** Tells the server that a new connection takes this one's place: this device hasn't left. */
 const REPLACED = 4000;
+/** How often the socket is looked at. */
+const LOOK_EVERY = 10_000;
 
 class Live {
   /** Whether the server can be reached. In the app the core says so, and nothing is wrong until it does. */
@@ -60,6 +66,7 @@ class Live {
   readonly #instance = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join("-");
   #retry: ReturnType<typeof setTimeout> | undefined;
   #socket: WebSocket | undefined;
+  readonly #pulse = new Pulse();
   #player: Player | undefined;
   #cursor: number | undefined;
   /** What the server marked that cursor with: it tells its history from that of a restored backup. */
@@ -84,8 +91,11 @@ class Live {
       window.addEventListener("pagehide", () => this.#socket?.close(1000));
       window.addEventListener("online", this.#now);
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && !this.connected) this.#now();
+        if (document.visibilityState === "visible" && (!this.connected || this.#pulse.isGone(Date.now()))) this.#now();
       });
+      setInterval(() => {
+        if (this.#pulse.isGone(Date.now())) this.#now();
+      }, LOOK_EVERY);
     }
   }
 
@@ -114,6 +124,7 @@ class Live {
     const before = this.#socket;
     const socket = new WebSocket(`${window.location.origin.replace(/^http/, "ws")}/api/events`);
     this.#socket = socket;
+    this.#pulse.opened();
     before?.close(REPLACED);
     socket.addEventListener("open", () => {
       this.#wait = 1000;
@@ -124,6 +135,7 @@ class Live {
     socket.addEventListener("message", (e: MessageEvent<string>) => {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- the server writes these from the same types
       const push: Push = JSON.parse(e.data);
+      if (this.#socket === socket) this.#pulse.beat(Date.now(), push.type === "alive");
       this.#take(push);
     });
     socket.addEventListener("close", (e) => {
@@ -147,11 +159,16 @@ class Live {
       case "hello":
         // After a gap in the connection, everything since the last cursor is read.
         if (this.#cursor === undefined) this.#cursor = push.latest;
-        else void this.#read();
+        else {
+          void this.#read();
+          if (!inApp) void look(() => this.#player?.sounds?.() ?? false).catch(() => undefined);
+        }
         // Anything moving now is told next; an empty board is not.
         downloading.connected();
         streaming.heard([]);
         break;
+      case "alive":
+        break; // heard already
       case "changed":
         void this.#read();
         break;

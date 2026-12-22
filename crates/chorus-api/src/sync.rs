@@ -400,6 +400,10 @@ async fn push_loop(
                     return Err("client silent");
                 }
                 frame(&mut socket, Message::Ping(Vec::new().into())).await?;
+                // The apps see the ping, and one from before this message would log each as unknown.
+                if !matches!(who, Principal::Device(_)) {
+                    send(&mut socket, &Push::Sync(SyncPush::Alive)).await?;
+                }
             }
             _ = recount.tick() => {
                 if checked.elapsed() >= REAUTH_EVERY {

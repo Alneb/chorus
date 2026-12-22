@@ -188,7 +188,7 @@ fn there(command: &Command, playing: bool) -> Option<Remote> {
         Command::Toggle => Remote::Play,
         Command::Next => Remote::Next,
         Command::Previous => Remote::Previous,
-        Command::Seek(at) => Remote::Seek { position_ms: at.0 },
+        Command::Seek(at) => Remote::Seek { position_ms: at.0, entry: None },
         Command::SetVolume(v) => Remote::Volume { percent: v.percent() },
         _ => return None,
     })

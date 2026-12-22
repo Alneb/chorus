@@ -122,6 +122,14 @@ async fn create(tx: &mut MirrorTx, id: PlaylistUid, name: &str, at: UnixMs) -> R
     Ok(())
 }
 
+/// Take a playlist off the mirror.
+pub(super) async fn forget(tx: &mut MirrorTx, id: PlaylistUid) -> Result<(), MirrorError> {
+    tx.delete(DocKey::Playlist(id)).await?;
+    let Some(mut list) = tx.get::<PlaylistList>(DocKey::Playlists).await? else { return Ok(()) };
+    list.playlists.retain(|p| p.id != id);
+    tx.put(&Doc::Playlists(list)).await
+}
+
 /// Keep the playlists list's entry count in step with an optimistic edit.
 async fn count_in_list(tx: &mut MirrorTx, playlist: PlaylistUid, entries: u32) -> Result<(), MirrorError> {
     in_list(tx, playlist, |p| p.entries = entries).await

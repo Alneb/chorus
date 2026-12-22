@@ -206,7 +206,7 @@ pub async fn player(ask: Ask, shared: State<'_, Arc<Shared>>) -> Result<(), Stri
         Ask::Toggle => Some(if playing_there { Remote::Pause } else { Remote::Play }),
         Ask::Next => Some(Remote::Next),
         Ask::Previous => Some(Remote::Previous),
-        Ask::Seek { ms } => Some(Remote::Seek { position_ms: ms }),
+        Ask::Seek { ms } => Some(Remote::Seek { position_ms: ms, entry: None }),
         Ask::Volume { percent } => Some(Remote::Volume { percent: percent.min(100) }),
         Ask::Edit { .. } | Ask::Transfer { .. } | Ask::Awake => None,
     };

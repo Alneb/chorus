@@ -21,7 +21,7 @@ _M1, session 001 (2026-12-08). Auth is in [AUTH.md](AUTH.md); playback rules in 
 | `GET /api/library/random-tracks?size&from_year&to_year&genre&seed` | library | `{algorithm, seed, items: [TrackDto]}`: a random mix by the caller's shuffler (Settings; spread by default) over the library, `size` default 50, at most 500; never a song hidden from shuffle, never a hated one when weighted; `seed` repeats a mix while the library is unchanged [G-246] |
 | `GET /api/library/tracks/{id}` | library | `TrackDto` (carries its `recording` id since M3: likes and `Recording`/`Assets` changes name recordings) |
 | `GET /api/search?q&limit` | library | `{artists, albums, tracks}` (FTS5: word prefixes, accents ignored) |
-| `GET /api/likes?limit&brief` | playlists | `[LikeDto]` newest first (library recordings and unlinked text likes); `brief=true` leaves the songs out, for a reader of the feelings alone |
+| `GET /api/likes?limit&offset&brief` | playlists | `[LikeDto]` newest first (library recordings and unlinked text likes); `brief=true` leaves the songs out, for a reader of the feelings alone |
 | `PUT /api/likes/{recording}` `{"feeling":"love"\|"hate"}`, `DELETE /api/likes/{recording}` | playlists | `{recording, before, feeling, changed}`; mirrored to LB feedback / Last.fm love (SCROBBLES.md §Likes and deletes) |
 | `DELETE /api/listens/{id}` | scrobble | `{id, deleting_at, kept_at}`: LB is asked to delete it if it had it; Last.fm keeps it (no delete API) |
 | `GET /api/listens?limit` | scrobble | `[ListenDto]` newest first, each with its text `key` and linked `recording` |

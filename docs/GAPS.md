@@ -54,17 +54,17 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 40 | 8 | 22 | 70 |
+| A: base schema + close-out | 47 | 8 | 15 | 70 |
 | B: discovery (M8 stream tier) | 19 | 18 | 24 | 61 |
 | C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
 | D: web (M6) | 23 | 12 | 18 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 11 | 29 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 8 | 33 | 47 |
-| **all** | 150 | 68 | 142 | 360 |
+| **all** | 157 | 68 | 135 | 360 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 20 | 4 | 30 | 54 |
+| M1 | 27 | 4 | 23 | 54 |
 | M2 | 17 | 2 | 6 | 25 |
 | M3 | 42 | 12 | 7 | 61 |
 | M4 | 21 | 8 | 17 | 46 |
@@ -437,8 +437,8 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-451 | done | M1 | A | Found in the real server's log (2026-12-16): the catalogue search's slow statement (1 to 1.5 s), the search index rebuilt every 10 to 30 s, blank log lines, ListenBrainz answering `null` read as an error **Done (2026-12-16):** rebuilds grow apart to 80 s while the library keeps changing and are prompt again after a quiet while; Home's lists count per text first (0.28 s became 0.11 s on the real history); `null` is read since 0.0.4; no colour codes outside a terminal. Left as they are: the catalogue search (8 slow ones in two days, none in a request) and the blank lines, which Podman adds to every service's log | [ROADMAP](ROADMAP.md) |
 | G-452 | done | M6 | D | No test opens the web's pages: 117 components, and only the logic beside them is tested. A few runs in a real browser (play, queue, search, download) in the gate **Built (2026-12-16):** `web/e2e/run.sh <image>`: seven flows, and every page on a desktop and a phone, run by image.yml against the image it built. | [ROADMAP](ROADMAP.md) |
 | G-453 | missing | M1 | A | The app's own code (`apps/chorus`) is outside the workspace: the gate's lints and the debt numbers don't see it; only GitHub's App run compiles and tests it | [ROADMAP](ROADMAP.md) |
-| G-454 | missing | M1 | A | The apps' sync asks for each changed page with a request of its own; `/api/batch` could answer up to 64 at once | [research/23](research/23-sync-jobs-offline.md) |
-| G-455 | missing | M1 | A | The event socket sends nothing a web page can see while idle, so a dead one goes unnoticed; and an open page isn't told that the server was upgraded | [research/23](research/23-sync-jobs-offline.md) |
+| G-454 | done | M1 | A | The apps' sync asks for each changed page with a request of its own; `/api/batch` could answer up to 64 at once **Built (2026-12-22):** The mirror's sync asks for up to 64 changed pages in one `/api/batch`, and one by one only for what that couldn't give. | [research/23](research/23-sync-jobs-offline.md) |
+| G-455 | done | M1 | A | The event socket sends nothing a web page can see while idle, so a dead one goes unnoticed; and an open page isn't told that the server was upgraded **Built (2026-12-22):** `alive` on a browser's socket every 10 s; a page that hears nothing for 30 s connects again (`web/src/lib/pulse.ts`), and one that connects again to an upgraded server loads itself anew when nobody uses it (`web/src/lib/upgrade.ts`). | [research/23](research/23-sync-jobs-offline.md) |
 | G-456 | missing | M1 | A | One runtime for background work: names, last result, next run over restarts, a panic noticed and started again, cancel and "Run now" on the Server page | [research/23](research/23-sync-jobs-offline.md) |
 | G-457 | missing | M2 | A | Compare the scrobble outbox's waiting with Navidrome's: a new play must not cut a failure's wait short, and a service's own "retry after" counts | [research/23](research/23-sync-jobs-offline.md) |
 | G-458 | missing | M1 | A | The player: only the last of a burst of skips is loaded, and it stops after a few songs in a row without audio | [research/23](research/23-sync-jobs-offline.md) |
@@ -446,9 +446,9 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-460 | missing | M14 | F | The Jellyfin API: HLS in short pieces; now the whole song is one | [JELLYFIN](design/JELLYFIN.md) |
 | G-461 | missing | M14 | F | The Jellyfin API: its apps as Chorus Connect players, through `/socket` | [JELLYFIN](design/JELLYFIN.md) |
 | G-462 | missing | M14 | F | The Jellyfin API: found on the network by its UDP broadcast | [JELLYFIN](design/JELLYFIN.md) |
-| G-470 | missing | M1 | A | The mirror holds the newest 10,000 likes (the server's cap on one answer), and says nothing when there are more; the list needs pages | [MIRROR](design/MIRROR.md) |
-| G-471 | missing | M1 | A | A playlist made without a connection can't be deleted before it is sent: deleting is online-only, and the server doesn't know it yet; it should take its waiting ops with it | [MIRROR](design/MIRROR.md) |
+| G-470 | done | M1 | A | The mirror holds the newest 10,000 likes (the server's cap on one answer), and says nothing when there are more; the list needs pages **Built (2026-12-22):** `GET /api/likes` takes an `offset`, and the mirror reads page after page. | [MIRROR](design/MIRROR.md) |
+| G-471 | done | M1 | A | A playlist made without a connection can't be deleted before it is sent: deleting is online-only, and the server doesn't know it yet; it should take its waiting ops with it **Built (2026-12-22):** `Client::delete_playlist` takes the playlist and what waits for it off the device; the terminal client, the phone and the desktop app use it. | [MIRROR](design/MIRROR.md) |
 | G-472 | missing | M1 | A | A server that moves to another address gets a new mirror, and what waited in the old one (writes, plays, kept music) stays there unsent; the server needs an id of its own to be known by | [MIRROR](design/MIRROR.md) |
-| G-473 | missing | M1 | A | A waiting write the server always answers with an error of its own (500) holds up every write after it; after some tries over some time it should step aside | [MIRROR](design/MIRROR.md) |
-| G-474 | missing | M1 | A | A remote seek names no entry: one that arrives late moves the next song | [CONNECT](design/CONNECT.md) |
-| G-475 | missing | M1 | A | A device whose clock is more than the allowed bit ahead has every play refused and set aside: sent with the device's own time, the server could correct them | [CLIENT-CORE](design/CLIENT-CORE.md) |
+| G-473 | done | M1 | A | A waiting write the server always answers with an error of its own (500) holds up every write after it; after some tries over some time it should step aside **Built (2026-12-22):** Such a write holds up only the later ones about the same thing, and is set aside after five failures over at least a day, counted in the outbox (`write_outbox.failed`). | [MIRROR](design/MIRROR.md) |
+| G-474 | done | M1 | A | A remote seek names no entry: one that arrives late moves the next song **Built (2026-12-22):** `seek` names its entry, and a player with another song ignores it. | [CONNECT](design/CONNECT.md) |
+| G-475 | done | M1 | A | A device whose clock is more than the allowed bit ahead has every play refused and set aside: sent with the device's own time, the server could correct them **Built (2026-12-22):** A batch of plays says when it was sent (`sent_at`); a clock more than a minute off is corrected. | [CLIENT-CORE](design/CLIENT-CORE.md) |

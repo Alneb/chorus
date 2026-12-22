@@ -124,6 +124,7 @@ export class BrowserPlayer extends Queued implements Player {
         // The queue may have changed meanwhile.
         void this.#refresh().catch(() => undefined);
       },
+      sounds: () => this.#sounding,
       refused: (why) => {
         notices.say(why);
         // What was just asked may be what failed: show what is true.
@@ -237,7 +238,7 @@ export class BrowserPlayer extends Queued implements Player {
   seek(ms: number): void {
     const to = Math.round(Math.max(0, Math.min(ms, this.duration)));
     if (this.elsewhere) {
-      this.#steer({ kind: "seek", position_ms: to });
+      this.#steer({ kind: "seek", position_ms: to, entry: this.#shared?.entry ?? null });
       this.#head.went(to, Date.now());
       this.position = to;
       return;
@@ -675,7 +676,8 @@ export class BrowserPlayer extends Queued implements Player {
         if (!this.#sounding) this.#ordered(() => this.#playHere());
         break;
       case "seek":
-        this.seek(order.position_ms);
+        // One meant for the song before comes late.
+        if (typeof order.entry !== "number" || order.entry === this.queue?.current) this.seek(order.position_ms);
         break;
       case "next":
         this.next();

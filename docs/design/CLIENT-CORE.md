@@ -239,7 +239,7 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 
 - `push` writes the event to `play_outbox` (SQLite) **before** anything else happens with it: a crash, a dead network or a week offline loses nothing (tuna's fire-and-forget lost them).
 - A flusher sends the oldest events in batches of ≤ 500 (server limit 10,000 per request, 1,000 per play) and deletes them only after a 200. Resending is harmless: the server keys events by `(play, seq)`.
-- On `Refused` (400/409…), one bad event must not block the rest forever: the flusher retries the batch **one play at a time**, and only the plays the server still refuses move to `play_outbox_refused` with the server's message (kept for inspection; a future "problems" screen shows them). A play whose stored event this version can't read moves there as well. So do the plays of a device whose clock runs ahead [G-475].
+- On `Refused` (400/409…), one bad event must not block the rest forever: the flusher retries the batch **one play at a time**, and only the plays the server still refuses move to `play_outbox_refused` with the server's message (kept for inspection; a future "problems" screen shows them). A play whose stored event this version can't read moves there as well. A batch says when it was sent by the device's clock (`sent_at`): a clock more than a minute off is put right by the server, so its plays land where they belong [G-475].
 - On `Retry` it backs off (1 s doubling to 5 min) and is woken early by a new event or by the network coming back; on `HoldForCredentials` it stops and reports "log in again".
 - Needs a device key with `scrobble` (every `chorus_app` key has it).
 

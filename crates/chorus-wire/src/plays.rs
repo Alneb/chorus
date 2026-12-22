@@ -27,6 +27,10 @@ pub struct PlayEventIn {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PlayEventsIn {
+    /// What the client's clock says as this is sent. One that is off by more than a minute has the times of its
+    /// events put right by the difference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent_at: Option<UnixMs>,
     pub events: Vec<PlayEventIn>,
 }
 

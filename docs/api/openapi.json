@@ -7958,6 +7958,17 @@
             }
           },
           {
+            "name": "offset",
+            "in": "query",
+            "description": "Without the newest this many: the next page of a list longer than one answer.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
             "name": "brief",
             "in": "query",
             "description": "Without the songs: each like's `song` is `unknown`. For a reader of the feelings alone (the\nhearts of a page): the songs are nine tenths of the answer.",
@@ -22636,6 +22647,17 @@
             "items": {
               "$ref": "#/components/schemas/PlayEventIn"
             }
+          },
+          "sent_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "What the client's clock says as this is sent. One that is off by more than a minute has the times of its\nevents put right by the difference."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -24972,6 +24994,17 @@
               "kind"
             ],
             "properties": {
+              "entry": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EntryId",
+                    "description": "The song it is meant for: a player that went on to another one leaves it alone."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "kind": {
                 "type": "string",
                 "enum": [
@@ -28616,6 +28649,21 @@
                 "type": "string",
                 "enum": [
                   "hello"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Browsers only, every few seconds: the server is still there. A page can't see a socket's pings.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "alive"
                 ]
               }
             }

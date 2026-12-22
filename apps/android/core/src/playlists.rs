@@ -73,7 +73,7 @@ impl Chorus {
         let live = self.signed_in()?;
         let id: PlaylistUid = playlist.parse().map_err(Trouble::of)?;
         self.on_core(async move {
-            live.session.client.api().delete_playlist(id).await.map_err(Trouble::of)?;
+            live.session.client.delete_playlist(id).await.map_err(Trouble::of)?;
             pulled(&live).await;
             live.playlists_changed().await;
             Ok(())

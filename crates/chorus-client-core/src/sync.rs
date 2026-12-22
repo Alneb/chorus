@@ -17,13 +17,17 @@ use chorus_wire::catalog::{EditionPage, RecordingPage};
 use chorus_wire::likes::LikeDto;
 use chorus_wire::settings::UserSettingsDto;
 use chorus_wire::sync::{ChangeDto, MIRROR_SHAPE, SyncChange as Change, SyncPage};
-use futures_util::{StreamExt, TryStreamExt, future, stream};
+use futures_util::future;
 use thiserror::Error;
 use tokio::sync::watch;
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 
 use crate::api::{Admission, Api, Failure};
 use crate::mirror::{Doc, DocKey, DocKind, Mirror, MirrorError, MirrorTx};
+
+mod fetch;
+
+use fetch::{MAX_LIKES, retrying};
 
 /// Changes per `/api/sync` page.
 const PAGE: u32 = 500;
@@ -31,12 +35,8 @@ const PAGE: u32 = 500;
 /// of queries whatever its size, so bigger pages mean fewer round trips (session 012: 500 rows
 /// of edition pages are about 1 MB of JSON).
 pub const LIST_PAGE: u32 = 500;
-/// Refetches in flight at once.
-const IN_FLIGHT: usize = 8;
 /// Documents written in one transaction: what else is written here waits for no more than these.
 const AT_ONCE: usize = 100;
-/// `GET /api/likes` returns at most this many (the server's cap).
-pub const MAX_LIKES: u32 = 10_000;
 /// A mirror this many changes behind takes a fresh snapshot instead of replaying them: each change
 /// refetches its documents one by one, a snapshot copies the whole library in bulk pages. (A day
 /// offline on the real library is about 60,000 changes; a busy proxy's per-IP rate limit turns
@@ -46,17 +46,6 @@ const RESNAPSHOT_OVER: i64 = 2000;
 /// make changes faster than a phone copies the library, and copying it again for being behind
 /// again would never end. Replaying does.
 const RESNAPSHOT_EVERY: Duration = Duration::from_secs(3600);
-/// A request the server answered with [`Admission::Retry`] (a rate limit, a restart) is asked again
-/// this many times, waiting [`RETRY_FIRST`] doubling to [`RETRY_MOST`]: about a minute in all, a
-/// proxy's usual rate window.
-const RETRIES: u32 = 7;
-const RETRY_FIRST: Duration = Duration::from_millis(500);
-const RETRY_MOST: Duration = Duration::from_secs(30);
-/// One that got no answer: once, for a cut connection. A server that can't be reached is the next
-/// pass's to find, not a minute's wait in this one.
-const RETRIES_UNREACHABLE: u32 = 1;
-/// The longest `Retry-After` waited out in place.
-const RETRY_AFTER_MOST: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Error)]
 pub enum SyncError {
@@ -245,78 +234,6 @@ pub fn plan(changes: &[ChangeDto]) -> Plan {
     p
 }
 
-/// The answer of the route that mirrors `key`; `None` when it is gone (404), or not for this account
-/// (403: a guest has no library to mirror). A key that may do nothing at all never gets this far: the
-/// change feed refuses it first.
-async fn fetch(api: &Api, key: DocKey) -> Result<Option<Doc>, Failure> {
-    let got = match key {
-        DocKey::Group(id) => api.release_group(id).await.map(Doc::Group),
-        DocKey::Edition(id) => api.release(id).await.map(Doc::Edition),
-        DocKey::Recording(id) => api.recording(id).await.map(Doc::Recording),
-        DocKey::Copies(id) => api.recording_copies(id).await.map(Doc::Copies),
-        DocKey::Artist(id) => api.artist_profile(id).await.map(Doc::Artist),
-        DocKey::Playlist(id) => api.playlist(id).await.map(Doc::Playlist),
-        DocKey::Playlists => api.playlists().await.map(Doc::Playlists),
-        DocKey::Likes => api.likes(MAX_LIKES).await.map(Doc::Likes),
-        DocKey::Stars => api.stars().await.map(Doc::Stars),
-        DocKey::Ratings => api.ratings().await.map(Doc::Ratings),
-        DocKey::Exclusions => api.exclusions(None).await.map(Doc::Exclusions),
-        DocKey::Queue => api.queue().await.map(Doc::Queue),
-        DocKey::Settings => api.my_settings().await.map(Doc::Settings),
-        DocKey::CopyRules => api.copy_rules().await.map(Doc::CopyRules),
-    };
-    match got {
-        Ok(d) => Ok(Some(d)),
-        Err(e) if e.is_not_found() || e.is_closed() => Ok(None),
-        Err(e) => Err(e),
-    }
-}
-
-/// How long to wait before asking again after the `tries`-th try failed with `e`; `None`: don't.
-/// The server's `Retry-After` counts when it gave one. `roll` (0 to 1) spreads the waits, so that the
-/// requests refused together don't come back together.
-fn again_in(e: &Failure, tries: u32, roll: f64) -> Option<Duration> {
-    let (most, asked) = match e {
-        Failure::Unreachable(_) => (RETRIES_UNREACHABLE, None),
-        // Whoever watches the line wakes the sync when the server is back; a page of a newer server reads no
-        // better the second time.
-        Failure::Away(_) | Failure::Unknown(_) => (0, None),
-        Failure::Status { retry_after, .. } => (RETRIES, *retry_after),
-        Failure::BadUrl(_) | Failure::Decode(_) => (RETRIES, None),
-    };
-    if e.admission() != Admission::Retry || tries >= most {
-        return None;
-    }
-    let own = RETRY_FIRST.saturating_mul(2_u32.saturating_pow(tries)).min(RETRY_MOST);
-    Some(asked.map_or_else(|| own.mul_f64(0.5 + roll), |a| a.min(RETRY_AFTER_MOST) + own.mul_f64(roll)))
-}
-
-/// A random number from 0 to 1 (the first bits of a v4 uuid are random).
-fn roll() -> f64 {
-    f64::from(uuid::Uuid::new_v4().as_fields().0) / f64::from(u32::MAX)
-}
-
-/// One request, tried again as [`again_in`] says. A page's refetch is a burst of documents and can
-/// reach a proxy's per-IP rate limit (429); without this the page failed, its refetches were
-/// thrown away, and the next pass asked for the same cursor again.
-async fn retrying<T, F, Fut>(mut attempt: F) -> Result<T, Failure>
-where
-    F: FnMut() -> Fut,
-    Fut: Future<Output = Result<T, Failure>>,
-{
-    let mut tries = 0;
-    loop {
-        let failed = match attempt().await {
-            Ok(got) => return Ok(got),
-            Err(e) => e,
-        };
-        let Some(wait) = again_in(&failed, tries, roll()) else { return Err(failed) };
-        debug!(error = %failed, ?wait, "sync: request failed; asking again");
-        tokio::time::sleep(wait).await;
-        tries += 1;
-    }
-}
-
 /// Documents fetched for one page, ready to be written.
 #[derive(Debug, Default)]
 struct Batch {
@@ -369,6 +286,7 @@ pub struct SyncEngine {
     api: Api,
     mirror: Mirror,
     list_page: u32,
+    likes_page: u32,
     progress: Arc<watch::Sender<Option<SnapshotProgress>>>,
     /// When the last full copy ended (see [`RESNAPSHOT_EVERY`]).
     copied: Arc<Mutex<Option<Instant>>>,
@@ -376,7 +294,14 @@ pub struct SyncEngine {
 
 impl SyncEngine {
     pub fn new(api: Api, mirror: Mirror) -> Self {
-        Self { api, mirror, list_page: LIST_PAGE, progress: Arc::new(watch::channel(None).0), copied: Arc::default() }
+        Self {
+            api,
+            mirror,
+            list_page: LIST_PAGE,
+            likes_page: MAX_LIKES,
+            progress: Arc::new(watch::channel(None).0),
+            copied: Arc::default(),
+        }
     }
 
     /// A running snapshot's progress, page by page (`None` outside a snapshot): what a UI shows
@@ -390,6 +315,13 @@ impl SyncEngine {
     #[must_use]
     pub fn with_list_page(mut self, n: u32) -> Self {
         self.list_page = n.clamp(1, LIST_PAGE);
+        self
+    }
+
+    /// Fewer likes at a time (tests of a list longer than one answer).
+    #[must_use]
+    pub fn with_likes_page(mut self, n: u32) -> Self {
+        self.likes_page = n.clamp(1, MAX_LIKES);
         self
     }
 
@@ -639,29 +571,8 @@ impl SyncEngine {
         Ok(())
     }
 
-    /// Fetch documents, at most [`IN_FLIGHT`] at a time. One this version can't read (a newer server's) is left
-    /// out: what is held of it stays, and the upgrade that can read it copies everything afresh.
-    async fn fetch_all(&self, keys: Vec<DocKey>) -> Result<Vec<(DocKey, Option<Doc>)>, Failure> {
-        // Owned clones in the futures: borrowing closures make the pass's future not provably
-        // `Send` for every lifetime, so it couldn't be spawned.
-        let api = &self.api;
-        stream::iter(keys)
-            .map(|key| {
-                let api = api.clone();
-                async move {
-                    match retrying(|| fetch(&api, key)).await {
-                        Err(Failure::Unknown(why)) => {
-                            warn!(?key, why, "sync: a page this version can't read; keeping what is here");
-                            Ok(None)
-                        }
-                        got => got.map(|f| Some((key, f))),
-                    }
-                }
-            })
-            .buffer_unordered(IN_FLIGHT)
-            .try_filter_map(future::ok)
-            .try_collect()
-            .await
+    async fn fetch_all(&self, keys: Vec<DocKey>) -> Result<Vec<fetch::Got>, Failure> {
+        fetch::all(&self.api, keys, self.likes_page).await
     }
 
     /// Mirror everything from scratch. `start` is the cursor the log continues from afterwards
@@ -892,64 +803,5 @@ mod tests {
         assert_eq!(p.shown, BTreeSet::from([DocKey::Edition(r), DocKey::Artist(a), DocKey::Recording(rec)]));
         assert_eq!(p.with_group, BTreeSet::from([DocKey::Edition(r)]));
         assert_eq!(p.skipped, 2);
-    }
-
-    fn busy(status: reqwest::StatusCode) -> Failure {
-        Failure::Status { status, message: String::new(), retry_after: None }
-    }
-
-    /// Review 2026-12-15 (backend R5): `Retry-After` was not read, and requests refused together came
-    /// back together.
-    #[test]
-    fn the_wait_is_what_the_server_asked_and_never_in_step() {
-        let asked = |secs| Failure::Status {
-            status: reqwest::StatusCode::TOO_MANY_REQUESTS,
-            message: String::new(),
-            retry_after: Some(Duration::from_secs(secs)),
-        };
-        assert_eq!(again_in(&asked(20), 0, 0.0), Some(Duration::from_secs(20)));
-        assert!(again_in(&asked(20), 0, 1.0) > again_in(&asked(20), 0, 0.0), "spread, never sooner than asked");
-        assert_eq!(again_in(&asked(3600), 0, 0.0), Some(RETRY_AFTER_MOST));
-        let own = busy(reqwest::StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(again_in(&own, 0, 0.0), Some(RETRY_FIRST / 2));
-        assert_eq!(again_in(&own, 0, 1.0), Some(RETRY_FIRST * 3 / 2));
-        let whole: Duration = (0..RETRIES).filter_map(|t| again_in(&own, t, 0.5)).sum();
-        assert!(whole >= Duration::from_secs(60), "a minute's rate window is outlasted: {whole:?}");
-        assert_eq!(again_in(&own, RETRIES, 0.5), None);
-        let rolls: Vec<f64> = (0..50).map(|_| roll()).collect();
-        assert!(rolls.iter().all(|r| (0.0..=1.0).contains(r)) && rolls.iter().any(|r| (r - rolls[0]).abs() > 0.01));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_transient_failure_is_asked_again_and_a_refusal_is_not() {
-        let mut tries = 0u32;
-        let got = retrying(|| {
-            tries += 1;
-            let n = tries;
-            async move { if n < 3 { Err(busy(reqwest::StatusCode::TOO_MANY_REQUESTS)) } else { Ok(42) } }
-        })
-        .await;
-        assert_eq!(got.unwrap(), 42);
-        assert_eq!(tries, 3);
-
-        let started = tokio::time::Instant::now();
-        let mut busy_tries = 0u32;
-        let gone = retrying(|| {
-            busy_tries += 1;
-            async move { Err::<u8, Failure>(busy(reqwest::StatusCode::SERVICE_UNAVAILABLE)) }
-        })
-        .await;
-        assert!(gone.is_err());
-        assert_eq!(busy_tries, RETRIES + 1);
-        assert!(started.elapsed() >= RETRY_FIRST);
-
-        let mut refused = 0u32;
-        let gone = retrying(|| {
-            refused += 1;
-            async move { Err::<u8, Failure>(busy(reqwest::StatusCode::NOT_FOUND)) }
-        })
-        .await;
-        assert!(gone.unwrap_err().is_not_found());
-        assert_eq!(refused, 1);
     }
 }

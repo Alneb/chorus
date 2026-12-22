@@ -42,6 +42,9 @@ pub enum Remote {
     Pause,
     Seek {
         position_ms: u64,
+        /// The song it is meant for: a player that went on to another one leaves it alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        entry: Option<EntryId>,
     },
     Next,
     Previous,

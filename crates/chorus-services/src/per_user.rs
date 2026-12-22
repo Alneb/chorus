@@ -64,6 +64,7 @@ impl PerUser<'_> {
         fn ratings(user: UserId) -> Vec<(Target, Stars, UnixMs)>;
         fn exclusions(user: UserId, scope: ExclusionScope) -> Vec<Target>;
         fn likes(user: UserId, limit: u32) -> Vec<StoredLike>;
+        fn likes_after(user: UserId, skip: u32, limit: u32) -> Vec<StoredLike>;
         /// Those of these songs a guest reached, as they play for them.
         fn guest_tracks(guest: UserId, recordings: &[Id<Recording>]) -> HashMap<Id<Recording>, GuestTrack>;
         /// The albums the user played, recently or most [G-116].

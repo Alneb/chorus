@@ -49,6 +49,18 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
     if !read && let Some(op) = Op::asked(&method, &path, &body) {
         return Ok(Response::new(encode(&change(&core, op, (method, &path, content_type.as_deref(), body)).await)));
     }
+    if method == Method::DELETE
+        && let Some(Ok(id)) = path.strip_prefix("/api/playlists/").map(str::parse)
+    {
+        match core.session.client.writes().forget_unmade(id).await {
+            Ok(true) => {
+                let done = RawAnswer { status: StatusCode::NO_CONTENT, content_type: None, body: Vec::new() };
+                return Ok(Response::new(encode(&done)));
+            }
+            Ok(false) => {}
+            Err(e) => return Ok(Response::new(encode(&failed(&e)))),
+        }
+    }
     let asked = core.session.client.api().raw(method, &path, content_type.as_deref(), body);
     let asked = match within_grace(asked, read && stays(&path), async || mirrored(&core, &path).await).await {
         First::Server(answer) => answer,

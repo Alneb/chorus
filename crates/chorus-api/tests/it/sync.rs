@@ -458,3 +458,38 @@ where
     };
     tokio::time::timeout(wait, found).await.ok().flatten()
 }
+
+/// A page never sees the socket's pings, so the server says in words that it is there; an app sees them.
+#[tokio::test]
+async fn a_browser_hears_that_the_server_is_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    let (token, hash) = chorus_auth::new_session_token().unwrap();
+    tx.create_session(&hash, owner, chorus_store::SessionMethod::Password, i64::MAX).await.unwrap();
+    tx.commit().await.unwrap();
+    let (_, key) = device(&store, owner, "tui").await;
+    let state = state(store, dir.path());
+    let origin = state.public_origin.clone();
+    let app = router(Arc::new(state));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+    let hears = async |name: header::HeaderName, value: String| {
+        let mut req = format!("ws://{addr}/api/events").into_client_request().unwrap();
+        req.headers_mut().insert(name, value.parse().unwrap());
+        req.headers_mut().insert(header::ORIGIN, origin.parse().unwrap());
+        let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+        while let Ok(Some(Ok(msg))) = tokio::time::timeout(Duration::from_millis(1500), ws.next()).await {
+            if msg.to_text().is_ok_and(|t| t == r#"{"type":"alive"}"#) {
+                return true;
+            }
+        }
+        false
+    };
+    assert!(hears(header::COOKIE, format!("chorus_session={}", token.expose())).await);
+    assert!(!hears(header::AUTHORIZATION, format!("Bearer {key}")).await);
+}

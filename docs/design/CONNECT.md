@@ -87,9 +87,9 @@ room and immediately receives `welcome {endpoint}`, `devices {...}` and `player 
 {"type":"command","target":null,"command":{"kind":"pause"}}       // null = the active player
 {"type":"transfer","to":7,"play":true,"position_ms":61000}        // the device picker
 ```
-Remote commands: `play`, `pause`, `seek{position_ms}`, `next`, `previous`, `volume{percent}`, and `play_entry{entry}`
+Remote commands: `play`, `pause`, `seek{position_ms, entry}`, `next`, `previous`, `volume{percent}`, and `play_entry{entry}`
 (play the queue's current entry from its start; a player whose queue has another one reads it again).
-A `seek` names no entry, so one that arrives late moves the song after [G-474].
+A `seek` names the entry it was meant for, so one that arrives after the song changed does nothing (an older client names none: it is obeyed) [G-474].
 
 **A song picked for the device that plays** takes one request: `POST /api/queue` with `"play": true` edits the queue, and
 the server sends every device the new queue and the player a `play_entry`. A device that is only a remote sends it so by
