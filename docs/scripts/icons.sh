@@ -18,6 +18,29 @@ rsvg-convert -w 1024 -h 1024 "$master/chorus.svg" -o "$tmp/chorus-1024.png"
 log "Tauri's sizes (desktop, Android legacy, Windows, iOS) into apps/chorus/icons"
 (cd "$root/apps/chorus" && cargo tauri icon "$tmp/chorus-1024.png" -o icons > "$tmp/tauri-icon.log")
 
+# The web UI's own Android app stands beside the Kotlin one under the same name: the same drawing by day,
+# on the bird's cream with a dark bird. apps/chorus/build.sh lays it over icons/android.
+log "The web UI's Android icon: the drawing with its two grounds swapped"
+day() { sed -e 's/#fff0dc/@@/g; s/#1d130b/#fff0dc/g; s/@@/#1d130b/g' "$1"; }
+day "$master/chorus.svg" > "$tmp/day.svg"; day "$master/chorus-glyph.svg" > "$tmp/day-glyph.svg"
+webview=$icons/android-web
+for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+  dpi=${d%%:*}; px=${d##*:}; layer=$(( px * 108 / 48 )); inner=$(( px * 50 / 48 ))
+  mkdir -p "$webview/mipmap-$dpi"
+  rsvg-convert -w "$px" -h "$px" "$tmp/day.svg" -o "$webview/mipmap-$dpi/ic_launcher.png"
+  cp "$webview/mipmap-$dpi/ic_launcher.png" "$webview/mipmap-$dpi/ic_launcher_round.png"
+  rsvg-convert -w "$inner" -h "$inner" "$tmp/day-glyph.svg" -o "$tmp/fg.png"
+  magick -size "${layer}x${layer}" xc:none "$tmp/fg.png" -gravity center -composite \
+    "$webview/mipmap-$dpi/ic_launcher_foreground.png"
+done
+mkdir -p "$webview/values"
+cat > "$webview/values/ic_launcher_background.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="ic_launcher_background">#fff0dc</color>
+</resources>
+EOF
+
 # Android's adaptive icon: a 108 dp layer of which a launcher shows the middle 72 dp, and may mask it
 # to a 66 dp circle. The glyph is shrunk into that circle; the background is the tile's colour
 # (flat, as the tile: Tauri's template names @color/ic_launcher_background).
@@ -53,5 +76,9 @@ for s in 16 32 48; do rsvg-convert -w $s -h $s "$master/chorus-small.svg" -o "$t
 magick "$tmp"/ico-16.png "$tmp"/ico-32.png "$tmp"/ico-48.png "$web/favicon.ico"
 rsvg-convert -w 180 -h 180 "$master/chorus.svg" -o "$web/apple-touch-icon.png"
 for s in 192 512; do rsvg-convert -w $s -h $s "$master/chorus.svg" -o "$web/icon-$s.png"; done
+
+# A browser keeps an icon for long under its address: another drawing gets another address.
+v=$(cat "$master/chorus.svg" "$master/chorus-small.svg" | sha256sum | cut -c1-8)
+sed -i -E "s#(/(favicon|apple-touch-icon|icon-192|icon-512|manifest)\.[a-z]+)(\?v=[0-9a-f]+)?\"#\1?v=$v\"#" "$root/web/index.html" "$web/manifest.webmanifest"
 
 log "done: $(find "$icons" "$web" -newer "$tmp/chorus-1024.png" -type f | wc -l) files written"

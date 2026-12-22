@@ -17,6 +17,8 @@ export ANDROID_NDK_ROOT=$NDK_HOME CARGO_INCREMENTAL=0
 main=gen/android/app/src/main
 # The icons, every build: `tauri android init` copies them only once (docs/design/ICON.md).
 cp -r icons/android/. "$main/res/"
+# Its own launcher icon: the Kotlin app has the same name.
+cp -r icons/android-web/. "$main/res/"
 cp android/*.kt "$main/java/org/chorus/app/"
 cp android/chorus-rules.pro gen/android/app/
 python3 android/manifest.py "$main/AndroidManifest.xml"

@@ -19,12 +19,18 @@ Everything else is made by **`bash docs/scripts/icons.sh`** (needs `rsvg-convert
 - `apps/chorus/icons/android/mipmap-*/ic_launcher_foreground.png`: the glyph shrunk to 50/108 of the
   108 dp layer, so it stays inside the 66 dp circle a launcher may mask to; the background is the
   flat colour `#1d130b` (`values/ic_launcher_background.xml`), the tile's;
+- `apps/chorus/icons/android-web/`: the launcher icon of the web UI's Android app (`apps/chorus`), which
+  stays beside the Kotlin one under the same name (owner, 2026-12-22: "maybe same name slightly
+  different icon"): the same drawing with the grounds swapped, a dark bird on cream `#fff0dc`.
+  `apps/chorus/build.sh` lays it over `icons/android`; the Kotlin app and the desktop keep the dark one;
 - `web/public/`: `favicon.svg` (the small one), `favicon.ico` (16/32/48), `apple-touch-icon.png` (180)
   and `icon-192.png`/`icon-512.png` for `manifest.webmanifest` (a phone's "Add to home screen").
   Vite copies `public/` as is to the build's root and chorusd serves these names there
   (`ROOT_FILES` in `crates/chorus-server/src/web_ui.rs`). They first sat under `web/src/icons/`,
   hashed into `/assets/` by Vite; the owner saw no icon (2026-12-14), and a browser asks for
-  `/favicon.ico` by that name whatever the page links, which chorusd answered with a 404.
+  `/favicon.ico` by that name whatever the page links, which chorusd answered with a 404. The page and the manifest link them with
+  `?v=` and a hash of the masters: a browser keeps an icon under its address for weeks, and went on
+  showing the waves after the logo had changed (2026-12-22).
 
 Before this, `apps/chorus/.gitignore` kept only `icons/icon.png` and builds regenerated the rest
 with `cargo tauri icon`, which would have overwritten the adaptive foreground with the whole tile on
