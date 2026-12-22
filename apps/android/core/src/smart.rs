@@ -6,6 +6,7 @@ use std::sync::Arc;
 use chorus_client_core::format::plural;
 use chorus_client_core::smart_draft::{self, About, Draft, Fields, HOWS, ORDERS, Row};
 use chorus_domain::id::PlaylistUid;
+use chorus_domain::playlist::PlaylistKind;
 use chorus_domain::smart::Meets;
 use chorus_wire::playlists::PlaylistPatch;
 
@@ -152,6 +153,11 @@ impl Chorus {
         self.on_core(async move {
             let api = live.session.client.api();
             let made = api.create_smart_playlist(name.trim(), smart_draft::first()).await.map_err(Trouble::of)?;
+            if made.kind != PlaylistKind::Smart {
+                // A server from before smart playlists made an ordinary one: taken back.
+                api.delete_playlist(made.id).await.map_err(Trouble::of)?;
+                return Err(Trouble::of("This server is too old for smart playlists. They need chorus 0.0.13."));
+            }
             changed(&live).await;
             Ok(made.id.to_string())
         })

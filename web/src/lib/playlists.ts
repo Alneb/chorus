@@ -1,7 +1,7 @@
 // Making and changing playlists. The server keeps every change, so each can be taken back.
 import { api, type Schemas } from "./api/client";
 import { changes } from "./changes.svelte";
-import { must, mustBeDone, type Playlist, type Track } from "./data";
+import { must, mustBeDone, Refused, type Playlist, type Track } from "./data";
 import { count, day } from "./format";
 import { notices } from "./notices.svelte";
 import type { Rules } from "./smart";
@@ -25,6 +25,11 @@ export async function create(name: string, tracks: readonly Track[] = []): Promi
 /** A smart one: the server fills it with what meets its rules, and keeps it so. */
 export async function createSmart(name: string, rules: Rules): Promise<Playlist> {
   const made = must(await api.POST("/api/playlists", { body: { name, rules } }));
+  if (made.kind !== "smart") {
+    // An app's server from before smart playlists made an ordinary one: taken back.
+    await erase(made.id);
+    throw new Refused("This server is too old for smart playlists. They need chorus 0.0.13.", 400);
+  }
   changes.saw("playlists");
   return made;
 }

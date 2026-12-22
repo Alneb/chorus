@@ -111,7 +111,7 @@ jobs:
     if: ${{ !inputs.signed }}
     needs: apk
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

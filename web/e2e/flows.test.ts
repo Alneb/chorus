@@ -161,8 +161,8 @@ void test("rules fill a smart playlist, and change", () =>
     await rules.getByText("4 songs:").waitFor();
     await rules.getByRole("button", { name: "Save" }).click();
     await rules.waitFor({ state: "detached" });
-    await page.getByText("Midnight").first().waitFor();
-    assert.equal(await page.getByText("Gust").count(), 0);
+    await row(page, "Midnight").waitFor();
+    assert.equal(await row(page, "Gust").count(), 0);
     // Its rules come back as they were saved.
     await page.reload();
     await page.getByRole("button", { name: "Rules", exact: true }).click();

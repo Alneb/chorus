@@ -1,5 +1,5 @@
 name: Android walk
-description: The Kotlin app used as a person would, on an emulator, against the released server's image (apps/android/walk/run.sh)
+description: The Kotlin app used as a person would, on an emulator, against the same commit's server (apps/android/walk/run.sh)
 inputs:
   apk:
     description: the debug APK
@@ -25,9 +25,20 @@ runs:
         sed -i '/^hw.keyboard *=/d' "$ANDROID_AVD_HOME/walk.avd/config.ini" && echo 'hw.keyboard=yes' >> "$ANDROID_AVD_HOME/walk.avd/config.ini"
         nohup emulator -avd walk -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.log" 2>&1 &
         echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-    - name: The server's image
+    - name: This commit's server (image.yml builds it with every push); the last one when it takes too long
       shell: bash
-      run: docker pull -q "ghcr.io/${GITHUB_REPOSITORY,,}:edge"
+      run: |
+        repo=ghcr.io/${GITHUB_REPOSITORY,,}
+        if [ "$GITHUB_REF_NAME" = main ]; then image=$repo:edge; else image=$repo:${GITHUB_REF_NAME//\//-}; fi
+        for _ in $(seq 40); do
+          docker pull -q "$image" > /dev/null 2>&1 || true
+          of=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image" 2> /dev/null || true)
+          [ "$of" = "$GITHUB_SHA" ] && break
+          sleep 30
+        done
+        [ -n "$of" ] || { image=$repo:edge; docker pull -q "$image"; }
+        [ "$of" = "$GITHUB_SHA" ] || echo "::warning::the walk's server is of ${of:-main}, not of this commit"
+        echo "WALK_IMAGE=$image" >> "$GITHUB_ENV"
     - name: Wait for the emulator
       shell: bash
       run: |
@@ -37,7 +48,7 @@ runs:
       env:
         APK: ${{ inputs.apk }}
         PART: ${{ inputs.part }}
-      run: apps/android/walk/run.sh "ghcr.io/${GITHUB_REPOSITORY,,}:edge" "$APK" "$PART"
+      run: apps/android/walk/run.sh "$WALK_IMAGE" "$APK" "$PART"
     - if: always()
       shell: bash
       env:
