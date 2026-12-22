@@ -105,6 +105,7 @@ mod tests {
             owner: "owner".into(),
             tracks: vec![],
             places: vec![],
+            added: vec![],
             entries: 0,
             editable: true,
             smart: false,

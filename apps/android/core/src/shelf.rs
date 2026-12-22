@@ -19,6 +19,7 @@ use chorus_wire::per_user::TargetRef;
 
 use crate::browse::{Browsed, Sorting};
 use crate::groups::{decade, decade_name};
+use crate::orders::{self, Orders};
 use crate::views::{Album, Artist, Own, Page, Place, Playlist, Song};
 
 #[derive(Debug, Clone, Default)]
@@ -42,6 +43,10 @@ pub struct Shelf {
     pub groups: Arc<HashMap<Place, Group>>,
     /// What was played, for the home screen.
     pub heard: Arc<Heard>,
+    /// The order each playlist is looked at in, where it isn't its own.
+    pub sorts: Arc<Orders>,
+    /// How often each song was played; read when a list is sorted by it.
+    pub plays: Arc<HashMap<RecordingUid, i64>>,
     /// The person's choice of shuffler.
     pub shuffler: Algorithm,
 }
@@ -302,6 +307,22 @@ impl Shelf {
         rows.into_iter().flatten().collect()
     }
 
+    /// Where each playable song of `p` stands in the order it is looked at in.
+    pub fn in_order(&self, p: &library::Playlist) -> Vec<usize> {
+        let Some(choice) = self.sorts.get(&p.id) else { return (0..p.tracks.len()).collect() };
+        let keys = |(i, t): (usize, &TrackUid)| {
+            let Some(song) = self.library.track(*t) else { return Keys::default() };
+            let stars = self.marks.ratings.get(&TargetRef::Recording(song.recording));
+            Keys {
+                added: p.added.get(i).map(|at| at.0),
+                plays: self.plays.get(&song.recording).copied(),
+                rating: stars.map(|s| i64::from(s.get())),
+                ..Keys::of_track(song, &self.library)
+            }
+        };
+        sorting::order(&p.tracks.iter().enumerate().map(keys).collect::<Vec<_>>(), *choice)
+    }
+
     fn loved_tracks(&self) -> Vec<TrackUid> {
         let loved = self.loved.iter().filter_map(|r| self.library.by_recording.get(r)).copied();
         by_title(loved.filter_map(|t| Some((t, self.library.track(t)?.title.as_str()))))
@@ -321,7 +342,8 @@ impl Shelf {
             }
             Place::Playlist { id } => {
                 let id = id.parse().ok()?;
-                (ContextRef::Playlist { id }, hit(Hit::Playlist(id)))
+                let tracks = self.library.playlist(id).map(|p| self.in_order(p).into_iter().map(|i| p.tracks[i]).collect());
+                (ContextRef::Playlist { id }, tracks.unwrap_or_default())
             }
             Place::Songs => (ContextRef::Library, self.songs.to_vec()),
             Place::Here => (ContextRef::Tracks, self.here_tracks()),
@@ -363,6 +385,7 @@ impl Shelf {
             kept,
             here,
             entries: Vec::new(),
+            order: None,
             mine: false,
             smart: false,
             starred: false,
@@ -398,9 +421,10 @@ impl Shelf {
             Place::Playlist { id } => {
                 let p = self.library.playlist(id.parse().ok()?)?;
                 // Beside `songs`, which leaves out what the library doesn't know.
-                let shown = p.tracks.iter().zip(&p.places).filter(|(t, _)| p.editable && self.song(**t).is_some());
-                let entries = shown.map(|(_, e)| e.to_string()).collect();
-                Page { title: p.name.clone(), by: p.owner.clone(), entries, mine: p.mine, smart: p.smart, ..page }
+                let shown = self.in_order(p).into_iter().filter(|i| p.editable && self.song(p.tracks[*i]).is_some());
+                let entries = shown.filter_map(|i| Some(p.places.get(i)?.to_string())).collect();
+                let order = Some(orders::sorting(self.sorts.get(&p.id).copied()));
+                Page { title: p.name.clone(), by: p.owner.clone(), entries, order, mine: p.mine, smart: p.smart, ..page }
             }
             Place::Here => Page { title: "On this phone".to_owned(), ..page },
             Place::Loved => Page { title: "Loved songs".to_owned(), ..page },
@@ -683,6 +707,7 @@ pub mod tests {
             // 9 isn't in the library: no row, and no entry for one.
             tracks: vec![n(1), n(9), n(2), n(1)],
             places: vec![n(21), n(22), n(23), n(24)],
+            added: Vec::new(),
             entries: 4,
             editable,
             mine: editable,

@@ -2,7 +2,7 @@
 // 2026-12-14, item 12: "every list must be sortable"), by the rules of sortMemory.ts. Sorting a playlist
 // is a way of looking at it: its own order is only rewritten by moving songs.
 import { api } from "../api/client";
-import { must, type Track } from "../data";
+import { must, type Playlist, type Track } from "../data";
 import type { Listed } from "../found";
 import { marks } from "../marks.svelte";
 import { notices } from "../notices.svelte";
@@ -42,6 +42,9 @@ export const songKeys = (t: Track): Keys => ({
 /** The same of a song of an album's full list, which may not be here. */
 export const listedKeys = (t: Listed): Keys =>
   t.play.kind === "ours" ? songKeys(t.play.track) : { title: t.title, artist: t.artists.join(", "), length: t.duration_ms ?? null };
+
+/** The same of a playlist, for its page and the side bar. */
+export const playlistKeys = (p: Playlist): Keys => ({ title: p.name, owner: p.owner, songs: p.entries, added: p.last_added_at, made: p.created_at });
 
 class Sorts {
   #all: Kept = $state.raw(readStored(KEY));

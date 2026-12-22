@@ -16,6 +16,7 @@ use chorus_client_core::offline::OfflineView;
 use chorus_client_core::player::Snapshot;
 use chorus_client_core::reads::Reads;
 use chorus_client_core::session::{self, Account, Audio, Options, Session, Streams, SyncStatus, SyncView};
+use chorus_client_core::sorting::Order;
 use chorus_client_core::sound_choice;
 use chorus_client_core::sync::SnapshotKind;
 use chorus_domain::id::TrackUid;
@@ -27,6 +28,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 
+use crate::orders::{self, Orders};
 use crate::rest::{self, Rest};
 use crate::shelf::{Group, Shelf, count};
 use crate::steer::{self, Ask};
@@ -91,6 +93,7 @@ impl Live {
         // Before anything is drawn: the library is there with the first frame, with or without the server.
         live.read_library().await;
         live.put_heard(Heard::kept(&live.session.mirror_path));
+        live.change(|s| s.sorts = Arc::new(orders::kept(&live.files)));
         live.follow(async move {
             while let Some(p) = problems.recv().await {
                 tracing::warn!(problem = %p, "the player refused a command");
@@ -189,6 +192,8 @@ impl Live {
                     shelf.strangers = now.strangers.clone();
                     shelf.heard = now.heard.clone();
                     shelf.groups = now.groups.clone();
+                    shelf.sorts = now.sorts.clone();
+                    shelf.plays = now.plays.clone();
                     *now = shelf;
                 });
             }
@@ -206,6 +211,10 @@ impl Live {
             tracing::warn!(error = %e, "what was played couldn't be kept");
         }
         self.put_heard(heard);
+        // Only where a list is sorted by it.
+        if self.shelf().sorts.values().any(|c| c.by == Order::Plays) {
+            self.read_plays().await?;
+        }
         Ok(())
     }
 
@@ -226,6 +235,20 @@ impl Live {
             all.extend(new);
             s.strangers = Arc::new(all);
         });
+    }
+
+    /// Change the orders playlists are looked at in; their pages are read again.
+    pub fn sort(&self, how: impl FnOnce(&mut Orders)) {
+        self.change(|s| how(Arc::make_mut(&mut s.sorts)));
+        self.listener.news(News::Songs { songs: Vec::new(), here: false });
+    }
+
+    /// How often each song was played, for sorting by it.
+    pub async fn read_plays(&self) -> Result<(), Failure> {
+        let counts = self.session.client.api().play_counts().await?;
+        let plays = counts.into_iter().map(|c| (c.recording, i64::from(c.plays))).collect();
+        self.change(|s| s.plays = Arc::new(plays));
+        Ok(())
     }
 
     pub fn put_group(&self, place: Place, group: Group) {

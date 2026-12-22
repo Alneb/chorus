@@ -103,6 +103,7 @@ class Model(private val context: Context) : Listener {
   val sorting = MutableStateFlow(
     ways.mapValues { (list, ways) -> Sorting(kept.getString(list.name, null) ?: ways.first().by, kept.getBoolean("${list.name} turned", false)) },
   )
+  val playlistWays = core.playlistWays()
   val asLines = MutableStateFlow(kept.getBoolean(LINES, false))
 
   /** Only what the person loves is listed. */
@@ -258,6 +259,14 @@ class Model(private val context: Context) : Listener {
     } finally {
       turn.update { it + 1 }
     }
+  }
+  /** Look at a playlist in another order; the same one again turns round. It plays in the order shown. */
+  fun sortPlaylist(id: String, by: String) = attempt { core.sortPlaylist(id, by) }
+
+  /** The order on the screen becomes the playlist's own. */
+  fun saveOrder(id: String) = attempt {
+    core.saveOrder(id)
+    said.value = "Saved. “Changes” in the playlist’s menu takes it back."
   }
   fun renamePlaylist(id: String, name: String) = attempt { core.renamePlaylist(id, name) }
   fun deletePlaylist(id: String, gone: () -> Unit) = attempt {

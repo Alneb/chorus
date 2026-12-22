@@ -14,6 +14,8 @@
   import Keeping from "./Keeping.svelte";
   import { current, libraryPlaces, mainPlaces, type Place } from "./places";
   import PlaylistPicture from "./PlaylistPicture.svelte";
+  import { playlistKeys, sorts } from "./sorting.svelte";
+  import { choiceLine } from "../view";
   import { prefs } from "../prefs.svelte";
   import { standing } from "../standing.svelte";
 
@@ -29,6 +31,8 @@
   let words = $state("");
   const fold = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const matches = (p: Playlist): boolean => fold(words).split(/\s+/).every((w) => fold(p.name).includes(w));
+  /** In the order the playlists' own page has. */
+  const sorted = (of: readonly Playlist[]): Playlist[] => sorts.arrange("playlists", of, playlistKeys);
   /** A folder's name as people write it: `ListenBrainz_recommendations` reads "ListenBrainz recommendations". */
   const shown = (name: string): string => name.replaceAll("_", " ");
 </script>
@@ -46,7 +50,7 @@
     <summary><Icon name="folder" size={18} /><span class="cut">{shown(f.name)}</span><small class="figures">{listsWithin(folders, all, f.id).length}</small></summary>
     <div class="inside">
       {#each foldersIn(folders, f.id).filter((x) => listsWithin(folders, all, x.id).length > 0) as x (x.id)}{@render branch(folders, all, x)}{/each}
-      {#each all.filter((p) => p.folder === f.id) as p (p.id)}{@render list(p)}{/each}
+      {#each sorted(all.filter((p) => p.folder === f.id)) as p (p.id)}{@render list(p)}{/each}
     </div>
   </details>
 {/snippet}
@@ -70,7 +74,7 @@
     {@render places(libraryPlaces())}
   {/if}
   <div class="over">
-    <h2><a href="/playlists">Playlists</a></h2>
+    <h2>{sorts.usual("playlists") ? "By name" : (choiceLine("playlists", sorts.of("playlists")) ?? "").replace(/^b/, "B")}</h2>
     <span class="tools">
       <button type="button" class="round" aria-label="Find a playlist" aria-pressed={seeking} onclick={() => { seeking = !seeking; words = ""; }}><Icon name="search" size={17} /></button>
       <button type="button" class="round" aria-label={prefs.playlistFolders ? "Show as one list" : "Show in folders"} title={prefs.playlistFolders ? "Show as one list" : "Show in folders"} onclick={() => { prefs.playlistFolders = !prefs.playlistFolders; }}><Icon name={prefs.playlistFolders ? "list" : "folder"} size={17} /></button>
@@ -85,10 +89,10 @@
     <Load load={lists} last={playlists.last}>
       {#snippet children(all)}
         {#if words.trim() !== "" || !prefs.playlistFolders}
-          {#each all.playlists.filter(matches).toSorted((a, b) => a.name.localeCompare(b.name)) as p (p.id)}{@render list(p)}{:else}<p><small>No playlist is called that.</small></p>{/each}
+          {#each sorted(all.playlists.filter(matches)) as p (p.id)}{@render list(p)}{:else}<p><small>No playlist is called that.</small></p>{/each}
         {:else}
         {#each foldersIn(all.folders, null).filter((f) => listsWithin(all.folders, all.playlists, f.id).length > 0) as f (f.id)}{@render branch(all.folders, all.playlists, f)}{/each}
-        {#each all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder)) as p (p.id)}{@render list(p)}{/each}
+        {#each sorted(all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder))) as p (p.id)}{@render list(p)}{/each}
         {/if}
         {#if all.playlists.length === 0}<p><small>None yet. Make one with the plus above.</small></p>{/if}
       {/snippet}

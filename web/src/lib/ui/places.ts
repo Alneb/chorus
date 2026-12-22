@@ -16,13 +16,17 @@ export function mainPlaces(): Place[] {
   ];
 }
 
-export const libraryPlaces = (): Place[] => standing.guest ? [[{ page: "loved" }, "Loved songs", "heart"]] : [
+const PLAYLISTS: Place = [{ page: "playlists" }, "Playlists", "playlists"];
+
+/** The playlists are last: in the side bar they stand under their place. */
+export const libraryPlaces = (): Place[] => standing.guest ? [[{ page: "loved" }, "Loved songs", "heart"], PLAYLISTS] : [
   [{ page: "albums" }, "Albums", "albums"],
   [{ page: "artists" }, "Artists", "artists"],
   [{ page: "songs" }, "Songs", "songs"],
   [{ page: "loved" }, "Loved songs", "heart"],
   [{ page: "genres" }, "Genres", "genres"],
   [{ page: "composers" }, "Composers", "composers"],
+  PLAYLISTS,
 ];
 
 const PARTS: Partial<Record<Route["page"], readonly Route["page"][]>> = {

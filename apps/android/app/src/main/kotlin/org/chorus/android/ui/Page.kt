@@ -44,6 +44,7 @@ import uniffi.chorus.Heap
 import uniffi.chorus.Listed
 import uniffi.chorus.Page
 import uniffi.chorus.Place
+import uniffi.chorus.Sorting
 import uniffi.chorus.Trouble
 
 /** An album, an artist, a playlist, the loved songs. There with the first frame: it is read from memory. */
@@ -87,6 +88,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   val playing = playingSong()
   val album = place is Place.Album || place is Place.Edition
   val nav = LocalNav.current
+  val menus = LocalMenus.current
   var all by remember { mutableStateOf(false) }
   val core = model.core
   val artist = (place as? Place.Artist)?.id
@@ -126,6 +128,14 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       itemsIndexed(whole, { i, _ -> "whole $i" }) { i, s ->
         ListedLine(s, playing, number = true, under = if (s.artist == page.by) "" else s.artist) { model.playListed(whole, i, false, place) }
       }
+      if (place is Place.Playlist && page.songs.size > 1) page.order?.let { now ->
+        item("order") {
+          val save = Choice(Glyph.CHECK, "Save this order") {
+            menus.ask(Question.Sure("Save this order?", "The songs of ${page.title} are put in the order you see, for everybody it is shared with.", "Save") { model.saveOrder(place.id) })
+          }
+          Sorted(model.playlistWays, now, Modifier.padding(start = GUTTER, end = GUTTER), listOfNotNull(save.takeIf { page.entries.isNotEmpty() && !own(now) })) { model.sortPlaylist(place.id, it) }
+        }
+      }
       // A playlist may hold a song twice: the place is part of the key.
       if (whole.isEmpty()) itemsIndexed(page.songs, { i, s -> "$i ${s.id}" }) { i, song ->
         if (album) song.disc?.takeIf { it != page.songs.getOrNull(i - 1)?.disc }?.let { disc ->
@@ -163,9 +173,16 @@ private fun DiscHead(disc: String, play: () -> Unit) =
 @Composable
 fun Section(says: String) = Text(says, Modifier.padding(GUTTER, 18.dp, GUTTER, 10.dp), style = Type.heading)
 
+/** The playlist's own order, not turned round. */
+private fun own(now: Sorting) = now.by == "own" && !now.reversed
+
 /** What can be done with all of it, and with a playlist of one's own. */
 private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, arrange: () -> Unit): List<Choice> = buildList {
-  if (page.entries.size > 1) add(Choice(Glyph.GRIP, "Change the order", act = arrange))
+  if (page.entries.size > 1) add(
+    Choice(Glyph.GRIP, "Change the order") {
+      if (page.order?.let(::own) != false) arrange() else model.said.value = "Songs are moved in the playlist’s own order. Sort by it first, or save this one."
+    },
+  )
   if (page.songs.isNotEmpty()) {
     add(Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) })
     add(Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) })

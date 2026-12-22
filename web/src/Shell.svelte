@@ -79,7 +79,7 @@
     offline.away
       ? [["/", "On this device", "keep"], ["/now", "Playing", "songs"], ["/settings", "Settings", "settings"]]
       : me.standing === "guest"
-        ? [["/search", "Search", "search"], ["/playlists", "Playlists", "list"], ["/loved", "Loved", "heart"], ["/history", "History", "history"], ["/settings", "Settings", "settings"]]
+        ? [["/search", "Search", "search"], ["/playlists", "Playlists", "playlists"], ["/loved", "Loved", "heart"], ["/history", "History", "history"], ["/settings", "Settings", "settings"]]
         : [["/", "Home", "home"], ["/search", "Search", "search"], ["/albums", "Library", "albums"], ["/history", "History", "history"]],
   );
   const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder", "genres", "genre", "composers", "composer"]);

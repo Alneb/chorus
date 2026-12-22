@@ -17,7 +17,7 @@
 //! * [`car`]: what a car or the lock screen looks through and starts;
 //! * [`past`]: the queues left before, to go back to;
 //! * [`copies`]: which file plays when a song has several;
-//! * [`playlists`]: playlists made and changed;
+//! * [`playlists`]: playlists made and changed, [`orders`] the order each is looked at in;
 //! * [`words`]: a song's words, line by line;
 //! * [`sign_in`]: the stored login, and a new one.
 
@@ -38,6 +38,7 @@ mod lists;
 mod live;
 mod marks;
 mod mine;
+mod orders;
 mod past;
 mod playlists;
 mod rest;

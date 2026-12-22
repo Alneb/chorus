@@ -136,6 +136,14 @@
       gap: 0;
       margin: 0;
     }
+    /* No room for its words beside Play. */
+    header:not(.bare) .views :global(.sort span) {
+      display: none;
+    }
+    header:not(.bare) .views :global(.sort) {
+      border: 0;
+      padding: 0 10px;
+    }
     header:not(.bare) .acts :global(.quiet) {
       order: 3;
     }

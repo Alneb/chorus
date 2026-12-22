@@ -468,7 +468,7 @@ fn edit_dto(e: PlaylistEditRow) -> Result<PlaylistEditDto, ApiError> {
     let op = match e.edit {
         EntryEdit::Added { .. } => PlaylistEditOp::Added,
         EntryEdit::Removed { .. } => PlaylistEditOp::Removed,
-        EntryEdit::Moved { .. } => PlaylistEditOp::Moved,
+        EntryEdit::Moved { .. } | EntryEdit::Arranged { .. } => PlaylistEditOp::Moved,
         EntryEdit::Matched { .. } => PlaylistEditOp::Matched,
     };
     Ok(PlaylistEditDto {

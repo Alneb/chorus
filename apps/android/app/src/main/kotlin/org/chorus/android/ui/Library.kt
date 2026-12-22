@@ -57,6 +57,8 @@ import uniffi.chorus.Folder
 import uniffi.chorus.Place
 import uniffi.chorus.Playlist
 import uniffi.chorus.Song
+import uniffi.chorus.SortWay
+import uniffi.chorus.Sorting
 
 /** The first ones are read from this phone. */
 private val KINDS = listOf("Albums", "Artists", "Playlists", "Songs", "Genres", "Composers", "Decades")
@@ -175,36 +177,41 @@ fun Kind(kind: Int, lists: Lists, only: Boolean) {
 @Composable
 private fun Tools(list: Browsed, modifier: Modifier = Modifier, hearts: Boolean = true, more: @Composable () -> Unit = {}) {
   val model = LocalModel.current
-  val menus = LocalMenus.current
   val colours = LocalColours.current
   val sorting by model.sorting.collectAsStateWithLifecycle()
-  val now = sorting.getValue(list)
-  val ways = model.ways.getValue(list)
-  val way = ways.find { it.by == now.by } ?: ways.first()
   Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Row(
-      Modifier
-        .weight(1f, fill = false)
-        .heightIn(min = 48.dp)
-        .clip(RoundedCornerShape(8.dp))
-        .clickable(onClickLabel = "Sort another way", role = Role.Button) {
-          menus.open(
-            "Sort by", "The one in use turns round.", null,
-            ways.map { w -> Choice(if (w == way) Glyph.GOT else Glyph.RING, "${w.says}, ${if (w == way && now.reversed) w.turned else w.usual}") { model.sort(list, w.by) } },
-          )
-        },
-      Arrangement.spacedBy(4.dp),
-      Alignment.CenterVertically,
-    ) {
-      Text("${way.says}, ${if (now.reversed) way.turned else way.usual}", style = Type.small, color = colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Drawn(Glyph.DOWN, null, size = 14.dp, tint = colours.soft)
-    }
+    Sorted(model.ways.getValue(list), sorting.getValue(list), Modifier.weight(1f, fill = false)) { model.sort(list, it) }
     Spacer(Modifier.weight(0.01f))
     if (hearts) {
       val loved by model.onlyLoved.collectAsStateWithLifecycle()
       Press(Glyph.HEART, "Only what you love", { model.onlyLoved.value = !loved }, fill = loved, size = 20.dp, tint = if (loved) colours.accent else colours.soft, state = if (loved) "On" else "Off")
     }
     more()
+  }
+}
+
+/** The order a list is in; a tap offers the others. `more`: what else can be done with it. */
+@Composable
+fun Sorted(ways: List<SortWay>, now: Sorting, modifier: Modifier = Modifier, more: List<Choice> = emptyList(), pick: (String) -> Unit) {
+  val menus = LocalMenus.current
+  val colours = LocalColours.current
+  val way = ways.find { it.by == now.by } ?: ways.first()
+  fun said(w: SortWay, turned: Boolean) = listOf(w.says, if (turned) w.turned else w.usual).filter { it != "" }.joinToString(", ")
+  Row(
+    modifier
+      .heightIn(min = 48.dp)
+      .clip(RoundedCornerShape(8.dp))
+      .clickable(onClickLabel = "Sort another way", role = Role.Button) {
+        menus.open(
+          "Sort by", "The one in use turns round.", null,
+          ways.map { w -> Choice(if (w == way) Glyph.GOT else Glyph.RING, said(w, w == way && now.reversed)) { pick(w.by) } } + more,
+        )
+      },
+    Arrangement.spacedBy(4.dp),
+    Alignment.CenterVertically,
+  ) {
+    Text(said(way, now.reversed), style = Type.small, color = colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Drawn(Glyph.DOWN, null, size = 14.dp, tint = colours.soft)
   }
 }
 

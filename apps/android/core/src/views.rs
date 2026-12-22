@@ -3,6 +3,8 @@
 use chorus_client_core::now;
 use chorus_wire::connect::Remote;
 
+use crate::browse::Sorting;
+
 /// A song in a list.
 #[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct Song {
@@ -129,6 +131,8 @@ pub struct Page {
     pub here: u32,
     /// A playlist's: each song's entry, for taking it out; empty where that isn't allowed.
     pub entries: Vec<String>,
+    /// A playlist's: the order it is shown and played in ([`crate::app::Chorus::playlist_ways`]).
+    pub order: Option<Sorting>,
     /// A playlist of the person's own, to rename or delete.
     pub mine: bool,
     /// A playlist that rules fill.

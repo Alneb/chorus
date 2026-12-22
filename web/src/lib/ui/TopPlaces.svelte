@@ -7,7 +7,7 @@
   import Mark from "./Mark.svelte";
   import { current, libraryPlaces, mainPlaces, type Place } from "./places";
   const { me }: { me: Me } = $props();
-  const all: Place[] = $derived([...mainPlaces(), ...(offline.away ? [] : [...libraryPlaces(), [{ page: "playlists" }, "Playlists", "list"] satisfies Place])]);
+  const all: Place[] = $derived([...mainPlaces(), ...(offline.away ? [] : libraryPlaces())]);
 </script>
 
 <nav aria-label="Places">

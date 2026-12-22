@@ -272,6 +272,7 @@ mod tests {
             owner: "o".into(),
             tracks: vec![],
             places: vec![],
+            added: vec![],
             entries: 0,
             editable,
             smart: false,
