@@ -1,0 +1,121 @@
+//! How a device sounds, as a settings page offers it: loudness evened out, crossfade, the equaliser's presets
+//! ([`crate::audio::sound`]). Kept in a file beside the library's copy, so it needs no server and no account.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::audio::sound::{CROSSFADES, Preset, ReplayGain, Sound, SoundSettings};
+use crate::prefs::{self, PrefsError};
+
+const FILE: &str = "sound.toml";
+
+/// What there is to choose from, and the place of what is chosen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Choices {
+    pub names: Vec<String>,
+    pub now: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SoundMenu {
+    pub level: Choices,
+    pub crossfade: Choices,
+    pub equaliser: Choices,
+}
+
+/// A place in one of the lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", content = "which", rename_all = "snake_case")]
+pub enum SoundChoice {
+    Level(u32),
+    Crossfade(u32),
+    Equaliser(u32),
+}
+
+/// Before the first song: how it sounded last time.
+pub fn restore(sound: &Sound, files: &Path) {
+    sound.set(kept(files));
+}
+
+pub fn menu(sound: &Sound) -> SoundMenu {
+    let s = sound.settings();
+    let seconds = |s: u8| if s == 0 { "Off".to_owned() } else { format!("{s} seconds") };
+    SoundMenu {
+        level: choices(&ReplayGain::ALL, s.replaygain, |r| capital(r.label())),
+        crossfade: choices(&CROSSFADES, s.crossfade_s, seconds),
+        equaliser: choices(&Preset::ALL, Preset::of(s.equaliser).unwrap_or(Preset::Off), |p| capital(p.label())),
+    }
+}
+
+/// Heard within a second, and kept in `files`.
+pub fn choose(sound: &Sound, files: &Path, to: SoundChoice) -> Result<SoundMenu, PrefsError> {
+    let settings = changed(sound.settings(), to);
+    sound.set(settings);
+    prefs::save(&file(files), &settings)?;
+    Ok(menu(sound))
+}
+
+fn file(files: &Path) -> PathBuf {
+    files.join(FILE)
+}
+
+/// As in the web, songs are about as loud as each other until told otherwise.
+fn kept(files: &Path) -> SoundSettings {
+    let first = SoundSettings { replaygain: ReplayGain::Track, ..SoundSettings::default() };
+    let path = file(files);
+    if !path.exists() {
+        return first;
+    }
+    prefs::load(&path).unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "the sound settings can't be read");
+        first
+    })
+}
+
+fn choices<T: Copy + PartialEq>(all: &[T], now: T, name: impl Fn(T) -> String) -> Choices {
+    let place = all.iter().position(|x| *x == now).and_then(|i| u32::try_from(i).ok());
+    Choices { names: all.iter().map(|x| name(*x)).collect(), now: place.unwrap_or(0) }
+}
+
+fn at<T: Copy>(all: &[T], which: u32) -> Option<T> {
+    usize::try_from(which).ok().and_then(|i| all.get(i)).copied()
+}
+
+/// A place its list doesn't have changes nothing.
+fn changed(mut s: SoundSettings, to: SoundChoice) -> SoundSettings {
+    match to {
+        SoundChoice::Level(i) => s.replaygain = at(&ReplayGain::ALL, i).unwrap_or(s.replaygain),
+        SoundChoice::Crossfade(i) => s.crossfade_s = at(&CROSSFADES, i).unwrap_or(s.crossfade_s),
+        SoundChoice::Equaliser(i) => s.equaliser = at(&Preset::ALL, i).map_or(s.equaliser, Preset::bands),
+    }
+    s
+}
+
+fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_choice_is_kept_and_the_first_time_songs_are_levelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let sound = Sound::default();
+        restore(&sound, dir.path());
+        assert_eq!(menu(&sound).level.now, 1, "every song equally loud");
+        for to in
+            [SoundChoice::Level(2), SoundChoice::Crossfade(3), SoundChoice::Equaliser(1), SoundChoice::Equaliser(99)]
+        {
+            choose(&sound, dir.path(), to).unwrap();
+        }
+        let again = Sound::default();
+        restore(&again, dir.path());
+        let seen = menu(&again);
+        assert_eq!((seen.level.now, seen.crossfade.now, seen.equaliser.now), (2, 3, 1));
+        assert_eq!((seen.crossfade.names[3].as_str(), seen.equaliser.names[1].as_str()), ("6 seconds", "More bass"));
+    }
+}

@@ -67,7 +67,7 @@ On the emulator (Android 15, x86_64, 2026-12-17), against a test server: sign-in
 
 Untried [G-448]: a real phone, with its sound, its battery and an hour with the screen off; the identity provider, pairing and a login page in front; a library of thousands of albums; phones older than Android 15.
 
-Since 2026-12-22 a script uses the app on an emulator for each build (`apps/android/walk/run.sh IMAGE APK`, on GitHub): it signs in, plays, reads words, marks songs, makes a playlist and a folder, opens every page and plays a kept song offline, and fails when a step or the app does. Every screen's picture is in the run's `android-walk` artifact.
+Since 2026-12-22 a script uses the app on an emulator for each build (`apps/android/walk/run.sh IMAGE APK`, on GitHub): it signs in, plays, reads words, marks songs, makes a playlist and a folder, opens every page and plays a kept song offline, and fails when a step or the app does. Three emulators share its steps. Every screen's picture is in the run's `android-walk-*` artifacts.
 
 ## 9. Steps
 

@@ -9,6 +9,7 @@ import { notices } from "../notices.svelte";
 import { offline } from "../offline.svelte";
 import { prefs } from "../prefs.svelte";
 import { Playhead } from "./playhead";
+import { changeSound } from "./sound";
 import { queueing } from "./queue";
 import { Queued } from "./queued.svelte";
 import type { Device, DeviceId, EntryId, Freshness, Player, Shuffler, Source, TrackId } from "./types";
@@ -47,7 +48,6 @@ type Ask =
   | { kind: "seek"; ms: number }
   | { kind: "volume"; percent: number }
   | { kind: "transfer"; to: DeviceId }
-  | { kind: "level"; on: boolean }
   | { kind: "awake" };
 
 /** How long "Checking what plays…" stands alone. */
@@ -96,7 +96,11 @@ export class CorePlayer extends Queued implements Player {
       this.#take(view);
     };
     await invoke("player_views", { channel: views });
-    this.#ask({ kind: "level", on: prefs.levelling });
+    // Turned off while this setting did nothing in the apps: carried over to the core, which keeps it from now on.
+    if (!prefs.levelling) {
+      await changeSound("level", 0);
+      prefs.levelling = true;
+    }
     // A phone's clocks and sockets sleep with it: the core makes sure of its connection.
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") this.#ask({ kind: "awake" });
@@ -203,8 +207,7 @@ export class CorePlayer extends Queued implements Player {
   }
 
   setLevelling(on: boolean): void {
-    prefs.levelling = on;
-    this.#ask({ kind: "level", on });
+    notices.attempt(changeSound("level", on ? 1 : 0));
   }
 
   transfer(to: DeviceId): void {

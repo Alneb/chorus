@@ -72,6 +72,7 @@ pub mod search;
 pub mod session;
 pub mod sleep;
 pub mod sorting;
+pub mod sound_choice;
 pub mod sources;
 pub mod sync;
 pub mod upkeep;

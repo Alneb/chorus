@@ -1,6 +1,6 @@
 #!/bin/bash
 # The Kotlin app walked through on an emulator, against a real server [G-448]:
-#   apps/android/walk/run.sh IMAGE APK [STEP...]
+#   apps/android/walk/run.sh IMAGE APK [STEP... | PART/PARTS]
 # IMAGE is a chorusd image; the emulator is already up (adb sees it). Its library is made here, and no outside
 # service is asked. Pictures and words of every screen go to apps/android/walk/shots.
 set -euo pipefail

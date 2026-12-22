@@ -2,7 +2,6 @@ package org.chorus.android.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,15 +11,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,8 +65,14 @@ fun LibraryScreen() {
       Text("Your library", Modifier.weight(1f), style = Type.title)
       Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = GUTTER, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-      KINDS.forEachIndexed { i, says -> Quiet(says, on = i == kind) { kind = i } }
+    val chips = rememberLazyListState()
+    // The chosen one is seen whole.
+    LaunchedEffect(kind) {
+      val seen = chips.layoutInfo.visibleItemsInfo.find { it.index == kind }
+      if (seen == null || seen.offset < 0 || seen.offset + seen.size > chips.layoutInfo.viewportEndOffset) chips.animateScrollToItem(kind)
+    }
+    LazyRow(state = chips, contentPadding = PaddingValues(GUTTER, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      itemsIndexed(KINDS) { i, says -> Quiet(says, on = i == kind) { kind = i } }
     }
     if (lists.empty) return@Column Empty()
     places.SaveableStateProvider(kind) { Kind(kind, lists) }

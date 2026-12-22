@@ -759,13 +759,18 @@ impl Store {
         .fetch_all(self.reader())
         .await?
         {
-            roles.entry(x.rec).or_default().push(RoleRow {
+            let role = RoleRow {
                 artist_uid: uid_of("artist", x.uid)?,
                 name: x.name,
                 role: wire("credit_role", "role", x.role, CreditRole::parse)?,
                 credited_as: x.credited_as,
                 source: wire("credit_role", "source", x.source, FactSource::parse)?,
-            });
+            };
+            // Every file of a song names its composer: once is enough.
+            let known = roles.entry(x.rec).or_default();
+            if !known.contains(&role) {
+                known.push(role);
+            }
         }
         let credits = self.credits(&heads.iter().map(|r| r.credit).collect::<Vec<_>>()).await?;
         let mut out = HashMap::with_capacity(heads.len());
@@ -1289,7 +1294,8 @@ mod tests {
                 .unwrap();
         }
         for r in CreditRole::ALL {
-            for s in FactSource::ALL {
+            // Twice each, as two files of one song say it.
+            for s in [FactSource::ALL, FactSource::ALL].concat() {
                 sqlx::query("INSERT INTO credit_role (artist_id, role, source, recording_id) VALUES (?, ?, ?, ?)")
                     .bind(artist)
                     .bind(r.as_str())

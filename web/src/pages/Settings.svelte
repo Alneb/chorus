@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { player } from "../lib/player";
   import { LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../lib/prefs.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Account from "../lib/ui/settings/Account.svelte";
@@ -7,6 +6,7 @@
   import Devices from "../lib/ui/settings/Devices.svelte";
   import Listening from "../lib/ui/settings/Listening.svelte";
   import Scrobbling from "../lib/ui/settings/Scrobbling.svelte";
+  import Sound from "../lib/ui/settings/Sound.svelte";
   import ThisDevice from "../lib/ui/settings/ThisDevice.svelte";
   import Totals from "../lib/ui/settings/Totals.svelte";
   import { href, type SettingsTab } from "../lib/router.svelte";
@@ -46,10 +46,7 @@
     {#each LAYOUTS as l (l)}<label class="choice"><input type="radio" name="layout" value={l} bind:group={prefs.layout} />{LAYOUT_NAMES[l]}</label>{/each}
   </fieldset>
   {:else if tab === "playing"}
-  <fieldset>
-    <legend>Sound</legend>
-    <label class="choice"><input type="checkbox" checked={player.levelling} onchange={(e) => { player.setLevelling(e.currentTarget.checked); }} />Play every song about as loud</label>
-  </fieldset>
+  <Sound />
   <Listening />
   <ThisDevice />
   {#if !standing.guest}<CopyRules />{/if}

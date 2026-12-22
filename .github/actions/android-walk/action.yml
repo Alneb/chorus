@@ -4,6 +4,9 @@ inputs:
   apk:
     description: the debug APK
     required: true
+  part:
+    description: which part of the walk, as 1/3
+    required: true
 runs:
   using: composite
   steps:
@@ -33,10 +36,16 @@ runs:
       shell: bash
       env:
         APK: ${{ inputs.apk }}
-      run: apps/android/walk/run.sh "ghcr.io/${GITHUB_REPOSITORY,,}:edge" "$APK"
+        PART: ${{ inputs.part }}
+      run: apps/android/walk/run.sh "ghcr.io/${GITHUB_REPOSITORY,,}:edge" "$APK" "$PART"
+    - if: always()
+      shell: bash
+      env:
+        PART: ${{ inputs.part }}
+      run: echo "WALK_PART=${PART%/*}" >> "$GITHUB_ENV"
     - if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: android-walk
+        name: android-walk-${{ env.WALK_PART }}
         path: apps/android/walk/shots
         if-no-files-found: ignore

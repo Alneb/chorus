@@ -45,8 +45,21 @@ def look(p: Phone, name: str) -> None:
     p.write(name)
 
 
-def album(p: Phone, title: str) -> None:
+def library(p: Phone) -> None:
+    """The library's first page: its tab opens the page left open there, and pressed again the first one."""
     p.tap("Library", last=True)
+    if p.find("Your library") is None:
+        p.tap("Library", last=True)
+
+
+def open_player(p: Phone, song: str) -> None:
+    """By the small player over the tabs, the last to name the song."""
+    p.tap(song, last=True)
+    p.see("Close the player")
+
+
+def album(p: Phone, title: str) -> None:
+    library(p)
     p.tap("Albums")
     p.scroll_tap(title)
     p.see(f"More about {title}")
@@ -64,7 +77,7 @@ def playing(p: Phone) -> None:
 
 def play_album(p: Phone, title: str, song: str) -> None:
     album(p, title)
-    p.tap(song)
+    p.scroll_tap(song)
     playing(p)
 
 
@@ -80,7 +93,7 @@ def plays_an_album(p: Phone) -> None:
 @step
 def the_player(p: Phone) -> None:
     play_album(p, "First Light", "Morning")
-    p.tap("Open the player")
+    open_player(p, "Morning")
     p.see("Playing from")
     look(p, "player")
     p.tap("Pause")
@@ -100,7 +113,7 @@ def the_player(p: Phone) -> None:
 @step
 def the_sleep_timer(p: Phone) -> None:
     play_album(p, "First Light", "Morning")
-    p.tap("Open the player")
+    open_player(p, "Morning")
     p.tap("More about Morning")
     p.tap("Sleep timer")
     p.tap("In 30 minutes")
@@ -118,7 +131,7 @@ def the_sleep_timer(p: Phone) -> None:
 @step
 def the_queue(p: Phone) -> None:
     play_album(p, "First Light", "Morning")
-    p.tap("Open the player")
+    open_player(p, "Morning")
     p.tap("Queue")
     p.see("Next from")
     look(p, "queue")
@@ -128,7 +141,7 @@ def the_queue(p: Phone) -> None:
 @step
 def synced_words(p: Phone) -> None:
     play_album(p, "First Light", "Morning")
-    p.tap("Open the player")
+    open_player(p, "Morning")
     p.tap("Lyrics")
     p.see("Line number")
     look(p, "lyrics")
@@ -138,7 +151,7 @@ def synced_words(p: Phone) -> None:
 @step
 def words_in_another_script(p: Phone) -> None:
     play_album(p, "夜の電車", "星の道")
-    p.tap("Open the player")
+    open_player(p, "星の道")
     look(p, "player-japanese")
     p.tap("Lyrics")
     p.see("Plain words here")
@@ -216,7 +229,7 @@ def a_playlist(p: Phone) -> None:
         else:
             p.tap("Walked")
         home(p)
-    p.tap("Library", last=True)
+    library(p)
     p.tap("Playlists")
     look(p, "playlists")
     p.tap("Walked")
@@ -231,7 +244,7 @@ def a_playlist(p: Phone) -> None:
 
 @step
 def a_folder(p: Phone) -> None:
-    p.tap("Library", last=True)
+    library(p)
     p.tap("Playlists")
     p.tap("Walked")
     p.tap("More about Walked")
@@ -240,7 +253,7 @@ def a_folder(p: Phone) -> None:
     p.type("Name", "Walks", last=True)
     p.tap("Make it")
     home(p)
-    p.tap("Library", last=True)
+    library(p)
     p.tap("Playlists")
     p.see("Walks")
     look(p, "playlist-folder")
@@ -248,7 +261,7 @@ def a_folder(p: Phone) -> None:
 
 @step
 def the_library(p: Phone) -> None:
-    p.tap("Library", last=True)
+    library(p)
     for tab, there in (("Artists", "Tin Orchard"), ("Songs", "Drift"), ("Genres", "Ambient"), ("Composers", "Ada Moor"), ("Decades", "1990s")):
         # The tabs that don't fit are past the right edge.
         if p.find(tab) is None:
@@ -260,7 +273,7 @@ def the_library(p: Phone) -> None:
 
 @step
 def an_artist(p: Phone) -> None:
-    p.tap("Library", last=True)
+    library(p)
     p.tap("Artists")
     p.scroll_tap("Harbour Lights")
     p.reach("Second Wind")
@@ -299,7 +312,7 @@ def settings(p: Phone) -> None:
     p.scroll_tap("6 seconds")
     p.scroll_tap("More bass")
     look(p, "settings-sound")
-    for row in ("When a song has several files", "How music is sent", "Your devices", "In your library"):
+    for row in ("How music is sent", "When a song has several files", "In your library", "Your devices"):
         p.reach(row)
         look(p, "settings-" + row.split()[0].lower())
     p.scroll_tap("Bring in your listens")
@@ -343,8 +356,16 @@ def sign_in(p: Phone, url: str) -> None:
     look(p, "home")
 
 
+def part(which: int, of: int) -> list[str]:
+    """The steps of one emulator of several, neighbours together: the folder step needs the playlist's."""
+    each = -(-len(STEPS) // of)
+    return [name for name, _ in STEPS[(which - 1) * each : which * each]]
+
+
 def main() -> int:
     url, shots, wanted = sys.argv[1], Path(sys.argv[2]), sys.argv[3:]
+    if len(wanted) == 1 and "/" in wanted[0]:
+        wanted = part(*map(int, wanted[0].split("/")))
     p = Phone(shots)
     p.crash()
     failed: list[str] = []

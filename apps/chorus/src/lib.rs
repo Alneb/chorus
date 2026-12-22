@@ -89,6 +89,7 @@ impl Shared {
     async fn start(&self, account: Account) -> anyhow::Result<()> {
         let options = Options { audio: audio(), connect: true, data_dir: self.files() };
         let (session, streams) = session::start(&account, &options).await?;
+        chorus_client_core::sound_choice::restore(&session.sound, &options.data_dir);
         let (problem_tx, problem) = watch::channel(None);
         let mut problems = streams.problems;
         tauri::async_runtime::spawn(async move {
@@ -203,6 +204,8 @@ pub fn run() {
             pushes,
             player::player,
             player::player_views,
+            player::sound,
+            player::change_sound,
             offline::offline_views,
             offline::offline_songs,
             offline::offline_pin,

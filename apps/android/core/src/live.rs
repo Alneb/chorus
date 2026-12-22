@@ -14,6 +14,7 @@ use chorus_client_core::library::{self, Library};
 use chorus_client_core::player::Snapshot;
 use chorus_client_core::reads::Reads;
 use chorus_client_core::session::{self, Account, Audio, Options, Session, Streams, SyncStatus, SyncView};
+use chorus_client_core::sound_choice;
 use chorus_client_core::sync::SnapshotKind;
 use chorus_domain::id::TrackUid;
 use chorus_domain::time::UnixMs;
@@ -24,7 +25,6 @@ use tokio::task::AbortHandle;
 use crate::now;
 use crate::rest::{self, Rest};
 use crate::shelf::{Group, Shelf};
-use crate::sound;
 use crate::steer::{self, Ask};
 use crate::views::{Copying, Listener, News, Place, Status};
 
@@ -80,7 +80,7 @@ impl Live {
             rest: Rest::default(),
             files,
         };
-        sound::restore(&live);
+        sound_choice::restore(&live.session.sound, &live.files);
         // Before anything is drawn: the library is there with the first frame, with or without the server.
         live.read_library().await;
         live.put_heard(Heard::kept(&live.session.mirror_path));
