@@ -42,9 +42,6 @@ const MAX_BUCKET: usize = 64;
 /// that says nothing, so it is always also put to the owner.
 const TAGLESS_CONFIDENCE: f64 = 0.8;
 
-/// How sure it is that an edition whose every song is on a longer one is that one.
-const PARTIAL_CONFIDENCE: f64 = 0.9;
-
 /// What one identify pass did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct IdentifyReport {
@@ -60,10 +57,10 @@ pub struct IdentifyReport {
 }
 
 /// One candidate: its row id and uuid, plus the facts the rules read.
-struct Candidate<F> {
-    id: i64,
+pub(crate) struct Candidate<F> {
+    pub(crate) id: i64,
     uuid: String,
-    facts: F,
+    pub(crate) facts: F,
 }
 
 /// A judged pair, by index into the candidate list.
@@ -162,7 +159,7 @@ impl OnAlbum {
 }
 
 /// The pair's subjects as stored in `review_item` and `match_label`: sorted uuids.
-fn subjects(a: &str, b: &str) -> String {
+pub(crate) fn subjects(a: &str, b: &str) -> String {
     let mut v = [a, b];
     v.sort_unstable();
     serde_json::to_string(&v).unwrap_or_default()
@@ -233,7 +230,7 @@ fn judge_buckets<F>(
 }
 
 /// What the index knows about these recordings (a JSON id list; `None`: every one), by id.
-async fn recording_candidates(
+pub(crate) async fn recording_candidates(
     conn: &mut SqliteConnection,
     only: Option<String>,
 ) -> Result<Vec<Candidate<RecordingFacts>>> {
@@ -376,8 +373,9 @@ impl Store {
         let groups = if generation(tx.conn()).await? == at { groups } else { groups_judged(tx.conn()).await? };
         tx.apply_groups(groups, &mut report).await?;
         tx.identify_tagless(&mut report).await?;
-        tx.identify_partial(&mut report).await?;
+        tx.join_fragments(&mut report).await?;
         tx.commit().await?;
+        self.relate_versions().await?;
         Ok(report)
     }
 }
@@ -391,56 +389,8 @@ impl WriteTx {
         let groups = groups_judged(self.conn()).await?;
         self.apply_groups(groups, &mut report).await?;
         self.identify_tagless(&mut report).await?;
-        self.identify_partial(&mut report).await?;
+        self.join_fragments(&mut report).await?;
         Ok(report)
-    }
-
-    /// An edition that is only a part of another one of its album, and says nothing of itself (no
-    /// MusicBrainz id, no edition word), goes into it, so its files become further copies of the full
-    /// edition's songs (owner, 2026-12-22: eight downloads of *Radical Action* beside the three CDs).
-    async fn identify_partial(&mut self, report: &mut IdentifyReport) -> Result<()> {
-        let parts = sqlx::query!(
-            r#"SELECT p.id AS "id!: i64", p.uuid AS "uuid!: String", w.id AS "whole!: i64", w.uuid AS "whole_uuid!: String",
-                      a.text AS "title!: String",
-                      (SELECT COUNT(*) FROM track t WHERE t.release_id = p.id) AS "tracks!: i64",
-                      (SELECT COUNT(*) FROM track t WHERE t.release_id = w.id) AS "of!: i64"
-               FROM release p
-               JOIN release_alias a ON a.release_id = p.id AND a.is_primary = 1
-               JOIN release w ON w.release_group_id = p.release_group_id AND w.id <> p.id
-               JOIN release_group g ON g.id = p.release_group_id
-               WHERE p.mbid IS NULL AND p.disambiguation IS NULL AND p.hidden = 0 AND w.hidden = 0 AND w.owned >= p.owned
-                 AND (p.barcode IS NULL OR p.barcode IS w.barcode)
-                 AND NOT (g.default_pinned = 1 AND g.default_release_id = p.id)
-                 AND EXISTS (SELECT 1 FROM track t WHERE t.release_id = p.id)
-                 AND NOT EXISTS (SELECT 1 FROM track t WHERE t.release_id = p.id
-                       AND NOT EXISTS (SELECT 1 FROM track o WHERE o.release_id = w.id AND o.recording_id = t.recording_id))
-               ORDER BY p.id, w.mbid IS NULL, 7 DESC, w.id"#
-        )
-        .fetch_all(self.conn())
-        .await?;
-        let refused = self.refused_pairs().await?;
-        let mut gone = HashSet::new();
-        for p in parts {
-            let says_more = Title::parse(&p.title).has_edition_word() || mentions_remaster(&p.title);
-            if p.tracks >= p.of || says_more || gone.contains(&p.id) || gone.contains(&p.whole) {
-                continue;
-            }
-            if refused.contains(&subjects(&p.uuid, &p.whole_uuid)) {
-                continue;
-            }
-            let evidence = vec![Evidence::SharedRecordings { count: usize::try_from(p.tracks).unwrap_or_default() }];
-            let why = Decision {
-                actor: Actor::Auto,
-                features: Some(serde_json::to_value(&evidence).unwrap_or_default()),
-                evidence,
-                confidence: Some(PARTIAL_CONFIDENCE),
-                scorer: Some(identity::RULE_SET),
-            };
-            self.merge(MergeKind::Release, p.id, p.whole, &why).await?;
-            gone.insert(p.id);
-            report.releases_merged += 1;
-        }
-        Ok(())
     }
 
     /// The owner's "inherit + review": a release whose title was guessed (a file with no album
@@ -515,7 +465,7 @@ impl WriteTx {
     }
 
     /// Pairs never to merge again: undone merges and rejected reviews.
-    async fn refused_pairs(&mut self) -> Result<HashSet<String>> {
+    pub(crate) async fn refused_pairs(&mut self) -> Result<HashSet<String>> {
         let rows = sqlx::query_scalar!(
             r#"SELECT subjects AS "s!: String" FROM match_label WHERE label = 0
                UNION SELECT subjects FROM review_item WHERE state = 'rejected'"#
@@ -838,28 +788,6 @@ pub(crate) mod tests {
             add_file(&store, &f).await;
         }
         assert_eq!(identify(&store).await.releases_merged, 0, "two tagged albums: no guess");
-    }
-
-    /// The owner's *Radical Action*: a few downloads beside the full album are its songs' further
-    /// copies; what says it is another edition stays one.
-    #[tokio::test]
-    async fn a_part_of_an_edition_goes_into_it() {
-        const LONDON: &str = "Live in London";
-        for (part, releases) in [("Live in London (Live)", 1), ("Live in London (Deluxe Edition)", 2)] {
-            let (store, _dir) = store().await;
-            let numbered = |path: &str, album: &str, title: &str, n: u32, ms| {
-                let mut f = kate(path, album, title, ms);
-                f.tags.track = Some(n);
-                f
-            };
-            add_file(&store, &numbered("CDs/L/1.flac", LONDON, "Cloudbusting", 1, 309_000)).await;
-            add_file(&store, &numbered("CDs/L/2.flac", LONDON, "The Big Sky", 2, 280_000)).await;
-            add_file(&store, &numbered("Sync/L/1.opus", part, "Cloudbusting - Live", 1, 309_500)).await;
-            identify(&store).await;
-            assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, releases, "{part}");
-            assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 2, "{part}");
-            assert_eq!(count(&store, "SELECT COUNT(*) FROM copy").await, 3, "{part}: no file is lost");
-        }
     }
 
     /// research/09: Kate Bush "Cloudbusting" vs "- 2018 Remaster", 1 s apart, different ISRCs.

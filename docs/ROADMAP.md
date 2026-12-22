@@ -40,6 +40,7 @@ Two lines of work that can run side by side; they start once step 1 is done.
 
 ## 3. Later
 - Bandcamp purchases as FLAC [G-219]; songs caught from other apps [G-185].
+- Concerts, your own videos and YouTube's, on the artist's page only [G-141, G-476].
 - Accounts for friends [G-442].
 - The code split into feature crates.
 

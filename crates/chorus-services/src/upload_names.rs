@@ -2,14 +2,16 @@
 //! 2026-12-16 every "X - Y" was the song Y by X, so "Touch Off - UVERworld" was a song "UVERworld".
 //! The text each was found for says which is the artist ([`chorus_domain::upload`]). Those cut inside
 //! their brackets ("Remaster)" by "Push (2019") become whole, and what only tells of the upload
-//! ("(Official Video)") leaves the titles that arrived before 2026-12-22.
+//! ("(Official Video)") leaves the titles that arrived before 2026-12-22, and a text that holds one of
+//! its artist's known songs is read as that song.
 
-use std::collections::HashSet;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 use chorus_domain::matching::fold;
 use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::upload::{cut_apart, unbalanced, without_noise};
-use chorus_store::{FoundStream, NewStream, Store, TrackPlace};
+use chorus_store::{FoundStream, NewStream, Store, TrackPlace, read_as_known};
 
 use crate::discover::hits::{Wished, credit, kept_hits, names};
 use crate::error::Result;
@@ -67,8 +69,18 @@ pub async fn repair(store: &Store) -> Result<u32> {
         done += u32::from(moved.is_some());
     }
     // Whatever they were found for.
+    let mut songs: HashMap<String, Vec<String>> = HashMap::new();
     for mut noisy in store.lone_uploads().await? {
+        let Some(artist) = noisy.artists.first().map(|a| a.name.clone()) else { continue };
+        let known = match songs.entry(artist) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(e) => {
+                let known = store.songs_known_of(e.key()).await?;
+                e.insert(known)
+            }
+        };
         let clean = without_noise(&noisy.title);
+        let clean = read_as_known(&clean, known).unwrap_or(clean);
         if clean == noisy.title.trim() {
             continue;
         }

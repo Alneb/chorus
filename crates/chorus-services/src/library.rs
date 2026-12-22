@@ -13,8 +13,8 @@ use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
-    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, Keyset, Materialised, PlaySource, TrackOrder, TrackRow,
-    YearRow, Years,
+    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, Keyset, Materialised, MixCandidate, PlaySource, TrackOrder,
+    TrackRow, YearRow, Years, one_each,
 };
 use tracing::warn;
 
@@ -169,7 +169,8 @@ impl Library<'_> {
         size: usize,
         seed: Option<Seed>,
     ) -> Result<Mix> {
-        let (order, ids) = self.shuffled(user, (years, genre), size, seed).await?;
+        let songs = one_each(self.store.mix_candidates(user, years, genre).await?);
+        let (order, ids) = self.shuffled(user, &songs, size, seed).await?;
         Ok(Mix { algorithm: order.0, seed: order.1, tracks: self.store.track_rows(&ids).await? })
     }
 
@@ -177,17 +178,14 @@ impl Library<'_> {
     async fn shuffled(
         &self,
         user: UserId,
-        (years, genre): (Years, Option<Id<Genre>>),
+        songs: &[MixCandidate],
         size: usize,
         seed: Option<Seed>,
     ) -> Result<((Algorithm, Seed), Vec<i64>)> {
         let algorithm = self.store.user_settings(user).await?.shuffle_algorithm;
         let seed = seed.unwrap_or_else(fresh_seed);
-        let entries: Vec<shuffle::Entry<i64, i64>> = self
-            .store
-            .mix_candidates(user, years, genre)
-            .await?
-            .into_iter()
+        let entries: Vec<shuffle::Entry<i64, i64>> = songs
+            .iter()
             .map(|c| shuffle::Entry {
                 id: c.track,
                 // Ids of different tables can't collide here: a track with no credit is keyed by
@@ -205,10 +203,11 @@ impl Library<'_> {
     pub async fn shuffled_uids(
         &self,
         user: UserId,
-        of: (Years, Option<Id<Genre>>),
+        (years, genre): (Years, Option<Id<Genre>>),
         seed: Option<Seed>,
     ) -> Result<(Algorithm, Seed, Vec<Uid<Track>>)> {
-        let ((algorithm, seed), ids) = self.shuffled(user, of, chorus_domain::queue::MAX_ENTRIES, seed).await?;
+        let songs = self.store.mix_candidates(user, years, genre).await?;
+        let ((algorithm, seed), ids) = self.shuffled(user, &songs, chorus_domain::queue::MAX_ENTRIES, seed).await?;
         let ids: Vec<Id<Track>> = ids.into_iter().map(Id::from_raw).collect();
         let names = self.store.uids_of(&ids).await?;
         Ok((algorithm, seed, ids.iter().filter_map(|id| names.get(id).copied()).collect()))

@@ -22344,6 +22344,68 @@
           "imported"
         ]
       },
+      "OtherVersion": {
+        "type": "object",
+        "description": "Another recording of a song: the song itself, a concert's take, a demo, a remix.",
+        "required": [
+          "id",
+          "title",
+          "owned",
+          "is_song"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The album it plays from."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/RecordingUid"
+          },
+          "is_song": {
+            "type": "boolean",
+            "description": "The song itself; the others are versions of it."
+          },
+          "owned": {
+            "type": "boolean",
+            "description": "A file of it is here."
+          },
+          "title": {
+            "type": "string"
+          },
+          "track": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrackUid",
+                "description": "What plays it."
+              }
+            ]
+          },
+          "version": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordingVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "OutboxCountDto": {
         "type": "object",
         "description": "Deliveries to one account's service, per queue and state.",
@@ -25027,6 +25089,13 @@
                 "type": "null"
               }
             ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherVersion"
+            },
+            "description": "The song it is a version of (first, `is_song`), and the other versions of it that are here."
           }
         }
       },

@@ -1,0 +1,420 @@
+//! Which recordings are versions of one song [G-019]: a concert's take, a demo, a remix point at the
+//! song itself (`recording_relation`, `version_of`), so a song's page lists the others, a mix takes
+//! one of them, and an upload shows the song's own cover (owner, 2026-12-22: a live upload stood in a
+//! list beside the song it is, with nothing between them).
+//!
+//! Worked out from titles, artists and albums whenever the library is identified, and at once for a
+//! stream that gets its place. Only rows chorus made (`source = 'auto'`) are ever changed.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use chorus_domain::change::{Change, Op};
+use chorus_domain::entity::{Recording, Release, Track};
+use chorus_domain::id::{Id, Uid};
+use chorus_domain::identity::HeardOn;
+use chorus_domain::title::{RecordingVersion, Title};
+use sqlx::sqlite::SqliteConnection;
+
+use crate::browse::uid_of;
+use crate::catalog::opt_wire;
+use crate::identify::recording_candidates;
+use crate::{Result, Store, WriteTx};
+
+/// How sure a same title by the same artist makes us that it is one song.
+const BY_NAME: f64 = 0.8;
+
+/// The same, where neither says it is a version of anything: another take of the song, or another song.
+const BY_NAME_ONLY: f64 = 0.6;
+
+/// Names many different pieces share: alike in title, they are still no versions of one song.
+#[rustfmt::skip]
+const NO_NAME: [&str; 23] = [
+    "intro", "outro", "introduction", "interlude", "untitled", "encore", "drum solo", "tuning", "band introduction",
+    "allegro", "adagio", "andante", "largo", "presto", "vivace", "moderato", "prelude", "fugue", "menuet", "menuetto",
+    "aria", "overture", "finale",
+];
+
+/// What the versions among some recordings come to.
+#[derive(Debug, Default)]
+pub(crate) struct Kinship {
+    /// The recordings looked at.
+    of: Vec<i64>,
+    /// Which kind of recording it is, where the row says otherwise.
+    kinds: Vec<(i64, RecordingVersion)>,
+    /// A version, the song it is one of, and whether only their name says so.
+    pairs: BTreeMap<(i64, i64), bool>,
+}
+
+struct One {
+    id: i64,
+    version: RecordingVersion,
+    owned: bool,
+    known: bool,
+    year: Option<i64>,
+    releases: Vec<i64>,
+}
+
+/// The kind of recording by its title and its albums: a plain title on concert albums only is a
+/// concert's take, whatever the title says (owner, 2026-12-22, *Radical Action*).
+fn kind(stored: Option<RecordingVersion>, title: &Title, heard_on: HeardOn) -> RecordingVersion {
+    use RecordingVersion::{Live, Original, Unknown};
+    let stored = stored.unwrap_or(Original);
+    match (stored, title.version(), heard_on) {
+        (Original | Unknown, Original, HeardOn::Live) => Live,
+        // It was one by its albums, and is on a studio album now.
+        (Live, Original, HeardOn::Regular) => Original,
+        (Original | Unknown, said, _) if said != Original => said,
+        _ => stored,
+    }
+}
+
+pub(crate) async fn kinship(conn: &mut SqliteConnection, only: Option<String>) -> Result<Kinship> {
+    let rows = sqlx::query!(
+        r#"SELECT r.id AS "id!: i64", r.version, r.owned AS "owned!: bool",
+                  EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = r.id AND o.field = 'version') AS "held!: bool",
+                  (SELECT MIN(e.date_year) FROM track t JOIN release e ON e.id = t.release_id WHERE t.recording_id = r.id) AS "year?: i64"
+           FROM recording r WHERE ?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1))"#,
+        only
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut rows: HashMap<i64, _> = rows.into_iter().map(|r| (r.id, r)).collect();
+    let mut out = Kinship::default();
+    let mut songs: HashMap<(i64, String), Vec<One>> = HashMap::new();
+    for c in recording_candidates(conn, only).await? {
+        let Some(row) = rows.remove(&c.id) else { continue };
+        out.of.push(c.id);
+        let stored = opt_wire("recording", "version", row.version, RecordingVersion::parse)?;
+        let is = if row.held {
+            stored.unwrap_or(RecordingVersion::Original)
+        } else {
+            kind(stored, &c.facts.title, c.facts.heard_on)
+        };
+        if stored != Some(is) {
+            out.kinds.push((c.id, is));
+        }
+        let core = c.facts.title.core_key();
+        if core.is_empty() || NO_NAME.contains(&core.as_str()) {
+            continue;
+        }
+        for artist in &c.facts.artists {
+            songs.entry((*artist, core.as_str().to_owned())).or_default().push(One {
+                id: c.id,
+                version: is,
+                owned: row.owned,
+                known: !c.facts.mbids.is_empty(),
+                year: row.year,
+                releases: c.facts.releases.iter().map(|p| p.release).collect(),
+            });
+        }
+    }
+    for alike in songs.into_values() {
+        out.pairs.extend(versions_of(&alike));
+    }
+    Ok(out)
+}
+
+/// Each version among recordings of one name, with the one it is a version of: the song itself, or
+/// where only versions are here the one that would play first. The song is the oldest plain one of the
+/// library: an album of sessions that names its takes like the album's songs came later. Two plain
+/// ones of one album are two songs.
+fn versions_of(alike: &[One]) -> Vec<((i64, i64), bool)> {
+    let plain = |o: &One| matches!(o.version, RecordingVersion::Original | RecordingVersion::Unknown);
+    let rank = |o: &&One| {
+        let age = std::cmp::Reverse(o.year.unwrap_or(i64::MAX));
+        (plain(o), o.version == RecordingVersion::Original, o.owned, age, o.known, -o.id)
+    };
+    let Some(song) = alike.iter().max_by_key(rank) else { return Vec::new() };
+    let together = |o: &One| o.releases.iter().any(|r| song.releases.contains(r));
+    alike
+        .iter()
+        .filter(|o| o.id != song.id && !(plain(o) && together(o)))
+        .map(|o| ((o.id, song.id), plain(o)))
+        .collect()
+}
+
+impl Store {
+    /// Work out every song's versions; how many rows changed.
+    pub async fn relate_versions(&self) -> Result<u64> {
+        let found = {
+            let mut conn = self.reader().acquire().await?;
+            kinship(&mut conn, None).await?
+        };
+        let mut tx = self.write().await?;
+        let changed = tx.put_kinship(&found).await?;
+        tx.commit().await?;
+        Ok(changed)
+    }
+
+    /// The song each of `recordings` is a version of and the other versions of it here: what a page of
+    /// any of them lists. The song first, then what has a file.
+    pub(crate) async fn versions_here(&self, recordings: &str, hidden: bool) -> Result<HashMap<i64, Vec<VersionHere>>> {
+        let rows = sqlx::query!(
+            r#"WITH asked AS (
+                 SELECT j.value AS asked, ifnull((SELECT x.to_recording FROM recording_relation x
+                   WHERE x.from_recording = j.value AND x.kind = 'version_of' ORDER BY x.source = 'auto', x.to_recording LIMIT 1), j.value) AS song
+                 FROM json_each(?1) j),
+               kin AS (
+                 SELECT asked, song, song AS id FROM asked
+                 UNION SELECT a.asked, a.song, x.from_recording FROM asked a
+                 JOIN recording_relation x ON x.to_recording = a.song AND x.kind = 'version_of')
+               SELECT k.asked AS "asked!: i64", r.uuid AS "uid!: String", a.text AS "title!: String", r.version, r.duration_ms, r.owned AS "owned!: bool",
+                      k.id = k.song AS "is_song!: bool",
+                      (SELECT t.id FROM track t JOIN release e ON e.id = t.release_id WHERE t.recording_id = r.id AND e.hidden = 0
+                         ORDER BY EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, e.owned DESC, t.id LIMIT 1) AS "track?: i64"
+               FROM kin k JOIN recording r ON r.id = k.id JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
+               WHERE k.id <> k.asked AND (?2 OR r.hidden = 0)
+               ORDER BY k.asked, k.id = k.song DESC, r.owned DESC, r.version, a.text, r.id"#,
+            recordings,
+            hidden
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let tracks = crate::browse::id_list(&rows.iter().filter_map(|r| r.track).collect::<Vec<_>>())?;
+        let on: HashMap<i64, (String, String)> = sqlx::query!(
+            r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", n.text AS "album!: String" FROM track t
+               JOIN release_alias n ON n.release_id = t.release_id AND n.is_primary = 1
+               WHERE t.id IN (SELECT value FROM json_each(?))"#,
+            tracks
+        )
+        .fetch_all(self.reader())
+        .await?
+        .into_iter()
+        .map(|r| (r.id, (r.uid, r.album)))
+        .collect();
+        let mut out: HashMap<i64, Vec<VersionHere>> = HashMap::new();
+        for r in rows {
+            let on = r.track.and_then(|t| on.get(&t)).cloned();
+            out.entry(r.asked).or_default().push(VersionHere {
+                uid: uid_of("recording", r.uid)?,
+                title: r.title,
+                version: opt_wire("recording", "version", r.version, RecordingVersion::parse)?,
+                duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
+                owned: r.owned,
+                is_song: r.is_song,
+                track: on.as_ref().map(|(t, _)| uid_of("track", t.clone())).transpose()?,
+                album: on.map(|(_, album)| album),
+            });
+        }
+        Ok(out)
+    }
+
+    /// The edition whose cover serves for `release`: when it is only an upload's own single and the
+    /// upload is a version of a song that stands on an album, that album. A frame of a video says little
+    /// of the song, cut square nothing.
+    pub async fn cover_of_the_song(&self, release: Id<Release>) -> Result<Option<Id<Release>>> {
+        let id = release.raw();
+        Ok(sqlx::query_scalar!(
+            r#"SELECT o.release_id AS "id!: i64" FROM track t
+               JOIN recording_relation x ON x.from_recording = t.recording_id AND x.kind = 'version_of'
+               JOIN track o ON o.recording_id = x.to_recording AND o.release_id <> t.release_id
+               JOIN release e ON e.id = o.release_id
+               WHERE t.release_id = ?1
+                 AND (SELECT COUNT(*) FROM track n WHERE n.release_id = ?1) = 1
+                 AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND (c.kind <> 'remote' OR c.provider NOT IN ('youtube', 'soundcloud')))
+               ORDER BY e.owned DESC, e.id LIMIT 1"#,
+            id
+        )
+        .fetch_optional(self.reader())
+        .await?
+        .map(Id::from_raw))
+    }
+}
+
+/// Another recording of a song that is here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VersionHere {
+    pub uid: Uid<Recording>,
+    pub title: String,
+    pub version: Option<RecordingVersion>,
+    pub duration_ms: Option<u64>,
+    pub owned: bool,
+    /// The song itself; the others are versions of it.
+    pub is_song: bool,
+    /// What plays it.
+    pub track: Option<Uid<Track>>,
+    pub album: Option<String>,
+}
+
+impl WriteTx {
+    /// A new recording's own versions, at once.
+    pub(crate) async fn relate_recording(&mut self, recording: Id<Recording>, artist: i64) -> Result<()> {
+        let id = recording.raw();
+        let rows = sqlx::query!(
+            r#"SELECT r.id AS "id!: i64", a.text AS "title!: String" FROM recording r
+               JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
+               WHERE r.credit_id IN (SELECT credit_id FROM artist_credit_part WHERE artist_id = ?)"#,
+            artist
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let Some(core) = rows.iter().find(|r| r.id == id).map(|r| Title::parse(&r.title).core_key()) else {
+            return Ok(());
+        };
+        let alike: Vec<i64> = rows.iter().filter(|r| Title::parse(&r.title).core_key() == core).map(|r| r.id).collect();
+        let found = kinship(self.conn(), Some(crate::browse::id_list(&alike)?)).await?;
+        self.put_kinship(&found).await?;
+        Ok(())
+    }
+
+    /// Write what differs, and tell the clients of each song it changes.
+    pub(crate) async fn put_kinship(&mut self, found: &Kinship) -> Result<u64> {
+        let mut touched = BTreeSet::new();
+        for (id, version) in &found.kinds {
+            let version = version.as_str();
+            let n =
+                sqlx::query!("UPDATE recording SET version = ? WHERE id = ?", version, id).execute(self.conn()).await?;
+            if n.rows_affected() > 0 {
+                touched.insert(*id);
+            }
+        }
+        let list = crate::browse::id_list(&found.of)?;
+        let had = sqlx::query!(
+            r#"SELECT from_recording AS "from!: i64", to_recording AS "to!: i64" FROM recording_relation
+               WHERE kind = 'version_of' AND source = 'auto' AND from_recording IN (SELECT value FROM json_each(?))"#,
+            list
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let had: BTreeSet<(i64, i64)> = had.into_iter().map(|r| (r.from, r.to)).collect();
+        for (from, to) in had.iter().filter(|p| !found.pairs.contains_key(p)) {
+            sqlx::query!(
+                "DELETE FROM recording_relation WHERE from_recording = ? AND to_recording = ? AND kind = 'version_of' AND source = 'auto'",
+                from,
+                to
+            )
+            .execute(self.conn())
+            .await?;
+            touched.extend([*from, *to]);
+        }
+        for ((from, to), by_name) in found.pairs.iter().filter(|(p, _)| !had.contains(p)) {
+            let sure = if *by_name { BY_NAME_ONLY } else { BY_NAME };
+            // One of the two may have gone into another recording since they were read.
+            let n = sqlx::query!(
+                "INSERT OR IGNORE INTO recording_relation (from_recording, to_recording, kind, source, confidence)
+                 SELECT a.id, b.id, 'version_of', 'auto', ?3 FROM recording a JOIN recording b ON b.id = ?2 WHERE a.id = ?1",
+                from,
+                to,
+                sure
+            )
+            .execute(self.conn())
+            .await?;
+            if n.rows_affected() > 0 {
+                touched.extend([*from, *to]);
+            }
+        }
+        // The pages of the song's other versions name them too.
+        let list = crate::browse::id_list(&touched.iter().copied().collect::<Vec<_>>())?;
+        let kin = sqlx::query_scalar!(
+            r#"SELECT DISTINCT from_recording AS "id!: i64" FROM recording_relation
+               WHERE kind = 'version_of' AND to_recording IN (SELECT value FROM json_each(?))"#,
+            list
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for id in touched.iter().copied().chain(kin).collect::<BTreeSet<_>>() {
+            self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
+        }
+        Ok(touched.len() as u64)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::identify::tests::{count, identify, kate};
+    use crate::testutil::{add_file, store};
+
+    async fn relations(store: &Store) -> Vec<(String, String)> {
+        sqlx::query_as(
+            "SELECT a.text, b.text FROM recording_relation x
+             JOIN recording_alias a ON a.recording_id = x.from_recording AND a.is_primary = 1
+             JOIN recording_alias b ON b.recording_id = x.to_recording AND b.is_primary = 1 ORDER BY 1, 2",
+        )
+        .fetch_all(store.reader())
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn versions_point_at_the_song_and_the_albums_stay_apart() {
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("A/1.flac", "Youth", "Harlem", 200_000)).await;
+        add_file(&store, &kate("B/1.flac", "The Lake Sessions Volume 3", "Harlem (Live)", 240_000)).await;
+        add_file(&store, &kate("C/1.flac", "Odds", "Harlem (Demo)", 190_000)).await;
+        add_file(&store, &kate("D/1.flac", "Youth", "Another", 100_000)).await;
+        identify(&store).await;
+        store.relate_versions().await.unwrap();
+        let of = |a: &str| (a.to_owned(), "Harlem".to_owned());
+        assert_eq!(relations(&store).await, [of("Harlem (Demo)"), of("Harlem (Live)")]);
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release_group").await, 3, "songs are related, albums aren't");
+        assert_eq!(store.relate_versions().await.unwrap(), 0, "nothing new the second time");
+    }
+
+    #[tokio::test]
+    async fn a_plain_title_on_a_live_album_is_live() {
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("A/1.flac", "Radical (Live)", "Red", 380_000)).await;
+        store.relate_versions().await.unwrap();
+        let version = "SELECT COUNT(*) FROM recording WHERE version = 'live'";
+        assert_eq!(count(&store, version).await, 1);
+        sqlx::query("UPDATE release_alias SET text = 'Radical'").execute(&store.writer).await.unwrap();
+        store.relate_versions().await.unwrap();
+        assert_eq!(count(&store, version).await, 0, "and not when the album isn't one after all");
+    }
+
+    #[tokio::test]
+    async fn many_pieces_are_called_intro() {
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("A/1.flac", "One", "Intro", 60_000)).await;
+        add_file(&store, &kate("B/1.flac", "Two", "Intro (Live)", 70_000)).await;
+        store.relate_versions().await.unwrap();
+        assert_eq!(relations(&store).await, []);
+    }
+
+    /// The owner's Talco song (2026-12-22): an upload of a festival is the song, live, whatever else
+    /// its title says; it points at the file here and shows that album's cover.
+    #[tokio::test]
+    async fn an_upload_is_read_by_the_songs_its_artist_has() {
+        use chorus_domain::stream::{ProviderId, StreamRef};
+        use chorus_domain::time::DurationMs;
+
+        let (store, _dir) = store().await;
+        let mut f = kate("T/1.flac", "Mazel Tov", "Danza dell'autunno rosa", 272_000);
+        f.tags.artists = vec![crate::testutil::artist("Talco")];
+        f.tags.album_artists = f.tags.artists.clone();
+        add_file(&store, &f).await;
+        let written = "Danza dell'autunno rosa - Directo Revenidas 2024 - Vilaxoán - 4K";
+        let upload = crate::NewStream {
+            stream: StreamRef::parse(ProviderId::YouTube, "4IJI6soiQhI").unwrap(),
+            title: written.into(),
+            artists: vec![crate::testutil::artist("Talco")],
+            album: None,
+            year: None,
+            duration: Some(DurationMs(243_000)),
+            place: crate::TrackPlace::default(),
+        };
+        let mut tx = store.write().await.unwrap();
+        let placed = tx.materialise_stream(&upload).await.unwrap();
+        tx.commit().await.unwrap();
+        let song = store
+            .recording_detail(placed.recording, chorus_domain::catalog::HiddenRows::Exclude)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(song.title, "Danza dell'autunno rosa (Directo Revenidas 2024, Vilaxoán)");
+        assert_eq!(song.version, Some(RecordingVersion::Live));
+        assert_eq!(
+            song.versions.iter().map(|v| (v.title.as_str(), v.is_song)).collect::<Vec<_>>(),
+            [("Danza dell'autunno rosa", true)]
+        );
+        let kept = format!("SELECT COUNT(*) FROM recording_alias WHERE text = '{}'", written.replace('\'', "''"));
+        assert_eq!(count(&store, &kept).await, 1, "what the uploader wrote stays");
+        let single: i64 = sqlx::query_scalar("SELECT release_id FROM track WHERE id = ?")
+            .bind(placed.track.raw())
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        assert!(store.cover_of_the_song(Id::from_raw(single)).await.unwrap().is_some());
+    }
+}

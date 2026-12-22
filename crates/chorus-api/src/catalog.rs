@@ -23,7 +23,7 @@ use chorus_services::model::{
 };
 use chorus_wire::catalog::{
     AliasDto, AppearanceDto, ArtistProfile, CopyDto, CopyList, CreditPartDto, DefaultEditionDto, EditionDto,
-    EditionPage, EditionRankDto, EditionTrackDto, MediumDto, RecordingPage, RelationDto, ReleaseGroupDto,
+    EditionPage, EditionRankDto, EditionTrackDto, MediumDto, OtherVersion, RecordingPage, RelationDto, ReleaseGroupDto,
     ReleaseGroupPage, RoleDto,
 };
 use chorus_wire::discover::VersionList;
@@ -395,6 +395,20 @@ fn recording_page_of(r: RecordingDetail) -> RecordingPage {
                 role: x.role,
                 credited_as: x.credited_as,
                 source: x.source,
+            })
+            .collect(),
+        versions: r
+            .versions
+            .into_iter()
+            .map(|v| OtherVersion {
+                id: v.uid,
+                title: v.title,
+                version: v.version,
+                duration_ms: v.duration_ms,
+                owned: v.owned,
+                is_song: v.is_song,
+                track: v.track,
+                album: v.album,
             })
             .collect(),
     }

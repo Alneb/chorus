@@ -28,7 +28,7 @@ use chorus_domain::title::RecordingVersion;
 
 use crate::browse::u32_of;
 use crate::browse::{PlaySource, PlayableFile, PlayableStream, id_list, served_copies, uid_of};
-use crate::{Result, Store, StoreError};
+use crate::{Result, Store, StoreError, VersionHere};
 
 /// The catalogue entities a bulk snapshot walks ([`Store::catalog_ids_after`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,6 +142,8 @@ pub struct RecordingDetail {
     pub owned: bool,
     pub appearances: Vec<AppearanceRow>,
     pub roles: Vec<RoleRow>,
+    /// The song it is a version of, and the other versions here.
+    pub versions: Vec<VersionHere>,
 }
 
 /// A recording on one edition.
@@ -624,7 +626,7 @@ impl Store {
     }
 
     /// An edition's media with their tracks, in disc and track order; tracks of hidden
-    /// recordings only with `Include`.
+    /// recordings only with `Include`. A stream that is several songs of the edition in one is left out.
     pub async fn edition_media(&self, id: Id<Release>, hidden: HiddenRows) -> Result<Vec<MediumRow>> {
         Ok(self.editions_media(&[id], hidden).await?.remove(&id).unwrap_or_default())
     }
@@ -650,6 +652,8 @@ impl Store {
                JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id
                WHERE t.release_id IN (SELECT value FROM json_each(?1)) AND (?2 OR rec.hidden = 0)
+                 AND NOT EXISTS (SELECT 1 FROM recording_relation x JOIN track o ON o.recording_id = x.to_recording AND o.release_id = t.release_id
+                                 WHERE x.from_recording = t.recording_id AND x.kind = 'medley_of')
                ORDER BY t.release_id, m.position, COALESCE(t.position, 0), rtrim(t.number, '0123456789'),
                         length(t.number), t.number, t.title, t.id"#,
             list,
@@ -772,6 +776,7 @@ impl Store {
                 known.push(role);
             }
         }
+        let mut versions = self.versions_here(&shown, all).await?;
         let credits = self.credits(&heads.iter().map(|r| r.credit).collect::<Vec<_>>()).await?;
         let mut out = HashMap::with_capacity(heads.len());
         for r in heads {
@@ -788,6 +793,7 @@ impl Store {
                 owned: r.owned,
                 appearances: appearances.remove(&r.id).unwrap_or_default(),
                 roles: roles.remove(&r.id).unwrap_or_default(),
+                versions: versions.remove(&r.id).unwrap_or_default(),
             };
             out.insert(detail.id, detail);
         }

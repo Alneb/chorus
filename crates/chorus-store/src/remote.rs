@@ -17,10 +17,12 @@ use chorus_domain::entity::{Copy, Recording, Release, Track};
 use chorus_domain::id::Id;
 use chorus_domain::identity::{AlbumSays, HeardOn, Placement, RecordingFacts, Verdict};
 use chorus_domain::key::NameKey;
+use chorus_domain::matching::title_key;
 use chorus_domain::release::{PartialDate, PrimaryType};
 use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_domain::time::DurationMs;
 use chorus_domain::title::{Title, album_key, mentions_remaster};
+use chorus_domain::upload;
 
 use crate::library::{AlbumFrom, EditionFacts, TagArtist, TagFacts, public_id};
 use crate::merge::{Actor, Decision, MergeKind};
@@ -143,6 +145,16 @@ impl WriteTx {
         s: &NewStream,
         but: Option<Id<Recording>>,
     ) -> Result<(Id<Recording>, i64, Placed)> {
+        // An upload's text is read by the songs its artist is known to have, whatever its language.
+        let read = match (&s.album, s.artists.first()) {
+            (None, Some(a)) => {
+                let known = songs_of(self.conn(), &a.name).await?;
+                read_as_known(&s.title, &known)
+            }
+            _ => None,
+        };
+        let written = &s.title;
+        let s = &NewStream { title: read.unwrap_or_else(|| written.clone()), ..s.clone() };
         let facts = s.facts();
         let artists = self.resolve_artists(&facts.artists, AliasSource::Provider).await?;
         let judged = self.judge_stream(s, artists.iter().map(|a| a.raw()).collect(), but).await?;
@@ -168,7 +180,22 @@ impl WriteTx {
             let credit = self.credit_for(&facts.artists, &artists).await?;
             self.place_track(&facts, s.duration, release, recording, credit).await?
         };
+        if *written != s.title {
+            // What the uploader wrote stays: a search finds it, and a later reading can start from it.
+            let (id, key) = (recording.raw(), title_key(written));
+            sqlx::query!(
+                "INSERT OR IGNORE INTO recording_alias (recording_id, text, source, is_primary, title_key) VALUES (?, ?, 'provider', 0, ?)",
+                id,
+                written,
+                key
+            )
+            .execute(self.conn())
+            .await?;
+        }
         if placed == Placed::New {
+            if let Some(artist) = artists.first() {
+                self.relate_recording(recording, artist.raw()).await?;
+            }
             let uuid = self.recording_uuid(recording).await?;
             for j in &judged {
                 if let Verdict::Review { confidence } = j.verdict {
@@ -426,6 +453,30 @@ const fn namespace_of(p: ProviderId) -> &'static str {
     }
 }
 
+/// The songs an artist is known to have, by their titles without decorations.
+async fn songs_of(conn: &mut sqlx::SqliteConnection, artist: &str) -> Result<Vec<String>> {
+    let key = NameKey::artist(artist);
+    let key = key.as_str();
+    let titles = sqlx::query_scalar!(
+        r#"SELECT DISTINCT a.text AS "title!: String" FROM artist_alias n
+           JOIN artist_credit_part p ON p.artist_id = n.artist_id JOIN recording r ON r.credit_id = p.credit_id
+           JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1 WHERE n.key = ?"#,
+        key
+    )
+    .fetch_all(conn)
+    .await?;
+    let mut songs: Vec<String> = titles.iter().map(|t| Title::parse(t).core().to_owned()).collect();
+    songs.sort_unstable();
+    songs.dedup();
+    Ok(songs)
+}
+
+/// [`upload::read`], where it says something else than the text.
+pub fn read_as_known(text: &str, songs: &[String]) -> Option<String> {
+    let songs: Vec<&str> = songs.iter().map(String::as_str).collect();
+    upload::read(text, &songs).map(|r| r.title).filter(|t| t != text)
+}
+
 async fn stream_copy(conn: &mut sqlx::SqliteConnection, stream: &StreamRef) -> Result<Option<Materialised>> {
     let (provider, key) = (stream.provider().as_str(), stream.key());
     let row = sqlx::query!(
@@ -586,6 +637,12 @@ impl Store {
                 })
             })
             .collect())
+    }
+
+    /// The songs an artist is known to have, to read an upload's text by ([`read_as_known`]).
+    pub async fn songs_known_of(&self, artist: &str) -> Result<Vec<String>> {
+        let mut conn = self.reader().acquire().await?;
+        songs_of(&mut conn, artist).await
     }
 
     /// Uploads that name no album and stand on an owned one because it is called like them (until

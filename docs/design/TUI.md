@@ -265,7 +265,7 @@ On the Library, **`v`** cycles the filter: all → with a loved song → rated (
 
 **`g M`** (`mix.rs`) [G-248] plays music like the open page's or the selected song, album or artist, the same way (`GET /api/library/mix-around`).
 
-### Library upkeep (session 017) [G-216, G-217]
+### Library upkeep (session 017) [G-214, G-216, G-217]
 Two Settings rows, wording from client-core's `upkeep`:
 - **Library scan:** the last scan's report ("Enter scans now · last scan
   2026-12-11: 2731 files, 3 new, 1 gone"; the hint first, so a narrow screen cuts the report). Enter starts one; while it runs the row shows the stage and count, re-read every 2 s.

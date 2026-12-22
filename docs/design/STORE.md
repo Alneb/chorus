@@ -22,6 +22,7 @@ _Written in session 001 (2026-12-08), when the store and scanner first ran again
 | `browse.rs`, `catalog.rs`, `search.rs` | read models: flat Subsonic-shaped rows; the library as modelled (groups, editions, copies, profiles); the documents for the search index |
 | `scan.rs`, `library_dir.rs` | scan runs and generations; library directories |
 | `auth.rs` | users, devices, API-key hashes, sessions, password hashes |
+| `versions.rs`, `fragments.rs` | versions of one song pointing at it; pieces of an edition put into it |
 | `queue.rs` | the Connect play queue (versioned, compare-and-swap) |
 | `scrobble.rs`, `links.rs`, `sink.rs`, `jobs.rs` | plays, listens and the listen outbox; link management and the MusicBrainz cache; scrobble accounts; outbox jobs other than listens |
 | `like.rs`, `rating.rs`, `mark.rs` | likes and stars; ratings and exclusions; the per-user journal of marks |
@@ -76,7 +77,7 @@ _Written in session 001 (2026-12-08), when the store and scanner first ran again
 | Journal and curation | `event`, `redirect`, `retired_uid`, `review_item`, `match_label`, `user_override`, `credit_rule` | every identity change with evidence and undo, merged-away ids, deleted uuids, the review inbox, training labels, scalar locks, the owner's readings of printed credits | no |
 | Settings | `server_setting`, `user_setting` and `device_setting` | runtime server settings (journaled), per-user settings, per-device overrides | no |
 | Playlists | `playlist_folder`, `playlist`, `playlist_entry`, `playlist_member`, `playlist_file`, `playlist_import_tombstone` | folders; playlists (static, smart, external, generated); ordered entries pointing at recordings; members; the files that mirror them; deleted imports | no |
-| Tables only (filled by later milestones) | `artist_relation`, `recording_relation`, `credit_role`, `work`, `work_alias`, `recording_work`, `series`, `release_group_series`, `label`, `release_label`, `external_id`, `mb_redirect`, `release_image`, `artist_image`, `release_video`, `tag`, `entity_tag`, `genre`, `tag_genre`, `lyrics` | see §Tables only (`external_id` is already in use) | — [G-057] |
+| Tables only (filled by later milestones) | `artist_relation`, `credit_role`, `work`, `work_alias`, `recording_work`, `series`, `release_group_series`, `label`, `release_label`, `external_id`, `mb_redirect`, `release_image`, `artist_image`, `release_video`, `tag`, `entity_tag`, `genre`, `tag_genre`, `lyrics` | see §Tables only (`external_id` is already in use) | — [G-057] |
 
 ## The single writer
 - The **write pool has exactly one connection**, so our own writers are serialised by construction and never fight over the lock with `SQLITE_BUSY`. Every write transaction starts with `BEGIN IMMEDIATE`, so it never fails half-way upgrading a read lock.
@@ -165,7 +166,8 @@ Design and as-built notes: [REFACTOR-base-schema.md](../history/REFACTOR-base-sc
 ## Tables only [G-057]
 These exist so that later milestones add rows instead of reshaping tables. What reads or writes them today:
 - `artist_relation` (member_of, subgroup_of, renamed_to, founder_of, supporting_musician_of, tribute_to, collaboration, is_person, spin_off; unique per (from, to, kind)): read into artist profiles (`catalog.rs`) and moved by merges; nothing writes them yet outside tests (MusicBrainz in M4, curation later). Families are computed from shared members, never stored. [G-018]
-- `recording_relation`, `recording_work`, `work`, `work_alias`, `credit_role`, `series`, `release_group_series`, `label`, `release_label`: moved by merges, and `credit_role` read by the recording page; filled from MusicBrainz in M4.
+- `recording_relation`: `version_of` and `medley_of` from names and lengths (`versions.rs`, `fragments.rs`); the other kinds wait for MusicBrainz.
+- `recording_work`, `work`, `work_alias`, `credit_role`, `series`, `release_group_series`, `label`, `release_label`: moved by merges, and `credit_role` read by the recording page; filled from MusicBrainz in M4.
 - `external_id` is **in use** for ISRCs (namespace `isrc`, many per recording, positive evidence only) and merged-away MBIDs; the other namespaces (Discogs, Spotify, setlist.fm…) wait for their providers. `mb_redirect`: M4.
 - `image`, `release_image`, `release_group_image`, `artist_image`: **in use** (G-102) for pictures fetched from outside ([COVER-ART](COVER-ART.md) §Fetched pictures); covers in the files or folder need no row. `release_video`: video playback is planned for the very end.
 - `tag`, `entity_tag`, `genre`, `tag_genre`: **in use** (G-245): every source kept apart, one curated list, read through the view `track_genre` ([GENRES](GENRES.md)); the tree is G-331.

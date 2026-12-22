@@ -5886,6 +5886,21 @@ export interface components {
         OpState: "planned" | "running" | "done" | "stopped";
         /** @enum {string} */
         OriginKind: "played" | "external" | "imported";
+        /** @description Another recording of a song: the song itself, a concert's take, a demo, a remix. */
+        OtherVersion: {
+            /** @description The album it plays from. */
+            album?: string | null;
+            /** Format: int64 */
+            duration_ms?: number | null;
+            id: components["schemas"]["RecordingUid"];
+            /** @description The song itself; the others are versions of it. */
+            is_song: boolean;
+            /** @description A file of it is here. */
+            owned: boolean;
+            title: string;
+            track?: null | components["schemas"]["TrackUid"];
+            version?: components["schemas"]["RecordingVersion"] | null;
+        };
         /** @description Deliveries to one account's service, per queue and state. */
         OutboxCountDto: {
             /** @description Which of the user's accounts (several may speak one protocol). */
@@ -6670,6 +6685,8 @@ export interface components {
             roles: components["schemas"]["RoleDto"][];
             title: string;
             version?: components["schemas"]["RecordingVersion"] | null;
+            /** @description The song it is a version of (first, `is_song`), and the other versions of it that are here. */
+            versions?: components["schemas"]["OtherVersion"][];
         };
         /**
          * Format: uuid
@@ -8598,6 +8615,7 @@ export type SchemaNowOut = components['schemas']['NowOut'];
 export type SchemaOp = components['schemas']['Op'];
 export type SchemaOpState = components['schemas']['OpState'];
 export type SchemaOriginKind = components['schemas']['OriginKind'];
+export type SchemaOtherVersion = components['schemas']['OtherVersion'];
 export type SchemaOutboxCountDto = components['schemas']['OutboxCountDto'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];

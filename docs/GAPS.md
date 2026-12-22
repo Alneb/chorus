@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 20 | 18 | 23 | 61 |
 | C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
 | D: web (M6) | 23 | 12 | 18 | 53 |
-| E: clean and complete (M4 + M5) | 20 | 11 | 29 | 60 |
-| F: later milestones (M7, M9–M14) | 6 | 9 | 32 | 47 |
-| **all** | 172 | 70 | 118 | 360 |
+| E: clean and complete (M4 + M5) | 20 | 12 | 28 | 60 |
+| F: later milestones (M7, M9–M14) | 6 | 9 | 33 | 48 |
+| **all** | 172 | 71 | 118 | 361 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 37 | 5 | 12 | 54 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 42 | 12 | 7 | 61 |
-| M4 | 21 | 8 | 17 | 46 |
+| M4 | 21 | 9 | 16 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
 | M6 | 18 | 11 | 19 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -76,7 +76,7 @@ would belong to.
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
 | M12 | 3 | 2 | 5 | 10 |
-| M14 | 2 | 0 | 7 | 9 |
+| M14 | 2 | 0 | 8 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 
 <!-- gaps:status:end -->
@@ -102,7 +102,7 @@ would belong to.
 | G-016 | done | M3 | C | Volume as part of Connect's `PlayerView` **Done (session 020):** the player reports its volume with its state | [CONNECT](design/CONNECT.md) |
 | G-017 | done | M4 | E | Audio hashes and fingerprints (`Fingerprinter`: fpcalc; AcoustID key from 2027-01-01); finding a file moved and retagged at once Written in session 017, not compiled yet: `hearing.rs` (`Ears`, `hear_pass`), `audio_facts.rs`, AcoustID on demand (`acoustid.rs`, `Metadata::identify`), FINGERPRINTS.md. Comparing fingerprints is G-072 | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
 | G-018 | missing | M4 | E | Artist relations filled (MusicBrainz, curation) and artist families | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
-| G-019 | missing | M4 | E | Versions and works filled (`recording_relation`, `work`) and the "same song" view | [IDENTITY](design/IDENTITY.md) |
+| G-019 | partial | M4 | E | Versions and works filled (`recording_relation`, `work`) and the "same song" view **Built (2026-12-22):** versions of one song by its name and artist, on its page, one of each in a mix, the song's cover for uploads. Left: works and MusicBrainz's own relations (covers by others, samples) | [IDENTITY](design/IDENTITY.md) |
 | G-020 | missing | M5 | E | Edition facts decided per folder by majority vote (the first file decides today) | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
 | G-021 | missing | M4 | E | Splitting an artist into two same-name artists (waits for MusicBrainz ids) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-022 | missing | M5 | E | Splitting copies on the same track (the same song in two formats) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
@@ -224,8 +224,8 @@ would belong to.
 | G-154 | done | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" **Done (session 017):** the Queue view in sections (client-core `queue_view`: Played, Now playing, "Next in queue (n)", "Next from: <album/playlist/artist> · ⇄ spread (n)"), the selection skipping headings and staying on its entry across edits; `r` toggles shuffle (G-224), the player bar shows `⇄ <algorithm>`, `x` removes from either layer (the algorithm picker became a Settings row, G-224). | [SHUFFLE](design/SHUFFLE.md) |
 | G-155 | done | M6 | D | Web: shuffle and the two-layer queue UI **Built (session 017): shuffle, what the user queued before the rest, jump and remove; then choosing the shuffle (right click, Settings) and reordering what was queued, by dragging or the menu** | [SHUFFLE](design/SHUFFLE.md) |
 | G-156 | done | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) **Done (session 017):** `chorusd shuffle-metrics --user NAME [--runs N] [--seed S]` (read-only) over `chorus_domain::shuffle::metrics`; on a scan of the owner's library it reproduces the Python simulation's numbers (SHUFFLE.md §Measured). | [SHUFFLE](design/SHUFFLE.md) |
-| G-157 | done | M3 | C | TUI: rate a song, album or artist (the API, Subsonic and client-core have it; CAPABILITIES.md) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-158 | done | M3 | C | TUI: listen-history imports (start, progress, reports; client-core has them; CAPABILITIES.md) **Built (session 016):** client-core `imports` (`files_at`: a file or a folder's visible files, the 1 GiB limit checked first; `import_line`/`import_detail`; `step_format`), TUI `imports.rs` + `overlay::imports` from Settings (← → format, path box with paste, re-read every 2 s while running), render test `mix_and_imports` | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-157 | done | M3 | C | TUI: rate a song, album or artist (the API, Subsonic and client-core have it; CAPABILITIES.md) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [TUI](design/TUI.md) |
+| G-158 | done | M3 | C | TUI: listen-history imports (start, progress, reports; client-core has them; CAPABILITIES.md) **Built (session 016):** client-core `imports` (`files_at`: a file or a folder's visible files, the 1 GiB limit checked first; `import_line`/`import_detail`; `step_format`), TUI `imports.rs` + `overlay::imports` from Settings (← → format, path box with paste, re-read every 2 s while running), render test `mix_and_imports` | [TUI](design/TUI.md) |
 | G-190 | partial | M5 | E | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write over lofty that keeps every unplanned item An unfinished start, never compiled, is on the local branch `metadata-wip` (2026-12-14): finish it here rather than merge it. **Built (2026-12-16):** `chorus_domain::tags` (the table) and `library_files/native.rs`, for FLAC, MP3, WAV, AIFF, Opus, Ogg and MP4. Left: APE, credit roles, loudness and cover fields | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-191 | partial | M5 | E | Tag write safety: fingerprint + raw-tag-hash precondition, temp copy, verification (raw tags and audio payload hash), fsync + rename + directory fsync; one shared `replace_atomic` that the playlist mirror uses too (it has no fsync today) **Built (2026-12-16):** `library_files/rewrite.rs` and `library_writes::replace`, tested on real files of five formats. Left: the free-space check before the copy | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-192 | partial | M5 | E | The library-op intent log (`library_op`, `library_op_item`), start-up crash recovery, `tag_write` journal events and their undo (all-or-nothing check, `?files=` for a part) **Built (2026-12-16):** migration 0012, `library_files/ops.rs`: plan, apply exactly the plan that was seen, undo all or nothing, the log closed at a start after a crash; a file chorus wrote keeps its song at the next scan. Left: `?files=` for a part, moves. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -273,14 +273,14 @@ would belong to.
 | G-204 | done | M6 | D | Web: curation (the review inbox, library history and undo, edits, merges and splits, credit rules, scans) **Built (session 017):** Tidy up (questions, changes with undo, credit rules, sources) and a page to correct a song, edition, album or artist: details, merge, split, moving songs, hiding. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-205 | done | M6 | D | Web: the account page (own devices and app passwords, password change, log out everywhere, personal settings, this device's stream quality); scrobble accounts are G-050 **Built (session 017):** Settings, with each device’s own sound quality in its list. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-206 | done | M6 | D | Web: the admin pages (users, every user's devices, library folders, jobs, every user's scrobble accounts, importing a playlist folder, writing playlist files); settings are G-092 **Built (session 017):** the Server page. | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-210 | done | M3 | C | TUI: star an album or artist (API, Subsonic and client-core have it) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-211 | done | M3 | C | TUI: hide and unhide a song, album or artist (exclusions; API and client-core have them, the Settings view only switches "show hidden") (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-212 | done | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) **Session 017:** Enter on a copy of the song page pins it for every edition (again: automatic). Then `V` pins a copy on the edition its tags named (again: automatic there). **Done (session 017):** `V` and Settings → Prefer copies (client-core `copy_rules`): the general copy rule (everything, any network), stepped through automatic / lossless / the smallest / Opus / FLAC / MP3 / CD rips; narrower rules are counted beside it. Default chosen overnight: narrower rules (an album, an artist, a network) are made in the web (G-203), the TUI's per-copy choices being the pins | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-210 | done | M3 | C | TUI: star an album or artist (API, Subsonic and client-core have it) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [TUI](design/TUI.md) |
+| G-211 | done | M3 | C | TUI: hide and unhide a song, album or artist (exclusions; API and client-core have them, the Settings view only switches "show hidden") (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [TUI](design/TUI.md) |
+| G-212 | done | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) **Session 017:** Enter on a copy of the song page pins it for every edition (again: automatic). Then `V` pins a copy on the edition its tags named (again: automatic there). **Done (session 017):** `V` and Settings → Prefer copies (client-core `copy_rules`): the general copy rule (everything, any network), stepped through automatic / lossless / the smallest / Opus / FLAC / MP3 / CD rips; narrower rules are counted beside it. Default chosen overnight: narrower rules (an album, an artist, a network) are made in the web (G-203), the TUI's per-copy choices being the pins | [TUI](design/TUI.md) |
 | G-213 | done | M3 | C | client-core and TUI: play one chosen copy (`/stream/copies/{id}`); the player always streams the track's preferred copy **Built (session 017):** `Session::play_copy` + `CopyChoice` (one play), TUI `P` on a copy. | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-214 | done | M3 | C | TUI: library totals (files per codec; `GET /api/library/stats`, client-core `library_stats`) (built in session 013: a "Library" line on Settings) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-214 | done | M3 | C | TUI: library totals (files per codec; `GET /api/library/stats`, client-core `library_stats`) (built in session 013: a "Library" line on Settings) | [TUI](design/TUI.md) |
 | G-215 | done | M3 | C | TUI: link and manage scrobble accounts (ListenBrainz token, Last.fm link, on/off, retry, remove); Settings lists them read-only (owner: every user-facing action needs a UI) **Built (session 016):** `crates/chorus-tui/src/accounts.rs` + `overlay::accounts`, client-core `account_settings::finish_lastfm`, render test `scrobble_accounts` | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-216 | done | M3 | C | TUI: start a library scan and follow its progress (scope `curate`; client-core has `start_scan`, `scan_status`) **Done (session 017):** Settings → Library scan | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-217 | done | M3 | C | TUI: the deleted imported playlists and their restore (client-core `deleted_imports`, `restore_import`) **Done (session 017):** Settings → Deleted imports | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-216 | done | M3 | C | TUI: start a library scan and follow its progress (scope `curate`; client-core has `start_scan`, `scan_status`) **Done (session 017):** Settings → Library scan | [TUI](design/TUI.md) |
+| G-217 | done | M3 | C | TUI: the deleted imported playlists and their restore (client-core `deleted_imports`, `restore_import`) **Done (session 017):** Settings → Deleted imports | [TUI](design/TUI.md) |
 | G-218 | done | M1 | A | Subsonic: `startScan` and `getScanStatus` (the native API has scans; the dispatcher has no such method) **Done (session 017):** one scan handle shared with the native API; needs `curate` | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-219 | missing | M8 | B | Bandcamp purchases: sign in to the user's Bandcamp account and download the FLACs of their collection into the library (owner, 2026-12-11) | [DISCOVERY](design/DISCOVERY.md) |
 | G-220 | done | M3 | C | On-demand LRCLIB lookup the client triggers (`POST /api/library/recordings/{id}/lyrics/fetch`, an API port sharing the sweep's rate-limited client, client-core calls it when a song has no synced version); the sweep's gate becomes "no synced version and no instrumental verdict" (owner, 2026-12-11) | [LYRICS](design/LYRICS.md) |
@@ -452,3 +452,4 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-473 | done | M1 | A | A waiting write the server always answers with an error of its own (500) holds up every write after it; after some tries over some time it should step aside **Built (2026-12-22):** Such a write holds up only the later ones about the same thing, and is set aside after five failures over at least a day, counted in the outbox (`write_outbox.failed`). | [MIRROR](design/MIRROR.md) |
 | G-474 | done | M1 | A | A remote seek names no entry: one that arrives late moves the next song **Built (2026-12-22):** `seek` names its entry, and a player with another song ignores it. | [CONNECT](design/CONNECT.md) |
 | G-475 | done | M1 | A | A device whose clock is more than the allowed bit ahead has every play refused and set aside: sent with the device's own time, the server could correct them **Built (2026-12-22):** A batch of plays says when it was sent (`sent_at`); a clock more than a minute off is corrected. | [CLIENT-CORE](design/CLIENT-CORE.md) |
+| G-476 | missing | M14 | F | Concerts on the artist's page: the owner's own videos (G-141) and full concerts on YouTube. One closed "Concerts" row with a count, absent when there is none, and a "Concerts" filter in search; never among songs, albums, mixes or suggestions. Only whole concerts (long, from the artist's, a venue's or a broadcaster's channel, the title naming a concert), one per event; each one recording with chapters (owner: "careful to not clutter") | [ROADMAP](ROADMAP.md) |

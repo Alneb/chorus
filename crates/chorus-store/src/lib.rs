@@ -32,6 +32,7 @@ mod copy_pin;
 mod copy_rule;
 mod download;
 mod extractor;
+mod fragments;
 mod genre;
 mod guess;
 mod guest;
@@ -74,6 +75,7 @@ mod sync;
 mod title_key;
 mod track_order;
 mod uid;
+mod versions;
 mod write;
 
 use std::path::Path;
@@ -136,9 +138,9 @@ pub use playlist::{
     DeletedImport, EntryRow, EntryToLookUp, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy,
 };
 pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
-pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
+pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years, one_each};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
-pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace};
+pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace, read_as_known};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanFound, ScanId};
 pub use scrobble::{
@@ -153,6 +155,7 @@ pub use suggestion::{Suggestion, SuggestionKind};
 pub use sync::{ChangeEntry, SyncWindow, Waiting};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
+pub use versions::VersionHere;
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.

@@ -4,6 +4,8 @@
 //! write it back and record `Change::Queue`, all under the write lock, so two devices editing at
 //! once are serialised and the second one gets [`QueueRefusal::Stale`] instead of overwriting.
 
+use std::collections::HashMap;
+
 use chorus_domain::change::Change;
 use chorus_domain::entity::{Genre, Track, User};
 use chorus_domain::id::{Id, Uid};
@@ -93,7 +95,29 @@ pub struct MixCandidate {
     pub artist: Option<i64>,
     /// The release group (two editions are one album).
     pub album: i64,
+    /// The recording it is a version of, or its own: a list has one of each ([`one_each`]).
+    pub song: i64,
+    /// It is the song itself, not a version of it.
+    pub plain: bool,
     pub taste: Taste,
+}
+
+/// One track of each song, in the order given: the song itself before a concert's take or a remix of
+/// it, one the user doesn't hate before one they do (owner, 2026-12-22: "it does not register any
+/// relation to the original song").
+pub fn one_each(all: Vec<MixCandidate>) -> Vec<MixCandidate> {
+    let rank = |c: &MixCandidate| (!c.taste.hated, c.plain);
+    let mut best: HashMap<i64, MixCandidate> = HashMap::with_capacity(all.len());
+    for c in &all {
+        best.entry(c.song)
+            .and_modify(|b| {
+                if rank(c) > rank(b) {
+                    *b = *c
+                }
+            })
+            .or_insert(*c);
+    }
+    all.into_iter().filter(|c| best.get(&c.song).is_some_and(|b| b.track == c.track)).collect()
 }
 
 /// Which years a mix draws from (a release's year; a bound leaves out undated releases).
@@ -116,7 +140,8 @@ impl Store {
     ) -> Result<Vec<MixCandidate>> {
         let binds = TasteBinds::at(crate::now());
         let rows = sqlx::query(concat!(
-            "SELECT t.id, p.artist_id, rel.release_group_id, ",
+            "SELECT t.id, p.artist_id, rel.release_group_id, t.recording_id,
+                    (SELECT MIN(x.to_recording) FROM recording_relation x WHERE x.from_recording = t.recording_id AND x.kind = 'version_of'), ",
             taste_columns!(),
             " FROM track t
              JOIN recording rec ON rec.id = t.recording_id
@@ -139,9 +164,17 @@ impl Store {
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             use sqlx::Row;
-            let (taste, excluded) = taste_at(&r, 3, binds)?;
+            let (taste, excluded) = taste_at(&r, 5, binds)?;
+            let (own, of): (i64, Option<i64>) = (r.try_get(3)?, r.try_get(4)?);
             if !excluded {
-                out.push(MixCandidate { track: r.try_get(0)?, artist: r.try_get(1)?, album: r.try_get(2)?, taste });
+                out.push(MixCandidate {
+                    track: r.try_get(0)?,
+                    artist: r.try_get(1)?,
+                    album: r.try_get(2)?,
+                    song: of.unwrap_or(own),
+                    plain: of.is_none(),
+                    taste,
+                });
             }
         }
         Ok(out)

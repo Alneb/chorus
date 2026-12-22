@@ -12,8 +12,10 @@ use std::collections::HashSet;
 
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Mbid, UserId};
+use chorus_domain::key::NameKey;
 use chorus_domain::recommend::{Voice, blend, favourites, spread};
 use chorus_domain::time::UnixMs;
+use chorus_domain::title::Title;
 use chorus_metadata::model::{RecordKind, RecordRef, Source};
 use chorus_store::{Suggestion, SuggestionKind};
 use serde::{Deserialize, Serialize};
@@ -215,8 +217,16 @@ impl Recommend<'_> {
         let mut picked = blend(&voices, A_DAY * 3);
         spread(&mut picked, SONGS_PER_ARTIST, |p| song(p.item)?.artist_mbid);
         let mut list = Vec::with_capacity(A_DAY);
-        for p in picked.into_iter().take(A_DAY) {
+        // One version of a song: a source proposes a concert's take beside the song itself.
+        let mut there = HashSet::new();
+        for p in picked {
+            if list.len() == A_DAY {
+                break;
+            }
             let Some(mut s) = song(p.item).cloned() else { continue };
+            if !there.insert((NameKey::artist(&s.artist), Title::parse(&s.title).core_key())) {
+                continue;
+            }
             // A provider is asked once per song here, never at the page's request.
             if let Some(whole) = whole {
                 s.thumbnail = whole.provider_picture(&s.artist, s.album.as_deref().unwrap_or(&s.title)).await;

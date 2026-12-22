@@ -23,7 +23,9 @@ beside them**. In order:
    lofty reports it as *other*, so an all-M4A album lands here, which is fine);
 3. the **image file** in the release's folder: the first of `cover|folder|front` ×
    `jpg|jpeg|png|webp`, in any letter case (below, "The image file beside the music");
-4. **no cover**: the same 404 / Subsonic error 70 as before.
+4. for a **single upload that is a version of a song on an album** (`recording_relation`), that album's cover: a frame of a video says little of the song (owner, 2026-12-22). A song with no album here keeps the upload's picture;
+5. the **fetched picture**;
+6. **no cover**: the same 404 / Subsonic error 70 as before.
 
 Within one file the front cover is preferred over its other pictures. A file that backs several
 tracks (a CUE image) is a candidate once.

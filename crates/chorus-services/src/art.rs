@@ -158,8 +158,26 @@ pub async fn cover(
     if let Some(found) = art.first(beside, size).await {
         return Ok(Some(found));
     }
+    // An upload of a song that is on an album shows that album's cover, not a frame of its video.
+    if let Some(of) = store.cover_of_the_song(album).await?
+        && let Some(found) = own_cover(store, art, of, size).await?
+    {
+        return Ok(Some(found));
+    }
     let fetched = store.release_pictures(album).await?.into_iter().map(|p| Source::Fetched(p.hash));
     Ok(art.first(fetched, size).await)
+}
+
+/// `album`'s cover from its files, its folder or what was fetched for it.
+async fn own_cover(
+    store: &Store,
+    art: &ArtCache,
+    album: Id<Release>,
+    size: Option<u32>,
+) -> Result<Option<PathBuf>, StoreError> {
+    let own = sources(store, art, album).await?;
+    let fetched = store.release_pictures(album).await?.into_iter().map(|p| Source::Fetched(p.hash));
+    Ok(art.first(own.into_iter().chain(fetched), size).await)
 }
 
 /// How many of a playlist's songs are looked at for its picture.

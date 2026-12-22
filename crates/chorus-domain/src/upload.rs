@@ -4,6 +4,8 @@
 //! way round until 2026-12-16: "Touch Off - UVERworld" was a song "UVERworld" by "Touch Off".)
 
 use crate::matching::fold;
+use crate::title::{Decoration, classify, mentions_live, names_a_part};
+use crate::words::{Says, Text};
 
 /// An upload's text as a song.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,16 +76,22 @@ pub fn as_wanted(text: &str, title: &str, artist: &str) -> Option<Named> {
 /// `text` as its uploader wrote it: the part the channel (or the artist looked for) is called is the
 /// artist, else the one that isn't the title looked for, else the first. `wanted`: title and artist.
 pub fn as_written(text: &str, channel: &[String], wanted: Option<(&str, &str)>) -> Option<Named> {
-    let parts = parts(text);
+    // "Song - Live at Wembley" names no artist, "Song - Artist - Live at Wembley" does.
+    let mut parts = parts(text);
+    let mut tail = Vec::new();
+    while let Some(p) = parts.pop_if(|p| Text::of(p).is_about_upload() || classify(p).is_some()) {
+        tail.insert(0, p);
+    }
     let [first, .., last] = parts[..] else { return None };
+    let with = |song: &[&str]| song.iter().chain(&tail).copied().collect::<Vec<_>>().join(" - ");
     let is = |name: &str, p: &str| fold(name) == fold(p) && !fold(p).is_empty();
     let own = |p: &str| channel.iter().any(|c| is(c, p)) || wanted.is_some_and(|(_, artist)| is(artist, p));
     let song = |p: &str| wanted.is_some_and(|(title, _)| is(title, p));
     let turned = if own(first) || own(last) { own(last) && !own(first) } else { song(first) && !song(last) };
     Some(if turned {
-        Named { artist: last.to_owned(), title: parts[..parts.len() - 1].join(" - ") }
+        Named { artist: last.to_owned(), title: with(&parts[..parts.len() - 1]) }
     } else {
-        Named { artist: first.to_owned(), title: parts[1..].join(" - ") }
+        Named { artist: first.to_owned(), title: with(&parts[1..]) }
     })
 }
 
@@ -110,58 +118,27 @@ pub fn unbalanced(text: &str) -> bool {
     !open.is_empty()
 }
 
-/// Words that say what an upload is, not what the song is…
-const UPLOAD: [&str; 16] = [
-    "official",
-    "video",
-    "videoclip",
-    "clip",
-    "audio",
-    "lyric",
-    "lyrics",
-    "visualizer",
-    "visualiser",
-    "mv",
-    "m/v",
-    "pv",
-    "hd",
-    "hq",
-    "4k",
-    "uhd",
-];
-/// …and those that only go along with them.
-const BESIDE: [&str; 5] = ["music", "with", "1080p", "720p", "full"];
-
-/// "Official Music Video", "HD", "Lyrics": all of it is about the upload. "Live Video", "Full Ver."
-/// and "HD Remaster" say something of the song too.
-fn about_upload(words: &str) -> bool {
-    let words = words.to_lowercase();
-    let mut any = false;
-    for w in words.split_whitespace() {
-        let w = w.trim_matches(|c: char| c.is_ascii_punctuation());
-        any |= UPLOAD.contains(&w);
-        if !(w.is_empty() || UPLOAD.contains(&w) || BESIDE.contains(&w)) {
-            return false;
-        }
+/// A bracket's closing half.
+const fn shut(open: char) -> Option<char> {
+    match open {
+        '(' => Some(')'),
+        '[' => Some(']'),
+        '【' => Some('】'),
+        _ => None,
     }
-    any
 }
 
-/// `title` without what only tells of the upload: "(Official Video)", "[Lyrics]", "| Official Audio".
-/// Outside brackets it must say "official", at the end; a title that is nothing else stays.
+/// `title` without what only tells of the upload, in any language: "(Official Video)", "[Letra]",
+/// "| Video Oficial", " - 4K". Outside brackets and bars it must say "official" or the picture's
+/// quality, at the end; a title that is nothing else stays.
 pub fn without_noise(title: &str) -> String {
     let mut out = String::with_capacity(title.len());
     let mut rest = title;
     while let Some(from) = rest.find(['(', '[', '【']) {
-        let shut = match rest[from..].chars().next() {
-            Some('[') => ']',
-            Some('【') => '】',
-            _ => ')',
-        };
+        let Some((open, shut)) = rest[from..].chars().next().and_then(|c| Some((c, shut(c)?))) else { break };
         let Some(to) = rest[from..].find(shut).map(|i| from + i) else { break };
-        let inside = rest[from..to].trim_start_matches(['(', '[', '【']);
         let next = to + shut.len_utf8();
-        if about_upload(inside) {
+        if Text::of(&rest[from + open.len_utf8()..to]).is_about_upload() {
             out.push_str(rest[..from].trim_end());
             if !rest[next..].starts_with(' ') && !rest[next..].is_empty() {
                 out.push(' ');
@@ -172,18 +149,153 @@ pub fn without_noise(title: &str) -> String {
         rest = &rest[next..];
     }
     out.push_str(rest);
-    let low = out.to_lowercase();
-    // Lower case may be longer than the text in some scripts; then the end is left alone.
-    if low.len() == out.len()
-        && let Some(at) = low.rfind("official ")
-        && out.is_char_boundary(at)
-        && low[..at].ends_with([' ', '|'])
-        && about_upload(&low[at..])
-    {
-        out.truncate(at);
+    while let Some(end) = noise_at_end(&out) {
+        out.truncate(end);
     }
     let clean = out.trim().trim_end_matches(['|', '-', '–', '—', '/']).trim();
     if clean.is_empty() || clean.len() == title.trim().len() { title.trim().to_owned() } else { clean.to_owned() }
+}
+
+/// Where the text ends without the last words about the upload.
+fn noise_at_end(text: &str) -> Option<usize> {
+    let text = text.trim_end();
+    if let Some(at) = text.rfind(['|', '│', '｜'])
+        && at > 0
+        && Text::of(&text[at..]).is_about_upload()
+    {
+        return Some(at);
+    }
+    let starts = |s: &str| s.char_indices().rev().find(|(_, c)| c.is_whitespace()).map(|(i, c)| i + c.len_utf8());
+    // The picture's quality goes by itself where it stands apart ("Amor en 4K" is a title).
+    let last = starts(text)?;
+    let before = text[..last].trim_end();
+    if before.ends_with([')', ']', '】', '|', '-', '–', '—']) && Text::of(&text[last..]).is_quality() {
+        return Some(before.trim_end_matches(['-', '–', '—', '|']).len()).filter(|n| *n > 0);
+    }
+    // Else the words about it, two at least, when one says "official": a song may be called "Video".
+    let (mut from, mut words, mut at) = (None, 0, text.len());
+    while let Some(start) = starts(text[..at].trim_end()) {
+        if text[start..].contains([')', ']', '】']) || !Text::of(&text[start..]).is_about_upload() {
+            break;
+        }
+        words += 1;
+        if Text::of(&text[start..at]).is_about_upload() {
+            from = Some(start);
+        }
+        at = start;
+    }
+    from.filter(|f| words > 1 && Text::of(&text[*f..]).says_official())
+}
+
+/// An upload's text read as a song its artist is known to have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Read {
+    /// The known title, and in one bracket what the text says of this recording:
+    /// "Danza dell'autunno rosa (Directo Revenidas 2024, Vilaxoán)".
+    pub title: String,
+    /// Which of the known titles it is.
+    pub song: usize,
+}
+
+/// Words that follow a known title without anything between: "Song en directo Madrid".
+const LEADS_ON: [&str; 14] = ["at", "in", "from", "on", "en", "em", "a", "al", "au", "im", "desde", "dal", "no", "na"];
+
+/// `text` as one of the songs its artist is known to have (their titles without decorations): a known
+/// title at its start is the title, and the rest is about this recording. `None` when no known title is
+/// there, the rest says nothing chorus understands, or it makes another song of it ("Part Two").
+/// Longer titles go first, so "Red Rain" isn't "Red".
+pub fn read(text: &str, known: &[&str]) -> Option<Read> {
+    let text = without_noise(text);
+    let (song, name, rest) = known
+        .iter()
+        .enumerate()
+        .filter_map(|(i, name)| after(&text, name).filter(|r| !r.is_empty()).map(|rest| (i, name.trim(), rest)))
+        .max_by_key(|(i, name, _)| (name.len(), std::cmp::Reverse(*i)))?;
+    let apart = rest.starts_with(['(', '[', '【', '-', '–', '—', '|', '/', '·', '•', ':', '~', ',', '@']);
+    let said: Vec<String> = segments(rest).into_iter().filter(|s| !Text::of(s).is_about_upload()).collect();
+    if said.is_empty() {
+        return Some(Read { title: name.to_owned(), song });
+    }
+    if said.iter().any(|s| names_a_part(s)) {
+        return None;
+    }
+    let is_version = |s: &String| matches!(classify(s), Some(Decoration::Version(_)));
+    let evening = said.iter().any(|s| names_a_day(s) || names_a_place(s));
+    let fits = if apart { said.iter().any(is_version) || evening } else { leads_on(&said[0]) };
+    if !fits {
+        return None;
+    }
+    let live = if evening && !said.iter().any(is_version) && !mentions_live(&text) { "Live, " } else { "" };
+    Some(Read { title: format!("{name} ({live}{})", said.join(", ")), song })
+}
+
+/// The first words of `rest` name a version by themselves, or with a place or year behind them: "Song
+/// Cover Me" stays a title, "Song live at Wembley" is a concert.
+fn leads_on(rest: &str) -> bool {
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    let says = |n: &usize| matches!(Text::of(&words[..*n].join(" ")).says(), Some(Says::Version(_)));
+    (1..=words.len().min(3)).find(says).is_some_and(|n| {
+        let next = words.get(n).map(|w| fold(w));
+        next.is_none_or(|w| LEADS_ON.contains(&w.as_str()) || w.starts_with(|c: char| c.is_ascii_digit()))
+    })
+}
+
+/// The parts of what stands behind a title, without their marks and the picture's quality.
+fn segments(rest: &str) -> Vec<String> {
+    let marks = |c: char| matches!(c, '(' | ')' | '[' | ']' | '【' | '】' | '|' | '·' | '•' | '~' | '"' | '“' | '”');
+    rest.split(marks)
+        .flat_map(|s| s.split([" - ", " – ", " — ", " / "]))
+        .map(|s| {
+            let ends = |c: char| c.is_whitespace() || matches!(c, '-' | '–' | '—' | '/' | ':' | ',' | '.' | '@');
+            let words: Vec<&str> =
+                s.trim_matches(ends).split_whitespace().filter(|w| !Text::of(w).is_quality()).collect();
+            words.join(" ").trim_matches(ends).to_owned()
+        })
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// A whole date ("12.07.2019", "2019-07-12"): an evening, not the year a record came out.
+fn names_a_day(text: &str) -> bool {
+    text.split_whitespace().any(|w| {
+        let parts: Vec<&str> = w.split(['.', '-', '/', '‐']).collect();
+        let number = |p: &&str| (1..=4).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit());
+        parts.len() == 3 && parts.iter().all(number) && parts.iter().any(|p| p.len() == 4)
+    })
+}
+
+/// A festival, a tour or a hall with a year or a name to it.
+fn names_a_place(text: &str) -> bool {
+    const PLACES: [&str; 26] = [
+        "festival",
+        "fest",
+        "festa",
+        "tour",
+        "gira",
+        "tournee",
+        "arena",
+        "stadium",
+        "estadio",
+        "stadion",
+        "stade",
+        "sala",
+        "teatro",
+        "teatre",
+        "theatre",
+        "theater",
+        "auditorio",
+        "plaza",
+        "club",
+        "sessions",
+        "session",
+        "sesion",
+        "sesiones",
+        "tiny",
+        "фестиваль",
+        "konserthus",
+    ];
+    let words: Vec<String> = fold(text).split(|c: char| !c.is_alphanumeric()).map(str::to_owned).collect();
+    words.len() > 1 && words.iter().any(|w| PLACES.contains(&w.as_str()))
 }
 
 #[cfg(test)]
@@ -285,9 +397,63 @@ mod tests {
             ("Video Killed the Radio Star", "Video Killed the Radio Star"),
             ("Song (Official", "Song (Official"),
             ("夜に駆ける【Official Video】", "夜に駆ける"),
+            ("Volvió la luz (Video Oficial)", "Volvió la luz"),
+            ("Canción (Vídeo oficial)", "Canción"),
+            ("Canción [Audio Oficial]", "Canción"),
+            ("Canción (Videoclip oficial)", "Canción"),
+            ("Canzone (Video Ufficiale)", "Canzone"),
+            ("Canción Video Oficial", "Canción"),
+            ("Chanson | Clip officiel", "Chanson"),
+            ("Песня (Официальный клип)", "Песня"),
+            ("Song (Live) 4K", "Song (Live)"),
+            ("Song - 4K", "Song"),
+            ("Amor en 4K", "Amor en 4K"),
+            ("Soy Oficial", "Soy Oficial"),
+            ("You and Official Video", "You and"),
+            ("India - Video", "India - Video"),
         ] {
             assert_eq!(without_noise(title), clean, "{title}");
             assert_eq!(without_noise(clean), clean, "again");
         }
+    }
+
+    #[test]
+    fn a_known_song_is_the_title_and_the_rest_is_about_the_recording() {
+        let known = ["Danza dell'autunno rosa", "Red", "Red Rain", "Tubular Bells", "Love"];
+        for (text, title) in [
+            (
+                "Danza dell'autunno rosa - Directo Revenidas 2024 - Vilaxoán - 4K",
+                Some("Danza dell'autunno rosa (Directo Revenidas 2024, Vilaxoán)"),
+            ),
+            ("DANZA DELL’AUTUNNO ROSA (Dal vivo) [4K]", Some("Danza dell'autunno rosa (Dal vivo)")),
+            ("Red Rain | Live @ Wembley 1986 [HD]", Some("Red Rain (Live @ Wembley 1986)")),
+            ("Red en directo Madrid", None),
+            ("Red en directo", Some("Red (en directo)")),
+            ("Red live at Wembley", Some("Red (live at Wembley)")),
+            ("Red - 12.07.2019 Lyon", Some("Red (Live, 12.07.2019 Lyon)")),
+            ("Red - Rock Festival 2019", Some("Red (Live, Rock Festival 2019)")),
+            ("Red (Akustische Version)", Some("Red (Akustische Version)")),
+            // Another song, or nothing that says it isn't.
+            ("Tubular Bells - Part Two", None),
+            ("Tubular Bells II", None),
+            ("Love Me Do", None),
+            ("Love Live Forever", None),
+            ("Red (1974)", None),
+            ("Red", None),
+            ("Red (Official Video)", None),
+            ("Something else (Live)", None),
+        ] {
+            assert_eq!(read(text, &known).map(|r| r.title).as_deref(), title, "{text}");
+        }
+    }
+
+    #[test]
+    fn what_was_read_reads_the_same_again() {
+        let known = ["Danza dell'autunno rosa"];
+        let first = read("Danza dell'autunno rosa - Directo Revenidas 2024 - Vilaxoán - 4K", &known).unwrap();
+        assert_eq!(read(&first.title, &known).unwrap().title, first.title);
+        let title = crate::title::Title::parse(&first.title);
+        assert_eq!(title.core(), "Danza dell'autunno rosa");
+        assert_eq!(title.version(), crate::title::RecordingVersion::Live);
     }
 }

@@ -7,7 +7,7 @@ use std::hash::Hash;
 use chorus_domain::entity::Genre;
 use chorus_domain::id::{ArtistId, Id, UserId};
 use chorus_domain::shuffle::{self, Algorithm, Entry, Seed, Weight};
-use chorus_store::{Editions, MixCandidate, Named, TrackRow, Years};
+use chorus_store::{Editions, MixCandidate, Named, TrackRow, Years, one_each};
 
 use crate::error::Result;
 use crate::library::fresh_seed;
@@ -94,7 +94,10 @@ impl Recommend<'_> {
             Some(a) if near.contains_key(&a) => Some((Pool::Related, near[&a])),
             _ => alike.contains(&c.track).then_some((Pool::Alike, 1.0)),
         };
-        let drawn = all.iter().filter(|c| middle.song != Some(c.track));
+        // Nor another version of the song in the middle.
+        let itself = all.iter().find(|c| middle.song == Some(c.track)).map(|c| c.song);
+        let all = one_each(all.into_iter().filter(|c| Some(c.song) != itself).collect());
+        let drawn = all.iter();
         Ok(draw(&drawn.filter_map(|c| Some((c, pool(c)?))).collect::<Vec<_>>(), size, seed))
     }
 
@@ -185,7 +188,7 @@ mod tests {
     use chorus_domain::shuffle::Taste;
 
     fn song(track: i64, artist: i64) -> MixCandidate {
-        MixCandidate { track, artist: Some(artist), album: artist, taste: Taste::default() }
+        MixCandidate { track, artist: Some(artist), album: artist, song: track, plain: true, taste: Taste::default() }
     }
 
     #[test]
@@ -222,5 +225,15 @@ mod tests {
         let liked = song(2, 1);
         assert_eq!(draw(&[(&hated, (Pool::Own, 1.0)), (&liked, (Pool::Own, 1.0))], 5, Seed(3)), [2]);
         assert_eq!(draw(&[(&hated, (Pool::Own, 1.0))], 5, Seed(3)), [0_i64; 0]);
+    }
+
+    #[test]
+    fn a_list_has_one_version_of_a_song_the_song_itself_if_it_can() {
+        let live = MixCandidate { song: 1, plain: false, ..song(2, 1) };
+        let other = song(3, 1);
+        let ids = |all: Vec<MixCandidate>| one_each(all).iter().map(|c| c.track).collect::<Vec<_>>();
+        assert_eq!(ids(vec![live, song(1, 1), other]), [1, 3]);
+        let hated = MixCandidate { taste: Taste { hated: true, ..Taste::default() }, ..song(1, 1) };
+        assert_eq!(ids(vec![hated, live, other]), [2, 3], "the live one, when the song is disliked");
     }
 }

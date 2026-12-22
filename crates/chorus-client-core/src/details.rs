@@ -365,6 +365,7 @@ mod tests {
                 credited_as: Some("S.".into()),
                 source: FactSource::MusicBrainz,
             }],
+            versions: vec![],
             hidden: false,
             owned: true,
         };

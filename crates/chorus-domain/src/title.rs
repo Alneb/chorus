@@ -13,11 +13,12 @@
 //!   never share a core.
 //! - Remasters are the same recording (owner + MusicBrainz), so `Remaster` is a decoration, never
 //!   a [`RecordingVersion`].
-//! - Classification works on folded words (accents and case dropped), English and Spanish (the
-//!   owner's library has both).
+//! - Classification works on folded words (accents and case dropped), in the languages of
+//!   [`crate::words`].
 
 use crate::key::NameKey;
 use crate::matching::fold;
+use crate::words::{Says, Text};
 
 crate::wire_enum! {
     /// What kind of recording this is (`recording.version`). A remaster is not one of them.
@@ -76,8 +77,7 @@ impl Title {
         let mut decorations = Vec::new();
         let mut edition = false;
         while let Some((rest, d)) = strip_one(&core) {
-            let cut = fold(core.get(rest.len()..).unwrap_or_default());
-            edition |= cut.split(|c: char| !c.is_alphanumeric()).any(|w| EDITION.contains(&w));
+            edition |= Text::of(core.get(rest.len()..).unwrap_or_default()).says_edition();
             decorations.push(d);
             core = rest;
         }
@@ -180,6 +180,7 @@ pub fn mentions_live(s: &str) -> bool {
     Title::parse(s).version() == RecordingVersion::Live
         || k.contains(" live at ")
         || k.contains(" live in ")
+        || Text::of(s).has_live_phrase()
         || k.ends_with(" live ")
 }
 
@@ -263,13 +264,21 @@ fn strip_one(s: &str) -> Option<(String, Decoration)> {
         }
         return None;
     }
-    // " - suffix": only the last one, and only when recognised.
+    // " - suffix": only the last one, and only when recognised, or a concert's with its place behind
+    // it ("Song - Directo Revenidas 2024 - Vilaxoán").
     if let Some(at) = s.rfind(" - ") {
         let head = s[..at].trim_end();
         if !head.is_empty()
             && let Some(d) = classify(&s[at + 3..])
         {
             return Some((head.to_owned(), d));
+        }
+        if let Some((name, place)) = head.rsplit_once(" - ")
+            && !name.trim().is_empty()
+            && classify(place) == Some(Decoration::Version(RecordingVersion::Live))
+            && !names_a_part(&s[at + 3..])
+        {
+            return Some((name.trim_end().to_owned(), Decoration::Version(RecordingVersion::Live)));
         }
     }
     // A bare " feat. X" at the end.
@@ -286,59 +295,56 @@ fn strip_one(s: &str) -> Option<(String, Decoration)> {
     None
 }
 
-/// Words that mark another edition of the same album.
-const EDITION: &[&str] =
-    &["deluxe", "edition", "edicion", "expanded", "anniversary", "aniversario", "bonus", "reissue", "collector"];
-
 /// What a decoration's text says, or `None` when it is part of the name.
-fn classify(text: &str) -> Option<Decoration> {
-    let f = fold(text);
-    let words: Vec<&str> = f.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
-    let has = |w: &str| words.contains(&w);
-    let starts = |p: &str| words.iter().any(|w| w.starts_with(p));
-    let phrase = |p: &str| f.contains(p);
-    let first = words.first().copied().unwrap_or("");
-
+pub(crate) fn classify(text: &str) -> Option<Decoration> {
+    let said = Text::of(text);
+    let words = said.words();
     // A version wins over everything else: a live remaster is live.
-    let version = if has("live") || phrase("en vivo") || phrase("en directo") || has("directo") {
-        Some(RecordingVersion::Live)
-    } else if has("cover") {
-        Some(RecordingVersion::Cover)
-    } else if has("demo") {
-        Some(RecordingVersion::Demo)
-    } else if has("acoustic") || starts("acustic") || has("unplugged") {
-        Some(RecordingVersion::Acoustic)
-    } else if has("instrumental") {
-        Some(RecordingVersion::Instrumental)
-    } else if starts("rerecord") || phrase("re record") || phrase("taylor s version") || phrase("taylors version") {
-        Some(RecordingVersion::ReRecording)
-    } else if has("mono") || has("stereo") {
-        // Different mixes; the word "mix" in them is not a remix.
-        Some(RecordingVersion::Other)
-    } else if starts("remix") || has("rmx") || has("mix") || has("dub") {
-        Some(RecordingVersion::Remix)
-    } else if has("edit") || ((has("radio") || has("single")) && has("version")) {
-        Some(RecordingVersion::Edit)
-    } else {
-        None
-    };
-    if let Some(v) = version {
-        return Some(Decoration::Version(v));
+    match said.says() {
+        Some(Says::Version(v)) => return Some(Decoration::Version(v)),
+        Some(Says::Remaster) => return Some(Decoration::Remaster),
+        Some(Says::Edition) => return Some(Decoration::Edition),
+        Some(Says::Upload | Says::Beside) | None => {}
     }
-    if starts("remaster") {
-        return Some(Decoration::Remaster);
-    }
-    if EDITION.iter().any(|w| has(w)) || (has("special") && words.len() <= 3) {
+    if words.contains(&"special") && words.len() <= 3 {
         return Some(Decoration::Edition);
     }
     // Spanish "con"/"de" are left alone: "(Con Te Partirò)", "(De Amor)" are names.
-    if matches!(first, "feat" | "ft" | "featuring") && words.len() > 1 {
-        return Some(Decoration::Featuring);
+    match words.first() {
+        Some(&("feat" | "ft" | "featuring")) if words.len() > 1 => Some(Decoration::Featuring),
+        Some(&("including" | "incl" | "inc" | "from")) if words.len() > 1 => Some(Decoration::Note),
+        _ => None,
     }
-    if matches!(first, "including" | "incl" | "inc" | "from") && words.len() > 1 {
-        return Some(Decoration::Note);
-    }
-    None
+}
+
+/// Whether a text numbers a part or names one ("Part Two", "Pt. 3", "Reprise", "II"): what follows a
+/// known title so is another song.
+pub(crate) fn names_a_part(text: &str) -> bool {
+    const PARTS: [&str; 18] = [
+        "part",
+        "pt",
+        "parte",
+        "partie",
+        "teil",
+        "deel",
+        "del",
+        "czesc",
+        "часть",
+        "vol",
+        "volume",
+        "reprise",
+        "suite",
+        "movement",
+        "act",
+        "interlude",
+        "intro",
+        "outro",
+    ];
+    let f = fold(text);
+    let mut words = f.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+    let Some(first) = words.next() else { return false };
+    let Some(next) = words.next() else { return PARTS.contains(&first) || part_number(first).is_some() };
+    PARTS.contains(&first) && (part_number(next).is_some() || next.bytes().all(|b| b.is_ascii_digit()))
 }
 
 #[cfg(test)]
@@ -399,8 +405,16 @@ mod tests {
 
     #[test]
     fn real_names_keep_their_suffixes() {
-        for t in ["Tubular Bells - Part One", "Thick as a Brick (Part 1)", "Hey Jude", "(I Can't Get No) Satisfaction"]
-        {
+        for t in [
+            "Tubular Bells - Part One",
+            "Thick as a Brick (Part 1)",
+            "Hey Jude",
+            "(I Can't Get No) Satisfaction",
+            "Live and Let Die",
+            "Directo al corazón",
+            "Artist - Directo al corazón",
+            "Video Killed the Radio Star",
+        ] {
             let p = Title::parse(t);
             assert_eq!(p.core(), t, "{t}");
             assert!(p.decorations().is_empty(), "{t}");
@@ -426,6 +440,9 @@ mod tests {
             ("Cloudbusting - 2018 Remaster", RecordingVersion::Original),
             ("Hurt (Cover)", RecordingVersion::Cover),
             ("Song - Acoustic Cover", RecordingVersion::Cover),
+            ("Canción - Directo Festival 2024 - Vilagarcía", RecordingVersion::Live),
+            ("Canzone (Dal vivo)", RecordingVersion::Live),
+            ("Song (Karaoke)", RecordingVersion::Karaoke),
             // The first version word wins: a live cover is a cover (another artist's recording).
             ("Song (Cover Version) [Live]", RecordingVersion::Cover),
         ];

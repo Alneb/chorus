@@ -189,6 +189,24 @@ pub struct RoleDto {
     pub source: FactSource,
 }
 
+/// Another recording of a song: the song itself, a concert's take, a demo, a remix.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct OtherVersion {
+    pub id: RecordingUid,
+    pub title: String,
+    pub version: Option<RecordingVersion>,
+    pub duration_ms: Option<u64>,
+    /// A file of it is here.
+    pub owned: bool,
+    /// The song itself; the others are versions of it.
+    pub is_song: bool,
+    /// What plays it.
+    pub track: Option<TrackUid>,
+    /// The album it plays from.
+    pub album: Option<String>,
+}
+
 /// `GET /api/library/recordings/{id}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -203,6 +221,9 @@ pub struct RecordingPage {
     /// Oldest edition first.
     pub appearances: Vec<AppearanceDto>,
     pub roles: Vec<RoleDto>,
+    /// The song it is a version of (first, `is_song`), and the other versions of it that are here.
+    #[serde(default)]
+    pub versions: Vec<OtherVersion>,
     /// A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md).
     #[serde(default)]
     pub hidden: bool,

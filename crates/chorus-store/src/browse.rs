@@ -422,6 +422,8 @@ impl Store {
             r#"SELECT t.id AS "id!: i64" FROM track t JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id
                WHERE t.release_id = ? AND rec.hidden = 0
+                 AND NOT EXISTS (SELECT 1 FROM recording_relation x JOIN track o ON o.recording_id = x.to_recording AND o.release_id = t.release_id
+                                 WHERE x.from_recording = t.recording_id AND x.kind = 'medley_of')
                ORDER BY m.position, COALESCE(t.position, 0), rtrim(t.number, '0123456789'),
                         length(t.number), t.number, t.title, t.id"#,
             raw
