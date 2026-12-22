@@ -23,7 +23,7 @@ Two lines of work that can run side by side; they start once step 1 is done.
 **Discovery**
 1. **Radar:** new releases from the artists you like, as a shelf and a playlist [G-182].
 2. **One search:** library, catalogue and streaming services in one list, each song once [G-169, G-187].
-3. **A model of your taste** [G-183]. It learns from what you play, skip, love and keep, starting from
+3. **A model of your taste** [G-183], planned in [TASTE-MODEL](design/TASTE-MODEL.md). It learns from what you play, skip, love and keep, starting from
    patterns in public listening data. It proposes; one ranker mixes it with the other sources, says
    why, and has a dial from familiar to adventurous. First a design with a measured baseline: it
    ships only if it beats today's suggestions on listens held back from it. Streaming popularity is

@@ -17,7 +17,7 @@
 [FINGERPRINTS](design/FINGERPRINTS.md) · [MANUAL-EDITS](design/MANUAL-EDITS.md) · [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) (not built)
 
 **Playing:** [CONNECT](design/CONNECT.md) (the queue, several devices) · [SHUFFLE](design/SHUFFLE.md) ·
-[COPY-RULES](design/COPY-RULES.md) (which copy plays) · [DISCOVERY](design/DISCOVERY.md) (streams, search, suggestions) · [SEARCH](design/SEARCH.md)
+[COPY-RULES](design/COPY-RULES.md) (which copy plays) · [DISCOVERY](design/DISCOVERY.md) (streams, search, suggestions) · [TASTE-MODEL](design/TASTE-MODEL.md) (the plan for a model of your taste) · [SEARCH](design/SEARCH.md)
 
 **Listens:** [SCROBBLES](design/SCROBBLES.md) · [SINKS-IMPORTS](design/SINKS-IMPORTS.md) · [LISTEN-MERGE](design/LISTEN-MERGE.md)
 
