@@ -6,11 +6,11 @@
 use std::collections::HashMap;
 
 use chorus_domain::entity::{Artist, Genre, Playlist, Release, Track};
-use chorus_domain::id::{Id, Uid};
+use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::time::UnixMs;
 use uuid::Uuid;
 
-use crate::browse::{id_list, uid_of};
+use crate::browse::{id_list, u32_of, uid_of};
 use crate::{Result, Store};
 
 /// What a list is ordered and filtered by. Fields a kind lacks are empty.
@@ -41,6 +41,9 @@ pub struct ListScope {
     /// Also what only plays from a stream. A whole library's lists are what is here; a search, what
     /// somebody loves or played, and an artist's or album's own page show all that plays.
     pub streams: bool,
+    /// Also the streamed albums this person saved with their songs, and the streamed songs they love: with what is
+    /// here, that is their library ("All" in every client; chorus-client-core `where_is`).
+    pub saved_by: Option<UserId>,
 }
 
 /// The library item a public id names, whatever its kind.
@@ -63,7 +66,7 @@ fn list(ids: Option<&Vec<i64>>) -> Result<Option<String>> {
 impl ListScope {
     /// Its sides as the queries take them: albums, artists, album artists, genres.
     fn sides(&self) -> Result<[Option<String>; 4]> {
-        let Self { albums, artists, album_artists, genres, front: _, streams: _ } = self;
+        let Self { albums, artists, album_artists, genres, front: _, streams: _, saved_by: _ } = self;
         Ok([list(albums.as_ref())?, list(artists.as_ref())?, list(album_artists.as_ref())?, list(genres.as_ref())?])
     }
 }
@@ -91,13 +94,16 @@ impl Store {
                       ra.text AS album, m.position AS disc, ifnull(t.position, 1000000) AS number,
                       y.year AS year, rec.created_at AS added, ifnull(rec.duration_ms, 0) AS duration_ms
                FROM track t
-               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND (?5 OR rec.owned = 1)
+               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND (?5 OR ?6 IS NOT NULL OR rec.owned = 1)
                JOIN release r ON r.id = t.release_id AND r.hidden = 0
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                JOIN medium m ON m.id = t.medium_id
                LEFT JOIN release_year y ON y.release_id = r.id
                LEFT JOIN artist_credit_part c ON c.credit_id = t.credit_id AND c.position = 0
                WHERE EXISTS (SELECT 1 FROM copy k WHERE k.track_id = t.id AND k.playable = 1)
+                 AND (?5 OR rec.owned = 1 OR r.owned = 1
+                      OR EXISTS (SELECT 1 FROM liked l WHERE l.user_id = ?6 AND l.recording_id = rec.id AND l.feeling = 'love')
+                      OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?6 AND s.release_group_id = r.release_group_id))
                  AND (?1 IS NULL OR t.release_id IN (SELECT value FROM json_each(?1)))
                  AND (?2 IS NULL OR t.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?2))))
                  AND (?3 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?3))))
@@ -108,6 +114,7 @@ impl Store {
         .bind(album_artists)
         .bind(genres)
         .bind(scope.streams)
+        .bind(scope.saved_by.map(UserId::raw))
         .fetch_all(self.reader())
         .await?)
     }
@@ -127,7 +134,8 @@ impl Store {
                LEFT JOIN release_year y ON y.release_id = r.id
                LEFT JOIN artist_credit_part c ON c.credit_id = r.credit_id AND c.position = 0
                WHERE r.hidden = 0 AND (r.owned = 1 OR (?6 AND EXISTS (SELECT 1 FROM track t JOIN copy k ON k.track_id = t.id
-                              WHERE t.release_id = r.id AND k.playable = 1)))
+                              WHERE t.release_id = r.id AND k.playable = 1))
+                      OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?7 AND s.release_group_id = r.release_group_id))
                  AND (?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)))
                  AND (?2 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?2)))
                       OR r.id IN (SELECT t.release_id FROM track t JOIN artist_credit_part p ON p.credit_id = t.credit_id WHERE p.artist_id IN (SELECT value FROM json_each(?2))))
@@ -141,6 +149,7 @@ impl Store {
         .bind(genres)
         .bind(scope.front)
         .bind(scope.streams)
+        .bind(scope.saved_by.map(UserId::raw))
         .fetch_all(self.reader())
         .await?)
     }
@@ -155,11 +164,13 @@ impl Store {
                FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
                WHERE a.hidden = 0
                  AND (EXISTS (SELECT 1 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id
-                              WHERE c.artist_id = a.id AND r.hidden = 0 AND (r.owned = 1 OR (?3 AND EXISTS (SELECT 1 FROM track t JOIN copy k ON k.track_id = t.id
+                              WHERE c.artist_id = a.id AND r.hidden = 0 AND (r.owned = 1 OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?4 AND s.release_group_id = r.release_group_id)
+                                      OR (?3 AND EXISTS (SELECT 1 FROM track t JOIN copy k ON k.track_id = t.id
                                               WHERE t.release_id = r.id AND k.playable = 1))))
                       OR (NOT ?1 AND EXISTS (SELECT 1 FROM artist_credit_part c JOIN track t ON t.credit_id = c.credit_id
                               JOIN recording rec ON rec.id = t.recording_id
-                              WHERE c.artist_id = a.id AND rec.hidden = 0 AND (rec.owned = 1 OR (?3 AND EXISTS (SELECT 1 FROM copy k WHERE k.track_id = t.id AND k.playable = 1))))))
+                              WHERE c.artist_id = a.id AND rec.hidden = 0 AND (rec.owned = 1 OR (?3 AND EXISTS (SELECT 1 FROM copy k WHERE k.track_id = t.id AND k.playable = 1)))))
+                      OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?4 AND s.artist_id = a.id))
                  AND (?2 IS NULL OR a.id IN (SELECT c.artist_id FROM track_genre g JOIN track t ON t.id = g.track_id
                               JOIN release r ON r.id = t.release_id
                               JOIN artist_credit_part c ON c.credit_id = r.credit_id OR (NOT ?1 AND c.credit_id = t.credit_id)
@@ -168,8 +179,23 @@ impl Store {
         .bind(leads)
         .bind(genres)
         .bind(scope.streams)
+        .bind(scope.saved_by.map(UserId::raw))
         .fetch_all(self.reader())
         .await?)
+    }
+
+    /// How many of each album's playable songs are files here.
+    pub async fn files_of(&self, releases: &[i64]) -> Result<HashMap<i64, u32>> {
+        let rows: Vec<(i64, i64)> = sqlx::query_as(
+            "SELECT t.release_id, COUNT(*) FROM track t
+             WHERE t.release_id IN (SELECT value FROM json_each(?1))
+               AND EXISTS (SELECT 1 FROM copy k WHERE k.track_id = t.id AND k.kind = 'local' AND k.status = 'present')
+             GROUP BY t.release_id",
+        )
+        .bind(id_list(releases)?)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(|(id, n)| (id, u32_of(n))).collect())
     }
 
     /// The public id and name of every shown genre.

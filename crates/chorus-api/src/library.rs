@@ -59,6 +59,10 @@ pub struct Paging {
     /// `from` lists the latest first. Excludes `order`, `saved` and `after`.
     pub from: Option<i32>,
     pub to: Option<i32>,
+    /// The caller's whole library: with what is here as files, the streamed albums they saved (and their songs) and
+    /// the streamed songs they love. Excludes `after` and `saved`.
+    #[serde(default)]
+    pub all: bool,
 }
 
 /// How the library's albums and songs are ordered.
@@ -88,16 +92,27 @@ enum Way<Indexed> {
 }
 
 impl AlbumSort {
-    /// `None`: an index has this order.
-    fn worked<T>(self) -> Option<Way<T>> {
+    /// The same order, worked out: over a list no index has.
+    fn sorts(self) -> Vec<(ListSort, bool)> {
         let first = match self {
+            Self::Newest => (ListSort::Added, true),
+            Self::Name => return vec![(ListSort::Name, false)],
+            Self::Artist => (ListSort::Artist, false),
+            Self::Random => return vec![(ListSort::Random, false)],
             Self::Year => (ListSort::Year, true),
             Self::Length => (ListSort::Length, false),
             Self::Plays => (ListSort::Plays, true),
             Self::Rating => (ListSort::Rating, true),
-            Self::Newest | Self::Name | Self::Artist | Self::Random => return None,
         };
-        Some(Way::Worked(vec![first, (ListSort::Name, false)]))
+        vec![first, (ListSort::Name, false)]
+    }
+
+    /// `None`: an index has this order.
+    fn worked<T>(self) -> Option<Way<T>> {
+        match self {
+            Self::Year | Self::Length | Self::Plays | Self::Rating => Some(Way::Worked(self.sorts())),
+            Self::Newest | Self::Name | Self::Artist | Self::Random => None,
+        }
     }
 
     fn of_albums(self) -> Way<AlbumOrder> {
@@ -107,6 +122,10 @@ impl AlbumSort {
             Self::Random => AlbumOrder::Random,
             _ => AlbumOrder::Newest,
         }))
+    }
+
+    fn of_whole_library(self) -> Result<Vec<(ListSort, bool)>, ApiError> {
+        if matches!(self, Self::Random) { self.of_tracks().map(|_| Vec::new()) } else { Ok(self.sorts()) }
     }
 
     fn of_tracks(self) -> Result<Way<TrackOrder>, ApiError> {
@@ -127,9 +146,12 @@ async fn worked_page(
     user: UserId,
     kind: ListKind,
     sorts: Vec<(ListSort, bool)>,
+    years: Vec<i32>,
+    all: bool,
     (offset, limit): (u32, u32),
 ) -> Result<Vec<i64>, ApiError> {
-    let wish = ListWish { sorts, scope: ListScope { front: true, ..ListScope::default() }, ..ListWish::default() };
+    let scope = ListScope { front: true, saved_by: all.then_some(user), ..ListScope::default() };
+    let wish = ListWish { sorts, scope, years, ..ListWish::default() };
     let all = state.lists.ids(state.svc(), user, kind, wish).await.map_err(service_err)?;
     Ok(all.iter().skip(offset as usize).take(limit as usize).copied().collect())
 }
@@ -139,13 +161,14 @@ pub(crate) async fn ordered_tracks(
     state: &ApiState,
     user: UserId,
     sort: AlbumSort,
+    all: bool,
     (offset, limit): (u32, u32),
 ) -> Result<Vec<TrackRow>, ApiError> {
     let library = state.svc().library();
-    match sort.of_tracks()? {
+    match if all { Way::Worked(sort.of_whole_library()?) } else { sort.of_tracks()? } {
         Way::Read(order) => library.tracks_ordered(order, limit, offset).await,
         Way::Worked(sorts) => {
-            let ids = worked_page(state, user, ListKind::Songs, sorts, (offset, limit)).await?;
+            let ids = worked_page(state, user, ListKind::Songs, sorts, Vec::new(), all, (offset, limit)).await?;
             library.track_rows(&ids).await
         }
     }
@@ -160,9 +183,9 @@ impl Paging {
     /// The keyset start, when this is a keyset request (refusing a mix of both kinds).
     pub(crate) fn keyset(&self) -> Result<Option<i64>, ApiError> {
         match self.after {
-            Some(_) if self.offset != 0 || self.order.is_some() || self.saved || self.from.is_some() => {
+            Some(_) if self.offset != 0 || self.order.is_some() || self.saved || self.all || self.from.is_some() => {
                 Err(ApiError::BadRequest(
-                    "`after` (keyset paging, id order) excludes `offset`, `order`, `saved` and `from`",
+                    "`after` (keyset paging, id order) excludes `offset`, `order`, `saved`, `all` and `from`",
                 ))
             }
             Some(a) if a < 0 => Err(ApiError::BadRequest("`after` is an id (0 for the first page)")),
@@ -194,6 +217,7 @@ pub(crate) fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto
         track_count: a.song_count,
         duration_ms: a.duration_ms,
         cover_url: urls.signed(state, SignedKind::Cover, a.uid),
+        files: None,
     }
 }
 
@@ -242,6 +266,12 @@ pub async fn artists(
             let k = state.svc().library().artists_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
             (k.items, k.next)
         }
+        None if p.all => {
+            let user = auth.principal.user().id;
+            let (kind, sorts) = (ListKind::Artists { leads: true }, AlbumSort::Name.sorts());
+            let ids = worked_page(&state, user, kind, sorts, Vec::new(), true, (p.offset, p.limit())).await?;
+            (state.svc().library().artist_rows(&ids).await.map_err(|e| store_err(&e))?, None)
+        }
         None => (state.svc().library().artists_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
     };
     let urls = Urls::for_principal(&auth.principal);
@@ -267,7 +297,8 @@ pub async fn artist(
 }
 
 /// List albums: one edition of each (its album's default), the others on its page. With `after`,
-/// every edition, for full copies. With `saved`, the loved albums that have no file here.
+/// every edition, for full copies. With `saved`, the loved albums that have no file here; with
+/// `all`, those and what is here.
 #[utoipa::path(get, path = "/api/library/albums", tag = "library", params(Paging),
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Page<AlbumDto>), (status = 400, description = "unknown `order`, or `after` mixed with `offset`/`order`")))]
@@ -283,6 +314,20 @@ pub async fn albums(
         let user = auth.principal.user().id;
         let saved = state.svc().library().saved_albums(user, p.offset, p.limit()).await;
         (saved.map_err(|e| store_err(&e))?, None)
+    } else if p.all {
+        let user = auth.principal.user().id;
+        let (from, to) = (p.from.unwrap_or_default(), p.to.or(p.from).unwrap_or_default());
+        // By year, the latest first when asked for backwards, as below.
+        let (years, sorts) = match p.from {
+            Some(_) if from.abs_diff(to) <= 200 => {
+                let sorts = vec![(ListSort::Year, from > to), (ListSort::Name, false)];
+                ((from.min(to)..=from.max(to)).collect(), sorts)
+            }
+            Some(_) => return Err(ApiError::BadRequest("`from` and `to` are at most 200 years apart")),
+            None => (Vec::new(), p.order.unwrap_or(AlbumSort::Newest).sorts()),
+        };
+        let ids = worked_page(&state, user, ListKind::Albums, sorts, years, true, (p.offset, p.limit())).await?;
+        (state.svc().library().album_rows(&ids).await.map_err(|e| store_err(&e))?, None)
     } else if let Some(from) = p.from {
         let years = (from, p.to.unwrap_or(from));
         let rows = state.svc().library().albums_of_years(years, Editions::Front, p.offset, p.limit()).await;
@@ -293,14 +338,20 @@ pub async fn albums(
             Way::Read(order) => library.albums(order, Editions::Front, p.offset, p.limit()).await,
             Way::Worked(sorts) => {
                 let user = auth.principal.user().id;
-                let ids = worked_page(&state, user, ListKind::Albums, sorts, (p.offset, p.limit())).await?;
+                let ids = worked_page(&state, user, ListKind::Albums, sorts, Vec::new(), false, (p.offset, p.limit())).await?;
                 library.album_rows(&ids).await
             }
         };
         (rows.map_err(|e| store_err(&e))?, None)
     };
     let urls = Urls::for_principal(&auth.principal);
-    Ok(Json(p.page(rows.iter().map(|r| album_dto(&state, &urls, r)).collect(), next)))
+    let ids: Vec<i64> = rows.iter().map(|r| r.id.raw()).collect();
+    let files = state.svc().library().files_of(&ids).await.map_err(|e| store_err(&e))?;
+    let dto = |r: &AlbumRow| AlbumDto {
+        files: Some(files.get(&r.id.raw()).copied().unwrap_or(0)),
+        ..album_dto(&state, &urls, r)
+    };
+    Ok(Json(p.page(rows.iter().map(dto).collect(), next)))
 }
 
 /// The years the library's albums are from, the latest first.
@@ -349,7 +400,11 @@ pub async fn tracks(
         (k.items, k.next)
     } else {
         let rows = match p.order {
-            Some(sort) => ordered_tracks(&state, auth.principal.user().id, sort, (p.offset, p.limit())).await?,
+            Some(sort) => ordered_tracks(&state, auth.principal.user().id, sort, p.all, (p.offset, p.limit())).await?,
+            None if p.all => {
+                let user = auth.principal.user().id;
+                ordered_tracks(&state, user, AlbumSort::Name, true, (p.offset, p.limit())).await?
+            }
             None => library.tracks_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?,
         };
         (rows, None)

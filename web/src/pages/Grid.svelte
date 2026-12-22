@@ -1,13 +1,19 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   // Albums or artists in a grid, more as you scroll.
   import { GRID, gridAlbums, gridArtists, type Album, type AlbumList, type Artist, type Order } from "../lib/data";
+  import { byOrder, deviceMusic } from "../lib/deviceMusic.svelte";
+  import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
+  import { offline } from "../lib/offline.svelte";
+  import { prefs } from "../lib/prefs.svelte";
   import AlbumCard from "../lib/ui/AlbumCard.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import { Pages } from "../lib/pages";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Sort from "../lib/ui/Sort.svelte";
+  import Where from "../lib/ui/Where.svelte";
   import Years from "../lib/ui/Years.svelte";
 
   const { kind }: { kind: "albums" | "artists" } = $props();
@@ -21,26 +27,35 @@
   let done = $state(false);
   let end: HTMLElement | undefined = $state();
 
-  function asked(): AlbumList {
+  /** Away from the server only this device's music plays. */
+  const where = $derived(offline.available && offline.away ? "device" : prefs.where === "device" && !offline.available ? "all" : prefs.where);
+  const here = $derived(where !== "device" ? [] : byOrder(deviceMusic.albums, order, (a) => ({ name: a.name, artist: a.artist, year: a.year, length: a.songs })));
+  deviceMusic.follow();
+
+  function asked(): AlbumList | `all ${AlbumList}` {
     if (saved) return "saved";
-    return span === null ? order : `${span.from}-${span.to}`;
+    const list: AlbumList = span === null ? order : `${span.from}-${span.to}`;
+    return where === "server" ? list : `all ${list}`;
   }
+  /** How much of an album the server has, where that isn't all. */
+  const partly = (a: Album): string | undefined =>
+    where === "server" && a.files !== null && a.files !== undefined && a.files < a.track_count ? `${a.artist} · ${String(a.files)} of ${String(a.track_count)} on the server` : undefined;
 
   const ofAlbums = new Pages<Album>({
     read: async (offset) => {
       const list = asked();
       const items = await gridAlbums(list, offset);
-      return { items, last: items.length < GRID || list === "random" };
+      return { items, last: items.length < GRID || list.endsWith("random") };
     },
     last: () => gridAlbums.last(asked()),
     show: (items, all) => { [albums, done] = [items, all]; },
   });
   const ofArtists = new Pages<Artist>({
     read: async (offset) => {
-      const items = await gridArtists(offset);
+      const items = await gridArtists(offset, where !== "server");
       return { items, last: items.length < GRID };
     },
-    last: () => gridArtists.last(),
+    last: () => gridArtists.last(where !== "server"),
     show: (items, all) => { [artists, done] = [items, all]; },
   });
   const pages = $derived(kind === "albums" ? ofAlbums : ofArtists);
@@ -52,8 +67,14 @@
 
   function again(): void {
     done = false;
-    notices.attempt(ofAlbums.again());
+    notices.attempt(pages.again());
   }
+  let before = untrack(() => where);
+  $effect(() => {
+    if (where === before) return;
+    before = where;
+    if (where !== "device") again();
+  });
 
   $effect(() => {
     if (end === undefined) return;
@@ -69,20 +90,25 @@
 </script>
 
 <LibraryHead page={kind}>
+  <Where />
   {#if kind === "albums"}
-    <button type="button" class="quiet small" aria-pressed={saved} title="Albums you saved that aren’t here as files" onclick={() => { saved = !saved; again(); }}><Icon name="heart" fill={saved} size={16} />Saved</button>
-    {#if !saved && span === null}<Sort {order} change={sortBy} />{/if}
+    {#if where !== "device"}<button type="button" class="quiet small" aria-pressed={saved} title="Albums you saved that aren’t here as files" onclick={() => { saved = !saved; again(); }}><Icon name="heart" fill={saved} size={16} />Saved</button>{/if}
+    {#if where === "device" || !saved && span === null}<Sort {order} change={sortBy} />{/if}
   {/if}
 </LibraryHead>
-{#if kind === "albums" && !saved}<Years {span} choose={(s) => { span = s; again(); }} />{/if}
+{#if kind === "albums" && !saved && where !== "device"}<Years {span} choose={(s) => { span = s; again(); }} />{/if}
 <div class="grid">
-  {#if kind === "albums"}
-    {#each albums as a (a.id)}<AlbumCard album={a} />{/each}
+  {#if where === "device"}
+    {#if kind === "albums"}{#each here as a (a.id)}<AlbumCard album={a} note={`${a.artist} · ${count(a.songs, "song")}`} />{/each}
+    {:else}{#each deviceMusic.artists as a (a.id)}<ArtistCard artist={a} />{/each}{/if}
+  {:else if kind === "albums"}
+    {#each albums as a (a.id)}<AlbumCard album={a} note={partly(a)} />{/each}
   {:else}
     {#each artists as a (a.id)}<ArtistCard artist={a} />{/each}
   {/if}
 </div>
-{#if done && saved && albums.length === 0}<p>No saved albums yet. Open an album you don’t have and press Save album.</p>
+{#if where === "device"}{#if deviceMusic.songs.length === 0}<p>Nothing is on this device yet. Open an album, an artist or a playlist and press the arrow: its songs then play without a connection.</p>{/if}
+{:else if done && saved && albums.length === 0}<p>No saved albums yet. Open an album you don’t have and press Save album.</p>
 {:else if done && albums.length + artists.length === 0}<p>Your library is empty. Add a music folder on the server and scan it.</p>{/if}
 <div bind:this={end}></div>
 

@@ -40,6 +40,27 @@ pub struct Song {
     pub letter: String,
 }
 
+/// Which part of the library a list shows (chorus-client-core `where_is`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum Where {
+    #[default]
+    All,
+    /// The server has a file of it.
+    Server,
+    /// It plays on this phone without the server.
+    Phone,
+}
+
+impl From<Where> for chorus_client_core::where_is::Where {
+    fn from(at: Where) -> Self {
+        match at {
+            Where::All => Self::All,
+            Where::Server => Self::Server,
+            Where::Phone => Self::Device,
+        }
+    }
+}
+
 /// A streamed song's way into the library's files on the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
 pub enum Own {
@@ -86,6 +107,8 @@ pub struct Album {
     pub year: Option<i32>,
     pub cover: Option<String>,
     pub songs: u32,
+    /// How many of them the server has as files.
+    pub files: u32,
     /// How many of them play without the server.
     pub here: u32,
     pub loved: bool,
@@ -118,6 +141,8 @@ pub struct Playlist {
     pub editable: bool,
     /// The person's own folder it is in.
     pub folder: Option<String>,
+    /// How many of its songs the server has as files.
+    pub files: u32,
     /// How many of its songs play without the server.
     pub here: u32,
     /// As [`Album::letter`].

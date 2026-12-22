@@ -48,18 +48,13 @@ import uniffi.chorus.KeptHere
 import uniffi.chorus.Place
 import uniffi.chorus.Status
 
-/** What was asked for, then what came of it, looked through as the library is, then what the server downloads. */
-private val PARTS = listOf("What you keep", "Albums", "Artists", "Songs", "On the server")
-
-/** Those of [PARTS] that are the library's lists, by their place there. */
-private val LISTS = mapOf(1 to 0, 2 to 1, 3 to 3)
+/** What was asked for here, and what the server downloads. The music itself is in the Library, which can show either part. */
+private val PARTS = listOf("This phone", "The server")
 
 /** The music on this phone, and what the server downloads into the library. */
 @Composable
 fun DownloadsScreen() {
   val model = LocalModel.current
-  val lists by model.lists.collectAsStateWithLifecycle()
-  val loved by model.onlyLoved.collectAsStateWithLifecycle()
   var part by rememberSaveable { mutableIntStateOf(0) }
   val places = rememberSaveableStateHolder()
   Column(Modifier.fillMaxSize()) {
@@ -68,14 +63,7 @@ fun DownloadsScreen() {
       itemsIndexed(PARTS) { i, says -> Quiet(says, on = i == part) { part = i } }
     }
     places.SaveableStateProvider(part) {
-      val list = LISTS[part]
-      val here = remember(lists, loved) { lists.here().run { if (loved) loved() else this } }
-      when {
-        part == 0 -> Keeping()
-        list == null -> OnServer()
-        !loved && here.songs.isEmpty() -> Message("Nothing is on this phone yet", "Open an album, an artist or a playlist and tap the arrow: its songs then play without a connection.", null) {}
-        else -> Kind(list, here, true)
-      }
+      if (part == 0) Keeping() else OnServer()
     }
   }
 }

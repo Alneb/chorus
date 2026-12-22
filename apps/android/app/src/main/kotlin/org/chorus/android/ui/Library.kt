@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -25,7 +26,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,6 +65,7 @@ import uniffi.chorus.Playlist
 import uniffi.chorus.Song
 import uniffi.chorus.SortWay
 import uniffi.chorus.Sorting
+import uniffi.chorus.Where
 
 /** The first ones are read from this phone. */
 private val KINDS = listOf("Albums", "Artists", "Playlists", "Songs", "Genres", "Composers", "Decades")
@@ -71,7 +75,9 @@ val GUTTER = 16.dp
 fun LibraryScreen() {
   val model = LocalModel.current
   val nav = LocalNav.current
-  val lists by model.lists.collectAsStateWithLifecycle()
+  val part by model.part.collectAsStateWithLifecycle()
+  val at by model.where.collectAsStateWithLifecycle()
+  val whole by model.lists.collectAsStateWithLifecycle()
   var kind by rememberSaveable { mutableIntStateOf(0) }
   val places = rememberSaveableStateHolder()
   Column(Modifier.fillMaxSize()) {
@@ -80,65 +86,54 @@ fun LibraryScreen() {
       Press(Glyph.KEEP, "Downloads", { nav.go(Screen.Aside(Side.DOWNLOADS)) })
       Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
     }
-    val only = onlyHere()
-    val kinds = if (only) KINDS.take(4) else KINDS
+    val kinds = if (at == Where.PHONE) KINDS.take(4) else KINDS
     // What the server alone knows isn't listed then.
-    LaunchedEffect(only) { if (kind >= kinds.size) kind = 0 }
+    LaunchedEffect(at) { if (kind >= kinds.size) kind = 0 }
     val chips = rememberLazyListState()
     // The chosen one is seen whole.
     LaunchedEffect(kind) {
-      // After the filter's own.
-      val at = kind + 1
-      val seen = chips.layoutInfo.visibleItemsInfo.find { it.index == at }
-      if (seen == null || seen.offset < 0 || seen.offset + seen.size > chips.layoutInfo.viewportEndOffset) chips.animateScrollToItem(at)
+      val seen = chips.layoutInfo.visibleItemsInfo.find { it.index == kind }
+      if (seen == null || seen.offset < 0 || seen.offset + seen.size > chips.layoutInfo.viewportEndOffset) chips.animateScrollToItem(kind)
     }
     LazyRow(state = chips, contentPadding = PaddingValues(GUTTER, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      item("here") { OnlyHere(only) { model.onlyHere.value = it } }
       itemsIndexed(kinds) { i, says -> Quiet(says, on = i == kind) { kind = i } }
     }
-    if (lists.empty) return@Column Empty()
+    if (kind < 4) Parts(at, Modifier.padding(start = GUTTER, end = GUTTER, bottom = 4.dp)) { model.show(it) }
+    if (whole.empty) return@Column Empty()
     val loved by model.onlyLoved.collectAsStateWithLifecycle()
-    val shown = remember(lists, only, loved) { (if (only) lists.here() else lists).run { if (loved) loved() else this } }
-    if (only && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Open an album, an artist or a playlist and tap the arrow: its songs then play without a connection.", null) {}
-    places.SaveableStateProvider("$kind $only") { Kind(kind, shown, only) }
+    val shown = remember(part, loved) { part.lists.run { if (loved) loved() else this } }
+    if (part.at == Where.PHONE && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Open an album, an artist or a playlist and tap the arrow: its songs then play without a connection.", null) {}
+    if (part.at == Where.SERVER && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("The server has no files yet", "Add a music folder there, or have it download what you play: an album’s or a song’s menu has Download to the server.", null) {}
+    places.SaveableStateProvider("$kind ${part.at}") { Kind(kind, shown, part.at) }
   }
 }
 
-/** Narrows whichever list is open, so it doesn't look like one of them. */
+/** Where the music of the lists is: one of three, side by side, for whichever list is open. */
 @Composable
-private fun OnlyHere(on: Boolean, flip: (Boolean) -> Unit) {
+private fun Parts(now: Where, modifier: Modifier, choose: (Where) -> Unit) {
   val colours = LocalColours.current
-  val ink = if (on) colours.accent else colours.ink
-  Row(
-    Modifier
-      .heightIn(min = 40.dp)
-      .clip(RoundedCornerShape(20.dp))
-      .border(if (on) 2.dp else 1.dp, if (on) colours.accent else colours.soft, RoundedCornerShape(20.dp))
-      .toggleable(on, role = Role.Switch, onValueChange = flip)
-      .padding(horizontal = 14.dp),
-    Arrangement.spacedBy(6.dp),
-    Alignment.CenterVertically,
-  ) {
-    Drawn(if (on) Glyph.CHECK else Glyph.KEEP, null, size = 16.dp, tint = ink)
-    Text("On this phone", style = Type.strong, color = ink, maxLines = 1)
+  Row(modifier.fillMaxWidth().selectableGroup().clip(RoundedCornerShape(10.dp)).background(colours.hover).padding(3.dp)) {
+    for ((at, says) in listOf(Where.ALL to "All", Where.SERVER to "On the server", Where.PHONE to "On this phone")) {
+      val on = at == now
+      Text(
+        says,
+        Modifier
+          .weight(1f)
+          .clip(RoundedCornerShape(8.dp))
+          .then(if (on) Modifier.background(colours.panel) else Modifier)
+          .selectable(on, role = Role.RadioButton) { choose(at) }
+          .heightIn(min = 42.dp)
+          .wrapContentHeight(Alignment.CenterVertically)
+          .padding(horizontal = 4.dp),
+        style = if (on) Type.strong else Type.text,
+        color = if (on) colours.ink else colours.soft,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
   }
 }
-
-/** Only what is on this phone is listed. */
-@Composable
-fun onlyHere(): Boolean {
-  val chosen by LocalModel.current.onlyHere.collectAsStateWithLifecycle()
-  return chosen ?: LocalAway.current
-}
-
-/** What of them plays without the server. */
-fun Lists.here() = copy(
-  albums = albums.filter { it.here > 0u },
-  artists = artists.filter { it.here > 0u },
-  // One without songs was just made, perhaps right here.
-  playlists = playlists.filter { it.here > 0u || it.songs == 0u },
-  songs = songs.filter { it.here },
-)
 
 /** The playlists are left as they are: a heart is for music. */
 fun Lists.loved() = copy(albums = albums.filter { it.loved }, artists = artists.filter { it.loved }, songs = songs.filter { it.loved })
@@ -147,7 +142,14 @@ fun Lists.loved() = copy(albums = albums.filter { it.loved }, artists = artists.
 fun hereOf(here: UInt, all: UInt): String = when (here) {
   0u -> ""
   all -> " · on this phone"
-  else -> " · $here on this phone"
+  else -> " · $here of $all on this phone"
+}
+
+/** The same in a list of one part of the library: how much of it that part has. */
+fun partOf(part: Where, files: UInt, here: UInt, all: UInt): String = when {
+  part != Where.SERVER -> hereOf(here, all)
+  files == all -> ""
+  else -> " · $files of $all on the server"
 }
 
 /** Why there is no music yet. */
@@ -162,14 +164,14 @@ fun Empty() {
   }
 }
 
-/** One of the library's lists; also Downloads', with what is on this phone. */
+/** One of the library's lists. */
 @Composable
-fun Kind(kind: Int, lists: Lists, only: Boolean) {
+fun Kind(kind: Int, lists: Lists, at: Where) {
   when (kind) {
-    0 -> Albums(lists.albums)
+    0 -> Albums(lists.albums, at)
     1 -> Artists(lists.artists)
     2 -> Lists(lists)
-    3 -> Songs(lists.songs, only)
+    3 -> Songs(lists.songs, at)
     4 -> Heaps(By.GENRE)
     5 -> Heaps(By.COMPOSER)
     else -> Heaps(By.DECADE)
@@ -316,23 +318,24 @@ fun PlaylistLine(playlist: Playlist, modifier: Modifier = Modifier, onHold: (() 
 
 /** The songs, a tap playing the list as it is shown from there on. */
 @Composable
-private fun Songs(songs: List<Song>, only: Boolean) {
+private fun Songs(songs: List<Song>, at: Where) {
   val playing = playingSong()
   val model = LocalModel.current
   val loved by model.onlyLoved.collectAsStateWithLifecycle()
   val sorting by model.sorting.collectAsStateWithLifecycle()
   val usual = sorting.getValue(Browsed.SONGS).let { !it.reversed && it.by == model.ways.getValue(Browsed.SONGS).first().by }
-  val place = remember(songs, only, loved, usual) {
+  val place = remember(songs, at, loved, usual) {
     when {
       loved || !usual -> Place.Picked(songs.map { it.id })
-      only -> Place.Here
+      at == Where.PHONE -> Place.Here
+      at == Where.SERVER -> Place.Picked(songs.map { it.id })
       else -> Place.Songs
     }
   }
-  val at = rememberLazyListState()
+  val rows = rememberLazyListState()
   val jumps = remember(songs) { jumps(songs.map { it.letter }) }
-  Letters(jumps, { at.scrollToItem(it + 2) }) {
-    LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
+  Letters(jumps, { rows.scrollToItem(it + 2) }) {
+    LazyColumn(Modifier.fillMaxSize(), rows, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
       item("acts") { Acts(place, songs.isNotEmpty(), songs(songs.size)) }
       item("tools") { Tools(Browsed.SONGS, Modifier.padding(start = GUTTER, end = 4.dp)) }
       if (songs.isEmpty()) item("none") { NoHearts() }
@@ -362,7 +365,7 @@ fun Acts(place: Place, any: Boolean, facts: String) {
 
 /** Albums as covers, two or more to a row whatever the screen, or as lines. */
 @Composable
-private fun Albums(albums: List<Album>) {
+private fun Albums(albums: List<Album>, part: Where) {
   val model = LocalModel.current
   val lines by model.asLines.collectAsStateWithLifecycle()
   val jumps = remember(albums) { jumps(albums.map { it.letter }) }
@@ -378,7 +381,7 @@ private fun Albums(albums: List<Album>) {
       LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(end = end)) {
         item("tools") { tools(Modifier.padding(start = GUTTER, end = 4.dp)) }
         if (albums.isEmpty()) item("none") { NoHearts() }
-        items(albums, { it.id }) { AlbumLine(it) }
+        items(albums, { it.id }) { AlbumLine(it, part) }
       }
     }
   } else BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -395,17 +398,17 @@ private fun Albums(albums: List<Album>) {
       ) {
         item("tools", { GridItemSpan(maxLineSpan) }) { tools(Modifier) }
         if (albums.isEmpty()) item("none", { GridItemSpan(maxLineSpan) }) { NoHearts() }
-        items(albums, { it.id }) { AlbumTile(it, size) }
+        items(albums, { it.id }) { AlbumTile(it, size, under = it.artist + partOf(part, it.files, it.here, it.songs)) }
       }
     }
   }
 }
 
 @Composable
-private fun AlbumLine(album: Album) {
+private fun AlbumLine(album: Album, part: Where) {
   val nav = LocalNav.current
   val place = Place.Album(album.id)
-  val under = listOfNotNull(album.artist, album.year?.toString()).joinToString(" · ") + hereOf(album.here, album.songs)
+  val under = listOfNotNull(album.artist, album.year?.toString()).joinToString(" · ") + partOf(part, album.files, album.here, album.songs)
   Picked(place) { mark, tap, hold ->
     Line(album.title, under, tap { nav.open(place) }, mark.faint(album.here), onHold = hold, lead = { Cover(album.cover, album.title, 52.dp) }) { MoreOf(place, album.title) }
   }

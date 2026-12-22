@@ -40,6 +40,7 @@ import uniffi.chorus.Sorting
 import uniffi.chorus.Status
 import uniffi.chorus.Suggested
 import uniffi.chorus.Trouble
+import uniffi.chorus.Where
 
 /** What the whole app stands on. */
 sealed interface Entry {
@@ -63,6 +64,9 @@ data class Lists(
   val empty get() = read && albums.isEmpty() && playlists.isEmpty()
 }
 
+/** The lists of one part of the library, and which part that is. */
+data class Listed(val at: Where, val lists: Lists)
+
 /** The history as far as it was read, newest first. */
 data class Past(val listens: List<Listen> = emptyList(), val read: Boolean = false, val end: Boolean = false, val problem: String? = null)
 
@@ -82,6 +86,7 @@ private val QUIET = Player(
 )
 
 private const val LINES = "albums as lines"
+private const val WHERE = "part of the library"
 
 /** Holds the core, and turns its news into what the screens follow. Nothing here waits on the main thread. */
 class Model(private val context: Context) : Listener {
@@ -95,7 +100,12 @@ class Model(private val context: Context) : Listener {
   private val _status = MutableStateFlow(Status(Copying.STARTING, Reached.HERE, 0u, 0u, "", 0u, 0u))
   val status: StateFlow<Status> = _status
   private val _lists = MutableStateFlow(Lists())
+  /** The whole library, as "All" lists it. */
   val lists: StateFlow<Lists> = _lists
+
+  private val _part = MutableStateFlow(Listed(Where.ALL, Lists()))
+  /** What the Library shows of it: the same lists, or those of [where]. */
+  val part: StateFlow<Listed> = _part
 
   /** How each list is looked at, as it was left. */
   private val kept = context.getSharedPreferences("lists", Context.MODE_PRIVATE)
@@ -109,8 +119,21 @@ class Model(private val context: Context) : Listener {
   /** Only what the person loves is listed. */
   val onlyLoved = MutableStateFlow(false)
 
-  /** Only what is on this phone is listed: chosen by hand, else as long as the server is away. */
-  val onlyHere = MutableStateFlow<Boolean?>(null)
+  /** Which part of the library is listed, as it was left. */
+  private val chosen = MutableStateFlow(Where.entries.find { it.name == kept.getString(WHERE, null) } ?: Where.ALL)
+
+  /** What is on this phone, as long as the server is away; `null` once another part was chosen meanwhile. */
+  private var away: Where? = null
+  val where = MutableStateFlow(chosen.value)
+
+  fun show(at: Where) {
+    if (away == null) {
+      chosen.value = at
+      kept.edit { putString(WHERE, at.name) }
+    } else away = at
+    where.value = at
+    scope.launch { readPart() }
+  }
 
   val past = MutableStateFlow(Past())
   val offer = MutableStateFlow(Offer())
@@ -198,6 +221,7 @@ class Model(private val context: Context) : Listener {
     core.signOut()
     readings.clear()
     _lists.value = Lists()
+    _part.value = Listed(Where.ALL, Lists())
     past.value = Past()
     offer.value = Offer()
     _player.value = Heard(QUIET, 0)
@@ -420,12 +444,19 @@ class Model(private val context: Context) : Listener {
   private val listing = Any()
 
   private fun sorted(list: Browsed) = sorting.value.getValue(list)
-  private fun albums() = core.albums(sorted(Browsed.ALBUMS))
-  private fun artists() = core.artists(sorted(Browsed.ARTISTS))
-  private fun playlists() = core.playlists(sorted(Browsed.PLAYLISTS))
+  private fun listed(at: Where) = Lists(
+    core.albums(sorted(Browsed.ALBUMS), at), core.artists(sorted(Browsed.ARTISTS), at), core.playlists(sorted(Browsed.PLAYLISTS), at),
+    core.songs(sorted(Browsed.SONGS), at), core.folders(), read = true,
+  )
+
+  private fun readPart() = synchronized(listing) {
+    val at = where.value
+    _part.value = Listed(at, if (at == Where.ALL) _lists.value else listed(at))
+  }
 
   private fun read() = synchronized(listing) {
-    _lists.value = Lists(albums(), artists(), playlists(), core.songs(sorted(Browsed.SONGS)), core.folders(), read = true)
+    _lists.value = listed(Where.ALL)
+    readPart()
     turn.update { it + 1 }
   }
 
@@ -439,7 +470,11 @@ class Model(private val context: Context) : Listener {
   override fun status(status: Status) {
     val before = _status.value
     _status.value = status
-    if (before.reached != status.reached) onlyHere.value = null
+    if ((before.reached == Reached.HERE) != (status.reached == Reached.HERE)) {
+      away = Where.PHONE.takeIf { status.reached != Reached.HERE }
+      where.value = away ?: chosen.value
+      scope.launch { readPart() }
+    }
     if (before.left == 0u && status.left > 0u) KeepJob.ask(context)
   }
 
@@ -452,7 +487,12 @@ class Model(private val context: Context) : Listener {
       is News.Songs -> synchronized(listing) {
         val new = news.songs.associateBy { it.id }
         if (new.isNotEmpty()) _lists.update { l -> l.copy(songs = l.songs.map { old -> new[old.id]?.copy(letter = old.letter) ?: old }) }
-        if (news.here) _lists.update { it.copy(albums = albums(), artists = artists(), playlists = playlists()) }
+        if (news.here) _lists.update {
+          val at = Where.ALL
+          it.copy(albums = core.albums(sorted(Browsed.ALBUMS), at), artists = core.artists(sorted(Browsed.ARTISTS), at), playlists = core.playlists(sorted(Browsed.PLAYLISTS), at))
+        }
+        // A song that came or went may change which rows a part has.
+        readPart()
         turn.update { it + 1 }
         queueTurn.update { it + 1 }
       }

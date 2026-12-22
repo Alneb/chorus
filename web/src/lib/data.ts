@@ -180,24 +180,32 @@ function yearsOf(list: string): { from: number; to: number } {
   return { from, to };
 }
 
-async function albumRows(list: AlbumList, offset: number): Promise<Album[]> {
-  const which = list === "saved" ? { saved: true } : isOrder(list) ? { order: list } : yearsOf(list);
+/** A list of the whole library ("all "), or of what the server has as files. */
+type Listed<T extends string> = T | `all ${T}`;
+function wide<T extends string>(list: Listed<T>): { list: T; all: boolean } {
+  const all = list.startsWith("all ");
+  return { list: (all ? list.slice(4) : list) as T, all };
+}
+
+async function albumRows(asked: Listed<AlbumList>, offset: number): Promise<Album[]> {
+  const { list, all } = wide<AlbumList>(asked);
+  const which = list === "saved" ? { saved: true } : { ...(isOrder(list) ? { order: list } : yearsOf(list)), all };
   return must(await api.GET("/api/library/albums", { params: { query: { ...which, limit: GRID, offset } } })).items;
 }
-const artistRows = async (offset: number): Promise<Artist[]> =>
-  must(await api.GET("/api/library/artists", { params: { query: { limit: GRID, offset } } })).items;
+const artistRows = async (offset: number, all: boolean): Promise<Artist[]> =>
+  must(await api.GET("/api/library/artists", { params: { query: { limit: GRID, offset, all } } })).items;
 
-const firstAlbums = kept("library", (list: AlbumList) => albumRows(list, 0), { listing: true, lasting: "gridAlbums" });
-const firstArtists = kept<"all", Artist[]>("library", () => artistRows(0), { listing: true, lasting: "gridArtists" });
+const firstAlbums = kept("library", (list: Listed<AlbumList>) => albumRows(list, 0), { listing: true, lasting: "gridAlbums" });
+const firstArtists = kept<"all" | "server", Artist[]>("library", (which) => artistRows(0, which === "all"), { listing: true, lasting: "gridArtists" });
 
 /** A page of a grid; its first is kept, except of a random order, which is another each time. */
 export const gridAlbums = Object.assign(
-  (list: AlbumList, offset: number) => (offset === 0 && list !== "random" ? firstAlbums(list) : albumRows(list, offset)),
-  { last: (list: AlbumList) => (list === "random" ? Promise.resolve(undefined) : firstAlbums.last(list)) },
+  (list: Listed<AlbumList>, offset: number) => (offset === 0 && !list.endsWith("random") ? firstAlbums(list) : albumRows(list, offset)),
+  { last: (list: Listed<AlbumList>) => (list.endsWith("random") ? Promise.resolve(undefined) : firstAlbums.last(list)) },
 );
 export const gridArtists = Object.assign(
-  (offset: number) => (offset === 0 ? firstArtists("all") : artistRows(offset)),
-  { last: () => firstArtists.last("all") },
+  (offset: number, all: boolean) => (offset === 0 ? firstArtists(all ? "all" : "server") : artistRows(offset, all)),
+  { last: (all: boolean) => firstArtists.last(all ? "all" : "server") },
 );
 
 /** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
@@ -232,8 +240,8 @@ export const mixAround = async (item: string): Promise<Schemas["TrackUid"][]> =>
 
 /** The library's songs in this order, and where `song` is among them: a queue that goes on past the
     rows read so far. `from`: how many rows come before it. */
-export async function around(song: Schemas["TrackUid"], from: number, order: Exclude<Order, "random">): Promise<{ tracks: Schemas["TrackUid"][]; at: number } | undefined> {
-  const got = await api.GET("/api/library/track-ids", { params: { query: { order, offset: Math.max(0, from - 1000) } } }).catch(() => undefined);
+export async function around(song: Schemas["TrackUid"], from: number, order: Exclude<Order, "random">, all: boolean): Promise<{ tracks: Schemas["TrackUid"][]; at: number } | undefined> {
+  const got = await api.GET("/api/library/track-ids", { params: { query: { order, all, offset: Math.max(0, from - 1000) } } }).catch(() => undefined);
   const tracks = got?.data?.tracks ?? [];
   const at = tracks.indexOf(song);
   return at < 0 ? undefined : { tracks, at };

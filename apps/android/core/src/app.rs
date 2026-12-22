@@ -23,7 +23,7 @@ use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
-    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Trouble, Way, Ways, Weight,
+    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Trouble, Way, Ways, Weight, Where,
     Words,
 };
 use crate::words;
@@ -145,20 +145,20 @@ impl Chorus {
 
     // ---- the library, from memory ----
 
-    pub fn albums(&self, how: Sorting) -> Vec<Album> {
-        self.live().map(|l| l.shelf().albums(&how)).unwrap_or_default()
+    pub fn albums(&self, how: Sorting, at: Where) -> Vec<Album> {
+        self.live().map(|l| l.shelf().albums(&how, at)).unwrap_or_default()
     }
 
-    pub fn artists(&self, how: Sorting) -> Vec<Artist> {
-        self.live().map(|l| l.shelf().artists(&how)).unwrap_or_default()
+    pub fn artists(&self, how: Sorting, at: Where) -> Vec<Artist> {
+        self.live().map(|l| l.shelf().artists(&how, at)).unwrap_or_default()
     }
 
-    pub fn playlists(&self, how: Sorting) -> Vec<Playlist> {
-        self.live().map(|l| l.shelf().playlists(&how)).unwrap_or_default()
+    pub fn playlists(&self, how: Sorting, at: Where) -> Vec<Playlist> {
+        self.live().map(|l| l.shelf().playlists(&how, at)).unwrap_or_default()
     }
 
-    pub fn songs(&self, how: Sorting) -> Vec<Song> {
-        self.live().map(|l| l.shelf().songs(&how)).unwrap_or_default()
+    pub fn songs(&self, how: Sorting, at: Where) -> Vec<Song> {
+        self.live().map(|l| l.shelf().songs(&how, at)).unwrap_or_default()
     }
 
     pub fn page(&self, place: Place) -> Option<Page> {

@@ -3783,6 +3783,11 @@ export interface components {
             cover_url?: string | null;
             /** Format: int64 */
             duration_ms: number;
+            /**
+             * Format: int32
+             * @description How many of its songs the server has as files; only the library's list of albums says so.
+             */
+            files?: number | null;
             id: components["schemas"]["ReleaseUid"];
             name: string;
             /** Format: int32 */
@@ -12877,6 +12882,11 @@ export interface operations {
                  */
                 from?: number;
                 to?: number;
+                /**
+                 * @description The caller's whole library: with what is here as files, the streamed albums they saved (and their songs) and
+                 *     the streamed songs they love. Excludes `after` and `saved`.
+                 */
+                all?: boolean;
             };
             header?: never;
             path?: never;
@@ -12963,6 +12973,11 @@ export interface operations {
                  */
                 from?: number;
                 to?: number;
+                /**
+                 * @description The caller's whole library: with what is here as files, the streamed albums they saved (and their songs) and
+                 *     the streamed songs they love. Excludes `after` and `saved`.
+                 */
+                all?: boolean;
             };
             header?: never;
             path?: never;
@@ -13669,6 +13684,11 @@ export interface operations {
                  */
                 from?: number;
                 to?: number;
+                /**
+                 * @description The caller's whole library: with what is here as files, the streamed albums they saved (and their songs) and
+                 *     the streamed songs they love. Excludes `after` and `saved`.
+                 */
+                all?: boolean;
             };
             header?: never;
             path?: never;
@@ -14092,6 +14112,8 @@ export interface operations {
                 /** @description As for `/api/library/tracks`; by title when left out. */
                 order?: "newest" | "name" | "artist" | "random" | "year" | "length" | "plays" | "rating";
                 offset?: number;
+                /** @description As for `/api/library/tracks`. */
+                all?: boolean;
             };
             header?: never;
             path?: never;
@@ -14141,6 +14163,11 @@ export interface operations {
                  */
                 from?: number;
                 to?: number;
+                /**
+                 * @description The caller's whole library: with what is here as files, the streamed albums they saved (and their songs) and
+                 *     the streamed songs they love. Excludes `after` and `saved`.
+                 */
+                all?: boolean;
             };
             header?: never;
             path?: never;

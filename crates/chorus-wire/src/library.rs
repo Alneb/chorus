@@ -35,6 +35,9 @@ pub struct AlbumDto {
     pub duration_ms: u64,
     /// Signed; `None` when the caller lacks the `stream` scope.
     pub cover_url: Option<String>,
+    /// How many of its songs the server has as files; only the library's list of albums says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

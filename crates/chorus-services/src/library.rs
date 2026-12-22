@@ -2,6 +2,7 @@
 //! routes use) and delivering what they name (streams, covers). Shared by chorus-api and
 //! chorus-subsonic.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use chorus_auth::ServerKey;
@@ -52,6 +53,7 @@ impl Library<'_> {
         fn composers() -> Vec<ComposerRow>;
         fn composer_tracks(composer: Id<Artist>, limit: u32, offset: u32) -> Vec<TrackRow>;
         fn saved_albums(user: UserId, offset: u32, size: u32) -> Vec<AlbumRow>;
+        fn files_of(releases: &[i64]) -> HashMap<i64, u32>;
         fn albums_after(after: i64, limit: u32) -> Keyset<AlbumRow>;
         fn album(id: Id<Release>) -> Option<AlbumRow>;
         fn album_tracks(id: Id<Release>) -> Vec<TrackRow>;

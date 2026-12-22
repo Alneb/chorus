@@ -9,6 +9,7 @@ use chorus_client_core::heard::Heard;
 use chorus_client_core::library::{self, Hit, Library, Marks};
 use chorus_client_core::offline::Pin;
 use chorus_client_core::sorting::{self, Choice, Keys, Order};
+use chorus_client_core::where_is::Shown;
 use chorus_domain::id::{RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::ContextRef;
@@ -20,12 +21,12 @@ use chorus_wire::per_user::TargetRef;
 use crate::browse::{Browsed, Sorting};
 use crate::groups::{decade, decade_name};
 use crate::orders::{self, Orders};
-use crate::views::{Album, Artist, Own, Page, Place, Playlist, Song, Weight};
+use crate::views::{Album, Artist, Own, Page, Place, Playlist, Song, Weight, Where};
 
 #[derive(Debug, Clone, Default)]
 pub struct Shelf {
     pub library: Arc<Library>,
-    /// Every song with a file, once, by title.
+    /// Every song of the library, once, by title ([`Shown`] says what belongs to it).
     songs: Arc<Vec<TrackUid>>,
     /// By title.
     albums: Arc<Vec<ReleaseGroupUid>>,
@@ -80,23 +81,24 @@ pub struct Playing {
 
 impl Shelf {
     pub fn put(&mut self, library: Library) {
-        let albums = by_title(library.albums.values().filter(|a| a.owned).map(|a| (a.id, a.title.as_str())));
-        let mut seen = HashSet::new();
-        let mut songs = Vec::new();
-        for album in &albums {
-            for t in library.album(*album).into_iter().flat_map(|a| &a.tracks) {
-                if let Some(song) = library.track(*t)
-                    && seen.insert(song.recording)
-                {
-                    songs.push((*t, song.title.as_str()));
-                }
-            }
-        }
-        self.songs = Arc::new(by_title(songs.into_iter()));
-        self.albums = Arc::new(albums);
         self.love(&library.likes);
         self.marks = Arc::new(library.marks.clone());
         self.library = Arc::new(library);
+        self.albums = Arc::new(self.albums_at(Where::All));
+        self.songs = Arc::new(self.songs_at(Where::All));
+    }
+
+    fn shown(&self) -> Shown<'_, std::hash::RandomState> {
+        Shown { library: &self.library, loved: &self.loved, stars: &self.marks.stars, here: &self.here }
+    }
+
+    fn albums_at(&self, at: Where) -> Vec<ReleaseGroupUid> {
+        by_title(self.shown().albums(at.into()).map(|a| (a.id, a.title.as_str())))
+    }
+
+    fn songs_at(&self, at: Where) -> Vec<TrackUid> {
+        let songs = self.shown().songs(at.into(), &self.albums_at(at));
+        by_title(songs.into_iter().filter_map(|t| Some((t, self.library.track(t)?.title.as_str()))))
     }
 
     pub fn love(&mut self, likes: &HashMap<RecordingUid, Feeling>) {
@@ -252,6 +254,7 @@ impl Shelf {
             year: a.year,
             cover: self.cover(Hit::Album(id)),
             songs: count(a.tracks.len()),
+            files: count(self.shown().files(&a.tracks)),
             here: self.how_many_here(&a.tracks),
             loved: self.marks.stars.contains(&TargetRef::ReleaseGroup(id)),
             letter: String::new(),
@@ -279,6 +282,7 @@ impl Shelf {
             covers: self.covers(&p.tracks),
             editable: p.editable,
             folder: p.folder.filter(|_| p.mine).map(|f| f.to_string()),
+            files: count(self.shown().files(&p.tracks)),
             here: self.how_many_here(&p.tracks),
             letter: String::new(),
         }
@@ -291,8 +295,7 @@ impl Shelf {
 
     /// What plays without the server, by title.
     fn here_tracks(&self) -> Vec<TrackUid> {
-        let here: Vec<_> = self.here.iter().filter_map(|t| Some((*t, self.song(*t)?.title))).collect();
-        by_title(here.iter().map(|(t, title)| (*t, title.as_str())))
+        self.songs_at(Where::Phone)
     }
 
     /// The rows of the list of songs that are drawn differently than in `before`.
@@ -305,7 +308,10 @@ impl Shelf {
             let here = (s.here.contains(&t), s.pins.contains(&Pin::Track(t)), s.covered.contains_key(&t));
             Some((loved, hated, here, own, s.marks.ratings.get(&on).copied(), s.marks.hidden.contains(&on)))
         };
-        self.songs.iter().filter(|t| marks(self, **t) != marks(before, **t)).filter_map(|t| self.song(*t)).collect()
+        let known: HashSet<_> = self.songs.iter().collect();
+        // One that isn't of the library, yet on this phone.
+        let loose = self.here.union(&before.here).filter(|t| !known.contains(t));
+        self.songs.iter().chain(loose).filter(|t| marks(self, **t) != marks(before, **t)).filter_map(|t| self.song(*t)).collect()
     }
 
     /// The covers of the first four albums among `tracks`.
@@ -324,30 +330,31 @@ impl Shelf {
         out
     }
 
-    pub fn albums(&self, how: &Sorting) -> Vec<Album> {
-        let all: Vec<_> = self.albums.iter().filter_map(|id| self.library.album(*id)).collect();
+    pub fn albums(&self, how: &Sorting, at: Where) -> Vec<Album> {
+        let all: Vec<_> = self.albums_at(at).iter().filter_map(|id| self.library.album(*id)).collect();
         let keys = |a: &&library::Album| Keys::of_album(a);
         let rows = Browsed::Albums.sorted(how, &all, keys, |a, letter| Some(Album { letter, ..self.album(a.id)? }));
         rows.into_iter().flatten().collect()
     }
 
-    pub fn artists(&self, how: &Sorting) -> Vec<Artist> {
+    pub fn artists(&self, how: &Sorting, at: Where) -> Vec<Artist> {
         let keys = |a: &library::Artist| Keys {
             artist: Some(a.name.clone()),
             songs: i64::try_from(a.albums.len()).ok(),
             ..Keys::default()
         };
         let draw = |a: &library::Artist, letter| Artist { letter, ..self.artist(a) };
-        Browsed::Artists.sorted(how, &self.library.artists, keys, draw)
+        Browsed::Artists.sorted(how, &self.shown().artists(at.into()), keys, draw)
     }
 
-    pub fn playlists(&self, how: &Sorting) -> Vec<Playlist> {
+    pub fn playlists(&self, how: &Sorting, at: Where) -> Vec<Playlist> {
         let draw = |p: &library::Playlist, letter| Playlist { letter, ..self.playlist(p) };
-        Browsed::Playlists.sorted(how, &self.library.playlists, Keys::of_playlist, draw)
+        let all: Vec<_> = self.shown().playlists(at.into()).collect();
+        Browsed::Playlists.sorted(how, &all, |p| Keys::of_playlist(p), |p, letter| draw(p, letter))
     }
 
-    pub fn songs(&self, how: &Sorting) -> Vec<Song> {
-        let all: Vec<_> = self.songs.iter().filter_map(|t| self.library.track(*t)).collect();
+    pub fn songs(&self, how: &Sorting, at: Where) -> Vec<Song> {
+        let all: Vec<_> = self.songs_at(at).iter().filter_map(|t| self.library.track(*t)).collect();
         let keys = |t: &&library::Track| {
             let stars = self.marks.ratings.get(&TargetRef::Recording(t.recording));
             Keys { rating: stars.map(|s| i64::from(s.get())), ..Keys::of_track(t, &self.library) }
@@ -684,7 +691,7 @@ pub mod tests {
 
     #[test]
     fn a_song_on_two_albums_is_listed_once_whatever_the_case() {
-        let titles: Vec<_> = shelf().songs(&Sorting::default()).into_iter().map(|s| s.title).collect();
+        let titles: Vec<_> = shelf().songs(&Sorting::default(), Where::All).into_iter().map(|s| s.title).collect();
         assert_eq!(titles, ["apple", "The Zebra"]);
     }
 
@@ -696,9 +703,9 @@ pub mod tests {
         let titles = |songs: Vec<Song>| songs.into_iter().map(|s| s.title).collect::<Vec<_>>();
         assert_eq!(titles(now.changed(&before)), ["apple"]);
         assert_eq!(now.changed(&now), []);
-        let here: Vec<_> = now.albums(&by("title")).into_iter().map(|a| (a.here, a.songs)).collect();
+        let here: Vec<_> = now.albums(&by("title"), Where::All).into_iter().map(|a| (a.here, a.songs)).collect();
         assert_eq!(here, [(1, 2), (0, 1)]);
-        assert_eq!(now.artists(&Sorting::default())[0].here, 1);
+        assert_eq!(now.artists(&Sorting::default(), Where::All)[0].here, 1);
         assert_eq!(titles(now.page(&Place::Here).unwrap().songs), ["apple"]);
         // A heart on a song that is on two albums: one row.
         now.love(&HashMap::from([(n(1), Feeling::Love), (n(2), Feeling::Love)]));
@@ -817,9 +824,9 @@ pub mod tests {
     #[test]
     fn orders_and_covers() {
         let s = shelf();
-        let years: Vec<_> = s.albums(&by("year")).into_iter().map(|a| a.year).collect();
+        let years: Vec<_> = s.albums(&by("year"), Where::All).into_iter().map(|a| a.year).collect();
         assert_eq!(years, [Some(2007), Some(1999)]);
-        let titles = |how: &Sorting| s.songs(how).into_iter().map(|s| (s.letter, s.title)).collect::<Vec<_>>();
+        let titles = |how: &Sorting| s.songs(how, Where::All).into_iter().map(|s| (s.letter, s.title)).collect::<Vec<_>>();
         assert_eq!(titles(&by("title")), [("A".into(), "apple".into()), ("T".into(), "The Zebra".to_owned())]);
         assert!(titles(&by("length")).iter().all(|(letter, _)| letter.is_empty()));
         let of = Of::Artist { artist: n(4), otherwise: n(5) };

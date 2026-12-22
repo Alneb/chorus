@@ -16,7 +16,7 @@ use crate::browse::Sorting;
 use crate::live::{Live, unix_now};
 use crate::shelf::{self, Shelf};
 use crate::views::{
-    Album, Alert, Button, Counted, Day, Home, Listen, Often, Place, Ranked, Since, Sounding, Statistics, Trouble, Week,
+    Album, Alert, Button, Counted, Day, Home, Listen, Often, Place, Ranked, Since, Sounding, Statistics, Trouble, Week, Where,
 };
 
 /// Albums on one shelf.
@@ -143,7 +143,7 @@ fn home(shelf: &Shelf, seed: u64, now: UnixMs, utc_offset_minutes: i32) -> Home 
             |h: &HeardAlbum| Some(Counted { album: edition(shelf, h.album.id)?, plays: h.plays, last_ms: h.last_at.0 });
         all.iter().filter_map(counted).collect::<Vec<_>>()
     };
-    let mut newest = shelf.albums(&Sorting::default());
+    let mut newest = shelf.albums(&Sorting::default(), Where::All);
     newest.truncate(SHELF);
     Home {
         recent: counted(&heard.recent).into_iter().map(|c| c.album).collect(),

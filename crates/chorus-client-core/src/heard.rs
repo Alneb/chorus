@@ -132,6 +132,7 @@ mod tests {
             track_count: 1,
             duration_ms: 1,
             cover_url: None,
+            files: None,
         };
         HeardAlbum { album, plays, last_at: UnixMs(NOW.0 - ago_days * DAY) }
     }

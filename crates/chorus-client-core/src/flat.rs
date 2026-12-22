@@ -225,6 +225,7 @@ fn head(page: &EditionPage, year: Option<i32>) -> AlbumDto {
         track_count: u32::try_from(plays().count()).unwrap_or(u32::MAX),
         duration_ms: plays().filter_map(|t| t.duration_ms).sum(),
         cover_url: page.edition.cover_url.clone(),
+        files: None,
     }
 }
 
