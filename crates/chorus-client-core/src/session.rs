@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use chorus_wire::queue::QueueDto;
 use chorus_wire::sync::Push;
 use thiserror::Error;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -47,6 +48,8 @@ use chorus_domain::time::Position;
 
 /// A sync pass runs at start, on Connect's wake-ups, and at least this often.
 pub const SYNC_EVERY: Duration = Duration::from_secs(300);
+/// And again this soon after one failed.
+const SYNC_AGAIN: Duration = Duration::from_secs(5);
 /// How long [`Session::shutdown`] waits for the player to end its play.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(2);
 
@@ -374,10 +377,12 @@ async fn sync_loop(
     wake: Arc<Notify>,
     view: watch::Sender<SyncView>,
 ) {
-    let mut restored = adopt_queue(&client, &player, &snapshots, false).await;
+    let mut restored = adopt_queue(&client, &player, &snapshots, false, Command::Adopt).await;
+    let mut failures = 0;
     let mut progress = client.progress();
     loop {
         view.send_modify(|v| v.status = SyncStatus::Running);
+        let before = cursor(&client).await;
         let pass = client.sync();
         tokio::pin!(pass);
         let result = loop {
@@ -394,7 +399,8 @@ async fn sync_loop(
                 None => (SyncStatus::HeldForCredentials, false, false),
                 Some(pass) => {
                     if pass.queue {
-                        restored = adopt_queue(&client, &player, &snapshots, restored).await;
+                        let how = if pass.restored { Command::AdoptRestored } else { Command::Adopt };
+                        restored = adopt_queue(&client, &player, &snapshots, restored, how).await;
                     }
                     let fresh = client.freshness().await.ok();
                     // Only a pass that changed mirrored documents moves `generation`: a listen,
@@ -402,13 +408,20 @@ async fn sync_loop(
                     // app shows from the mirror, so it must not make the TUI re-read its whole
                     // library after every played track (research/16 finding 7).
                     let changed = pass.snapshot || pass.refetched > 0;
+                    failures = 0;
                     (SyncStatus::Done { freshness: fresh }, changed, pass.alerts)
                 }
             },
             Err(e) if e.admission() == Admission::HoldForCredentials => (SyncStatus::HeldForCredentials, false, false),
             Err(e) => {
                 warn!(error = %e, "sync pass failed");
-                (SyncStatus::Offline, false, false)
+                failures += 1;
+                // Pages before the one that failed are in the mirror, and nothing will tell of them again.
+                let moved = cursor(&client).await != before;
+                if moved {
+                    restored = adopt_queue(&client, &player, &snapshots, restored, Command::Adopt).await;
+                }
+                (SyncStatus::Offline, moved, moved)
             }
         };
         view.send_modify(|v| {
@@ -422,8 +435,22 @@ async fn sync_loop(
         }
         tokio::select! {
             () = wake.notified() => {}
-            () = tokio::time::sleep(SYNC_EVERY) => {}
+            () = tokio::time::sleep(next_pass(failures)) => {}
         }
+    }
+}
+
+/// The last change the mirror holds.
+async fn cursor(client: &Client) -> Option<i64> {
+    client.reads().state().await.ok()?.cursor
+}
+
+/// How long until the next pass nobody asks for, after so many failed in a row: soon after the first, since the
+/// line may be fine and nothing else may wake it, then less and less often.
+fn next_pass(failures: u32) -> Duration {
+    match failures {
+        0 => SYNC_EVERY,
+        n => SYNC_AGAIN.saturating_mul(2_u32.saturating_pow(n - 1)).min(SYNC_EVERY),
     }
 }
 
@@ -444,10 +471,11 @@ async fn adopt_queue(
     player: &PlayerHandle,
     snaps: &watch::Receiver<Snapshot>,
     restored: bool,
+    how: fn(QueueDto) -> Command,
 ) -> bool {
     let Ok(Some(queue)) = client.reads().queue().await else { return restored };
     let at = Position(queue.position_ms);
-    if player.send(Command::Adopt(queue)).await.is_err() {
+    if player.send(how(queue)).await.is_err() {
         return restored;
     }
     let idle = matches!(snaps.borrow().transport, Transport::Idle | Transport::Stopped);
@@ -532,6 +560,12 @@ mod tests {
         assert_eq!(v.generation, 1, "the same state again: no reload");
         show_progress(&mut v, None);
         assert_eq!((v.generation, v.progress), (1, None), "the snapshot ended");
+    }
+
+    #[test]
+    fn a_failed_pass_is_tried_again_soon_and_then_less_often() {
+        let waits: Vec<u64> = [0, 1, 2, 3, 7, 40].map(|n| next_pass(n).as_secs()).into();
+        assert_eq!(waits, [300, 5, 10, 20, 300, 300]);
     }
 
     #[test]

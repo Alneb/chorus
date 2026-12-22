@@ -67,21 +67,19 @@ impl Client {
     /// offline is not an error: the op waits for the next [`Self::sync`].
     pub async fn write(&self, op: Op) -> Result<FlushReport, MirrorError> {
         self.writes.queue(op).await?;
-        self.flush().await
+        self.send_writes().await
     }
 
     /// [`Self::write`], or why the server refused this one, in words.
     pub async fn write_or_why(&self, op: Op) -> Result<(), String> {
         let seq = self.writes.queue(op).await.map_err(|e| e.to_string())?;
-        if self.flush().await.map_err(|e| e.to_string())?.refused == 0 {
-            return Ok(());
-        }
-        let refused = self.writes.refused().await.map_err(|e| e.to_string())?;
-        refused.into_iter().find(|r| r.pending.seq == seq).map_or(Ok(()), |r| Err(r.reason))
+        self.send_writes().await.map_err(|e| e.to_string())?;
+        // Not from that report: a sync at the same moment may have been the one to send it.
+        self.writes.why_refused(seq).await.map_err(|e| e.to_string())?.map_or(Ok(()), Err)
     }
 
     /// Send the queue; what a refused write had changed here is read again from the server.
-    async fn flush(&self) -> Result<FlushReport, MirrorError> {
+    pub async fn send_writes(&self) -> Result<FlushReport, MirrorError> {
         let report = self.writes.flush(&self.api).await?;
         if !report.undo.is_empty()
             && let Err(e) = self.engine.read_again(report.undo.clone()).await
@@ -93,7 +91,7 @@ impl Client {
 
     /// Send the outbox, then pull the server's changes.
     pub async fn sync(&self) -> Result<SyncReport, SyncError> {
-        let flush = self.flush().await?;
+        let flush = self.send_writes().await?;
         if flush.stopped == Some(Admission::HoldForCredentials) {
             return Ok(SyncReport { flush, pass: None });
         }
@@ -108,12 +106,12 @@ impl Client {
 
     pub async fn freshness(&self) -> Result<Freshness, MirrorError> {
         let state = self.mirror.state().await?;
-        let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+        let (pending_writes, refused_writes) = self.writes.counts().await?;
         Ok(Freshness {
             synced_at: state.synced_at.map(UnixMs),
             incomplete: state.cursor.is_none() || state.snapshot_from.is_some(),
-            pending_writes: n(self.writes.pending().await?.len()),
-            refused_writes: n(self.writes.refused().await?.len()),
+            pending_writes,
+            refused_writes,
         })
     }
 }

@@ -10,7 +10,7 @@ use chorus_wire::queue::QueueDto;
 use tracing::{info, warn};
 
 use super::{Actor, QueueMsg, Transport};
-use crate::api::{Admission, QueueEditError};
+use crate::api::{Admission, Failure, QueueEditError};
 use crate::queue_sync::{Remap, queue_of};
 
 /// Queue edits that failed to reach the server are retried after this, doubling up to
@@ -69,13 +69,16 @@ impl Actor {
                         Err(e) => self.refuse(seq, format!("the server's queue is unreadable: {e}")).await,
                     },
                     Err(QueueEditError::Conflict(dto)) => match queue_of(&dto) {
-                        Ok(q) => {
-                            self.take(q).await;
-                        }
+                        Ok(q) => self.take(q).await,
                         Err(e) => self.refuse(seq, format!("the server's queue is unreadable: {e}")).await,
                     },
                     Err(QueueEditError::Failed(f)) => match f.admission() {
-                        Admission::Retry => backoff = Some(f),
+                        Admission::Retry => {
+                            if !matches!(f, Failure::Away(_)) {
+                                self.qs.mark_unsure();
+                            }
+                            backoff = Some(f);
+                        }
                         Admission::HoldForCredentials => {
                             self.hold = true;
                             self.qs.mark_late();
@@ -85,7 +88,7 @@ impl Actor {
                     },
                 }
                 if let Some(stash) = self.stash.take() {
-                    self.take(stash).await;
+                    self.take_newer(stash).await;
                 }
                 if let Some(f) = backoff {
                     let delay = self.waited.map_or(RETRY_FIRST, |d| (d * 2).min(RETRY_MAX));
@@ -114,8 +117,9 @@ impl Actor {
         self.rebased(r).await;
     }
 
-    /// A newer server queue to replay our intents on (someone else's edit, from sync).
-    pub(super) async fn adopt(&mut self, dto: &QueueDto) {
+    /// A server queue to replay our intents on (someone else's edit, from sync), unless it is older than what is
+    /// known here. `restored`: the server counts anew, so it isn't, however low its number.
+    pub(super) async fn adopt(&mut self, dto: &QueueDto, restored: bool) {
         let q = match queue_of(dto) {
             Ok(q) => q,
             Err(e) => {
@@ -124,14 +128,25 @@ impl Actor {
             }
         };
         if self.in_flight.is_some() {
+            // (The answer on its way tells a restored server's queue too.)
             if self.stash.as_ref().is_none_or(|s| s.version() < q.version()) {
                 self.stash = Some(q);
             }
         } else {
-            self.take(q).await;
+            if restored {
+                self.take(q).await;
+            } else {
+                self.take_newer(q).await;
+            }
             // The server is there: what waits for it needn't wait longer.
             self.retry = false;
             self.pump();
+        }
+    }
+
+    async fn take_newer(&mut self, server: Queue) {
+        if !self.qs.is_old(&server) {
+            self.take(server).await;
         }
     }
 
@@ -144,9 +159,8 @@ impl Actor {
                 info!(forgotten, "player: the queue moved on elsewhere: old edits made here are forgotten");
             }
         }
-        if let Some(r) = self.qs.adopt(server) {
-            self.rebased(r).await;
-        }
+        let r = self.qs.adopt(server);
+        self.rebased(r).await;
     }
 
     /// The local queue was re-derived: follow the ids, report dropped intents, and play what is

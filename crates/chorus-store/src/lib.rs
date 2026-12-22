@@ -49,6 +49,7 @@ mod listen_stats;
 mod loudness;
 mod lyrics;
 mod merge;
+mod merge_marks;
 mod origin;
 mod packed;
 mod picture;

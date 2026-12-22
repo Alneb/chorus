@@ -41,6 +41,7 @@ pub mod credentials;
 pub mod details;
 pub mod discover;
 pub mod explore;
+mod feed;
 pub mod flat;
 pub mod follow;
 pub mod format;
