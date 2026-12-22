@@ -367,7 +367,7 @@ impl WriteTx {
             .collect();
         let releases = self.releases_titled(&near, s.album.as_deref()).await?;
         let says = s.album.iter().map(|a| AlbumSays { title: a.clone(), ..AlbumSays::default() }).collect::<Vec<_>>();
-        let facts = RecordingFacts {
+        let facts = RecordingFacts { linked: Vec::new(),
             mbids: Vec::new(),
             isrcs: Vec::new(),
             artists,

@@ -78,6 +78,12 @@ impl MetadataSource for MusicBrainz {
     }
 
     async fn candidates(&self, query: &Query, limit: usize) -> Result<Vec<Record>, SourceError> {
+        if query.kind == RecordKind::Recording {
+            return match recording_query(&query.facts) {
+                Some(q) => self.find_recordings(&q, limit).await,
+                None => Ok(Vec::new()),
+            };
+        }
         if query.kind != RecordKind::Release {
             return Err(unsupported(query.kind));
         }
@@ -134,13 +140,30 @@ fn track_ids(tracks: &[Facts]) -> Vec<String> {
         .collect()
 }
 
-/// Title and main artist. The title without its decorations: "Untrue (Deluxe Edition)" is filed
+/// One song: by its ISRC, else by title and artist.
+fn recording_query(f: &Facts) -> Option<String> {
+    let isrc = f.isrcs.iter().find(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric()));
+    if let Some(isrc) = isrc {
+        return Some(format!("isrc:{isrc}"));
+    }
+    let title = Title::parse(f.title.as_deref()?);
+    Some(format!("recording:{} AND ({})", phrase(title.core()), by_any(&f.artists)?))
+}
+
+/// Any of the first few artists: whom MusicBrainz names first needn't be whom we do.
+fn by_any(artists: &[String]) -> Option<String> {
+    let terms = artists.iter().take(3).map(|a| format!("artist:{a} OR artistname:{a}", a = phrase(a)));
+    let terms = terms.collect::<Vec<_>>().join(" OR ");
+    (!terms.is_empty()).then_some(terms)
+}
+
+/// Title and artists. The title without its decorations: "Untrue (Deluxe Edition)" is filed
 /// under "Untrue", and the judge compares the rest.
 fn text_query(f: &Facts) -> Option<String> {
     let title = Title::parse(f.title.as_deref()?);
     let title = phrase(title.core());
-    Some(match f.artists.first() {
-        Some(a) => format!("release:{title} AND (artist:{a} OR artistname:{a})", a = phrase(a)),
+    Some(match by_any(&f.artists) {
+        Some(artists) => format!("release:{title} AND ({artists})"),
         None => format!("release:{title}"),
     })
 }
@@ -166,6 +189,13 @@ impl MusicBrainz {
         let body = self.find("release", query, limit).await.map_err(failed)?;
         let page: ReleasePage = super::parse(&body).map_err(failed)?;
         Ok(page.releases.into_iter().filter_map(Release::record).collect())
+    }
+
+    async fn find_recordings(&self, query: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
+        let limit = u32::try_from(limit).unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
+        let body = self.find("recording", query, limit).await.map_err(failed)?;
+        let page: RecordingPage = super::parse(&body).map_err(failed)?;
+        Ok(page.recordings.into_iter().filter_map(Recording::record).collect())
     }
 
     /// The releases holding the most of these tracks, from one recording search.

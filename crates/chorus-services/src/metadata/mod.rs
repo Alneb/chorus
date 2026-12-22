@@ -33,6 +33,7 @@ pub mod neighbours;
 mod neighbours_tests;
 pub mod numbers;
 pub mod pictures;
+pub mod songs;
 #[cfg(test)]
 mod pictures_tests;
 

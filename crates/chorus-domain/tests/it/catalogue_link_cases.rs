@@ -27,7 +27,7 @@ fn facts(v: &Value) -> RecordingFacts<NameKey> {
     let mut artists: Vec<NameKey> = strings("artists").iter().map(|a| NameKey::artist(a)).collect();
     artists.sort();
     artists.dedup();
-    RecordingFacts {
+    RecordingFacts { linked: Vec::new(),
         mbids: vec![],
         isrcs: v["isrc"].as_str().map(|s| vec![s.to_owned()]).unwrap_or_default(),
         artists,

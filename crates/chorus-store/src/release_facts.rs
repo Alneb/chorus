@@ -240,6 +240,37 @@ impl Store {
         Ok(rows.into_iter().map(|r| RecordingToAsk { recording: r.id, key: r.key }).collect())
     }
 
+    /// Songs no MusicBrainz recording was found for, never asked about by themselves or whose miss is due again; those
+    /// with a file here first. Their albums' lists come before this ([`Self::releases_to_ask`]).
+    pub async fn songs_to_match(&self, source: Source, now: UnixMs, limit: u32) -> Result<Vec<RecordingToAsk>> {
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT q.id, q.key
+               FROM (SELECT id, owned, 'recording:' || uuid || ':' || ifnull(isrc, '') AS key FROM recording r
+                     WHERE r.hidden = 0 AND r.mbid IS NULL
+                       AND NOT EXISTS (SELECT 1 FROM source_link l WHERE l.recording_id = r.id AND l.source = ?1
+                                       AND l.kind = 'recording' AND l.state = 'linked')) q
+               LEFT JOIN lookup_cache c ON c.source = ?1 AND c.query_key = q.key
+               WHERE c.query_key IS NULL OR c.check_again_at <= ?2 ORDER BY q.owned DESC, q.id LIMIT ?3",
+        )
+        .bind(source.as_str())
+        .bind(now.0)
+        .bind(i64::from(limit))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(|(recording, key)| RecordingToAsk { recording, key }).collect())
+    }
+
+    /// Whom a song is credited to: each artist's row and the name printed.
+    pub async fn credited_on(&self, recording: i64) -> Result<Vec<(i64, String)>> {
+        Ok(sqlx::query_as(
+            "SELECT p.artist_id, p.credited_as FROM recording r JOIN artist_credit_part p ON p.credit_id = r.credit_id
+             WHERE r.id = ? ORDER BY p.position",
+        )
+        .bind(recording)
+        .fetch_all(self.reader())
+        .await?)
+    }
+
     /// One song as a question. `release_title` is the album that says "remastered", if one does:
     /// the merge rule reads that word from any of them.
     pub async fn recording_facts_of(&self, recording: i64) -> Result<Option<Facts>> {
