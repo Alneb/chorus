@@ -96,6 +96,7 @@ impl Actor {
             match res {
                 Ok(found) => {
                     cur.skips.duration = found.duration;
+                    cur.sought = None;
                     if found.duration.is_some_and(|d| cur.start_at.0 + NEAR_END_MS >= d.0) {
                         cur.start_at = Position(0);
                     }
@@ -175,7 +176,10 @@ impl Actor {
                     self.error = None;
                 }
                 self.silent = 0;
-                let (goes_on, wanted) = (c.play.is_some(), c.want_play);
+                let (goes_on, wanted, sought) = (c.play.is_some(), c.want_play, c.sought.take());
+                if let Some(to) = sought {
+                    self.backend.seek(to);
+                }
                 if !wanted {
                     // Paused while it loaded.
                     self.backend.pause();
@@ -184,7 +188,7 @@ impl Actor {
                 }
                 self.transport = Transport::Playing;
                 if !goes_on {
-                    self.begin_play(self.backend.position()).await;
+                    self.begin_play(sought.unwrap_or_else(|| self.backend.position())).await;
                 }
                 self.refresh_preload();
             }
@@ -239,6 +243,7 @@ impl Actor {
             start_at: Position(0),
             play: None,
             skips: p.skips,
+            sought: None,
             broke_at: None,
             waits: 0,
         });
