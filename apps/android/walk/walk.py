@@ -52,8 +52,22 @@ def library(p: Phone) -> None:
         p.tap("Library", last=True)
     # Its tabs may be scrolled to the last ones.
     if p.find("Albums") is None:
-        p.shell("input swipe 200 283 1000 283 200")
-        time.sleep(0.5)
+        slide_tabs(p, 200, 1000)
+
+
+def slide_tabs(p: Phone, start: int, end: int) -> None:
+    """Drag the library's tabs sideways, wherever the row is: it moves down with the status bar."""
+    shown = (p.find(t) for t in ("Albums", "Artists", "Playlists", "Songs", "Genres", "Composers", "Decades"))
+    row = next((n.y for n in shown if n is not None), 283)
+    p.shell(f"input swipe {start} {row} {end} {row} 300")
+    time.sleep(0.5)
+
+
+def library_tab(p: Phone, tab: str) -> None:
+    """One of the library's lists; the tabs that don't fit are past the right edge."""
+    if p.find(tab) is None:
+        slide_tabs(p, 900, 200)
+    p.tap(tab)
 
 
 def open_player(p: Phone, song: str) -> None:
@@ -292,10 +306,7 @@ def a_folder(p: Phone) -> None:
 def the_library(p: Phone) -> None:
     library(p)
     for tab, there in (("Artists", "Tin Orchard"), ("Songs", "Drift"), ("Genres", "Ambient"), ("Composers", "Ada Moor"), ("Decades", "1990s")):
-        # The tabs that don't fit are past the right edge.
-        if p.find(tab) is None:
-            p.shell("input swipe 900 283 200 283 300")
-        p.tap(tab)
+        library_tab(p, tab)
         p.reach(there)
         look(p, f"library-{tab.lower()}")
 
@@ -316,7 +327,7 @@ def how_a_list_is_looked_at(p: Phone) -> None:
     p.tap("Title, A–Z", last=True)
     p.see("Title, Z–A")
     p.tap("Show covers")
-    p.tap("Songs")
+    library_tab(p, "Songs")
     p.see("Letters")
     look(p, "library-letters")
     p.tap("Only what you love")
@@ -432,11 +443,12 @@ def kept_songs_play_offline(p: Phone) -> None:
     look(p, "downloads")
     p.back()
     p.tap("On this phone")
-    p.gone("First Light")
+    # One that wasn't played: songs fetched ahead while another plays are on the phone too.
+    p.gone("Long Road")
     p.see("Bone Dry")
     look(p, "library-here")
     p.tap("On this phone")
-    p.see("First Light")
+    p.see("Long Road")
     home(p)
     try:
         # While it is open: the phone says at once that its network is gone.
@@ -454,7 +466,7 @@ def kept_songs_play_offline(p: Phone) -> None:
         p.see("Bone Dry")
         look(p, "home-offline")
         library(p)
-        p.gone("First Light")
+        p.gone("Long Road")
         # A playlist made without the server is there at once.
         p.tap("Playlists")
         p.tap("New")
