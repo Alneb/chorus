@@ -49,11 +49,13 @@ to, that source's claims and the fetched pictures.
 **Image URLs in Subsonic's answers** [G-333]: three sizes of the portrait or cover, as addresses the native
 API signs (good for one to two weeks, no key in them), under the address the app reached the server by.
 
+**Refreshing** [G-334]. A kept record is read again when something asks for it after 30 days. A pass with
+no new album to ask about also reads again the linked records kept longest, a few at a time, once they are
+90 days old. One the source no longer has keeps what it said.
+
 ## Not done
 
 - **Similar artists.** None of these sources gives them; they are discovery's [G-181].
-- **Refreshing.** A kept record is read again only when something asks for it after 30 days; nothing
-  walks old ones yet [G-334]. An artist's record fetched before this change has no links until then.
 
 ## Prior art
 

@@ -55,23 +55,23 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
-| B: discovery (M8 stream tier) | 25 | 17 | 19 | 61 |
+| B: discovery (M8 stream tier) | 27 | 17 | 17 | 61 |
 | C: TUI (rest of M3) | 45 | 9 | 15 | 69 |
 | D: web (M6) | 37 | 9 | 7 | 53 |
-| E: clean and complete (M4 + M5) | 21 | 12 | 27 | 60 |
-| F: later milestones (M7, M9–M14) | 7 | 9 | 32 | 48 |
-| **all** | 197 | 65 | 100 | 362 |
+| E: clean and complete (M4 + M5) | 24 | 12 | 24 | 60 |
+| F: later milestones (M7, M9–M14) | 9 | 9 | 30 | 48 |
+| **all** | 204 | 65 | 93 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 39 | 5 | 11 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 44 | 10 | 7 | 61 |
-| M4 | 22 | 9 | 15 | 46 |
-| M5 | 2 | 4 | 14 | 20 |
+| M4 | 25 | 9 | 12 | 46 |
+| M5 | 4 | 4 | 12 | 20 |
 | M6 | 33 | 8 | 7 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 22 | 16 | 21 | 59 |
+| M8 | 24 | 16 | 19 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
@@ -346,7 +346,7 @@ would belong to.
 | G-373 | missing | M8 | B | An album with no song here opens a second page (`/found/album/…`) with fewer actions; an artist the library doesn't know, a thinner one (`/found/artist/…`) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-374 | missing | M8 | C | Search lists the providers' songs in a second table under the library's | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-375 | missing | M8 | C | A like by text only gets no guess (the like has no text key on the wire); streamed songs have no genres (G-330) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
-| G-376 | missing | M8 | B | What plays now (`PlayingNow`) is text: no cover, album or artist link; it should carry `song: SongIs` like a listen (asked by the UI work) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
+| G-376 | done | M8 | B | What plays now (`PlayingNow`) is text: no cover, album or artist link; it should carry `song: SongIs` like a listen (asked by the UI work) **Done (2026-12-22):** `PlayingNow.song` is a `SongIs`, as a listen's (test `what_plays_now_is_the_song`) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-377 | missing | M8 | B | client-core's views and the TUI don't read `song`: History and playlists there show text for streamed songs (*everywhere*) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-378 | missing | M8 | B | Discover's "Songs to try" are looked up only when tapped, a wait before the first note (*starting music*) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-379 | done | M1 | A | The TUI's device-flow login brings only the ID token, so behind Authelia 4.39 (groups only from userinfo) it never sets the admin role and is refused under `--oidc-allowed-group`; pass the access token too and ask userinfo as the browser login does (session 021) **Done (2026-12-22):** the device login's access token comes along, and the server asks userinfo for the groups the ID token leaves out, as the browser's login does | [AUTH](design/AUTH.md) |
@@ -376,16 +376,16 @@ would belong to.
 | G-343 | missing | M4 | D | The client parity report: one scenario per feature run on every client, `docs/PARITY.md`, report only (owner, 2026-12-12) | [WEB](design/WEB.md) |
 | G-344 | done | M4 | D | Waveform peaks per song, measured on the server with loudness, for the position bar of the chosen look **Built (2026-12-12): `GET /api/library/tracks/{id}/waveform`, 200 levels measured on demand and cached beside the transcodes** | [STYLE](design/STYLE.md) |
 | G-360 | done | M4 | B | A scan reads each file's tags twice, once for the library and once for the raw copy: read them once **Built (2026-12-22):** one read of each file | [PERF](design/PERF.md) |
-| G-361 | missing | M8 | B | Streams aren't levelled: loudness is measured on files only, so a streamed song may jump in volume beside an owned one | [DISCOVERY](design/DISCOVERY.md) |
+| G-361 | done | M8 | B | Streams aren't levelled: loudness is measured on files only, so a streamed song may jump in volume beside an owned one **Done (2026-12-22):** The server measures the streams it keeps and levels them from the second play on (`measure_streams`) | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose service names no album (a YouTube video) is its own single and finds its album only if a single of that name exists: ask by song, through the catalogue and MusicBrainz's recordings **Checked 2026-12-16:** a lone single's stream joins the album that lists it when the album is opened or found again (0.0.4). | [DISCOVERY](design/DISCOVERY.md) |
 | G-363 | done | M4 | B | `hidden` means two things in the schema: what a person hid, and what isn't in the library's lists (streams not kept, files gone). Split them, so that a song whose file is gone stays a song and plays from a provider (owner, 2026-12-13) | [DISCOVERY](design/DISCOVERY.md) |
 | G-330 | missing | M4 | E | Genres from the other sources: the catalogue's artist genres, ListenBrainz, Last.fm, Discogs and Bandcamp tags as `genre` claims, each kept apart | [GENRES](design/GENRES.md) |
 | G-331 | missing | M4 | E | Curating genres: rename, hide and merge genres, MusicBrainz's genre tree with its ids, `map_genre` reviews, and a person's own tags | [GENRES](design/GENRES.md) |
 | G-332 | partial | M6 | D | Genres offline: the mirror holds none, so an offline client can't browse by genre. **2026-12-22:** composers are browsed offline, from the songs' credits. Left: genres, which need a field on the recording's page | [GENRES](design/GENRES.md) |
-| G-333 | missing | M4 | E | Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)` without image URLs: they need a signed address an app can fetch without credentials | [ARTIST-INFO](design/ARTIST-INFO.md) |
-| G-334 | missing | M4 | F | Kept source records older than 30 days are refreshed only when something asks for them; no pass walks the old ones | [ARTIST-INFO](design/ARTIST-INFO.md) |
-| G-335 | missing | M4 | F | An artist's own picture: read `artist.jpg` in their folder, and let a person choose or upload a picture for an artist or album | [COVER-ART](design/COVER-ART.md) |
-| G-336 | missing | M5 | E | The scanner recognises a file moved outside chorus from one library directory to another (today a missing file plus a new one) | [FINGERPRINTS](design/FINGERPRINTS.md) |
+| G-333 | done | M4 | E | Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)` without image URLs: they need a signed address an app can fetch without credentials **Done (2026-12-22):** `getArtistInfo(2)` and `getAlbumInfo(2)` name three sizes as signed addresses | [ARTIST-INFO](design/ARTIST-INFO.md) |
+| G-334 | done | M4 | F | Kept source records older than 30 days are refreshed only when something asks for them; no pass walks the old ones **Done (2026-12-22):** `match_pass` with nothing new to ask reads again up to 10 linked records older than 90 days, the oldest first (`records_older`) | [ARTIST-INFO](design/ARTIST-INFO.md) |
+| G-335 | done | M4 | F | An artist's own picture: read `artist.jpg` in their folder, and let a person choose or upload a picture for an artist or album **Done (2026-12-22):** `artist.jpg` in the artist's folder, or a picture chosen on the web's edit page (`art/portraits.rs`). An album's cover stays its file's | [COVER-ART](design/COVER-ART.md) |
+| G-336 | done | M5 | E | The scanner recognises a file moved outside chorus from one library directory to another (today a missing file plus a new one) **Done (2026-12-22):** `file_moved` keeps the row when the file turns up in another library directory and its old one is there | [FINGERPRINTS](design/FINGERPRINTS.md) |
 | G-390 | done | M6 | D | A listen doesn't say on which device it was played (`ListenDto` has no device), so History names the device only for what plays now **Done (2026-12-22):** the listen names its device; History shows it (web: beside the time; phone: when it is another device) | [WEB](design/WEB.md) |
 | G-391 | done | M6 | D | A listen doesn't say whether it was skipped or heard to the end (nor how much was heard), so History can't show it **Done (2026-12-22):** a listen chorus counted says how its play ended and how much was heard; History marks the skipped ones | [WEB](design/WEB.md) |
 | G-392 | done | M6 | D | client-core's `ListKind` has no album, history or loved list: the web borrows the nearest kind and renames its first order (`sorting.svelte.ts`); add them to `sorting.rs` and `view-examples.json` **Done (2026-12-22):** `ListKind` has album, history, loved, device and downloads, with their own names for their own order; the web borrows none any more. | [WEB](design/WEB.md) |

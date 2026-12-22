@@ -251,3 +251,26 @@ async fn a_release_is_asked_about_once_until_its_tracks_change() {
     assert_eq!(store.releases_to_ask(Source::MusicBrainz, chorus_domain::time::UnixMs(0), 10).await.unwrap(), vec![]);
     assert_eq!(store.releases_to_ask(Source::MusicBrainz, now, 10).await.unwrap().len(), 1);
 }
+
+/// The linked records kept longest come first to be read again, and one looked at goes to the end [G-334].
+#[tokio::test]
+async fn old_linked_records_are_named_until_looked_at() {
+    let (store, _dir) = store().await;
+    let a = album(&store).await;
+    let mut tx = store.write().await.unwrap();
+    tx.put_record(&Record { reference: mb(RecordKind::Release, MBID_OTHER), ..record() }).await.unwrap();
+    tx.commit().await.unwrap();
+    link(&store, &a, &auto()).await;
+    let old = async |before| store.records_older(Source::MusicBrainz, UnixMs(before), 10).await.unwrap();
+
+    assert_eq!(old(i64::MAX).await, vec![mb(RecordKind::Release, RELEASE)], "only the linked one");
+    assert_eq!(old(1).await, vec![], "nothing is that old");
+    let mut tx = store.write().await.unwrap();
+    sqlx::query("UPDATE source_record SET fetched_at = 0").execute(tx.conn()).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(old(1).await.len(), 1);
+    let mut tx = store.write().await.unwrap();
+    tx.record_looked_at(&mb(RecordKind::Release, RELEASE)).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(old(1).await, vec![], "not again until it is old once more");
+}

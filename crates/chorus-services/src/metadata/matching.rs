@@ -13,6 +13,7 @@
 use chorus_domain::entity::Release;
 use chorus_domain::id::Id;
 use chorus_domain::retry::RetryClass;
+use chorus_domain::time::UnixMs;
 use chorus_metadata::aliases::AliasBook;
 use chorus_metadata::lookup::{Query, Record, Related};
 use chorus_metadata::model::{EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, ReleaseField, Source};
@@ -32,6 +33,11 @@ const MAX_LOOKUPS: usize = 5;
 /// Search hits read per question (cheap: one request).
 const MAX_HITS: usize = 15;
 
+/// A linked record is read again once it was kept this long: catalogues are corrected slowly.
+const OLD_MS: i64 = 90 * 24 * 3_600_000;
+/// How many of them per pass. Every one is a request to a service that asks for one a second.
+const REFRESHED_PER_PASS: u32 = 10;
+
 /// What a pass did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MatchReport {
@@ -44,6 +50,8 @@ pub struct MatchReport {
     pub artists: u32,
     /// Release groups' own records (the pages about them).
     pub albums: u32,
+    /// Old records read again.
+    pub refreshed: u32,
     /// Why the pass stopped early (the source is down or asked us to wait).
     pub stopped: Option<String>,
 }
@@ -283,6 +291,13 @@ impl Metadata {
                 self.fetch_linked((source, kind), limit, &mut report).await?;
             }
         }
+        // Nothing new to learn: what was learned long ago is read again.
+        if report.stopped.is_none() && due.is_empty() {
+            self.refresh_old(source, &mut report).await?;
+        }
+        if report.refreshed > 0 {
+            info!(%source, records = report.refreshed, "kept records read again");
+        }
         if report.asked > 0 || report.artists + report.albums > 0 || report.stopped.is_some() {
             info!(
                 %source, asked = report.asked, linked = report.linked, editions = report.editions, reviews = report.reviews,
@@ -290,6 +305,34 @@ impl Metadata {
             );
         }
         Ok(report)
+    }
+
+    /// A few of the records kept longest, asked for again: a date put right, a new band member [G-334].
+    async fn refresh_old(&self, source: Source, report: &mut MatchReport) -> Result<(), MetadataError> {
+        let before = UnixMs(crate::scrobble::now().0 - OLD_MS);
+        for reference in self.store.records_older(source, before, REFRESHED_PER_PASS).await? {
+            let record = match self.source(source)?.fetch(&reference).await {
+                Ok(r) => r.filter(|r| !r.payload.is_empty()),
+                Err(e) if !matches!(e.class, RetryClass::Permanent) => {
+                    report.stopped = Some(e.to_string());
+                    return Ok(());
+                }
+                Err(e) => {
+                    warn!(error = %e, ?reference, "a kept record can't be read again; the old one stays");
+                    None
+                }
+            };
+            let mut tx = self.store.write().await?;
+            if let Some(record) = &record {
+                tx.put_record_claims(record).await?;
+            }
+            if record.as_ref().is_none_or(|r| r.reference != reference) {
+                tx.record_looked_at(&reference).await?;
+            }
+            tx.commit().await?;
+            report.refreshed += u32::from(record.is_some());
+        }
+        Ok(())
     }
 
     /// Records of linked artists and albums not fetched yet: an artist's names, kind, aliases and

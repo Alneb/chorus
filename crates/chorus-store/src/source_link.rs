@@ -11,6 +11,7 @@
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::Id;
+use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::Record;
 use chorus_metadata::model::{EntityKind, FieldId, LinkMethod, RecordKind, RecordRef, RecordingField, Share, Source};
 use serde_json::{Value, json};
@@ -255,6 +256,22 @@ impl WriteTx {
         let row = self.put_payload(&record.reference, &record.payload).await?;
         self.put_edges(row, record).await?;
         Ok(row)
+    }
+
+    /// The source has nothing newer under this id (it is gone there, or goes by another one now): what is
+    /// kept stays, and isn't asked about again until it is old once more.
+    pub async fn record_looked_at(&mut self, r: &RecordRef) -> Result<()> {
+        let (source, kind, id, now) = (r.source.as_str(), r.kind.as_str(), r.external_id(), self.now().0);
+        sqlx::query!(
+            "UPDATE source_record SET fetched_at = ? WHERE source = ? AND kind = ? AND external_id = ?",
+            now,
+            source,
+            kind,
+            id
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 
     pub(crate) async fn put_payload(&mut self, reference: &RecordRef, payload: &str) -> Result<i64> {
@@ -759,8 +776,26 @@ impl Store {
         ids.into_iter().map(|id| record_ref(src, k, id)).collect()
     }
 
+    /// Records things are linked to that were fetched before `before`, the oldest first [G-334].
+    pub async fn records_older(&self, source: Source, before: UnixMs, limit: u32) -> Result<Vec<RecordRef>> {
+        let (src, limit) = (source.as_str(), i64::from(limit));
+        let rows = sqlx::query!(
+            "SELECT r.kind, r.external_id FROM source_record r
+             WHERE r.source = ?1 AND r.fetched_at < ?2 AND EXISTS (
+               SELECT 1 FROM source_link l WHERE l.source = r.source AND l.kind = r.kind
+                 AND l.external_id = r.external_id AND l.state = 'linked')
+             ORDER BY r.fetched_at, r.id LIMIT ?3",
+            src,
+            before.0,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter().map(|r| record_ref(src, &r.kind, r.external_id)).collect()
+    }
+
     /// A kept record: its payload, and when it was fetched.
-    pub async fn source_record(&self, r: &RecordRef) -> Result<Option<(String, chorus_domain::time::UnixMs)>> {
+    pub async fn source_record(&self, r: &RecordRef) -> Result<Option<(String, UnixMs)>> {
         let (source, kind, id) = (r.source.as_str(), r.kind.as_str(), r.external_id());
         let row = sqlx::query!(
             "SELECT payload, fetched_at FROM source_record WHERE source = ? AND kind = ? AND external_id = ?",
@@ -772,7 +807,7 @@ impl Store {
         .await?;
         row.map(|r| {
             let text = crate::packed::unpack(&r.payload).ok_or_else(|| corrupt("source_record", &id))?;
-            Ok((text, chorus_domain::time::UnixMs(r.fetched_at)))
+            Ok((text, UnixMs(r.fetched_at)))
         })
         .transpose()
     }
