@@ -52,6 +52,10 @@ pub const LEASE_MS: i64 = 5 * 60 * 1000;
 /// Deliveries claimed per pass.
 pub const PASS_LIMIT: u32 = 5_000;
 
+/// This many jobs of an account failing one after another is an outage, not something about the jobs: a
+/// deletion of a listen the service doesn't know yet fails alone.
+const OUTAGE: u32 = 3;
+
 /// What one pass did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PassReport {
@@ -121,8 +125,17 @@ async fn deliver_due_jobs<S: ScrobbleSink>(
     report.claimed += claimed.len();
     report.jobs += claimed.len();
     report.full |= claimed.len() >= PASS_LIMIT as usize;
+    let mut failing: BTreeMap<ScrobbleAccountId, u32> = BTreeMap::new();
     for c in claimed {
-        let outcome = sink.run_job(c.account, &c.job).await;
+        // As for listens: each of hundreds of likes would wait out its own timeout, and every listen after them.
+        let failed = failing.entry(c.account).or_default();
+        let outcome = if *failed >= OUTAGE {
+            Outcome::Refused { class: RetryClass::Transient, reason: "put off: the service doesn't answer".into() }
+        } else {
+            sink.run_job(c.account, &c.job).await
+        };
+        let unanswered = matches!(outcome, Outcome::Refused { class: RetryClass::Transient, .. });
+        *failed = if unanswered { *failed + 1 } else { 0 };
         if let Outcome::Refused { reason, .. } = &outcome {
             warn!(sink = %which, job = c.id, kind = %c.job.kind(), %reason, "job refused");
         }

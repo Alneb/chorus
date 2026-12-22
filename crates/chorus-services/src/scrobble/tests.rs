@@ -364,6 +364,24 @@ impl ScrobbleSink for FakeSink {
     }
 }
 
+/// Each like would wait out its own timeout, and the listens after them.
+#[tokio::test]
+async fn an_outage_is_not_asked_about_for_every_like() {
+    let w = world().await;
+    for i in 0..10 {
+        let text = ListenText::new("Burial", &format!("Song {i}"), None).unwrap();
+        w.s.set_like(w.user, LikeTarget::Text(Box::new(text)), Some(Feeling::Love)).await.unwrap();
+    }
+    let down = Some(RetryClass::Transient);
+    let lastfm = FakeSink::new(Sink::LastFm, vec![down, down, None, down, down, down]);
+    let t = super::now().0;
+    let r = deliver_due(w.s.store(), &lastfm, UnixMs(t + 1_000)).await.unwrap();
+    assert_eq!((r.jobs, r.sent, r.retrying), (10, 1, 9));
+    assert_eq!(lastfm.jobs.lock().unwrap().len(), 6, "an answer between is no outage; three in a row are");
+    let r = deliver_due(w.s.store(), &lastfm, UnixMs(t + 3_600_000)).await.unwrap();
+    assert_eq!((r.jobs, r.sent), (9, 9), "none is lost");
+}
+
 #[tokio::test]
 async fn the_outbox_survives_an_outage_and_sends_each_listen_once() {
     let w = world().await;
