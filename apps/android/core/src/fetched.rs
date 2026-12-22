@@ -193,6 +193,6 @@ mod tests {
         assert_eq!((arriving.says.as_str(), arriving.part), ("Downloading · 2 MB of 8 MB", Some(25)));
         assert_eq!(f.waiting.iter().map(|w| w.says.as_str()).collect::<Vec<_>>(), ["Downloaded, being added", ""]);
         assert_eq!(f.failed[0].says, "gone from the service");
-        assert!(f.done.is_empty());
+        assert_eq!(f.done, []);
     }
 }
