@@ -5759,6 +5759,53 @@
         ]
       }
     },
+    "/api/library/albums/{id}/archive": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`GET /api/library/albums/{id}/archive`: the original files of an album in one ZIP, made while it is sent\n(no `Range`, no length). Songs that only stream are left out.",
+        "operationId": "album_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "404": {
+            "description": "no such album, or no file of it is here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/artists": {
       "get": {
         "tags": [
@@ -12009,6 +12056,53 @@
           {
             "device_key": [
               "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{id}/archive": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`GET /api/playlists/{id}/archive`: as for an album, the songs numbered in the playlist's order.",
+        "operationId": "playlist_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "404": {
+            "description": "no such playlist, or no file of it is here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
             ]
           },
           {

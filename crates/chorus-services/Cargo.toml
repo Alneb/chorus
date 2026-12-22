@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+# Spotify playlists as Exportify writes them (`playlist_files::csv`).
+csv = "1.4"
+# An album or a playlist as one file (`archive`).
+zip = { version = "9.7.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 chorus-domain.workspace = true
 # Chorus Connect's messages (`connect`) are wire types.
 chorus-wire.workspace = true

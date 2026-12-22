@@ -21,7 +21,7 @@ use crate::response::{ErrorCode, Format, SubsonicError, ok, to_value};
 use crate::{Method, Params, internal, payload};
 
 /// A service refusal as the app's error; anything else is logged.
-fn refused(e: ServiceError) -> SubsonicError {
+pub(crate) fn refused(e: ServiceError) -> SubsonicError {
     match e {
         ServiceError::NotFound(what) => SubsonicError::not_found(what),
         ServiceError::Forbidden(why) => SubsonicError::new(ErrorCode::NotAuthorized, why),

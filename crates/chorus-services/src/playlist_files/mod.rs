@@ -3,8 +3,10 @@
 //!
 //! Every format reads into and writes from one [`Doc`]: a title and entries, each entry its
 //! [`EntryHints`] plus the chorus ids we wrote (so an edit made outside maps back onto the same
-//! entries). Formats: [`m3u8`] (ours), [`xspf`] (the `xspf` crate), [`jspf`] (ours, serde).
+//! entries). Formats: [`m3u8`] (ours), [`xspf`] (the `xspf` crate), [`jspf`] (ours, serde), and only read:
+//! [`csv`] (Spotify's, by Exportify) and [`nsp`] (Navidrome's rules).
 
+mod csv;
 pub mod import;
 pub mod jspf;
 mod links;
@@ -54,8 +56,8 @@ pub fn write(format: Format, doc: &Doc) -> String {
         Format::M3u8 => m3u8::write(doc),
         Format::Xspf => xspf::write(doc),
         Format::Jspf => jspf::write(doc),
-        // Holds rules, not songs: no playlist is written as one (`Format::MIRRORED`).
-        Format::Nsp => String::new(),
+        // One holds rules, not songs, and one is Spotify's: no playlist is written as either (`Format::MIRRORED`).
+        Format::Nsp | Format::Csv => String::new(),
     }
 }
 
@@ -65,6 +67,7 @@ pub fn read(format: Format, bytes: &[u8]) -> Option<Doc> {
         Format::M3u8 => Some(m3u8::read(&String::from_utf8_lossy(bytes))),
         Format::Xspf => xspf::read(bytes),
         Format::Jspf => jspf::read(bytes),
+        Format::Csv => csv::read(bytes),
         Format::Nsp => None,
     }
 }

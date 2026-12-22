@@ -19,6 +19,7 @@ use chorus_store::{
     StoreError, TrackRow, TransferBy,
 };
 
+use crate::archive::{Archive, Numbers};
 use crate::discover::hits::Wished;
 use crate::discover::identify::{Identified, NotFound};
 use crate::discover::{Discover, RemoteHit};
@@ -318,6 +319,13 @@ impl Playlists<'_> {
         let recordings: Vec<_> = rows.iter().filter_map(|e| e.matched.recording()).collect();
         let tracks = self.store.playable_tracks(&recordings).await?;
         Ok(rows.into_iter().filter_map(|e| Some((e.id, tracks.get(&e.matched.recording()?)?.clone()))).collect())
+    }
+
+    /// The songs of a playlist the caller sees that have a file here, as one archive; `None` without any.
+    pub async fn archive(&self, user: UserId, playlist: PlaylistId) -> Result<Option<Archive>> {
+        let name = self.playlist(user, playlist).await?.name;
+        let songs: Vec<_> = self.playable_entries(user, playlist).await?.into_iter().map(|(_, t)| t).collect();
+        Ok(Archive::of(self.store, Some(user), &name, &songs, Numbers::List).await?.with_songs())
     }
 
     /// A new playlist at the top level with these entries, in one transaction.

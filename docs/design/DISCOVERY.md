@@ -980,6 +980,9 @@ song, its stream looked up then; its page has "Download into the library". Texts
 are on the web's Links page.
 
 ### Spotify CSV → playlist [G-174]
+**Built (2026-12-22):** a `.csv` of Exportify's in a library folder is imported like any playlist file
+(`playlist_files::csv`). A row is matched by ISRC and text at once; one the library lacks keeps its hints and is
+looked up like every playlist song (`look_up_entries`), so step 2's exact Spotify id is not used.
 - **Input:** Exportify's columns (track URI, name, artists, album, duration, ISRC when present).
 - **Match each row, in order:**
   1. the library by ISRC, then by text;

@@ -135,6 +135,8 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     cover_urls_repeat_and_are_kept(&app, &key, &cover_url).await;
     a_playlist_is_pictured_by_its_albums(&app, &key, track["recording"].as_str().unwrap()).await;
 
+    an_album_and_a_playlist_come_as_one_archive(&app, &store, &key, owner, &album_id).await;
+
     // Tampering with any part of the URL breaks it (another well-formed uuid included).
     let first = stream_url.as_bytes()["/stream/".len()];
     let other_track = stream_url.replacen(
@@ -173,6 +175,33 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     tx.commit().await.unwrap();
     assert_eq!(get(&app, &stream_url, None, None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(get(&app, "/api/library/albums", Some(&key), None).await.0, StatusCode::UNAUTHORIZED);
+}
+
+/// The files themselves in one ZIP; somebody else's playlist is not there.
+async fn an_album_and_a_playlist_come_as_one_archive(
+    app: &axum::Router,
+    store: &Store,
+    key: &str,
+    owner: chorus_domain::id::UserId,
+    album: &str,
+) {
+    let mut tx = store.write().await.unwrap();
+    let other = tx.create_user(&chorus_domain::user::UserName::parse("other").unwrap(), false).await.unwrap();
+    let theirs = tx.create_playlist(other, None, "Theirs").await.unwrap();
+    let empty = tx.create_playlist(owner, None, "Empty").await.unwrap();
+    tx.commit().await.unwrap();
+    let of_album = format!("/api/library/albums/{album}/archive");
+    let (status, zip) = get(app, &of_album, Some(key), None).await;
+    assert_eq!((status, &zip[..4]), (StatusCode::OK, &b"PK\x03\x04"[..]));
+    // Neither names nor songs are compressed: both can be found in the bytes.
+    let holds = |what: &[u8]| zip.windows(what.len()).any(|w| w == what);
+    assert!(holds(b"Caribou - Swim/01 Odessa.opus") && holds(&[3; 2048]));
+    for list in [theirs, empty] {
+        let list = store.uid_of(list).await.unwrap().unwrap();
+        let (status, _) = get(app, &format!("/api/playlists/{list}/archive"), Some(key), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(get(app, &of_album, None, None).await.0, StatusCode::UNAUTHORIZED);
 }
 
 /// A release merged into another keeps answering: its uuid redirects (308) to the survivor's
