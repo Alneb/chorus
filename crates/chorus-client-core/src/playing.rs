@@ -126,6 +126,7 @@ mod tests {
             error: None,
             pending_edits: 0,
             picked: None,
+            failures: 0,
         }
     }
 

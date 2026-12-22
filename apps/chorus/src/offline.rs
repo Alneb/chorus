@@ -60,6 +60,13 @@ pub struct KeptRow {
     size: String,
 }
 
+/// A song that couldn't be downloaded.
+#[derive(Debug, Serialize)]
+pub struct FailedRow {
+    track: TrackUid,
+    why: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct View {
     /// "120 songs · 4.1 GB · 12 to download".
@@ -72,8 +79,10 @@ pub struct View {
     /// The songs that play without the server.
     here: Vec<TrackUid>,
     size: String,
-    waiting: usize,
-    downloading: usize,
+    /// The songs asked for that aren't here yet, out of all of them.
+    left: usize,
+    wanted: usize,
+    failed: Vec<FailedRow>,
     problem: Option<String>,
     settings: Settings,
     /// "the next 5 songs and recent ones, up to 2 GB", or "off".
@@ -98,8 +107,9 @@ fn view(v: &OfflineView) -> View {
         loose: size_label(v.loose_bytes),
         here: v.here.iter().copied().collect(),
         size: size_label(v.bytes),
-        waiting: v.waiting,
-        downloading: v.downloading,
+        left: v.left,
+        wanted: v.wanted,
+        failed: v.failed.iter().map(|(track, why)| FailedRow { track: *track, why: why.clone() }).collect(),
         problem: v.problem.clone(),
         settings: Settings {
             quality: v.settings.quality,
@@ -137,6 +147,13 @@ pub async fn offline_songs(ids: Vec<TrackUid>, shared: State<'_, Arc<Shared>>) -
 pub async fn offline_pin(pin: PinRef, on: bool, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
     let core = shared.core().await.ok_or("This app isn't signed in.")?;
     core.session.offline.pin(pin.pin()?, on).await.map_err(|e| e.to_string())
+}
+
+/// Try what failed again, now.
+#[tauri::command]
+pub async fn offline_retry(shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    shared.core().await.ok_or("This app isn't signed in.")?.session.offline.retry();
+    Ok(())
 }
 
 #[tauri::command]

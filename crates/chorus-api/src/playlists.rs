@@ -161,7 +161,8 @@ pub async fn list(
     Ok(Json(PlaylistList { playlists: playlist_dtos(&state, rows).await?, folders }))
 }
 
-/// A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest).
+/// A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest). Sent again with
+/// the same `id`, it is the same one.
 #[utoipa::path(post, operation_id = "create_playlist", path = "/api/playlists", tag = "playlists", request_body = NewPlaylist,
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 201, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody, description = "no such folder of the caller's")))]
@@ -172,12 +173,15 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<PlaylistDto>), ApiError> {
     let user = me(&auth.principal);
     let folder = opt_row(&state, body.folder).await?;
-    let id = match body.rules {
-        Some(rules) => {
+    let playlists = state.svc().playlists();
+    let id = match (body.rules, body.id) {
+        (Some(_), Some(_)) => return Err(ApiError::BadRequest("a smart playlist's id is the server's")),
+        (Some(rules), None) => {
             no_guest(&auth.principal)?;
             state.svc().smart().create(user, folder, &body.name, rules).await
         }
-        None => state.svc().playlists().create_playlist(user, folder, &body.name).await,
+        (None, Some(uid)) => playlists.create_playlist_as(user, folder, &body.name, uid).await,
+        (None, None) => playlists.create_playlist(user, folder, &body.name).await,
     }
     .map_err(service_err)?;
     Ok((StatusCode::CREATED, Json(playlist_dto(&state, user, id).await?)))

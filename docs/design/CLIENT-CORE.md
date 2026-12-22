@@ -249,7 +249,7 @@ classes:
   the server), the play-event outbox, and the queue's intents (replayed on the server's queue,
   §Queue sync).
 - **online**: needs the server. Offline the call fails with `Failure::Unreachable` (admission
-  `Retry`); a UI shows it as unavailable rather than queueing it. This covers renames, deletes,
+  `Retry`); a UI shows it as unavailable rather than queueing it. This covers deletes,
   member changes (a late replay could undo someone else's edit), curation, admin, logins and
   scrobble services, and the media URLs (audio offline is the offline manager's: pinned files).
 
@@ -262,8 +262,9 @@ here.
 
 Prior art: offline-capable players (Symfonium; Finamp, MPL-2.0) browse and play downloaded
 music offline and mark what needs the server as unavailable. We take that split for reads and add
-a queue for the safe writes (MIRROR.md §Writes); renames, deletes and member changes are never
-queued, by the owner's rule above. Nothing was copied; only the behaviour was looked at.
+a queue for the safe writes (MIRROR.md §Writes); deletes and member changes are never
+queued, by the owner's rule above; playlists made, renamed and put in order are, since 2026-12-22
+(the owner: "can't edit playlists" offline). Nothing was copied; only the behaviour was looked at.
 
 | Operation | Route | Offline | client-core |
 |---|---|---|---|
@@ -327,7 +328,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `cover` | `GET /cover/{id}` | online | a signed URL the player or UI fetches |
 | `found_cover` | `GET /cover/found/{token}` | online | a signed URL the player or UI fetches: the picture of a search row |
 | `create_folder` | `POST /api/playlist-folders` | online | `create_folder` |
-| `create_playlist` | `POST /api/playlists` | online | `create_playlist`, `create_smart_playlist` |
+| `create_playlist` | `POST /api/playlists` | queued | Op::CreatePlaylist (`create_playlist_as` sends it); a smart one or one in a folder is online |
 | `preview_smart_playlist` | `POST /api/playlists/preview` | online | `preview_smart_playlist` |
 | `decide_review` | `POST /api/reviews/{id}` | online | `decide_review` |
 | `decide_reviews` | `POST /api/reviews/batch` | online | `decide_reviews` |
@@ -401,7 +402,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `me` | `GET /api/me` | online | `whoami` |
 | `merge_entities` | `POST /api/merges` | online | `merge` |
 | `methods` | `GET /api/auth/methods` | online | `methods` |
-| `move_entry` | `POST /api/playlists/{id}/entries/move` | online | `move_entry` |
+| `move_entry` | `POST /api/playlists/{id}/entries/move` | queued | Op::MoveEntries (`move_entries` sends it) |
 | `like_all` | `POST /api/playlists/{id}/like-all` | online | `like_all` (one server transaction over every entry) |
 | `move_track` | `POST /api/library/tracks/{id}/move` | online | `move_track` |
 | `my_devices` | `GET /api/devices` | online | — (browser only, or a person's own account action) |
@@ -412,7 +413,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `oidc_login` | `GET /auth/oidc/login` | online | — (browser only, or a person's own account action) |
 | `password_login` | `POST /auth/login` | online | — (browser only, or a person's own account action) |
 | `patch_folder` | `PATCH /api/playlist-folders/{id}` | online | `patch_folder` |
-| `patch_playlist` | `PATCH /api/playlists/{id}` | online | `patch_playlist` |
+| `patch_playlist` | `PATCH /api/playlists/{id}` | queued | Op::RenamePlaylist (`patch_playlist` sends it); its folder and rules are online |
 | `playlist_history` | `GET /api/playlists/{id}/history` | online | `playlist_history` |
 | `post_events` | `POST /api/plays` | queued | the play-event outbox (`post_plays` sends it) |
 | `put` | `PUT /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |

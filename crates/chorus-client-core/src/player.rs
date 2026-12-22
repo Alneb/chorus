@@ -109,6 +109,8 @@ pub struct Snapshot {
     pub pending_edits: usize,
     /// What was picked here for the device that plays, until the server has that edit.
     pub picked: Option<EntryId>,
+    /// How many times a song couldn't be played and the music stopped for it, since the start.
+    pub failures: u32,
 }
 
 /// What a UI (or Connect, or media keys) asks.
@@ -212,6 +214,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         error: None,
         pending_edits: 0,
         picked: None,
+        failures: 0,
     };
     let (snap_tx, snap_rx) = watch::channel(first);
     let kept = parts.pending.as_ref().map(|store| (store.clone(), pending::writer(store.clone())));
@@ -229,6 +232,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         transport: Transport::Idle,
         volume: Volume::default(),
         error: None,
+        failures: 0,
         backend: parts.backend,
         source: parts.source,
         sink: parts.sink,
@@ -318,6 +322,7 @@ struct Actor {
     transport: Transport,
     volume: Volume,
     error: Option<String>,
+    failures: u32,
     backend: Box<dyn AudioBackend>,
     source: Arc<dyn TrackSource>,
     sink: Arc<dyn EventSink>,
@@ -430,6 +435,7 @@ impl Actor {
             error: self.error.clone(),
             pending_edits: self.qs.pending(),
             picked: self.queue.current().filter(|_| self.qs.picks()),
+            failures: self.failures,
         });
     }
 
@@ -686,6 +692,7 @@ impl Actor {
         }
         self.halt(EndReason::Error).await;
         self.transport = Transport::Stopped;
+        self.failures = self.failures.wrapping_add(1);
         // Nobody pressed play: a song that waits paused is no news.
         self.error = (play || kept.is_none()).then_some(why);
     }

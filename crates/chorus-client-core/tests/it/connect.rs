@@ -10,13 +10,16 @@ use chorus_client_core::audio::fake::{FakeControl, fake};
 use chorus_client_core::clock::{Clock, ManualClock, SystemClock};
 use chorus_client_core::connect::{self, ConnectHandle, ConnectParts, ConnectView, Standing};
 use chorus_client_core::outbox::Outbox;
-use chorus_client_core::player::{self, Command, PlayerHandle, PlayerParts, ServerSource, Snapshot, Transport};
+use chorus_client_core::player::{
+    self, Command, Playable, PlayerHandle, PlayerParts, ServerSource, Snapshot, TrackSource, Transport,
+};
 use chorus_client_core::sync::SyncEngine;
 use chorus_domain::id::TrackUid;
 use chorus_domain::listen::{EndReason, PlayEventKind};
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_wire::connect::Remote;
 use chorus_wire::queue::QueueDto;
+use futures_util::future::BoxFuture;
 use tokio::sync::{Notify, watch};
 
 struct Client {
@@ -32,18 +35,30 @@ struct Client {
 /// A whole client: mirror + sync, a player on a fake backend sending its queue edits to the
 /// server, the outbox, and (with `name`) a Connect socket.
 async fn client(server: &support::Server, key: String, name: &str) -> Client {
-    client_with(server, key, name, Library::Synced).await
+    client_with(server, key, name, Works::All).await
 }
 
-/// Whether the library's sync works.
+/// What of a client works.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Library {
-    Synced,
-    /// It never gets through (a 503 on every pass, a snapshot that takes an hour).
-    Stuck,
+enum Works {
+    All,
+    /// Its sync never gets through (a 503 on every pass, a snapshot that takes an hour).
+    NotTheLibrary,
+    /// No song can be read.
+    NotTheSongs,
 }
 
-async fn client_with(server: &support::Server, key: String, name: &str, library: Library) -> Client {
+/// A device that can play nothing.
+#[derive(Debug)]
+struct NoSongs;
+
+impl TrackSource for NoSongs {
+    fn source(&self, _track: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
+        Box::pin(async { Err("no sound card".into()) })
+    }
+}
+
+async fn client_with(server: &support::Server, key: String, name: &str, works: Works) -> Client {
     let dir = tempfile::tempdir().unwrap();
     let api = chorus_client_core::api::Api::new(&server.url, key).unwrap();
     let mirror =
@@ -52,17 +67,21 @@ async fn client_with(server: &support::Server, key: String, name: &str, library:
     // An hour behind, so the played minutes fit before "now" (the server refuses the future).
     let clock = ManualClock::new(chorus_domain::time::UnixMs(SystemClock::new().wall().0 - 3_600_000));
     let (backend, ctl, backend_events) = fake(Arc::new(clock.clone()));
+    let source: Arc<dyn TrackSource> = match works {
+        Works::NotTheSongs => Arc::new(NoSongs),
+        Works::All | Works::NotTheLibrary => Arc::new(ServerSource::new(api.clone())),
+    };
     let (player, snaps, _task) = player::spawn(PlayerParts {
         backend: Box::new(backend),
         backend_events,
-        source: Arc::new(ServerSource::new(api.clone())),
+        source,
         sink: Arc::new(outbox.clone()),
         clock: Arc::new(clock.clone()),
         queue_remote: Some(Arc::new(api.clone())),
         pending: None,
     });
     let wake = Arc::new(Notify::new());
-    if library == Library::Synced {
+    if works != Works::NotTheLibrary {
         follow_sync(SyncEngine::new(api.clone(), mirror), player.clone(), wake.clone());
     }
     let (connect, view, _task) = connect::spawn(ConnectParts {
@@ -243,7 +262,7 @@ async fn yesterdays_queue_is_replaced_even_while_the_library_cannot_sync() {
     let (t1, t2) = (server.tracks[0].0, server.tracks[1].0);
     let yesterday =
         server.api().edit_queue(QueueVersion(0), &QueueOp::Replace { tracks: vec![t1], start: 0 }).await.unwrap();
-    let phone = client_with(&server, server.device_key("phone").await, "phone", Library::Stuck).await;
+    let phone = client_with(&server, server.device_key("phone").await, "phone", Works::NotTheLibrary).await;
     // What the session does at launch with the mirrored queue.
     phone.player.send(Command::Adopt(yesterday.clone())).await.unwrap();
     phone.player.send(Command::StartAt { at: chorus_domain::time::Position(0), play: false }).await.unwrap();
@@ -257,6 +276,29 @@ async fn yesterdays_queue_is_replaced_even_while_the_library_cannot_sync() {
     until(&phone.snaps, "the phone shows t2", |s| s.queue.current_track() == Some(t2)).await;
     until(&phone.view, "playing on the desk", ConnectView::other_active).await;
     until(&phone.snaps, "nothing of yesterday is loaded", |s| s.transport == Transport::Stopped).await;
+}
+
+/// The other device can't play the song: the music comes back, and says why (G-383).
+#[tokio::test]
+async fn music_the_other_device_can_not_play_comes_back() {
+    let server = support::start().await;
+    let t1 = server.tracks[0].0;
+    let a = client(&server, server.key.clone(), "phone").await;
+    let b = client_with(&server, server.device_key("desk").await, "desk", Works::NotTheSongs).await;
+    let ea = until(&a.view, "a connected", |v| v.endpoint.is_some()).await.endpoint.unwrap();
+    let eb = until(&b.view, "b connected", |v| v.endpoint.is_some()).await.endpoint.unwrap();
+    until(&a.view, "both devices", |v| v.devices.len() == 2).await;
+    a.player.send(Command::Edit(QueueOp::Replace { tracks: vec![t1], start: 0 })).await.unwrap();
+    until(&b.view, "b sees a playing", |v| v.player.active == Some(ea) && v.player.playing).await;
+    a.connect.transfer(eb, true).await;
+    let v = until(&a.view, "the reason", |v| v.error.is_some()).await;
+    assert_eq!(v.error.as_deref(), Some("desk couldn't play this: no sound card. The music is back on phone."));
+    until(&a.view, "a is the player again", |v| {
+        v.player.active == Some(ea) && v.player.moving_to.is_none() && v.player.playing
+    })
+    .await;
+    until(&a.snaps, "a sounds", |s| playing(s, t1)).await;
+    assert_ne!(b.snaps.borrow().transport, Transport::Playing);
 }
 
 /// Taking playback back at once, before the other device's song loaded (2026-12-14, item 11).

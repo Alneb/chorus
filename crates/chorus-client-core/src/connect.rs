@@ -19,7 +19,10 @@
 //! The player stays the authority on transport; this module only translates.
 
 mod hope;
+mod queue;
+mod report;
 mod seat;
+mod socket;
 mod view;
 
 use std::convert::Infallible;
@@ -33,22 +36,22 @@ use chorus_wire::connect::{
 };
 use chorus_wire::queue::QueueDto;
 use chorus_wire::sync::{Push, SyncPush};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::{Notify, broadcast, watch};
-use tokio::time::{Instant, sleep_until, timeout};
+use tokio::time::{Instant, sleep_until};
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tracing::{debug, info, warn};
 
 use crate::api::{Api, Failure};
 use crate::audio::Volume;
 use crate::clock::Clock;
-use crate::player::{Command, PlayerError, PlayerHandle, RESTART_AFTER, Snapshot, Transport};
+use crate::player::{Command, PlayerError, PlayerHandle, Snapshot};
 use hope::Hope;
+use report::Reported;
 use seat::{Act, Event, Seat, Whose};
-use view::{Ask, millis};
+use socket::{frame, opening, send};
+use view::Ask;
 pub use view::{ConnectHandle, ConnectView, Standing};
 
 /// The active player reports its state at least this often (CONNECT.md: every 10 s).
@@ -101,6 +104,7 @@ pub fn spawn(parts: ConnectParts) -> (ConnectHandle, watch::Receiver<ConnectView
         told: (PlayerView::default(), Duration::ZERO),
         hope: None,
         picked: None,
+        failures: 0,
     };
     let task = tokio::spawn(run(link, asks, fetched));
     (ConnectHandle { tx }, view_rx, task)
@@ -125,16 +129,6 @@ enum Then {
 
 type Fetched = (Then, Result<QueueDto, Failure>);
 
-/// What this client last told the server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Reported {
-    playing: bool,
-    entry: Option<EntryId>,
-    volume: u8,
-    position: u64,
-    at: Duration,
-}
-
 struct Link {
     parts: ConnectParts,
     view: watch::Sender<ConnectView>,
@@ -157,6 +151,8 @@ struct Link {
     hope: Option<(Hope, Instant)>,
     /// The pick for the device that plays which is shown already.
     picked: Option<EntryId>,
+    /// The songs that couldn't be played here, as of the last look.
+    failures: u32,
 }
 
 enum Ended {
@@ -273,52 +269,6 @@ async fn connected(
         if let Some(msg) = out {
             send(&mut tx, msg).await?;
         }
-    }
-}
-
-type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
-
-/// Open the socket. Somebody looking again while that takes long has it started over: the try before may
-/// hang on a network that is gone.
-async fn opening(link: &mut Link, asks: &mut mpsc::Receiver<Ask>) -> Result<Socket, Ended> {
-    let api = link.parts.api.clone();
-    let mut opening = std::pin::pin!(timeout(OPEN_WITHIN, open(&api)));
-    let begun = Instant::now();
-    loop {
-        tokio::select! {
-            opened = &mut opening => {
-                return Ok(opened.map_err(|_| Ended::Lost("the server didn't answer".into()))??);
-            }
-            ask = asks.recv() => match ask.ok_or(Ended::Gone)? {
-                Ask::Awake if begun.elapsed() > ANSWER_WITHIN => return Err(Ended::Dead),
-                Ask::Awake => {}
-                other => link.early.push(other),
-            }
-        }
-    }
-}
-
-async fn open(api: &Api) -> Result<Socket, String> {
-    let (url, auth) = api.events().map_err(|e| e.to_string())?;
-    let mut req = url.as_str().into_client_request().map_err(|e| e.to_string())?;
-    let auth = HeaderValue::from_str(&auth).map_err(|_| "the API key is not a valid header value".to_owned())?;
-    req.headers_mut().insert("authorization", auth);
-    if let Some(gate) = api.gate() {
-        gate.put(req.headers_mut());
-    }
-    let (socket, _) = tokio_tungstenite::connect_async(req).await.map_err(|e| e.to_string())?;
-    Ok(socket)
-}
-
-fn frame(msg: &ClientMsg) -> Message {
-    // Our own enum of numbers and strings: it always serialises.
-    Message::text(serde_json::to_string(msg).unwrap_or_default())
-}
-
-async fn send(tx: &mut futures_util::stream::SplitSink<Socket, Message>, msg: Message) -> Result<(), String> {
-    match timeout(OPEN_WITHIN, tx.send(msg)).await {
-        Ok(sent) => sent.map_err(|e| e.to_string()),
-        Err(_) => Err("the server takes nothing".into()),
     }
 }
 
@@ -588,67 +538,6 @@ impl Link {
         Ok(())
     }
 
-    // ---- the queue ----
-
-    /// Read the server's queue beside everything else; the answer comes to [`Self::queue_came`].
-    fn fetch(&self, then: Then) {
-        let (api, tx) = (self.parts.api.clone(), self.fetched.clone());
-        tokio::spawn(async move {
-            let _ = tx.send((then, api.queue().await));
-        });
-    }
-
-    async fn queue_came(&mut self, then: Then, queue: Result<QueueDto, Failure>) -> Result<(), Gone> {
-        let at = match queue {
-            Ok(q) => {
-                let at = Position(q.position_ms);
-                self.queue_is(q).await?;
-                Some(at)
-            }
-            Err(e) => {
-                warn!(error = %e, ?then, "connect: reading the queue (going on with ours)");
-                self.view.send_modify(|v| v.queue = Standing::Remembered);
-                None
-            }
-        };
-        match then {
-            Then::Look => match at {
-                Some(at) if self.rests_elsewhere(at) => self.player(Command::StartAt { at, play: false }).await,
-                _ => Ok(()),
-            },
-            // Taken away again while the queue was on its way: nothing to start any more.
-            Then::Start { epoch, .. } if self.seat != Seat::Player(epoch) => Ok(()),
-            Then::Start { at, play, .. } => self.player(Command::StartAt { at, play }).await,
-            Then::Play => self.play_current().await,
-        }
-    }
-
-    /// Play the queue's current song from its start. The queue's own news may have put it on a moment ago.
-    async fn play_current(&self) -> Result<(), Gone> {
-        let at = self.parts.snapshots.borrow().position_now(self.parts.clock.as_ref());
-        let again = Command::StartAt { at: Position(0), play: true };
-        self.player(if at > RESTART_AFTER { again } else { Command::Play }).await
-    }
-
-    /// The server's queue: somebody may have moved it on since.
-    async fn queue_is(&mut self, queue: QueueDto) -> Result<(), Gone> {
-        self.played &= queue.version <= self.parts.snapshots.borrow().queue.version();
-        self.player(Command::Adopt(queue)).await?;
-        self.view.send_modify(|v| v.queue = Standing::Current);
-        Ok(())
-    }
-
-    /// A song waits here, paused, at another place than where the user left it on another device.
-    fn rests_elsewhere(&self, at: Position) -> bool {
-        let snap = self.parts.snapshots.borrow();
-        self.seat == Seat::Remote
-            && !self.played
-            && !self.view.borrow().other_active()
-            && matches!(snap.transport, Transport::Paused | Transport::Idle | Transport::Stopped)
-            && snap.queue.current().is_some()
-            && snap.position.0.abs_diff(at.0) > JUMP_MS
-    }
-
     // ---- to the server ----
 
     async fn asked(&mut self, ask: Ask) -> Result<Option<Message>, Ended> {
@@ -693,112 +582,11 @@ impl Link {
         view.position(self.parts.clock.as_ref())
     }
 
-    /// Move our seat, and what it asks us to say. [`Act::Silence`] is [`Self::order`]'s to do.
-    fn act(&mut self, event: Event) -> Option<ClientMsg> {
-        let (seat, act) = self.seat.on(event);
-        if seat != self.seat {
-            debug!(?event, from = ?self.seat, to = ?seat, "connect: our seat");
-        }
-        self.seat = seat;
-        match act? {
-            Act::Claim => {
-                let now = self.now();
-                self.last = Some(now);
-                Some(ClientMsg::Claim { position_ms: now.position, entry: now.entry })
-            }
-            Act::Begin(epoch) => Some(ClientMsg::Ack { epoch }),
-            Act::Report => self.report(true),
-            Act::Silence => None,
-        }
-    }
-
-    fn now(&self) -> Reported {
-        let snap = self.parts.snapshots.borrow();
-        Reported {
-            playing: snap.transport == Transport::Playing,
-            entry: snap.queue.current(),
-            volume: snap.volume.percent(),
-            position: snap.position_now(self.parts.clock.as_ref()).0,
-            at: self.parts.clock.monotonic(),
-        }
-    }
-
-    /// Whether sound began here since the last look.
-    fn began(&mut self) -> bool {
-        let transport = self.parts.snapshots.borrow_and_update().transport;
-        // Loading is a moment between two states.
-        let sounds = if transport == Transport::Loading { self.sounding } else { transport == Transport::Playing };
-        self.played |= sounds;
-        sounds & !std::mem::replace(&mut self.sounding, sounds)
-    }
-
-    fn offline_look(&mut self) {
-        if self.began() {
-            self.act(Event::PlayedOffline);
-        }
-    }
-
-    /// What the player's latest snapshot gives us to say, if anything (`due`: it is time to
-    /// report even without a change).
-    fn look(&mut self, due: bool) -> Option<ClientMsg> {
-        if self.began()
-            && let Some(claim) = self.act(Event::Played)
-        {
-            return Some(claim);
-        }
-        self.report(due)
-    }
-
-    fn report(&mut self, due: bool) -> Option<ClientMsg> {
-        let Seat::Player(epoch) = self.seat else { return None };
-        if self.parts.snapshots.borrow().transport == Transport::Loading {
-            return None;
-        }
-        let now = self.now();
-        if !due && self.last.is_some_and(|l| now.follows(&l)) {
-            return None;
-        }
-        self.last = Some(now);
-        let Reported { playing, entry, volume, position: position_ms, .. } = now;
-        Some(ClientMsg::State { epoch: Some(epoch), playing, position_ms, entry, volume: Some(volume) })
-    }
-
     async fn player(&self, cmd: Command) -> Result<(), Gone> {
         match self.parts.player.send(cmd).await {
             // A refused edit is the player's business (it shows the error); only "gone" ends us.
             Ok(()) | Err(PlayerError::Queue(_)) => Ok(()),
             Err(PlayerError::Gone) => Err(Gone),
         }
-    }
-}
-
-impl Reported {
-    /// Nothing happened since `last` but time.
-    fn follows(&self, last: &Self) -> bool {
-        let passed = if last.playing { millis(self.at.saturating_sub(last.at)) } else { 0 };
-        (self.playing, self.entry, self.volume) == (last.playing, last.entry, last.volume)
-            && self.position.abs_diff(last.position + passed) <= JUMP_MS
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_seek_is_news_and_time_passing_is_not() {
-        let at = |secs, position| Reported {
-            playing: true,
-            entry: None,
-            volume: 50,
-            position,
-            at: Duration::from_secs(secs),
-        };
-        assert!(at(5, 15_100).follows(&at(0, 10_000)));
-        assert!(!at(5, 60_000).follows(&at(0, 10_000)));
-        assert!(!Reported { volume: 60, ..at(0, 0) }.follows(&at(0, 0)));
-        let paused = Reported { playing: false, ..at(0, 10_000) };
-        assert!(Reported { at: Duration::from_secs(60), ..paused }.follows(&paused));
-        assert!(!at(0, 10_000).follows(&paused));
     }
 }

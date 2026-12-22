@@ -152,6 +152,11 @@ pub struct NewPlaylist {
     /// Given: a smart playlist, which these fill and nobody edits by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rules: Option<SmartRules>,
+    /// The new playlist's id, chosen by the client (absent: the server picks). One the caller has
+    /// already is answered as it is, so a replayed request (an offline client's outbox) makes no second
+    /// one; an id used elsewhere, or together with `rules`, is a 400.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<PlaylistUid>,
 }
 
 /// "Save a copy" of a playlist the caller can see (typically a chorus-made one, which is

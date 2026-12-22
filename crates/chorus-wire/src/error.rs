@@ -13,6 +13,10 @@ pub struct ErrorBody {
     pub into: Option<String>,
 }
 
+/// How a 403 begins when the credential itself is not enough, and not the person's role on the thing:
+/// a client then keeps what it wanted to send until there is a better one.
+pub const LACKS: &str = "this credential lacks";
+
 impl ErrorBody {
     /// A plain refusal.
     pub fn new(error: impl Into<String>) -> Self {

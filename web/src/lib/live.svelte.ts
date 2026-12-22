@@ -42,6 +42,8 @@ function browserName(): string {
   return `${browser} on ${system}`;
 }
 
+/** After a read of the changes that failed. */
+const READ_AGAIN = 5000;
 /** Tells the server that a new connection takes this one's place: this device hasn't left. */
 const REPLACED = 4000;
 
@@ -207,7 +209,10 @@ class Live {
         if (page.more) this.#again = true;
       } while (this.#again);
     } catch {
-      // The socket's next message or reconnect asks again.
+      // A new connection reads by itself; on this one nothing else might come for hours.
+      setTimeout(() => {
+        if (this.connected) void this.#read();
+      }, READ_AGAIN);
     } finally {
       this.#reading = false;
     }
@@ -268,6 +273,10 @@ function failed(failure: Schemas["ConnectFailure"]): string {
       return `${failure.device} didn't answer, so the music stays where it was.`;
     case "player_lost":
       return `${failure.device} lost its connection.`;
+    case "could_not_play": {
+      const back = failure.back === null || failure.back === undefined ? "" : ` The music is back on ${failure.back}.`;
+      return `${failure.device} couldn't play this: ${failure.why.replace(/\.$/, "")}.${back}`;
+    }
   }
 }
 

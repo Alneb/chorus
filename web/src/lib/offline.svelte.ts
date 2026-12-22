@@ -36,8 +36,11 @@ interface View {
   loose: string;
   here: string[];
   size: string;
-  waiting: number;
-  downloading: number;
+  /** The songs asked for that aren't here yet, out of all of them. */
+  left: number;
+  wanted: number;
+  /** The songs that couldn't be downloaded, and why. */
+  failed: { track: string; why: string }[];
   problem: string | null;
   settings: OfflineSettings;
   smart_label: string;
@@ -81,6 +84,11 @@ class Offline {
 
   async keep(kind: PinKind, id: string, on: boolean): Promise<void> {
     await invoke("offline_pin", { pin: { kind, id }, on });
+  }
+
+  /** Try what failed again, now. */
+  async retry(): Promise<void> {
+    await invoke("offline_retry");
   }
 
   async set(settings: OfflineSettings): Promise<void> {

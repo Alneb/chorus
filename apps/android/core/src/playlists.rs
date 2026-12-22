@@ -1,11 +1,9 @@
-//! Playlists made and changed. Adding and taking out work without the server (they are sent later); making,
-//! renaming, deleting and putting in another order need it.
+//! Playlists made and changed. All but deleting works without the server (it is sent later).
 
 use std::sync::Arc;
 
-use chorus_client_core::writes::Op;
+use chorus_client_core::writes::{Op, playlist_name};
 use chorus_domain::id::PlaylistUid;
-use chorus_wire::playlists::PlaylistPatch;
 
 use crate::app::{Chorus, recording};
 use crate::live::Live;
@@ -16,15 +14,14 @@ impl Chorus {
     /// A new playlist, with the songs of `with` in it; its id.
     pub async fn make_playlist(self: Arc<Self>, name: String, with: Option<Place>) -> Result<String, Trouble> {
         let live = self.signed_in()?;
+        let (made, op) = Op::create_playlist(playlist_name(&name).map_err(Trouble::of)?);
         self.on_core(async move {
-            let client = &live.session.client;
-            let made = client.api().create_playlist(name.trim(), None).await.map_err(Trouble::of)?;
-            pulled(&live).await;
+            change(&live, op).await?;
             if let Some(place) = with {
-                add(&live, made.id, &place).await?;
+                add(&live, made, &place).await?;
             }
             live.playlists_changed().await;
-            Ok(made.id.to_string())
+            Ok(made.to_string())
         })
         .await
     }
@@ -48,12 +45,7 @@ impl Chorus {
             playlist: playlist.parse().map_err(Trouble::of)?,
             entries: vec![entry.parse().map_err(Trouble::of)?],
         };
-        self.on_core(async move {
-            live.session.client.write(op).await.map_err(Trouble::of)?;
-            live.playlists_changed().await;
-            Ok(())
-        })
-        .await
+        self.on_core(async move { changed(&live, op).await }).await
     }
 
     /// Move one entry just before `before` (`None`: to the end).
@@ -65,28 +57,16 @@ impl Chorus {
     ) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         let id: PlaylistUid = playlist.parse().map_err(Trouble::of)?;
-        let entry = entry.parse().map_err(Trouble::of)?;
+        let entries = vec![entry.parse().map_err(Trouble::of)?];
         let before = before.map(|b| b.parse()).transpose().map_err(Trouble::of)?;
-        self.on_core(async move {
-            live.session.client.api().move_entry(id, entry, before).await.map_err(Trouble::of)?;
-            pulled(&live).await;
-            live.playlists_changed().await;
-            Ok(())
-        })
-        .await
+        self.on_core(async move { changed(&live, Op::MoveEntries { playlist: id, entries, before }).await }).await
     }
 
     pub async fn rename_playlist(self: Arc<Self>, playlist: String, name: String) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         let id: PlaylistUid = playlist.parse().map_err(Trouble::of)?;
-        self.on_core(async move {
-            let patch = PlaylistPatch { name: Some(name.trim().to_owned()), folder: None, rules: None };
-            live.session.client.api().patch_playlist(id, &patch).await.map_err(Trouble::of)?;
-            pulled(&live).await;
-            live.playlists_changed().await;
-            Ok(())
-        })
-        .await
+        let name = playlist_name(&name).map_err(Trouble::of)?;
+        self.on_core(async move { changed(&live, Op::RenamePlaylist { playlist: id, name }).await }).await
     }
 
     pub async fn delete_playlist(self: Arc<Self>, playlist: String) -> Result<(), Trouble> {
@@ -108,8 +88,19 @@ async fn add(live: &Live, playlist: PlaylistUid, place: &Place) -> Result<(), Tr
     if recordings.is_empty() {
         return Err(Trouble::of("There is no song here to add."));
     }
-    live.session.client.write(Op::add_entries(playlist, recordings)).await.map_err(Trouble::of)?;
-    Ok(())
+    change(live, Op::add_entries(playlist, recordings)).await
+}
+
+/// Made here at once, and on the server now or later.
+async fn change(live: &Live, op: Op) -> Result<(), Trouble> {
+    live.session.client.write_or_why(op).await.map_err(Trouble::of)
+}
+
+/// [`change`], and the lists on the screen follow, a refused one's too.
+async fn changed(live: &Live, op: Op) -> Result<(), Trouble> {
+    let done = change(live, op).await;
+    live.playlists_changed().await;
+    done
 }
 
 /// The server did it; the copy here catches up now, or with the next sync.

@@ -108,3 +108,24 @@ async fn a_refused_token_says_so_and_a_missing_record_is_none() {
     let e = source(&m).by_id(&reference(RecordKind::Release, "2")).await.unwrap_err();
     assert_eq!(e.message, "Discogs answered 401");
 }
+
+/// discogs.com itself still answers in the shape read here. By hand, with the owner's token:
+/// `CHORUS_DISCOGS_TOKEN_FILE=… cargo test -p chorus-metadata-sources --test it -- --ignored discogs`.
+#[tokio::test]
+#[ignore = "asks discogs.com, with a token"]
+async fn the_real_discogs_is_read() {
+    let token = std::fs::read_to_string(std::env::var("CHORUS_DISCOGS_TOKEN_FILE").unwrap()).unwrap();
+    let interval = chorus_metadata_sources::discogs::INTERVAL;
+    let d = Discogs::new(chorus_metadata_sources::discogs::DEFAULT_BASE_URL, &token, "chorus-test", interval).unwrap();
+    let facts =
+        Facts { title: Some("Thick as a Brick".into()), artists: vec!["Jethro Tull".into()], ..Facts::default() };
+    let albums = d.candidates(&query(RecordKind::ReleaseGroup, facts.clone()), 5).await.unwrap();
+    assert!(!albums.is_empty(), "the album is found");
+    let releases = d.candidates(&query(RecordKind::Release, facts), 5).await.unwrap();
+    let first = d.by_id(&releases[0].reference).await.unwrap().unwrap();
+    assert!(!first.tracks.is_empty() && first.facts.credit.is_some(), "a release has its songs and its artist");
+    assert_eq!(first.payload, "", "nothing of it is for keeping");
+    let artist = Facts { title: Some("Jethro Tull".into()), ..Facts::default() };
+    let artists = d.candidates(&query(RecordKind::Artist, artist), 5).await.unwrap();
+    assert!(!artists.is_empty(), "the artist is found");
+}

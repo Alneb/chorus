@@ -5,14 +5,14 @@ use chorus_domain::id::PlaylistUid;
 use chorus_domain::rating::ExclusionScope;
 use chorus_wire::likes::LikeIn;
 use chorus_wire::per_user::{RatingIn, TargetRef};
-use chorus_wire::playlists::{AddEntries, RemoveEntries};
+use chorus_wire::playlists::{AddEntries, MoveEntry, NewPlaylist, PlaylistPatch, RemoveEntries};
 use reqwest::Method;
 
-use super::{Op, StarTarget};
+use super::{Op, StarTarget, playlist_name};
 use crate::reads::Query;
 
 impl Op {
-    /// The op this request is; `None` for anything that can't wait (a rename, a delete, a song put
+    /// The op this request is; `None` for anything that can't wait (a delete, a song put
     /// at a place in a playlist…), or that isn't understood.
     pub fn asked(method: &Method, path_and_query: &str, body: &[u8]) -> Option<Self> {
         let (path, query) = path_and_query.split_once('?').unwrap_or((path_and_query, ""));
@@ -21,7 +21,8 @@ impl Op {
         let on = match *method {
             Method::PUT => true,
             Method::DELETE => false,
-            Method::POST => return entries(rest, body),
+            Method::POST => return posted(rest, body),
+            Method::PATCH => return renamed(rest, body),
             _ => return None,
         };
         Some(match rest {
@@ -63,9 +64,34 @@ fn target(kind: &str, id: &str) -> Option<TargetRef> {
     })
 }
 
-fn entries(rest: &[&str], body: &[u8]) -> Option<Op> {
+/// A new name and nothing else.
+fn renamed(rest: &[&str], body: &[u8]) -> Option<Op> {
+    let ["playlists", id] = rest else { return None };
+    let PlaylistPatch { name: Some(name), folder: None, rules: None } = serde_json::from_slice(body).ok()? else {
+        return None;
+    };
+    Some(Op::RenamePlaylist { playlist: id.parse().ok()?, name: playlist_name(&name).ok()? })
+}
+
+fn posted(rest: &[&str], body: &[u8]) -> Option<Op> {
     let playlist = |id: &str| id.parse::<PlaylistUid>().ok();
     match rest {
+        ["playlists"] => {
+            let new: NewPlaylist = serde_json::from_slice(body).ok()?;
+            if new.folder.is_some() || new.rules.is_some() {
+                return None;
+            }
+            let name = playlist_name(&new.name).ok()?;
+            Some(match new.id {
+                Some(playlist) => Op::CreatePlaylist { playlist, name },
+                None => Op::create_playlist(name).1,
+            })
+        }
+        ["playlists", id, "entries", "move"] => {
+            let moved: MoveEntry = serde_json::from_slice(body).ok()?;
+            let entries = std::iter::once(moved.entry).chain(moved.with).collect();
+            Some(Op::MoveEntries { playlist: playlist(id)?, entries, before: moved.before })
+        }
         ["playlists", id, "entries"] => {
             let add: AddEntries = serde_json::from_slice(body).ok()?;
             if add.before.is_some() {
@@ -139,11 +165,34 @@ mod tests {
     }
 
     #[test]
+    fn a_playlist_is_made_named_and_put_in_order() {
+        let playlist = ID.parse().unwrap();
+        let name = || "Night".to_owned();
+        assert!(matches!(asked(&Method::POST, "/api/playlists", r#"{"name":" Night "}"#),
+            Some(Op::CreatePlaylist { name: n, .. }) if n == name()));
+        assert_eq!(
+            asked(&Method::POST, "/api/playlists", r#"{"name":"Night","id":"ID"}"#),
+            Some(Op::CreatePlaylist { playlist, name: name() })
+        );
+        assert_eq!(
+            asked(&Method::PATCH, "/api/playlists/ID", r#"{"name":"Night"}"#),
+            Some(Op::RenamePlaylist { playlist, name: name() })
+        );
+        let entry = ID.parse().unwrap();
+        assert_eq!(
+            asked(&Method::POST, "/api/playlists/ID/entries/move", r#"{"entry":"ID","with":["ID"],"before":"ID"}"#),
+            Some(Op::MoveEntries { playlist, entries: vec![entry, entry], before: Some(entry) })
+        );
+    }
+
+    #[test]
     fn what_cannot_wait_is_not_an_op() {
         for (method, path, body) in [
             (Method::POST, "/api/playlists/ID/entries", r#"{"recordings":["ID"],"before":"ID"}"#),
-            (Method::POST, "/api/playlists/ID/entries/move", r#"{"entry":"ID"}"#),
-            (Method::PATCH, "/api/playlists/ID", r#"{"name":"x"}"#),
+            (Method::POST, "/api/playlists", r#"{"name":"a/b"}"#),
+            (Method::POST, "/api/playlists", r#"{"name":"x","folder":"ID"}"#),
+            (Method::PATCH, "/api/playlists/ID", r#"{"folder":null}"#),
+            (Method::PATCH, "/api/playlists/ID", r#"{"name":"x","folder":null}"#),
             (Method::DELETE, "/api/playlists/ID", ""),
             (Method::PUT, "/api/stars/release/ID", ""),
             (Method::PUT, "/api/likes/ID", "nonsense"),

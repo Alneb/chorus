@@ -55,18 +55,18 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 34 | 8 | 22 | 64 |
-| B: discovery (M8 stream tier) | 17 | 19 | 25 | 61 |
-| C: TUI (rest of M3) | 40 | 11 | 18 | 69 |
+| B: discovery (M8 stream tier) | 18 | 18 | 25 | 61 |
+| C: TUI (rest of M3) | 41 | 11 | 17 | 69 |
 | D: web (M6) | 22 | 11 | 20 | 53 |
 | E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 8 | 31 | 43 |
-| **all** | 130 | 69 | 151 | 350 |
+| **all** | 132 | 68 | 150 | 350 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 16 | 4 | 28 | 48 |
 | M2 | 11 | 2 | 12 | 25 |
-| M3 | 39 | 13 | 9 | 61 |
+| M3 | 41 | 12 | 8 | 61 |
 | M4 | 15 | 9 | 22 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
 | M6 | 18 | 10 | 20 | 48 |
@@ -108,7 +108,7 @@ would belong to.
 | G-022 | missing | M5 | E | Splitting copies on the same track (the same song in two formats) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-023 | missing | M1 | D | A playlist's history of renames, folder moves and member changes | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-024 | missing | M6 | D | After a split, list the likes, ratings, stars and entries left on the original so the owner can move any by hand (the owner's chosen option) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
-| G-025 | missing | M3 | C | Offline playlist editing beyond entries (owner: wanted, not a priority) | [MIRROR](design/MIRROR.md) |
+| G-025 | done | M3 | C | Offline playlist editing beyond entries (owner: wanted) **Done (2026-12-22):** made, renamed and put in order offline, in every app; a refused change is taken back and holds nothing up | [MIRROR](design/MIRROR.md) |
 | G-026 | done | M12 | F | Re-signing mirrored URLs for the desktop web UI over IPC **Done (session 020):** covers come from the core's cache by their unsigned URL; sound from the kept files | [MIRROR](design/MIRROR.md) |
 | G-027 | missing | M3 | C | Offline search over playlists and the user's lists; typo tolerance offline | [MIRROR](design/MIRROR.md) |
 | G-028 | missing | M1 | A | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator | [PERF](design/PERF.md) |
@@ -353,7 +353,7 @@ would belong to.
 | G-380 | done | M6 | D | Connect on the phone: the phone layout and the Now page render no device picker and no "Playing on …", so the phone can neither control another player nor take playback back (the web UI work); a phone that is remote only edits the queue when a song is tapped (client-core `edit()`, by design so far: owner to decide) **Checked 2026-12-16:** the player on the phone says where it plays and lists the devices. | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-381 | partial | M8 | B | Streaming versions of a live song: a live album's song row now counts as live (its title doesn't say so), and a song's versions list orders the wanted version first, then by length, covers last (Radical Action's "The Court of the Crimson King" test); still missing: a "different version" label on the row, and covers by a band whose name doesn't contain the artist's are only filtered out, not listed | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-382 | missing | M5 | E | ~8,000 open identification questions on the live library (3,054 songs from five sources): not measured here (no copy of the live database); `docs/scripts/review-classes.sql` counts them by rule; which classes may resolve themselves needs the counts and the owner (the 2-second rule with different ISRCs is the owner's own, session 006) | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
-| G-383 | partial | M3 | B | Connect liveness: the server now closes a socket silent for 90 s and client-core reconnects after 90 s without a frame, so a dozing phone no longer stays in the device list as a ghost; a transfer to a device that never starts still claims it plays (no start acknowledgement) | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
+| G-383 | done | M3 | B | Connect liveness: the server now closes a socket silent for 90 s and client-core reconnects after 90 s without a frame, so a dozing phone no longer stays in the device list as a ghost; a transfer to a device that never starts still claims it plays (no start acknowledgement) **Built (2026-12-22):** the old device plays on until the new one answers, and gets the music back, with the reason, when the new one can't play it | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-384 | missing | M8 | B | The catalogue link sweep's slow statement (`SELECT typeof(t.sp_id) …` on the live file) is the shared head of every catalogue lookup; which tail was slow, and its plan, need the real file | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-385 | missing | M8 | B | The catalogue reader still orders by popularity (`by_isrc`, the text lookups' `MAX_ROWS`); the owner said "dont use popularity" (2026-12-14, about pictures): ask whether that covers lookups | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-386 | missing | M6 | C | Discover's "didn't answer" lines: one per provider at the top of the page; the owner wants one quiet line or an indicator (the web UI work; the data is `providers[].outcome`) | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
@@ -430,7 +430,7 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-444 | done | M6 | D | The browser's player doesn't skip the parts of a video that aren't music; the apps' player does (`track_skips`) **Built (2026-12-16):** `player/skips.ts`, by the apps' rules. | [STATUS](reports/STATUS.md) |
 | G-445 | done | M4 | E | Changing an album's artist: there is no edit for it, so an old tag can't be corrected in chorus (owner, 2026-12-16). Writing it to the files is G-190 to G-199, also wanted (owner, 2026-12-16) **Built (2026-12-16):** `artists` on the album's edit, undoable. | [ROADMAP](ROADMAP.md) |
 | G-446 | done | M6 | D | The artist page as the owner asked (2026-12-16): popular songs with their plays, the discography with filters and "Show all", sort and filters as plain text; related artists **Built (2026-12-16):** Popular (`GET /api/discover/artist/songs`: the catalogue file's most popular, else a provider's page), then one Discography with a chip for each kind, Show all, its filter and sort as plain words; an artist who isn't here has the same page. | [ROADMAP](ROADMAP.md) |
-| G-447 | done | M4 | E | Discogs as a source, under its terms: a token per server in a file, credited and linked, pictures shown only live, nothing kept long (owner, 2026-12-15) **Built (2026-12-22):** `discogs.rs`, `--discogs-token-file`, looked up by hand, credited and linked; its pictures are left out. Tested on made-up answers only: no token was at hand. | [ROADMAP](ROADMAP.md) |
+| G-447 | done | M4 | E | Discogs as a source, under its terms: a token per server in a file, credited and linked, pictures shown only live, nothing kept long (owner, 2026-12-15) **Built (2026-12-22):** `discogs.rs`, `--discogs-token-file`, looked up by hand, credited and linked; its pictures are left out. Tried against discogs.com with a real token. | [ROADMAP](ROADMAP.md) |
 | G-448 | partial | M11 | F | The native Android app in Kotlin over client-core (owner, 2026-12-15) **Now:** a first version in `apps/android`, beside the other app: sign-in, library, search, player, queue, media session. Left: the steps 2 to 4 of its design, a release, an hour on a real phone. | [ANDROID](design/ANDROID.md) |
 | G-449 | partial | M11 | F | The phone app's speed: pages and covers slow to appear, flicker, late updates from other devices (owner, 2026-12-15). Every write from the app arrived empty until 0.0.4, which also broke its bundled reads. **0.0.6 (2026-12-16):** the app opens without a connection, pages open with the last answers kept on the device, a woken or moved phone reconnects at once. **2026-12-17:** one HTTP/2 connection, gzipped JSON, the loved songs read without their songs, covers no longer swapped for themselves: pages show their first answers in under half the time ([PERF](design/PERF.md#a-phones-connection)). Left: a check on a real phone | [ROADMAP](ROADMAP.md) |
 | G-450 | partial | M8 | F | YouTube look-ups made by the client instead of the server (owner, 2026-12-15) **Built (2026-12-17):** the apps ask YouTube for a stream's address and bytes by themselves, the way the server's yt-dlp says, and fall back to the server. **Left:** hearing it work on a phone; search stays on the server by decision. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |

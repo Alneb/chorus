@@ -6,7 +6,7 @@ The mirror is the copy of a user's server data that every first-party client kee
 - **The full catalogue on every client, the phone included.** Browsing never depends on pins. Pins choose only which *audio* is stored.
 - **The mirror stores what the API returns (DTOs), guarded by a parity test.** It has its own schema; there is no shared read crate with the server. A test built from the router calls every mirrored read route on the server and on a synced mirror and requires identical answers. Every `Change` variant must be handled.
 - **It covers every read a client shows:** the library model, playlists and their entries, stars, ratings, exclusions, likes, settings and the queue.
-- **Safe writes queue offline:** likes, stars, ratings, and adding or removing playlist entries. Renames, member changes and deletes stay online-only. Offline playlist *editing* beyond entries comes later. [G-025]
+- **Safe writes queue offline:** likes, stars, ratings, and playlists: making one, renaming it, adding, removing and moving entries [G-025]. Member changes and deletes stay online-only, and so do folders and a smart playlist's rules.
 - **The desktop web UI talks to client-core over Tauri IPC**, so client-core's read interface is the "client backend": it answers from the mirror, and behaves differently from the server where that is the point (offline state, queued writes, local files).
 - ~~**`/api/library/albums` and `/api/library/tracks` retire** once client-core no longer reads them~~ **Kept** (owner, session 008): the flat `/api/library/{albums,artists,tracks}` routes stay, at parity like every other route, so a classic album/artist/track UI may be built on them.
 
@@ -75,12 +75,12 @@ Fetches are de-duplicated per page with at most 8 in flight. The writes and the 
 - **Local-only behaviour** is outside `Reads`: offline state, pending writes, downloaded files.
 
 ## Writes: the outbox, generalised
-- **`write_outbox(seq, op, created_at)`** holds typed `Op`s: `Like`, `Unlike`, `Star`, `Unstar`, `Rate`, `Unrate`, `Exclude`, `Include`, `AddEntries` and `RemoveEntries`.
+- **`write_outbox(seq, op, created_at)`** holds typed `Op`s: `Like`, `Unlike`, `Star`, `Unstar`, `Rate`, `Unrate`, `Exclude`, `Include`, `AddEntries`, `RemoveEntries`, `CreatePlaylist`, `RenamePlaylist` and `MoveEntries`.
 - **Applied optimistically:** an op changes the mirror's rows and documents locally in the same transaction that queues it.
 - **Sent in order** by a flusher like the plays outbox. After the server answers, the next sync's refetch replaces the local guess with the truth.
 - **Refused ops** go to `write_outbox_refused` with the reason, never silently dropped, and the affected rows are refetched.
-- **Online-only writes** (renames, members, deletes, curation) go straight to `Api`. They fail fast offline with a typed `Offline` error the UI shows.
-- **Playlist entry ops** name entries by uuid. An add made offline gets a client-made uuid, kept by the server (the API accepts client-supplied entry uuids: a small server change).
+- **Online-only writes** (members, deletes, curation) go straight to `Api`. They fail fast offline with a typed `Offline` error the UI shows.
+- **Playlist entry ops** name entries by uuid. An add made offline gets a client-made uuid, kept by the server (the API accepts client-supplied entry uuids: a small server change); so does a playlist made offline (`NewPlaylist.id`).
 
 ## The parity test
 1. Seed a server with the shared fixture library (editions, several copies, credits, a merge with a redirect, hidden rows, two users with playlists and marks).

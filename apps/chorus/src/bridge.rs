@@ -191,11 +191,13 @@ async fn change(core: &Core, op: Op, (method, path, kind, body): (Method, &str, 
         Err(e) => return failed(&e),
     };
     if !waiting && client.api().line().away().is_none() {
-        // The new entries' ids go along: an add whose answer was lost is the same add when it is
-        // sent again.
+        // The new ids go along: an add whose answer was lost is the same add when it is sent again.
         let body = match &op {
             Op::AddEntries { recordings, ids, .. } => {
                 serde_json::json!({ "recordings": recordings, "ids": ids }).to_string().into_bytes()
+            }
+            Op::CreatePlaylist { playlist, name } => {
+                serde_json::json!({ "id": playlist, "name": name }).to_string().into_bytes()
             }
             _ => body,
         };
@@ -208,14 +210,20 @@ async fn change(core: &Core, op: Op, (method, path, kind, body): (Method, &str, 
             Err(e) => return refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
         }
     }
-    match client.write(op).await {
-        Ok(_) => RawAnswer {
-            status: StatusCode::ACCEPTED,
-            content_type: Some("application/json".into()),
-            body: br#"{"queued":true}"#.to_vec(),
-        },
-        Err(e) => failed(&e),
+    let made = if let Op::CreatePlaylist { playlist, .. } = &op { Some(*playlist) } else { None };
+    if let Err(e) = client.write(op).await {
+        return failed(&e);
     }
+    let mut body = br#"{"queued":true}"#.to_vec();
+    if let Some(id) = made {
+        // The page goes on with the playlist it made.
+        match client.reads().playlist(id).await.map(|p| serde_json::to_vec(&p.playlist)) {
+            Ok(Ok(p)) => body = p,
+            Ok(Err(e)) => return failed(&e),
+            Err(e) => return failed(&e),
+        }
+    }
+    RawAnswer { status: StatusCode::ACCEPTED, content_type: Some("application/json".into()), body }
 }
 
 /// Whether a proxy answered for a server that is down, and not the server itself.

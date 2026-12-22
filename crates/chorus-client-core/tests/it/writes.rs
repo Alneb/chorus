@@ -114,3 +114,89 @@ async fn offline_writes_show_at_once_and_reach_the_server() {
     assert_eq!(e.admission(), Admission::Refused, "{e}");
     assert_eq!(Reads::playlist(&api, other).await.unwrap().entries, []);
 }
+
+#[tokio::test]
+async fn a_playlist_made_named_and_ordered_offline_reaches_the_server_as_it_was_left() {
+    let server = support::start().await;
+    let api = server.api();
+    let (a, b) = (server.tracks[0].1, server.tracks[1].1);
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let engine = SyncEngine::new(api.clone(), mirror.clone());
+    engine.pass().await.unwrap();
+    let writes = Writes::new(mirror.clone());
+
+    let (pl, make) = Op::create_playlist("Nigth".to_owned());
+    let add = Op::add_entries(pl, vec![a, b, a]);
+    let Op::AddEntries { ids, .. } = add.clone() else { unreachable!() };
+    for op in [
+        make.clone(),
+        add,
+        Op::RenamePlaylist { playlist: pl, name: "Night".to_owned() },
+        Op::MoveEntries { playlist: pl, entries: vec![ids[2], ids[1]], before: Some(ids[0]) },
+        Op::MoveEntries { playlist: pl, entries: vec![ids[2]], before: None },
+    ] {
+        writes.queue(op).await.unwrap();
+    }
+    let order = [ids[1], ids[0], ids[2]];
+    let entries = |p: &chorus_wire::playlists::PlaylistDetail| p.entries.iter().map(|e| e.id).collect::<Vec<_>>();
+    let here = mirror.playlist(pl).await.unwrap();
+    assert_eq!((here.playlist.name.as_str(), here.playlist.entries), ("Night", 3));
+    assert_eq!(entries(&here), order);
+    let library = Library::load(&mirror).await.unwrap();
+    let list = library.playlist(pl).expect("listed before the server knows it");
+    assert!(list.mine && list.editable);
+
+    // A sync that knows nothing of it leaves it where it is.
+    server.call("PUT", &format!("/api/likes/{b}"), Some(json!({"feeling": "love"}))).await;
+    api.create_playlist("another", None).await.unwrap();
+    engine.pass().await.unwrap();
+    assert_eq!(entries(&mirror.playlist(pl).await.unwrap()), order);
+    assert_eq!(Reads::playlists(&mirror).await.unwrap().playlists.len(), 2);
+
+    let r = writes.flush(&api).await.unwrap();
+    assert_eq!((r.sent, r.refused, r.left), (5, 0, 0));
+    // Its answer lost, it is sent again.
+    writes.queue(make).await.unwrap();
+    assert_eq!(writes.flush(&api).await.unwrap().sent, 1);
+    let there = api.playlist(pl).await.unwrap();
+    assert_eq!((there.playlist.name.as_str(), entries(&there)), ("Night", order.to_vec()));
+    assert_eq!(api.playlists().await.unwrap().playlists.len(), 2);
+    engine.pass().await.unwrap();
+    assert_eq!(j(&mirror.playlist(pl).await.unwrap()), j(&there));
+}
+
+#[tokio::test]
+async fn a_refused_change_is_taken_back_and_holds_nothing_up() {
+    let server = support::start().await;
+    let api = server.api();
+    let dir = tempfile::tempdir().unwrap();
+    let client = chorus_client_core::client::Client::new(api.clone(), server.mirror(dir.path()).await);
+    let smart = api
+        .create_smart_playlist(
+            "Loved",
+            serde_json::from_value(json!({"rules": [{"about": "loved", "yes": true}]})).unwrap(),
+        )
+        .await
+        .unwrap()
+        .id;
+    client.sync().await.unwrap();
+
+    // The server answers 403: the person's own list, but its rules fill it.
+    let rec = server.tracks[0].1;
+    client.writes().queue(Op::add_entries(smart, vec![rec])).await.unwrap();
+    client.writes().queue(Op::Like { recording: rec, feeling: Some(Feeling::Love) }).await.unwrap();
+    let r = client.sync().await.unwrap();
+    assert_eq!((r.flush.sent, r.flush.refused, r.flush.left), (1, 1, 0));
+    assert!(r.pass.is_some(), "the changes of others still come");
+    let real = api.playlist(smart).await.unwrap();
+    assert_eq!(j(&client.reads().playlist(smart).await.unwrap()), j(&real));
+
+    // A playlist that was deleted meanwhile leaves the list, and the person hears why.
+    let gone = api.create_playlist("gone", None).await.unwrap().id;
+    client.sync().await.unwrap();
+    api.delete_playlist(gone).await.unwrap();
+    let why = client.write_or_why(Op::RenamePlaylist { playlist: gone, name: "x".to_owned() }).await.unwrap_err();
+    assert!(why.contains("404"), "{why}");
+    assert!(client.reads().playlist(gone).await.is_err());
+}

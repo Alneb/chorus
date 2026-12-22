@@ -154,7 +154,7 @@ the Subsonic play queue [G-153]; the shuffle-metrics command [G-156]. The web qu
 
 ### Stage 4: offline downloads (2–3 sessions; M3)
 The offline manager, pins, the smart cache and download workers in client-core [G-012], the TUI
-first; offline playlist editing and offline search [G-025, G-027]; choosing which copy plays
+first; offline search [G-027]; choosing which copy plays
 [G-212, G-213].
 - *Owner tries:* pins an album, goes offline, plays it.
 

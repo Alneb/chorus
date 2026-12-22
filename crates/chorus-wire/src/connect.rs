@@ -116,6 +116,9 @@ pub enum ClientMsg {
     Claim { position_ms: u64, entry: Option<EntryId> },
     /// A `start` arrived and is being carried out: the old player may stop.
     Ack { epoch: Epoch },
+    /// The player, in its turn, can't play the song: nothing sounds. Playback that was just handed to it goes back
+    /// to where it was.
+    CouldNotPlay { epoch: Epoch, why: String },
     /// Remote control. `target: None` means the active endpoint.
     Command { target: Option<EndpointId>, command: Remote },
     /// Move playback to `to` (the device picker).
@@ -183,6 +186,9 @@ pub enum ConnectFailure {
     NoAnswer { device: String },
     /// The player's connection broke and it didn't come back.
     PlayerLost { device: String },
+    /// The player couldn't play the song. `back` is the device the music returned to, when it had just come from
+    /// there.
+    CouldNotPlay { device: String, why: String, back: Option<String> },
 }
 
 impl std::fmt::Display for ConnectFailure {
@@ -190,6 +196,10 @@ impl std::fmt::Display for ConnectFailure {
         match self {
             Self::NoAnswer { device } => write!(f, "{device} didn't answer, so playback stayed where it was."),
             Self::PlayerLost { device } => write!(f, "{device} lost its connection."),
+            Self::CouldNotPlay { device, why, back } => {
+                write!(f, "{device} couldn't play this: {}.", why.trim_end_matches('.'))?;
+                back.as_ref().map_or(Ok(()), |back| write!(f, " The music is back on {back}."))
+            }
         }
     }
 }

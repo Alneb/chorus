@@ -26,7 +26,7 @@
 
   // Downloads end one by one: only the songs not asked for yet are.
   $effect(() => {
-    const fresh = (view?.here ?? []).filter((id) => asked[id] !== true);
+    const fresh = [...(view?.here ?? []), ...(view?.failed ?? []).map((f) => f.track)].filter((id) => asked[id] !== true);
     if (fresh.length === 0) return;
     for (const id of fresh) asked[id] = true;
     offlineSongs(fresh).then(
@@ -43,12 +43,29 @@
   });
 
   const here = $derived((view?.here ?? []).flatMap((id) => known.get(id) ?? []));
+  const albums = $derived.by(() => {
+    const songs: Partial<Record<string, Track[]>> = {};
+    for (const t of here) (songs[t.album_id] ??= []).push(t);
+    return Object.values(songs)
+      .flatMap((of) => {
+        const one = of?.[0];
+        if (of === undefined || one === undefined) return [];
+        const artist = of.every((t) => t.artist === one.artist) ? one.artist : "Various artists";
+        return [{ id: one.album_id, name: one.album, artist, cover: one.cover_url, songs: of.length }];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+  /** The album whose songs alone are listed; gone from the device, all are again. */
+  let picked: Track["album_id"] | undefined = $state();
+  const album = $derived(albums.find((a) => a.id === picked));
   const found = $derived.by(() => {
     const parts = plain(words).split(" ");
     const all = here.filter((t) => {
+      if (album !== undefined && t.album_id !== album.id) return false;
       const name = plain(`${t.title} ${t.artist} ${t.album}`);
       return parts.every((w) => name.includes(w));
     });
+    if (album !== undefined) return all.sort((a, b) => (a.disc ?? 1) - (b.disc ?? 1) || (a.number ?? 0) - (b.number ?? 0));
     return sorts.arrange("device", all, trackKeys);
   });
   const ids = $derived(found.map((t) => t.id));
@@ -67,6 +84,17 @@
   <p class="soft empty" role="status">Looking at what is here…</p>
 {:else}
   {#if view.problem !== null || problem !== ""}<p class="empty" role="alert">{view.problem ?? problem}</p>{/if}
+  {#if view.left > 0}
+    <div class="empty arriving"><progress max={view.wanted} value={view.wanted - view.left} aria-label="{String(view.wanted - view.left)} of {count(view.wanted, "song")} downloaded"></progress></div>
+  {/if}
+  {#if view.failed.length > 0}
+    <section class="failed">
+      <h2>Not downloaded <button type="button" class="quiet" onclick={() => { notices.attempt(offline.retry()); }}>Try again</button></h2>
+      <ul>
+        {#each view.failed as f (f.track)}<li><b class="cut">{known.get(f.track)?.title ?? "A song"}</b><small class="soft">{f.why}</small></li>{/each}
+      </ul>
+    </section>
+  {/if}
   {#if view.kept.length > 0}
     <section>
       <h2>Kept here</h2>
@@ -91,7 +119,24 @@
   {#if view.here.length === 0}
     <p class="soft empty">Nothing is here yet. Open an album, an artist or a playlist and press <Icon name="keep" size={16} /> to download it. What you play is kept too, for a while.</p>
   {:else}
-    <h2 class="songs">Songs <SortBy view="device" /></h2>
+    {#if albums.length > 1}
+      <section>
+        <h2>Albums</h2>
+        <ul class="grid kept">
+          {#each albums as a (a.id)}
+            <li>
+              <button type="button" aria-pressed={a.id === album?.id} onclick={() => { picked = a.id === picked ? undefined : a.id; }}>
+                <Cover url={a.cover} name={a.name} size={180} />
+                <b class="cut">{a.name}</b>
+                <small class="cut soft">{a.artist} · {count(a.songs, "song")}</small>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+    <h2 class="songs"><span class="cut">{album?.name ?? "Songs"}</span>
+      {#if album !== undefined}<button type="button" class="quiet" onclick={() => { picked = undefined; }}>All songs</button>{:else}<SortBy view="device" />{/if}</h2>
     <div class="acts">
       <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "tracks" }, ids, player.shuffled ? undefined : 0); }}><Icon name="play" fill />Play</button>
       <button type="button" class="quiet" disabled={ids.length === 0} onclick={() => { player.shuffle({ kind: "tracks" }, ids); }}><Icon name="shuffle" />Shuffle</button>
@@ -124,6 +169,37 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+  .songs .cut {
+    flex: 1;
+  }
+  .songs {
+    gap: 10px;
+  }
+  .kept [aria-pressed="true"] {
+    color: var(--accent);
+  }
+  h2 .quiet {
+    min-height: 38px;
+    font-size: 15px;
+  }
+  .arriving {
+    max-width: 480px;
+  }
+  .failed h2 {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .failed ul {
+    margin: 0;
+    padding: 0 28px 12px;
+    list-style: none;
+  }
+  .failed li {
+    display: grid;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
   }
   .kept button:first-child {
     display: block;
@@ -171,6 +247,7 @@
     header,
     h2,
     .empty,
+    .failed ul,
     .acts {
       padding-inline: 18px;
     }

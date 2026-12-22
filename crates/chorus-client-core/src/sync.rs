@@ -556,6 +556,22 @@ impl SyncEngine {
         Ok(batch)
     }
 
+    /// Read these documents again from the server, the person's unsent writes on top: what the mirror
+    /// showed for a refused write is taken back.
+    pub(crate) async fn read_again(&self, keys: Vec<DocKey>) -> Result<(), SyncError> {
+        let got = self.fetch_all(keys).await?;
+        let mut tx = self.mirror.write().await?;
+        for (key, doc) in got {
+            match doc {
+                Some(d) => tx.put(&d).await?,
+                None => tx.delete(key).await?,
+            }
+        }
+        crate::writes::reapply(&mut tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Fetch documents, at most [`IN_FLIGHT`] at a time.
     async fn fetch_all(&self, keys: Vec<DocKey>) -> Result<Vec<(DocKey, Option<Doc>)>, Failure> {
         // Owned clones in the futures: borrowing closures make the pass's future not provably

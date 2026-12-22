@@ -56,6 +56,8 @@ pub const PAUSED_FOR_MS: i64 = 10 * 60_000;
 const QUEUE_TOLD: usize = 500;
 /// Names are shown, not parsed; capped so one client can't bloat every `devices` message.
 const NAME_CHARS: usize = 64;
+/// How much of a player's reason is passed on.
+const WHY_CHARS: usize = 300;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ConnectError {
@@ -153,6 +155,13 @@ struct Asked {
     play: bool,
 }
 
+/// Where playback came from, until the new player has sound.
+#[derive(Debug, Clone, Copy)]
+struct Came {
+    from: EndpointId,
+    position_ms: u64,
+}
+
 #[derive(Debug, Default)]
 struct Room {
     conns: BTreeMap<EndpointId, Conn>,
@@ -161,6 +170,7 @@ struct Room {
     heard: Heard,
     asked: Option<Asked>,
     owed: Option<Owed>,
+    came: Option<Came>,
 }
 
 impl Room {
@@ -326,6 +336,9 @@ impl Room {
             }
             self.claim(who, now);
         }
+        if said.playing {
+            self.came = None;
+        }
         let paused_now = self.heard.playing && !said.playing;
         let paused = if paused_now || said.playing { now } else { self.heard.paused };
         self.heard = Heard { volume: said.volume.or(self.heard.volume), paused, ..said };
@@ -334,7 +347,7 @@ impl Room {
     }
 
     fn claim(&mut self, who: EndpointId, now: UnixMs) {
-        (self.asked, self.owed) = (None, None);
+        (self.asked, self.owed, self.came) = (None, None, None);
         for other in self.session.claim(who, now) {
             self.stop(other, who);
         }
@@ -348,6 +361,8 @@ impl Room {
             self.stop(old, who);
         }
         if let Some(Asked { position_ms, play }) = self.asked.take() {
+            // Only music that played: a paused song that can't be loaded is no reason to move it.
+            self.came = taken.stops.filter(|_| play && self.heard.playing).map(|from| Came { from, position_ms });
             self.heard = Heard { playing: play, position_ms, at: now, paused: now, volume: None, ..self.heard };
         }
         self.tell_player(now);
@@ -374,16 +389,48 @@ impl Room {
             return Ok(None);
         }
         let position_ms = if self.session.is_idle() { asked.position_ms } else { self.heard.position(now) };
-        self.owed = None;
+        self.hand(by, to, Asked { position_ms, ..asked }, now);
+        Ok(Some(SavePosition(position_ms)))
+    }
+
+    /// Ask `to` to play on from where `asked` says.
+    fn hand(&mut self, by: EndpointId, to: EndpointId, asked: Asked, now: UnixMs) {
         let (seat, dropped) = self.session.hand(to, now);
         if let Some(d) = dropped {
             self.stop(d, by);
         }
-        self.asked = Some(Asked { position_ms, play: asked.play });
-        let start = Handoff::Start { epoch: seat.epoch, position_ms, play: asked.play };
+        (self.asked, self.owed, self.came) = (Some(asked), None, None);
+        let Asked { position_ms, play } = asked;
+        let start = Handoff::Start { epoch: seat.epoch, position_ms, play };
         self.order(to, by, Command::Handoff(start));
         self.tell_player(now);
-        Ok(Some(SavePosition(position_ms)))
+    }
+
+    /// The player `who` can't play the song. Music that had just come to it goes back; either way the other devices
+    /// hear why.
+    fn could_not_play(&mut self, who: EndpointId, epoch: Epoch, why: &str, now: UnixMs) {
+        if self.session.player() != Some(Seat { who, epoch }) {
+            return;
+        }
+        let back = self.came.take().filter(|c| self.session.is_settled() && self.reachable(c.from).is_ok());
+        let failure = ConnectFailure::CouldNotPlay {
+            device: self.name(who),
+            why: why.chars().take(WHY_CHARS).collect(),
+            back: back.map(|c| self.name(c.from)),
+        };
+        info!(%failure, "connect: the player can't play");
+        self.rest_at(now);
+        if let Some(Came { from, position_ms }) = back {
+            self.heard.position_ms = position_ms;
+            self.hand(who, from, Asked { position_ms, play: true }, now);
+        } else {
+            self.tell_player(now);
+        }
+        // It shows its own reason already.
+        let others: Vec<_> = self.conns.iter().filter(|(_, c)| c.device != Some(who)).map(|(&id, _)| id).collect();
+        for conn in others {
+            self.send(conn, ConnectOut::Failed { failure: failure.clone() });
+        }
     }
 
     /// A device's connection ended.
@@ -553,6 +600,11 @@ impl Hub {
             ClientMsg::Ack { epoch } => {
                 let who = room.speaker(conn)?;
                 room.answered(who, Some(epoch), now);
+                Ok(None)
+            }
+            ClientMsg::CouldNotPlay { epoch, why } => {
+                let who = room.speaker(conn)?;
+                room.could_not_play(who, epoch, &why, now);
                 Ok(None)
             }
             ClientMsg::Command { target, command } => {

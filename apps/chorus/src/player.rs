@@ -3,7 +3,6 @@
 //! When another device plays and nothing plays here, the controls steer that device.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::{ConnectView, Standing};
@@ -18,7 +17,6 @@ use tauri::State;
 use tauri::ipc::Channel;
 
 use crate::{Core, Shared};
-
 
 /// What the page asks.
 #[derive(Debug, Deserialize)]
@@ -252,10 +250,12 @@ mod tests {
             queue: Arc::new(Queue::default()),
             transport: Transport::Paused,
             position: Position(0),
-            position_at: Duration::ZERO,
+            position_at: std::time::Duration::ZERO,
             volume: Volume::MAX,
             error: None,
             pending_edits: 0,
+            picked: None,
+            failures: 0,
         };
         assert_eq!(freshness(&snapshot, &connect(Standing::Checking)), Freshness::Checking);
         assert_eq!(freshness(&snapshot, &connect(Standing::Remembered)), Freshness::Remembered);

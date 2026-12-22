@@ -720,6 +720,11 @@ impl MirrorTx {
         body.map(|b| decode(key, &b)).transpose()
     }
 
+    /// The name of the person this mirror is of.
+    pub async fn user(&mut self) -> Result<String> {
+        Ok(sqlx::query_scalar("SELECT user_name FROM sync_state WHERE id = 1").fetch_one(&mut *self.tx).await?)
+    }
+
     /// A sync pass completed at `at` (Unix ms).
     pub async fn set_synced_at(&mut self, at: i64) -> Result<()> {
         sqlx::query("UPDATE sync_state SET synced_at = ? WHERE id = 1").bind(at).execute(&mut *self.tx).await?;
