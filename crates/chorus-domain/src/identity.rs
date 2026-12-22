@@ -366,9 +366,12 @@ fn by_length<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>, d: u64) -> (Verdic
     let compiled = [a.heard_on, b.heard_on].contains(&HeardOn::Compilations);
     let one_album = album_in_common(a, b);
     let live = a.is_live() && b.is_live();
-    // Nobody mixes a concert anew for its download: there the codes differ by who sells it.
-    if close && (!isrcs_differ || a.remastered || b.remastered || (live && one_album)) {
+    if close && (!isrcs_differ || a.remastered || b.remastered) {
         (Verdict::Merge { confidence: 0.9 }, None)
+    } else if live && one_album {
+        // Nobody mixes a concert anew for its download: there the codes differ by who sells it, and the
+        // lengths by where the applause is cut.
+        (Verdict::Merge { confidence: 0.9 }, Some(Evidence::AlbumTitle))
     } else if compiled && (close || !isrcs_differ) {
         (Verdict::Merge { confidence: 0.85 }, Some(Evidence::Compilation))
     } else if !isrcs_differ && one_album {
@@ -713,6 +716,8 @@ mod tests {
             verdict(&one, &live("Epitaph - Live", 521_000, &other, "GBCTX1600099")),
             Verdict::Merge { .. }
         ));
+        let applause = live("Epitaph - Live", 524_500, &other, "GBCTX1600099");
+        assert!(matches!(verdict(&one, &applause), Verdict::Merge { .. }), "cut elsewhere in the applause");
         let evening = album("Live in Chicago");
         assert_eq!(verdict(&one, &live("Epitaph - Live", 524_000, &evening, "GBCTX1600001x")), Verdict::Distinct);
         let studio = live("Epitaph", 520_000, &album("In the Court of the Crimson King"), "GBCTX6900001");
