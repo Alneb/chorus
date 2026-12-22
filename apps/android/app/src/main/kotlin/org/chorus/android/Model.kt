@@ -18,7 +18,9 @@ import kotlinx.coroutines.withContext
 import uniffi.chorus.Account
 import uniffi.chorus.Album
 import uniffi.chorus.Artist
+import uniffi.chorus.Beside
 import uniffi.chorus.Browsed
+import uniffi.chorus.Button
 import uniffi.chorus.Chorus
 import uniffi.chorus.Copying
 import uniffi.chorus.Far
@@ -75,7 +77,7 @@ data class Heard(val player: Player, val at: Long) {
 
 private val QUIET = Player(
   song = null, remembered = false, playing = false, waiting = false, positionMs = 0u, speed = 100u, volume = 100u,
-  shuffled = false, again = uniffi.chorus.Again.OFF, devices = emptyList(), on = null, movingTo = null,
+  shuffled = false, again = uniffi.chorus.Again.OFF, devices = emptyList(), beside = emptyList(), on = null, movingTo = null,
   connected = false, from = "", problems = emptyList(),
 )
 
@@ -232,6 +234,7 @@ class Model(private val context: Context) : Listener {
     kept.edit { putBoolean(LINES, on) }
   }
 
+  fun steer(app: Beside, button: Button) = attempt { core.steerApp(app.device, button) }
   fun love(song: Song) = attempt { core.love(song.id, !song.loved) }
   fun loveAll(songs: List<String>) = attempt { for (id in songs) core.love(id, true) }
   fun makePlaylist(name: String, with: Place?, made: (String) -> Unit = {}) = attempt {

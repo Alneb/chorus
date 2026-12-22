@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
+use chorus_client_core::flat;
 use chorus_client_core::offline::size_label;
+use chorus_domain::audio::{AudioClass, Codec};
 use chorus_wire::streams::{StreamActivityDto, StreamPhaseDto};
 
 use crate::app::Chorus;
@@ -19,6 +21,22 @@ impl Chorus {
         let live = self.signed_in()?;
         let track = song.parse().map_err(Trouble::of)?;
         self.on_core(async move { live.session.client.api().track_waveform(track).await.map_err(Trouble::of) }).await
+    }
+
+    /// How a song sounds from its usual place, "Opus · 160 kbps"; `None` while nobody knows: a stream that never
+    /// played.
+    pub async fn sounds(self: Arc<Self>, song: String) -> Result<Option<String>, Trouble> {
+        let live = self.signed_in()?;
+        let track = song.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let t = match flat::track(live.session.client.reads(), track).await {
+                // A stream's format is read when it first plays: the copy here may not have heard.
+                Ok(t) if t.codec_known => t,
+                _ => live.session.client.api().track(track).await.map_err(Trouble::of)?,
+            };
+            Ok(t.codec_known.then(|| format(t.codec, t.bitrate_kbps)))
+        })
+        .await
     }
 
     /// What a stream that doesn't sound yet is doing, in a few words; `None`: nothing worth one.
@@ -68,6 +86,20 @@ fn doing(s: &StreamActivityDto) -> String {
             Some(why) => format!("Couldn’t play: {why}"),
             None => "Couldn’t play.".to_owned(),
         },
+    }
+}
+
+/// A codec in the web's words, with its rate where that says anything.
+fn format(codec: Codec, kbps: Option<u32>) -> String {
+    let word = codec.as_str();
+    let name = match word.chars().next() {
+        Some(first) if word.len() > 4 => format!("{}{}", first.to_uppercase(), &word[first.len_utf8()..]),
+        _ if word == "opus" => "Opus".to_owned(),
+        _ => word.to_uppercase(),
+    };
+    match kbps {
+        Some(kbps) if kbps > 0 && codec.class() != AudioClass::Lossless => format!("{name} · {kbps} kbps"),
+        _ => name,
     }
 }
 

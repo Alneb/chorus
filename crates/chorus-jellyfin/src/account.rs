@@ -143,8 +143,10 @@ pub(crate) async fn answer(
             info!(user = %device.user.name, device = %device.name, "a Jellyfin app signed out");
             return Ok(StatusCode::NO_CONTENT.into_response());
         }
-        // What the app can be told to do from afar: nothing yet (JELLYFIN.md).
-        ["sessions", "capabilities", ..] => return Ok(StatusCode::NO_CONTENT.into_response()),
+        ["sessions", "capabilities", ..] => {
+            crate::socket::capabilities(app, call, device.id)?;
+            return Ok(StatusCode::NO_CONTENT.into_response());
+        }
         ["displaypreferences", id] => json!({
             "Id": id, "SortBy": "SortName", "SortOrder": "Ascending", "RememberIndexing": false, "RememberSorting": false,
             "PrimaryImageHeight": 250, "PrimaryImageWidth": 250, "ScrollDirection": "Horizontal", "ShowBackdrop": true,

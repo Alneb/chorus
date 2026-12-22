@@ -3,7 +3,7 @@
 use chorus_domain::time::{Speed, UnixMs};
 use chorus_services::model::{DeviceRow, Personal};
 use chorus_services::scrobble::reports::{Report, ReportKind};
-use chorus_services::scrobble::{NowPlaying, ScrobbleError, now};
+use chorus_services::scrobble::{ScrobbleError, now};
 use serde_json::{Value, json};
 use tracing::warn;
 
@@ -53,15 +53,11 @@ pub(crate) async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow
                 Err(e) => return Err(fail(&e)),
             }
         } else {
-            let text = match app.scrobbles.track_text(track).await {
-                Ok(t) => t,
-                Err(ScrobbleError::UnknownTrack(_)) => {
-                    unknown = true;
-                    continue;
-                }
+            match app.scrobbles.app_names(user, device.id, track).await {
+                Ok(()) => {}
+                Err(ScrobbleError::UnknownTrack(_)) => unknown = true,
                 Err(e) => return Err(fail(&e)),
-            };
-            app.scrobbles.set_now_playing(user, NowPlaying { text, device: device.id, since: now, track: Some(track) });
+            }
         }
     }
     if unknown { Err(SubsonicError::not_found("song")) } else { Ok(()) }
@@ -92,7 +88,7 @@ pub(crate) async fn report(app: &SubsonicState, p: &Params, device: &DeviceRow) 
     };
     let length = app.scrobbles.track_text(track).await.map_err(|e| fail(&e))?.duration;
     let counts = !p.get("ignoreScrobble").is_some_and(|v| v.eq_ignore_ascii_case("true"));
-    let r = Report { track, length, at: Some(at), paused, speed, kind };
+    let r = Report { track, length, at: Some(at), paused, speed, volume: None, kind };
     app.scrobbles.report(device.user.id, device.id, r, counts).await.map_err(|e| fail(&e))
 }
 

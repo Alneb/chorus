@@ -237,6 +237,27 @@ fun From(song: Song) {
   else Drawn(Glyph.STREAM, "Streams from ${song.streams}", size = 15.dp, tint = LocalColours.current.accent)
 }
 
+/** Where what plays comes from, in words as the web says it; `away`: on another device, whose own copies nobody
+ *  here knows of. */
+fun fromWords(song: Song, away: Boolean): String = when {
+  song.here && !away -> "On this phone"
+  song.streams == null -> "Your file"
+  else -> song.streams?.ifEmpty { null } ?: "Streams"
+}
+
+/** The mark that goes with [fromWords]; `says`: when the words don't stand beside it. */
+@Composable
+fun FromMark(song: Song, away: Boolean, says: Boolean) {
+  val streams = song.streams != null
+  val here = song.here && !away
+  Drawn(
+    if (here) Glyph.KEEP else if (streams) Glyph.STREAM else Glyph.DISC,
+    if (says) "Plays from: ${fromWords(song, away)}" else null,
+    size = 15.dp,
+    tint = if (streams && !here) LocalColours.current.accent else LocalColours.current.soft,
+  )
+}
+
 /** Pulled to the right, a row plays next; to the left, it goes to the end of the queue. Its menu says so too. */
 @Composable
 private fun Swiped(on: Boolean, next: () -> Unit, last: () -> Unit, row: @Composable () -> Unit) {

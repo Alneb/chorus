@@ -12,6 +12,7 @@
 
 pub mod accounts;
 mod alerts;
+mod apps;
 mod batch;
 pub mod catalog;
 pub mod client_addr;
@@ -192,6 +193,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))
         .routes(routes!(plays::playing_now))
+        .routes(routes!(apps::steer))
         .routes(routes!(heard::heard_albums))
         .routes(routes!(heard::heard_songs))
         .routes(routes!(heard::heard_artists))

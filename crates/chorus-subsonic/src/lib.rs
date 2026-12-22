@@ -41,7 +41,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use chorus_domain::id::UserId;
 use chorus_domain::rating::{Stars, Target};
@@ -836,6 +836,12 @@ async fn stream(
         Err(PlaybackError::NotFound) => Err(SubsonicError::not_found("file")),
         Err(e) => {
             warn!(error = %e, "stream failed");
+            if let Some(wait) = e.again_after() {
+                // An audio player reads the status, not a Subsonic error in a 200.
+                let wait = [(axum::http::header::RETRY_AFTER, wait.as_secs().max(1).to_string())];
+                let why = "the service this song streams from can't give it now";
+                return Ok((StatusCode::SERVICE_UNAVAILABLE, wait, why).into_response());
+            }
             Err(SubsonicError::new(ErrorCode::Generic, "streaming failed; see the server log"))
         }
     }

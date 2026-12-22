@@ -62,6 +62,14 @@ as MP3.
 seeked, ended. One more is written when enough was heard for a listen, so an app that dies later still gets it. The
 listen rule stays chorus's own ([SCROBBLES](SCROBBLES.md)): a claimed position is not time heard.
 
+**Remote control.** An app that plays is shown in Chorus Connect ([CONNECT](CONNECT.md#apps-of-other-apis-2026-12-22-g-461)). One that posts
+`Sessions/Capabilities[/Full]` with `SupportsMediaControl` and opens `/socket` gets buttons there: they arrive as
+`Playstate` messages (`Unpause`, `Pause`, `NextTrack`, `PreviousTrack`, `Seek`), the volume as `GeneralCommand`
+`SetVolume` when it lists that command. Written after Finamp's own PlayOn code; not tried with the app yet.
+
+**A service that is paused** after failures answers 503 with `Retry-After`, here and over Subsonic, and "no other service
+has this song" is remembered for 15 minutes, so an app's retries don't search again.
+
 ## Not answered on purpose
 - Deleting songs or changing the library: chorus's own clients do that.
 - "Mark as played": a listen is something that was heard.
@@ -69,5 +77,5 @@ listen rule stays chorus's own ([SCROBBLES](SCROBBLES.md)): a claimed position i
 
 ## Left
 - HLS in short pieces, so a jump in a transcoded song needn't wait for the whole file [G-460].
-- Controlling these apps from chorus and chorus from them: `/socket` is kept open, but Chorus Connect doesn't use it yet [G-461].
+- Moving the queue between one of these apps and a chorus device, and controlling chorus from them [G-461].
 - Being found on the network without typing the address (Jellyfin answers a UDP broadcast) [G-462].

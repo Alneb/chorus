@@ -1,6 +1,7 @@
 //! What the screens draw. Ids are the server's, as text: Kotlin only hands them back.
 
 use chorus_client_core::now;
+use chorus_wire::connect::Remote;
 
 /// A song in a list.
 #[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
@@ -250,6 +251,8 @@ pub struct Sounding {
     pub title: String,
     pub artist: String,
     pub on: Option<String>,
+    /// The song as the lists show it, when it is known.
+    pub song: Option<Song>,
     pub since_ms: i64,
 }
 
@@ -332,6 +335,50 @@ impl From<now::Device> for Device {
     }
 }
 
+/// An app of another API (Finamp, a Subsonic app) that plays now. It plays its own queue: nowhere to move the
+/// music to.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Beside {
+    pub device: String,
+    /// "Finamp (Pixel 8a)".
+    pub name: String,
+    pub title: String,
+    pub artist: String,
+    /// The song as the lists show it, when it is known.
+    pub song: Option<Song>,
+    pub playing: bool,
+    /// Where it was as this was made; `None` when it doesn't say.
+    pub position_ms: Option<u64>,
+    /// It takes play, pause, next, previous and seek.
+    pub steers: bool,
+    /// 0–100, when it takes a volume too.
+    pub volume: Option<u8>,
+}
+
+/// A button of a [`Beside`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Button {
+    Play,
+    Pause,
+    Next,
+    Previous,
+    Seek { ms: u64 },
+    Volume { percent: u8 },
+}
+
+impl From<Button> for Remote {
+    fn from(b: Button) -> Self {
+        match b {
+            Button::Play => Self::Play,
+            Button::Pause => Self::Pause,
+            Button::Next => Self::Next,
+            Button::Previous => Self::Previous,
+            Button::Seek { ms } => Self::Seek { position_ms: ms, entry: None },
+            Button::Volume { percent } => Self::Volume { percent },
+        }
+    }
+}
+
 /// The player, whichever device it is on.
 #[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct Player {
@@ -348,6 +395,7 @@ pub struct Player {
     pub shuffled: bool,
     pub again: Again,
     pub devices: Vec<Device>,
+    pub beside: Vec<Beside>,
     /// The device that plays, when it is another one.
     pub on: Option<String>,
     /// The device playback is on its way to.

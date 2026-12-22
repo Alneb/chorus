@@ -224,4 +224,7 @@ pub enum SyncPush {
     /// The user's own streams that are loading or just failed, whenever that changes: all of them
     /// each time (what `GET /api/streams` answers).
     Streams { items: Vec<crate::streams::StreamActivityDto> },
+    /// The user's apps of other APIs that play now (Jellyfin's, Subsonic's), whenever one says something: all of
+    /// them each time. Apps from before 0.0.15 skip it.
+    Apps { apps: Vec<crate::plays::AppPlaying> },
 }

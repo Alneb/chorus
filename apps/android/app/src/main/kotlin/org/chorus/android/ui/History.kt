@@ -38,6 +38,7 @@ import org.chorus.android.Past
 import org.chorus.android.note
 import org.chorus.android.said
 import uniffi.chorus.Listen
+import uniffi.chorus.Beside
 import uniffi.chorus.Sounding
 import uniffi.chorus.Trouble
 
@@ -91,23 +92,30 @@ private fun Played() {
     !past.read -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Reading your history…", color = LocalColours.current.soft) }
     past.listens.isEmpty() && problem != null -> Message("Your history isn't here", problem, "Try again") { scope.launch { model.readPast() } }
     past.listens.isEmpty() -> Message("Nothing played yet", "Songs you play show up here.", null) {}
-    else -> Rows(past, now)
+    else -> Rows(past, now, heard.player.beside)
   }
 }
 
 @Composable
-private fun Rows(past: Past, now: Sounding?) {
+private fun Rows(past: Past, now: Sounding?, beside: List<Beside>) {
   val model = LocalModel.current
   val scope = rememberCoroutineScope()
   val state = rememberLazyListState()
+  val menus = LocalMenus.current
   val zone = remember { ZoneId.systemDefault() }
   val days = remember(past.listens) { past.listens.groupBy { Instant.ofEpochMilli(it.atMs).atZone(zone).toLocalDate() }.toList() }
   val near by remember { derivedStateOf { state.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - AHEAD } } }
   LaunchedEffect(near, past.listens.size) { if (near && !past.end && past.problem == null) model.readOlder() }
   LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 20.dp)) {
-    if (now != null) item("now") {
+    // An app of another API says itself what it plays, live; `now` is what was last reported.
+    items(beside, { "app ${it.device}" }) { a ->
+      Section(if (a.playing) "Playing now on ${a.name}" else "Paused on ${a.name}")
+      Line(a.title, a.artist, { menus.app(a, model) }, lead = { Cover(a.song?.cover, a.song?.album ?: a.title, 46.dp) }) { a.song?.let { From(it) } }
+    }
+    if (now != null && beside.isEmpty()) item("now") {
       Section(now.on?.let { "Playing now on $it" } ?: "Playing now")
-      Line(now.title, now.artist, {}, lead = { Drawn(Glyph.PLAY, null, fill = true, size = 18.dp, tint = LocalColours.current.accent) })
+      val song = now.song
+      Line(now.title, now.artist, { if (song != null) menus.song(song) }, lead = { Cover(song?.cover, song?.album ?: now.title, 46.dp) }) { if (song != null) From(song) }
     }
     for ((day, listens) in days) {
       item(day.toString()) { Section(dayName(day, LocalDate.now(zone))) }

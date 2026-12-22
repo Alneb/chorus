@@ -16,7 +16,7 @@ use crate::browse::Sorting;
 use crate::live::{Live, unix_now};
 use crate::shelf::{self, Shelf};
 use crate::views::{
-    Album, Alert, Counted, Day, Home, Listen, Often, Place, Ranked, Since, Sounding, Statistics, Trouble, Week,
+    Album, Alert, Button, Counted, Day, Home, Listen, Often, Place, Ranked, Since, Sounding, Statistics, Trouble, Week,
 };
 
 /// Albums on one shelf.
@@ -67,9 +67,23 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let now = live.session.client.api().playing_now().await.map_err(Trouble::of)?.playing;
-            Ok(now.map(|p| Sounding { title: p.title, artist: p.artist, on: p.device, since_ms: p.since.0 }))
+            Ok(now.map(|p| {
+                let song = p.song.track().map(|track| {
+                    live.know([track.clone()]);
+                    live.shelf().named(track)
+                });
+                Sounding { title: p.title, artist: p.artist, on: p.device, song, since_ms: p.since.0 }
+            }))
         })
         .await
+    }
+
+    /// Press a button of an app of another API that plays now ([`crate::views::Beside`]).
+    pub async fn steer_app(self: Arc<Self>, device: String, button: Button) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        let device = device.parse().map_err(Trouble::of)?;
+        self.on_core(async move { live.session.client.api().steer_app(device, button.into()).await.map_err(Trouble::of) })
+            .await
     }
 
     /// Take a listen out of the history, here and at the services it was sent to.

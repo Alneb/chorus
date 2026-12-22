@@ -2,7 +2,8 @@
 //! [`Api`] calls: one's listens, deleting one, and fixing which recording a scrobbled text is
 //! linked to (design/SCROBBLES.md §Links).
 
-use chorus_domain::id::{ListenUid, RecordingUid};
+use chorus_domain::id::{DeviceUid, ListenUid, RecordingUid};
+use chorus_wire::connect::Remote;
 use chorus_wire::library::SearchResult;
 use chorus_wire::likes::ListenDeleted;
 use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedDto, UnlinkedPage};
@@ -32,6 +33,11 @@ impl Api {
     /// What the user is playing now, on any client.
     pub async fn playing_now(&self) -> Result<NowOut, Failure> {
         self.get("api/listens/now").await
+    }
+
+    /// Press a button of an app of another API that plays now ([`crate::connect::ConnectView::apps`]).
+    pub async fn steer_app(&self, device: DeviceUid, order: Remote) -> Result<(), Failure> {
+        self.send_empty(Method::POST, &format!("api/apps/{device}/command"), Some(&order)).await
     }
 
     /// The albums one played [G-116]: the `most` played first, else the last ones; `days` back

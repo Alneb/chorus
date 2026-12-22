@@ -14,6 +14,7 @@
   import { standing } from "./lib/standing.svelte";
   import Icon from "./lib/ui/Icon.svelte";
   import type { IconName } from "./lib/ui/icons";
+  import AppsHost from "./lib/ui/AppsHost.svelte";
   import AskHost from "./lib/ui/AskHost.svelte";
   import { ask } from "./lib/ui/ask.svelte";
   import { whereabouts } from "./lib/ui/devices";
@@ -189,6 +190,7 @@
 <MenuHost />
 <CommandPalette />
 <AskHost />
+<AppsHost />
 <Press />
 <div class="notice" role="status">{#if notices.text !== ""}<p>{notices.text}{#if notices.offer !== undefined}<button type="button" onclick={notices.accept}>{notices.offer.label}</button>{/if}</p>{/if}</div>
 

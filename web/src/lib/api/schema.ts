@@ -553,6 +553,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/apps/{device}/command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Steer an app of another API that plays now. */
+        post: operations["steer_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alerts": {
         parameters: {
             query?: never;
@@ -6314,6 +6331,8 @@ export interface components {
             device?: string | null;
             release?: string | null;
             since: components["schemas"]["UnixMs"];
+            /** @description The song it is, as every list shows it; not known yet when the app gave words only. */
+            song?: components["schemas"]["SongIs"];
             title: string;
         };
         /** @description `GET /api/playlists/{id}`. */
@@ -8124,6 +8143,38 @@ export interface components {
             items: components["schemas"]["StreamActivityDto"][];
             /** @enum {string} */
             type: "streams";
+        } | {
+            apps: components["schemas"]["AppPlaying"][];
+            /** @enum {string} */
+            type: "apps";
+        };
+        /** @description An app of another API (Jellyfin's, Subsonic's) that plays now. It plays its own queue, so it is no device to
+         *     move the music to. */
+        AppPlaying: {
+            artist: string;
+            device: components["schemas"]["DeviceUid"];
+            /** @description It takes a volume too. */
+            loud?: boolean;
+            /** @description "Finamp (Pixel 8a)". */
+            name: string;
+            /** @description Not paused. */
+            playing: boolean;
+            /**
+             * Format: int64
+             * @description Where it was as this was sent; absent when the app only names its song.
+             */
+            position_ms?: number | null;
+            song?: components["schemas"]["TrackDto"] | null;
+            /** @description In percent: how fast the position moves on while playing. */
+            speed?: components["schemas"]["Speed"];
+            /** @description It takes play, pause, next, previous and seek now (`POST /api/apps/{device}/command`). */
+            steers?: boolean;
+            title: string;
+            /**
+             * Format: int32
+             * @description 0–100, when it says.
+             */
+            volume?: number | null;
         };
         /** @description One field of one file: what it holds, and what it will. */
         TagChange: {
@@ -10412,6 +10463,54 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    steer_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the app's device */
+                device: components["schemas"]["DeviceUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Remote"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

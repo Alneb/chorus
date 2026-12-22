@@ -2,6 +2,7 @@
 // the router. `openMenu` is what the "…" button, a right click, a long press and the menu key call.
 import { ACTIONS, actionsFor, specOf, startsSection, subjectName, type Action, type Can, type Subject } from "../actions/model";
 import { inApp } from "../app";
+import { apps } from "../apps.svelte";
 import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wish } from "../copyRules";
 import { changes } from "../changes.svelte";
 import { clip } from "../clip.svelte";
@@ -113,6 +114,10 @@ export function pickDevice(e: MouseEvent): void {
   }));
   if (all.every((d) => d.here)) {
     items.push({ label: "Open chorus on another phone or computer to play there", split: true, act: () => undefined });
+  }
+  // They play their own queue: nowhere to send the music to, so they open what they play.
+  for (const [i, a] of apps.list.entries()) {
+    items.push({ label: `${a.name}: ${a.title}${a.playing ? "" : " (paused)"}`, icon: "info", split: i === 0, act: () => { apps.open = true; } });
   }
   menu.open(e, items, "Play on");
 }
