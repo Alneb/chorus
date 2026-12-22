@@ -1,0 +1,41 @@
+name: Android walk
+description: The Kotlin app used as a person would, on an emulator, against the released server's image (apps/android/walk/run.sh)
+inputs:
+  apk:
+    description: the debug APK
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: KVM for the emulator
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+    - name: Start the emulator
+      shell: bash
+      run: |
+        export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+        { yes || true; } | sdkmanager emulator platform-tools "system-images;android-35;google_apis;x86_64" > /dev/null
+        echo no | avdmanager create avd -n walk -k "system-images;android-35;google_apis;x86_64" -d pixel_6
+        sed -i '/^hw.keyboard *=/d' ~/.android/avd/walk.avd/config.ini && echo 'hw.keyboard=yes' >> ~/.android/avd/walk.avd/config.ini
+        nohup emulator -avd walk -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+        echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+    - name: The server's image
+      shell: bash
+      run: docker pull -q "ghcr.io/${GITHUB_REPOSITORY,,}:edge"
+    - name: Wait for the emulator
+      shell: bash
+      run: |
+        timeout 300 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+    - name: Walk
+      shell: bash
+      env:
+        APK: ${{ inputs.apk }}
+      run: apps/android/walk/run.sh "ghcr.io/${GITHUB_REPOSITORY,,}:edge" "$APK"
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: android-walk
+        path: apps/android/walk/shots
+        if-no-files-found: ignore

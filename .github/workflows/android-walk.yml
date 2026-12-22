@@ -1,0 +1,37 @@
+# A change to the walk alone (apps/android/walk) tries it on the branch's last APK; android-kotlin.yml walks
+# with each APK it builds [G-448]. The pictures of every screen are the run's artifact.
+name: Android walk
+
+on:
+  push:
+    branches: [main, "work/**"]
+    paths:
+      - "apps/android/walk/**"
+      - ".github/actions/android-walk/**"
+      - ".github/workflows/android-walk.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: android-walk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  walk:
+    name: Walk (emulator)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - name: The branch's last APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list -w android-kotlin.yml -b "$GITHUB_REF_NAME" -s success -L 1 --json databaseId -q '.[0].databaseId')
+          gh run download "$run" -n chorus-kotlin-debug-apk -D "$RUNNER_TEMP/apk"
+          mv "$(find "$RUNNER_TEMP/apk" -name '*.apk' | head -1)" "$RUNNER_TEMP/chorus.apk"
+      - uses: ./.github/actions/android-walk
+        with:
+          apk: ${{ runner.temp }}/chorus.apk

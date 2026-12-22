@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 51 done, 0 partial, 0 missing, of 51; and 24 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 51 done, 0 partial, 0 missing, of 51; and 25 left to the web on purpose.
 
 ## Missing (0)
 
@@ -65,10 +65,11 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
-## Left to the web (24)
+## Left to the web (25)
 
 - Download folder, name pattern preview and format (administration stays on the web)
 - Where each value came from: every source's claims and the links (sources explorer) (curating the library stays on the web)
+- Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) (curating the library stays on the web)
 - Link a song, album, edition or artist to a source's record by hand (curating the library stays on the web)
 - "This match is wrong": unlink from a source for good (curating the library stays on the web)
 - "Use this value": a source's claim becomes the field's manual edit (curating the library stays on the web)

@@ -1,0 +1,42 @@
+#!/bin/bash
+# The Kotlin app walked through on an emulator, against a real server [G-448]:
+#   apps/android/walk/run.sh IMAGE APK [STEP...]
+# IMAGE is a chorusd image; the emulator is already up (adb sees it). Its library is made here, and no outside
+# service is asked. Pictures and words of every screen go to apps/android/walk/shots.
+set -euo pipefail
+image=${1:?an image of chorusd} apk=${2:?the debug APK}
+shift 2
+here=$(cd "$(dirname "$0")" && pwd)
+engine=$(command -v docker || command -v podman)
+name=chorus-walk-$$
+port=4670
+work=$(mktemp -d)
+cleanup() {
+  "$engine" logs "$name" > "$here/shots/server.log" 2>&1 || true
+  "$engine" rm -f "$name" > /dev/null 2>&1 || true
+  "$engine" run --rm -v "$work:/work" --security-opt label=disable --user 0 --entrypoint rm "$image" -rf /work/data /work/music > /dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+mkdir -p "$work/music" "$work/data" "$here/shots"
+chmod 777 "$work" "$work/music" "$work/data"
+run=("$engine" run --security-opt label=disable -v "$work/music:/music" -v "$work/data:/data")
+"${run[@]}" --rm -v "$here/library.sh:/library.sh:ro" --entrypoint sh "$image" /library.sh /music
+"${run[@]}" --rm --entrypoint chorusd "$image" user add owner --admin > /dev/null
+echo demo-password | "${run[@]}" --rm -i --entrypoint chorusd "$image" user passwd owner --password-stdin > /dev/null
+"${run[@]}" -d --name "$name" -p "127.0.0.1:$port:4533" \
+  -e CHORUS_INSECURE_COOKIES=true -e CHORUS_PUBLIC_URL="http://10.0.2.2:$port" \
+  -e CHORUS_MUSICBRAINZ=false -e CHORUS_WIKIDATA=false -e CHORUS_SIMILAR_ARTISTS=false -e CHORUS_LRCLIB=false \
+  -e CHORUS_DISCOVER=false "$image" > /dev/null
+for _ in $(seq 60); do
+  [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/api/me" || true)" = 401 ] && break
+  sleep 1
+done
+
+# Still pictures: no animation to wait for, and no keyboard over the page.
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 0; done
+adb shell settings put secure show_ime_with_hard_keyboard 0
+adb uninstall org.chorus.android.debug > /dev/null 2>&1 || true
+adb install "$apk"
+adb shell pm grant org.chorus.android.debug android.permission.POST_NOTIFICATIONS || true
+python3 "$here/walk.py" "http://10.0.2.2:$port" "$here/shots" "$@"

@@ -67,6 +67,8 @@ On the emulator (Android 15, x86_64, 2026-12-17), against a test server: sign-in
 
 Untried [G-448]: a real phone, with its sound, its battery and an hour with the screen off; the identity provider, pairing and a login page in front; a library of thousands of albums; phones older than Android 15.
 
+Since 2026-12-22 a script uses the app on an emulator for each build (`apps/android/walk/run.sh IMAGE APK`, on GitHub): it signs in, plays, reads words, marks songs, makes a playlist and a folder, opens every page and plays a kept song offline, and fails when a step or the app does. Every screen's picture is in the run's `android-walk` artifact.
+
 ## 9. Steps
 
 1. **First version**: sign-in, the library, pages, search, the player, the queue, the service.
@@ -116,6 +118,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Lyrics (synced when the file has timings) | `words` |  |  |
 | Look a song's lyrics up now (LRCLIB, on demand) | `words` |  |  |
 | Where each value came from: every source's claims and the links (sources explorer) | web only: curating the library stays on the web |  |  |
+| Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) | web only: curating the library stays on the web |  |  |
 | Link a song, album, edition or artist to a source's record by hand | web only: curating the library stays on the web |  |  |
 | "This match is wrong": unlink from a source for good | web only: curating the library stays on the web |  |  |
 | "Use this value": a source's claim becomes the field's manual edit | web only: curating the library stays on the web |  |  |

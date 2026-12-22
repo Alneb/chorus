@@ -10,6 +10,7 @@ on:
     branches: [main, "work/**"]
     paths:
       - "apps/android/**"
+      - "!apps/android/walk/**"
       - "apps/chorus/icons/android/**"
       - "crates/chorus-client-core/**"
       - "crates/chorus-wire/**"
@@ -99,6 +100,24 @@ jobs:
         with:
           name: chorus-kotlin-reports
           path: apps/android/app/build/reports
+
+  # On a release the APK was walked with on its way to main.
+  walk:
+    name: Walk (emulator)
+    if: ${{ !inputs.signed }}
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: chorus-kotlin-debug-apk
+          path: ${{ runner.temp }}/apk
+      - run: mv "$(find "$RUNNER_TEMP/apk" -name '*.apk' | head -1)" "$RUNNER_TEMP/chorus.apk"
+      - uses: ./.github/actions/android-walk
+        with:
+          apk: ${{ runner.temp }}/chorus.apk
 
   signed:
     name: App (signed)

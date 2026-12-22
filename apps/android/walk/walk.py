@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""walk.py: use the Kotlin app as a person would, on an emulator, against a real chorusd (run.sh starts both).
+
+    walk.py SERVER_URL SHOTS_DIR [STEP...]
+
+Each step begins at Home and says what it does and what must then be there. A step that fails is photographed,
+the app is started again and the next one goes on. Every screen's picture and words are kept in SHOTS_DIR.
+Exit 1 when a step failed or the app crashed.
+"""
+
+from __future__ import annotations
+
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from phone import Missing, Phone
+
+Step = Callable[[Phone], None]
+STEPS: list[tuple[str, Step]] = []
+
+
+def step(f: Step) -> Step:
+    STEPS.append((f.__name__, f))
+    return f
+
+
+def home(p: Phone) -> None:
+    for _ in range(6):
+        said = {n.says for n in p.nodes()}
+        if "What shall we play?" in said:
+            return
+        if "Home" in said:
+            p.tap("Home", last=True)
+        else:
+            p.back()
+    p.stop()
+    p.start()
+    p.see("What shall we play?", 30)
+
+
+def look(p: Phone, name: str) -> None:
+    p.shot(name)
+    p.write(name)
+
+
+def album(p: Phone, title: str) -> None:
+    p.tap("Library", last=True)
+    p.tap("Albums")
+    p.scroll_tap(title)
+    p.see(f"More about {title}")
+
+
+def playing(p: Phone) -> None:
+    """Sound goes on: the place in the song moves."""
+    for _ in range(15):
+        first = p.playing_at()
+        time.sleep(1)
+        if first is not None and p.playing_at() is not None:
+            return
+    raise Missing("nothing plays")
+
+
+def play_album(p: Phone, title: str, song: str) -> None:
+    album(p, title)
+    p.tap(song)
+    playing(p)
+
+
+@step
+def plays_an_album(p: Phone) -> None:
+    album(p, "First Light")
+    look(p, "album")
+    p.tap("Play")
+    playing(p)
+    look(p, "album-playing")
+
+
+@step
+def the_player(p: Phone) -> None:
+    play_album(p, "First Light", "Morning")
+    p.tap("Open the player")
+    p.see("Playing from")
+    look(p, "player")
+    p.tap("Pause")
+    p.see("Play")
+    p.tap("Play")
+    p.tap("Next")
+    p.see("Harbour")
+    p.tap("Love")
+    p.see("No longer loved")
+    p.tap("No longer loved")
+    p.tap("Choose a device")
+    look(p, "devices")
+    p.see("This phone")
+    p.back()
+
+
+@step
+def the_queue(p: Phone) -> None:
+    play_album(p, "First Light", "Morning")
+    p.tap("Open the player")
+    p.tap("Queue")
+    p.see("Next from")
+    look(p, "queue")
+    p.tap("Close the queue")
+
+
+@step
+def synced_words(p: Phone) -> None:
+    play_album(p, "First Light", "Morning")
+    p.tap("Open the player")
+    p.tap("Lyrics")
+    p.see("Line number")
+    look(p, "lyrics")
+    p.tap("Close the lyrics")
+
+
+@step
+def words_in_another_script(p: Phone) -> None:
+    play_album(p, "夜の電車", "星の道")
+    p.tap("Open the player")
+    look(p, "player-japanese")
+    p.tap("Lyrics")
+    p.see("Plain words here")
+    look(p, "lyrics-japanese")
+
+
+@step
+def marks_on_a_song(p: Phone) -> None:
+    album(p, "Rust")
+    p.tap("More about Signal")
+    look(p, "song-menu")
+    p.tap("Rate…")
+    look(p, "rate")
+    p.tap("4 stars")
+    p.tap("More about Lantern")
+    p.scroll_tap("Hate this song")
+    look(p, "album-marked")
+    home(p)
+    p.tap("Settings")
+    p.scroll_tap("What you marked")
+    p.see("Signal")
+    p.see("Lantern")
+    look(p, "marked")
+
+
+@step
+def about_a_song(p: Phone) -> None:
+    album(p, "First Light")
+    p.tap("More about Morning")
+    p.scroll_tap("About this song")
+    p.see("Copies")
+    look(p, "about-song")
+
+
+@step
+def an_albums_menu(p: Phone) -> None:
+    album(p, "First Light")
+    p.tap("More about First Light")
+    look(p, "album-menu")
+    p.scroll_tap("Which files play")
+    p.see("As for everything")
+    look(p, "copy-rules")
+
+
+@step
+def a_playlist(p: Phone) -> None:
+    for song in ("Morning", "Signal"):
+        album(p, "First Light")
+        p.tap(f"More about {song}")
+        p.scroll_tap("Add to a playlist")
+        if song == "Morning":
+            look(p, "add-to-playlist")
+            p.tap("New playlist")
+            p.type("Name", "Walked")
+            p.tap("Make it")
+        else:
+            p.tap("Walked")
+        home(p)
+    p.tap("Library", last=True)
+    p.tap("Playlists")
+    look(p, "playlists")
+    p.tap("Walked")
+    p.see("Signal")
+    look(p, "playlist")
+    p.tap("More about Walked")
+    look(p, "playlist-menu")
+    p.scroll_tap("Change the order")
+    p.see("Drag to move Morning")
+    look(p, "playlist-order")
+
+
+@step
+def a_folder(p: Phone) -> None:
+    p.tap("Library", last=True)
+    p.tap("Playlists")
+    p.tap("Walked")
+    p.tap("More about Walked")
+    p.scroll_tap("Put in a folder")
+    p.tap("New folder")
+    p.type("Name", "Walks", last=True)
+    p.tap("Make it")
+    home(p)
+    p.tap("Library", last=True)
+    p.tap("Playlists")
+    p.see("Walks")
+    look(p, "playlist-folder")
+
+
+@step
+def the_library(p: Phone) -> None:
+    p.tap("Library", last=True)
+    for tab, there in (("Artists", "Tin Orchard"), ("Songs", "Drift"), ("Genres", "Ambient"), ("Composers", "Ada Moor"), ("Decades", "1990s")):
+        # The tabs that don't fit are past the right edge.
+        if p.find(tab) is None:
+            p.shell("input swipe 900 283 200 283 300")
+        p.tap(tab)
+        p.reach(there)
+        look(p, f"library-{tab.lower()}")
+
+
+@step
+def an_artist(p: Phone) -> None:
+    p.tap("Library", last=True)
+    p.tap("Artists")
+    p.scroll_tap("Harbour Lights")
+    p.reach("Second Wind")
+    look(p, "artist")
+
+
+@step
+def search(p: Phone) -> None:
+    p.tap("Search", last=True)
+    p.type("Songs, albums, artists", "Lantern")
+    p.see("Marrow", 20)
+    look(p, "search")
+
+
+@step
+def history_and_statistics(p: Phone) -> None:
+    p.tap("What you played")
+    p.see("Statistics")
+    look(p, "history")
+    p.tap("Statistics")
+    p.see("Listens")
+    look(p, "statistics")
+
+
+@step
+def discover(p: Phone) -> None:
+    p.tap("Discover", last=True)
+    time.sleep(5)
+    look(p, "discover")
+
+
+@step
+def settings(p: Phone) -> None:
+    p.tap("Settings")
+    look(p, "settings")
+    for row in ("When a song has several files", "How music is sent", "Your devices", "In your library"):
+        p.reach(row)
+        look(p, "settings-" + row.split()[0].lower())
+    p.scroll_tap("Bring in your listens")
+    p.see("Choose the files")
+    look(p, "imports")
+    p.back()
+    p.scroll_tap("Scrobbling")
+    p.see("ListenBrainz")
+    look(p, "scrobbling")
+
+
+@step
+def kept_songs_play_offline(p: Phone) -> None:
+    album(p, "Bone Dry")
+    p.tap("Keep on this phone")
+    p.see("On this phone; tap to remove", 60)
+    look(p, "kept")
+    home(p)
+    p.stop()
+    try:
+        p.shell("svc wifi disable; svc data disable")
+        p.start()
+        p.see("What shall we play?", 30)
+        play_album(p, "Bone Dry", "Drift")
+        look(p, "offline")
+    finally:
+        p.shell("svc wifi enable; svc data enable")
+        time.sleep(3)
+
+
+def sign_in(p: Phone, url: str) -> None:
+    p.start()
+    p.type("Server address", url)
+    p.tap("Continue")
+    p.type("User name", "owner")
+    look(p, "sign-in")
+    p.type("Password", "demo-password", last=True)
+    p.tap("Sign in", last=True)
+    p.see("What shall we play?", 40)
+    p.see("Newly added", 40)
+    look(p, "home")
+
+
+def main() -> int:
+    url, shots, wanted = sys.argv[1], Path(sys.argv[2]), sys.argv[3:]
+    p = Phone(shots)
+    p.crash()
+    failed: list[str] = []
+    for name, f in [("sign_in", lambda q: sign_in(q, url)), *STEPS]:
+        if wanted and name != "sign_in" and name not in wanted:
+            continue
+        began = time.monotonic()
+        why = ""
+        try:
+            if name != "sign_in":
+                home(p)
+            f(p)
+        except (Missing, TimeoutError, OSError, ValueError) as e:
+            why = str(e) or type(e).__name__
+            look(p, f"FAILED-{name}")
+        if crash := p.crash():
+            (shots / f"CRASH-{name}.txt").write_text(crash)
+            why = f"{why}; the app crashed: " + " | ".join(crash.strip().splitlines()[2:6])
+        print(f"{'FAILED' if why else 'ok':6} {time.monotonic() - began:5.0f} s  {name.replace('_', ' ')}{': ' + why if why else ''}", flush=True)
+        if why:
+            print(f"::error title=Android walk::{name.replace('_', ' ')}: {why[:300]}", flush=True)
+            failed.append(name)
+            p.stop()
+            p.start()
+            if name == "sign_in":
+                break
+    print(f"{len(failed)} failed" if failed else "every step went well")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
