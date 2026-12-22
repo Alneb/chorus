@@ -82,18 +82,19 @@ async fn marks_follow_what_is_merged_and_what_is_split_again() {
     assert_eq!(liked(engine.mirror().likes(10).await.unwrap()), [Some(from)]);
 }
 
-/// The list of loved songs carries each song's title: a correction reaches it too.
+/// The list of loved songs carries each song with its album: a correction reaches it too.
 #[tokio::test]
-async fn a_loved_song_gets_its_new_name() {
+async fn a_loved_song_shows_its_albums_new_name() {
     let (server, _dir, engine) = synced().await;
     let song = server.tracks[0].1;
     server.call("PUT", &format!("/api/likes/{song}"), Some(json!({"feeling": "love"}))).await;
     engine.pass().await.unwrap();
-    let id = server.store.resolve_uid(song).await.unwrap().id().unwrap();
-    edit(&server, Edit::RenameRecording(id, "Archangel (Live)".into())).await;
+    let album = server.api().recording(song).await.unwrap().appearances[0].edition;
+    let album = server.store.resolve_uid(album).await.unwrap().id().unwrap();
+    edit(&server, Edit::RenameRelease(album, "Untrue (Remastered)".into())).await;
     engine.pass().await.unwrap();
     let there = Reads::likes(&server.api(), 10).await.unwrap();
-    assert_eq!(there[0].title.as_deref(), Some("Archangel (Live)"));
+    assert_eq!(there[0].song.track().unwrap().album, "Untrue (Remastered)");
     assert_eq!(j(&engine.mirror().likes(10).await.unwrap()), j(&there));
 }
 
