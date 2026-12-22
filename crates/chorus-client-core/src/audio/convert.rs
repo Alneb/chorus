@@ -144,22 +144,56 @@ impl Resampling {
 }
 
 /// Interleaved `from` channels → `to` channels. Mono spreads to every channel; more channels
-/// become mono by averaging; otherwise the first channels are kept (a 5.1 → stereo downmix with
-/// the centre and surrounds folded in is future work) and missing ones are silent.
+/// become mono by averaging; surround becomes stereo by [`to_stereo`]; otherwise the first channels are
+/// kept and missing ones are silent.
 fn map_channels(block: &[f32], from: usize, to: usize, out: &mut Vec<f32>) {
     if from == to {
         out.extend_from_slice(block);
         return;
     }
+    let surround = if to == 2 { to_stereo(from) } else { None };
     for frame in block.chunks_exact(from) {
         if from == 1 {
             out.extend(std::iter::repeat_n(frame[0], to));
         } else if to == 1 {
             out.push(frame.iter().sum::<f32>() / float(from));
+        } else if let Some(parts) = surround {
+            let side = |of: fn(&(f32, f32)) -> f32| frame.iter().zip(parts).map(|(s, p)| s * of(p)).sum::<f32>();
+            out.extend([side(|p| p.0), side(|p| p.1)]);
         } else {
             out.extend((0..to).map(|c| frame.get(c).copied().unwrap_or(0.0)));
         }
     }
+}
+
+/// How much of each channel goes to the left and the right (ITU-R BS.775: the centre and the surrounds
+/// 3 dB down, no deep-bass channel), scaled so that the loudest frame there can be isn't cut off. The
+/// channels come in the order of a WAV file, which FLAC and the decoders keep.
+const fn to_stereo(from: usize) -> Option<&'static [(f32, f32)]> {
+    /// 1 / (1 + √½): two channels meet on a side.
+    const A: f32 = 0.585_786;
+    const A3: f32 = 0.414_214;
+    /// 1 / (1 + 2√½): three.
+    const B: f32 = 0.414_214;
+    const B3: f32 = 0.292_893;
+    /// 1 / (1 + 3√½): four.
+    const C: f32 = 0.320_377;
+    const C3: f32 = 0.226_541;
+    Some(match from {
+        // L R C
+        3 => &[(A, 0.0), (0.0, A), (A3, A3)],
+        // L R, behind L R
+        4 => &[(A, 0.0), (0.0, A), (A3, 0.0), (0.0, A3)],
+        // L R C, behind L R
+        5 => &[(B, 0.0), (0.0, B), (B3, B3), (B3, 0.0), (0.0, B3)],
+        // L R C, bass, behind L R
+        6 => &[(B, 0.0), (0.0, B), (B3, B3), (0.0, 0.0), (B3, 0.0), (0.0, B3)],
+        // L R C, bass, behind, beside L R
+        7 => &[(C, 0.0), (0.0, C), (C3, C3), (0.0, 0.0), (C3, C3), (C3, 0.0), (0.0, C3)],
+        // L R C, bass, behind L R, beside L R
+        8 => &[(C, 0.0), (0.0, C), (C3, C3), (0.0, 0.0), (C3, 0.0), (0.0, C3), (C3, 0.0), (0.0, C3)],
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -175,8 +209,22 @@ mod tests {
         map_channels(&[0.2, 0.4, 0.6, 0.8], 2, 1, &mut out);
         assert!((out[0] - 0.3).abs() < 1e-6 && (out[1] - 0.7).abs() < 1e-6);
         out.clear();
-        map_channels(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 6, 2, &mut out);
-        assert_eq!(out, [1.0, 2.0]);
+        map_channels(&[0.1, 0.2, 0.3], 3, 4, &mut out);
+        assert_eq!(out, [0.1, 0.2, 0.3, 0.0]);
+    }
+
+    /// A voice in the centre is heard on both sides, what is behind on its own, and nothing is cut off.
+    #[test]
+    fn surround_becomes_stereo_with_every_channel_in_it() {
+        for from in 3..=8 {
+            let mut out = Vec::new();
+            map_channels(&vec![1.0; from], from, 2, &mut out);
+            assert!(out.iter().all(|s| (s - 1.0).abs() < 1e-3), "{from} channels at full scale: {out:?}");
+        }
+        let mut out = Vec::new();
+        map_channels(&[0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0], 6, 2, &mut out);
+        assert!((out[0] - out[1]).abs() < 1e-6 && out[0] > 0.25, "the centre, without the bass channel: {out:?}");
+        assert!(out[2] > 0.25 && out[3] == 0.0, "behind on the left: {out:?}");
     }
 
     /// 44.1 kHz → 48 kHz in uneven blocks: the exact scaled length, and still a clean sine.

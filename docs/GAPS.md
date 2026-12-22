@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
 | B: discovery (M8 stream tier) | 28 | 17 | 16 | 61 |
-| C: TUI (rest of M3) | 48 | 9 | 12 | 69 |
+| C: TUI (rest of M3) | 48 | 10 | 11 | 69 |
 | D: web (M6) | 38 | 10 | 5 | 53 |
 | E: clean and complete (M4 + M5) | 24 | 13 | 23 | 60 |
 | F: later milestones (M7, M9–M14) | 9 | 9 | 30 | 48 |
-| **all** | 209 | 67 | 86 | 362 |
+| **all** | 209 | 68 | 85 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 39 | 5 | 11 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
-| M3 | 45 | 10 | 6 | 61 |
+| M3 | 45 | 11 | 5 | 61 |
 | M4 | 26 | 10 | 10 | 46 |
 | M5 | 4 | 4 | 12 | 20 |
 | M6 | 34 | 9 | 5 | 48 |
@@ -94,7 +94,7 @@ would belong to.
 | G-008 | missing | M1 | C | The Authelia client for the device grant, untested against Authelia (deploy session) | [AUTH](design/AUTH.md) |
 | G-009 | done | M3 | C | Pending queue intents persisted in the mirror (a crash loses unsent offline queue edits) **Done (session 017):** the player keeps `(base, intents)` in the mirror (`queue_pending`, migration 0007) after every change through one writer task, and restores them before taking commands; intents that no longer fit are dropped and logged. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-010 | done | M3 | C | ReplayGain: EBU R128 loudness measured at scan time on the server, applied by the client **Built (2026-12-12):** measured on the server in the background (`serve --loudness`), applied by the engine. Left: choosing it in the TUI, and the web. **Checked 2026-12-16:** the web's Settings has it. **2026-12-22:** both apps' settings have it (the desktop app's did nothing before), and the TUI's Settings. | [CLIENT-CORE](design/CLIENT-CORE.md), [STORE](design/STORE.md), [research/07](research/07-m3-clients.md) |
-| G-011 | missing | M3 | C | Audio engine robustness: reopen on a device change, HTTP read retry, a real multichannel downmix, resampling across a gapless seam | [CLIENT-CORE](design/CLIENT-CORE.md) |
+| G-011 | partial | M3 | C | Audio engine robustness: reopen on a device change, HTTP read retry, a real multichannel downmix, resampling across a gapless seam **Built (2026-12-22):** all but the last; a real headset pulled out is still to be tried by hand | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-012 | partial | M3 | C | The offline manager: pins, the smart cache, download workers, local files first (ROADMAP C1) **Built (2026-12-12):** pins, smart cache, download workers and local files first, in client-core. Left: the TUI screens (keep on this device, settings). | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-013 | missing | M1 | C | A bootstrap config file (`chorusd.toml`: database path, listen address, secrets) with flags overriding it (owner, sessions 005 and 007) | [ROADMAP](ROADMAP.md) |
 | G-014 | missing | M6 | D | Track details embedded in the queue DTO, if the web UI wants them | [CONNECT](design/CONNECT.md) |

@@ -235,7 +235,9 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 - `output`: `Silent` plays in real time; `Wav` writes exactly the track, every frame, then silence; `plays_on_the_device` (ignored in the gate, no sound card there) passed by hand on this machine on 2026-12-09: 1 s at 30 %, `Ended` at 1,000 ms, no underruns.
 - `tests/audio.rs`, against a real chorusd: two library tracks as real Opus files, played from their **signed stream URLs** over HTTP, preloaded, rendered gaplessly into a WAV and checked sample by sample. Plus a streamed track started at 2 s, which seeks with Range and plays the last second in real time.
 
-**Not yet:** ReplayGain; a real multichannel downmix; the resampler's filter doesn't run across a gapless seam when the device rate differs from the files' (each track is resampled on its own; inaudible for music); device changes (a headset unplugged) are logged by cpal's error callback but don't reopen the stream; HTTP reads have no retry (a dropped connection fails the track: `Failed`, and the player moves on). [G-010, G-011]
+**The device goes** (a headset unplugged, a dock left): `audio/output/device.rs` opens a stream on the default device of that moment, in the engine's own rate, and the same renderer plays on where it was; with no device it looks again each second. **Surround** (3 to 8 channels) becomes stereo with every channel in it but the bass one (`convert.rs`, ITU-R BS.775, scaled so nothing is cut off). **A cut connection** is read on from where it broke, then from the spare address (`source.rs`).
+
+**Not yet:** the resampler's filter doesn't run across a gapless seam when the device rate differs from the files' (each track is resampled on its own; inaudible for music). [G-011]
 
 ## The play-event outbox (`outbox`)
 

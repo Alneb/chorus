@@ -14,6 +14,9 @@ use super::BackendEvent;
 use super::decode::Spec;
 use super::engine::{Engine, Renderer, engine};
 
+#[cfg(feature = "cpal")]
+mod device;
+
 /// The format of the outputs that have no device to ask.
 pub const DEFAULT_SPEC: Spec = Spec { rate: 48_000, channels: 2 };
 
@@ -120,122 +123,6 @@ impl Drop for ClockedOutput {
         self.stop.store(true, Ordering::Release);
         if let Some(t) = self.thread.take() {
             let _ = t.join();
-        }
-    }
-}
-
-#[cfg(feature = "cpal")]
-mod device {
-    //! The cpal stream lives on its own thread (a stream is not `Send` on every platform) until
-    //! the engine is dropped.
-
-    use std::sync::mpsc;
-    use std::thread::JoinHandle;
-
-    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-    use cpal::{FromSample, SampleFormat, SizedSample};
-    use tokio::sync::mpsc::UnboundedReceiver;
-
-    use super::super::BackendEvent;
-    use super::super::decode::Spec;
-    use super::super::engine::{Engine, Renderer, engine};
-    use super::OutputError;
-
-    pub(super) fn open() -> Result<(Engine, UnboundedReceiver<BackendEvent>), OutputError> {
-        let (spec_tx, spec_rx) = mpsc::channel::<Result<Spec, OutputError>>();
-        let (renderer_tx, renderer_rx) = mpsc::channel::<Renderer>();
-        let (started_tx, started_rx) = mpsc::channel::<Result<(), OutputError>>();
-        let (stop_tx, stop_rx) = mpsc::channel::<()>();
-        let thread = std::thread::Builder::new()
-            .name("chorus-audio-device".into())
-            .spawn(move || {
-                let host = cpal::default_host();
-                let Some(device) = host.default_output_device() else {
-                    let _ = spec_tx.send(Err(OutputError::NoDevice));
-                    return;
-                };
-                let config = match device.default_output_config() {
-                    Ok(c) => c,
-                    Err(e) => {
-                        let _ = spec_tx.send(Err(OutputError::Device(e.to_string())));
-                        return;
-                    }
-                };
-                let format = config.sample_format();
-                let stream_config: cpal::StreamConfig = config.into();
-                let spec = Spec { rate: stream_config.sample_rate, channels: usize::from(stream_config.channels) };
-                let _ = spec_tx.send(Ok(spec));
-                let Ok(renderer) = renderer_rx.recv() else { return };
-                let stream = match format {
-                    SampleFormat::F32 => build::<f32>(&device, &stream_config, renderer),
-                    SampleFormat::I16 => build::<i16>(&device, &stream_config, renderer),
-                    SampleFormat::U16 => build::<u16>(&device, &stream_config, renderer),
-                    SampleFormat::I32 => build::<i32>(&device, &stream_config, renderer),
-                    other => Err(OutputError::Device(format!("unsupported sample format {other}"))),
-                }
-                .and_then(|s| s.play().map(|()| s).map_err(|e| OutputError::Device(e.to_string())));
-                match stream {
-                    Ok(stream) => {
-                        let _ = started_tx.send(Ok(()));
-                        let _ = stop_rx.recv();
-                        drop(stream);
-                    }
-                    Err(e) => {
-                        let _ = started_tx.send(Err(e));
-                    }
-                }
-            })
-            .map_err(|e| OutputError::Thread(e.to_string()))?;
-        let spec = spec_rx.recv().map_err(|_| OutputError::Thread("the device thread stopped".into()))??;
-        let (mut engine, renderer, events) = engine(spec);
-        renderer_tx.send(renderer).map_err(|_| OutputError::Thread("the device thread stopped".into()))?;
-        started_rx.recv().map_err(|_| OutputError::Thread("the device thread stopped".into()))??;
-        engine.hold_output(Box::new(DeviceOutput { stop: Some(stop_tx), thread: Some(thread) }));
-        Ok((engine, events))
-    }
-
-    /// A stream of `T` samples: the renderer fills an `f32` scratch buffer, converted on the way
-    /// out. The scratch grows only if the device asks for a bigger buffer than ever before.
-    fn build<T>(
-        device: &cpal::Device,
-        config: &cpal::StreamConfig,
-        mut renderer: Renderer,
-    ) -> Result<cpal::Stream, OutputError>
-    where
-        T: SizedSample + FromSample<f32>,
-    {
-        let mut scratch = vec![0.0f32; 16_384];
-        device
-            .build_output_stream(
-                *config,
-                move |out: &mut [T], _: &cpal::OutputCallbackInfo| {
-                    if scratch.len() < out.len() {
-                        scratch.resize(out.len(), 0.0);
-                    }
-                    let buf = &mut scratch[..out.len()];
-                    renderer.render(buf);
-                    for (o, s) in out.iter_mut().zip(buf.iter()) {
-                        *o = T::from_sample(*s);
-                    }
-                },
-                |e| tracing::warn!(error = %e, "audio device"),
-                None,
-            )
-            .map_err(|e| OutputError::Device(e.to_string()))
-    }
-
-    #[derive(Debug)]
-    struct DeviceOutput {
-        stop: Option<mpsc::Sender<()>>,
-        thread: Option<JoinHandle<()>>,
-    }
-
-    impl Drop for DeviceOutput {
-        fn drop(&mut self) {
-            drop(self.stop.take());
-            if let Some(t) = self.thread.take() {
-                let _ = t.join();
-            }
         }
     }
 }
