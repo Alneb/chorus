@@ -113,9 +113,42 @@ A shelf of 30 songs. The dial moves the shares; this is the middle:
 - **Why:** each song names the one or two of yours it lies nearest to.
 - **Energy and mood** can become controls on the shelf ("calmer", "faster"), as the numbers are there.
 
+### 7. The radio
+A radio starts at an artist, a song, an album or one of your groups, and picks one song after another.
+It was tried in a prototype first (2026-12-22), and this is what it showed:
+
+- **How near two artists are** is, above all, who else plays both, counted by how many songs of each. The
+  hidden numbers of the factorisation add a little. Genres and sound add nothing to *finding* near music;
+  they are good for *not jumping*. On people the method had never seen, it put artists they play ahead of
+  the others 71.5 times in 100, and 72.1 with the best mix of seven signals: the same within the error.
+- **A link must be sure:** at least four people in common, and clearly more than chance. Else one
+  listener's odd evening becomes a step.
+- **The step before matters as much as the start.** Two artists without a genre in common are a weak step,
+  metal beside no metal weaker. An artist without genres has those that most of its neighbours have.
+- **A path** between two artists goes over the surest links, two songs for each artist on the way.
+
+**Three controls,** always in sight. They are independent:
+
+| Control | From | To |
+|---|---|---|
+| Wander | stays near the start | every step starts from the last one |
+| New music | what you know | artists you never met |
+| Language | doesn't matter | the start's language. A light push at first |
+
+**Behind "More":** energy and how it changes, mood, years, famous or hidden, how often artists return,
+forgotten songs, voice, library only or streams too, and what to leave out (live, long, a genre, an artist).
+**Ready-made:** stay close, discover, memories, long journey, path to another artist.
+**While it plays:** "More like this" and "Something else".
+
+- The starting artist returns every sixth song, and an artist you play a lot may come back once.
+- Never twice the same song, nor another version of it; no live or demo version unless asked for.
+- Hated artists and songs never play. A skip only counts as *Your groups* says.
+
 ### In chorus
 - **The map file:** one read-only SQLite file, 128 bytes for each song and artist. Half a million songs are
   about 64 MB, plus their ids.
+- **For the radio** the file can hold each artist's nearest 60 with their nearness and the number of people in common,
+  worked out where the map is made. The server then only reads rows, and no arithmetic over the whole map is needed.
 - **The daily pass:** each of about 20 groups against half a million songs is some 1.3 billion small
   multiplications. How long that takes on a small home server is to be measured in T4.
 - **Code:** the arithmetic in `chorus-domain`, the pass beside today's in `chorus-services`, and the maker
@@ -143,7 +176,7 @@ you *later* took up are in its top 100. Several dates, the last one looked at on
 | T3b The content model | places for songs with few listeners | hidden songs land near their real place |
 | T4 In chorus | the map file, your groups, the picker, the reasons; one shelf, off until chosen | the daily pass is light enough for a small home server |
 | T5 The live test | mixed shelf, outcomes counted | it holds up for some weeks |
-| T6 The rest | the dial, radio from the map, weekly playlist; then the sequence model | it beats the simple map by enough to be worth its cost |
+| T6 The rest | the dial, radio from the map (prototype liked first), weekly playlist; then the sequence model | it beats the simple map by enough to be worth its cost |
 
 If T3 fails, the work stops there: the test stays, and the better sources and the radar go ahead without
 a model.
