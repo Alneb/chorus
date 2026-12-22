@@ -442,7 +442,7 @@ async fn received(
         Some(Ok(Message::Close(_))) => Err(LEFT),
         Some(Err(_)) | None => Err("connection broke"),
         Some(Ok(Message::Text(text))) => {
-            if let Err(message) = client_message(state, who, endpoint, &text).await {
+            if let Err(message) = client_message(state, who, endpoint, &text) {
                 send(socket, &Push::Sync(SyncPush::Error { message })).await?;
             }
             Ok(())
@@ -478,7 +478,7 @@ impl Curation {
 
 /// A Connect message from the client. Controlling playback needs the `playlists` scope (the
 /// queue's scope); merely watching (the socket itself) needs only `library`.
-async fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId, text: &str) -> Result<(), String> {
+fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId, text: &str) -> Result<(), String> {
     if !who.holds(Scope::Playlists) {
         return Err("this credential lacks the `playlists` scope needed for Chorus Connect".into());
     }
