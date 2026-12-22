@@ -5,11 +5,13 @@ use std::sync::Arc;
 
 use chorus_client_core::details::{self, Fact, SongPage, song_page};
 use chorus_domain::id::RecordingUid;
+use chorus_wire::catalog::OtherVersion;
 
 use crate::app::{Chorus, recording};
 use crate::beyond::{Listed, offered};
 use crate::live::Live;
-use crate::views::{Place, Trouble};
+use crate::shelf::{Shelf, capital};
+use crate::views::{Place, Song, Trouble};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Told {
@@ -41,6 +43,12 @@ pub struct Details {
     pub credits: Vec<Told>,
     pub copies: Vec<SongCopy>,
     pub albums: Vec<Appears>,
+    /// "Live version of", before the name of `song`.
+    pub version_of: String,
+    /// The song this is a version of.
+    pub song: Option<Song>,
+    /// Its other versions here.
+    pub versions: Vec<Song>,
 }
 
 #[uniffi::export]
@@ -48,7 +56,10 @@ impl Chorus {
     /// From this phone's copy of the library, so without the server too.
     pub async fn details(self: Arc<Self>, song: String) -> Result<Details, Trouble> {
         let (live, id) = self.recorded(&song)?;
-        self.on_core(async move { song_page(live.session.client.reads(), id).await.map(of).map_err(Trouble::of) }).await
+        self.on_core(async move {
+            song_page(live.session.client.reads(), id).await.map(|p| of(&live.shelf(), p)).map_err(Trouble::of)
+        })
+        .await
     }
 
     /// Play this copy of a song from now on; `None`: the best one, as chorus sees it.
@@ -56,7 +67,10 @@ impl Chorus {
         let (live, id) = self.recorded(&song)?;
         let copy = copy.map(|c| c.parse()).transpose().map_err(Trouble::of)?;
         self.on_core(async move {
-            details::pin_copy(&live.session.client, id, None, copy).await.map(of).map_err(Trouble::of)
+            details::pin_copy(&live.session.client, id, None, copy)
+                .await
+                .map(|p| of(&live.shelf(), p))
+                .map_err(Trouble::of)
         })
         .await
     }
@@ -81,11 +95,16 @@ impl Chorus {
     }
 }
 
-fn of(p: SongPage) -> Details {
+fn of(shelf: &Shelf, p: SongPage) -> Details {
+    let here = |v: &OtherVersion| shelf.song(v.track?);
+    let version = p.version.as_deref().unwrap_or("another");
     let told = |facts: Vec<Fact>| -> Vec<Told> {
         facts.into_iter().map(|f| Told { label: f.label, value: f.value }).collect()
     };
     Details {
+        version_of: format!("{} version of", capital(version)),
+        song: p.versions.iter().find(|v| v.is_song).and_then(here),
+        versions: p.versions.iter().filter(|v| !v.is_song).filter_map(here).collect(),
         title: p.title,
         artist: p.credit,
         facts: told(p.facts),

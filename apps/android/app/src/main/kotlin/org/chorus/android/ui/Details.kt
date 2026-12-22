@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,10 +19,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import uniffi.chorus.Details
 import uniffi.chorus.Listed
+import uniffi.chorus.Place
 import uniffi.chorus.SongCopy
 import uniffi.chorus.Told
 
@@ -49,9 +52,16 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
       Column(Modifier.padding(horizontal = GUTTER)) {
         Text(d.title, style = Type.heading)
         Text(d.artist, color = LocalColours.current.soft)
+        d.song?.let { of ->
+          Text("${d.versionOf} ${of.title}", Modifier.clickable(role = Role.Button) { nav.go(Screen.Aside(Side.DETAILS, of.id)) }.padding(vertical = 8.dp), color = LocalColours.current.accent)
+        }
       }
     }
     item("facts") { Facts(d.facts) }
+    if (d.versions.isNotEmpty()) {
+      item("others") { Section("Other versions here") }
+      items(d.versions, { "other ${it.id}" }) { v -> SongLine(v, v.id == playing, { model.core.play(Place.Song(v.id), null, false) }, under = listOf(v.artist, v.album).filter { it != "" }.joinToString(" · ")) }
+    }
     if (d.credits.isNotEmpty()) item("credits") {
       Section("Credits")
       Facts(d.credits)

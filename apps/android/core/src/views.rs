@@ -415,6 +415,8 @@ pub enum News {
         here: bool,
     },
     Queue,
+    /// The list of what the server downloads.
+    Fetches,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]

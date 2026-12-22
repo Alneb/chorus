@@ -289,7 +289,7 @@ impl Services {
     pub fn download(&self, song: RecordingUid) {
         let client = self.session.client.clone();
         self.spawn(async move {
-            Event::Notice(match client.api().ask_downloads(vec![song]).await {
+            Event::Notice(match client.api().ask_downloads(vec![song], None).await {
                 Ok(0) => "it is a file already, or on its way".to_owned(),
                 Ok(_) => "fetching it into the library".to_owned(),
                 Err(e) => format!("can't fetch it: {e}"),

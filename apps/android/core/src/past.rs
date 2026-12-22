@@ -6,6 +6,7 @@ use chorus_client_core::queue_view;
 use chorus_domain::queue::ContextRef;
 
 use crate::app::Chorus;
+use crate::shelf::capital;
 use crate::steer::{self, Ask};
 use crate::views::{Song, Trouble};
 
@@ -32,11 +33,10 @@ impl Chorus {
                 let song = shelf.song(q.current);
                 let of_songs = matches!(q.source, ContextRef::Tracks);
                 let from = song.as_ref().filter(|_| of_songs).map(|s| format!("{} and others", s.title));
-                let name = q.name.or(from).unwrap_or_else(|| {
-                    let label = queue_view::context_label(Some(&q.source), &shelf.library);
-                    let mut letters = label.chars();
-                    letters.next().map_or_else(String::new, |c| c.to_uppercase().chain(letters).collect())
-                });
+                let name = q
+                    .name
+                    .or(from)
+                    .unwrap_or_else(|| capital(&queue_view::context_label(Some(&q.source), &shelf.library)));
                 PastQueue { id: q.id, name, songs: q.songs, left_ms: q.left_at.0, song }
             };
             Ok(past.into_iter().map(one).collect())

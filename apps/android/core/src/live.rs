@@ -21,6 +21,8 @@ use chorus_client_core::sync::SnapshotKind;
 use chorus_domain::id::TrackUid;
 use chorus_domain::time::UnixMs;
 use chorus_wire::library::TrackDto;
+use chorus_wire::sync::{Push, SyncPush};
+use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 
@@ -92,6 +94,18 @@ impl Live {
             while let Some(p) = problems.recv().await {
                 tracing::warn!(problem = %p, "the player refused a command");
                 problem_tx.send_replace(Some(p));
+            }
+        });
+        let (here, mut pushes) = (live.clone(), live.session.pushes());
+        live.follow(async move {
+            loop {
+                match pushes.recv().await {
+                    Ok(Push::Sync(SyncPush::Downloads { .. })) | Err(RecvError::Lagged(_)) => {
+                        here.listener.news(News::Fetches);
+                    }
+                    Ok(_) => {}
+                    Err(RecvError::Closed) => return,
+                }
             }
         });
         // One after another: two drags in a row must not change places.

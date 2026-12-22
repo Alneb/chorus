@@ -287,7 +287,10 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
           style = Type.title.copy(fontSize = 24.sp()),
           maxLines = 1,
         )
-        Text(song.artist, Modifier.basicMarquee(), color = colours.soft, maxLines = 1)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+          From(song)
+          Text(song.artist, Modifier.basicMarquee(), color = colours.soft, maxLines = 1)
+        }
         val latin = asked<List<String?>>(song.id, emptyList()) { core.latin(listOf(song.title, song.artist)) }
         if (latin.any { it != null }) Text(
           listOf(latin[0] ?: song.title, latin[1] ?: song.artist).joinToString(" · "),

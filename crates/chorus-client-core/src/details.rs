@@ -9,7 +9,8 @@ use chorus_domain::asset::CopyStatus;
 use chorus_domain::catalog::FactSource;
 use chorus_domain::id::{CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::time::UnixMs;
-use chorus_wire::catalog::{ArtistProfile, CopyDto, EditionDto, RecordingPage, RoleDto};
+use chorus_domain::title::RecordingVersion;
+use chorus_wire::catalog::{ArtistProfile, CopyDto, EditionDto, OtherVersion, RecordingPage, RoleDto};
 
 use crate::client::Client;
 use crate::explore::{copy_label, service_name};
@@ -54,7 +55,7 @@ fn push(out: &mut Vec<Fact>, label: &str, value: Option<String>) {
 pub fn recording_facts(r: &RecordingPage) -> Vec<Fact> {
     let mut out = Vec::new();
     push(&mut out, "Length", r.duration_ms.map(clock));
-    push(&mut out, "Version", r.version.map(|v| words(v.as_str())));
+    push(&mut out, "Version", r.version.and_then(version_said));
     push(&mut out, "ISRC", r.isrc.clone());
     push(&mut out, "MusicBrainz", r.mbid.clone());
     if !r.owned {
@@ -208,6 +209,10 @@ pub struct SongPage {
     pub credits: Vec<Fact>,
     pub copies: Vec<CopyDetail>,
     pub appearances: Vec<Appearance>,
+    /// "live", "re recording"; `None`: the song itself, or nothing is known.
+    pub version: Option<String>,
+    /// The song it is a version of and its other versions here.
+    pub versions: Vec<OtherVersion>,
 }
 
 /// Build a song page from what the server sent (pure: the read is [`song_page`]).
@@ -247,6 +252,16 @@ pub fn song(r: &RecordingPage, copies: &[CopyDto]) -> SongPage {
                 Appearance { group: a.group, edition: a.edition, label }
             })
             .collect(),
+        version: r.version.and_then(version_said),
+        versions: r.versions.clone(),
+    }
+}
+
+/// What kind of version it is, where that tells a person something.
+fn version_said(v: RecordingVersion) -> Option<String> {
+    match v {
+        RecordingVersion::Original | RecordingVersion::Unknown | RecordingVersion::Other => None,
+        said => Some(words(said.as_str())),
     }
 }
 

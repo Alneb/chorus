@@ -116,6 +116,9 @@ class Model(private val context: Context) : Listener {
   val turn = MutableStateFlow(0)
   val queueTurn = MutableStateFlow(0)
 
+  /** Moves when the server's list of downloads should be read again. */
+  val fetchTurn = MutableStateFlow(0)
+
   /** A line for the bottom of the screen, once. */
   val said = MutableStateFlow<String?>(null)
 
@@ -413,6 +416,7 @@ class Model(private val context: Context) : Listener {
         queueTurn.update { it + 1 }
       }
       News.Queue -> queueTurn.update { it + 1 }
+      News.Fetches -> fetchTurn.update { it + 1 }
     }
   }
 

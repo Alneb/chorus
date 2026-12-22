@@ -504,6 +504,12 @@ fn by_title<'a, T: Copy + Ord>(rows: impl Iterator<Item = (T, &'a str)>) -> Vec<
     sorting::order(&keys, by).into_iter().map(|i| rows[i].0).collect()
 }
 
+/// With a large first letter, to begin a line.
+pub fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map_or_else(String::new, |c| c.to_uppercase().chain(letters).collect())
+}
+
 pub fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }

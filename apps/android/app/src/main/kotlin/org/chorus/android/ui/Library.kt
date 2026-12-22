@@ -127,7 +127,7 @@ fun onlyHere(): Boolean {
 }
 
 /** What of them plays without the server. */
-private fun Lists.here() = copy(
+fun Lists.here() = copy(
   albums = albums.filter { it.here > 0u },
   artists = artists.filter { it.here > 0u },
   // One without songs was just made, perhaps right here.
@@ -136,7 +136,7 @@ private fun Lists.here() = copy(
 )
 
 /** The playlists are left as they are: a heart is for music. */
-private fun Lists.loved() = copy(albums = albums.filter { it.loved }, artists = artists.filter { it.loved }, songs = songs.filter { it.loved })
+fun Lists.loved() = copy(albums = albums.filter { it.loved }, artists = artists.filter { it.loved }, songs = songs.filter { it.loved })
 
 /** What plays without the server, said of an album, an artist or a playlist; nothing where nothing does. */
 fun hereOf(here: UInt, all: UInt): String = when (here) {
@@ -157,8 +157,9 @@ fun Empty() {
   }
 }
 
+/** One of the library's lists; also Downloads', with what is on this phone. */
 @Composable
-private fun Kind(kind: Int, lists: Lists, only: Boolean) {
+fun Kind(kind: Int, lists: Lists, only: Boolean) {
   when (kind) {
     0 -> Albums(lists.albums)
     1 -> Artists(lists.artists)

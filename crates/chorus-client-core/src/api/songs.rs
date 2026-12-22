@@ -44,8 +44,13 @@ impl Api {
     }
 
     /// Own these songs: the server fetches their files in the background. How many wait now.
-    pub async fn ask_downloads(&self, recordings: Vec<RecordingUid>) -> Result<u32, Failure> {
-        let body = chorus_wire::downloads::AskDownloads { recordings, format: None };
+    /// `format: None`: made as the server's setting says.
+    pub async fn ask_downloads(
+        &self,
+        recordings: Vec<RecordingUid>,
+        format: Option<chorus_domain::download::DownloadFormat>,
+    ) -> Result<u32, Failure> {
+        let body = chorus_wire::downloads::AskDownloads { recordings, format };
         let asked: chorus_wire::downloads::DownloadsAsked =
             self.send(Method::POST, "api/downloads", Some(&body)).await?;
         Ok(asked.waiting)

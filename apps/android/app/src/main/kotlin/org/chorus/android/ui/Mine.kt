@@ -160,6 +160,10 @@ private fun Accounts(all: Scrobblers, change: (suspend () -> Scrobblers?) -> Uni
           }
         }
       }
+      if (!all.lastfm) Text(
+        "Last.fm can’t be linked yet: this server has no Last.fm key. An admin adds it on the web, under Server.",
+        Modifier.padding(top = 12.dp), style = Type.small, color = LocalColours.current.soft,
+      )
     }
   }
 }

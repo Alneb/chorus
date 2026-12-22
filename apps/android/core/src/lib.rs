@@ -11,6 +11,7 @@
 //! * [`heard`]: the home screen, the history and its statistics;
 //! * [`imports`]: a listening history from another service's files;
 //! * [`kept`]: the music kept on this phone, and what still arrives;
+//! * [`fetched`]: what the server downloads for its library;
 //! * [`marks`]: hate, stars, starred albums and artists, kept out of shuffle;
 //! * [`beyond`]: what the library doesn't hold: Discover, whole albums and artists, the stream providers;
 //! * [`car`]: what a car or the lock screen looks through and starts;
@@ -26,6 +27,7 @@ mod browse;
 mod car;
 mod copies;
 mod detail;
+mod fetched;
 mod folders;
 mod groups;
 mod heard;

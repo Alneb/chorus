@@ -320,7 +320,7 @@ impl Chorus {
         self.on_core(async move {
             let tracks = live.shelf().playing(&place).map(|p| p.tracks).unwrap_or_default();
             let songs = tracks.into_iter().filter_map(|t| recording(&live, t)).collect();
-            live.session.client.api().ask_downloads(songs).await.map_err(Trouble::of)
+            live.session.client.api().ask_downloads(songs, None).await.map_err(Trouble::of)
         })
         .await
     }
