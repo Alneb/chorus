@@ -124,7 +124,7 @@ async fn the_resolver_links_by_mbid_then_text_and_leaves_ambiguity_alone() {
     assert_eq!(near.map(|l| l.method), Some(LinkMethod::LibraryText));
     let arch = store.link_of(w.user, &by_mbid.text.key()).await.unwrap().unwrap();
     assert_eq!((arch.recording, arch.method), (w.recording, LinkMethod::Mbid));
-    assert_eq!(store.unlinked_keys(w.user, 10).await.unwrap().len(), 1);
+    assert_eq!(store.unlinked_keys(w.user, None, 10).await.unwrap().len(), 1);
     assert_eq!(resolve::link_unlinked(store, w.user, 10).await.unwrap(), 0);
     // Q28: "Archangel" first linked by its text; a later listen of the same text carrying the
     // recording MBID upgrades the link to `mbid`.
@@ -147,6 +147,59 @@ async fn the_resolver_links_by_mbid_then_text_and_leaves_ambiguity_alone() {
     assert!(found.is_some());
     let found = resolve::find(store, &ListenText::new("met", "help im alive", None).unwrap()).await.unwrap();
     assert!(found.is_none());
+}
+
+/// research/11's misses: a service credits the guest and the file doesn't [G-085], the title's
+/// apostrophe is the typographic one, or its capitals aren't ASCII [G-083].
+#[tokio::test]
+async fn guests_apostrophes_and_foreign_capitals_find_the_library() {
+    let w = world().await;
+    let store = w.s.store();
+    let add = async |path: &str, artist: &str, title: &str, n: u32| {
+        let mut f = file(path, title, n, Codec::Opus);
+        f.tags.artists = vec![chorus_store::testutil::artist(artist)];
+        add_file(store, &f).await.0
+    };
+    let find = async |artist: &str, title: &str| {
+        let text = ListenText::new(artist, title, None).unwrap();
+        resolve::find(store, &text).await.unwrap().map(|l| l.found.target)
+    };
+    let ali = add("Sync/ali.opus", "ALI", "LOST IN PARADISE", 5).await;
+    assert_eq!(find("ALI feat. AKLO", "Lost in Paradise").await, Some(ali));
+    assert_eq!(find("Alison feat. AKLO", "Lost in Paradise").await, None);
+    // Once the library has the credited one, that is the one.
+    let with_guest = add("Sync/aklo.opus", "ALI feat. AKLO", "LOST IN PARADISE", 6).await;
+    assert_eq!(find("ALI feat. AKLO", "Lost in Paradise").await, Some(with_guest));
+    let moon = add("Sync/moon.opus", "Ghost", "Hunter\u{2019}s Moon", 7).await;
+    assert_eq!(find("Ghost", "Hunter's Moon").await, Some(moon));
+    let ather = add("Sync/ather.opus", "Die Ärzte", "ÄTHER", 8).await;
+    assert_eq!(find("die ärzte", "äther").await, Some(ather));
+}
+
+/// Texts the library never gets must not keep newer ones from being tried after a scan.
+#[tokio::test]
+async fn relinking_looks_past_the_first_page() {
+    let w = world().await;
+    let text = |i: i64, title: &str| external(&w, 1_000_000_000_000 + i * 1_000_000, "Kode9", title);
+    let mut listens: Vec<NewListen> = (0..5).map(|i| text(i, &format!("Nowhere {i}"))).collect();
+    listens.push(text(9, "Black Sun"));
+    w.s.submit(&listens).await.unwrap();
+    for l in &listens {
+        w.s.set_like(w.user, LikeTarget::Text(Box::new(l.text.clone())), Some(Feeling::Love)).await.unwrap();
+    }
+    let mut f = file("Sync/black.opus", "Black Sun", 3, Codec::Opus);
+    f.tags.artists = vec![chorus_store::testutil::artist("Kode9")];
+    let (black, _) = add_file(w.s.store(), &f).await;
+    assert_eq!(resolve::link_unlinked(w.s.store(), w.user, 2).await.unwrap(), 1);
+    assert_eq!(w.s.store().feeling_about(w.user, black).await.unwrap(), Some(Feeling::Love), "the like followed");
+    // A like without a listen is reached too.
+    let alone = ListenText::new("Kode9", "Bacteria", None).unwrap();
+    w.s.set_like(w.user, LikeTarget::Text(Box::new(alone)), Some(Feeling::Love)).await.unwrap();
+    f.path = file("Sync/bacteria.opus", "Bacteria", 4, Codec::Opus).path;
+    f.tags.title = "Bacteria".into();
+    f.tags.track = Some(4);
+    add_file(w.s.store(), &f).await;
+    assert_eq!(super::likes::link_unlinked_likes(w.s.store(), w.user, 2).await.unwrap(), 1);
 }
 
 #[tokio::test]
@@ -317,7 +370,7 @@ async fn unstar_leaves_a_hate_and_text_likes_find_the_library() {
     let text = ListenText::new("Kode9", "Black Sun", None).unwrap();
     let r = w.s.set_like(w.user, LikeTarget::Text(Box::new(text)), Some(Feeling::Love)).await.unwrap();
     assert_eq!(r.recording, None);
-    assert_eq!(w.s.store().unlinked_likes(w.user, 10).await.unwrap().len(), 1);
+    assert_eq!(w.s.store().unlinked_likes(w.user, 0, 10).await.unwrap().len(), 1);
     let lfm = FakeSink::new(Sink::LastFm, vec![]);
     let rep = deliver_due(w.s.store(), &lfm, UnixMs(now().0 + 1_000)).await.unwrap();
     assert_eq!(rep.jobs, 3);
@@ -329,7 +382,7 @@ async fn unstar_leaves_a_hate_and_text_likes_find_the_library() {
     })
     .await;
     assert_eq!(super::likes::link_unlinked_likes(w.s.store(), w.user, 100).await.unwrap(), 1);
-    assert_eq!(w.s.store().unlinked_likes(w.user, 10).await.unwrap().len(), 0);
+    assert_eq!(w.s.store().unlinked_likes(w.user, 0, 10).await.unwrap().len(), 0);
 }
 
 #[tokio::test]

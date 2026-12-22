@@ -267,12 +267,14 @@ impl Store {
     }
 
     /// Likes not linked to a library recording, oldest first (the relink sweep after a scan).
-    pub async fn unlinked_likes(&self, user: UserId, limit: u32) -> Result<Vec<UnlinkedLike>> {
+    /// `after`: the id of the last one of the page before (0: from the start).
+    pub async fn unlinked_likes(&self, user: UserId, after: i64, limit: u32) -> Result<Vec<UnlinkedLike>> {
         let (u, limit) = (user.raw(), i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT id AS "id!: i64", artist, title, release, recording_mbid FROM liked
-               WHERE user_id = ? AND recording_id IS NULL ORDER BY id LIMIT ?"#,
+               WHERE user_id = ? AND recording_id IS NULL AND id > ? ORDER BY id LIMIT ?"#,
             u,
+            after,
             limit
         )
         .fetch_all(self.reader())
@@ -785,7 +787,7 @@ mod tests {
         let user = owner(&store).await;
         let key = LikeKey { recording: None, text: Some(text("Archangel")), recording_mbid: None };
         set(&store, user, &key, Some(Feeling::Love)).await;
-        assert_eq!(store.unlinked_likes(user, 10).await.unwrap().len(), 1);
+        assert_eq!(store.unlinked_likes(user, 0, 10).await.unwrap().len(), 1);
         // The track arrives; a listen of that text gets linked: the like follows.
         let (rec, _) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
         let mut tx = store.write().await.unwrap();
@@ -793,13 +795,13 @@ mod tests {
         assert!(tx.link_key(user, &text("Archangel").key(), &link).await.unwrap());
         tx.commit().await.unwrap();
         assert_eq!(store.feeling_about(user, rec).await.unwrap(), Some(Feeling::Love));
-        assert_eq!(store.unlinked_likes(user, 10).await.unwrap().len(), 0);
+        assert_eq!(store.unlinked_likes(user, 0, 10).await.unwrap().len(), 0);
         // A rescan drops the recording: the like stays, unlinked, with its text.
         let r = rec.raw();
         let mut tx = store.write().await.unwrap();
         sqlx::query!("DELETE FROM recording WHERE id = ?", r).execute(tx.conn()).await.unwrap();
         tx.commit().await.unwrap();
-        let loose = store.unlinked_likes(user, 10).await.unwrap();
+        let loose = store.unlinked_likes(user, 0, 10).await.unwrap();
         assert_eq!(loose.len(), 1);
         assert_eq!(loose[0].text.as_ref().unwrap().title(), "Archangel");
     }

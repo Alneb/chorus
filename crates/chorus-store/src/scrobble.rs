@@ -254,6 +254,8 @@ pub enum ListenRange {
 /// A key with listens but no link yet, with one of its texts (for the resolver).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnlinkedKey {
+    /// The oldest listen with the key: where the next page starts ([`Store::unlinked_keys`]).
+    pub first: ListenId,
     pub key: MessyKey,
     pub text: ListenText,
 }
@@ -487,20 +489,22 @@ impl Store {
     }
 
     /// Keys with listens and no link, oldest listen first, one text each; keys a person keeps
-    /// unlinked (`listen_link_block`) are left out: they are not the resolver's to link.
-    pub async fn unlinked_keys(&self, user: UserId, limit: u32) -> Result<Vec<UnlinkedKey>> {
-        let (u, limit) = (user.raw(), i64::from(limit));
+    /// unlinked (`listen_link_block`) are left out: they are not the resolver's to link. `after`: the
+    /// [`UnlinkedKey::first`] of the page before.
+    pub async fn unlinked_keys(&self, user: UserId, after: Option<ListenId>, limit: u32) -> Result<Vec<UnlinkedKey>> {
+        let (u, after, limit) = (user.raw(), after.map_or(0, Id::raw), i64::from(limit));
         let rows = sqlx::query!(
-            r#"SELECT l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,
-                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
+            r#"SELECT l.id AS "id!: i64", l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number,
+                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
                FROM listen l
-               WHERE l.id IN (SELECT MIN(l2.id) FROM listen l2 WHERE l2.user_id = ?1
+               WHERE l.id > ?3 AND l.id IN (SELECT MIN(l2.id) FROM listen l2 WHERE l2.user_id = ?1
                                 AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l2.user_id AND k.messy_key = l2.messy_key)
                                 AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = l2.user_id AND b.messy_key = l2.messy_key)
                               GROUP BY l2.messy_key)
                ORDER BY l.id LIMIT ?2"#,
             u,
-            limit
+            limit,
+            after
         )
         .fetch_all(self.reader())
         .await?;
@@ -509,7 +513,7 @@ impl Store {
                 let key =
                     MessyKey::from_stored(&r.messy_key).ok_or_else(|| corrupt("listen", "messy_key", &r.messy_key))?;
                 let text = raw_text!(r).into_text("listen")?;
-                Ok(UnlinkedKey { key, text })
+                Ok(UnlinkedKey { first: Id::from_raw(r.id), key, text })
             })
             .collect()
     }
@@ -573,39 +577,6 @@ impl Store {
         .fetch_all(self.reader())
         .await?;
         Ok(ids.into_iter().map(Id::from_raw).collect())
-    }
-
-    /// Library recordings with an alias containing `word` (ASCII case-insensitive), with their
-    /// names, for the resolver to compare normalised. At most `limit`.
-    pub async fn recordings_with_title_word(&self, word: &str, limit: u32) -> Result<Vec<RecordingNames>> {
-        // LIKE wildcards in the word itself are escaped, so "100%" means the text "100%".
-        let pattern = format!("%{}%", word.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
-        let limit = i64::from(limit);
-        let rows = sqlx::query!(
-            r#"SELECT rec.id AS "id!: i64",
-                      (SELECT group_concat(a.text, char(31)) FROM recording_alias a WHERE a.recording_id = rec.id) AS "titles: String",
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist: String",
-                      (SELECT group_concat(ra.text, char(31)) FROM track t JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1
-                        WHERE t.recording_id = rec.id) AS "releases: String"
-               FROM recording rec
-               WHERE rec.id IN (SELECT DISTINCT a.recording_id FROM recording_alias a WHERE a.text LIKE ?1 ESCAPE '\' LIMIT ?2)"#,
-            pattern,
-            limit
-        )
-        .fetch_all(self.reader())
-        .await?;
-        let split = |s: Option<String>| -> Vec<String> {
-            s.map(|s| s.split('\x1f').map(str::to_owned).collect()).unwrap_or_default()
-        };
-        Ok(rows
-            .into_iter()
-            .map(|r| RecordingNames {
-                id: Id::from_raw(r.id),
-                titles: split(r.titles),
-                artist: r.artist.unwrap_or_default(),
-                releases: split(r.releases),
-            })
-            .collect())
     }
 
     /// A library recording's length, if known (deciding imported plays).
@@ -1467,7 +1438,7 @@ mod tests {
         let a = insert(&w, &listen(&w, 1_000_000, pano, "Archangel")).await;
         insert(&w, &listen(&w, 5_000_000, pano, "Archangel")).await;
         let key = listen(&w, 0, pano, "Archangel").text.key();
-        assert_eq!(w.store.unlinked_keys(w.user, 10).await.unwrap().len(), 1);
+        assert_eq!(w.store.unlinked_keys(w.user, None, 10).await.unwrap().len(), 1);
         let seq_before = *w.store.subscribe().borrow();
         let mut tx = w.store.write().await.unwrap();
         let guess = Link::new(w.recording, LinkMethod::LibraryText, "same artist and title").unwrap();
@@ -1481,7 +1452,7 @@ mod tests {
         let all = w.store.recent_listens(w.user, ListenRange::Latest, 10).await.unwrap();
         assert!(all.iter().all(|l| l.recording == Some(w.recording)));
         assert_eq!(w.store.link_of(w.user, &key).await.unwrap().unwrap().method, LinkMethod::Manual);
-        assert_eq!(w.store.unlinked_keys(w.user, 10).await.unwrap().len(), 0);
+        assert_eq!(w.store.unlinked_keys(w.user, None, 10).await.unwrap().len(), 0);
         // A rescan that drops the recording unlinks; the listens and their text stay.
         let r = w.recording.raw();
         let mut tx = w.store.write().await.unwrap();
@@ -1584,12 +1555,5 @@ mod tests {
             (w.recording, Some(1), Some(DurationMs(200_000)))
         );
         assert_eq!(f.text.release_artist.as_deref(), Some("Burial"));
-        let found = w.store.recordings_with_title_word("archangel", 10).await.unwrap();
-        assert_eq!(found.len(), 1);
-        assert_eq!(
-            (found[0].artist.as_str(), found[0].releases.as_slice()),
-            ("Burial", ["Untrue".to_owned()].as_slice())
-        );
-        assert_eq!(w.store.recordings_with_title_word("100%", 10).await.unwrap().len(), 0);
     }
 }

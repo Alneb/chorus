@@ -331,8 +331,8 @@ impl Store {
     ) -> Result<Vec<UnlinkedKey>> {
         let (u, t, limit, matched) = (user.raw(), now.0, i64::from(limit), i64::from(matched));
         let rows = sqlx::query!(
-            r#"SELECT l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,
-                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
+            r#"SELECT l.id AS "id!: i64", l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number,
+                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
                FROM (SELECT MIN(l2.id) AS id, COUNT(*) AS n FROM listen l2 WHERE l2.user_id = ?1
                                 AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l2.user_id AND k.messy_key = l2.messy_key)
                                 AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = l2.user_id AND b.messy_key = l2.messy_key)
@@ -353,7 +353,7 @@ impl Store {
             .map(|r| {
                 let key = key_of(&r.messy_key)?;
                 let text = raw_text!(r).into_text("listen")?;
-                Ok(UnlinkedKey { key, text })
+                Ok(UnlinkedKey { first: Id::from_raw(r.id), key, text })
             })
             .collect()
     }

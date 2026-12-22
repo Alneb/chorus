@@ -874,11 +874,14 @@ impl WriteTx {
             .fetch_one(self.conn())
             .await?;
             let source = t.edition.album_from.name_source().as_str();
+            let title_key = chorus_domain::matching::title_key(&t.title);
             sqlx::query!(
-                "INSERT OR IGNORE INTO recording_alias (recording_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
+                "INSERT OR IGNORE INTO recording_alias (recording_id, text, source, is_primary, title_key)
+                 VALUES (?, ?, ?, 1, ?)",
                 id,
                 t.title,
-                source
+                source,
+                title_key
             )
             .execute(self.conn())
             .await?;

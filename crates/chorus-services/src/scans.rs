@@ -19,8 +19,8 @@ use crate::playlist_files::places::Places;
 use crate::scanner::{ScanError, ScanReport, Scanner};
 use crate::scrobble::{ScrobbleError, resolve};
 
-/// Unlinked listen texts retried per user after a scan.
-const RELINK_PER_USER: u32 = 50_000;
+/// Unlinked listen texts read at a time when they are all retried after a scan.
+const RELINK_PAGE: u32 = 10_000;
 
 /// Why a scan and its relink failed.
 #[derive(Debug, thiserror::Error)]
@@ -52,7 +52,7 @@ async fn relink_if_library_moved(store: &Store, before: i64) -> Result<u32, Scan
         return Ok(0);
     }
     let started = std::time::Instant::now();
-    let linked = resolve::link_unlinked_all(store, RELINK_PER_USER).await?;
+    let linked = resolve::link_unlinked_all(store, RELINK_PAGE).await?;
     info!(linked, ms = started.elapsed().as_millis(), "listens linked after the scan");
     Ok(linked)
 }

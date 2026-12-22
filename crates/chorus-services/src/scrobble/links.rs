@@ -27,8 +27,8 @@ use super::{ScrobbleError, Scrobbles, likes, resolve};
 
 /// Below this score a link is listed as possibly wrong (unless the caller asks otherwise).
 pub const SUSPICIOUS_BELOW: f64 = 0.9;
-/// Keys and likes the on-demand resolver looks at per call.
-const RESOLVE_LIMIT: u32 = 10_000;
+/// Keys and likes the on-demand resolver reads at a time.
+const RESOLVE_PAGE: u32 = 10_000;
 
 /// A link that may be wrong: the link, what it points at, and how the text scores against it.
 #[derive(Debug, Clone, PartialEq)]
@@ -156,8 +156,8 @@ impl Scrobbles {
     /// Run the library resolver over `user`'s unlinked keys and likes now, and wake the
     /// MusicBrainz sweep (if the server runs one).
     pub async fn resolve_now(&self, user: UserId) -> Result<ResolveReport, ScrobbleError> {
-        let mut linked = resolve::link_unlinked(&self.store, user, RESOLVE_LIMIT).await?;
-        linked += likes::link_unlinked_likes(&self.store, user, RESOLVE_LIMIT).await?;
+        let mut linked = resolve::link_unlinked(&self.store, user, RESOLVE_PAGE).await?;
+        linked += likes::link_unlinked_likes(&self.store, user, RESOLVE_PAGE).await?;
         let musicbrainz = self.musicbrainz_enabled();
         if musicbrainz {
             self.musicbrainz_wake.notify_one();
