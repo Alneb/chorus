@@ -6,7 +6,9 @@ import { must, Refused, track as fetchTrack, type Track } from "../data";
 import { live, type Order, type Shared } from "../live.svelte";
 import { notices } from "../notices.svelte";
 import { prefs } from "../prefs.svelte";
-import { Deck, levelled, source } from "./deck";
+import { canMix, Deck, levelled, source } from "./deck";
+import { CROSSFADES, leadsInto, PRESETS, startsNow } from "./effects";
+import type { SoundMenu } from "./sound";
 import { waitsAfter } from "./loading";
 import { PlayLog } from "./plays";
 import { failureReason } from "../streaming.svelte";
@@ -64,7 +66,6 @@ export class BrowserPlayer extends Queued implements Player {
   playing = $derived(this.elsewhere ? this.#turnedThere.over(this.#shared?.playing ?? false) : this.#sounding);
   duration = $derived(this.track?.duration_ms ?? 0);
   volume = $derived(this.elsewhere ? this.#loudThere.over(this.#shared?.volume ?? prefs.volume) : prefs.volume);
-  levelling = $derived(prefs.levelling);
 
   #after = $derived(this.queued[0] ?? this.following[0]);
 
@@ -82,7 +83,7 @@ export class BrowserPlayer extends Queued implements Player {
       this.buffered = percent;
     },
     ended: () => {
-      void this.#finished();
+      if (this.#mixing !== this.#loaded) void this.#finished();
     },
     failed: () => {
       void this.#broke();
@@ -92,6 +93,10 @@ export class BrowserPlayer extends Queued implements Player {
   #skips = new Skips();
   /** The entry on the deck, and whether its play was begun in the log. */
   #loaded: number | undefined;
+  /** The entry that goes out while the next one starts, and the one loaded to come after it. */
+  #mixing: number | undefined;
+  #ready: { entry: number; track: Track } | undefined;
+  stopsAfterSong = false;
   #begun = false;
   #retried = false;
   #reported = 0;
@@ -122,6 +127,7 @@ export class BrowserPlayer extends Queued implements Player {
       },
     });
     this.#mediaKeys();
+    this.#equalise();
     window.addEventListener("pagehide", () => {
       if (this.#begun && !this.#deck.paused) this.#log.note({ kind: "paused", at: this.#at() });
     });
@@ -274,9 +280,22 @@ export class BrowserPlayer extends Queued implements Player {
     if (this.#connected()) live.send({ type: "transfer", to, play, position_ms: Math.round(this.position) });
   }
 
-  setLevelling(on: boolean): void {
-    prefs.levelling = on;
+  sound(): Promise<SoundMenu> {
+    const off = "Off";
+    return Promise.resolve({
+      level: { names: [off, "Every song about as loud"], now: prefs.levelling ? 1 : 0 },
+      crossfade: { names: canMix ? CROSSFADES.map((s) => (s === 0 ? off : `${s.toString()} seconds`)) : [off], now: canMix ? Math.max(0, CROSSFADES.findIndex((s) => s === prefs.crossfade)) : 0 },
+      equaliser: { names: PRESETS.map((p) => p.name), now: Math.max(0, PRESETS.findIndex((p) => p.name === prefs.equaliser)) },
+    });
+  }
+
+  setSound(kind: keyof SoundMenu, which: number): Promise<SoundMenu> {
+    if (kind === "level") prefs.levelling = which > 0;
+    else if (kind === "crossfade") prefs.crossfade = CROSSFADES[which] ?? 0;
+    else prefs.equaliser = PRESETS[which]?.name ?? PRESETS[0].name;
     this.#level();
+    this.#equalise();
+    return this.sound();
   }
 
   // --- The queue -------------------------------------------------------------------------------
@@ -348,7 +367,7 @@ export class BrowserPlayer extends Queued implements Player {
   }
 
   /** Make the sound follow the queue's current entry, from `position` or where it stands. */
-  async #playHere(position?: number, still: () => boolean = () => true): Promise<void> {
+  async #playHere(position?: number, still: () => boolean = () => true, mix = 0): Promise<void> {
     if (!still()) return;
     const current = this.#current();
     if (current === undefined) {
@@ -368,8 +387,9 @@ export class BrowserPlayer extends Queued implements Player {
       this.position = at;
       this.waiting = waitsAfter("put");
       this.buffered = undefined;
+      this.#mixing = undefined;
+      this.#deck.put(url, at, mix);
       this.#level();
-      this.#deck.put(url, at);
       this.#skips = new Skips();
       if (track.streamed !== null && track.streamed !== undefined) void this.#askSkips(track.id, current.id);
     } else if (Math.abs(this.#deck.position - this.position) > 1500) {
@@ -425,7 +445,7 @@ export class BrowserPlayer extends Queued implements Player {
     this.#begun = false;
   }
 
-  async #finished(): Promise<void> {
+  async #finished(mix = 0): Promise<void> {
     this.position = this.duration;
     this.#leave("completed");
     if (this.repeat === "one") {
@@ -433,8 +453,13 @@ export class BrowserPlayer extends Queued implements Player {
       return;
     }
     this.#do(async () => {
-      await this.#edit({ op: "advance", from: this.queue?.current ?? null });
-      await this.#playHere(0);
+      try {
+        await this.#edit({ op: "advance", from: this.queue?.current ?? null });
+        await this.#playHere(0, undefined, mix);
+      } finally {
+        // Where that failed, the song's own end asks again.
+        this.#mixing = undefined;
+      }
       if (this.#current() === undefined) this.#report();
     });
     await this.#edits;
@@ -478,6 +503,7 @@ export class BrowserPlayer extends Queued implements Player {
   }
 
   #moved(ms: number): void {
+    if (this.#mixing !== undefined && this.#mixing === this.#loaded) return;
     this.position = ms;
     const past = this.#sounding ? this.#skips.take(ms, this.duration) : undefined;
     if (past !== undefined) {
@@ -486,6 +512,18 @@ export class BrowserPlayer extends Queued implements Player {
     }
     if (this.#sounding && Date.now() - this.#reported > REPORT_EVERY) this.#report();
     if (this.duration > 0 && this.duration - ms < PREPARE_BEFORE) void this.#prepare();
+    if (this.#mixes(this.duration - ms)) {
+      this.#mixing = this.#loaded;
+      void this.#finished(prefs.crossfade * 1000);
+    }
+  }
+
+  /** The next song starts now, over the end of this one. */
+  #mixes(left: number): boolean {
+    const next = this.#after;
+    if (!canMix || !this.#sounding || this.stopsAfterSong || this.repeat === "one" || this.track === undefined) return false;
+    if (!startsNow(left, this.duration, prefs.crossfade) || next === undefined || this.#ready?.entry !== next.id) return false;
+    return !leadsInto(this.track, this.#ready.track) && this.#deck.ready(source(this.#ready.track));
   }
 
   async #prepare(): Promise<void> {
@@ -494,7 +532,14 @@ export class BrowserPlayer extends Queued implements Player {
     const track = await fetchTrack(next.track).catch(() => undefined);
     // The queue may have been edited while the song was fetched.
     const still = sections(this.queue);
-    if (track !== undefined && (still.queued[0] ?? still.following[0])?.id === next.id) this.#deck.prepare(source(track));
+    if (track !== undefined && (still.queued[0] ?? still.following[0])?.id === next.id) {
+      this.#ready = { entry: next.id, track };
+      this.#deck.prepare(source(track));
+    }
+  }
+
+  #equalise(): void {
+    this.#deck.equalise((PRESETS.find((p) => p.name === prefs.equaliser) ?? PRESETS[0]).bands);
   }
 
   #level(): void {

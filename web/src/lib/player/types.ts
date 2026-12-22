@@ -1,6 +1,7 @@
 // What every screen knows of the player (WEB.md §2.2): commands in, a snapshot out. The browser's
 // player is in browser.svelte.ts; the desktop and phone apps answer the same interface from the
 // client core.
+import type { SoundMenu } from "./sound";
 import type { Schemas } from "../api/client";
 import type { Track } from "../data";
 
@@ -58,7 +59,6 @@ export interface Snapshot {
   readonly freshness: Freshness;
   /** 0 to 100. */
   readonly volume: number;
-  readonly levelling: boolean;
 }
 
 /** Commands never throw; what goes wrong is shown as a notice. */
@@ -90,7 +90,11 @@ export interface Player extends Snapshot {
   setShuffler: (how: Shuffler) => void;
   cycleRepeat: () => void;
   setVolume: (percent: number) => void;
-  setLevelling: (on: boolean) => void;
+  /** How this device sounds: loudness, crossfade, equaliser. */
+  sound: () => Promise<SoundMenu>;
+  setSound: (kind: keyof SoundMenu, which: number) => Promise<SoundMenu>;
+  /** The sleep timer waits for this song's end: the next one mustn't start over it. */
+  stopsAfterSong: boolean;
   /** Hand the music to another device, or bring it here. */
   transfer: (to: DeviceId) => void;
 }

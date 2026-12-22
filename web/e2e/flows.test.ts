@@ -169,6 +169,53 @@ void test("rules fill a smart playlist, and change", () =>
     assert.equal(await rules.getByLabel("Year, to").inputValue(), "2001");
   }));
 
+interface Going { at: number; loud: number }
+
+void test("a song runs into the next one, through the equalizer", () =>
+  flow("crossfade", DESK, async (page) => {
+    await page.addInitScript(() => {
+      const made: HTMLAudioElement[] = [];
+      const Real = window.Audio;
+      window.Audio = class extends Real {
+        constructor() {
+          super();
+          made.push(this);
+        }
+      };
+      Object.assign(window, { going: () => made.filter((s) => !s.paused && !s.ended).map((s) => ({ at: s.currentTime, loud: s.volume })) });
+    });
+    const going = (): Promise<Going[]> => page.evaluate<Going[]>("going()");
+    await page.goto("/settings/playing");
+    await page.getByLabel("Songs run into each other").selectOption({ label: "4 seconds" });
+    await page.getByLabel("Equalizer").selectOption({ label: "More bass" });
+    await openAlbum(page, "Second Wind");
+    await row(page, "Gust").dblclick({ position: { x: 400, y: 8 } });
+    await sounds(page);
+    // Another album's song: those of one album join as they were recorded.
+    await openAlbum(page, "Lo fi");
+    await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
+    await page.getByRole("menuitem", { name: "Play next", exact: true }).click();
+    await page.getByText("Plays next").waitFor();
+    const bar = page.getByRole("region", { name: "Player" });
+    await bar.getByRole("button", { name: "Play", exact: true }).click();
+    await sounds(page);
+    const line = bar.getByRole("slider", { name: "Position" });
+    const box = await line.boundingBox();
+    assert.ok(box !== null);
+    await line.click({ position: { x: box.width * 0.8, y: box.height / 2 } });
+    let both = await going();
+    for (let i = 0; i < 150 && both.length < 2; i++) {
+      await page.waitForTimeout(100);
+      both = await going();
+    }
+    assert.equal(both.length, 2, "the next song starts over the end of this one");
+    await bar.getByText("Tape").first().waitFor();
+    await page.waitForTimeout(4500);
+    const [alone, ...others] = await going();
+    assert.equal(others.length, 0, "the old song is out");
+    assert.ok(alone !== undefined && alone.at > 3 && alone.loud > 0.3, JSON.stringify(alone));
+  }));
+
 void test("the sleep timer pauses once its song is over", () =>
   flow("sleep timer", DESK, async (page) => {
     await openAlbum(page, "First Light");

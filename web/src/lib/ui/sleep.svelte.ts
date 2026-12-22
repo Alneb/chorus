@@ -16,6 +16,7 @@ function playing(): Playing {
 function choose(rest: Rest | undefined): void {
   clearInterval(looking);
   set = rest === undefined ? undefined : timer(rest, performance.now(), playing());
+  player.stopsAfterSong = set?.rest === "song";
   if (set !== undefined) looking = setInterval(look, LOOK);
 }
 

@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 34 | 7 | 18 | 59 |
 | B: discovery (M8 stream tier) | 17 | 19 | 25 | 61 |
-| C: TUI (rest of M3) | 37 | 14 | 18 | 69 |
+| C: TUI (rest of M3) | 39 | 12 | 18 | 69 |
 | D: web (M6) | 21 | 11 | 21 | 53 |
 | E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 8 | 31 | 43 |
-| **all** | 126 | 71 | 148 | 345 |
+| **all** | 128 | 69 | 148 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 15 | 4 | 25 | 44 |
 | M2 | 11 | 1 | 12 | 24 |
-| M3 | 37 | 15 | 9 | 61 |
+| M3 | 39 | 13 | 9 | 61 |
 | M4 | 15 | 9 | 22 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
 | M6 | 17 | 11 | 20 | 48 |
@@ -187,7 +187,7 @@ would belong to.
 | G-111 | partial | — | A | Debt paid down after it is measured (G-110) (owner, 2026-12-11: "pay it before continuing"); session 013 paid part: clippy allows 99 → 55, test binaries 55 → 8, unwrap allows gone, `App::run` split | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-112 | done | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). **Rows (session 013):** every API operation has a row (`capability_gaps` 0); the layers it found missing are G-200–G-218 | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-113 | partial | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) **Built (session 013):** the domain model, the ops, the v1 read path and `QueueDto.state`; then the TUI sections (G-154, session 017) and Subsonic (G-153, session 017); left: the web (G-155) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
-| G-114 | partial | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) **Built (2026-12-12):** equal-power crossfade in the engine. **2026-12-22:** chosen in both apps' settings and the TUI's. Left: the web. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
+| G-114 | done | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) **Built (2026-12-12):** equal-power crossfade in the engine. **2026-12-22:** chosen in both apps' settings and the TUI's. The web player has it too (`player/effects.ts`, a browser flow). | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-115 | done | M3 | C | Vanilla parity: a sleep timer **Done (session 017):** client-core `sleep::SleepTimer`; `Z` in the TUI (15–90 minutes, end of track, off) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-116 | done | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4). **Built:** `GET /api/listens/albums` and `/songs` (last or most played first, optionally of the last days), Subsonic `recent` and `frequent`, client-core, the web's Home. The TUI: Most played and Last 30 days in the Listens popup | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-117 | partial | M6 | C | Vanilla parity: smart playlists (rules over the library and listens, Navidrome `.nsp`-style; owner's order: step 5). **Built:** 14 kinds of rule, 11 orders and a limit (`chorus_domain::smart`), kept as ordinary entries so Subsonic, files and offline play have them, filled again every 10 minutes; edited in the web and the Kotlin app with a count of what they hold. Left: editing them in the TUI; reading `.nsp` files | [STORE](design/STORE.md), [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
@@ -198,7 +198,7 @@ would belong to.
 | G-122 | missing | M1 | F | Vanilla parity: Subsonic jukebox mode (`jukeboxControl`, the server plays) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-123 | missing | — | F | Internet radio stations: deferred, not refused (owner, 2026-12-11: never used them, "could add them later if needed") | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-124 | missing | — | F | Podcasts: deferred, not refused (owner, 2026-12-11: "could add them later if needed"; session 008 said "music only, forever") | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
-| G-125 | partial | M3 | C | Vanilla parity: an equaliser (PLAN §7: the engine does EQ; not built) **Built (2026-12-12):** ten bands and presets in the engine. **2026-12-22:** its presets are chosen in both apps' settings and the TUI's. Left: the web. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
+| G-125 | done | M3 | C | Vanilla parity: an equaliser (PLAN §7: the engine does EQ; not built) **Built (2026-12-12):** ten bands and presets in the engine. **2026-12-22:** its presets are chosen in both apps' settings and the TUI's. The web player has it too (`player/effects.ts`, a browser flow). | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-126 | done | M3 | C | Mirror the recent listens offline: decided as not needed (the owner answered "also recent listens" on 2026-12-09, then confirmed the default, online-only, on 2026-12-11) | [MIRROR](design/MIRROR.md) |
 | G-127 | done | M3 | C | First sync "lists first, details on Wi-Fi": decided as not needed (2026-12-09 answer superseded; the owner confirmed the full catalogue everywhere on 2026-12-11) | [MIRROR](design/MIRROR.md) |
 | G-128 | done | — | A | Build times and sizes (owner, 2026-12-10: "we need to do something about build times and build sizes"): one test binary per crate, a `target/` per worktree, automatic pruning, at most two builds at once, and a more general fix (owner: "there must be something more general"); after the lyrics and first-sync branches merge — built in session 013 (sccache, mold, 4 jobs, prune-targets.sh + daily timer, disk floor, 2 build slots, per-worktree target, one test binary per crate: edit loop 162 s → 26 s; REFACTOR-build-setup.md) | [AUDIT](history/AUDIT-owner-requests.md) |

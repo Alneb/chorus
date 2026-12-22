@@ -9,7 +9,7 @@ import { notices } from "../notices.svelte";
 import { offline } from "../offline.svelte";
 import { prefs } from "../prefs.svelte";
 import { Playhead } from "./playhead";
-import { changeSound } from "./sound";
+import { changeSound, readSound } from "./sound";
 import { queueing } from "./queue";
 import { Queued } from "./queued.svelte";
 import type { Device, DeviceId, EntryId, Freshness, Player, Shuffler, Source, TrackId } from "./types";
@@ -81,7 +81,9 @@ export class CorePlayer extends Queued implements Player {
   buffered: number | undefined = undefined;
   duration = $derived(this.track?.duration_ms ?? 0);
   volume = $derived(this.#loud.over(this.#view?.volume ?? prefs.volume));
-  levelling = $derived(prefs.levelling);
+  stopsAfterSong = false;
+  sound = readSound;
+  setSound = changeSound;
   devices: readonly Device[] = $derived(this.#view?.devices ?? []);
   elsewhere = $derived(this.#view?.elsewhere ?? false);
 
@@ -204,10 +206,6 @@ export class CorePlayer extends Queued implements Player {
     if (!this.elsewhere) prefs.volume = percent;
     this.#loud.make(Math.round(percent));
     this.#ask({ kind: "volume", percent: Math.round(percent) });
-  }
-
-  setLevelling(on: boolean): void {
-    notices.attempt(changeSound("level", on ? 1 : 0));
   }
 
   transfer(to: DeviceId): void {
