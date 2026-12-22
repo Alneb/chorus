@@ -158,6 +158,7 @@ private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHo
     add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden) { model.hide(place, !page.hidden) })
   }
   if (page.songs.isNotEmpty()) add(Choice(Glyph.DISC, "Download to the server") { model.own(place) })
+  if (place is Place.Album || place is Place.Artist || place is Place.Edition) add(Choice(Glyph.ALBUMS, "Which files play") { menus.files(model, place, page.title) })
   if (place is Place.Playlist) {
     add(Choice(Glyph.HEART, "Love every song") { model.lovePlaylist(place.id) })
     add(Choice(Glyph.LIST, "Copy it") { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(place.id, name) { nav.open(Place.Playlist(it)) } }) })
@@ -184,11 +185,11 @@ private fun Head(place: Place, page: Page, arrange: () -> Unit, play: (shuffle: 
   val colours = LocalColours.current
   Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
     if (place is Place.Artist) Cover(page.covers.firstOrNull(), page.title, 180.dp, round = true) else Covers(page.covers, page.title, 230.dp)
-    Text(page.title, Modifier.padding(top = 10.dp), style = Type.title, textAlign = TextAlign.Center)
+    Text(withLatin(page.title), Modifier.padding(top = 10.dp), style = Type.title, textAlign = TextAlign.Center)
     if (page.by != "") {
       val to = page.byId
       val link = if (to == null) Modifier else Modifier.clickable(role = Role.Button) { nav.open(Place.Artist(to)) }
-      Box(link.padding(horizontal = 12.dp, vertical = 4.dp)) { Text(page.by, style = Type.strong, color = if (to == null) colours.soft else colours.accent, textAlign = TextAlign.Center) }
+      Box(link.padding(horizontal = 12.dp, vertical = 4.dp)) { Text(withLatin(page.by), style = Type.strong, color = if (to == null) colours.soft else colours.accent, textAlign = TextAlign.Center) }
     }
     Text(page.facts, style = Type.small, color = colours.soft)
     val all = page.songs.size

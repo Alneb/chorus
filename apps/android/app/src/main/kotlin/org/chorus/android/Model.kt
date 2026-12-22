@@ -142,6 +142,7 @@ class Model(private val context: Context) : Listener {
 
   fun signOut() = attempt {
     core.signOut()
+    readings.clear()
     _lists.value = Lists()
     past.value = Past()
     offer.value = Offer()
@@ -257,6 +258,11 @@ class Model(private val context: Context) : Listener {
       }
     }
   }
+
+  private val readings = Readings { core.latin(it) }
+
+  /** A name of another script in Latin letters, once it is known. */
+  fun latin(text: String): String? = readings.of(text, scope)
 
   /** Discover's shelves: they stay for a while, so that coming back finds them as they were. */
   suspend fun readOffer() {

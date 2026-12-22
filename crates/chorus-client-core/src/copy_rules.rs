@@ -21,13 +21,14 @@ pub const CHOICES: [Option<PreferDto>; 7] = [
     Some(PreferDto::Provenance { provenance: Provenance::Rip }),
 ];
 
-const fn is_general(r: &CopyRuleDto) -> bool {
-    matches!(r.target, RuleTargetDto::All) && matches!(r.network, Network::Any)
+/// The rule for exactly this, whatever the network.
+pub fn rule_for(rules: &[CopyRuleDto], target: RuleTargetDto) -> Option<&CopyRuleDto> {
+    rules.iter().find(|r| r.target == target && r.network == Network::Any)
 }
 
 /// The general rule, if the user has one.
 pub fn general(rules: &[CopyRuleDto]) -> Option<&CopyRuleDto> {
-    rules.iter().find(|r| is_general(r))
+    rule_for(rules, RuleTargetDto::All)
 }
 
 /// The choice after (or before) the current general preference; a preference not among
@@ -59,21 +60,25 @@ pub fn prefer_label(p: &PreferDto) -> String {
 pub fn rules_line(rules: &[CopyRuleDto]) -> String {
     let head = general(rules)
         .map_or_else(|| "automatic (lossless first)".to_owned(), |r| format!("{} first", prefer_label(&r.prefer)));
-    match rules.iter().filter(|r| !is_general(r)).count() {
+    match rules.len() - usize::from(general(rules).is_some()) {
         0 => head,
         n => format!("{head} · {}", crate::format::plural(n, "narrower rule")),
     }
 }
 
-/// Set (or, `None`, remove) the general preference; answers the user's rules as they are now.
-pub async fn set_general(client: &Client, prefer: Option<PreferDto>) -> Result<Vec<CopyRuleDto>, Failure> {
+/// Set (or, `None`, remove) the preference for `target`; answers the user's rules as they are now.
+pub async fn set(
+    client: &Client,
+    target: RuleTargetDto,
+    prefer: Option<PreferDto>,
+) -> Result<Vec<CopyRuleDto>, Failure> {
     let api = client.api();
     match prefer {
         Some(prefer) => {
-            api.set_copy_rule(&CopyRuleIn { target: RuleTargetDto::All, network: Network::Any, prefer }).await?;
+            api.set_copy_rule(&CopyRuleIn { target, network: Network::Any, prefer }).await?;
         }
         None => {
-            if let Some(r) = general(&api.copy_rules().await?) {
+            if let Some(r) = rule_for(&api.copy_rules().await?, target) {
                 api.delete_copy_rule(r.id).await?;
             }
         }

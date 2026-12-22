@@ -812,7 +812,8 @@ impl Services {
     pub fn set_copy_preference(&self, prefer: Option<chorus_wire::per_user::PreferDto>) {
         let client = self.session.client.clone();
         self.spawn(async move {
-            let r = chorus_client_core::copy_rules::set_general(&client, prefer).await;
+            let r =
+                chorus_client_core::copy_rules::set(&client, chorus_wire::per_user::RuleTargetDto::All, prefer).await;
             Event::CopyRules(r.map_err(|e| format!("not saved (needs the server): {e}")))
         });
     }

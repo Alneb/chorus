@@ -61,6 +61,7 @@ fun SettingsScreen() {
         Text("Account", Modifier.padding(top = 18.dp), style = Type.heading)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Quiet("Scrobbling") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
+          Quiet("Bring in your listens") { nav.go(Screen.Aside(Side.IMPORTS)) }
           Quiet("What you marked") { nav.go(Screen.Aside(Side.MARKS)) }
           Quiet("Your devices") { model.webPage(pages, "settings/apps") }
         }

@@ -39,9 +39,15 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import kotlinx.coroutines.launch
 import uniffi.chorus.Place
@@ -123,10 +129,21 @@ fun Line(title: String, under: String, onClick: () -> Unit, modifier: Modifier =
   ) {
     lead()
     Column(Modifier.weight(1f)) {
-      Text(title, style = Type.strong, color = strong ?: colours.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      if (under != "") Text(under, style = Type.small, color = colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(withLatin(title), style = Type.strong, color = strong ?: colours.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (under != "") Text(withLatin(under), style = Type.small, color = colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     end()
+  }
+}
+
+/** A name, and beside one of another script how it reads in Latin letters. */
+@Composable
+fun withLatin(name: String): AnnotatedString {
+  val latin = LocalModel.current.latin(name) ?: return AnnotatedString(name)
+  val soft = LocalColours.current.soft
+  return buildAnnotatedString {
+    append(name)
+    withStyle(SpanStyle(color = soft, fontSize = 0.82.em, fontWeight = FontWeight.Normal)) { append("  $latin") }
   }
 }
 

@@ -250,7 +250,7 @@ fun AlbumTile(album: Album, size: Dp, modifier: Modifier = Modifier, under: Stri
     Arrangement.spacedBy(2.dp),
   ) {
     Cover(album.cover, album.title, size)
-    Text(album.title, Modifier.padding(top = 6.dp), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(under, style = Type.small, color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(withLatin(album.title), Modifier.padding(top = 6.dp), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(withLatin(under), style = Type.small, color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }

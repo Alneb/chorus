@@ -69,7 +69,7 @@ fun CardTile(card: Card, size: Dp, round: Boolean, gone: Boolean = false, onHold
     if (round) Alignment.CenterHorizontally else Alignment.Start,
   ) {
     Cover(card.cover, card.title, size, Modifier.alpha(if (gone) 0.35f else 1f), round)
-    Text(card.title, Modifier.padding(top = 6.dp), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(withLatin(card.title), Modifier.padding(top = 6.dp), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
     val note = if (gone) "Won’t be suggested. Tap to undo" else card.note
     if (note != "") Text(note, style = Type.small, color = LocalColours.current.soft, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (round) TextAlign.Center else null)
   }

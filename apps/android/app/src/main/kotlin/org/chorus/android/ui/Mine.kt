@@ -18,11 +18,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.chorus.android.Model
 import org.chorus.android.said
 import uniffi.chorus.Change
+import uniffi.chorus.Place
 import uniffi.chorus.Scrobbler
 import uniffi.chorus.Scrobblers
 import uniffi.chorus.Setting
@@ -36,6 +41,42 @@ fun ServerSettings() {
   Answered({ model.core.settings() }, "Reading your settings…") { read, _ ->
     var now by remember(read) { mutableStateOf(read) }
     Chosen(now) { to -> model.attempt { now = model.core.changeSetting(to) } }
+    Files()
+  }
+}
+
+/** Which file plays when a song has several. */
+@Composable
+private fun Files() {
+  val model = LocalModel.current
+  Answered({ model.core.copyRules(null) }, "Reading your rules…") { read, _ ->
+    var now by remember(read) { mutableStateOf(read) }
+    Column(Modifier.padding(horizontal = GUTTER)) {
+      Pick("When a song has several files", now.choices, now.now.toInt()) { model.attempt { now = model.core.setCopyRule(null, it.toUInt()) } }
+      now.narrower.forEach { r ->
+        Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+          Column(Modifier.weight(1f)) {
+            Text(r.name, style = Type.strong)
+            Text(r.note, style = Type.small, color = LocalColours.current.soft)
+          }
+          Quiet("Remove") { model.attempt { now = model.core.dropCopyRule(r.id) } }
+        }
+      }
+    }
+  }
+}
+
+/** The same for one album or artist, over the rule for everything. */
+fun MenuHost.files(model: Model, place: Place, name: String) = model.attempt {
+  val rules = model.core.copyRules(place)
+  withContext(Dispatchers.Main) {
+    open(
+      "Which files play", name, null,
+      rules.choices.mapIndexed { i, says ->
+        val on = i == rules.now.toInt()
+        Choice(if (on) Glyph.GOT else Glyph.DISC, if (i == 0) "As for everything" else says, fill = on) { if (!on) model.attempt { model.core.setCopyRule(place, i.toUInt()) } }
+      },
+    )
   }
 }
 

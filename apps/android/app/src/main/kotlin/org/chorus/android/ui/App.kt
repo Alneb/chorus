@@ -186,6 +186,7 @@ private fun Pages(nav: Nav) {
           Side.DELETED -> DeletedScreen()
           Side.SCROBBLERS -> ScrobblersScreen()
           Side.MARKS -> MyChangesScreen()
+          Side.IMPORTS -> ImportsScreen()
         }
       }
     }

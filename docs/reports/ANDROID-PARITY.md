@@ -3,22 +3,20 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**96 %** of what the phone should do (a partial feature counts half): 48 done, 2 partial, 1 missing, of 51; and 24 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 51 done, 0 partial, 0 missing, of 51; and 24 left to the web on purpose.
 
-## Missing (1)
+## Missing (0)
 
-- Resumable listen imports
 
-## Partial (2)
+## Partial (0)
 
-- Names and lyrics in other scripts, with their Latin reading — `latin`: the player and the lyrics; not in lists
-- Choose which copy plays (copy pins and copy rules) — `choose_copy`: no copy rules
 
-## Done (48)
+## Done (51)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
 - This device's stream quality — `settings`, `change_setting`
+- Resumable listen imports — `imports`, `import_listens`
 - Hand a playlist over — `hand_over`
 - Browse albums and their editions — `albums`, `page`, `editions`
 - Artist pages (discography, credits) — `page`, `popular`, `elsewhere`, `related`, `wrote`
@@ -49,6 +47,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Listen history (browse, what plays now, delete a listen) — `history`, `sounding`, `forget_listen`
 - Recently and most played albums and songs — `home`, `read_heard`
 - Most played artists, and listening statistics — `statistics`
+- Names and lyrics in other scripts, with their Latin reading — `latin`
 - The shared queue and Chorus Connect (play here, move playback, remote control) — `queue`, `play_on`, `arrange`, `jump`, `unqueue`
 - Browse playlists — `playlists`
 - Create, rename, copy or delete a playlist — `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist`
@@ -60,6 +59,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Star an album or artist — `star`
 - Hide a song, album or artist (exclusions) — `hide`
 - My journal of likes, ratings, stars and hides, with undo — `my_changes`, `undo_my_change`
+- Choose which copy plays (copy pins and copy rules) — `choose_copy`, `copy_rules`, `set_copy_rule`, `drop_copy_rule`
 - My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) — `settings`, `change_setting`, `metered`
 - My scrobble accounts: see them — `scrobblers`
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`

@@ -87,7 +87,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Love / hate a song | `love`, `hate` |  |  |
 | Rate a song, album or artist (a song's rating wins over love/hate) | `rate` |  |  |
 | This device's stream quality | `settings`, `change_setting` |  |  |
-| Resumable listen imports | — | G-448 |  |
+| Resumable listen imports | `imports`, `import_listens` |  |  |
 | Hand a playlist over | `hand_over` |  |  |
 | Browse albums and their editions | `albums`, `page`, `editions` |  |  |
 | Artist pages (discography, credits) | `page`, `popular`, `elsewhere`, `related`, `wrote` |  |  |
@@ -127,7 +127,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Recently and most played albums and songs | `home`, `read_heard` |  |  |
 | Most played artists, and listening statistics | `statistics` |  |  |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
-| Names and lyrics in other scripts, with their Latin reading | `latin` | G-448 | the player and the lyrics; not in lists |
+| Names and lyrics in other scripts, with their Latin reading | `latin` |  |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
 | Browse playlists | `playlists` |  |  |
 | Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |
@@ -140,7 +140,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Star an album or artist | `star` |  |  |
 | Hide a song, album or artist (exclusions) | `hide` |  |  |
 | My journal of likes, ratings, stars and hides, with undo | `my_changes`, `undo_my_change` |  |  |
-| Choose which copy plays (copy pins and copy rules) | `choose_copy` | G-448 | no copy rules |
+| Choose which copy plays (copy pins and copy rules) | `choose_copy`, `copy_rules`, `set_copy_rule`, `drop_copy_rule` |  |  |
 | My settings (stream quality per network, show hidden, download what is loved, ListenBrainz's playlists) | `settings`, `change_setting`, `metered` |  |  |
 | My scrobble accounts: see them | `scrobblers` |  |  |
 | My scrobble accounts: link, switch on or off, retry, remove | `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler` |  |  |
