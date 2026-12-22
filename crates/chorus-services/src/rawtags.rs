@@ -12,8 +12,8 @@
 //! the file (Vorbis `ARTIST` twice) is one item with every value. `opaque` marks a frame whose
 //! payload isn't text (stored by name only for now). Pictures are stored by blake3 hash.
 //!
-//! This is a second, cheap read of the file (headers and tags; audio frames are not decoded),
-//! done only for files whose size or mtime changed. The same read collects the file's embedded
+//! A scan reads each new or changed file once ([`read_whole`]): the raw tags and lofty's common view
+//! come from the same native read [G-360]. It also collects the file's embedded
 //! **lyrics** ([`EmbeddedLyrics`], docs/design/LYRICS.md §5): keys matched by shape in every
 //! format, plus ID3v2 `SYLT`, whose binary frame becomes LRC text.
 
@@ -23,19 +23,19 @@ use std::path::Path;
 
 use lofty::ape::{ApeFile, ApeTag};
 use lofty::config::{ParseOptions, ParsingMode};
-use lofty::file::{AudioFile, FileType};
+use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::flac::FlacFile;
 use lofty::id3::v2::{Frame, Id3v2Tag, Id3v2Version, SyncTextContentType, SynchronizedTextFrame, TimestampFormat};
 use lofty::iff::aiff::AiffFile;
 use lofty::iff::wav::WavFile;
 use lofty::mp4::{AtomData, AtomIdent, Ilst, Mp4File};
-use lofty::mpeg::MpegFile;
+use lofty::mpeg::{Layer, MpegFile, MpegProperties, MpegVersion};
 use lofty::musepack::MpcFile;
 use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
 use lofty::picture::Picture;
 use lofty::probe::Probe;
-use lofty::tag::{ItemValue, Tag};
+use lofty::tag::{ItemKey, ItemValue, Tag, TagItem};
 use lofty::wavpack::WavPackFile;
 use serde::Serialize;
 
@@ -48,6 +48,9 @@ struct RawTags {
     /// ID3v2 `SYLT` frames turned into LRC text (the raw JSON keeps them by name only).
     #[serde(skip)]
     synced: Vec<EmbeddedLyrics>,
+    /// An MP3's frames, which `SYLT` may count time in.
+    #[serde(skip)]
+    frames: Option<Frames>,
 }
 
 /// One lyrics text found in a file's tags: LRC or plain, as the tag holds it.
@@ -115,99 +118,231 @@ impl Items {
     }
 }
 
-/// Read every tag of the file at `abs` (of lofty type `ft`).
-///
-/// # Errors
-/// The file can't be opened or its container can't be parsed.
 /// The tags of the formats that carry ID3v2, APEv2 and ID3v1 side by side (MP3, Monkey's Audio,
 /// Musepack): each read natively, so unknown keys survive (ID3v1 has no free-form keys).
 macro_rules! id3_ape {
     ($raw:ident, $file:expr) => {{
         let file = $file;
         if let Some(t) = file.id3v2() {
-            id3v2(&mut $raw, t);
+            id3v2($raw, t);
         }
         if let Some(t) = file.ape() {
-            ape(&mut $raw, t);
+            ape($raw, t);
         }
         if let Some(t) = file.id3v1() {
-            generic(&mut $raw, "id3v1", &Tag::from(t.clone()));
+            generic($raw, "id3v1", &Tag::from(t.clone()));
         }
+        file.into()
     }};
 }
 
+/// Read every tag of the file at `abs` (of lofty type `ft`), and nothing of its audio.
+///
+/// # Errors
+/// The file can't be opened or its container can't be parsed.
 pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawRead, String> {
-    let err = |e: &dyn std::fmt::Display| format!("{}: {e}", abs.display());
-    // Ogg headers are read page by page, and a cover fills a hundred of them.
-    let mut f = BufReader::with_capacity(1 << 16, File::open(abs).map_err(|e| err(&e))?);
-    let opts = ParseOptions::new().read_properties(false).read_cover_art(true).parsing_mode(ParsingMode::Relaxed);
     let mut raw = RawTags::default();
-    match ft {
+    native(open(abs)?, ft, options().read_properties(false), &mut raw).map_err(|e| at(abs, &e))?;
+    raw.done().map_err(|e| at(abs, &e))
+}
+
+/// A file read once, for everything a scan wants of it.
+pub struct WholeRead {
+    /// lofty's own view: the audio's properties and the tags under common names, with the fields
+    /// it doesn't know from their raw ones ([`UNMAPPED`]).
+    pub tagged: TaggedFile,
+    pub raw: RawRead,
+}
+
+/// Read the audio file at `abs`: what it is comes from its content, else from its name.
+///
+/// # Errors
+/// The file can't be opened, is no audio lofty knows, or can't be parsed.
+pub fn read_whole(abs: &Path) -> Result<WholeRead, String> {
+    let probe = Probe::new(open(abs)?).guess_file_type().map_err(|e| at(abs, &e))?;
+    let ft = probe.file_type().or_else(|| FileType::from_path(abs)).ok_or_else(|| at(abs, &"no known audio format"))?;
+    let mut raw = RawTags::default();
+    let tagged = match native(probe.into_inner(), ft, options(), &mut raw) {
+        Ok(tagged) => tagged,
+        // A cover nobody can read is no reason to lose the song.
+        Err(e) => {
+            tracing::warn!(stage = "read", error = %at(abs, &e), "unreadable; trying without its pictures");
+            raw = RawTags::default();
+            native(open(abs)?, ft, options().read_cover_art(false), &mut raw).map_err(|e| at(abs, &e))?
+        }
+    };
+    let tagged = with_unmapped(tagged, &raw);
+    Ok(WholeRead { tagged, raw: raw.done().map_err(|e| at(abs, &e))? })
+}
+
+fn at(abs: &Path, e: &dyn std::fmt::Display) -> String {
+    format!("{}: {e}", abs.display())
+}
+
+/// Buffered well: Ogg headers are read page by page, and a cover fills a hundred of them.
+fn open(abs: &Path) -> Result<BufReader<File>, String> {
+    Ok(BufReader::with_capacity(1 << 16, File::open(abs).map_err(|e| at(abs, &e))?))
+}
+
+fn options() -> ParseOptions {
+    ParseOptions::new().read_cover_art(true).parsing_mode(ParsingMode::Relaxed)
+}
+
+/// Read `f` with its format's own reader into `raw`, and as lofty's common view.
+fn native(
+    mut f: BufReader<File>,
+    ft: FileType,
+    opts: ParseOptions,
+    raw: &mut RawTags,
+) -> Result<TaggedFile, Box<dyn std::error::Error + Send + Sync>> {
+    let f = &mut f;
+    Ok(match ft {
         FileType::Flac => {
-            let file = FlacFile::read_from(&mut f, opts).map_err(|e| err(&e))?;
+            let file = FlacFile::read_from(f, opts)?;
             if let Some(t) = file.vorbis_comments() {
-                vorbis(&mut raw, t);
+                vorbis(raw, t);
             }
             if let Some(t) = file.id3v2() {
-                id3v2(&mut raw, t);
+                id3v2(raw, t);
             }
             for p in file.pictures() {
                 raw.pictures.push(picture(&p.0));
             }
+            file.into()
         }
-        FileType::Opus => vorbis(&mut raw, OpusFile::read_from(&mut f, opts).map_err(|e| err(&e))?.vorbis_comments()),
+        FileType::Opus => {
+            let file = OpusFile::read_from(f, opts)?;
+            vorbis(raw, file.vorbis_comments());
+            file.into()
+        }
         FileType::Vorbis => {
-            vorbis(&mut raw, VorbisFile::read_from(&mut f, opts).map_err(|e| err(&e))?.vorbis_comments());
+            let file = VorbisFile::read_from(f, opts)?;
+            vorbis(raw, file.vorbis_comments());
+            file.into()
         }
-        FileType::Mpeg => id3_ape!(raw, MpegFile::read_from(&mut f, opts).map_err(|e| err(&e))?),
+        FileType::Mpeg => {
+            let file = MpegFile::read_from(f, opts)?;
+            raw.frames = Frames::of(file.properties());
+            id3_ape!(raw, file)
+        }
         FileType::WavPack => {
             // APEv2 and ID3v1 only (WavPack has no ID3v2).
-            let file = WavPackFile::read_from(&mut f, opts).map_err(|e| err(&e))?;
+            let file = WavPackFile::read_from(f, opts)?;
             if let Some(t) = file.ape() {
-                ape(&mut raw, t);
+                ape(raw, t);
             }
             if let Some(t) = file.id3v1() {
-                generic(&mut raw, "id3v1", &Tag::from(t.clone()));
+                generic(raw, "id3v1", &Tag::from(t.clone()));
             }
+            file.into()
         }
-        FileType::Ape => id3_ape!(raw, ApeFile::read_from(&mut f, opts).map_err(|e| err(&e))?),
-        FileType::Mpc => id3_ape!(raw, MpcFile::read_from(&mut f, opts).map_err(|e| err(&e))?),
+        FileType::Ape => id3_ape!(raw, ApeFile::read_from(f, opts)?),
+        FileType::Mpc => id3_ape!(raw, MpcFile::read_from(f, opts)?),
         FileType::Mp4 => {
-            if let Some(t) = Mp4File::read_from(&mut f, opts).map_err(|e| err(&e))?.ilst() {
-                mp4(&mut raw, t);
+            let file = Mp4File::read_from(f, opts)?;
+            if let Some(t) = file.ilst() {
+                mp4(raw, t);
             }
+            file.into()
         }
         FileType::Wav => {
-            let file = WavFile::read_from(&mut f, opts).map_err(|e| err(&e))?;
+            let file = WavFile::read_from(f, opts)?;
             if let Some(t) = file.id3v2() {
-                id3v2(&mut raw, t);
+                id3v2(raw, t);
             }
             if let Some(t) = file.riff_info() {
-                generic(&mut raw, "riff_info", &Tag::from(t.clone()));
+                generic(raw, "riff_info", &Tag::from(t.clone()));
             }
+            file.into()
         }
         FileType::Aiff => {
-            let file = AiffFile::read_from(&mut f, opts).map_err(|e| err(&e))?;
+            let file = AiffFile::read_from(f, opts)?;
             if let Some(t) = file.id3v2() {
-                id3v2(&mut raw, t);
+                id3v2(raw, t);
             }
             if let Some(t) = file.text_chunks() {
-                generic(&mut raw, "aiff_text", &Tag::from(t.clone()));
+                generic(raw, "aiff_text", &Tag::from(t.clone()));
             }
+            file.into()
         }
         _ => {
             // AAC (ADTS), DSF and the rest: the generic view of every tag lofty found.
-            let probe = Probe::new(&mut f).guess_file_type().map_err(|e| err(&e))?;
-            let tagged = probe.read().map_err(|e| err(&e))?;
-            for t in lofty::file::TaggedFileExt::tags(&tagged) {
-                generic(&mut raw, format_name(t.tag_type()), t);
+            let tagged = Probe::new(f).set_file_type(ft).options(opts).read()?;
+            for t in tagged.tags() {
+                generic(raw, format_name(t.tag_type()), t);
             }
+            tagged
+        }
+    })
+}
+
+/// Fields lofty's common view misses, by the names ffmpeg writes them under (`TXXX:RELEASETYPE` in
+/// ID3, `DATE` in APEv2) [G-059].
+const UNMAPPED: [(&str, ItemKey); 3] = [
+    ("RELEASETYPE", ItemKey::MusicBrainzReleaseType),
+    ("MEDIA", ItemKey::OriginalMediaType),
+    ("DATE", ItemKey::RecordingDate),
+];
+
+/// `tagged`, its main tag completed with the [`UNMAPPED`] fields it has no value for.
+fn with_unmapped(mut tagged: TaggedFile, raw: &RawTags) -> TaggedFile {
+    let tag = if tagged.primary_tag().is_some() { tagged.primary_tag_mut() } else { tagged.first_tag_mut() };
+    let Some(tag) = tag else { return tagged };
+    let dated = [ItemKey::ReleaseDate, ItemKey::Year, ItemKey::RecordingDate].iter().any(|k| has(tag, *k));
+    for (name, key) in UNMAPPED {
+        if has(tag, key) || (key == ItemKey::RecordingDate && dated) {
+            continue;
+        }
+        for v in raw.named(name) {
+            tag.push(TagItem::new(key, ItemValue::Text(v.clone())));
         }
     }
-    let json = serde_json::to_string(&raw).map_err(|e| err(&e))?;
-    let hash = *blake3::hash(json.as_bytes()).as_bytes();
-    let lyrics = lyrics_of(&mut raw);
-    Ok(RawRead { tags: RawTagsJson { json, hash }, lyrics })
+    tagged
+}
+
+fn has(tag: &Tag, key: ItemKey) -> bool {
+    tag.get_string(key).is_some_and(|v| !v.trim().is_empty())
+}
+
+/// How long an MPEG frame is: `samples` at `rate` a second.
+#[derive(Debug, Clone, Copy)]
+struct Frames {
+    samples: u64,
+    rate: u64,
+}
+
+impl Frames {
+    fn of(p: &MpegProperties) -> Option<Self> {
+        let samples = match (p.layer(), p.version()) {
+            (Layer::Layer1, _) => 384,
+            (Layer::Layer3, MpegVersion::V2 | MpegVersion::V2_5) => 576,
+            _ => 1152,
+        };
+        (p.sample_rate() > 0).then(|| Self { samples, rate: u64::from(p.sample_rate()) })
+    }
+
+    /// When frame `n` starts, in milliseconds.
+    fn at(self, n: u32) -> u64 {
+        u64::from(n) * self.samples * 1000 / self.rate
+    }
+}
+
+impl RawTags {
+    /// The values of a field by its own name, or an ID3 `TXXX` frame's description.
+    fn named(&self, name: &str) -> impl Iterator<Item = &String> {
+        let is = move |i: &&RawItem| {
+            let key = if i.key == "TXXX" { i.desc.as_deref().unwrap_or_default() } else { &i.key };
+            key.eq_ignore_ascii_case(name)
+        };
+        self.tags.iter().flat_map(|t| &t.items).filter(is).flat_map(|i| &i.values).filter(|v| !v.trim().is_empty())
+    }
+
+    fn done(mut self) -> Result<RawRead, serde_json::Error> {
+        let json = serde_json::to_string(&self)?;
+        let hash = *blake3::hash(json.as_bytes()).as_bytes();
+        let lyrics = lyrics_of(&mut self);
+        Ok(RawRead { tags: RawTagsJson { json, hash }, lyrics })
+    }
 }
 
 /// A tag key that holds lyrics, by shape.
@@ -250,24 +385,31 @@ fn lyrics_of(raw: &mut RawTags) -> Vec<EmbeddedLyrics> {
     out
 }
 
-/// An ID3v2 `SYLT` frame as LRC text (one line per entry), when it holds lyrics stamped in
-/// milliseconds. MPEG-frame stamps need the frame duration and are skipped [G-095].
-fn sylt(data: &[u8], flags: lofty::id3::v2::FrameFlags) -> Result<Option<EmbeddedLyrics>, String> {
+/// An ID3v2 `SYLT` frame as LRC text (one line per entry), when it holds lyrics. Its stamps are
+/// milliseconds, or MPEG frames counted from the start (`frames`: how long one is) [G-095].
+fn sylt(
+    data: &[u8],
+    flags: lofty::id3::v2::FrameFlags,
+    frames: Option<Frames>,
+) -> Result<Option<EmbeddedLyrics>, String> {
     let f = SynchronizedTextFrame::parse(data, ParsingMode::Relaxed, flags).map_err(|e| e.to_string())?;
     if f.content_type != SyncTextContentType::Lyrics {
         return Ok(None);
     }
-    if f.timestamp_format != TimestampFormat::MS {
-        return Err("SYLT stamped in MPEG frames, not read (G-095)".into());
-    }
+    let ms = |at: u32| match (f.timestamp_format, frames) {
+        (TimestampFormat::MS, _) => Ok(u64::from(at)),
+        (TimestampFormat::MPEG, Some(frames)) => Ok(frames.at(at)),
+        (TimestampFormat::MPEG, None) => Err("SYLT stamped in MPEG frames, in a file that has none"),
+    };
     let text = f
         .content
         .iter()
-        .map(|(ms, t)| {
+        .map(|(at, t)| {
+            let ms = ms(*at)?;
             let (m, s, r) = (ms / 60_000, ms / 1000 % 60, ms % 1000);
-            format!("[{m:02}:{s:02}.{r:03}]{}", t.trim_matches(['\n', '\r']))
+            Ok(format!("[{m:02}:{s:02}.{r:03}]{}", t.trim_matches(['\n', '\r'])))
         })
-        .collect::<Vec<_>>()
+        .collect::<Result<Vec<_>, &str>>()?
         .join("\n");
     let language = String::from_utf8_lossy(&f.language).into_owned();
     Ok(Some(EmbeddedLyrics { text, language: Some(language) }))
@@ -317,7 +459,7 @@ fn id3v2(raw: &mut RawTags, t: &Id3v2Tag) {
             Frame::Picture(f) => raw.pictures.push(picture(&f.picture)),
             Frame::Binary(f) if id == "SYLT" => {
                 items.opaque(id);
-                match sylt(&f.data, f.flags()) {
+                match sylt(&f.data, f.flags(), raw.frames) {
                     Ok(found) => raw.synced.extend(found),
                     Err(e) => tracing::warn!(stage = "read", error = %e, "synchronised lyrics frame skipped"),
                 }
@@ -447,7 +589,7 @@ mod tests {
     }
 
     #[test]
-    fn sylt_in_milliseconds_becomes_lrc() {
+    fn sylt_becomes_lrc() {
         use lofty::TextEncoding;
         use lofty::config::WriteOptions;
         use lofty::id3::v2::FrameFlags;
@@ -460,7 +602,7 @@ mod tests {
             vec![(1_500, "\nHello".into()), (62_250, "World".into())],
         );
         let bytes = frame.as_bytes(WriteOptions::default()).unwrap();
-        let got = sylt(&bytes, FrameFlags::default()).unwrap().unwrap();
+        let got = sylt(&bytes, FrameFlags::default(), None).unwrap().unwrap();
         assert_eq!(got.text, "[00:01.500]Hello\n[01:02.250]World");
         assert_eq!(got.language.as_deref(), Some("eng"));
         let mpeg = SynchronizedTextFrame::new(
@@ -469,9 +611,61 @@ mod tests {
             TimestampFormat::MPEG,
             SyncTextContentType::Lyrics,
             None,
-            vec![(10, "x".into())],
+            vec![(0, "x".into()), (2_400, "y".into())],
         );
-        assert!(sylt(&mpeg.as_bytes(WriteOptions::default()).unwrap(), FrameFlags::default()).is_err());
+        let bytes = mpeg.as_bytes(WriteOptions::default()).unwrap();
+        // An MP3 at 44.1 kHz: a frame is 26.12 ms.
+        let frames = Some(Frames { samples: 1152, rate: 44_100 });
+        let got = sylt(&bytes, FrameFlags::default(), frames).unwrap().unwrap();
+        assert_eq!(got.text, "[00:00.000]x\n[01:02.693]y");
+        assert!(sylt(&bytes, FrameFlags::default(), None).is_err(), "no frames to count");
+    }
+
+    /// Fields as ffmpeg names them in an ID3 tag reach the common view; ones it has stay [G-059].
+    #[test]
+    fn fields_the_common_view_misses_are_taken_from_the_raw_tags() {
+        use lofty::config::WriteOptions;
+        use lofty::id3::v2::ExtendedTextFrame;
+        use lofty::tag::TagExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("song.wav");
+        crate::testutil::wav(&path);
+        let mut tag = Id3v2Tag::new();
+        for (name, value) in [("RELEASETYPE", "album; live"), ("media", "12\" Vinyl"), ("DATE", "1999")] {
+            let frame = ExtendedTextFrame::new(lofty::TextEncoding::UTF8, name.to_owned(), value.to_owned());
+            tag.insert(Frame::UserText(frame));
+        }
+        tag.set_date(Timestamp { year: 2007, ..Timestamp::default() });
+        tag.save_to_path(&path, WriteOptions::default()).unwrap();
+        let read = read_whole(&path).unwrap();
+        let t = read.tagged.primary_tag().unwrap();
+        assert_eq!(t.get_string(ItemKey::MusicBrainzReleaseType), Some("album; live"));
+        assert_eq!(t.get_string(ItemKey::OriginalMediaType), Some("12\" Vinyl"));
+        assert_eq!(t.get_strings(ItemKey::RecordingDate).collect::<Vec<_>>(), ["2007"]);
+        assert_eq!(read.raw.tags.json, read_raw(&path, FileType::Wav).unwrap().tags.json, "one and the same read");
+    }
+
+    /// What a file is comes from its content: an `.oga` (which lofty doesn't know by name) and an Opus
+    /// stream named `.ogg` used to stay out of the library.
+    #[test]
+    fn a_file_is_read_as_what_it_holds() {
+        if std::process::Command::new("ffmpeg").arg("-version").output().is_err() {
+            eprintln!("skipped: ffmpeg not installed");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let opus = dir.path().join("a.opus");
+        let made = std::process::Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", "libopus"])
+            .arg(&opus)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        for name in ["b.ogg", "c.oga"] {
+            let other = dir.path().join(name);
+            std::fs::copy(&opus, &other).unwrap();
+            assert_eq!(read_whole(&other).unwrap().tagged.file_type(), FileType::Opus, "{name}");
+        }
     }
 
     #[test]

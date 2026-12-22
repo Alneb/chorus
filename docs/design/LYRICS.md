@@ -138,7 +138,7 @@ The scanner stays read-only. Lyrics come in two ways, both during the normal sca
    fills `file_tags` also collects lyrics fields (keys matched by shape, case-insensitively:
    `LYRICS`, `UNSYNCEDLYRICS`, `UNSYNCED LYRICS`, `LYRICS-<lang>`/`LYRICS:<lang>`,
    ID3 `USLT` (its language field when it is a real one, not `xxx`/`und`), ID3 `SYLT` in
-   milliseconds (MPEG-frame stamps are skipped with a log line [G-095]), MP4 `©lyr`, APE
+   milliseconds or, in an MP3, in MPEG frames [G-095], MP4 `©lyr`, APE
    `Lyrics`; also ID3 `TXXX` whose description is one of those names). On a re-read the file's
    embedded versions are replaced; a file whose tags no longer hold lyrics loses them. Several
    texts of one kind and language in one file (a `LYRICS` with LRC and an `UNSYNCEDLYRICS` with
@@ -283,7 +283,6 @@ none, loading and unreadable stay blank. The lyrics keys (scrub, select, copy: t
 - [G-093] songLyrics v2 (`enhanced=true`: kinds, word cues) and choosing/hiding a version or
   adding a user's own.
 - [G-094] other sidecar formats: `.txt`, `.elrc`, `.ttml`, `.srt`.
-- [G-095] ID3 `SYLT` with MPEG-frame timestamps (needs the frame duration).
 - [G-096] the LRCLIB switch on the web settings page (M6).
 - [G-097] Musixmatch and Genius providers (unofficial APIs, last resort, each with its own
   switch), NetEase/QQ word-synced lyrics.

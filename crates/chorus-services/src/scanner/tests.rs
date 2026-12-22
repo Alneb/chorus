@@ -168,6 +168,27 @@ fn edition_facts_from_tags() {
 }
 
 #[test]
+fn vinyl_numbers_are_kept_as_printed() {
+    let read = |s: &str| {
+        let mut tag = Tag::new(TagType::VorbisComments);
+        tag.insert_text(ItemKey::TrackNumber, s.into());
+        let f = facts_from_tag(Some(&tag), &LibPath::existing("Sync/x.ogg").unwrap());
+        (f.track, f.edition.number)
+    };
+    for (tag, track, number) in [
+        ("A1", None, Some("A1")),
+        ("b12/14", None, Some("B12")),
+        ("AA", None, Some("AA")),
+        ("12b", Some(12), Some("12B")),
+        ("3/12", Some(3), None),
+        ("Track 3", None, None),
+        ("A123", None, None),
+    ] {
+        assert_eq!(read(tag), (track, number.map(str::to_owned)), "{tag}");
+    }
+}
+
+#[test]
 fn numbers_and_years_in_their_usual_shapes() {
     let mut tag = Tag::new(TagType::VorbisComments);
     tag.insert_text(ItemKey::TrackTitle, " Archangel ".into());

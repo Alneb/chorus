@@ -651,7 +651,8 @@ impl Store {
                JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id
                WHERE t.release_id IN (SELECT value FROM json_each(?1)) AND (?2 OR rec.hidden = 0)
-               ORDER BY t.release_id, m.position, COALESCE(t.position, 0), t.title, t.id"#,
+               ORDER BY t.release_id, m.position, COALESCE(t.position, 0), rtrim(t.number, '0123456789'),
+                        length(t.number), t.number, t.title, t.id"#,
             list,
             all
         )

@@ -38,6 +38,7 @@ use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryTy
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_domain::title::{Title, album_core};
 
+pub use crate::album_from::AlbumFrom;
 use crate::claim::Placed;
 use crate::scan::ScanId;
 use crate::{Result, Store, StoreError, WriteTx};
@@ -91,39 +92,10 @@ pub struct EditionFacts {
     pub media: Option<MediumFormat>,
     /// The disc's own title (DISCSUBTITLE).
     pub disc_title: Option<String>,
+    /// The track's printed number when it is more than a number ("A1").
+    pub number: Option<String>,
     /// Where the album title came from: the tags, or the scanner's guess (the folder name).
     pub album_from: AlbumFrom,
-}
-
-/// Where [`TagFacts::album`] came from. A guessed title is stored with the source `inferred`,
-/// and the identify stage may move such a file into its folder's tagged album (with a review
-/// item to confirm; the owner's "inherit + review", decisions_owner.md).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum AlbumFrom {
-    #[default]
-    Tags,
-    /// No album tag: the folder's name (or the title, for a file at the root).
-    Path,
-    /// A stream provider's row, not a file (`remote.rs`): every name in the facts is its.
-    Provider,
-}
-
-impl AlbumFrom {
-    pub const fn alias_source(self) -> AliasSource {
-        match self {
-            Self::Tags => AliasSource::FileTag,
-            Self::Path => AliasSource::Inferred,
-            Self::Provider => AliasSource::Provider,
-        }
-    }
-
-    /// The source of the other names (artists, titles): only an album is ever guessed.
-    const fn name_source(self) -> AliasSource {
-        match self {
-            Self::Tags | Self::Path => AliasSource::FileTag,
-            Self::Provider => AliasSource::Provider,
-        }
-    }
 }
 
 impl EditionFacts {
@@ -368,14 +340,15 @@ impl WriteTx {
     ) -> Result<i64> {
         let medium = self.ensure_medium(release, tags).await?;
         let position = tags.track.map(i64::from);
-        let number = tags.track.map(|n| n.to_string());
+        let number = tags.edition.number.clone().or_else(|| tags.track.map(|n| n.to_string()));
         let duration = duration.map(|d| u64_to_i64(d.0));
         let (rel, rec) = (release.raw(), recording.raw());
         let uuid = public_id();
         let added = sqlx::query!(
             "INSERT INTO track (uuid, release_id, medium_id, recording_id, position, number, title, credit_id, duration_ms)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (release_id, recording_id) DO NOTHING",
+             ON CONFLICT (release_id, recording_id) DO UPDATE SET number = excluded.number
+                WHERE track.number IS NULL AND excluded.position IS NULL AND excluded.number IS NOT NULL",
             uuid,
             rel,
             medium,

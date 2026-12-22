@@ -48,9 +48,7 @@ use chorus_store::{
     StoreError, TagArtist, TagFacts,
 };
 use chorus_wire::curation::ScanProgress;
-use lofty::config::{ParseOptions, ParsingMode};
-use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
-use lofty::probe::Probe;
+use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::tag::{ItemKey, Tag};
 use thiserror::Error;
 use tokio::sync::watch;
@@ -59,6 +57,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use crate::hearing::Ears;
+use crate::rawtags::{self, WholeRead};
 use moved::Lost;
 use walk::{Found, Walked};
 
@@ -603,17 +602,10 @@ fn diff(found: Vec<Found>, known: &HashMap<String, FileFingerprint>) -> (Vec<Str
 /// Stage 3, one file: tags + properties → [`NewLocalFile`], and its embedded lyrics.
 fn read_file(root: &LibRoot, f: &Found) -> Result<ReadFile, String> {
     let abs = root.join(&f.rel);
-    let opts = ParseOptions::new().read_cover_art(false).parsing_mode(ParsingMode::Relaxed);
-    let tagged: TaggedFile =
-        Probe::open(&abs).and_then(|p| p.options(opts).read()).map_err(|e| format!("{}: {e}", abs.display()))?;
+    let WholeRead { tagged, raw } = rawtags::read_whole(&abs)?;
     let props = tagged.properties();
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
     let duration = u64::try_from(props.duration().as_millis()).ok().filter(|d| *d > 0).map(DurationMs);
-    // A file whose raw tags can't be read is still indexed from the generic view.
-    let raw = crate::rawtags::read_raw(&abs, tagged.file_type())
-        .inspect_err(|e| warn!(stage = "read", error = %e, "raw tags unreadable"))
-        .ok();
-    let (raw_tags, embedded) = raw.map_or((None, Vec::new()), |r| (Some(r.tags), r.lyrics));
     let file = NewLocalFile {
         codec: codec_of(tagged.file_type()),
         size: f.fp.size,
@@ -624,10 +616,10 @@ fn read_file(root: &LibRoot, f: &Found) -> Result<ReadFile, String> {
         channels: props.channels().filter(|c| *c > 0),
         has_lrc: abs.with_extension("lrc").is_file(),
         tags: facts_from_tag(tag, &f.rel),
-        raw_tags,
+        raw_tags: Some(raw.tags),
         path: f.rel.clone(),
     };
-    Ok(ReadFile { file, lyrics: embedded_versions(embedded) })
+    Ok(ReadFile { file, lyrics: embedded_versions(raw.lyrics) })
 }
 
 /// lofty's container type → chorus's codec. MP4 can hold ALAC as well as AAC; calling it AAC is
@@ -662,6 +654,19 @@ fn leading_number(s: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
+/// A track number as printed when it is more than a number: a vinyl side's "A1", "B", "12b". Whatever
+/// else a field may hold ("Track 3") is no number.
+fn printed_number(s: &str) -> Option<String> {
+    let s = s.split('/').next().unwrap_or_default().trim();
+    let letters = |s: &str| s.bytes().all(|b| b.is_ascii_alphabetic());
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let side = s.trim_end_matches(|c: char| c.is_ascii_digit());
+    let part = s.trim_start_matches(|c: char| c.is_ascii_digit());
+    let of_a_side = (1..=2).contains(&side.len()) && letters(side) && s.len() - side.len() <= 2;
+    let lettered = part.len() == 1 && letters(part) && digits(&s[..s.len() - 1]) && s.len() <= 4;
+    (of_a_side || lettered).then(|| s.to_ascii_uppercase())
+}
+
 /// What the tags say about the release and medium. The date is the release date, falling back
 /// to the year and recording date fields (most taggers write only one of them).
 fn edition_of(tag: Option<&Tag>, album_from: AlbumFrom) -> EditionFacts {
@@ -680,6 +685,7 @@ fn edition_of(tag: Option<&Tag>, album_from: AlbumFrom) -> EditionFacts {
         barcode: text(tag, ItemKey::Barcode),
         media: text(tag, ItemKey::OriginalMediaType).as_deref().and_then(release::parse_medium_format),
         disc_title: text(tag, ItemKey::SetSubtitle),
+        number: text(tag, ItemKey::TrackNumber).as_deref().and_then(printed_number),
         album_from,
     }
 }

@@ -481,7 +481,8 @@ What cost the time:
   of the library. `lyrics_by_file` ends that.
 - A release build needed 25 s before both fixes.
 
-Still open [G-360]: a file's tags are read twice, once for the library and once for the raw copy.
+A file's tags were read twice, once for the library and once for the raw copy; now both come from one
+read [G-360].
 
 ## RSS vs PSS (why the memory budget is measured as PSS)
 

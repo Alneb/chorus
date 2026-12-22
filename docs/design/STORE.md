@@ -242,7 +242,7 @@ The owner's library has only Opus and Ogg, so two FLACs were given unusual tags 
 
 Measured: 900–1,480 bytes of JSON per test file (ID3v2.4 + ID3v1 is the largest); 1.7–3 KB for the library's real Opus and Ogg files.
 
-Known gaps: a vinyl-style number such as "A1" isn't parsed (the scanner keeps leading digits only, so `track.number` is NULL there). Files converted with ffmpeg write some fields under names lofty doesn't map (`TXXX:RELEASETYPE` and `TXXX:MEDIA` in MP3, `DATE` in APEv2); the raw tags keep them for a later step. [G-059]
+A vinyl-style number ("A1", "B", "12b") is kept as printed in `track.number`; without leading digits `track.position` stays NULL, and an album's tracks then come by side and number. Files converted with ffmpeg write some fields under names lofty doesn't map (`TXXX:RELEASETYPE` and `TXXX:MEDIA` in MP3, `DATE` in APEv2): the scanner takes those from the raw tags when the common view has none. [G-059]
 
 ## Known gaps and stale comments
 - **Designed but built differently:** [REFACTOR-library-dirs.md](../history/REFACTOR-library-dirs.md) §Code planned `FileLoc { dir, path }` and `LibDirs` so that forgetting a file's directory would be a compile error. Neither exists; the directory travels as a `LibRoot` in `PlayableFile.dir`, and scans are scoped by `scan.dir_id` in SQL. Its §Schema also lists `library_dir.playlists` and `event_id` (not built: the playlist folder became the `playlist_dir` server setting, and directory changes are journaled as `library_dir` events) and omits the `role` column the audit added. [G-058]
