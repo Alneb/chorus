@@ -41,6 +41,8 @@ internal fun Screen.text(): String = when (this) {
     is Place.Artist -> "artist ${p.id}"
     is Place.Playlist -> "playlist ${p.id}"
     is Place.Song -> "song ${p.id}"
+    // Never a page of its own.
+    is Place.Picked -> "songs"
     Place.Loved -> "loved"
     Place.Month -> "month"
     Place.Songs -> "songs"

@@ -15,10 +15,11 @@ runs:
     - name: Start the emulator
       shell: bash
       run: |
+        export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" && mkdir -p "$ANDROID_AVD_HOME"
         export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
         { yes || true; } | sdkmanager emulator platform-tools "system-images;android-35;google_apis;x86_64" > /dev/null
         echo no | avdmanager create avd -n walk -k "system-images;android-35;google_apis;x86_64" -d pixel_6
-        sed -i '/^hw.keyboard *=/d' ~/.android/avd/walk.avd/config.ini && echo 'hw.keyboard=yes' >> ~/.android/avd/walk.avd/config.ini
+        sed -i '/^hw.keyboard *=/d' "$ANDROID_AVD_HOME/walk.avd/config.ini" && echo 'hw.keyboard=yes' >> "$ANDROID_AVD_HOME/walk.avd/config.ini"
         nohup emulator -avd walk -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.log" 2>&1 &
         echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
     - name: The server's image

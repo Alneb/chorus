@@ -333,7 +333,7 @@ impl Chorus {
 }
 
 impl Chorus {
-    fn live(&self) -> Option<Live> {
+    pub(crate) fn live(&self) -> Option<Live> {
         self.live.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 

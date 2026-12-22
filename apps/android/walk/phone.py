@@ -59,6 +59,13 @@ class Phone:
             if time.monotonic() > until:
                 raise Missing(f"“{label}” isn't on the screen")
 
+    def button(self, says: str, wait: float = 12) -> None:
+        """Wait until something says exactly this."""
+        until = time.monotonic() + wait
+        while not any(n.says == says for n in self.nodes()):
+            if time.monotonic() > until:
+                raise Missing(f"no “{says}” button")
+
     def gone(self, label: str, wait: float = 12) -> None:
         until = time.monotonic() + wait
         while self.find(label):

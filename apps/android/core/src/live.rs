@@ -21,6 +21,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 
 use crate::now;
+use crate::rest::{self, Rest};
 use crate::shelf::{Group, Shelf};
 use crate::steer::{self, Ask};
 use crate::views::{Copying, Listener, News, Place, Status};
@@ -45,6 +46,8 @@ pub struct Live {
     tasks: Arc<Mutex<Vec<AbortHandle>>>,
     /// Moves when a list is started: an older one still being looked for stops.
     pub started: Arc<AtomicU64>,
+    /// The sleep timer.
+    pub rest: Rest,
 }
 
 impl Live {
@@ -70,6 +73,7 @@ impl Live {
             asks,
             tasks: Arc::default(),
             started: Arc::default(),
+            rest: Rest::default(),
         };
         // Before anything is drawn: the library is there with the first frame, with or without the server.
         live.read_library().await;
@@ -90,6 +94,7 @@ impl Live {
         live.follow(player(live.clone()));
         live.follow(copying(live.clone(), sync));
         live.follow(kept(live.clone()));
+        live.follow(rest::watch(live.clone()));
         let told = live.listener.clone();
         live.follow(now::follow(live.clone(), move |now| told.now(now.clone())));
         Ok(live)

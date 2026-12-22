@@ -84,7 +84,7 @@ def the_player(p: Phone) -> None:
     p.see("Playing from")
     look(p, "player")
     p.tap("Pause")
-    p.see("Play")
+    p.button("Play")
     p.tap("Play")
     p.tap("Next")
     p.see("Harbour")
@@ -95,6 +95,24 @@ def the_player(p: Phone) -> None:
     look(p, "devices")
     p.see("This phone")
     p.back()
+
+
+@step
+def the_sleep_timer(p: Phone) -> None:
+    play_album(p, "First Light", "Morning")
+    p.tap("Open the player")
+    p.tap("More about Morning")
+    p.tap("Sleep timer")
+    p.tap("In 30 minutes")
+    p.tap("More about Morning")
+    p.see("Sleep timer: 30 min")
+    look(p, "sleep-timer")
+    p.tap("Sleep timer: 30 min")
+    p.tap("When this song ends")
+    # A minute of song.
+    p.button("Play", 75)
+    if p.playing_at() is not None:
+        raise Missing("the timer didn't pause it")
 
 
 @step
@@ -144,6 +162,25 @@ def marks_on_a_song(p: Phone) -> None:
     p.see("Signal")
     p.see("Lantern")
     look(p, "marked")
+
+
+@step
+def several_songs(p: Phone) -> None:
+    album(p, "First Light")
+    p.tap("More about Harbour")
+    p.scroll_tap("Pick several")
+    p.see("1 song picked")
+    p.tap("Lantern")
+    p.see("2 songs picked")
+    look(p, "picked")
+    p.tap("More about the picked songs")
+    p.tap("Love them")
+    p.gone("2 songs picked")
+    p.see("Loved")
+    p.tap("More about Harbour")
+    p.scroll_tap("Pick several")
+    p.back()
+    p.gone("1 song picked")
 
 
 @step

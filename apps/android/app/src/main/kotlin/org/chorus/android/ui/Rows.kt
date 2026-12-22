@@ -24,6 +24,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -153,13 +155,19 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
   val colours = LocalColours.current
   val menus = LocalMenus.current
   val away = LocalAway.current
+  val picking = LocalPicking.current
+  val picked = picking.has(song)
   Line(
-    song.title, under, onClick,
-    modifier.alpha(if (away && !song.here) 0.45f else 1f),
+    song.title, under, { if (picking.on) picking.toggle(song) else onClick() },
+    modifier
+      .background(if (picked) colours.hover else Color.Transparent)
+      .semantics { if (picking.on) selected = picked }
+      .alpha(if (away && !song.here) 0.45f else 1f),
     strong = if (playing) colours.accent else null,
-    onHold = { menus.song(song, more) },
+    onHold = { picking.toggle(song) },
     lead = {
-      if (number) Box(Modifier.size(28.dp), Alignment.Center) {
+      if (picked) Box(Modifier.size(if (number) 28.dp else 46.dp), Alignment.Center) { Drawn(Glyph.GOT, "Picked", size = 26.dp, tint = colours.accent) }
+      else if (number) Box(Modifier.size(28.dp), Alignment.Center) {
         // The playing song by a sign too, not by colour alone.
         if (playing) Drawn(Glyph.PLAY, "Playing", fill = true, size = 16.dp, tint = colours.accent)
         else Text(song.number ?: "–", style = Type.number, color = colours.soft)
@@ -196,9 +204,10 @@ val LocalMenus = staticCompositionLocalOf<MenuHost> { error("no Menus") }
 fun Menus(content: @Composable () -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
+  val picking = LocalPicking.current
   var menu by remember { mutableStateOf<Menu?>(null) }
   var question by remember { mutableStateOf<Question?>(null) }
-  val host = remember(model, nav) {
+  val host = remember(model, nav, picking) {
     MenuHost({ question = it }, { title, under, cover, choices -> menu = Menu(title, under, cover, choices) }) { song ->
       val place = Place.Song(song.id)
       listOfNotNull(
@@ -210,6 +219,7 @@ fun Menus(content: @Composable () -> Unit) {
         Choice(Glyph.STAR, rated(song.stars.toInt()), fill = song.stars > 0u) { question = Question.Rate(song.title, place, song.stars.toInt()) },
         Choice(Glyph.MINUS, if (song.hidden) "Back into shuffle" else "Keep out of shuffle", fill = song.hidden) { model.hide(place, !song.hidden) },
         Choice(Glyph.DISC, "Download to the server") { model.own(place) },
+        Choice(Glyph.GOT, "Pick several", fill = false) { if (!picking.has(song)) picking.toggle(song) },
         Choice(Glyph.LIST, "About this song") { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
         song.albumId?.let { id -> Choice(Glyph.DISC, "Go to the album") { nav.open(Place.Album(id)) } },
       )
@@ -218,31 +228,34 @@ fun Menus(content: @Composable () -> Unit) {
   CompositionLocalProvider(LocalMenus provides host, content = content)
   question?.let { q -> Asked(q, { question = it }) { question = null } }
   val now = menu ?: return
-  val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  val scope = rememberCoroutineScope()
-  ModalBottomSheet({ menu = null }, sheetState = state, containerColor = LocalColours.current.panel, contentColor = LocalColours.current.ink) {
-    Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-      Row(Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Cover(now.cover, now.title, 52.dp)
-        Column {
-          Text(now.title, style = Type.strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
-          Text(now.under, style = Type.small, color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  // A choice may open another menu: that one is a sheet of its own, and this one's end leaves it alone.
+  key(now) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet({ menu = null }, sheetState = state, containerColor = LocalColours.current.panel, contentColor = LocalColours.current.ink) {
+      Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        Row(Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+          Cover(now.cover, now.title, 52.dp)
+          Column {
+            Text(now.title, style = Type.strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(now.under, style = Type.small, color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
         }
-      }
-      for (choice in now.choices) {
-        Row(
-          Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button) {
-              choice.act()
-              scope.launch { state.hide() }.invokeOnCompletion { menu = null }
-            }
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-          Arrangement.spacedBy(18.dp),
-          Alignment.CenterVertically,
-        ) {
-          Drawn(choice.glyph, null, fill = choice.fill, size = 22.dp)
-          Text(choice.says)
+        for (choice in now.choices) {
+          Row(
+            Modifier
+              .fillMaxWidth()
+              .clickable(role = Role.Button) {
+                choice.act()
+                scope.launch { state.hide() }.invokeOnCompletion { if (menu === now) menu = null }
+              }
+              .padding(horizontal = 20.dp, vertical = 14.dp),
+            Arrangement.spacedBy(18.dp),
+            Alignment.CenterVertically,
+          ) {
+            Drawn(choice.glyph, null, fill = choice.fill, size = 22.dp)
+            Text(choice.says)
+          }
         }
       }
     }

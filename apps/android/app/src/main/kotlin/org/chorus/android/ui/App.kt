@@ -106,8 +106,11 @@ private fun Shell() {
     if (!connected) delay(4_000)
     away = !connected
   }
-  CompositionLocalProvider(LocalNav provides nav, LocalAway provides away) {
+  val picking = remember { Picking() }
+  CompositionLocalProvider(LocalNav provides nav, LocalAway provides away, LocalPicking provides picking) {
     BackHandler(nav.deep) { nav.back() }
+    // Asked before the page's: the one added last is.
+    BackHandler(picking.on) { picking.clear() }
     Menus {
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().unread(sheet.player)) {
@@ -115,6 +118,7 @@ private fun Shell() {
             Word(away)
             Pages(nav)
           }
+          PickedBar()
           MiniPlayer(heard, sheet)
           Tabs(nav)
         }

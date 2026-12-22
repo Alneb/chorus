@@ -261,6 +261,7 @@ impl Shelf {
             // Its order is what it is about: played as it comes.
             Place::Month => (ContextRef::Mix, self.heard.songs.iter().map(|h| h.track.id).collect()),
             Place::Song { id } => (ContextRef::Tracks, vec![id.parse().ok()?]),
+            Place::Picked { ids } => (ContextRef::Tracks, ids.iter().filter_map(|id| id.parse().ok()).collect()),
             Place::Genre { .. } | Place::Composer { .. } => {
                 (ContextRef::Tracks, self.groups.get(place)?.tracks.clone())
             }
@@ -349,7 +350,7 @@ impl Shelf {
                 let albums = self.decade(*from).into_iter().filter_map(|a| self.album(a)).collect();
                 Page { title: decade_name(*from), albums, ..page }
             }
-            Place::Songs | Place::Song { .. } => return None,
+            Place::Songs | Place::Song { .. } | Place::Picked { .. } => return None,
         })
     }
 
@@ -395,6 +396,7 @@ pub fn pin(place: &Place) -> Option<Pin> {
         Place::Loved => Pin::Loved,
         Place::Songs
         | Place::Month
+        | Place::Picked { .. }
         | Place::Genre { .. }
         | Place::Composer { .. }
         | Place::Decade { .. }
@@ -524,6 +526,15 @@ pub mod tests {
             "a hated song isn't loved"
         );
         assert_eq!(s.page(&Place::Album { id: n::<()>(9).to_string() }), None);
+    }
+
+    #[test]
+    fn picked_songs_play_in_the_order_they_were_picked() {
+        let ids = [2, 1].map(|i| n::<()>(i).to_string()).to_vec();
+        let picked = Place::Picked { ids };
+        assert_eq!(shelf().playing(&picked).unwrap().tracks, [n(2), n(1)]);
+        assert_eq!((shelf().page(&picked), pin(&picked)), (None, None));
+        assert_eq!(shelf().playing(&Place::Picked { ids: Vec::new() }).map(|p| p.tracks), None);
     }
 
     #[test]

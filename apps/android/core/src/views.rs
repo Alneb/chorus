@@ -127,6 +127,10 @@ pub enum Place {
     Song {
         id: String,
     },
+    /// Songs a person picked, in that order.
+    Picked {
+        ids: Vec<String>,
+    },
     /// Known after [`crate::app::Chorus::gather`].
     Genre {
         id: String,

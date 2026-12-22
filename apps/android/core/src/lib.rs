@@ -31,6 +31,7 @@ mod marks;
 mod mine;
 mod now;
 mod playlists;
+mod rest;
 mod shelf;
 mod sign_in;
 mod steer;

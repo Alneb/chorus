@@ -173,6 +173,7 @@ class Model(private val context: Context) : Listener {
   }
 
   fun love(song: Song) = attempt { core.love(song.id, !song.loved) }
+  fun loveAll(songs: List<String>) = attempt { for (id in songs) core.love(id, true) }
   fun makePlaylist(name: String, with: Place?, made: (String) -> Unit = {}) = attempt {
     val id = core.makePlaylist(name, with)
     said.value = "Made $name"

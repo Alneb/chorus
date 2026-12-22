@@ -72,6 +72,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.chorus.android.Heard
 import uniffi.chorus.Again
+import uniffi.chorus.Chorus
 import uniffi.chorus.Place
 import uniffi.chorus.Player
 import uniffi.chorus.Song
@@ -253,7 +254,8 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
       Press(Glyph.DOWN, "Close the player", { sheets.player.go(false) })
       Text("Playing from ${p.from}", Modifier.weight(1f).basicMarquee(), style = Type.small, color = colours.soft, maxLines = 1)
       Press(Glyph.MORE, "More about ${song.title}", {
-        menus.song(song)
+        val rest = core.resting()
+        menus.song(song, listOf(Choice(Glyph.HISTORY, if (rest == null) "Sleep timer" else "Sleep timer: $rest") { menus.sleepTimer(core) }))
       })
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), Alignment.Center) {
@@ -314,6 +316,11 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
     }
   }
 }
+
+private fun MenuHost.sleepTimer(core: Chorus) = open(
+  "Sleep timer", "Pauses what this phone plays", null,
+  core.restChoices().mapIndexed { i, c -> Choice(if (c.chosen) Glyph.CHECK else Glyph.HISTORY, c.name) { core.restAfter(i.toUInt()) } },
+)
 
 /** Why it doesn't sound yet, once that takes longer than a moment. */
 @Composable

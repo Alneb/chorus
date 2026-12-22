@@ -25,11 +25,13 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
-      - name: The branch's last APK
+      - name: The branch's last APK, or the last one
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run=$(gh run list -w android-kotlin.yml -b "$GITHUB_REF_NAME" -s success -L 1 --json databaseId -q '.[0].databaseId')
+          last() { gh run list -w android-kotlin.yml "$@" -s success -L 1 --json databaseId -q '.[0].databaseId'; }
+          run=$(last -b "$GITHUB_REF_NAME")
+          [ -n "$run" ] || run=$(last)
           gh run download "$run" -n chorus-kotlin-debug-apk -D "$RUNNER_TEMP/apk"
           mv "$(find "$RUNNER_TEMP/apk" -name '*.apk' | head -1)" "$RUNNER_TEMP/chorus.apk"
       - uses: ./.github/actions/android-walk

@@ -58,15 +58,22 @@ impl SleepTimer {
     /// The next choice, counted from `now`; answers it. With nothing playing there is no track
     /// to wait for: that choice is skipped.
     pub fn step(&mut self, now: Duration, playing: Playing) -> Sleep {
-        self.choice = crate::arrange::cycle(&Sleep::ALL, self.choice, true);
-        if self.choice == Sleep::EndOfTrack && playing.entry.is_none() {
-            self.choice = Sleep::Off;
-        }
+        self.set(crate::arrange::cycle(&Sleep::ALL, self.choice, true), now, playing)
+    }
+
+    /// `choice`, counted from `now`; answers what it became (see [`Self::step`]).
+    pub fn set(&mut self, choice: Sleep, now: Duration, playing: Playing) -> Sleep {
+        let waits_for_nothing = choice == Sleep::EndOfTrack && playing.entry.is_none();
+        self.choice = if waits_for_nothing { Sleep::Off } else { choice };
         self.until = match self.choice {
             Sleep::Off => Until::Never,
             Sleep::Minutes(m) => Until::At(now + Duration::from_secs(u64::from(m) * 60)),
             Sleep::EndOfTrack => Until::EndOf(playing.entry),
         };
+        self.choice
+    }
+
+    pub const fn choice(&self) -> Sleep {
         self.choice
     }
 
@@ -88,8 +95,16 @@ impl SleepTimer {
     pub fn label(&self, now: Duration) -> Option<String> {
         match self.until {
             Until::Never => None,
-            Until::At(at) => Some(format!("sleep {} min", at.saturating_sub(now).as_secs().div_ceil(60))),
+            Until::At(_) => Some(format!("sleep {} min", self.minutes_left(now)?)),
             Until::EndOf(_) => Some("sleep after this track".to_owned()),
+        }
+    }
+
+    /// Minutes begun until it pauses; `None` when it doesn't go by time.
+    pub fn minutes_left(&self, now: Duration) -> Option<u64> {
+        match self.until {
+            Until::At(at) => Some(at.saturating_sub(now).as_secs().div_ceil(60)),
+            Until::Never | Until::EndOf(_) => None,
         }
     }
 }
