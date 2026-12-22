@@ -465,12 +465,16 @@ fn hit_line(app: &App, theme: Theme, hit: &Hit) -> Line<'static> {
 fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let rest = header(f, theme, area, "Settings", "← → or Enter change the selected one");
     let rows = u16::try_from(SettingRow::ALL.len()).unwrap_or(8);
+    let facts = info_lines(app);
+    // On a short screen the rows scroll and the facts below them stay.
+    let below = u16::try_from(facts.len()).unwrap_or(0).saturating_add(1);
+    let rows = rows.min(rest.height.saturating_sub(below).max(rest.height / 2));
     let [rows_area, _, info] =
         Layout::vertical([Constraint::Length(rows), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
     let items = setting_items(app);
     list(f, &mut app.hits, theme, rows_area, items, &mut app.settings.list);
 
-    f.render_widget(Paragraph::new(info_lines(app)), info);
+    f.render_widget(Paragraph::new(facts), info);
 }
 
 /// One list row per setting, with its current value (`…` until the server answers).
@@ -499,10 +503,19 @@ fn setting_label(row: SettingRow) -> String {
         SettingRow::Scan => "Library scan".into(),
         SettingRow::DeletedImports => "Deleted imports".into(),
         SettingRow::MetadataSources => "Metadata sources".into(),
-        SettingRow::Art => "Cover art".into(),
-        SettingRow::Accent => "Accent from the cover".into(),
-        SettingRow::Theme => "Terminal background".into(),
-        SettingRow::Mouse => "Mouse and touch".into(),
+        _ => local_label(row).into(),
+    }
+}
+
+/// This device's own rows.
+const fn local_label(row: SettingRow) -> &'static str {
+    match row {
+        SettingRow::Sound(knob) => knob.label(),
+        SettingRow::Art => "Cover art",
+        SettingRow::Accent => "Accent from the cover",
+        SettingRow::Theme => "Terminal background",
+        SettingRow::Mouse => "Mouse and touch",
+        _ => "",
     }
 }
 
@@ -548,7 +561,9 @@ fn server_setting(app: &App, row: SettingRow) -> Option<String> {
             manages(n.as_ref(), "playlist", "… · Enter manages")
         }
         SettingRow::MetadataSources => "Enter shows what each source has said".to_owned(),
-        SettingRow::Art | SettingRow::Accent | SettingRow::Theme | SettingRow::Mouse => return None,
+        SettingRow::Sound(_) | SettingRow::Art | SettingRow::Accent | SettingRow::Theme | SettingRow::Mouse => {
+            return None;
+        }
     })
 }
 
@@ -567,6 +582,7 @@ fn local_setting(app: &App, row: SettingRow) -> String {
             },
             app.art.protocol()
         ),
+        SettingRow::Sound(knob) => app.sound().of(knob).name().to_lowercase(),
         SettingRow::Accent => on(app.config.accent_from_cover),
         SettingRow::Theme => match app.config.theme {
             ThemeChoice::Dark => "dark".to_owned(),

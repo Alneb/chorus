@@ -20,6 +20,7 @@ use chorus_client_core::lyrics;
 use chorus_client_core::player::Command;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::{Session, Streams};
+use chorus_client_core::sound_choice::{self, SoundChoice, SoundMenu};
 use chorus_client_core::whole::{self, Place};
 use chorus_client_core::writes::Op;
 use chorus_domain::id::{
@@ -72,6 +73,9 @@ pub struct Inputs {
 impl Services {
     pub fn new(session: Session, streams: Streams, files: Files) -> (Self, Inputs) {
         let (events, rx) = unbounded_channel();
+        if let Some(dir) = files.dir() {
+            sound_choice::restore(&session.sound, dir);
+        }
         let s = Self {
             session,
             events,
@@ -816,6 +820,18 @@ impl Services {
                 chorus_client_core::copy_rules::set(&client, chorus_wire::per_user::RuleTargetDto::All, prefer).await;
             Event::CopyRules(r.map_err(|e| format!("not saved (needs the server): {e}")))
         });
+    }
+
+    /// How this device sounds.
+    pub fn sound(&self) -> SoundMenu {
+        sound_choice::menu(&self.session.sound)
+    }
+
+    pub fn change_sound(&self, to: SoundChoice) {
+        let Some(dir) = self.files.dir() else { return };
+        if let Err(e) = sound_choice::choose(&self.session.sound, dir, to) {
+            let _ = self.events.send(Event::Notice(format!("couldn't save the settings: {e}")));
+        }
     }
 
     /// Write `tui.toml` (a blocking task; a failure becomes a notice).

@@ -34,6 +34,7 @@ use chorus_client_core::search::Source;
 use chorus_client_core::session::{SyncStatus, SyncView};
 use chorus_client_core::sleep::{Playing, Sleep, SleepTimer};
 use chorus_client_core::sorting::ListKind;
+use chorus_client_core::sound_choice::Knob;
 use chorus_domain::id::{PlaylistEntryUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
@@ -257,6 +258,8 @@ pub enum SettingRow {
     DeletedImports,
     /// Opens every metadata source's status [G-304].
     MetadataSources,
+    /// How this device sounds [G-010] [G-114] [G-125].
+    Sound(Knob),
     Art,
     Accent,
     Theme,
@@ -264,7 +267,7 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 20] = [
         Self::Quality(Net::Wifi),
         Self::Quality(Net::Mobile),
         Self::DeviceQuality,
@@ -278,6 +281,9 @@ impl SettingRow {
         Self::Scan,
         Self::DeletedImports,
         Self::MetadataSources,
+        Self::Sound(Knob::Level),
+        Self::Sound(Knob::Crossfade),
+        Self::Sound(Knob::Equaliser),
         Self::Art,
         Self::Accent,
         Self::Theme,

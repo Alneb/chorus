@@ -85,6 +85,11 @@ impl Files {
         Self { tui: Some(dir.join("tui.toml")), keys: Some(dir.join("keys.toml")) }
     }
 
+    /// Where they all are.
+    pub fn dir(&self) -> Option<&Path> {
+        self.tui.as_deref().and_then(Path::parent)
+    }
+
     pub fn standard() -> Self {
         prefs::config_dir().map_or_else(Self::default, |d| Self::in_dir(&d))
     }

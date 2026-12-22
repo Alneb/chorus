@@ -1,6 +1,7 @@
 //! What changing a row of the Settings screen does.
 
 use chorus_client_core::account_settings::{self, Net};
+use chorus_client_core::sound_choice::SoundMenu;
 use chorus_domain::quality::StreamQuality;
 use chorus_domain::shuffle::Algorithm;
 use chorus_wire::settings::UserSettingsPatch;
@@ -24,6 +25,11 @@ impl App {
         self.services.change_settings(patch);
     }
 
+    /// How this device sounds.
+    pub fn sound(&self) -> SoundMenu {
+        self.services.sound()
+    }
+
     pub(super) fn open_settings(&mut self) {
         self.show(View::Settings);
         self.services.load_settings();
@@ -34,6 +40,22 @@ impl App {
     /// The shuffler the user picked in Settings (spread before the settings are read).
     pub(super) fn shuffler(&self) -> Algorithm {
         self.settings.user.as_ref().map(|u| u.shuffle_algorithm).unwrap_or_default()
+    }
+
+    fn change_art(&mut self, forward: bool) {
+        let all = [
+            ArtChoice::Auto,
+            ArtChoice::Sixel,
+            ArtChoice::Kitty,
+            ArtChoice::Iterm2,
+            ArtChoice::Halfblocks,
+            ArtChoice::Off,
+        ];
+        let i = all.iter().position(|a| *a == self.config.art).unwrap_or(0);
+        let n = all.len();
+        self.config.art = all[if forward { (i + 1) % n } else { (i + n - 1) % n }];
+        self.say("cover art: takes effect at the next start".into());
+        self.services.save_config(self.config.clone());
     }
 
     pub(super) fn change_setting(&mut self, forward: bool) {
@@ -73,21 +95,8 @@ impl App {
                 let Some(Ok(rules)) = &self.settings.copy_rules else { return };
                 self.services.set_copy_preference(chorus_client_core::copy_rules::step(rules, forward));
             }
-            SettingRow::Art => {
-                let all = [
-                    ArtChoice::Auto,
-                    ArtChoice::Sixel,
-                    ArtChoice::Kitty,
-                    ArtChoice::Iterm2,
-                    ArtChoice::Halfblocks,
-                    ArtChoice::Off,
-                ];
-                let i = all.iter().position(|a| *a == self.config.art).unwrap_or(0);
-                let n = all.len();
-                self.config.art = all[if forward { (i + 1) % n } else { (i + n - 1) % n }];
-                self.say("cover art: takes effect at the next start".into());
-                self.services.save_config(self.config.clone());
-            }
+            SettingRow::Sound(knob) => self.services.change_sound(knob.stepped(&self.sound(), forward)),
+            SettingRow::Art => self.change_art(forward),
             SettingRow::Accent => {
                 self.config.accent_from_cover = !self.config.accent_from_cover;
                 self.services.save_config(self.config.clone());

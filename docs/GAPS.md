@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 34 | 7 | 18 | 59 |
 | B: discovery (M8 stream tier) | 17 | 19 | 25 | 61 |
-| C: TUI (rest of M3) | 35 | 15 | 19 | 69 |
+| C: TUI (rest of M3) | 36 | 14 | 19 | 69 |
 | D: web (M6) | 21 | 11 | 21 | 53 |
 | E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 8 | 31 | 43 |
-| **all** | 124 | 72 | 149 | 345 |
+| **all** | 125 | 71 | 149 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 15 | 4 | 25 | 44 |
 | M2 | 11 | 1 | 12 | 24 |
-| M3 | 36 | 16 | 9 | 61 |
+| M3 | 37 | 15 | 9 | 61 |
 | M4 | 15 | 9 | 22 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
 | M6 | 16 | 11 | 21 | 48 |
@@ -93,7 +93,7 @@ would belong to.
 | G-007 | partial | M8 | B | Streaming segments, remote and disc copies (`/stream/copies/{id}` answers 404 for segments and disc copies). **Remote copies stream since session 017** (DISCOVERY.md §B3 as built) | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
 | G-008 | missing | M1 | C | The Authelia client for the device grant, untested against Authelia (deploy session) | [AUTH](design/AUTH.md) |
 | G-009 | done | M3 | C | Pending queue intents persisted in the mirror (a crash loses unsent offline queue edits) **Done (session 017):** the player keeps `(base, intents)` in the mirror (`queue_pending`, migration 0007) after every change through one writer task, and restores them before taking commands; intents that no longer fit are dropped and logged. | [CLIENT-CORE](design/CLIENT-CORE.md) |
-| G-010 | partial | M3 | C | ReplayGain: EBU R128 loudness measured at scan time on the server, applied by the client **Built (2026-12-12):** measured on the server in the background (`serve --loudness`), applied by the engine. Left: choosing it in the TUI, and the web. **Checked 2026-12-16:** the web's Settings has it. **2026-12-22:** both apps' settings have it (the desktop app's did nothing before). Left: the TUI. | [CLIENT-CORE](design/CLIENT-CORE.md), [STORE](design/STORE.md), [research/07](research/07-m3-clients.md) |
+| G-010 | done | M3 | C | ReplayGain: EBU R128 loudness measured at scan time on the server, applied by the client **Built (2026-12-12):** measured on the server in the background (`serve --loudness`), applied by the engine. Left: choosing it in the TUI, and the web. **Checked 2026-12-16:** the web's Settings has it. **2026-12-22:** both apps' settings have it (the desktop app's did nothing before), and the TUI's Settings. | [CLIENT-CORE](design/CLIENT-CORE.md), [STORE](design/STORE.md), [research/07](research/07-m3-clients.md) |
 | G-011 | missing | M3 | C | Audio engine robustness: reopen on a device change, HTTP read retry, a real multichannel downmix, resampling across a gapless seam | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-012 | partial | M3 | C | The offline manager: pins, the smart cache, download workers, local files first (ROADMAP C1) **Built (2026-12-12):** pins, smart cache, download workers and local files first, in client-core. Left: the TUI screens (keep on this device, settings). | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-013 | missing | M1 | C | A bootstrap config file (`chorusd.toml`: database path, listen address, secrets) with flags overriding it (owner, sessions 005 and 007) | [ROADMAP](ROADMAP.md) |
@@ -187,7 +187,7 @@ would belong to.
 | G-111 | partial | — | A | Debt paid down after it is measured (G-110) (owner, 2026-12-11: "pay it before continuing"); session 013 paid part: clippy allows 99 → 55, test binaries 55 → 8, unwrap allows gone, `App::run` split | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-112 | done | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). **Rows (session 013):** every API operation has a row (`capability_gaps` 0); the layers it found missing are G-200–G-218 | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-113 | partial | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) **Built (session 013):** the domain model, the ops, the v1 read path and `QueueDto.state`; then the TUI sections (G-154, session 017) and Subsonic (G-153, session 017); left: the web (G-155) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
-| G-114 | partial | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) **Built (2026-12-12):** equal-power crossfade in the engine. **2026-12-22:** chosen in both apps' settings. Left: the TUI, the web. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
+| G-114 | partial | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) **Built (2026-12-12):** equal-power crossfade in the engine. **2026-12-22:** chosen in both apps' settings and the TUI's. Left: the web. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-115 | done | M3 | C | Vanilla parity: a sleep timer **Done (session 017):** client-core `sleep::SleepTimer`; `Z` in the TUI (15–90 minutes, end of track, off) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-116 | partial | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4). **Built:** `GET /api/listens/albums` and `/songs` (last or most played first, optionally of the last days), Subsonic `recent` and `frequent`, client-core, the web's Home. Left: a list in the TUI | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-117 | missing | M6 | C | Vanilla parity: smart playlists (rules over the library and listens, Navidrome `.nsp`-style; owner's order: step 5) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
@@ -198,7 +198,7 @@ would belong to.
 | G-122 | missing | M1 | F | Vanilla parity: Subsonic jukebox mode (`jukeboxControl`, the server plays) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-123 | missing | — | F | Internet radio stations: deferred, not refused (owner, 2026-12-11: never used them, "could add them later if needed") | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-124 | missing | — | F | Podcasts: deferred, not refused (owner, 2026-12-11: "could add them later if needed"; session 008 said "music only, forever") | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
-| G-125 | partial | M3 | C | Vanilla parity: an equaliser (PLAN §7: the engine does EQ; not built) **Built (2026-12-12):** ten bands and presets in the engine. **2026-12-22:** its presets are chosen in both apps' settings. Left: the TUI, the web. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
+| G-125 | partial | M3 | C | Vanilla parity: an equaliser (PLAN §7: the engine does EQ; not built) **Built (2026-12-12):** ten bands and presets in the engine. **2026-12-22:** its presets are chosen in both apps' settings and the TUI's. Left: the web. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-126 | done | M3 | C | Mirror the recent listens offline: decided as not needed (the owner answered "also recent listens" on 2026-12-09, then confirmed the default, online-only, on 2026-12-11) | [MIRROR](design/MIRROR.md) |
 | G-127 | done | M3 | C | First sync "lists first, details on Wi-Fi": decided as not needed (2026-12-09 answer superseded; the owner confirmed the full catalogue everywhere on 2026-12-11) | [MIRROR](design/MIRROR.md) |
 | G-128 | done | — | A | Build times and sizes (owner, 2026-12-10: "we need to do something about build times and build sizes"): one test binary per crate, a `target/` per worktree, automatic pruning, at most two builds at once, and a more general fix (owner: "there must be something more general"); after the lyrics and first-sync branches merge — built in session 013 (sccache, mold, 4 jobs, prune-targets.sh + daily timer, disk floor, 2 build slots, per-worktree target, one test binary per crate: edit loop 162 s → 26 s; REFACTOR-build-setup.md) | [AUDIT](history/AUDIT-owner-requests.md) |

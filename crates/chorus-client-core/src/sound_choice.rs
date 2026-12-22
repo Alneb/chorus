@@ -17,11 +17,61 @@ pub struct Choices {
     pub now: u32,
 }
 
+impl Choices {
+    /// The next one's place, or the one before; around the ends.
+    fn stepped(&self, forward: bool) -> u32 {
+        let n = u32::try_from(self.names.len()).unwrap_or(1).max(1);
+        if forward { (self.now + 1) % n } else { (self.now + n - 1) % n }
+    }
+
+    pub fn name(&self) -> &str {
+        usize::try_from(self.now).ok().and_then(|i| self.names.get(i)).map_or("", String::as_str)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SoundMenu {
     pub level: Choices,
     pub crossfade: Choices,
     pub equaliser: Choices,
+}
+
+/// One of the three, for a client that steps through them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Knob {
+    Level,
+    Crossfade,
+    Equaliser,
+}
+
+impl Knob {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Level => "Loudness",
+            Self::Crossfade => "Crossfade",
+            Self::Equaliser => "Equalizer",
+        }
+    }
+
+    /// The next choice, or the one before.
+    pub fn stepped(self, menu: &SoundMenu, forward: bool) -> SoundChoice {
+        let to = menu.of(self).stepped(forward);
+        match self {
+            Self::Level => SoundChoice::Level(to),
+            Self::Crossfade => SoundChoice::Crossfade(to),
+            Self::Equaliser => SoundChoice::Equaliser(to),
+        }
+    }
+}
+
+impl SoundMenu {
+    pub const fn of(&self, knob: Knob) -> &Choices {
+        match knob {
+            Knob::Level => &self.level,
+            Knob::Crossfade => &self.crossfade,
+            Knob::Equaliser => &self.equaliser,
+        }
+    }
 }
 
 /// A place in one of the lists.
@@ -112,6 +162,11 @@ mod tests {
         {
             choose(&sound, dir.path(), to).unwrap();
         }
+        assert_eq!(
+            (Knob::Level.stepped(&menu(&sound), true), Knob::Crossfade.stepped(&menu(&Sound::default()), false)),
+            (SoundChoice::Level(0), SoundChoice::Crossfade(6)),
+            "around"
+        );
         let again = Sound::default();
         restore(&again, dir.path());
         let seen = menu(&again);
