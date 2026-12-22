@@ -451,6 +451,7 @@ fn metadata_sweeps(
         // send listen texts and album titles out (off with --musicbrainz false).
         sweeps.push(chorus_server::musicbrainz::resolving(scrobbles, MbLookup(client), every));
         sweeps.push(chorus_server::metadata::matching(metadata.clone(), every));
+        sweeps.push(chorus_server::metadata::relations(metadata.clone(), every));
     }
     sweeps.push(chorus_server::metadata::numbering(metadata.clone(), every));
     if metadata.gathers() {

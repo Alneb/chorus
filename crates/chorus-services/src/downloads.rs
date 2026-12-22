@@ -29,8 +29,8 @@ use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::StreamError;
 use chorus_store::{
-    Actor, Decision, Download, DownloadFacts, DownloadRow, DownloadState, Filed, FiledAt, LibraryDirRow, MergeKind, PlaySource, Store,
-    TrackRow,
+    Actor, Decision, Download, DownloadFacts, DownloadRow, DownloadState, Filed, FiledAt, LibraryDirRow, MergeKind,
+    PlaySource, Store, TrackRow,
 };
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
@@ -377,7 +377,10 @@ pub fn plainly(reason: &str) -> (&'static str, &'static str) {
     } else if has(&["it is here already"]) {
         ("The library has this song already.", "Remove it from this list.")
     } else if has(&["s long instead of"]) {
-        ("What came isn't as long as the song: it broke off, or is another recording.", "Try again, or look for another version.")
+        (
+            "What came isn't as long as the song: it broke off, or is another recording.",
+            "Try again, or look for another version.",
+        )
     } else if has(&["no space left", "disk full", "quota exceeded"]) {
         ("The music disk is full.", "Make room, then try again.")
     } else if has(&["permission denied", "read-only file system"]) {
@@ -386,10 +389,21 @@ pub fn plainly(reason: &str) -> (&'static str, &'static str) {
         ("Its place in the music folder can't be used.", "Change the folder pattern in the server's settings.")
     } else if has(&["moved or deleted before a scan"]) {
         ("Its file was moved or deleted before the library knew it.", "Try again.")
-    } else if has(&["took too long", "timed out", "timeout", "connection", "dns", "unavailable", "waiting for the extractor"]) {
+    } else if has(&[
+        "took too long",
+        "timed out",
+        "timeout",
+        "connection",
+        "dns",
+        "unavailable",
+        "waiting for the extractor",
+    ]) {
         ("The service didn't answer.", "Try again later.")
     } else if has(&["extractor is failing"]) {
-        ("The service changed something, and chorus can't read it now.", "An update usually mends it in a day or two; try again then.")
+        (
+            "The service changed something, and chorus can't read it now.",
+            "An update usually mends it in a day or two; try again then.",
+        )
     } else {
         ("It didn't work.", "Try again, or look for another version.")
     }

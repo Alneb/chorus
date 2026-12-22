@@ -112,9 +112,10 @@ impl PlaybackError {
                 let wait = until.0.saturating_sub(chorus_providers::http::now().0);
                 Some(Duration::from_millis(u64::try_from(wait).unwrap_or(0)).max(Duration::from_secs(1)))
             }
-            StreamError::Unavailable(..) | StreamError::Timeout(_) | StreamError::Broken(..) | StreamError::Busy(..) => {
-                Some(FAILED_FOR)
-            }
+            StreamError::Unavailable(..)
+            | StreamError::Timeout(_)
+            | StreamError::Broken(..)
+            | StreamError::Busy(..) => Some(FAILED_FOR),
             StreamError::NotFound | StreamError::Unsupported(..) | StreamError::BadRequest(_) => None,
         }
     }

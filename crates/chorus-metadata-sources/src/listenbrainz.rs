@@ -9,7 +9,9 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use chorus_domain::id::Mbid;
-use chorus_metadata::lookup::{Capabilities, GenreShare, MetadataSource, Query, Record, Related, RelatedRecord, SourceError};
+use chorus_metadata::lookup::{
+    Capabilities, GenreShare, MetadataSource, Query, Record, Related, RelatedRecord, SourceError,
+};
 use chorus_metadata::model::{Facts, RecordKind, RecordRef, Share, Source};
 use chorus_providers::http::ProviderError;
 use serde::Deserialize;

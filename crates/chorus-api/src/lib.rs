@@ -41,6 +41,7 @@ mod media;
 pub mod metadata;
 mod mixes;
 pub mod mode;
+mod moves;
 pub mod openapi;
 pub mod pairing;
 pub mod per_user;
@@ -57,7 +58,6 @@ mod snapshot;
 mod song;
 pub mod status;
 pub mod sync;
-mod moves;
 mod tag_writes;
 pub mod whole;
 

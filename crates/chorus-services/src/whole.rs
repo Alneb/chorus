@@ -356,7 +356,11 @@ impl Whole<'_> {
             ours
         } else {
             let done = crate::services::write(self.store, async |tx| tx.number_from_list(id).await).await?;
-            if done.numbered + done.moved > 0 { self.store.release_facts(id.raw()).await?.unwrap_or(ours) } else { ours }
+            if done.numbered + done.moved > 0 {
+                self.store.release_facts(id.raw()).await?.unwrap_or(ours)
+            } else {
+                ours
+            }
         };
         let ours = self.ours(id, ours).await?;
         self.joined(AlbumAt::Ours(uid), listed, Some(ours), now).await
@@ -408,10 +412,8 @@ impl Whole<'_> {
             return Ok(Listed::ours(&ours.facts));
         };
         if let Some((from, album, songs)) = listed.to_keep() {
-            crate::services::write(self.store, async |tx| {
-                tx.put_album_list(id, Some((from, &album, &songs))).await
-            })
-            .await?;
+            crate::services::write(self.store, async |tx| tx.put_album_list(id, Some((from, &album, &songs))).await)
+                .await?;
         }
         Ok(listed)
     }

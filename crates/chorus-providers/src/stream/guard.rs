@@ -305,7 +305,12 @@ pub struct Guarded<P> {
 
 impl<P> Clone for Guarded<P> {
     fn clone(&self) -> Self {
-        Self { shared: self.shared.clone(), priority: self.priority, skips: self.skips.clone(), budget: self.budget.clone() }
+        Self {
+            shared: self.shared.clone(),
+            priority: self.priority,
+            skips: self.skips.clone(),
+            budget: self.budget.clone(),
+        }
     }
 }
 

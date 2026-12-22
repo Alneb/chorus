@@ -338,7 +338,8 @@ pub async fn albums(
             Way::Read(order) => library.albums(order, Editions::Front, p.offset, p.limit()).await,
             Way::Worked(sorts) => {
                 let user = auth.principal.user().id;
-                let ids = worked_page(&state, user, ListKind::Albums, sorts, Vec::new(), false, (p.offset, p.limit())).await?;
+                let ids = worked_page(&state, user, ListKind::Albums, sorts, Vec::new(), false, (p.offset, p.limit()))
+                    .await?;
                 library.album_rows(&ids).await
             }
         };

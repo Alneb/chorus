@@ -350,10 +350,7 @@ impl ServerSettings {
             ),
             (ServerSettingKey::DownloadFormat, SettingValue::Text(Some(self.download_format.as_str().to_owned()))),
             (ServerSettingKey::LyricsLookup, SettingValue::Flag(self.lyrics_lookup)),
-            (
-                ServerSettingKey::PathRules,
-                SettingValue::Text(self.path_rules.as_ref().map(|r| r.as_str().to_owned())),
-            ),
+            (ServerSettingKey::PathRules, SettingValue::Text(self.path_rules.as_ref().map(|r| r.as_str().to_owned()))),
         ]
     }
 

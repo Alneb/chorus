@@ -11,9 +11,7 @@ use chorus_domain::path_rules::{DEFAULT_RULES, PathRules};
 use chorus_domain::scope::CurateScope;
 use chorus_services::library_files::ops::OpError;
 use chorus_services::model::{OpItem, OpRow};
-use chorus_wire::moves::{
-    MoveApply, MoveDto, MoveFileDto, MoveIn, MovePage, MoveRules, MoveRulesChecked, MoveRulesIn,
-};
+use chorus_wire::moves::{MoveApply, MoveDto, MoveFileDto, MoveIn, MovePage, MoveRules, MoveRulesChecked, MoveRulesIn};
 use serde::Deserialize;
 use tracing::warn;
 

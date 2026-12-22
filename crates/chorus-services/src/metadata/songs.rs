@@ -76,8 +76,7 @@ impl Metadata {
         let answer = if let Some(Found { record, confidence, evidence }) = &found {
             let exact = evidence.iter().any(|e| matches!(e, Evidence::Isrc { .. }));
             let method = if exact { LinkMethod::Isrc } else { LinkMethod::Text };
-            let link =
-                |entity, id, record| SourceLink { entity, id, record, method, confidence: *confidence };
+            let link = |entity, id, record| SourceLink { entity, id, record, method, confidence: *confidence };
             let mut links = vec![link(EntityKind::Recording, ask.recording, record.reference.clone())];
             links.extend(credited(record, &artists).into_iter().map(|(id, r)| link(EntityKind::Artist, id, r)));
             let why = Decision {

@@ -249,6 +249,15 @@ pub fn relating(metadata: Metadata, every: Duration) -> Job {
     .when_due()
 }
 
+/// Read band members, covers, remixes and works from MusicBrainz in the background [G-018] [G-019].
+pub fn relations(metadata: Metadata, every: Duration) -> Job {
+    Job::new("relations", every, move || {
+        let metadata = metadata.clone();
+        async move { Ok(metadata.relations_pass(PER_PASS).await?) }
+    })
+    .when_due()
+}
+
 /// Ask the sources beside MusicBrainz for genres in the background [G-330].
 pub fn genres(metadata: Metadata, every: Duration) -> Job {
     Job::new("genres", every, move || {

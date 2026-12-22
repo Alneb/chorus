@@ -546,10 +546,7 @@ impl Api {
     }
 
     /// See where the rules put files; nothing is moved.
-    pub async fn preview_move(
-        &self,
-        of: &chorus_wire::moves::MoveIn,
-    ) -> Result<chorus_wire::moves::MoveDto, Failure> {
+    pub async fn preview_move(&self, of: &chorus_wire::moves::MoveIn) -> Result<chorus_wire::moves::MoveDto, Failure> {
         self.send(Method::POST, "api/moves", Some(of)).await
     }
 

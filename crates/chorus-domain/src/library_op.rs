@@ -42,7 +42,9 @@ crate::wire_enum! {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ItemChange {
-    Tags { changes: Vec<TagChange> },
+    Tags {
+        changes: Vec<TagChange>,
+    },
     /// To another place in the same library directory.
     Move {
         to: String,

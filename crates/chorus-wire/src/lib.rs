@@ -30,6 +30,7 @@ pub mod links;
 pub mod login;
 pub mod lyrics;
 pub mod metadata;
+pub mod moves;
 pub mod pairing;
 pub mod per_user;
 pub mod playlists;
@@ -42,7 +43,6 @@ pub mod song;
 pub mod status;
 pub mod streams;
 pub mod sync;
-pub mod moves;
 pub mod tag_writes;
 pub mod whole;
 

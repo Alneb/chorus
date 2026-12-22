@@ -29,8 +29,7 @@ pub const MOST_FILES: usize = 200_000;
 /// The longest name most file systems take, in bytes.
 const MOST_BYTES: usize = 255;
 /// Pictures, rip logs and booklets, which go with an album's folder.
-const FOLDER_FILES: [&str; 11] =
-    ["jpg", "jpeg", "png", "webp", "gif", "bmp", "log", "nfo", "pdf", "accurip", "md5"];
+const FOLDER_FILES: [&str; 11] = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "log", "nfo", "pdf", "accurip", "md5"];
 
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
@@ -135,12 +134,16 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
     };
     let composer = store.first_composer(f.file).await?;
     let soundtrack = t.secondary_types.contains(&SecondaryType::Soundtrack);
-    let filed_under =
-        composer.as_deref().filter(|_| soundtrack).or_else(|| t.album_credit.first().map(|c| c.name()));
+    let filed_under = composer.as_deref().filter(|_| soundtrack).or_else(|| t.album_credit.first().map(|c| c.name()));
     let (artist, album_artist) = (printed(&t.credit), printed(&t.album_credit));
     let kind = t.primary_type.map(|p| {
         let mut said = p.as_str().to_owned();
-        if said == "ep" { "EP".to_owned() } else { said.replace_range(..1, &said[..1].to_uppercase()); said }
+        if said == "ep" {
+            "EP".to_owned()
+        } else {
+            said.replace_range(..1, &said[..1].to_uppercase());
+            said
+        }
     });
     let year = |d: Option<chorus_domain::release::PartialDate>| d.and_then(|d| u32::try_from(d.year()).ok());
     let facts = Facts {
@@ -163,8 +166,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
         media: t.media.map(|m| m.as_str()),
         codec: codec.as_deref(),
     };
-    let traits =
-        Traits { path: &path, primary: t.primary_type, secondary: &t.secondary_types, discs: t.disc_total };
+    let traits = Traits { path: &path, primary: t.primary_type, secondary: &t.secondary_types, discs: t.disc_total };
     Ok(match rules.verdict(&facts, &traits) {
         Verdict::Stay => draft(None, None),
         Verdict::Missing(field) => draft(None, Some(format!("the library doesn't know its {field}"))),
@@ -274,7 +276,8 @@ fn settle(mut drafts: Vec<Draft>, known: &[KnownPath]) -> Vec<Draft> {
             if circle.is_empty() {
                 break;
             }
-            refused.extend(circle.into_iter().map(|n| (n, "it and others would trade names: rename one by hand".into())));
+            refused
+                .extend(circle.into_iter().map(|n| (n, "it and others would trade names: rename one by hand".into())));
         }
         for (n, why) in refused {
             drafts[n].refused = Some(why);
@@ -328,9 +331,10 @@ fn trouble(d: &Draft, folders: &mut Folders) -> Option<String> {
     let words = lyrics_of(own, &here.names);
     let new_stem = stem(d.to.as_deref().map_or("", name));
     let new_folder = d.f.at.dir().as_path().join(folder(d.to.as_deref().unwrap_or_default()));
-    let clash = words.iter().map(|w| new_folder.join(format!("{new_stem}{}", &w[stem(own).len()..]))).find(|p| {
-        taken(p) && !words.iter().any(|w| abs.parent().is_some_and(|f| same_file(&f.join(w), p)))
-    });
+    let clash = words
+        .iter()
+        .map(|w| new_folder.join(format!("{new_stem}{}", &w[stem(own).len()..])))
+        .find(|p| taken(p) && !words.iter().any(|w| abs.parent().is_some_and(|f| same_file(&f.join(w), p))));
     clash.map(|p| format!("lyrics called “{}” are there already", p.file_name().unwrap_or_default().to_string_lossy()))
 }
 
@@ -621,7 +625,8 @@ async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpEr
     for i in done.into_iter().rev() {
         let (to, beside) = move_of(&i)?;
         let old = text(i.item.path.as_path());
-        let gone = || OpError::Refused(format!("“{}” was changed or moved since: nothing was put back", text(to.as_path())));
+        let gone =
+            || OpError::Refused(format!("“{}” was changed or moved since: nothing was put back", text(to.as_path())));
         if store.path_of_file(i.item.file).await?.as_deref() != to.as_path().to_str() {
             return Err(gone());
         }

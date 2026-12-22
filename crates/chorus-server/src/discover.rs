@@ -275,7 +275,9 @@ pub fn providers(
         Ok(b) => out.push(Arc::new(Guarded::new(b))),
         Err(e) => warn!(stage = "discover", "the Bandcamp client didn't build ({e}): Bandcamp is off"),
     }
-    out.push(Arc::new(Guarded::new(youtube::new(x.clone())).with_skips(skips.cloned()).with_budget(youtube_budget.clone())));
+    out.push(Arc::new(
+        Guarded::new(youtube::new(x.clone())).with_skips(skips.cloned()).with_budget(youtube_budget.clone()),
+    ));
     out
 }
 
@@ -479,7 +481,10 @@ pub fn keeping(api: &ApiState, db: &Path) -> std::io::Result<[Job; 2]> {
     let (store, discover) = (api.store.clone(), api.discover.clone());
     let cache = keeping_streams(store.clone(), &discover, db, api.server_settings.subscribe())?;
     let (transcoder, art, scans) = (api.transcoder.clone(), api.art.clone(), api.scans.clone());
-    Ok([cache, downloading(Fetcher::new(store, discover, transcoder, art, scans).numbered_by(api.ports.metadata.clone()))])
+    Ok([
+        cache,
+        downloading(Fetcher::new(store, discover, transcoder, art, scans).numbered_by(api.ports.metadata.clone())),
+    ])
 }
 
 /// Fetch the streamed songs people asked to own [G-168].

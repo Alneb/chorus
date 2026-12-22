@@ -99,9 +99,17 @@ pub fn is_refusal(e: &StreamError) -> bool {
 /// The same for a message (`handlers.py` `REFUSED`; the native client says "HTTP 429").
 pub fn refuses(message: &str) -> bool {
     let m = message.to_lowercase();
-    ["not a bot", "rate-limited by youtube", "try again later", "captcha", "too many requests", "http 429", "http error 429"]
-        .iter()
-        .any(|s| m.contains(s))
+    [
+        "not a bot",
+        "rate-limited by youtube",
+        "try again later",
+        "captcha",
+        "too many requests",
+        "http 429",
+        "http error 429",
+    ]
+    .iter()
+    .any(|s| m.contains(s))
 }
 
 /// How often somebody asked, in one step.

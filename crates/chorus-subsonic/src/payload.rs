@@ -255,9 +255,7 @@ pub fn child(t: &TrackRow, st: &Personal) -> Child {
     let (path, size) = match &t.source {
         RowSource::File { path, size } => (path.clone(), *size),
         // A stream has neither: apps show the path, and count an unknown size as 0.
-        RowSource::Stream(provider) => {
-            (format!("{}/{}.{}", provider.display_name(), t.title, provider.container()), 0)
-        }
+        RowSource::Stream(provider) => (format!("{}/{}.{}", provider.display_name(), t.title, provider.container()), 0),
     };
     let suffix =
         std::path::Path::new(&path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();

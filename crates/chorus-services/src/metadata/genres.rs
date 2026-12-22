@@ -7,9 +7,7 @@ use chorus_domain::id::Mbid;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::GenreShare;
-use chorus_metadata::model::{
-    ArtistField, FieldId, RecordKind, RecordRef, RecordingField, ReleaseGroupField, Source,
-};
+use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, RecordingField, ReleaseGroupField, Source};
 use chorus_metadata::weblink::WebLink;
 use chorus_store::{LookupAnswer, genre_key};
 use tracing::info;

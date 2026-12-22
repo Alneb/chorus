@@ -93,7 +93,11 @@ struct Board {
 
 impl Board {
     fn takes(&self, device: DeviceId) -> Takes {
-        if self.lines.contains_key(&device) { self.said.get(&device).copied().unwrap_or_default() } else { Takes::default() }
+        if self.lines.contains_key(&device) {
+            self.said.get(&device).copied().unwrap_or_default()
+        } else {
+            Takes::default()
+        }
     }
 }
 

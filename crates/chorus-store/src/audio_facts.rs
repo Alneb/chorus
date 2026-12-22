@@ -169,13 +169,15 @@ impl WriteTx {
     pub async fn beside_moved(&mut self, dir: LibraryDirId, from: &LibPath, to: &LibPath) -> Result<()> {
         let (from, to_path) = (crate::library::path_str(from)?, crate::library::path_str(to)?);
         let root = self.ensure_root(dir.raw(), to).await?.map(|r| r.0);
-        sqlx::query("UPDATE OR IGNORE file SET path = ?, root_id = ? WHERE dir_id = ? AND path = ? AND kind <> 'audio'")
-            .bind(to_path)
-            .bind(root)
-            .bind(dir.raw())
-            .bind(from)
-            .execute(self.conn())
-            .await?;
+        sqlx::query(
+            "UPDATE OR IGNORE file SET path = ?, root_id = ? WHERE dir_id = ? AND path = ? AND kind <> 'audio'",
+        )
+        .bind(to_path)
+        .bind(root)
+        .bind(dir.raw())
+        .bind(from)
+        .execute(self.conn())
+        .await?;
         Ok(())
     }
 

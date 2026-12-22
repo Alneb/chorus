@@ -33,9 +33,10 @@ pub mod neighbours;
 mod neighbours_tests;
 pub mod numbers;
 pub mod pictures;
-pub mod songs;
 #[cfg(test)]
 mod pictures_tests;
+pub mod relations;
+pub mod songs;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -46,6 +47,7 @@ use chorus_domain::time::UnixMs;
 use chorus_metadata::aliases::{AliasBook, Relation};
 use chorus_metadata::lookup::{Capabilities, GenreShare, MetadataSource, SourceError};
 use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, Source};
+use chorus_metadata::relations::Relations;
 use chorus_store::{Store, StoreError};
 
 use crate::discover::cache::AnswerCache;
@@ -68,6 +70,7 @@ pub trait AnySource: Send + Sync {
     fn best_known<'a>(&'a self, artist: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
     fn artists_at<'a>(&'a self, pages: &'a [String]) -> Answer<'a, Vec<(String, String)>>;
     fn genres_of<'a>(&'a self, kind: RecordKind, ids: &'a [String]) -> Answer<'a, Vec<(String, Vec<GenreShare>)>>;
+    fn relations_of<'a>(&'a self, of: &'a RecordRef, kept: Option<&'a str>) -> Answer<'a, Option<Relations>>;
 }
 
 impl<S: MetadataSource> AnySource for S {
@@ -97,6 +100,9 @@ impl<S: MetadataSource> AnySource for S {
     }
     fn genres_of<'a>(&'a self, kind: RecordKind, ids: &'a [String]) -> Answer<'a, Vec<(String, Vec<GenreShare>)>> {
         Box::pin(self.genres(kind, ids))
+    }
+    fn relations_of<'a>(&'a self, of: &'a RecordRef, kept: Option<&'a str>) -> Answer<'a, Option<Relations>> {
+        Box::pin(self.relations(of, kept))
     }
 }
 

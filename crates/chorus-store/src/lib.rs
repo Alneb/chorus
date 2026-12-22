@@ -63,6 +63,7 @@ mod playlist;
 mod playlist_mirror;
 mod queue;
 mod rating;
+mod relations;
 mod release_facts;
 mod remote;
 mod review;

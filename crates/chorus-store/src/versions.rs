@@ -170,7 +170,26 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let tracks = crate::browse::id_list(&rows.iter().filter_map(|r| r.track).collect::<Vec<_>>())?;
+        // Other artists' recordings of the same work: covers, and the song a cover is of.
+        let covers: Vec<Cover> = sqlx::query_as(
+            "SELECT DISTINCT w.recording_id AS asked, r.id, r.uuid AS uid, a.text AS title, r.version, r.duration_ms, r.owned,
+                    (SELECT t.id FROM track t JOIN release e ON e.id = t.release_id WHERE t.recording_id = r.id AND e.hidden = 0
+                       ORDER BY EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, e.owned DESC, t.id LIMIT 1) AS track
+             FROM recording_work w JOIN recording_work o ON o.work_id = w.work_id AND o.recording_id <> w.recording_id
+             JOIN recording mine ON mine.id = w.recording_id JOIN recording r ON r.id = o.recording_id
+             JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
+             WHERE w.recording_id IN (SELECT value FROM json_each(?1)) AND w.kind <> 'medley' AND o.kind <> 'medley' AND (?2 OR r.hidden = 0)
+               AND NOT EXISTS (SELECT 1 FROM artist_credit_part x JOIN artist_credit_part y ON y.artist_id = x.artist_id
+                               WHERE x.credit_id = mine.credit_id AND y.credit_id = r.credit_id)
+             ORDER BY w.recording_id, r.owned DESC, a.text, r.id",
+        )
+        .bind(recordings)
+        .bind(hidden)
+        .fetch_all(self.reader())
+        .await?;
+        let tracks = crate::browse::id_list(
+            &rows.iter().filter_map(|r| r.track).chain(covers.iter().filter_map(|c| c.track)).collect::<Vec<_>>(),
+        )?;
         let on: HashMap<i64, (String, String)> = sqlx::query!(
             r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", n.text AS "album!: String" FROM track t
                JOIN release_alias n ON n.release_id = t.release_id AND n.is_primary = 1
@@ -192,6 +211,19 @@ impl Store {
                 duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
                 owned: r.owned,
                 is_song: r.is_song,
+                track: on.as_ref().map(|(t, _)| uid_of("track", t.clone())).transpose()?,
+                album: on.map(|(_, album)| album),
+            });
+        }
+        for c in covers {
+            let on = c.track.and_then(|t| on.get(&t)).cloned();
+            out.entry(c.asked).or_default().push(VersionHere {
+                uid: uid_of("recording", c.uid)?,
+                title: c.title,
+                version: opt_wire("recording", "version", c.version, RecordingVersion::parse)?,
+                duration_ms: c.duration_ms.and_then(|d| u64::try_from(d).ok()),
+                owned: c.owned,
+                is_song: false,
                 track: on.as_ref().map(|(t, _)| uid_of("track", t.clone())).transpose()?,
                 album: on.map(|(_, album)| album),
             });
@@ -221,7 +253,19 @@ impl Store {
     }
 }
 
-/// Another recording of a song that is here.
+/// A recording of the same work by somebody else, as it is read.
+#[derive(sqlx::FromRow)]
+struct Cover {
+    asked: i64,
+    uid: String,
+    title: String,
+    version: Option<String>,
+    duration_ms: Option<i64>,
+    owned: bool,
+    track: Option<i64>,
+}
+
+/// Another recording of a song that is here: a version of it, or somebody's cover.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VersionHere {
     pub uid: Uid<Recording>,

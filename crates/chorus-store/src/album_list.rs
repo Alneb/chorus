@@ -147,11 +147,8 @@ impl Store {
             "SELECT source, album, songs, asked_with <> {SONGS_KEY} album_list.release_id) AND songs IS NULL
                  OR ifnull(check_again_at <= ?, 0) FROM album_list WHERE release_id = ?"
         );
-        let row: Option<(Option<String>, Option<String>, Option<String>, bool)> = sqlx::query_as(audited(sql))
-            .bind(now.0)
-            .bind(release.raw())
-            .fetch_optional(self.reader())
-            .await?;
+        let row: Option<(Option<String>, Option<String>, Option<String>, bool)> =
+            sqlx::query_as(audited(sql)).bind(now.0).bind(release.raw()).fetch_optional(self.reader()).await?;
         Ok(row.map(|(source, album, songs, stale)| AlbumList {
             from: source.zip(album),
             songs: songs.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
@@ -170,11 +167,8 @@ impl Store {
                AND (l.release_id IS NULL OR l.check_again_at <= ? OR l.numbered_with IS NOT {SONGS_KEY} r.id))
              ORDER BY r.owned DESC, l.release_id IS NOT NULL, r.id LIMIT ?"
         );
-        let ids: Vec<i64> = sqlx::query_scalar(audited(sql))
-            .bind(now.0)
-            .bind(i64::from(limit))
-            .fetch_all(self.reader())
-            .await?;
+        let ids: Vec<i64> =
+            sqlx::query_scalar(audited(sql)).bind(now.0).bind(i64::from(limit)).fetch_all(self.reader()).await?;
         Ok(ids.into_iter().map(Id::from_raw).collect())
     }
 }
@@ -227,13 +221,11 @@ impl WriteTx {
         let gone = self.doubles_off(&rows, &mut steps).await?;
         done.moved = u32::try_from(gone.len()).unwrap_or(u32::MAX);
         let rows: Vec<Row> = rows.into_iter().filter(|r| !gone.contains(&r.id)).collect();
-        let list: Vec<ListedSong> = kept
-            .as_ref()
-            .and_then(|k| k.1.as_deref())
-            .and_then(|s| serde_json::from_str(s).ok())
-            .unwrap_or_default();
+        let list: Vec<ListedSong> =
+            kept.as_ref().and_then(|k| k.1.as_deref()).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
         for (row, disc, position) in places(&rows, &list) {
-            let medium = if i64::from(disc) == row.disc { row.medium } else { self.disc_of(raw, disc, &mut steps).await? };
+            let medium =
+                if i64::from(disc) == row.disc { row.medium } else { self.disc_of(raw, disc, &mut steps).await? };
             let mut before = one("position", Value::Null);
             before.insert("number".into(), Value::Null);
             before.insert("medium_id".into(), json!(row.medium));
@@ -250,21 +242,18 @@ impl WriteTx {
         let bare = rows.iter().filter(|r| !r.is_numbered()).count();
         done.unknown = u32::try_from(bare).unwrap_or(u32::MAX).saturating_sub(done.numbered);
         if !steps.is_empty() {
-            let why = Decision {
-                actor: Actor::Auto,
-                evidence: Vec::new(),
-                confidence: None,
-                scorer: None,
-                features: None,
-            };
+            let why =
+                Decision { actor: Actor::Auto, evidence: Vec::new(), confidence: None, scorer: None, features: None };
             let payload = json!({"entity": "release", "id": raw, "field": "numbers", "numbered": done.numbered,
                 "moved": done.moved, "unknown": done.unknown, "from": kept.and_then(|k| k.0)});
             let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
-            self.write_event(&crate::library::public_id(), "set_override", &why.actor, &payload, &why, Some(&undo)).await?;
+            self.write_event(&crate::library::public_id(), "set_override", &why.actor, &payload, &why, Some(&undo))
+                .await?;
             self.record(Change::Release { id: release, op: Op::Upsert });
         }
         // Undone by hand, it isn't done again until the album's songs change.
-        let sql = format!("UPDATE album_list SET numbered_with = {SONGS_KEY} album_list.release_id) WHERE release_id = ?");
+        let sql =
+            format!("UPDATE album_list SET numbered_with = {SONGS_KEY} album_list.release_id) WHERE release_id = ?");
         sqlx::query(audited(sql)).bind(raw).execute(self.conn()).await?;
         Ok(done)
     }
