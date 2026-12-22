@@ -39,6 +39,7 @@
 
   const named = (of: Found["providers"]): string => of.map((p) => provider(p.provider)).join(", ");
   const late = (r: Found): Found["providers"] => r.providers.filter((p) => p.outcome === "late");
+  const failed = (r: Found): Found["providers"] => r.providers.filter((p) => p.outcome !== "ok" && p.outcome !== "late");
   /** The answer once the slow ones are in, for the words it belongs to. */
   let fuller: { words: string; found: Found } | undefined = $state.raw();
   let waiting = $state(false);
@@ -102,9 +103,9 @@
       {/each}
     </ul>
     {#if slow.length > 0}<p role="status">{waiting ? `Still asking ${named(slow)}…` : `${named(slow)} didn’t answer in time.`}</p>{/if}
-    {#each r.providers.filter((p) => p.outcome !== "ok" && p.outcome !== "late") as p (p.provider)}
-      <p>{provider(p.provider)} didn’t answer: {p.message ?? p.outcome}</p>
-    {/each}
+    {#if failed(r).length > 0}
+      <p title={failed(r).map((p) => `${provider(p.provider)}: ${p.message ?? p.outcome}`).join("\n")}>{named(failed(r))} didn’t answer, so there may be more.</p>
+    {/if}
   {/snippet}
 </Load>
 

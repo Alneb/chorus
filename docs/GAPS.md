@@ -55,23 +55,23 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
-| B: discovery (M8 stream tier) | 24 | 17 | 20 | 61 |
-| C: TUI (rest of M3) | 44 | 9 | 16 | 69 |
+| B: discovery (M8 stream tier) | 25 | 17 | 19 | 61 |
+| C: TUI (rest of M3) | 45 | 9 | 15 | 69 |
 | D: web (M6) | 37 | 9 | 7 | 53 |
-| E: clean and complete (M4 + M5) | 20 | 12 | 28 | 60 |
+| E: clean and complete (M4 + M5) | 21 | 12 | 27 | 60 |
 | F: later milestones (M7, M9–M14) | 7 | 9 | 32 | 48 |
-| **all** | 194 | 65 | 103 | 362 |
+| **all** | 197 | 65 | 100 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 39 | 5 | 11 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 44 | 10 | 7 | 61 |
-| M4 | 21 | 9 | 16 | 46 |
+| M4 | 22 | 9 | 15 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
-| M6 | 32 | 8 | 8 | 48 |
+| M6 | 33 | 8 | 7 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 21 | 16 | 22 | 59 |
+| M8 | 22 | 16 | 21 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
@@ -335,7 +335,7 @@ would belong to.
 | G-310 | done | M8 | B | A kept stream shows per user: today one member loving or playlisting a stream shows it in everybody's library (the view `recording_shown` has no user; session 009 wants the user who kept it only) | [DISCOVERY](design/DISCOVERY.md) |
 | G-311 | done | M8 | B | Cover art for streams: the provider's thumbnail is dropped when a hit is materialised, so a kept stream has no cover. **Built (session 017):** kept when the song gets its place; `discover/cover.rs` | [DISCOVERY](design/DISCOVERY.md) |
 | G-312 | missing | M8 | B | Streams nobody kept: their rows stay (hidden) after a play; clear those without a listen, like or playlist entry in housekeeping | [DISCOVERY](design/DISCOVERY.md) |
-| G-313 | missing | M8 | B | A materialised video keeps "(Official Video)" and the like in its title; strip them by the title rules when the metadata branch's rules are in | [DISCOVERY](design/DISCOVERY.md) |
+| G-313 | done | M8 | B | A materialised video keeps "(Official Video)" and the like in its title; strip them by the title rules when the metadata branch's rules are in **Done (2026-12-22):** `without_noise` (chorus-domain) at every new video, and `upload_names::repair` for the titles kept before 2026-12-22 | [DISCOVERY](design/DISCOVERY.md) |
 | G-366 | done | M8 | B | Albums and artists open in full (owner, 2026-12-13): every track and how it plays, an artist's missing albums, one save **Built (2026-12-13):** the service, the API, client-core, the TUI and the web pages; saving looks for the missing songs in the background | [REFACTOR-discovery-unified](history/REFACTOR-discovery-unified.md) |
 | G-367 | missing | M6 | C | TUI: the Latin reading beside names and lyrics in other scripts (client-core `romanise`; the web shows it) **The terminal app gets fixes only (owner, 2026-12-22):** its part isn't planned. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-368 | missing | M6 | C | Sorting by a generated Latin reading where no source gives a sort name | [METADATA](design/METADATA.md) |
@@ -356,7 +356,7 @@ would belong to.
 | G-383 | done | M3 | B | Connect liveness: the server now closes a socket silent for 90 s and client-core reconnects after 90 s without a frame, so a dozing phone no longer stays in the device list as a ghost; a transfer to a device that never starts still claims it plays (no start acknowledgement) **Built (2026-12-22):** the old device plays on until the new one answers, and gets the music back, with the reason, when the new one can't play it | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-384 | missing | M8 | B | The catalogue link sweep's slow statement (`SELECT typeof(t.sp_id) …` on the live file) is the shared head of every catalogue lookup; which tail was slow, and its plan, need the real file | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-385 | missing | M8 | B | The catalogue reader still orders by popularity (`by_isrc`, the text lookups' `MAX_ROWS`); the owner said "dont use popularity" (2026-12-14, about pictures): ask whether that covers lookups | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
-| G-386 | missing | M6 | C | Discover's "didn't answer" lines: one per provider at the top of the page; the owner wants one quiet line or an indicator (the web UI work; the data is `providers[].outcome`) | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
+| G-386 | done | M6 | C | Discover's "didn't answer" lines: one per provider at the top of the page; the owner wants one quiet line or an indicator (the web UI work; the data is `providers[].outcome`) **Done (2026-12-22):** One quiet line names the services that didn’t answer; what each said is its tooltip | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-387 | missing | M8 | B | Later (owner, 2026-12-14): song recommendations from the catalogue's audio features, and a stronger catalogue voice in artist suggestions | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-388 | missing | M8 | C | An artist page from MusicBrainz asks for up to ~30 pictures at once on its first view, paced one source request at a time (`Web` interval): the first view fills in over seconds; a background prefetch of the suggested artists' and albums' pictures would hide it | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-314 | done | M8 | B | Discover is a home, not just a search bar (owner, 2026-12-12): shelves (ListenBrainz weeklies, release radar, recommendations, related artists) with search as one part of it; the layout half of G-186, filled by G-180–G-184 **Built (2026-12-13):** `GET /api/discover/home` with artists for you, albums you don't have, songs to try and rediscover, in the TUI and the web. Left: the radar **Done (2026-12-22):** the radar is there too (G-182) | [TUI](design/TUI.md) |
@@ -414,7 +414,7 @@ would belong to.
 | G-422 | missing | M8 | B | Downloading an artist's whole catalogue in one step: “Download” is on playlists and “Download the rest” on album pages, not on artist pages | [DISCOVERY](design/DISCOVERY.md) |
 | G-423 | done | M4 | E | A download's name doesn't know how many discs the album has, so disc 1 of a two-disc album gets no disc number while disc 2 does **Built (2026-12-22):** the edition's discs in the library are counted | [REFACTOR-downloads-live](history/REFACTOR-downloads-live.md) |
 | G-430 | done | M4 | E | A copy longer than 30 s is scanned while it runs (the watcher's cap on a burst), so a move between file systems is indexed as new files before the old ones vanish, and what a detected move keeps (the copy's service) is lost; skip files younger than the quiet window, or let the cap grow while files keep arriving **Built (2026-12-22):** the cap grows while files keep arriving | [API-CURATION](design/API-CURATION.md) |
-| G-431 | missing | M4 | E | A disk mounted *inside* a library directory is not noticed by the watcher (only the directory itself is compared), so its files wait for a scan and changes on it are not seen until the directory is watched afresh | [API-CURATION](design/API-CURATION.md) |
+| G-431 | done | M4 | E | A disk mounted *inside* a library directory is not noticed by the watcher (only the directory itself is compared), so its files wait for a scan and changes on it are not seen until the directory is watched afresh **Done (2026-12-22):** The watcher compares the mounts below each library directory (`/proc/self/mountinfo`); a disk mounted inside is watched and scanned within a minute | [API-CURATION](design/API-CURATION.md) |
 | G-440 | done | M4 | E | A picture that could not be fetched just now (archive slow or busy) is answered as "no picture" and kept for an hour by browsers; tell a passing failure from "none" and do not let it be cached **Done (session 020):** answered 502, not cached, and the page tries again | [REFACTOR-identification](history/REFACTOR-identification.md) |
 | G-441 | done | M4 | E | A rejected question leaves no event, so it cannot be undone from the history; record rejects in the journal with their inverse **Built (2026-12-22):** a `separate` event, undoable | [API-CURATION](design/API-CURATION.md) |
 

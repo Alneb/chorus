@@ -1105,7 +1105,8 @@ search, materialise, play whole and by range, love, playlist beside an owned son
 - **An "Artist - Title" video** gives its artist from the title, not from the channel (owner: no
   channel names as artists).
 - **Limits, registered:** per-user showing [G-310], cover art for streams [G-311], clearing streams
-  nobody kept [G-312], "(Official Video)" in a kept video's title [G-313].
+  nobody kept [G-312]. What only tells of the upload ("(Official Video)") is left out of a kept video's
+  title, in any language [G-313].
 
 **B2 as built** (session 014; [REFACTOR-discovery-b2.md](../history/REFACTOR-discovery-b2.md)): SoundCloud
 through the sidecar (its search API via yt-dlp's extractor; DRM and 30 s preview tracks dropped;

@@ -173,8 +173,9 @@ What it still misses:
 
 - **A copy of more than 15 minutes.** The limit scans in the middle of it, so such a move between
   disks still looks like new files.
-- **A disk mounted inside a library directory.** Only the library directory's own mount is compared
-  [G-431].
+- **A disk taken out from inside a library directory** asks for no scan: its songs stay listed until
+  the next one, since the disk may come back. One mounted there is watched and scanned within a
+  minute [G-431].
 - **Kernels before 6.8** have no mount id that is never reused (`STATX_MNT_ID_UNIQUE`). They give the
   older id, which the next mount may get again, so a remount inside one minute can still be missed
   there. Before 5.8 there is none, and only the device and inode are compared.

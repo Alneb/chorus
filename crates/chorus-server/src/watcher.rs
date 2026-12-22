@@ -17,7 +17,8 @@
 //! (a new inotify instance, nothing left of the old one) leaves the others alone, and is watched as
 //! the device, inode and *mount* it was: a disk mounted again or a directory made again is watched
 //! afresh, even when it was away for less than a check, since every mount has a new id. One that
-//! comes back holding files gets a scan. Network file systems (NFS, SMB/CIFS) send no events for changes made on other
+//! comes back holding files gets a scan. So does a disk mounted *inside* a library directory; one
+//! taken out is only watched no longer, since its songs may be back with it [G-431]. Network file systems (NFS, SMB/CIFS) send no events for changes made on other
 //! machines: there, only the start-up scan and the ones a person asks for see them [G-092].
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -289,17 +290,28 @@ fn look(path: &Path) -> Entry {
 
 /// A directory as it was watched. A disk mounted again, or a directory removed and made again, is
 /// another one, and its old watch is gone with the old one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Ident {
     dev: u64,
     ino: u64,
     /// The mount it is on. The same disk mounted again keeps its device and inode, and notify
     /// says nothing of an unmount (`IN_UNMOUNT`), so only this tells. 0: the system has none.
     mount: u64,
+    /// The disks mounted below it, each with its mount's id.
+    inside: BTreeMap<PathBuf, u64>,
+}
+
+impl Ident {
+    /// Whether this look has something to scan that `before` hadn't: another directory, or a disk
+    /// mounted inside it since.
+    fn brings(&self, before: &Self) -> bool {
+        (self.dev, self.ino, self.mount) != (before.dev, before.ino, before.mount)
+            || self.inside.iter().any(|(at, id)| before.inside.get(at) != Some(id))
+    }
 }
 
 /// A look at a library directory.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Look {
     There(Ident),
     Gone,
@@ -318,12 +330,52 @@ fn look_at(dir: &Path) -> Look {
     let wanted = StatxFlags::TYPE | StatxFlags::INO | StatxFlags::MNT_ID | MNT_ID_UNIQUE;
     match statx(CWD, dir, AtFlags::empty(), wanted) {
         Ok(s) if FileType::from_raw_mode(s.stx_mode.into()).is_dir() => {
-            Look::There(Ident { dev: makedev(s.stx_dev_major, s.stx_dev_minor), ino: s.stx_ino, mount: s.stx_mnt_id })
+            let dev = makedev(s.stx_dev_major, s.stx_dev_minor);
+            Look::There(Ident { dev, ino: s.stx_ino, mount: s.stx_mnt_id, inside: mounted_inside(dir) })
         }
         Ok(_) | Err(Errno::NOENT | Errno::NOTDIR) => Look::Gone,
         Err(Errno::NOSYS) => look_without_mount(dir),
         Err(_) => Look::Unsure,
     }
+}
+
+/// The mounts below `dir`, as the kernel lists them for this process.
+#[cfg(target_os = "linux")]
+fn mounted_inside(dir: &Path) -> BTreeMap<PathBuf, u64> {
+    let Ok(real) = dir.canonicalize() else { return BTreeMap::new() };
+    let list = std::fs::read("/proc/self/mountinfo").unwrap_or_default();
+    mounts_below(&list, &real)
+}
+
+/// The mounts of a `mountinfo` list below `dir`: the first field is the mount's id, the fifth its place.
+#[cfg(target_os = "linux")]
+fn mounts_below(list: &[u8], dir: &Path) -> BTreeMap<PathBuf, u64> {
+    use std::os::unix::ffi::OsStringExt as _;
+    let mount = |line: &[u8]| {
+        let mut fields = line.split(|b| *b == b' ');
+        let id = std::str::from_utf8(fields.next()?).ok()?.parse().ok()?;
+        let at = PathBuf::from(std::ffi::OsString::from_vec(unescaped(fields.nth(3)?)));
+        (at != dir && at.starts_with(dir)).then_some((at, id))
+    };
+    list.split(|b| *b == b'\n').filter_map(mount).collect()
+}
+
+/// A field of `mountinfo` as it is: a space, tab, newline or backslash is written `\ooo` there.
+#[cfg(target_os = "linux")]
+fn unescaped(field: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(field.len());
+    let mut rest = field;
+    while let Some((&first, after)) = rest.split_first() {
+        let code = after.get(..3).filter(|_| first == b'\\').and_then(|o| std::str::from_utf8(o).ok());
+        if let Some(byte) = code.and_then(|o| u8::from_str_radix(o, 8).ok()) {
+            out.push(byte);
+            rest = after.get(3..).unwrap_or_default();
+        } else {
+            out.push(first);
+            rest = after;
+        }
+    }
+    out
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -333,7 +385,7 @@ fn look_at(dir: &Path) -> Look {
 
 /// Without `statx` only a directory's presence is known.
 fn look_without_mount(dir: &Path) -> Look {
-    if dir.is_dir() { Look::There(Ident { dev: 0, ino: 0, mount: 0 }) } else { Look::Gone }
+    if dir.is_dir() { Look::There(Ident { dev: 0, ino: 0, mount: 0, inside: BTreeMap::new() }) } else { Look::Gone }
 }
 
 /// One library directory's watch. Dropping it ends every watch below the directory.
@@ -420,22 +472,25 @@ fn rewatch(
     let mut came = false;
     for dir in wanted {
         let now = look(dir);
-        let same = |w: &Watch| match now {
-            Look::There(ident) => ident == w.ident,
+        let same = |w: &Watch| match &now {
+            Look::There(ident) => *ident == w.ident,
             Look::Gone => false,
             Look::Unsure => true,
         };
         if !afresh.contains(dir) && roots.get(dir).is_some_and(same) {
             continue;
         }
-        if roots.remove(dir).is_some() {
+        let before = roots.remove(dir);
+        if before.is_some() {
             info!(dir = %dir.display(), "a library directory is watched afresh (moved, remounted or events lost)");
         }
         let Look::There(ident) = now else { continue };
+        // Lost events come with their own scan; a disk taken out asks for none.
+        let news = before.is_none_or(|w| afresh.contains(dir) || ident.brings(&w.ident));
         match watch_dir(dir, ident, shared) {
             Ok(watch) => {
                 info!(dir = %dir.display(), "watching a library directory");
-                came |= std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some());
+                came |= news && std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some());
                 roots.insert(dir.clone(), watch);
             }
             Err(e) => warn!(dir = %dir.display(), error = %e, "can't watch a library directory"),
@@ -666,11 +721,43 @@ mod tests {
         std::fs::create_dir_all(tmp.path().join("A")).unwrap();
         let (mut roots, wanted) = (BTreeMap::new(), vec![tmp.path().to_path_buf()]);
         let shared = Arc::new(Shared::default());
-        let on = |mount| move |_: &Path| Look::There(Ident { dev: 7, ino: 2, mount });
+        let on = |mount| move |_: &Path| Look::There(Ident { dev: 7, ino: 2, mount, inside: BTreeMap::new() });
         assert!(rewatch(&mut roots, &wanted, &shared, on(1)));
         assert!(!rewatch(&mut roots, &wanted, &shared, |_| Look::Unsure), "kept");
         assert!(!rewatch(&mut roots, &wanted, &shared, on(1)), "the same watch goes on");
         assert!(rewatch(&mut roots, &wanted, &shared, on(2)), "mounted again: a fresh watch, and a scan");
+    }
+
+    /// A disk mounted inside a library directory is watched and scanned; taken out, only the watch
+    /// changes [G-431].
+    #[test]
+    fn a_disk_mounted_inside_is_seen() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("Disk")).unwrap();
+        let (mut roots, wanted) = (BTreeMap::new(), vec![tmp.path().to_path_buf()]);
+        let shared = Arc::new(Shared::default());
+        let with = |disk: Option<u64>| {
+            move |dir: &Path| {
+                let inside = disk.map(|id| (dir.join("Disk"), id)).into_iter().collect();
+                Look::There(Ident { dev: 7, ino: 2, mount: 1, inside })
+            }
+        };
+        assert!(rewatch(&mut roots, &wanted, &shared, with(None)));
+        assert!(rewatch(&mut roots, &wanted, &shared, with(Some(40))), "mounted: a scan");
+        assert!(!rewatch(&mut roots, &wanted, &shared, with(Some(40))), "the same disk");
+        assert!(rewatch(&mut roots, &wanted, &shared, with(Some(41))), "another disk there");
+        assert!(!rewatch(&mut roots, &wanted, &shared, with(None)), "taken out: no scan");
+        assert!(roots.values().all(|w| w.ident.inside.is_empty()), "but looked at afresh");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_mounts_below_a_directory_are_read() {
+        let list = b"22 1 0:21 / / rw - ext4 /dev/a rw\n\
+            40 22 8:1 / /music rw - ext4 /dev/b rw\n\
+            41 40 8:2 / /music/Old\\040disk rw,noatime shared:5 - ext4 /dev/c rw\n\
+            42 22 8:3 / /musicals rw - ext4 /dev/d rw\n";
+        assert_eq!(mounts_below(list, Path::new("/music")), BTreeMap::from([(PathBuf::from("/music/Old disk"), 41)]));
     }
 
     /// The kernel names the mount a directory is on, the same at every look.
