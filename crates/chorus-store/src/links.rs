@@ -337,7 +337,7 @@ impl Store {
         matched: bool,
     ) -> Result<Vec<UnlinkedKey>> {
         let (u, t, limit, matched) = (user.raw(), now.0, i64::from(limit), i64::from(matched));
-        let after = after.map_or(0, |id| id.raw());
+        let after = after.map_or(0, ListenId::raw);
         let rows = sqlx::query!(
             r#"SELECT l.id AS "id!: i64", l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number,
                       l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client

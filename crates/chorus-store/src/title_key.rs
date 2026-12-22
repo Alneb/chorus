@@ -102,7 +102,7 @@ mod tests {
             .unwrap();
         assert_eq!(titled(&store, "Something else").await, [song]);
         fill(&store.writer).await.unwrap();
-        assert!(titled(&store, "Something else").await.is_empty());
+        assert_eq!(titled(&store, "Something else").await, Vec::new());
         let found = store.recordings_titled("Äther – Hunter's Moon", 10).await.unwrap();
         assert_eq!((found[0].id, found[0].artist.as_str()), (song, "Burial"));
         assert_eq!(found[0].releases, ["Untrue"]);
