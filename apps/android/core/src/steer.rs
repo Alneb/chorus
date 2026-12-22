@@ -85,7 +85,7 @@ pub fn place_of(source: &ContextRef, shelf: &Shelf) -> Option<Place> {
         ContextRef::Playlist { id } => library.playlist(*id).map(|_| Place::Playlist { id: id.to_string() }),
         ContextRef::Artist { id } => {
             library.artists.iter().any(|a| a.id == *id).then(|| Place::Artist { id: id.to_string() })
-        },
+        }
         ContextRef::Library => Some(Place::Songs),
         ContextRef::Liked => Some(Place::Loved),
         ContextRef::Search { .. } | ContextRef::Mix | ContextRef::Tracks => None,

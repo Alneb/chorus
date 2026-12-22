@@ -200,6 +200,8 @@ pub struct Page {
     pub starred: bool,
     pub stars: u8,
     pub hidden: bool,
+    /// An artist the person hates.
+    pub refused: bool,
 }
 
 /// Where songs are played from: the queue says so, and goes on through it.

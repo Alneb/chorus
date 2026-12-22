@@ -125,7 +125,7 @@ impl Shelf {
                 streams: t.streamed.map(service),
                 own: self.own(t.recording, t.streamed.is_some()),
                 pinned: self.pins.contains(&Pin::Track(id)),
-                kept_with: self.covered.get(&id).map(|name| name.to_string()),
+                kept_with: self.covered.get(&id).map(ToString::to_string),
                 ..self.marked(t.recording)
             });
         }
@@ -153,7 +153,7 @@ impl Shelf {
             streams: t.streamed.map(service),
             own: self.own(t.recording, t.streamed.is_some()),
             pinned: self.pins.contains(&Pin::Track(t.id)),
-            kept_with: self.covered.get(&t.id).map(|name| name.to_string()),
+            kept_with: self.covered.get(&t.id).map(ToString::to_string),
             ..self.marked(t.recording)
         }
     }
@@ -241,17 +241,18 @@ impl Shelf {
     }
 
     /// The marks of an album or an artist page.
-    fn page_marks(&self, place: &Place) -> (bool, u8, bool) {
+    fn page_marks(&self, place: &Place) -> (bool, u8, bool, bool) {
         let on = match place {
             Place::Album { id } => id.parse().ok().map(TargetRef::ReleaseGroup),
             Place::Artist { id } => id.parse().ok().map(TargetRef::Artist),
             _ => None,
         };
-        on.map_or((false, 0, false), |on| {
+        on.map_or((false, 0, false, false), |on| {
             (
                 self.marks.stars.contains(&on),
                 self.marks.ratings.get(&on).map_or(0, |s| s.get()),
                 self.marks.hidden.contains(&on),
+                self.marks.refused.contains(&on),
             )
         })
     }
@@ -473,9 +474,10 @@ impl Shelf {
             starred: false,
             stars: 0,
             hidden: false,
+            refused: false,
         };
-        let (starred, stars, hidden) = self.page_marks(place);
-        let page = Page { starred, stars, hidden, ..page };
+        let (starred, stars, hidden, refused) = self.page_marks(place);
+        let page = Page { starred, stars, hidden, refused, ..page };
         Some(match place {
             Place::Album { id } => {
                 let id = id.parse().ok()?;

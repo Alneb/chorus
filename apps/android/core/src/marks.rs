@@ -50,6 +50,20 @@ impl Chorus {
         let target = target(&live, &place)?;
         self.on_core(send(live, Op::Exclude { target, scope: ExclusionScope::ShuffleRadio, on })).await
     }
+
+    /// Hate an artist, or take it back: never suggested, and out of shuffles, mixes and radios. Picked on
+    /// purpose they still play.
+    pub async fn refuse(self: Arc<Self>, artist: String, on: bool) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        let target = target(&live, &Place::Artist { id: artist })?;
+        self.on_core(async move {
+            for scope in [ExclusionScope::Recommendations, ExclusionScope::ShuffleRadio] {
+                send(live.clone(), Op::Exclude { target, scope, on }).await?;
+            }
+            Ok(())
+        })
+        .await
+    }
 }
 
 /// What a mark is put on.

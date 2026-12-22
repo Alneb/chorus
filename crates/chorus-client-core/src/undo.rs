@@ -24,7 +24,7 @@ fn ahead(q: &Queue) -> (Vec<Entry>, Vec<Entry>) {
         match row {
             Row::Entry { section: Section::Next, entry, .. } => user.push(entry),
             Row::Entry { section: Section::From, entry, .. } => rest.push(entry),
-            Row::Entry { .. } | Row::Heading { .. } => {},
+            Row::Entry { .. } | Row::Heading { .. } => {}
         }
     }
     (user, rest)
@@ -43,10 +43,9 @@ impl Undo {
             any.then_some(Self::Taken { user, rest, gone })
         };
         match op {
-            QueueOp::Append { tracks } | QueueOp::PlayNext { tracks } => Some(Self::Queued {
-                had: before.entries().iter().map(|e| e.id).collect(),
-                tracks: tracks.clone(),
-            }),
+            QueueOp::Append { tracks } | QueueOp::PlayNext { tracks } => {
+                Some(Self::Queued { had: before.entries().iter().map(|e| e.id).collect(), tracks: tracks.clone() })
+            }
             QueueOp::Remove { entries } => taken(entries.iter().copied().collect()),
             QueueOp::ClearUserQueue => taken(before.user().iter().map(|e| e.id).collect()),
             _ => None,
@@ -64,7 +63,7 @@ impl Undo {
                     .map(|e| e.id)
                     .collect();
                 if entries.is_empty() { Vec::new() } else { vec![QueueOp::Remove { entries }] }
-            },
+            }
             Self::Taken { user, rest, gone } => {
                 let mut ops = Vec::new();
                 let mine: Vec<_> = user.iter().filter(|e| gone.contains(&e.id)).collect();
@@ -101,7 +100,7 @@ impl Undo {
                     left = after;
                 }
                 ops
-            },
+            }
         }
     }
 }
@@ -119,7 +118,12 @@ mod tests {
     /// 1 plays, 7 8 9 are queued, 2 to 6 follow.
     fn queue() -> Queue {
         let mut q = Queue::default();
-        let start = QueueOp::PlayContext { source: ContextRef::Library, tracks: ts(&[1, 2, 3, 4, 5, 6]), start: Some(0), seed: 0 };
+        let start = QueueOp::PlayContext {
+            source: ContextRef::Library,
+            tracks: ts(&[1, 2, 3, 4, 5, 6]),
+            start: Some(0),
+            seed: 0,
+        };
         for op in [start, QueueOp::Append { tracks: ts(&[7, 8, 9]) }] {
             q.apply(op).unwrap();
         }
@@ -156,7 +160,9 @@ mod tests {
 
     #[test]
     fn a_cleared_queue_and_queued_songs_are_taken_back() {
-        for op in [QueueOp::ClearUserQueue, QueueOp::Append { tracks: ts(&[2, 11]) }, QueueOp::PlayNext { tracks: ts(&[8]) }] {
+        for op in
+            [QueueOp::ClearUserQueue, QueueOp::Append { tracks: ts(&[2, 11]) }, QueueOp::PlayNext { tracks: ts(&[8]) }]
+        {
             let mut q = queue();
             let was = order(&q);
             let undo = Undo::of(&q, &op).unwrap();

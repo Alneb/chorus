@@ -135,6 +135,8 @@ pub struct Marks {
     pub ratings: HashMap<TargetRef, Stars>,
     /// Kept out of shuffle and radio (`ExclusionScope::ShuffleRadio`).
     pub hidden: HashSet<TargetRef>,
+    /// Never suggested (`ExclusionScope::Recommendations`): a hated artist.
+    pub refused: HashSet<TargetRef>,
 }
 
 /// What a disc is called, when there are several.
@@ -471,9 +473,10 @@ fn or_empty<T: Default>(r: Result<T, ReadError>) -> Result<T, MirrorError> {
 pub async fn marks(mirror: &Mirror) -> Result<Marks, MirrorError> {
     let stars = or_empty(mirror.stars().await)?.into_iter().map(|s| s.target).collect();
     let ratings = or_empty(mirror.ratings().await)?.into_iter().map(|r| (r.target, r.stars)).collect();
-    let hidden =
-        or_empty(mirror.exclusions(Some(ExclusionScope::ShuffleRadio)).await)?.into_iter().map(|e| e.target).collect();
-    Ok(Marks { stars, ratings, hidden })
+    let kept_out = or_empty(mirror.exclusions(None).await)?;
+    let of = |scope| kept_out.iter().filter(|e| e.scope == scope).map(|e| e.target).collect();
+    let (hidden, refused) = (of(ExclusionScope::ShuffleRadio), of(ExclusionScope::Recommendations));
+    Ok(Marks { stars, ratings, hidden, refused })
 }
 
 pub async fn likes(mirror: &Mirror) -> Result<HashMap<RecordingUid, Feeling>, MirrorError> {

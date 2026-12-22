@@ -313,6 +313,10 @@ class Model(private val context: Context) : Listener {
   fun hate(song: Song) = attempt { core.hate(song.id, !song.hated) }
   fun rate(place: Place, stars: Int) = attempt { core.rate(place, stars.toUByte()) }
   fun star(place: Place, on: Boolean) = attempt { core.star(place, on) }
+  fun refuse(artist: String, name: String, on: Boolean) = attempt {
+    core.refuse(artist, on)
+    said.value = if (on) "$name is never suggested, shuffled or put in a mix again." else "$name is back in suggestions, shuffles and mixes."
+  }
   fun hide(place: Place, on: Boolean) = attempt { core.hide(place, on) }
   fun changeKeeping(to: KeepChoice) = attempt { core.changeKeeping(to) }
   fun keep(place: Place, on: Boolean) = attempt { core.keep(place, on) }
