@@ -148,7 +148,7 @@ class Model(private val context: Context) : Listener {
   /** A line for the bottom of the screen, once. */
   val said = MutableStateFlow<String?>(null)
   /** What can be done about the line that is said; it goes with the line. */
-  val offer = MutableStateFlow<Offer?>(null)
+  val remedy = MutableStateFlow<Remedy?>(null)
 
   /** What is loaded here is counted: the server sends music as set for mobile data. */
   @Volatile private var metered = false
@@ -280,7 +280,7 @@ class Model(private val context: Context) : Listener {
   /** Not twice by mistake; twice when asked. */
   fun hasAlready(playlist: Playlist, name: String, place: Place) {
     val text = "${playlist.name} has $name already"
-    offer.value = Offer(text, "Add again") { addTo(playlist, place) }
+    remedy.value = Remedy(text, "Add again") { addTo(playlist, place) }
     said.value = text
   }
   fun takeOut(playlist: String, entry: String) = attempt { core.takeOut(playlist, entry) }
@@ -436,7 +436,7 @@ class Model(private val context: Context) : Listener {
 
   /** Say what was done to the queue, and offer to take it back. */
   private fun backTaking(text: String) {
-    offer.value = Offer(text, "Undo", core::takeBack)
+    remedy.value = Remedy(text, "Undo", core::takeBack)
     said.value = text
   }
 
@@ -534,7 +534,7 @@ class Model(private val context: Context) : Listener {
 }
 
 /** A button beside the line `about`. */
-class Offer(val about: String, val does: String, val act: () -> Unit)
+class Remedy(val about: String, val does: String, val act: () -> Unit)
 
 /** What a person reads. */
 fun Trouble.said(): String = when (this) {
