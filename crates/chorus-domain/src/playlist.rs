@@ -86,6 +86,8 @@ crate::wire_enum! {
         M3u8 = "m3u8",
         Xspf = "xspf",
         Jspf = "jspf",
+        /// Navidrome's smart playlists: rules, no songs. Only read.
+        Nsp = "nsp",
     }
 }
 
@@ -97,6 +99,7 @@ impl FileFormat {
             "m3u8" | "m3u" => Some(Self::M3u8),
             "xspf" => Some(Self::Xspf),
             "jspf" => Some(Self::Jspf),
+            "nsp" => Some(Self::Nsp),
             _ => None,
         }
     }

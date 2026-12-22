@@ -17,6 +17,7 @@
 //!   matched entry keeps its id; if the playlist was also changed in chorus since, only the
 //!   file's additions are taken. An external playlist found again at another path (its file
 //!   moved) is recognised by `source_uri`, not imported twice.
+//! * **A `.nsp` file** is Navidrome's smart playlist: it becomes one here ([`super::rules`]).
 //! * Files under `Playlists/` are chorus' own mirrors and are never imported.
 //! * **Deleted stays deleted** (owner, session 006): deleting an imported playlist leaves a
 //!   tombstone for its source path and `source_uri`; importing skips it until it is restored
@@ -190,12 +191,14 @@ async fn date_entries(store: &Store, playlist: PlaylistId, doc: &Doc) -> Result<
     Ok(())
 }
 
-/// JSPF carries the most (MBIDs, the playlist's origin), M3U8 the least.
+/// Rules say more than the songs they gave; JSPF carries the most of those (MBIDs, the playlist's
+/// origin), M3U8 the least.
 fn richness(f: Format) -> u8 {
     match f {
-        Format::Jspf => 0,
-        Format::Xspf => 1,
-        Format::M3u8 => 2,
+        Format::Nsp => 0,
+        Format::Jspf => 1,
+        Format::Xspf => 2,
+        Format::M3u8 => 3,
     }
 }
 
@@ -246,6 +249,14 @@ pub async fn import_file(
     {
         return Ok(Imported::Unchanged(row.playlist));
     }
+    if at.format == Format::Nsp {
+        let done = import_rules(store, at, owner, known.map(|row| row.playlist), &bytes).await?;
+        if let Imported::Refreshed(p) | Imported::Created(p) = done {
+            count_entries(store, p, report).await?;
+            record(store, &location, p, at.format, &hash).await?;
+        }
+        return Ok(done);
+    }
     let Some(doc) = super::read(at.format, &bytes) else {
         tracing::warn!(path = %rel_str, format = ?at.format, "a playlist file doesn't read as its format; skipped");
         return Ok(Imported::Unreadable);
@@ -277,17 +288,8 @@ pub async fn import_file(
     }
 
     // New.
-    let mut entries = Vec::with_capacity(doc.entries.len());
-    for e in &doc.entries {
-        entries.push(NewEntry { matched: match_entry(store, e, at, cache).await?, hints: stored_hints(e, at) });
-    }
-    let name = doc
-        .title
-        .as_deref()
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .map_or_else(|| rel.file_stem().unwrap_or_default().to_string_lossy().into_owned(), str::to_owned)
-        .replace('/', "∕");
+    let entries = matched(store, &doc, at, cache).await?;
+    let name = name_of(doc.title.as_deref(), &rel);
     let folders = folders_of(rel.parent().unwrap_or(Path::new("")));
     let folder_refs: Vec<&str> = folders.iter().map(String::as_str).collect();
     let mut tx = store.write().await?;
@@ -301,6 +303,45 @@ pub async fn import_file(
     count_entries(store, playlist, report).await?;
     record(store, &location, playlist, at.format, &hash).await?;
     Ok(Imported::Created(playlist))
+}
+
+/// A file's songs, each with what this library has for it.
+async fn matched(store: &Store, doc: &Doc, at: FileAt<'_>, cache: &mut FindCache) -> Result<Vec<NewEntry>, SyncError> {
+    let mut entries = Vec::with_capacity(doc.entries.len());
+    for e in &doc.entries {
+        entries.push(NewEntry { matched: match_entry(store, e, at, cache).await?, hints: stored_hints(e, at) });
+    }
+    Ok(entries)
+}
+
+/// A `.nsp` file: the smart playlist it makes, or the one it made (`known`) with its new rules.
+async fn import_rules(
+    store: &Store,
+    at: FileAt<'_>,
+    owner: UserId,
+    known: Option<PlaylistId>,
+    bytes: &[u8],
+) -> Result<Imported, SyncError> {
+    let Some(said) = super::rules::read(at.file, bytes) else { return Ok(Imported::Unreadable) };
+    if let Some(playlist) = known {
+        super::rules::refresh(store, playlist, said).await?;
+        return Ok(Imported::Refreshed(playlist));
+    }
+    if store.import_deleted(owner, &[at.places.portable(at.file).as_str()]).await? {
+        return Ok(Imported::Deleted);
+    }
+    let rel = at.places.locate(at.file).map(|(_, rel)| PathBuf::from(rel)).unwrap_or_default();
+    let folders = folders_of(rel.parent().unwrap_or(Path::new("")));
+    let folders: Vec<&str> = folders.iter().map(String::as_str).collect();
+    Ok(Imported::Created(super::rules::create(store, owner, &folders, &rel, said).await?))
+}
+
+/// A playlist's name: what its file says, else the file's own.
+pub(super) fn name_of(said: Option<&str>, file: &Path) -> String {
+    said.map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map_or_else(|| file.file_stem().unwrap_or_default().to_string_lossy().into_owned(), str::to_owned)
+        .replace('/', "∕")
 }
 
 async fn count_entries(store: &Store, playlist: PlaylistId, report: &mut ImportReport) -> Result<(), SyncError> {
@@ -558,5 +599,38 @@ mod tests {
         assert_eq!(pa, ["owner/Mix.m3u8", "owner/Mix.xspf"]);
         assert!(pb.iter().all(|x| x.starts_with("owner/mix (") && !pa.contains(x)), "{pb:?}");
         assert_eq!(std::fs::read_dir(root.join("Playlists/owner")).unwrap().count(), 4);
+    }
+
+    /// A Navidrome smart playlist becomes one here, follows its file, and stays deleted.
+    #[tokio::test]
+    async fn an_nsp_file_makes_a_smart_playlist() {
+        let (store, dir) = store().await;
+        let root = dir.path();
+        let places = Places::load(&store, None).await.unwrap().unwrap();
+        add_file(&store, &file("Burial/Raver.ogg", "Raver", 3, Codec::Vorbis)).await;
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        tx.commit().await.unwrap();
+        let moods = root.join("Sync/Moods");
+        std::fs::create_dir_all(&moods).unwrap();
+        let nsp = moods.join("burial.nsp");
+        std::fs::write(&nsp, r#"{"name": "By Burial", "all": [{"is": {"artist": "burial"}}]}"#).unwrap();
+        std::fs::write(moods.join("odd.nsp"), r#"{"all": [{"is": {"bpm": 120}}]}"#).unwrap();
+
+        let r = import_dir(&store, &places, owner, root).await.unwrap();
+        assert_eq!((r.created, r.unreadable, r.entries), (1, 1, 1), "{r:?}");
+        let p = store.all_playlist_ids().await.unwrap()[0];
+        assert_eq!(store.playlist_place(p).await.unwrap().unwrap().name, "By Burial");
+        assert_eq!(import_dir(&store, &places, owner, root).await.unwrap().unchanged, 1);
+
+        std::fs::write(&nsp, r#"{"all": [{"is": {"artist": "nobody"}}]}"#).unwrap();
+        let r = import_dir(&store, &places, owner, root).await.unwrap();
+        assert_eq!((r.refreshed, r.entries), (1, 0), "{r:?}");
+        assert_eq!(store.playlist_entries(owner, p).await.unwrap().len(), 0);
+
+        let mut tx = store.write().await.unwrap();
+        tx.delete_playlist(owner, p).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(import_dir(&store, &places, owner, root).await.unwrap().deleted, 1);
     }
 }

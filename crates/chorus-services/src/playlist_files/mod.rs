@@ -10,8 +10,10 @@ pub mod jspf;
 mod links;
 pub mod m3u8;
 pub mod made;
+mod nsp;
 pub mod places;
 pub mod relocate;
+mod rules;
 pub mod sync;
 pub mod xspf;
 
@@ -51,6 +53,8 @@ pub fn write(format: Format, doc: &Doc) -> String {
         Format::M3u8 => m3u8::write(doc),
         Format::Xspf => xspf::write(doc),
         Format::Jspf => jspf::write(doc),
+        // Holds rules, not songs: no playlist is written as one (`Format::MIRRORED`).
+        Format::Nsp => String::new(),
     }
 }
 
@@ -60,6 +64,7 @@ pub fn read(format: Format, bytes: &[u8]) -> Option<Doc> {
         Format::M3u8 => Some(m3u8::read(&String::from_utf8_lossy(bytes))),
         Format::Xspf => xspf::read(bytes),
         Format::Jspf => jspf::read(bytes),
+        Format::Nsp => None,
     }
 }
 

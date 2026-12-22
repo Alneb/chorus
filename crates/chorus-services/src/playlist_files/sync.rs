@@ -319,7 +319,7 @@ fn location_of(format: Format, file: &Path, song: &Path) -> String {
     let p = rel.to_string_lossy();
     match format {
         Format::Xspf | Format::Jspf => encode_uri_path(&p),
-        Format::M3u8 => p.into_owned(),
+        Format::M3u8 | Format::Nsp => p.into_owned(),
     }
 }
 
@@ -388,7 +388,7 @@ fn absolute_location(location: &str, format: Format, playlist_file: &Path) -> Op
     let loc = match (location.strip_prefix("file://"), format) {
         (Some(rest), _) => decode_uri_path(rest),
         (None, Format::Xspf | Format::Jspf) => decode_uri_path(location),
-        (None, Format::M3u8) => location.to_owned(),
+        (None, Format::M3u8 | Format::Nsp) => location.to_owned(),
     };
     if loc.contains("://") {
         return None;

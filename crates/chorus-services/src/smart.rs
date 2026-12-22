@@ -55,6 +55,15 @@ impl Smart<'_> {
         Ok(rules.pick(&self.store.smart_songs(user, asked(rules)).await?, now(), 0))
     }
 
+    /// Fill one again; nothing when it has no rules.
+    pub(crate) async fn fill_one(&self, playlist: PlaylistId) -> Result<()> {
+        let place = self.store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
+        if let Some(rules) = self.store.smart_rules(playlist).await? {
+            self.fill(&SmartPlaylist { id: playlist, owner: place.owner, rules }).await?;
+        }
+        Ok(())
+    }
+
     async fn fill(&self, p: &SmartPlaylist) -> Result<bool> {
         let songs = self.store.smart_songs(p.owner, asked(&p.rules)).await?;
         self.fill_from(p, &songs).await

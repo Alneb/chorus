@@ -24,7 +24,7 @@ use tracing::{info, warn};
 #[derive(Debug, clap::Subcommand)]
 pub enum PlaylistCmd {
     /// Import the playlist files under a folder of the library as a user's playlists, where
-    /// they are (JSPF, XSPF, M3U8; one playlist per name). Safe to run again: unchanged files
+    /// they are (JSPF, XSPF, M3U8, NSP; one playlist per name). Safe to run again: unchanged files
     /// are skipped, changed ones refresh their playlist. Writes nothing to the library.
     Import {
         user: String,

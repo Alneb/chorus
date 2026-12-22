@@ -104,7 +104,7 @@ pub async fn scan_dirs_and_relink(
     Ok((reports, linked))
 }
 
-/// After a scan: import the playlist files (JSPF, XSPF, M3U8) under each scanned directory as
+/// After a scan: import the playlist files (JSPF, XSPF, M3U8, NSP) under each scanned directory as
 /// the oldest enabled admin's, when `playlist_import_at_scan` is on (the default; Navidrome's
 /// `AutoImportPlaylists` does the same for its first admin). An import only reads the library,
 /// so it runs in read-only mode too; chorus' own mirror folder is skipped by `import_dir`.

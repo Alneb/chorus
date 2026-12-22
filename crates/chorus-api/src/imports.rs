@@ -272,7 +272,7 @@ fn library_dir(root: &FsPath, dir: &str) -> Result<PathBuf, ApiError> {
     Ok(full)
 }
 
-/// Import the playlist files (JSPF, XSPF, M3U8) under a folder of the library as one user's
+/// Import the playlist files (JSPF, XSPF, M3U8, NSP) under a folder of the library as one user's
 /// playlists (the admin's own unless `owner` names another), where they are. Safe to run again:
 /// unchanged files are skipped, changed ones refresh their playlist, deleted imports stay
 /// deleted. Writes nothing to the library.

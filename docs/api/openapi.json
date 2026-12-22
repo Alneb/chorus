@@ -856,7 +856,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "Import the playlist files (JSPF, XSPF, M3U8) under a folder of the library as one user's\nplaylists (the admin's own unless `owner` names another), where they are. Safe to run again:\nunchanged files are skipped, changed ones refresh their playlist, deleted imports stay\ndeleted. Writes nothing to the library.",
+        "summary": "Import the playlist files (JSPF, XSPF, M3U8, NSP) under a folder of the library as one user's\nplaylists (the admin's own unless `owner` names another), where they are. Safe to run again:\nunchanged files are skipped, changed ones refresh their playlist, deleted imports stay\ndeleted. Writes nothing to the library.",
         "operationId": "admin_import_playlist_dir",
         "requestBody": {
           "content": {

@@ -102,7 +102,7 @@ docker exec chorus chorusd settings set playlist_dir /data/playlists
 Changing the playlist folder later moves the existing playlist files there. Song paths inside the
 files are always relative to the file.
 
-**Playlist files already in the library** (`.m3u8`, `.xspf`, `.jspf`) are imported after every
+**Playlist files already in the library** (`.m3u8`, `.xspf`, `.jspf`, and Navidrome's smart `.nsp`) are imported after every
 scan as the oldest enabled admin's playlists, in either case: importing only reads. Turn that off
 with `chorusd settings set playlist_import_at_scan false --by <admin>`. (Before this, a read-only
 setup used `CHORUS_PLAYLIST_SYNC_SECS=0`, which pauses the mirror but imports nothing.)
