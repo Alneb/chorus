@@ -14,6 +14,8 @@ use crate::{Result, Store, StoreError, WriteTx};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unmeasured {
     pub copy: Id<Copy>,
+    /// Its album's row: with `copy`, its place in the queue.
+    release: i64,
     pub dir: LibRoot,
     pub path: LibPath,
 }
@@ -30,22 +32,28 @@ fn json(l: Option<Loudness>) -> Result<String> {
 }
 
 impl Store {
-    /// Whole local files not measured yet, an album's together.
-    pub async fn unmeasured_copies(&self, limit: u32) -> Result<Vec<Unmeasured>> {
+    /// Whole local files not measured yet, an album's together: the ones queued behind `after`.
+    pub async fn unmeasured_copies(&self, after: Option<&Unmeasured>, limit: u32) -> Result<Vec<Unmeasured>> {
         let limit = i64::from(limit);
+        let (release, copy) = after.map_or((0, 0), |u| (u.release, u.copy.raw()));
         let rows = sqlx::query!(
-            r#"SELECT c.id AS "id!: i64", d.path AS "dir!: String", f.path AS "path!: String"
+            r#"SELECT c.id AS "id!: i64", t.release_id AS "release!: i64", d.path AS "dir!: String", f.path AS "path!: String"
                FROM copy c JOIN track t ON t.id = c.track_id JOIN file f ON f.id = c.file_id
                JOIN library_dir d ON d.id = f.dir_id
                WHERE c.loudness IS NULL AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-               ORDER BY t.release_id, c.id LIMIT ?"#,
+                 AND (t.release_id > ?1 OR (t.release_id = ?1 AND c.id > ?2))
+               ORDER BY t.release_id, c.id LIMIT ?3"#,
+            release,
+            copy,
             limit
         )
         .fetch_all(self.reader())
         .await?;
         rows.into_iter()
-            .filter_map(|r| Some((r.id, r.dir, LibPath::existing(r.path).ok()?)))
-            .map(|(id, dir, path)| Ok(Unmeasured { copy: Id::from_raw(id), dir: crate::browse::lib_dir(dir)?, path }))
+            .filter_map(|r| Some((r.id, r.release, r.dir, LibPath::existing(r.path).ok()?)))
+            .map(|(id, release, dir, path)| {
+                Ok(Unmeasured { copy: Id::from_raw(id), release, dir: crate::browse::lib_dir(dir)?, path })
+            })
             .collect()
     }
 }
@@ -111,5 +119,28 @@ impl WriteTx {
             self.record(Change::Assets { recording: Id::from_raw(recording) });
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+
+    use crate::testutil::{add_file, file, store};
+
+    /// A level is kept through a retag; "can't be measured" isn't: the file may have been replaced
+    /// by a good one of the same length.
+    #[tokio::test]
+    async fn an_unmeasurable_file_is_measured_again_once_it_changes() {
+        let (store, _dir) = store().await;
+        let mut f = file("Sync/t/1.opus", "One", 1, Codec::Opus);
+        add_file(&store, &f).await;
+        for (level, due) in [("null", 1), (r#"{"track":{"lufs_x100":-980,"peak_x100":40},"album":null}"#, 0)] {
+            sqlx::query("UPDATE copy SET loudness = ?").bind(level).execute(&store.writer).await.unwrap();
+            assert_eq!(store.unmeasured_copies(None, 9).await.unwrap().len(), 0);
+            f.size += 1;
+            add_file(&store, &f).await;
+            assert_eq!(store.unmeasured_copies(None, 9).await.unwrap().len(), due, "{level}");
+        }
     }
 }

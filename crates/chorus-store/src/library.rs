@@ -507,8 +507,8 @@ impl WriteTx {
         let updated = sqlx::query!(
             "UPDATE copy SET recording_id = ?, track_id = ?, codec = ?, duration_ms = ?, bitrate_kbps = ?,
                              sample_rate = ?, channels = ?, has_lrc = ?, status = 'present',
-                             -- Other audio, so measure it again; a retag keeps the level.
-                             loudness = CASE WHEN codec = ? AND duration_ms IS ? THEN loudness END
+                             -- Other audio, so measure it again (as one that couldn't be read); a retag keeps the level.
+                             loudness = CASE WHEN codec = ? AND duration_ms IS ? AND loudness <> 'null' THEN loudness END
              WHERE file_id = ? AND segment_start_ms IS NULL",
             recording,
             track,
