@@ -57,7 +57,8 @@ answer, and playing on another device. This is that plan. Asked the same day, th
 - A device the music was handed to that can't play it gives it back, and every device hears why [G-383].
 
 **Step 4: the rest offline.**
-- Playlists made, renamed and put in order offline: ids made by the client, sent in order [G-025].
+- Playlists made, renamed and put in order offline: ids made by the client, sent in order [G-025]. **Built.**
+  A change the server refuses is taken back on the device and holds up nothing behind it.
 - Genres and composers in the mirror [G-332]; search over playlists offline [G-027].
 - An artist's and album's extra shelves are kept, shown at once, and refreshed behind.
 

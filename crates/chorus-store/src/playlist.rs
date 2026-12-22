@@ -14,7 +14,7 @@
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Playlist, PlaylistEntry};
 use chorus_domain::id::{
-    Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, RecordingId, Uid, UserId,
+    Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, PlaylistUid, RecordingId, Uid, UserId,
 };
 use chorus_domain::link::StreamLookup;
 use chorus_domain::playlist::{
@@ -530,7 +530,28 @@ impl WriteTx {
         folder: Option<PlaylistFolderId>,
         name: &str,
     ) -> Result<PlaylistId> {
-        self.insert_playlist(owner, folder, name, None).await
+        self.insert_playlist(owner, folder, name, None, None).await
+    }
+
+    /// [`Self::create_playlist`] with the public id a client chose. A replay is harmless (MIRROR.md
+    /// §Writes): the owner's own playlist of that id is returned as it is; anyone else's is refused.
+    pub async fn create_playlist_as(
+        &mut self,
+        owner: UserId,
+        folder: Option<PlaylistFolderId>,
+        name: &str,
+        uuid: PlaylistUid,
+    ) -> Result<PlaylistId> {
+        let text = uuid.to_string();
+        let found =
+            sqlx::query!(r#"SELECT id AS "id!: i64", owner_id AS "owner!: i64" FROM playlist WHERE uuid = ?"#, text)
+                .fetch_optional(self.conn())
+                .await?;
+        match found {
+            Some(f) if f.owner == owner.raw() => Ok(Id::from_raw(f.id)),
+            Some(_) => Err(StoreError::Refused(format!("playlist id {uuid} is already used"))),
+            None => self.insert_playlist(owner, folder, name, None, Some(uuid)).await,
+        }
     }
 
     /// A new, empty playlist mirroring one made elsewhere (`kind = 'external'`), e.g. a
@@ -545,7 +566,7 @@ impl WriteTx {
         if source_uri.trim().is_empty() {
             return Err(StoreError::Refused("an external playlist needs its source URI".into()));
         }
-        self.insert_playlist(owner, folder, name, Some(source_uri)).await
+        self.insert_playlist(owner, folder, name, Some(source_uri), None).await
     }
 
     /// A new, empty playlist chorus makes and refreshes (`kind = 'generated'`): read-only to
@@ -556,7 +577,7 @@ impl WriteTx {
         generator: Generator,
         name: &str,
     ) -> Result<PlaylistId> {
-        let id = self.insert_playlist(owner, None, name, None).await?;
+        let id = self.insert_playlist(owner, None, name, None, None).await?;
         let (p, kind, g) = (id.raw(), PlaylistKind::Generated.as_str(), generator.as_str());
         sqlx::query!("UPDATE playlist SET kind = ?, generator = ? WHERE id = ?", kind, g, p)
             .execute(self.conn())
@@ -599,7 +620,7 @@ impl WriteTx {
         self.require(user, playlist, |_| true).await?;
         let p = playlist.raw();
         let original = sqlx::query_scalar!("SELECT name FROM playlist WHERE id = ?", p).fetch_one(self.conn()).await?;
-        let copy = self.insert_playlist(user, folder, name.unwrap_or(&original), None).await?;
+        let copy = self.insert_playlist(user, folder, name.unwrap_or(&original), None, None).await?;
         let (c, u, now) = (copy.raw(), user.raw(), self.now().0);
         let rows = sqlx::query!(
             r#"SELECT sort_key, recording_id, pinned_copy_id, hints, resolution FROM playlist_entry
@@ -658,6 +679,7 @@ impl WriteTx {
         folder: Option<PlaylistFolderId>,
         name: &str,
         source_uri: Option<&str>,
+        uuid: Option<PlaylistUid>,
     ) -> Result<PlaylistId> {
         let kind = if source_uri.is_some() { PlaylistKind::External } else { PlaylistKind::Static }.as_str();
         let (o, f, name, now) = (owner.raw(), folder.map(Id::raw), name_ok(name)?, self.now().0);
@@ -669,7 +691,7 @@ impl WriteTx {
                 return Err(StoreError::NotFound("playlist folder"));
             }
         }
-        let uuid = crate::library::public_id();
+        let uuid = uuid.map_or_else(crate::library::public_id, |u| u.to_string());
         let id = sqlx::query_scalar!(
             r#"INSERT INTO playlist (uuid, owner_id, folder_id, name, kind, source_uri, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
@@ -1268,6 +1290,19 @@ mod tests {
     /// Audit answer 3 (owner, session 009): deleting a user hands each shared playlist to the
     /// member who joined first, editors before viewers; private ones go with the user. The
     /// trigger runs for any way of deleting a user (none exists in code yet: raw SQL here).
+    #[tokio::test]
+    async fn a_playlist_made_offline_keeps_its_id_and_is_made_once() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        let id = Uid::from_u128(0x7e57_00aa);
+        let made = tx.create_playlist_as(w.owner, None, "Night", id).await.unwrap();
+        assert_eq!(tx.create_playlist_as(w.owner, None, "Night", id).await.unwrap(), made, "sent again");
+        let theirs = tx.create_playlist_as(w.friend, None, "Night", id).await;
+        assert!(matches!(theirs, Err(StoreError::Refused(_))), "{theirs:?}");
+        tx.commit().await.unwrap();
+        assert_eq!(w.store.playlist(w.owner, made).await.unwrap().uid, id);
+    }
+
     #[tokio::test]
     async fn deleting_a_user_hands_shared_playlists_to_the_first_editor() {
         let w = world().await;

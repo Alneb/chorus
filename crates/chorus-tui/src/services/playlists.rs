@@ -7,7 +7,7 @@ use chorus_client_core::api::Failure;
 use chorus_client_core::client::Client;
 use chorus_client_core::explore;
 use chorus_client_core::library::Library;
-use chorus_client_core::writes::Op;
+use chorus_client_core::writes::{Op, playlist_name};
 use chorus_domain::id::{PlaylistEntryUid, PlaylistUid};
 use chorus_domain::smart::SmartRules;
 use chorus_wire::playlists::PlaylistPatch;
@@ -127,8 +127,8 @@ impl Services {
         });
     }
 
-    /// Move an entry to stand before `before` (`None`: the end): online, then a sync brings the
-    /// new order into the mirror and the page is read again with the entry at `to`.
+    /// Move an entry to stand before `before` (`None`: the end), then show the page again with the
+    /// entry at `to` (the outbox: works offline).
     pub fn move_entry(
         &self,
         playlist: PlaylistUid,
@@ -138,11 +138,8 @@ impl Services {
     ) {
         let client = self.session.client.clone();
         self.spawn(async move {
-            if let Err(e) = client.api().move_entry(playlist, entry, before).await {
-                return Event::Notice(format!("couldn't move it (moving needs the server): {e}"));
-            }
-            if let Err(e) = client.sync().await {
-                return Event::Notice(format!("moved; the page shows the new order after a sync ({e})"));
+            if let Err(e) = client.write_or_why(Op::MoveEntries { playlist, entries: vec![entry], before }).await {
+                return Event::Notice(format!("couldn't move it: {e}"));
             }
             playlist_again(&client, playlist, to).await
         });
@@ -159,22 +156,20 @@ impl Services {
         });
     }
 
-    /// Make a playlist named `name` with the songs in it (making one needs the server), then read
-    /// the library again so the new playlist is listed.
+    /// Make a playlist named `name` with the songs in it (the outbox: works offline), then read the
+    /// library again so the new playlist is listed.
     pub fn create_playlist_with(&self, name: String, songs: Songs) {
         let (client, events) = (self.session.client.clone(), self.events.clone());
         self.spawn(async move {
-            let made = match client.api().create_playlist(&name, None).await {
-                Ok(p) => p,
-                Err(e) => return Event::Notice(format!("couldn't make the playlist (that needs the server): {e}")),
+            let (made, op) = match playlist_name(&name) {
+                Ok(name) => Op::create_playlist(name),
+                Err(why) => return Event::Notice(why.to_owned()),
             };
-            // The sync brings the new playlist into the mirror, so the add shows there at once.
-            let added = async {
-                client.sync().await.map_err(|e| e.to_string())?;
-                client.write(Op::add_entries(made.id, songs.recordings)).await.map_err(|e| e.to_string())
-            };
-            let said = match added.await {
-                Ok(_) => format!("made {name} with {} in it", songs.label),
+            if let Err(e) = client.write_or_why(op).await {
+                return Event::Notice(format!("couldn't make the playlist: {e}"));
+            }
+            let said = match client.write_or_why(Op::add_entries(made, songs.recordings)).await {
+                Ok(()) => format!("made {name} with {} in it", songs.label),
                 Err(e) => format!("made {name}; adding {} failed: {e}", songs.label),
             };
             drop(events.send(Event::Notice(said)));
@@ -182,7 +177,7 @@ impl Services {
         });
     }
 
-    /// Rename a playlist or save a copy of it (both need the server), then the library again.
+    /// Rename a playlist (works offline) or save a copy of it (needs the server), then the library again.
     pub fn name_playlist(&self, naming: crate::playlist_edit::Naming, name: String) {
         use crate::playlist_edit::Naming;
         use chorus_wire::playlists::CopyPlaylist;
@@ -190,9 +185,16 @@ impl Services {
         self.spawn(async move {
             let api = client.api();
             let done = match naming {
-                Naming::Rename(id) => {
-                    let patch = PlaylistPatch { name: Some(name.clone()), ..PlaylistPatch::default() };
-                    api.patch_playlist(id, &patch).await.map(|p| format!("renamed to {}", p.name))
+                Naming::Rename(playlist) => {
+                    let done = match playlist_name(&name) {
+                        Ok(name) => client.write_or_why(Op::RenamePlaylist { playlist, name }).await,
+                        Err(why) => Err(why.to_owned()),
+                    };
+                    let said = done.map_or_else(|e| format!("not renamed: {e}"), |()| format!("renamed to {name}"));
+                    drop(events.send(Event::Notice(said)));
+                    return Event::Library(
+                        Library::load(client.reads()).await.map(Arc::new).map_err(|e| e.to_string()),
+                    );
                 }
                 Naming::Copy(id) => {
                     let copy = CopyPlaylist { name: Some(name.clone()), ..CopyPlaylist::default() };

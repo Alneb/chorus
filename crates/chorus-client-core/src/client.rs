@@ -27,7 +27,7 @@ pub struct Freshness {
 
 /// What [`Client::sync`] did: the outbox flush first (so the pull brings the server's view of
 /// the user's own writes), then the pull.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncReport {
     pub flush: FlushReport,
     /// `None` when the flush stopped on credentials (the pull would fail the same way).
@@ -54,7 +54,7 @@ impl Client {
         &self.mirror
     }
 
-    /// The server, for online-only reads and writes (renames, deletes, curation…).
+    /// The server, for online-only reads and writes (deletes, sharing, curation…).
     pub fn api(&self) -> &Api {
         &self.api
     }
@@ -67,12 +67,33 @@ impl Client {
     /// offline is not an error: the op waits for the next [`Self::sync`].
     pub async fn write(&self, op: Op) -> Result<FlushReport, MirrorError> {
         self.writes.queue(op).await?;
-        self.writes.flush(&self.api).await
+        self.flush().await
+    }
+
+    /// [`Self::write`], or why the server refused this one, in words.
+    pub async fn write_or_why(&self, op: Op) -> Result<(), String> {
+        let seq = self.writes.queue(op).await.map_err(|e| e.to_string())?;
+        if self.flush().await.map_err(|e| e.to_string())?.refused == 0 {
+            return Ok(());
+        }
+        let refused = self.writes.refused().await.map_err(|e| e.to_string())?;
+        refused.into_iter().find(|r| r.pending.seq == seq).map_or(Ok(()), |r| Err(r.reason))
+    }
+
+    /// Send the queue; what a refused write had changed here is read again from the server.
+    async fn flush(&self) -> Result<FlushReport, MirrorError> {
+        let report = self.writes.flush(&self.api).await?;
+        if !report.undo.is_empty()
+            && let Err(e) = self.engine.read_again(report.undo.clone()).await
+        {
+            tracing::warn!(error = %e, "a refused write stays on screen until its document changes");
+        }
+        Ok(report)
     }
 
     /// Send the outbox, then pull the server's changes.
     pub async fn sync(&self) -> Result<SyncReport, SyncError> {
-        let flush = self.writes.flush(&self.api).await?;
+        let flush = self.flush().await?;
         if flush.stopped == Some(Admission::HoldForCredentials) {
             return Ok(SyncReport { flush, pass: None });
         }

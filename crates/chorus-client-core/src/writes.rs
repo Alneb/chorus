@@ -6,25 +6,26 @@
 //! sync's refetch replaces the local guess with the server's truth.
 //!
 //! Every op is idempotent on the server (a feeling, a star, a rating or an exclusion is *set*;
-//! playlist entries carry client-chosen ids, and removing a gone entry is a no-op), so resending
-//! after a lost answer is harmless. Renames, member changes and deletes are not ops: they stay
-//! online-only, because a late replay could undo someone else's change.
+//! playlists and their entries carry client-chosen ids, removing a gone entry is a no-op, and a
+//! move or a rename says where things end up), so resending after a lost answer is harmless.
+//! Member changes and deletes are not ops: they stay online-only, because a late replay could undo
+//! someone else's change. Only its owner renames a playlist, so a late rename undoes nobody else's.
 
 use chorus_domain::id::{ArtistUid, PlaylistEntryUid, PlaylistUid, RecordingUid, ReleaseGroupUid, Uid};
 use chorus_domain::like::Feeling;
-use chorus_domain::playlist::{EntryHints, Resolution};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::time::UnixMs;
 use chorus_wire::catalog::RecordingPage;
 use chorus_wire::likes::LikeDto;
 use chorus_wire::per_user::{ExclusionDto, RatingDto, StarDto, TargetRef};
-use chorus_wire::playlists::{EntryDto, PlaylistDetail, PlaylistList};
+use chorus_wire::playlists::PlaylistPatch;
 use chorus_wire::song::SongIs;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use tracing::{info, warn};
 
 mod asked;
+mod playlists;
 
 use crate::api::{Admission, Api, Failure, MarkOn, StarOn};
 use crate::mirror::{Doc, DocKey, Mirror, MirrorError, MirrorTx};
@@ -79,9 +80,57 @@ pub enum Op {
         playlist: PlaylistUid,
         entries: Vec<PlaylistEntryUid>,
     },
+    /// A new, empty playlist at the top, `playlist` being the id it gets.
+    CreatePlaylist {
+        playlist: PlaylistUid,
+        name: String,
+    },
+    RenamePlaylist {
+        playlist: PlaylistUid,
+        name: String,
+    },
+    /// Put entries, in this order, just before `before` (`None`: at the end).
+    MoveEntries {
+        playlist: PlaylistUid,
+        entries: Vec<PlaylistEntryUid>,
+        before: Option<PlaylistEntryUid>,
+    },
+}
+
+/// A playlist's name as the server takes it, or why it won't.
+pub fn playlist_name(name: &str) -> Result<String, &'static str> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("A playlist needs a name.");
+    }
+    if name.contains('/') {
+        return Err("A playlist's name can't hold a \"/\".");
+    }
+    Ok(name.to_owned())
 }
 
 impl Op {
+    /// Make a playlist, choosing its id here.
+    pub fn create_playlist(name: String) -> (PlaylistUid, Self) {
+        let playlist = Uid::from_uuid(uuid::Uuid::now_v7());
+        (playlist, Self::CreatePlaylist { playlist, name })
+    }
+
+    /// The documents it changes in the mirror.
+    fn changes(&self) -> Vec<DocKey> {
+        match self {
+            Self::Like { .. } => vec![DocKey::Likes],
+            Self::Star { .. } => vec![DocKey::Stars],
+            Self::Rate { .. } => vec![DocKey::Ratings],
+            Self::Exclude { .. } => vec![DocKey::Exclusions],
+            Self::AddEntries { playlist, .. }
+            | Self::RemoveEntries { playlist, .. }
+            | Self::CreatePlaylist { playlist, .. }
+            | Self::RenamePlaylist { playlist, .. }
+            | Self::MoveEntries { playlist, .. } => vec![DocKey::Playlist(*playlist), DocKey::Playlists],
+        }
+    }
+
     /// Add recordings to a playlist, choosing the new entries' ids here.
     pub fn add_entries(playlist: PlaylistUid, recordings: Vec<RecordingUid>) -> Self {
         let ids = recordings.iter().map(|_| Uid::from_uuid(uuid::Uuid::now_v7())).collect();
@@ -105,6 +154,15 @@ impl Op {
                 api.add_entries_as(*playlist, recordings.clone(), None, ids.clone()).await.map(drop)
             }
             Self::RemoveEntries { playlist, entries } => api.remove_entries(*playlist, entries.clone()).await.map(drop),
+            Self::CreatePlaylist { playlist, name } => api.create_playlist_as(name, *playlist).await.map(drop),
+            Self::RenamePlaylist { playlist, name } => {
+                let patch = PlaylistPatch { name: Some(name.clone()), ..PlaylistPatch::default() };
+                api.patch_playlist(*playlist, &patch).await.map(drop)
+            }
+            Self::MoveEntries { playlist, entries, before } => {
+                let Some((first, others)) = entries.split_first() else { return Ok(()) };
+                api.move_entries(*playlist, *first, others.to_vec(), *before).await.map(drop)
+            }
         }
     }
 }
@@ -184,63 +242,12 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
             }
             tx.put(&Doc::Exclusions(ex)).await
         }
-        Op::AddEntries { playlist, recordings, ids } => {
-            let Some(mut p) = tx.get::<PlaylistDetail>(DocKey::Playlist(*playlist)).await? else { return Ok(()) };
-            let mut added = 0_u32;
-            for (rec, id) in recordings.iter().zip(ids) {
-                if p.entries.iter().any(|e| e.id == *id) {
-                    continue;
-                }
-                let page = tx.get::<RecordingPage>(DocKey::Recording(*rec)).await?;
-                let hints = EntryHints {
-                    title: page.as_ref().map(|r| r.title.clone()),
-                    artist: page.as_ref().map(credit_text),
-                    duration_ms: page.as_ref().and_then(|r| r.duration_ms),
-                    ..EntryHints::default()
-                };
-                p.entries.push(EntryDto {
-                    id: *id,
-                    resolution: Resolution::Resolved,
-                    recording: Some(*rec),
-                    track: None,
-                    hints,
-                    added_at: at,
-                    added_by: None,
-                    // As for a like: the track comes with the next sync.
-                    song: SongIs::Silent { recording: *rec },
-                });
-                added += 1;
-            }
-            if added > 0 {
-                p.playlist.entries += added;
-                count_in_list(tx, *playlist, p.playlist.entries).await?;
-                tx.put(&Doc::Playlist(p)).await?;
-            }
-            Ok(())
-        }
-        Op::RemoveEntries { playlist, entries } => {
-            let Some(mut p) = tx.get::<PlaylistDetail>(DocKey::Playlist(*playlist)).await? else { return Ok(()) };
-            let before = p.entries.len();
-            p.entries.retain(|e| !entries.contains(&e.id));
-            let gone = u32::try_from(before - p.entries.len()).unwrap_or(u32::MAX);
-            if gone > 0 {
-                p.playlist.entries = p.playlist.entries.saturating_sub(gone);
-                count_in_list(tx, *playlist, p.playlist.entries).await?;
-                tx.put(&Doc::Playlist(p)).await?;
-            }
-            Ok(())
-        }
+        Op::AddEntries { .. }
+        | Op::RemoveEntries { .. }
+        | Op::CreatePlaylist { .. }
+        | Op::RenamePlaylist { .. }
+        | Op::MoveEntries { .. } => playlists::apply(tx, op, at).await,
     }
-}
-
-/// Keep the playlists list's entry count in step with an optimistic edit.
-async fn count_in_list(tx: &mut MirrorTx, playlist: PlaylistUid, entries: u32) -> Result<(), MirrorError> {
-    let Some(mut list) = tx.get::<PlaylistList>(DocKey::Playlists).await? else { return Ok(()) };
-    if let Some(p) = list.playlists.iter_mut().find(|p| p.id == playlist) {
-        p.entries = entries;
-        tx.put(&Doc::Playlists(list)).await?;
-    }
-    Ok(())
 }
 
 /// The ops still waiting, oldest first, applied again (after a sync wrote the server's answers).
@@ -268,10 +275,12 @@ pub struct Refused {
 }
 
 /// What one [`Writes::flush`] did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FlushReport {
     pub sent: u32,
     pub refused: u32,
+    /// What the refused ones had changed in the mirror, to be read from the server again.
+    pub undo: Vec<DocKey>,
     /// Ops still waiting (the server was unreachable, or credentials need renewing).
     pub left: u32,
     /// Why the flush stopped early, if it did.
@@ -341,8 +350,9 @@ impl Writes {
                         .await?;
                     report.sent += 1;
                 }
-                Err(e) => match e.admission() {
+                Err(e) => match refusal(&p.op, &e) {
                     Admission::Refused => {
+                        report.undo.extend(p.op.changes());
                         warn!(seq = p.seq, error = %e, "write outbox: the server refused an op; set aside");
                         let turn = self.mirror.writing().await;
                         let mut tx = turn.begin().await?;
@@ -370,6 +380,12 @@ impl Writes {
         report.left = total - report.sent - report.refused;
         Ok(report)
     }
+}
+
+/// What to do about an op the server didn't take. A playlist the person may no longer change is a
+/// refusal like any other: waiting for a better credential would hold up everything behind it.
+fn refusal(op: &Op, e: &Failure) -> Admission {
+    if e.is_not_theirs() && op.changes().contains(&DocKey::Playlists) { Admission::Refused } else { e.admission() }
 }
 
 pub(crate) fn op_of(json: &str) -> Result<Op, MirrorError> {

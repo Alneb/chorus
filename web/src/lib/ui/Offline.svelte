@@ -14,7 +14,7 @@
 </script>
 
 <div role="status">
-  {#if said}<p>{inApp ? `Offline: ${live.trouble ?? "no connection"}. Hearts, ratings and songs put in playlists are sent later.` : "No connection to the server. Trying again…"}</p>{/if}
+  {#if said}<p>{inApp ? `Offline: ${live.trouble ?? "no connection"}. Hearts, ratings and changes to playlists are sent later.` : "No connection to the server. Trying again…"}</p>{/if}
 </div>
 
 <style>

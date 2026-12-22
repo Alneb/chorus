@@ -10329,7 +10329,7 @@
         "tags": [
           "playlists"
         ],
-        "summary": "A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest).",
+        "summary": "A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest). Sent again with\nthe same `id`, it is the same one.",
         "operationId": "create_playlist",
         "requestBody": {
           "content": {
@@ -21666,6 +21666,17 @@
               {
                 "$ref": "#/components/schemas/PlaylistFolderUid",
                 "description": "One of the caller's folders (absent or `null`: at the top)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistUid",
+                "description": "The new playlist's id, chosen by the client (absent: the server picks). One the caller has\nalready is answered as it is, so a replayed request (an offline client's outbox) makes no second\none; an id used elsewhere, or together with `rules`, is a 400."
               },
               {
                 "type": "null"

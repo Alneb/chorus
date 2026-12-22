@@ -527,7 +527,7 @@ impl IntoResponse for ApiError {
                 StatusCode::UNAUTHORIZED,
                 "log in (session cookie) or send `Authorization: Bearer <device API key>`".to_owned(),
             ),
-            Self::Forbidden(s) => (StatusCode::FORBIDDEN, format!("this credential lacks the `{s}` scope")),
+            Self::Forbidden(s) => (StatusCode::FORBIDDEN, format!("{} the `{s}` scope", chorus_wire::error::LACKS)),
             Self::NotFound(what) => (StatusCode::NOT_FOUND, format!("{what} not found")),
             Self::Moved { location, to } => {
                 let body = ErrorBody { error: "merged".to_owned(), into: Some(to) };

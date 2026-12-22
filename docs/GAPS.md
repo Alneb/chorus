@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 34 | 8 | 17 | 59 |
 | B: discovery (M8 stream tier) | 18 | 18 | 25 | 61 |
-| C: TUI (rest of M3) | 40 | 11 | 18 | 69 |
+| C: TUI (rest of M3) | 41 | 11 | 17 | 69 |
 | D: web (M6) | 21 | 11 | 21 | 53 |
 | E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 8 | 31 | 43 |
-| **all** | 130 | 68 | 147 | 345 |
+| **all** | 131 | 68 | 146 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 15 | 4 | 25 | 44 |
 | M2 | 11 | 2 | 11 | 24 |
-| M3 | 40 | 12 | 9 | 61 |
+| M3 | 41 | 12 | 8 | 61 |
 | M4 | 15 | 9 | 22 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
 | M6 | 18 | 10 | 20 | 48 |
@@ -108,7 +108,7 @@ would belong to.
 | G-022 | missing | M5 | E | Splitting copies on the same track (the same song in two formats) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-023 | missing | M1 | D | A playlist's history of renames, folder moves and member changes | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-024 | missing | M6 | D | After a split, list the likes, ratings, stars and entries left on the original so the owner can move any by hand (the owner's chosen option) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
-| G-025 | missing | M3 | C | Offline playlist editing beyond entries (owner: wanted, not a priority) | [MIRROR](design/MIRROR.md) |
+| G-025 | done | M3 | C | Offline playlist editing beyond entries (owner: wanted) **Done (2026-12-22):** made, renamed and put in order offline, in every app; a refused change is taken back and holds nothing up | [MIRROR](design/MIRROR.md) |
 | G-026 | done | M12 | F | Re-signing mirrored URLs for the desktop web UI over IPC **Done (session 020):** covers come from the core's cache by their unsigned URL; sound from the kept files | [MIRROR](design/MIRROR.md) |
 | G-027 | missing | M3 | C | Offline search over playlists and the user's lists; typo tolerance offline | [MIRROR](design/MIRROR.md) |
 | G-028 | missing | M1 | A | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator | [PERF](design/PERF.md) |

@@ -2571,7 +2571,10 @@ export interface paths {
         /** The caller's playlists (their own and shared ones, by name) and their folders. */
         get: operations["list_playlists"];
         put?: never;
-        /** A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest). */
+        /**
+         * A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest). Sent again with
+         *     the same `id`, it is the same one.
+         */
         post: operations["create_playlist"];
         delete?: never;
         options?: never;
@@ -5714,6 +5717,7 @@ export interface components {
         };
         NewPlaylist: {
             folder?: components["schemas"]["PlaylistFolderUid"] | null;
+            id?: components["schemas"]["PlaylistUid"] | null;
             name: string;
             rules?: components["schemas"]["SmartRules"] | null;
         };

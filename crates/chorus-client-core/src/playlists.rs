@@ -10,7 +10,7 @@ use chorus_wire::playlists::{
     MatchEntry, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistHistory, PlaylistList,
     PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, SmartPreview, TransferPlaylist,
 };
-use reqwest::Method;
+use reqwest::{Method, StatusCode};
 
 use crate::api::{Api, Failure};
 use crate::format::plural;
@@ -27,13 +27,29 @@ impl Api {
     }
 
     pub async fn create_playlist(&self, name: &str, folder: Option<PlaylistFolderUid>) -> Result<PlaylistDto, Failure> {
-        let body = NewPlaylist { name: name.to_owned(), folder, rules: None };
+        let body = NewPlaylist { name: name.to_owned(), folder, rules: None, id: None };
         self.send(Method::POST, "api/playlists", Some(&body)).await
+    }
+
+    /// [`Self::create_playlist`] with the id chosen here: a replay makes no second one (the write
+    /// outbox's way to make one offline). A server from before that is told to forget what it made.
+    pub async fn create_playlist_as(&self, name: &str, id: PlaylistUid) -> Result<PlaylistDto, Failure> {
+        let body = NewPlaylist { name: name.to_owned(), folder: None, rules: None, id: Some(id) };
+        let made: PlaylistDto = self.send(Method::POST, "api/playlists", Some(&body)).await?;
+        if made.id == id {
+            return Ok(made);
+        }
+        self.delete_playlist(made.id).await?;
+        Err(Failure::Status {
+            status: StatusCode::BAD_REQUEST,
+            message: "This server is too old for playlists made on a device. They need chorus 0.0.14.".to_owned(),
+            retry_after: None,
+        })
     }
 
     /// A smart playlist: the server fills it with what meets `rules`.
     pub async fn create_smart_playlist(&self, name: &str, rules: SmartRules) -> Result<PlaylistDto, Failure> {
-        let body = NewPlaylist { name: name.to_owned(), folder: None, rules: Some(rules) };
+        let body = NewPlaylist { name: name.to_owned(), folder: None, rules: Some(rules), id: None };
         self.send(Method::POST, "api/playlists", Some(&body)).await
     }
 
@@ -114,7 +130,18 @@ impl Api {
         entry: PlaylistEntryUid,
         before: Option<PlaylistEntryUid>,
     ) -> Result<PlaylistDto, Failure> {
-        let body = MoveEntry { entry, with: Vec::new(), before };
+        self.move_entries(id, entry, Vec::new(), before).await
+    }
+
+    /// [`Self::move_entry`], with others that go along right after it in this order.
+    pub async fn move_entries(
+        &self,
+        id: PlaylistUid,
+        entry: PlaylistEntryUid,
+        with: Vec<PlaylistEntryUid>,
+        before: Option<PlaylistEntryUid>,
+    ) -> Result<PlaylistDto, Failure> {
+        let body = MoveEntry { entry, with, before };
         self.send(Method::POST, &format!("api/playlists/{id}/entries/move"), Some(&body)).await
     }
 

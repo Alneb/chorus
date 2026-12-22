@@ -9,7 +9,9 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use chorus_domain::entity::Recording;
-use chorus_domain::id::{Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, RecordingId, UserId};
+use chorus_domain::id::{
+    Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, PlaylistUid, RecordingId, UserId,
+};
 use chorus_domain::playlist::{Access, EntryHints, EntryMatch, FolderContents, Role};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
@@ -112,6 +114,8 @@ impl Playlists<'_> {
 
     pass_write! {
         fn create_playlist(owner: UserId, folder: Option<PlaylistFolderId>, name: &str) -> PlaylistId;
+        /// With the public id a client chose (one made offline).
+        fn create_playlist_as(owner: UserId, folder: Option<PlaylistFolderId>, name: &str, uuid: PlaylistUid) -> PlaylistId;
         fn delete_playlist(user: UserId, playlist: PlaylistId) -> ();
         /// Save a copy (of a generated playlist, say) as the caller's own.
         fn copy_playlist(user: UserId, playlist: PlaylistId, folder: Option<PlaylistFolderId>, name: Option<&str>) -> PlaylistId;
