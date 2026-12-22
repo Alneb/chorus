@@ -98,6 +98,10 @@ b {
   outline-offset: 2px;
 }
 
+dt {
+  color: var(--ink-soft);
+}
+
 /* One line, cut with an ellipsis. */
 .cut {
   display: block;
@@ -539,6 +543,23 @@ input[type='search']::-webkit-search-cancel-button {
   .sections input[type='checkbox']::before {
     transition: none;
   }
+}
+
+/* A player's small button with a word beside its icon. */
+.tool {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.tool:hover {
+  background: var(--hover);
+  color: var(--ink);
 }
 
 /* One of several to choose: a name over what it is about. */

@@ -109,9 +109,6 @@
 
 <style>
   .soft,
-  dt {
-    color: var(--ink-soft);
-  }
   .asking {
     min-height: 44px;
     padding: 14px 28px;

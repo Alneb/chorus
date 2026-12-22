@@ -187,21 +187,6 @@
     gap: 4px;
     max-width: 100%;
   }
-  .tool {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    height: 36px;
-    padding: 0 8px;
-    border-radius: var(--radius-control);
-    color: var(--ink-soft);
-    font-size: 13.5px;
-    font-weight: 600;
-  }
-  .tool:hover {
-    background: var(--hover);
-    color: var(--ink);
-  }
   .tool[aria-pressed="true"],
   .away {
     color: var(--accent);

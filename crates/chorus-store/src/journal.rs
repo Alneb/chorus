@@ -19,6 +19,9 @@ use sqlx::sqlite::SqliteRow;
 use crate::merge::{Actor, LinkCandidate, link_candidates};
 use crate::{Result, ScanFound, Store, StoreError};
 
+mod sides;
+pub use sides::SideFacts;
+
 /// Which review items to list.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ReviewFilter {
@@ -47,44 +50,6 @@ pub struct ReviewRow {
     /// The merge the item asks to confirm, or the event deciding it made.
     pub event: Option<Uid<Event>>,
 }
-
-/// One side of a review item, as the library holds it today.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SideFacts {
-    /// The uuid of the row that holds the subject now (itself, or what it was merged into).
-    pub holder: String,
-    pub title: String,
-    pub artist: Option<String>,
-    pub year: Option<i64>,
-    pub duration_ms: Option<i64>,
-    /// Recordings: the albums it is on (at most [`SIDE_ALBUMS`]). Releases and groups: empty.
-    pub albums: Vec<String>,
-    /// Releases and groups: their tracks. Recordings: their files.
-    pub count: i64,
-    /// What tells an edition or a take apart, as its source words it ("Deluxe", "live").
-    pub version: Option<String>,
-    /// The codecs of its copies, the best first ("flac", "opus").
-    pub codecs: Vec<String>,
-    /// Where its best copy is: the file's folder, or the provider it streams from.
-    pub folder: Option<String>,
-    pub provider: Option<String>,
-    /// The ids that tell two apart: a recording's ISRC, a release's barcode, and MusicBrainz's.
-    pub code: Option<String>,
-    pub mbid: Option<String>,
-}
-
-/// The codecs a side's copies have, as the queries below collect them.
-fn codecs(json: &str) -> Result<Vec<String>> {
-    serde_json::from_str(json).map_err(|_| corrupt("copy", "codec", json.to_owned()))
-}
-
-/// The folder a file lies in; `None` at the top of its library directory.
-fn folder_of(path: Option<&str>) -> Option<String> {
-    path.and_then(|p| p.rsplit_once('/')).map(|(folder, _)| folder.to_owned())
-}
-
-/// Albums listed per recording side.
-const SIDE_ALBUMS: i64 = 5;
 
 /// Which events to list (newest first).
 #[derive(Debug, Clone, Default)]
@@ -249,155 +214,6 @@ impl Store {
             .fetch_one(self.reader())
             .await?;
         Ok(count(n))
-    }
-
-    /// One side of a review item as it is today; `None` when it no longer exists (or for an
-    /// entity kind no review opens yet: artists).
-    pub async fn review_side(&self, entity: LibraryEntity, uuid: &str) -> Result<Option<SideFacts>> {
-        let mut conn = self.reader().acquire().await?;
-        let holder = match entity {
-            LibraryEntity::Recording => self.holder::<chorus_domain::entity::Recording>(&mut conn, uuid).await?,
-            LibraryEntity::Release => self.holder::<chorus_domain::entity::Release>(&mut conn, uuid).await?,
-            LibraryEntity::ReleaseGroup => self.holder::<chorus_domain::entity::ReleaseGroup>(&mut conn, uuid).await?,
-            LibraryEntity::Artist => None,
-        };
-        let Some(id) = holder else { return Ok(None) };
-        match entity {
-            LibraryEntity::Recording => self.recording_side(id).await,
-            LibraryEntity::Release => self.release_side(id).await,
-            LibraryEntity::ReleaseGroup => self.group_side(id).await,
-            LibraryEntity::Artist => Ok(None),
-        }
-    }
-
-    async fn holder<T: crate::HasUid>(&self, conn: &mut sqlx::SqliteConnection, uuid: &str) -> Result<Option<i64>> {
-        let Ok(public) = Uid::<T>::parse(uuid) else { return Ok(None) };
-        Ok(crate::uid::resolve_in(conn, public).await?.id().map(Id::raw))
-    }
-
-    async fn recording_side(&self, id: i64) -> Result<Option<SideFacts>> {
-        let r = sqlx::query!(
-            r#"SELECT rec.uuid AS "uuid!: String", a.text AS "title!: String", rec.duration_ms,
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)
-                         FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist: String",
-                      (SELECT MIN(rel.date_year) FROM track t JOIN release rel ON rel.id = t.release_id
-                         WHERE t.recording_id = rec.id) AS "year: i64",
-                      (SELECT json_group_array(title) FROM (SELECT DISTINCT ra.text AS title FROM track t
-                         JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1
-                         WHERE t.recording_id = rec.id ORDER BY ra.text LIMIT ?2)) AS "albums!: String",
-                      (SELECT COUNT(*) FROM copy WHERE copy.recording_id = rec.id) AS "files!: i64",
-                      rec.version AS "version: String", rec.isrc AS "isrc: String", rec.mbid AS "mbid: String",
-                      (SELECT json_group_array(codec) FROM (SELECT codec FROM copy WHERE copy.recording_id = rec.id
-                         AND copy.status = 'present' GROUP BY codec ORDER BY MAX(pick_rank) DESC)) AS "codecs!: String",
-                      (SELECT f.path FROM copy JOIN file f ON f.id = copy.file_id WHERE copy.recording_id = rec.id
-                         AND copy.status = 'present' ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "path: String",
-                      (SELECT copy.provider FROM copy WHERE copy.recording_id = rec.id AND copy.status = 'present'
-                         ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "provider: String"
-               FROM recording rec JOIN recording_alias a ON a.recording_id = rec.id AND a.is_primary = 1
-               WHERE rec.id = ?1"#,
-            id,
-            SIDE_ALBUMS
-        )
-        .fetch_optional(self.reader())
-        .await?;
-        r.map(|r| {
-            Ok(SideFacts {
-                holder: r.uuid,
-                title: r.title,
-                artist: r.artist,
-                year: r.year,
-                duration_ms: r.duration_ms,
-                albums: serde_json::from_str(&r.albums).map_err(|_| corrupt("release_alias", "text", r.albums))?,
-                count: r.files,
-                // The plain studio take is what everybody expects: only another kind is worth saying.
-                version: r.version.filter(|v| !matches!(v.as_str(), "original" | "unknown" | "other")),
-                codecs: codecs(&r.codecs)?,
-                folder: folder_of(r.path.as_deref()),
-                provider: r.provider,
-                code: r.isrc,
-                mbid: r.mbid,
-            })
-        })
-        .transpose()
-    }
-
-    async fn release_side(&self, id: i64) -> Result<Option<SideFacts>> {
-        let r = sqlx::query!(
-            r#"SELECT rel.uuid AS "uuid!: String", a.text AS "title!: String", rel.date_year AS "year: i64",
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)
-                         FROM artist_credit_part c WHERE c.credit_id = rel.credit_id) AS "artist: String",
-                      (SELECT SUM(rec.duration_ms) FROM track t JOIN recording rec ON rec.id = t.recording_id
-                         WHERE t.release_id = rel.id) AS "duration_ms: i64",
-                      (SELECT COUNT(*) FROM track t WHERE t.release_id = rel.id) AS "tracks!: i64",
-                      rel.disambiguation AS "version: String", rel.barcode AS "barcode: String",
-                      rel.mbid AS "mbid: String",
-                      (SELECT json_group_array(codec) FROM (SELECT copy.codec FROM track t
-                         JOIN copy ON copy.recording_id = t.recording_id AND copy.status = 'present'
-                         WHERE t.release_id = rel.id AND (copy.track_id IS NULL OR copy.track_id = t.id)
-                         GROUP BY copy.codec ORDER BY COUNT(*) DESC)) AS "codecs!: String",
-                      (SELECT f.path FROM track t JOIN copy ON copy.track_id = t.id AND copy.status = 'present'
-                         JOIN file f ON f.id = copy.file_id
-                         WHERE t.release_id = rel.id ORDER BY t.id LIMIT 1) AS "path: String",
-                      (SELECT copy.provider FROM track t JOIN copy ON copy.recording_id = t.recording_id
-                         AND copy.status = 'present' WHERE t.release_id = rel.id
-                         ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "provider: String"
-               FROM release rel JOIN release_alias a ON a.release_id = rel.id AND a.is_primary = 1
-               WHERE rel.id = ?"#,
-            id
-        )
-        .fetch_optional(self.reader())
-        .await?;
-        r.map(|r| {
-            Ok(SideFacts {
-                holder: r.uuid,
-                title: r.title,
-                artist: r.artist,
-                year: r.year,
-                duration_ms: r.duration_ms,
-                albums: Vec::new(),
-                count: r.tracks,
-                version: r.version,
-                codecs: codecs(&r.codecs)?,
-                folder: folder_of(r.path.as_deref()),
-                provider: r.provider,
-                code: r.barcode,
-                mbid: r.mbid,
-            })
-        })
-        .transpose()
-    }
-
-    /// A release group, named and dated by its default release.
-    async fn group_side(&self, id: i64) -> Result<Option<SideFacts>> {
-        let r = sqlx::query!(
-            r#"SELECT g.uuid AS "uuid!: String", a.text AS "title!: String", rel.date_year AS "year: i64",
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)
-                         FROM artist_credit_part c WHERE c.credit_id = g.credit_id) AS "artist: String",
-                      (SELECT COUNT(*) FROM track t JOIN release r2 ON r2.id = t.release_id
-                         WHERE r2.release_group_id = g.id) AS "tracks!: i64",
-                      g.mbid AS "mbid: String"
-               FROM release_group g JOIN release rel ON rel.id = g.default_release_id
-               JOIN release_alias a ON a.release_id = rel.id AND a.is_primary = 1
-               WHERE g.id = ?"#,
-            id
-        )
-        .fetch_optional(self.reader())
-        .await?;
-        Ok(r.map(|r| SideFacts {
-            holder: r.uuid,
-            title: r.title,
-            artist: r.artist,
-            year: r.year,
-            duration_ms: None,
-            albums: Vec::new(),
-            count: r.tracks,
-            version: None,
-            codecs: Vec::new(),
-            folder: None,
-            provider: None,
-            code: None,
-            mbid: r.mbid,
-        }))
     }
 }
 

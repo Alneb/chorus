@@ -53,6 +53,9 @@
   }
 </script>
 
+{#snippet cover(d: Row)}<Cover url={d.track?.cover_url} name={d.track?.album ?? title(d)} size={40} />{/snippet}
+{#snippet name(d: Row)}<a href={href({ page: "song", id: d.recording })}><b>{title(d)}</b></a>{/snippet}
+
 <PageHead title="Downloads" />
 <DownloadTabs />
 <Load on={key} {load}>
@@ -89,9 +92,9 @@
           <ul>
             {#each queue as d (d.recording)}
               <li>
-                <Cover url={d.track?.cover_url} name={d.track?.album ?? title(d)} size={40} />
+                {@render cover(d)}
                 <span class="what">
-                  <a href={href({ page: "song", id: d.recording })}><b>{title(d)}</b></a>
+                  {@render name(d)}
                   <small title={d.reason ?? ""}>{[d.track?.artist ?? "", d.state === "waiting" ? "" : STATES[d.state], d.state === "waiting" && (d.attempts ?? 0) > 0 && d.next_at !== null && d.next_at !== undefined ? `next try ${new Date(d.next_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""].filter((x) => x !== "").join(" · ")}</small>
                 </span>
                 {#if d.state === "waiting"}
@@ -112,9 +115,9 @@
           <ul>
             {#each failed as d (d.recording)}
               <li>
-                <Cover url={d.track?.cover_url} name={d.track?.album ?? title(d)} size={40} />
+                {@render cover(d)}
                 <span class="what">
-                  <a href={href({ page: "song", id: d.recording })}><b>{title(d)}</b></a>
+                  {@render name(d)}
                   <small>{[d.track?.artist ?? "", d.finished_at !== null && d.finished_at !== undefined ? ago(d.finished_at) : ""].filter((x) => x !== "").join(" · ")}</small>
                   {#if d.reason !== null && d.reason !== undefined}<small class="reason">{d.reason}</small>{/if}
                 </span>

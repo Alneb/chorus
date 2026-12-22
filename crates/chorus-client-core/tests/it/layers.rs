@@ -260,7 +260,12 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.split_release(release, &de(json!({"tracks": [track]}))).await);
     seen.note(&api.split_release_group(group, &de(json!({"editions": [release]}))).await);
     seen.note(&api.credit_rules().await);
-    seen.note(&api.put_credit_rule(&de(json!({"text": "A & B", "parts": []}))).await);
+    seen.note(
+        &api.put_credit_rule(&de(
+            json!({"text": "A & B", "parts": [{"name": "A", "join": " & "}, {"name": "B", "join": ""}]}),
+        ))
+        .await,
+    );
     seen.note(&api.reviews(None, None, 10, 0).await);
     seen.note(&api.streams().await);
     seen.note(&api.downloads().await);
@@ -550,7 +555,6 @@ const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
     ("unlink", "needs a linked listen text"),
     ("merge_entities", "needs two recordings that may merge"),
     ("split_recording", "needs a recording with two tracks"),
-    ("put_credit_rule", "the sweep's rule has no parts (refused)"),
     ("set_member", "needs a second user"),
     ("transfer_playlist", "needs a second user"),
     ("undo_playlist_edit", "the sweep undoes a made-up edit"),

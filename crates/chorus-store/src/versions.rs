@@ -236,22 +236,29 @@ pub struct VersionHere {
     pub album: Option<String>,
 }
 
+/// Every recording an artist is credited on, with its title.
+pub(crate) async fn titles_of(conn: &mut SqliteConnection, artist: i64) -> Result<Vec<(i64, String)>> {
+    let rows = sqlx::query!(
+        r#"SELECT r.id AS "id!: i64", a.text AS "title!: String" FROM recording r
+           JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
+           WHERE r.credit_id IN (SELECT credit_id FROM artist_credit_part WHERE artist_id = ?)"#,
+        artist
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.id, r.title)).collect())
+}
+
 impl WriteTx {
     /// A new recording's own versions, at once.
     pub(crate) async fn relate_recording(&mut self, recording: Id<Recording>, artist: i64) -> Result<()> {
         let id = recording.raw();
-        let rows = sqlx::query!(
-            r#"SELECT r.id AS "id!: i64", a.text AS "title!: String" FROM recording r
-               JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
-               WHERE r.credit_id IN (SELECT credit_id FROM artist_credit_part WHERE artist_id = ?)"#,
-            artist
-        )
-        .fetch_all(self.conn())
-        .await?;
-        let Some(core) = rows.iter().find(|r| r.id == id).map(|r| Title::parse(&r.title).core_key()) else {
+        let rows = titles_of(self.conn(), artist).await?;
+        let Some(core) = rows.iter().find(|(r, _)| *r == id).map(|(_, title)| Title::parse(title).core_key()) else {
             return Ok(());
         };
-        let alike: Vec<i64> = rows.iter().filter(|r| Title::parse(&r.title).core_key() == core).map(|r| r.id).collect();
+        let alike: Vec<i64> =
+            rows.iter().filter(|(_, title)| Title::parse(title).core_key() == core).map(|(r, _)| *r).collect();
         let found = kinship(self.conn(), Some(crate::browse::id_list(&alike)?)).await?;
         self.put_kinship(&found).await?;
         Ok(())

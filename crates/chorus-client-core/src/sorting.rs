@@ -92,16 +92,23 @@ impl ListKind {
         }
     }
 
+    /// What its own order is called.
+    const fn own_order(self) -> &'static str {
+        match self {
+            Self::Playlist => "the playlist's order",
+            Self::Search | Self::Discover => "best match",
+            Self::Album => "the album's order",
+            Self::History => "when you played it",
+            Self::Loved => "when you loved it",
+            Self::Device => "as it came here",
+            Self::Downloads => "newest first",
+            _ => "its own order",
+        }
+    }
+
     pub const fn label(self, order: Order) -> &'static str {
         match (self, order) {
-            (Self::Playlist, Order::Own) => "the playlist's order",
-            (Self::Search | Self::Discover, Order::Own) => "best match",
-            (Self::Album, Order::Own) => "the album's order",
-            (Self::History, Order::Own) => "when you played it",
-            (Self::Loved, Order::Own) => "when you loved it",
-            (Self::Device, Order::Own) => "as it came here",
-            (Self::Downloads, Order::Own) => "newest first",
-            (_, Order::Own) => "its own order",
+            (_, Order::Own) => self.own_order(),
             (Self::Playlists, Order::Title) => "name",
             (_, Order::Title) => "title",
             (_, Order::Artist) => "artist",

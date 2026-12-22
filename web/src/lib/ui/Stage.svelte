@@ -98,7 +98,7 @@
       </span>
       <Transport />
       <span class="right">
-        <button type="button" class="where" class:away={player.elsewhere} aria-label="Playing on: {where}" aria-haspopup="menu" onclick={pickDevice}><Icon name="device" /><span class="cut">{where}</span></button>
+        <button type="button" class="tool" class:away={player.elsewhere} aria-label="Playing on: {where}" aria-haspopup="menu" onclick={pickDevice}><Icon name="device" /><span class="cut">{where}</span></button>
         <span class="volume"><Volume /></span>
       </span>
     </div>
@@ -217,21 +217,6 @@
   .right {
     justify-content: end;
     gap: 14px;
-  }
-  .where {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    height: 36px;
-    padding: 0 8px;
-    border-radius: var(--radius-control);
-    color: var(--ink-soft);
-    font-size: 13.5px;
-    font-weight: 600;
-  }
-  .where:hover {
-    background: var(--hover);
-    color: var(--ink);
   }
   .away {
     color: var(--accent);

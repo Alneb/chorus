@@ -373,6 +373,17 @@ fn beside_a_live_one<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>, d: u64) ->
     }
 }
 
+/// One where the other is, or a single of it (rules 8 and 9).
+fn by_place<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>, one_album: bool) -> Option<(Verdict, Option<Evidence>)> {
+    if one_album {
+        Some((Verdict::Merge { confidence: 0.85 }, Some(Evidence::AlbumTitle)))
+    } else if a.is_single() || b.is_single() {
+        Some((Verdict::Merge { confidence: 0.8 }, Some(Evidence::Single)))
+    } else {
+        None
+    }
+}
+
 /// Equal in name and `d` apart, at most [`REVIEW_LENGTH_MS`] (rules 5 and 7 to 9).
 fn by_length<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>, d: u64) -> (Verdict, Option<Evidence>) {
     let close = d <= SAME_LENGTH_MS;
@@ -388,10 +399,8 @@ fn by_length<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>, d: u64) -> (Verdic
         (Verdict::Merge { confidence: 0.9 }, Some(Evidence::AlbumTitle))
     } else if compiled && (close || !isrcs_differ) {
         (Verdict::Merge { confidence: 0.85 }, Some(Evidence::Compilation))
-    } else if !isrcs_differ && one_album {
-        (Verdict::Merge { confidence: 0.85 }, Some(Evidence::AlbumTitle))
-    } else if !isrcs_differ && (a.is_single() || b.is_single()) {
-        (Verdict::Merge { confidence: 0.8 }, Some(Evidence::Single))
+    } else if let Some(found) = (!isrcs_differ).then(|| by_place(a, b, one_album)).flatten() {
+        found
     } else if live && !close && !a.albums.is_empty() && !b.albums.is_empty() {
         (Verdict::Distinct, None)
     } else {

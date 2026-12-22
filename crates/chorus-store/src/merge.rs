@@ -254,6 +254,17 @@ impl Decision {
     pub fn by_hand(actor: &Actor) -> Self {
         Self { actor: actor.clone(), evidence: vec![Evidence::User], confidence: None, scorer: None, features: None }
     }
+
+    /// The rules' own decision ([`chorus_domain::identity`]).
+    pub(crate) fn by_rule(evidence: Vec<Evidence>, confidence: f64) -> Self {
+        Self {
+            actor: Actor::Auto,
+            features: Some(serde_json::to_value(&evidence).unwrap_or_default()),
+            evidence,
+            confidence: Some(confidence),
+            scorer: Some(chorus_domain::identity::SCORER),
+        }
+    }
 }
 
 #[path = "edit.rs"]

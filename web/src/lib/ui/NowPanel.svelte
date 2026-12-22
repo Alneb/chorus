@@ -131,9 +131,6 @@
     font-weight: 600;
     text-decoration: underline;
   }
-  dt {
-    color: var(--ink-soft);
-  }
   a:hover {
     text-decoration: underline;
   }

@@ -288,6 +288,11 @@ fn strip_one(s: &str) -> Option<(String, Decoration)> {
         }
         return None;
     }
+    strip_suffix(s).or_else(|| strip_guests(s))
+}
+
+/// Remove what follows a dash at the end.
+fn strip_suffix(s: &str) -> Option<(String, Decoration)> {
     // " - suffix": only the last one, and only when recognised, or a concert's with its place behind
     // it ("Song - Directo Revenidas 2024 - Vilaxoán").
     if let Some(at) = s.rfind(" - ") {
@@ -305,7 +310,11 @@ fn strip_one(s: &str) -> Option<(String, Decoration)> {
             return Some((name.trim_end().to_owned(), Decoration::Version(RecordingVersion::Live)));
         }
     }
-    // A bare " feat. X" at the end.
+    None
+}
+
+/// Remove a bare " feat. X" at the end.
+fn strip_guests(s: &str) -> Option<(String, Decoration)> {
     // ASCII only: another case may be longer ("İ"), and the cut would land elsewhere.
     let folded = s.to_ascii_lowercase();
     for cue in [" feat. ", " feat ", " ft. ", " featuring "] {

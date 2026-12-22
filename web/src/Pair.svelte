@@ -232,9 +232,6 @@
     gap: 8px 16px;
     margin: 0;
   }
-  dt {
-    color: var(--ink-soft);
-  }
   dd {
     margin: 0;
     overflow-wrap: anywhere;

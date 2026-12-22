@@ -563,13 +563,7 @@ impl WriteTx {
                     continue;
                 }
                 let (evidence, confidence) = link.get(&m).cloned().unwrap_or_default();
-                let why = Decision {
-                    actor: Actor::Auto,
-                    features: Some(serde_json::to_value(&evidence).unwrap_or_default()),
-                    evidence,
-                    confidence: Some(confidence),
-                    scorer: Some(identity::RULE_SET),
-                };
+                let why = Decision::by_rule(evidence, confidence);
                 self.merge(kind, cands[m].id, cands[survivor].id, &why).await?;
                 merged_away.insert(m);
                 merged += 1;

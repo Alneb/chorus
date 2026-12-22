@@ -405,11 +405,7 @@ async fn push_loop(
                 if heard.elapsed() >= SILENT_LIMIT {
                     return Err("client silent");
                 }
-                frame(&mut socket, Message::Ping(Vec::new().into())).await?;
-                // The apps see the ping, and one from before this message would log each as unknown.
-                if !matches!(who, Principal::Device(_)) {
-                    send(&mut socket, &Push::Sync(SyncPush::Alive)).await?;
-                }
+                greet(&mut socket, &who).await?;
             }
             _ = recount.tick() => {
                 if checked.elapsed() >= REAUTH_EVERY {
@@ -438,6 +434,16 @@ async fn push_loop(
             }
         }
     }
+}
+
+/// Ask whether the client is still there, and say that the server is.
+async fn greet(socket: &mut WebSocket, who: &Principal) -> Result<(), Closed> {
+    frame(socket, Message::Ping(Vec::new().into())).await?;
+    // The apps see the ping, and one from before this message would log each as unknown.
+    if !matches!(who, Principal::Device(_)) {
+        send(socket, &Push::Sync(SyncPush::Alive)).await?;
+    }
+    Ok(())
 }
 
 /// Pass on what the hub says. The queue is read with the `playlists` scope, here as over REST.

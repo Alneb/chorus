@@ -24,7 +24,7 @@ use chorus_domain::title::{Title, mentions_remaster};
 use chorus_metadata::rules::{self as identity, Evidence};
 
 use crate::identify::{IdentifyReport, subjects};
-use crate::merge::{Actor, Decision, MergeKind};
+use crate::merge::{Decision, MergeKind};
 use crate::{Result, WriteTx};
 
 /// How sure it is that an edition whose every song is on another one is that one.
@@ -83,6 +83,13 @@ impl Edition {
             || discs.keys().max().is_some_and(|d| usize::try_from(*d).is_ok_and(|d| d > discs.len()))
     }
 
+    /// Nothing it says of itself is against its going into `whole`.
+    fn may_go_into(&self, whole: &Self) -> bool {
+        let one_album = self.loose && self.id != whole.id && self.group == whole.group;
+        let sold_alike = self.barcode.is_none() || self.barcode == whole.barcode;
+        one_album && sold_alike && (whole.owned || !self.owned) && !self.songs.is_empty()
+    }
+
     fn is_piece_of(&self, whole: &Self) -> bool {
         self.has_holes() || self.songs.len() * 2 <= whole.songs.len()
     }
@@ -136,10 +143,7 @@ enum Fate {
 }
 
 fn fate(p: &Edition, whole: &Edition) -> Fate {
-    if !p.loose || p.id == whole.id || p.group != whole.group || (p.owned && !whole.owned) || p.songs.is_empty() {
-        return Fate::Stays;
-    }
-    if p.barcode.is_some() && p.barcode != whole.barcode {
+    if !p.may_go_into(whole) {
         return Fate::Stays;
     }
     let mut medleys = Vec::new();
@@ -185,13 +189,7 @@ impl WriteTx {
                     Evidence::Text { core: Title::parse(&into.title).core_key().into_string() },
                     Evidence::SharedRecordings { count: shared },
                 ];
-                let why = Decision {
-                    actor: Actor::Auto,
-                    features: Some(serde_json::to_value(&evidence).unwrap_or_default()),
-                    evidence,
-                    confidence: Some(confidence),
-                    scorer: Some(identity::RULE_SET),
-                };
+                let why = Decision::by_rule(evidence, confidence);
                 self.merge(MergeKind::Release, from.id, into.id, &why).await?;
                 report.releases_merged += 1;
                 let more: Vec<OnIt> = from.songs.into_iter().filter(|s| !into.has(s.recording)).collect();

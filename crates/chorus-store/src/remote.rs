@@ -325,18 +325,11 @@ impl WriteTx {
         let Some(first) = artists.first().copied() else { return Ok(Vec::new()) };
         let title = Title::parse(&s.title);
         let core = title.core_key();
-        let rows = sqlx::query!(
-            r#"SELECT r.id AS "id!: i64", a.text AS "title!: String" FROM recording r
-               JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
-               WHERE r.credit_id IN (SELECT credit_id FROM artist_credit_part WHERE artist_id = ?)"#,
-            first
-        )
-        .fetch_all(self.conn())
-        .await?;
+        let rows = crate::versions::titles_of(self.conn(), first).await?;
         let near: Vec<i64> = rows
             .into_iter()
-            .filter(|r| but.is_none_or(|b| b.raw() != r.id) && Title::parse(&r.title).core_key() == core)
-            .map(|r| r.id)
+            .filter(|(id, title)| but.is_none_or(|b| b.raw() != *id) && Title::parse(title).core_key() == core)
+            .map(|(id, _)| id)
             .collect();
         let releases = self.releases_titled(&near, s.album.as_deref()).await?;
         let says = s.album.iter().map(|a| AlbumSays { title: a.clone(), ..AlbumSays::default() }).collect::<Vec<_>>();
@@ -496,6 +489,19 @@ async fn stream_copy(conn: &mut sqlx::SqliteConnection, stream: &StreamRef) -> R
     }))
 }
 
+/// An upload as its row says it, with its one artist and no album; `None` when its address can't be read.
+fn upload(provider: &str, key: &str, title: String, artist: String, duration_ms: Option<i64>) -> Option<NewStream> {
+    Some(NewStream {
+        stream: StreamRef::parse(ProviderId::parse(provider)?, key).ok()?,
+        title,
+        artists: vec![TagArtist { name: artist, join: String::new(), mbid: None }],
+        album: None,
+        year: None,
+        duration: duration_ms.and_then(|d| u64::try_from(d).ok()).map(DurationMs),
+        place: TrackPlace::default(),
+    })
+}
+
 impl Store {
     /// What a provider really sends for a stream, learnt when it plays: until then its copies show
     /// the provider's usual codec and `codec_known` is 0. Writes (and tells the clients) only when
@@ -623,20 +629,7 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        Ok(rows
-            .into_iter()
-            .filter_map(|r| {
-                Some(NewStream {
-                    stream: StreamRef::parse(ProviderId::parse(&r.provider)?, &r.key).ok()?,
-                    title: r.title,
-                    artists: vec![TagArtist { name: r.artist, join: String::new(), mbid: None }],
-                    album: None,
-                    year: None,
-                    duration: r.duration_ms.and_then(|d| u64::try_from(d).ok()).map(DurationMs),
-                    place: TrackPlace::default(),
-                })
-            })
-            .collect())
+        Ok(rows.into_iter().filter_map(|r| upload(&r.provider, &r.key, r.title, r.artist, r.duration_ms)).collect())
     }
 
     /// The songs an artist is known to have, to read an upload's text by ([`read_as_known`]).
@@ -669,17 +662,7 @@ impl Store {
         Ok(rows
             .into_iter()
             .filter(|r| NameKey::text(&r.title) == NameKey::text(&r.album))
-            .filter_map(|r| {
-                Some(NewStream {
-                    stream: StreamRef::parse(ProviderId::parse(&r.provider)?, &r.key).ok()?,
-                    title: r.title,
-                    artists: vec![TagArtist { name: r.artist, join: String::new(), mbid: None }],
-                    album: None,
-                    year: None,
-                    duration: r.duration_ms.and_then(|d| u64::try_from(d).ok()).map(DurationMs),
-                    place: TrackPlace::default(),
-                })
-            })
+            .filter_map(|r| upload(&r.provider, &r.key, r.title, r.artist, r.duration_ms))
             .collect())
     }
 

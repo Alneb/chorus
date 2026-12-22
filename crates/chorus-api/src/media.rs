@@ -1,6 +1,7 @@
 //! Streams and pictures behind signed URLs: making the URLs, checking them, and answering them
 //! (API.md, "Signed URLs"). No headers are needed, so any player can fetch them.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -327,11 +328,8 @@ pub async fn cover(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    match state.svc().library().cover(&state.art, id, q.size).await {
-        Ok(Some(path)) => playback::http::cover(path, req, q.keep()).await,
-        Ok(None) => no_picture("cover"),
-        Err(e) => store_err(&e).into_response(),
-    }
+    let found = state.svc().library().cover(&state.art, id, q.size).await;
+    picture(found, req, &q).await
 }
 
 /// `GET /cover/playlist/{playlist}?s&exp&sig`: its first albums' covers in one picture. `v` in the
@@ -360,7 +358,13 @@ pub async fn playlist_cover(
         Ok(None) => return ApiError::NotFound("playlist").into_response(),
         Err(e) => return store_err(&e).into_response(),
     }
-    match state.svc().library().playlist_cover(&state.art, id, q.size).await {
+    let found = state.svc().library().playlist_cover(&state.art, id, q.size).await;
+    picture(found, req, &q).await
+}
+
+/// The answer with a cover's file.
+async fn picture(found: Result<Option<PathBuf>, StoreError>, req: Request, q: &Signed) -> Response {
+    match found {
         Ok(Some(path)) => playback::http::cover(path, req, q.keep()).await,
         Ok(None) => no_picture("cover"),
         Err(e) => store_err(&e).into_response(),

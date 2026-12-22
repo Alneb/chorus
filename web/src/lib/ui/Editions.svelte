@@ -55,7 +55,6 @@
     background: var(--card);
   }
   dt {
-    color: var(--ink-soft);
     font-size: var(--size-small);
   }
   section {

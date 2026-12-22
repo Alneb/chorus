@@ -56,11 +56,11 @@ NOT_WEB = {
     "copy_pins": "a song's page carries its own pin", "list_release_groups": "the grids read the albums list",
     "random_tracks": "the web shuffles the whole library itself",
     "track_look_up": "YouTube's answers are closed to other sites' pages; the server streams to the browser",
+    "discover_providers": "the Server page reads it inside the admins' status",
     "events": "the event socket", "batch": "api/patient.ts sends it by its path",
 }
 # Operations the web should call and doesn't, with their gap.
 WEB_LATER = {
-    "discover_providers": "G-187",
 }
 
 
