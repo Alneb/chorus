@@ -19,6 +19,7 @@
 //! sockets. Nothing sent to a connection is ever dropped: one that can't keep up (its outbox is
 //! full) is closed, and gets the whole state again when it reconnects.
 
+mod saver;
 mod session;
 #[cfg(test)]
 mod tests;
@@ -30,6 +31,7 @@ use chorus_domain::entity::User;
 use chorus_domain::id::{DeviceUid, Id};
 use chorus_domain::queue::EntryId;
 use chorus_domain::time::UnixMs;
+use chorus_store::Store;
 /// The messages themselves are wire types (chorus-wire), shared with the clients.
 pub use chorus_wire::connect::{
     ClientMsg, Command, ConnectFailure, ConnectOut, EndpointId, EndpointView, Epoch, Handoff, InstanceId, PlayerView,
@@ -40,6 +42,7 @@ use thiserror::Error;
 use tokio::sync::mpsc;
 use tracing::{debug, info};
 
+use saver::Saver;
 use session::{Gone, Seat, Session};
 
 /// Messages a connection can hold before it counts as stuck and is closed.
@@ -138,6 +141,13 @@ impl Heard {
     }
 }
 
+/// A song picked for the player while its connection was down: told when it is back.
+#[derive(Debug, Clone, Copy)]
+struct Owed {
+    to: EndpointId,
+    entry: EntryId,
+}
+
 /// What a handoff asked for, until it is answered.
 #[derive(Debug, Clone, Copy)]
 struct Asked {
@@ -159,6 +169,7 @@ struct Room {
     session: Session,
     heard: Heard,
     asked: Option<Asked>,
+    owed: Option<Owed>,
     came: Option<Came>,
 }
 
@@ -286,7 +297,20 @@ impl Room {
             self.send(conn, ConnectOut::Player(self.player(now)));
         }
         self.tell_devices();
+        if let Some(Owed { entry, .. }) = self.owed.take_if(|o| o.to == id) {
+            self.order(id, id, Command::Remote(Remote::PlayEntry { entry }));
+        }
         Ok(())
+    }
+
+    /// The queue's `entry` was picked for the device that plays.
+    fn picked(&mut self, entry: EntryId) {
+        let Some(Seat { who, .. }) = self.session.player().or(self.session.moving_to()) else { return };
+        if self.reachable(who).is_ok() {
+            self.order(who, who, Command::Remote(Remote::PlayEntry { entry }));
+        } else {
+            self.owed = Some(Owed { to: who, entry });
+        }
     }
 
     /// The player's own report `said`, made in turn `epoch`.
@@ -323,7 +347,7 @@ impl Room {
     }
 
     fn claim(&mut self, who: EndpointId, now: UnixMs) {
-        (self.asked, self.came) = (None, None);
+        (self.asked, self.owed, self.came) = (None, None, None);
         for other in self.session.claim(who, now) {
             self.stop(other, who);
         }
@@ -375,7 +399,7 @@ impl Room {
         if let Some(d) = dropped {
             self.stop(d, by);
         }
-        (self.asked, self.came) = (Some(asked), None);
+        (self.asked, self.owed, self.came) = (Some(asked), None, None);
         let Asked { position_ms, play } = asked;
         let start = Handoff::Start { epoch: seat.epoch, position_ms, play };
         self.order(to, by, Command::Handoff(start));
@@ -431,6 +455,7 @@ impl Room {
     /// `id` is gone for good, last heard of at `at`.
     fn forget(&mut self, id: EndpointId, at: UnixMs) {
         self.devices.remove(&id);
+        self.owed.take_if(|o| o.to == id);
         if self.session.gone(id, at) == Gone::Player {
             self.rest_at(at);
             self.tell_player(at);
@@ -488,6 +513,7 @@ impl Room {
 pub struct Hub {
     rooms: Mutex<HashMap<Id<User>, Room>>,
     next: std::sync::atomic::AtomicU64,
+    saver: Saver,
 }
 
 impl Hub {
@@ -594,6 +620,13 @@ impl Hub {
         }
     }
 
+    /// Keep what a message, a departure or a tick answered: written beside the caller, which goes on.
+    pub fn save_later(&self, store: &Store, user: Id<User>, save: Option<SavePosition>) {
+        if let Some(position) = save {
+            self.saver.save(store, user, position);
+        }
+    }
+
     /// An edit left the queue like this: every connection has it at once, and with `play` the device that plays is
     /// told to play what is current now (a song was picked for it on another device).
     pub fn edited(&self, user: Id<User>, queue: QueueDto, play: bool) {
@@ -603,8 +636,10 @@ impl Hub {
         if queue.entries.len() <= QUEUE_TOLD {
             room.broadcast(&ConnectOut::Queue { queue: Box::new(queue) });
         }
-        if let (true, Some(entry), Some(seat)) = (play, entry, room.session.player().or(room.session.moving_to())) {
-            room.order(seat.who, seat.who, Command::Remote(Remote::PlayEntry { entry }));
+        // Another song is current now: the one still to be told is no longer wanted.
+        room.owed.take_if(|o| Some(o.entry) != entry);
+        if let (true, Some(entry)) = (play, entry) {
+            room.picked(entry);
         }
     }
 

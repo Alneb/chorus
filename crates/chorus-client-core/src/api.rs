@@ -320,7 +320,13 @@ impl Api {
 
     /// `GET /api/sync?since&limit`.
     pub async fn sync(&self, since: i64, limit: u32) -> Result<SyncPage, Failure> {
-        self.get(&format!("api/sync?since={since}&limit={limit}")).await
+        self.sync_from(since, None, limit).await
+    }
+
+    /// [`Self::sync`] with the mark that came with the cursor `since`.
+    pub async fn sync_from(&self, since: i64, mark: Option<i64>, limit: u32) -> Result<SyncPage, Failure> {
+        let mark = mark.map(|m| format!("&mark={m}")).unwrap_or_default();
+        self.get(&format!("api/sync?since={since}{mark}&limit={limit}")).await
     }
 
     /// One page of artists, alphabetical.

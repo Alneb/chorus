@@ -109,6 +109,13 @@ async fn pull_pages_hides_other_users_and_resets_foreign_cursors() {
     let (_, p4) = sync(&app, &key, &format!("?since={}", latest + 100)).await;
     assert_eq!(p4["reset"], true);
     assert_eq!(p4["cursor"], latest);
+
+    // One it issued, with the time of another change: the log was restored and grew past it.
+    let mark = p3["mark"].as_i64().unwrap();
+    let (_, same) = sync(&app, &key, &format!("?since={latest}&mark={mark}")).await;
+    assert_eq!(same["reset"], false);
+    let (_, other) = sync(&app, &key, &format!("?since={latest}&mark={}", mark - 1)).await;
+    assert_eq!((&other["reset"], &other["mark"]), (&json!(true), &json!(mark)));
 }
 
 /// The next sync message (`hello`/`changed`), skipping pings and Connect messages; `None` on close or timeout.

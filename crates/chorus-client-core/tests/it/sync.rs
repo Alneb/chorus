@@ -163,6 +163,22 @@ async fn the_mirror_follows_the_server() {
     assert_eq!(mirror.counts().await.unwrap(), before);
     assert_eq!(mirror.state().await.unwrap().cursor, Some(r.cursor));
     assert!(r.cursor < 1_000_000);
+
+    // 7. The restored log has grown past our cursor: its number is known, but names another change.
+    assert!(mirror.state().await.unwrap().mark.is_some(), "the server said when that change was");
+    assert!(!engine.pass().await.unwrap().snapshot, "the same history goes on");
+    let mut tx = mirror.write().await.unwrap();
+    tx.set_mark(Some(12_345)).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(engine.pass().await.unwrap().snapshot);
+    assert_eq!(mirror.counts().await.unwrap(), before);
+
+    // 8. Copied before an upgrade: pages nobody edits get the new fields too, by one fresh copy.
+    let mut tx = mirror.write().await.unwrap();
+    tx.set_shape(None).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(engine.pass().await.unwrap().snapshot);
+    assert!(!engine.pass().await.unwrap().snapshot, "once");
 }
 
 #[tokio::test]

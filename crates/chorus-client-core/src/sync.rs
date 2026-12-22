@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use chorus_wire::settings::UserSettingsDto;
-use chorus_wire::sync::{ChangeDto, SyncChange as Change};
+use chorus_wire::sync::{ChangeDto, MIRROR_SHAPE, SyncChange as Change, SyncPage};
 use futures_util::{StreamExt, TryStreamExt, future, stream};
 use thiserror::Error;
 use tokio::sync::watch;
@@ -328,6 +328,29 @@ impl Batch {
     }
 }
 
+/// A place in the server's log: the last change applied, what the server marked it with, and what the
+/// documents copied up to there can hold.
+#[derive(Debug, Clone, Copy)]
+struct Place {
+    cursor: i64,
+    mark: Option<i64>,
+    /// The server's [`MIRROR_SHAPE`] and ours, as one number.
+    shape: Option<i64>,
+}
+
+impl Place {
+    /// Where `page` leaves us.
+    fn after(page: &SyncPage) -> Self {
+        let shape = page.shape.map(|theirs| i64::from(theirs) << 31 | i64::from(MIRROR_SHAPE >> 1));
+        Self { cursor: page.cursor, mark: page.mark, shape }
+    }
+
+    /// Whether documents copied at `self` may lack fields that those of `now` have.
+    fn is_outgrown(self, now: Self) -> bool {
+        now.shape.is_some() && now.shape != self.shape
+    }
+}
+
 /// Keeps one mirror in step with one server.
 #[derive(Debug, Clone)]
 pub struct SyncEngine {
@@ -384,7 +407,7 @@ impl SyncEngine {
     pub async fn pass(&self) -> Result<PassReport, SyncError> {
         let mut report = PassReport::default();
         let state = self.mirror.state().await?;
-        let mut cursor = match (state.cursor, state.snapshot_from) {
+        let mut at = match (state.cursor, state.snapshot_from) {
             // A snapshot was interrupted: resume it (same generation, same starting cursor).
             (_, Some(_)) => {
                 report.snapshot = true;
@@ -392,10 +415,10 @@ impl SyncEngine {
                 report.alerts = true;
                 self.snapshot(None).await?
             }
-            (Some(c), None) => c,
+            (Some(cursor), None) => Place { cursor, mark: state.mark, shape: state.shape },
             // First sync: SYNC.md's recipe. Read `latest`, snapshot, continue from it.
             (None, None) => {
-                let latest = retrying(|| self.api.sync(i64::MAX, 1)).await?.cursor;
+                let latest = Place::after(&retrying(|| self.api.sync(i64::MAX, 1)).await?);
                 report.snapshot = true;
                 report.queue = true;
                 report.alerts = true;
@@ -403,25 +426,29 @@ impl SyncEngine {
             }
         };
         loop {
-            let page = retrying(|| self.api.sync(cursor, PAGE)).await?;
+            let page = retrying(|| self.api.sync_from(at.cursor, at.mark, PAGE)).await?;
             report.pages += 1;
-            let behind = page.latest.saturating_sub(cursor);
+            let behind = page.latest.saturating_sub(at.cursor);
             let far_behind = page.more && behind > RESNAPSHOT_OVER && !self.copied_lately();
-            if page.reset || far_behind {
+            let outgrown = at.is_outgrown(Place::after(&page));
+            if page.reset || far_behind || outgrown {
                 let from = if page.reset {
                     info!(cursor = page.cursor, "sync: the server reset our cursor; taking a new snapshot");
-                    page.cursor
+                    Place::after(&page)
+                } else if outgrown {
+                    info!("sync: an upgrade added to what is mirrored; taking a fresh snapshot");
+                    Place { cursor: page.latest, mark: None, ..Place::after(&page) }
                 } else {
                     info!(
                         from = page.latest,
                         behind, "sync: too far behind to replay change by change; taking a fresh snapshot"
                     );
-                    page.latest
+                    Place { cursor: page.latest, mark: None, ..Place::after(&page) }
                 };
                 report.snapshot = true;
                 report.queue = true;
                 report.alerts = true;
-                cursor = self.snapshot(Some(from)).await?;
+                at = self.snapshot(Some(from)).await?;
                 continue;
             }
             report.changes += u32::try_from(page.changes.len()).unwrap_or(u32::MAX);
@@ -432,21 +459,21 @@ impl SyncEngine {
                 u32::try_from(batch.put.len() + batch.gone.len() + batch.moved.len()).unwrap_or(u32::MAX);
             report.queue |= batch.put.iter().any(|d| matches!(d, Doc::Queue(_)));
             let flipped = self.hidden_flipped(&batch).await?;
-            self.apply(&batch, page.cursor).await?;
-            debug!(from = cursor, to = page.cursor, changes = page.changes.len(), "sync: page applied");
-            cursor = page.cursor;
+            self.apply(&batch, Place::after(&page)).await?;
+            debug!(from = at.cursor, to = page.cursor, changes = page.changes.len(), "sync: page applied");
+            at = Place::after(&page);
             if flipped {
                 // Hidden rows appear or vanish everywhere: no change names them all (SETTINGS.md).
                 info!("sync: \"show hidden\" changed; taking a new snapshot");
                 report.snapshot = true;
-                cursor = self.snapshot(Some(cursor)).await?;
+                at = self.snapshot(Some(at)).await?;
                 continue;
             }
             if !page.more {
                 break;
             }
         }
-        report.cursor = cursor;
+        report.cursor = at.cursor;
         let mut tx = self.mirror.write().await?;
         tx.set_synced_at(crate::writes::now().0).await?;
         tx.commit().await?;
@@ -454,7 +481,7 @@ impl SyncEngine {
     }
 
     /// Write what a page of changes brought, then its cursor.
-    async fn apply(&self, batch: &Batch, cursor: i64) -> Result<(), MirrorError> {
+    async fn apply(&self, batch: &Batch, to: Place) -> Result<(), MirrorError> {
         // A long batch goes in by parts, so what else is written here waits little; each part is right by
         // itself, and after a break the same page comes again, since the cursor is written last.
         let (first, last) = batch.put.split_at(batch.put.len().saturating_sub(AT_ONCE));
@@ -468,7 +495,8 @@ impl SyncEngine {
         batch.write_rest(last, &mut tx).await?;
         // The user's unsent writes stay visible on top of what the server sent.
         crate::writes::reapply(&mut tx).await?;
-        tx.set_cursor(cursor).await?;
+        tx.set_cursor(to.cursor).await?;
+        tx.set_mark(to.mark).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -567,7 +595,7 @@ impl SyncEngine {
     /// created or changed mid-copy are in the change log after `start`, which the caller pulls
     /// next. Resumable: a resumed snapshot walks again in the same generation (idempotent
     /// upserts), and the sweep at the end only removes documents it didn't see.
-    async fn snapshot(&self, start: Option<i64>) -> Result<i64, SyncError> {
+    async fn snapshot(&self, start: Option<Place>) -> Result<Place, SyncError> {
         self.progress.send_replace(Some(SnapshotProgress::default()));
         let done = self.copy_everything(start).await;
         self.progress.send_replace(None);
@@ -578,11 +606,13 @@ impl SyncEngine {
     }
 
     /// [`Self::snapshot`]'s work, while its progress is published.
-    async fn copy_everything(&self, start: Option<i64>) -> Result<i64, SyncError> {
+    async fn copy_everything(&self, start: Option<Place>) -> Result<Place, SyncError> {
         if let Some(from) = start {
-            info!(from, "sync: snapshot starts");
+            info!(from = from.cursor, "sync: snapshot starts");
             let mut tx = self.mirror.write().await?;
-            tx.begin_snapshot(from).await?;
+            tx.begin_snapshot(from.cursor).await?;
+            tx.set_mark(from.mark).await?;
+            tx.set_shape(from.shape).await?;
             tx.commit().await?;
         } else {
             info!("sync: resuming an interrupted snapshot");
@@ -629,7 +659,8 @@ impl SyncEngine {
         tx.commit().await?;
         let counts = self.mirror.counts().await?;
         info!(from, ?counts, "sync: snapshot done");
-        Ok(from)
+        let state = self.mirror.state().await?;
+        Ok(Place { cursor: from, mark: state.mark, shape: state.shape })
     }
 
     /// Copy one snapshot kind through its bulk route; one closed to this account holds nothing.

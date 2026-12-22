@@ -93,7 +93,8 @@ Remote commands: `play`, `pause`, `seek{position_ms}`, `next`, `previous`, `volu
 **A song picked for the device that plays** takes one request: `POST /api/queue` with `"play": true` edits the queue, and
 the server sends every device the new queue and the player a `play_entry`. A device that is only a remote sends it so by
 itself (client-core's player does; the page's `#pick`). An edit that waited long for the server loses its `play`: nothing
-starts somewhere hours later.
+starts somewhere hours later. Picked while that device is reconnecting, it is told when it is back; not if another song became current or
+another device took over meanwhile.
 
 **Server → client:**
 ```json

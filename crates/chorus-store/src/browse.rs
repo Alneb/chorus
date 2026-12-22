@@ -317,15 +317,14 @@ impl Store {
             return Ok(Vec::new());
         }
         let list = id_list(ids)?;
+        let mut genres = self.genres_of_albums(&list).await?;
         let rows = sqlx::query!(
             r#"SELECT r.id AS "id!: i64", r.uuid AS "uid!: String", ra.text AS "name!: String", ifnull(r.date_year, (SELECT CAST(substr(g.first_date, 1, 4) AS INTEGER) FROM release_group g WHERE g.id = r.release_group_id)) AS "year?: i64", r.created_at AS "created!: i64",
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS "artist?: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid?: String",
                       (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)) AS "songs!: i64",
-                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)) AS "duration!: i64",
-                      (SELECT json_group_array(name) FROM (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
-                        JOIN track t ON t.id = tg.track_id WHERE t.release_id = r.id GROUP BY g.id ORDER BY SUM(tg.weight) DESC, g.name LIMIT 5)) AS "genres!: String"
+                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)) AS "duration!: i64"
                FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                WHERE r.hidden = 0 AND r.id IN (SELECT value FROM json_each(?1))"#,
             list
@@ -345,7 +344,7 @@ impl Store {
                 song_count: u32_of(r.songs),
                 duration_ms: u64_of(r.duration),
                 created_ms: r.created,
-                genres: crate::genre::names(&r.genres)?,
+                genres: genres.remove(&r.id).unwrap_or_default(),
             };
             out.push((r.id, row));
         }
@@ -359,15 +358,14 @@ impl Store {
             return Ok(Vec::new());
         }
         let list = id_list(ids)?;
+        let mut genres = self.genres_of_tracks(&list).await?;
         let rows = sqlx::query!(
             r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", t.recording_id AS "recording!: i64", rec.uuid AS "recording_uid!: String", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.uuid AS "album_uid!: String", ifnull(r.date_year, (SELECT CAST(substr(g.first_date, 1, 4) AS INTEGER) FROM release_group g WHERE g.id = r.release_group_id)) AS "year?: i64",
                       t.title AS "title!: String", rec.duration_ms,
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist?: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid?: String",
-                      c.codec AS "codec!: String", c.codec_known AS "codec_known!: i64", c.bitrate_kbps, c.loudness, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String",
-                      (SELECT json_group_array(name) FROM (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
-                        WHERE tg.track_id = t.id GROUP BY g.id ORDER BY MAX(tg.weight) DESC, g.name LIMIT 5)) AS "genres!: String"
+                      c.codec AS "codec!: String", c.codec_known AS "codec_known!: i64", c.bitrate_kbps, c.loudness, c.provider AS "provider?: String", f.size AS "size?: i64", f.path AS "path?: String"
                FROM track t
                JOIN medium m ON m.id = t.medium_id
                JOIN release r ON r.id = t.release_id
@@ -407,7 +405,7 @@ impl Store {
                     (Some(path), _) => RowSource::File { path, size: u64_of(r.size.unwrap_or(0)) },
                     (None, provider) => RowSource::Stream(provider_of(provider)?),
                 },
-                genres: crate::genre::names(&r.genres)?,
+                genres: genres.remove(&r.id).unwrap_or_default(),
             };
             out.push((r.id, row));
         }
