@@ -4,10 +4,11 @@ import org.chorus.android.ui.hasWords
 import org.chorus.android.ui.lasting
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import uniffi.chorus.Own
 import uniffi.chorus.Song
 
 class FindTest {
-  private val song = Song("1", "Canción de cuna", "Björk & Co", "Todo", null, null, null, null, 1000u, false, false, null, false, 0u, false, "")
+  private val song = Song("1", "Canción de cuna", "Björk & Co", "Todo", null, null, null, null, 1000u, false, false, null, Own.NO, false, null, false, 0u, false, "")
 
   @Test fun everyWordCountsAndAccentsDont() {
     assertEquals(listOf(true, true, true, false), listOf("", "cancion bjork", "TODO cun", "cancion rock").map { hasWords(it, song) })
