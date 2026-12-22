@@ -2,8 +2,8 @@
 Usage: library-health.py DB [--list N]
 
 Counts, each with its first N rows (default 10): albums whose owned songs stand on several editions, and whether one
-is only a piece of another; owned songs MusicBrainz doesn't know; owned editions without a year; songs whose title or
-album says another version than their row; live songs that point at no song; uploads with words of the uploader in
+is only a piece of another; albums of one artist and name that stand twice; owned songs MusicBrainz doesn't know;
+owned editions without a year; songs whose title or album says another version than their row; live songs that point at no song; uploads with words of the uploader in
 their title. Open the database read-only: a copy, or the live file of a server that runs.
 """
 import argparse
@@ -45,12 +45,32 @@ def songs(q, where):
                  where r.hidden = 0 and {where} order by r.id""")
 
 
+# What an edition adds to an album's name.
+EDITION = re.compile(r"\s*[(\[][^)\]]*\b(remaster(ed)?|deluxe|expanded|edition|edición|edicion|reissue|live|version)\b[^)\]]*[)\]]"
+                     r"|\s+-\s+(remaster(ed)?|deluxe|expanded|live)\b.*$", re.I)
+
+
+def twice(q):
+    """Albums of one artist and one name, or of one name but for its edition, that stand as two albums"""
+    albums = {}
+    for group, title, artist in q("""select g.id, a.text, group_concat(p.credited_as, ', ') from release_group g
+                                     join release r on r.id = g.default_release_id
+                                     join release_alias a on a.release_id = r.id and a.is_primary = 1
+                                     join artist_credit_part p on p.credit_id = g.credit_id
+                                     where exists (select 1 from release o where o.release_group_id = g.id and o.owned = 1 and o.hidden = 0)
+                                     group by g.id order by g.id"""):
+        key = re.sub(r"\W+", " ", EDITION.sub("", title).casefold()).strip()
+        albums.setdefault((artist.casefold(), key or title), []).append(f"{artist} - {title} [{group}]")
+    return [" | ".join(names) for names in albums.values() if len(names) > 1]
+
+
 def named(rows):
     return [f"{r[2]} - {r[1]} [{r[0]}, {r[3]}]" for r in rows]
 
 
 def checks(q):
     yield "albums of ours with several editions", list(split_editions(q))
+    yield "albums of ours that stand twice", twice(q)
     yield "songs of ours without a MusicBrainz id", named(songs(q, "r.owned = 1 and r.mbid is null"))
     yield "editions of ours without a year", [f"{r[2]} [{r[1]}]" for r in q(OWNED) if r[4] is None]
     plain = songs(q, "coalesce(r.version, 'original') in ('original', 'unknown')")
