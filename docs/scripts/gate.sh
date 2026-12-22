@@ -33,7 +33,7 @@ if [[ "$only" == all || "$only" == docs ]]; then
   check() { # check TITLE 'COMMANDS'
     local n=${#checks[@]}
     checks+=("$1")
-    (here="$here" bash -euo pipefail -c "$2" >"$said/$n" 2>&1; echo $? >"$said/$n.code") &
+    (here="$here" bash -euo pipefail -c "$2" >"$said/$n" 2>&1 && echo 0 >"$said/$n.code" || echo 1 >"$said/$n.code") &
   }
   check "docs: every gap marker in the design docs has a registry id (docs/GAPS.md)" \
     'python3 "$here/gaps.py" --self-test; python3 "$here/gaps.py" --check'
