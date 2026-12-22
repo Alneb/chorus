@@ -54,17 +54,17 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 34 | 8 | 22 | 64 |
+| A: base schema + close-out | 34 | 8 | 28 | 70 |
 | B: discovery (M8 stream tier) | 18 | 18 | 25 | 61 |
 | C: TUI (rest of M3) | 41 | 11 | 17 | 69 |
 | D: web (M6) | 22 | 11 | 20 | 53 |
 | E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 8 | 31 | 43 |
-| **all** | 132 | 68 | 150 | 350 |
+| **all** | 132 | 68 | 156 | 356 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 16 | 4 | 28 | 48 |
+| M1 | 16 | 4 | 34 | 54 |
 | M2 | 11 | 2 | 12 | 25 |
 | M3 | 41 | 12 | 8 | 61 |
 | M4 | 15 | 9 | 22 | 46 |
@@ -442,3 +442,9 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-456 | missing | M1 | A | One runtime for background work: names, last result, next run over restarts, a panic noticed and started again, cancel and "Run now" on the Server page | [research/23](research/23-sync-jobs-offline.md) |
 | G-457 | missing | M2 | A | Compare the scrobble outbox's waiting with Navidrome's: a new play must not cut a failure's wait short, and a service's own "retry after" counts | [research/23](research/23-sync-jobs-offline.md) |
 | G-458 | missing | M1 | A | The player: only the last of a burst of skips is loaded, and it stops after a few songs in a row without audio | [research/23](research/23-sync-jobs-offline.md) |
+| G-470 | missing | M1 | A | The mirror holds the newest 10,000 likes (the server's cap on one answer), and says nothing when there are more; the list needs pages | [MIRROR](design/MIRROR.md) |
+| G-471 | missing | M1 | A | A playlist made without a connection can't be deleted before it is sent: deleting is online-only, and the server doesn't know it yet; it should take its waiting ops with it | [MIRROR](design/MIRROR.md) |
+| G-472 | missing | M1 | A | A server that moves to another address gets a new mirror, and what waited in the old one (writes, plays, kept music) stays there unsent; the server needs an id of its own to be known by | [MIRROR](design/MIRROR.md) |
+| G-473 | missing | M1 | A | A waiting write the server always answers with an error of its own (500) holds up every write after it; after some tries over some time it should step aside | [MIRROR](design/MIRROR.md) |
+| G-474 | missing | M1 | A | A remote seek names no entry: one that arrives late moves the next song | [CONNECT](design/CONNECT.md) |
+| G-475 | missing | M1 | A | A device whose clock is more than the allowed bit ahead has every play refused and set aside: sent with the device's own time, the server could correct them | [CLIENT-CORE](design/CLIENT-CORE.md) |

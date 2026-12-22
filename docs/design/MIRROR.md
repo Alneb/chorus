@@ -78,7 +78,9 @@ Fetches are de-duplicated per page with at most 8 in flight. The writes and the 
 - **`write_outbox(seq, op, created_at)`** holds typed `Op`s: `Like`, `Unlike`, `Star`, `Unstar`, `Rate`, `Unrate`, `Exclude`, `Include`, `AddEntries`, `RemoveEntries`, `CreatePlaylist`, `RenamePlaylist` and `MoveEntries`.
 - **Applied optimistically:** an op changes the mirror's rows and documents locally in the same transaction that queues it.
 - **Sent in order** by a flusher like the plays outbox. After the server answers, the next sync's refetch replaces the local guess with the truth.
-- **Refused ops** go to `write_outbox_refused` with the reason, never silently dropped, and the affected rows are refetched.
+- **Refused ops** go to `write_outbox_refused` with the reason, never silently dropped, and the affected rows are refetched. An op this version can't read (written by a newer one) goes there too.
+- **One sender at a time:** a sync and a write of the same moment take turns, so each op is sent once and in order.
+- **Not done:** likes past the newest 10,000 [G-470]; deleting a playlist before it was sent [G-471]; a server that moved to another address [G-472]; a write the server always fails at [G-473].
 - **Online-only writes** (members, deletes, curation) go straight to `Api`. They fail fast offline with a typed `Offline` error the UI shows.
 - **Playlist entry ops** name entries by uuid. An add made offline gets a client-made uuid, kept by the server (the API accepts client-supplied entry uuids: a small server change); so does a playlist made offline (`NewPlaylist.id`).
 
@@ -112,7 +114,7 @@ The owner was asleep, so the three open questions above took their **defaults** 
 - **Differences from the design above, and why:**
   - *URLs are kept without their signature, not nulled.* Nulling loses "this track is playable" (`stream_url` is absent for a file-less track). The body keeps `/stream/{id}`, cut at `?` (`mirror::unsigned`); the parity test compares the same way. A UI asks the server for a signed URL when it plays (`Api::track`, `Api::recording_copies`). Re-signing for the desktop's web UI over IPC is open.
   - *The user's lists are single documents, not rows.* Likes, stars, ratings, exclusions, the playlists list and the queue are each refetched whole on any change, so one row per item bought nothing. Only the albums list is built from documents (`doc.sort` = the group title).
-  - *References are typed* (`Doc::refs`, one exhaustive `match` per kind), not a generic uuid scan: the same function then names the pages a fetched page needs but the mirror lacks, which a further round fetches (`MAX_ROUNDS` = 4).
+  - *References are typed* (`Doc::refs`, one exhaustive `match` per kind), not a generic uuid scan: the same function then names the pages a fetched page needs but the mirror lacks, which a further round fetches, until none is missing (each page is asked for once).
   - *Merged ids:* a refetch answered by the survivor (reqwest follows the 308) records `doc_moved`, and reads follow it (up to 8 hops), so an old id answers like on the server. A mirror built after the merge doesn't know the old id (the server still redirects it).
   - *A release change also refetches its album page* after the edition is known: a new edition isn't on its album's page yet, and no change names the album.
 - **`reads::Reads`** (13 methods, one per mirrored GET) is implemented by `Api` and `Mirror`; `ReadError::NotFound` stands for the server's 404 and the mirror's missing document.

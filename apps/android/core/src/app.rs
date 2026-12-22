@@ -242,7 +242,7 @@ impl Chorus {
                 .await
                 .map_err(Trouble::of)?;
             live.read_hearts().await;
-            if let Err(e) = client.writes().flush(client.api()).await {
+            if let Err(e) = client.send_writes().await {
                 tracing::warn!(error = %e, "the heart waits");
             }
             Ok(())

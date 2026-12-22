@@ -191,3 +191,28 @@ async fn a_chosen_copy_streams_once() {
     play(&format!("stream/copies/{copy}")).await;
     play(&format!("stream/{t1}")).await;
 }
+
+/// An event this version can't read (written by a newer one) is set aside; the plays behind it are sent.
+#[tokio::test]
+async fn an_unreadable_event_holds_no_play_up() {
+    let server = support::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let outbox = Outbox::new(server.mirror(dir.path()).await);
+    let track = server.tracks[0].0;
+    let beneath =
+        sqlx::SqlitePool::connect(&format!("sqlite://{}", dir.path().join("mirror.db").display())).await.unwrap();
+    sqlx::query("INSERT INTO play_outbox (play, seq, track, at, event) VALUES ('p', 0, ?, 1, '{\"levitated\":{}}')")
+        .bind(track.to_string())
+        .execute(&beneath)
+        .await
+        .unwrap();
+    for e in &full_play(track).1 {
+        outbox.push(e).await.unwrap();
+    }
+    match outbox.flush(&server.api()).await.unwrap() {
+        Flushed::Done { sent: 2, refused: 1 } => {}
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(outbox.pending().await.unwrap(), 0);
+    assert_eq!(outbox.refused().await.unwrap()[0].0, "p");
+}

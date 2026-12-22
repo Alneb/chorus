@@ -579,3 +579,88 @@ async fn unconfirmed_queue_edits_survive_a_restart() {
     let restored: Vec<i64> = s.queue.entries().iter().map(|e| num(e.track)).collect();
     assert_eq!(restored, vec![1, 2]);
 }
+
+/// A server that takes an edit only on the queue it was made on, and may lose an answer.
+#[derive(Debug, Default)]
+struct Strict {
+    queue: Arc<Mutex<chorus_domain::queue::Queue>>,
+    /// The next edit is taken, and its answer lost.
+    lose: Arc<std::sync::atomic::AtomicBool>,
+    asked: Arc<AtomicU32>,
+}
+
+fn dto_of(q: &chorus_domain::queue::Queue) -> QueueDto {
+    QueueDto {
+        version: q.version(),
+        entries: q.entries(),
+        current: q.current(),
+        repeat: q.repeat(),
+        position_ms: 0,
+        state: Some(Box::new(q.clone())),
+    }
+}
+
+impl QueueRemote for Strict {
+    fn edit(&self, edit: Edit) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        let mut q = self.queue.lock().unwrap();
+        let answer = if edit.expect == q.version() {
+            q.apply(edit.op).unwrap();
+            Ok(dto_of(&q))
+        } else {
+            Err(QueueEditError::Conflict(dto_of(&q)))
+        };
+        let lost = self.lose.swap(false, Ordering::SeqCst);
+        Box::pin(async move {
+            if lost { Err(QueueEditError::Failed(crate::api::Failure::Decode("cut".into()))) } else { answer }
+        })
+    }
+}
+
+fn shown(s: &Snapshot) -> Vec<i64> {
+    s.queue.entries().iter().map(|e| num(e.track)).collect()
+}
+
+/// A server restored from a backup counts from a lower number again. Its queue was ignored as an old one, and the
+/// edit it refused was sent again at once, for ever.
+#[tokio::test]
+async fn the_queue_of_a_server_restored_from_a_backup_counts() {
+    let server = Strict::default();
+    let (queue, asked) = (server.queue.clone(), server.asked.clone());
+    let mut r = rig_remote(Arc::new(server), None);
+    for n in 1..=3 {
+        r.send(Command::Edit(QueueOp::Append { tracks: tracks(&[n]) })).await;
+        r.until("the edit taken", |s| s.pending_edits == 0 && s.queue.entries().len() == usize::try_from(n).unwrap())
+            .await;
+    }
+    let mut old = chorus_domain::queue::Queue::default();
+    old.apply(QueueOp::Append { tracks: tracks(&[7]) }).unwrap();
+    *queue.lock().unwrap() = old;
+    let before = asked.load(Ordering::SeqCst);
+    r.send(Command::Edit(QueueOp::Append { tracks: tracks(&[8]) })).await;
+    r.until("the older queue, with the new song", |s| s.pending_edits == 0 && shown(s) == [7, 8]).await;
+    assert_eq!(asked.load(Ordering::SeqCst) - before, 2, "refused once, then taken");
+}
+
+/// The server took the songs, its answer was lost: they are in the queue once, however that is found out.
+#[tokio::test(start_paused = true)]
+async fn songs_whose_answer_was_lost_are_added_once() {
+    for told_first in [false, true] {
+        let server = Strict::default();
+        let (queue, lose) = (server.queue.clone(), server.lose.clone());
+        let mut r = rig_remote(Arc::new(server), None);
+        r.send(Command::Edit(QueueOp::Append { tracks: tracks(&[1]) })).await;
+        r.until("the first song", |s| s.pending_edits == 0 && shown(s) == [1]).await;
+        lose.store(true, Ordering::SeqCst);
+        r.send(Command::Edit(QueueOp::Append { tracks: tracks(&[2, 3]) })).await;
+        r.until("the songs here", |s| shown(s) == [1, 2, 3]).await;
+        if told_first {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let theirs = dto_of(&queue.lock().unwrap());
+            r.send(Command::Adopt(theirs)).await;
+        }
+        let s = r.until("nothing left to send", |s| s.pending_edits == 0).await;
+        assert_eq!(shown(&s), [1, 2, 3], "told first: {told_first}");
+        assert_eq!(queue.lock().unwrap().entries().len(), 3);
+    }
+}
