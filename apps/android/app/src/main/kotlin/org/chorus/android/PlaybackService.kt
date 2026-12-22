@@ -183,7 +183,7 @@ class PlaybackService : MediaBrowserService() {
 
   // ---- the sound is asked for, and given back ----
 
-  private val request by lazy {
+  private val request: AudioFocusRequest by lazy {
     AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
       .setAudioAttributes(MUSIC)
       .setOnAudioFocusChangeListener({ change ->
@@ -196,7 +196,7 @@ class PlaybackService : MediaBrowserService() {
       }, main)
       .build()
   }
-  private val focus = Focus(
+  private val focus: Focus = Focus(
     ask = { audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED },
     giveBack = { audio.abandonAudioFocusRequest(request) },
     pause = { core.pause() },

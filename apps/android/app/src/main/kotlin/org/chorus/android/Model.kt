@@ -65,7 +65,7 @@ data class Lists(
 }
 
 /** The lists of one part of the library, and which part that is. */
-data class Listed(val at: Where, val lists: Lists)
+data class Portion(val at: Where, val lists: Lists)
 
 /** The history as far as it was read, newest first. */
 data class Past(val listens: List<Listen> = emptyList(), val read: Boolean = false, val end: Boolean = false, val problem: String? = null)
@@ -103,9 +103,9 @@ class Model(private val context: Context) : Listener {
   /** The whole library, as "All" lists it. */
   val lists: StateFlow<Lists> = _lists
 
-  private val _part = MutableStateFlow(Listed(Where.ALL, Lists()))
+  private val _part = MutableStateFlow(Portion(Where.ALL, Lists()))
   /** What the Library shows of it: the same lists, or those of [where]. */
-  val part: StateFlow<Listed> = _part
+  val part: StateFlow<Portion> = _part
 
   /** How each list is looked at, as it was left. */
   private val kept = context.getSharedPreferences("lists", Context.MODE_PRIVATE)
@@ -223,7 +223,7 @@ class Model(private val context: Context) : Listener {
     core.signOut()
     readings.clear()
     _lists.value = Lists()
-    _part.value = Listed(Where.ALL, Lists())
+    _part.value = Portion(Where.ALL, Lists())
     past.value = Past()
     offer.value = Offer()
     _player.value = Heard(QUIET, 0)
@@ -480,7 +480,7 @@ class Model(private val context: Context) : Listener {
 
   private fun readPart() = synchronized(listing) {
     val at = where.value
-    _part.value = Listed(at, if (at == Where.ALL) _lists.value else listed(at))
+    _part.value = Portion(at, if (at == Where.ALL) _lists.value else listed(at))
   }
 
   private fun read() = synchronized(listing) {
