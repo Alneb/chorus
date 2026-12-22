@@ -54,17 +54,17 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 60 | 9 | 1 | 70 |
+| A: base schema + close-out | 61 | 9 | 0 | 70 |
 | B: discovery (M8 stream tier) | 20 | 18 | 23 | 61 |
 | C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
 | D: web (M6) | 23 | 12 | 18 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 11 | 29 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 9 | 32 | 47 |
-| **all** | 171 | 70 | 119 | 360 |
+| **all** | 172 | 70 | 118 | 360 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 36 | 5 | 13 | 54 |
+| M1 | 37 | 5 | 12 | 54 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 42 | 12 | 7 | 61 |
 | M4 | 21 | 8 | 17 | 46 |
@@ -111,7 +111,7 @@ would belong to.
 | G-025 | done | M3 | C | Offline playlist editing beyond entries (owner: wanted) **Done (2026-12-22):** made, renamed and put in order offline, in every app; a refused change is taken back and holds nothing up | [MIRROR](design/MIRROR.md) |
 | G-026 | done | M12 | F | Re-signing mirrored URLs for the desktop web UI over IPC **Done (session 020):** covers come from the core's cache by their unsigned URL; sound from the kept files | [MIRROR](design/MIRROR.md) |
 | G-027 | done | M3 | C | Offline search over playlists and the user's lists; typo tolerance offline **Done (2026-12-22):** in every app; the web's search also shows playlists | [MIRROR](design/MIRROR.md) |
-| G-028 | missing | M1 | A | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator | [PERF](design/PERF.md) |
+| G-028 | done | M1 | A | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator **Done (2026-12-22):** PGO, x86-64-v3, mimalloc and jemalloc measured side by side on GitHub, three rounds each: none is worth using. Query shape is watched by `queryplan.py` | [PERF](design/PERF.md) |
 | G-029 | partial | M1 | A | The 100k-track perf run on the final schema (A7): run in session 013, every budget met except peak PSS 282 MiB (budget 256); search p99 is the first index build after start-up | [ROADMAP](ROADMAP.md) |
 | G-030 | missing | M1 | F | OpenSubsonic bookmarks (`bookmark` table) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-031 | missing | M14 | F | Public share links (`createShare`) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |

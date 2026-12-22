@@ -305,10 +305,19 @@ taking turns; medians, and the three rounds of p99:
 | jemalloc, preloaded | 8.6 | 90.9 | 115.3 | 115.7 / 113.6 / 115.3 | 193 |
 
 - **`x86-64-v3` and mimalloc change nothing** that the rounds' own spread doesn't. Not used.
-- **jemalloc is about a tenth faster in every round, for about 40 MiB more.** Undecided: the memory budget is already the
-  tighter one.
-- **PGO is not measured yet.** In this run its server was never started (a wrong path), and the script copied the v3 report
-  in its place: two identical rows gave it away. The script now fails when a report is missing.
+- **PGO** wasn't measured in that run: its server was never started (a wrong path) and the script copied the v3 report in
+  its place. The script now fails when a report is missing. The same day's second run, with it (medians of three rounds):
+
+  | build | p50 ms | p95 ms | p99 ms | anonymous memory MiB |
+  |---|---:|---:|---:|---:|
+  | as released | 9.1 | 75.6 | 105.3 | 149 |
+  | PGO | 9.0 | 76.0 | 103.9 | 159 |
+  | jemalloc, preloaded | 8.6 | 75.6 | 104.2 | 188 |
+
+- **PGO changes nothing** beyond the rounds' spread (p99 101.9 to 108.6 ms as released, 103.7 to 105.6 with it), for a
+  second build and a training run. Not used.
+- **jemalloc's tenth didn't come back:** in the second run only p50 is lower, by half a millisecond, for about 40 MiB
+  more. Not used.
 - These latencies are the runner's, not the budgets': it is slower than the machines above and the mix has newer, heavier
   requests than their tables. One of them stands out in every build, Subsonic's `getArtists` (p50 119 ms of the released
   build's first round, the next slowest 53 ms), and is the first thing to make cheaper.

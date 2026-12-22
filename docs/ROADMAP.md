@@ -337,7 +337,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-013 | missing | M1 | A bootstrap config file (`chorusd.toml`: database path, listen address, secrets) with flags overriding it (owner, sessions 005 and 007) |
 | G-008 | missing | M1 | The Authelia client for the device grant, untested against Authelia (deploy session) |
 | G-029 | partial | M1 | The 100k-track perf run on the final schema (A7): run in session 013, every budget met except peak PSS 282 MiB (budget 256); search p99 is the… |
-| G-028 | missing | M1 | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator |
+| G-028 | done | M1 | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator |
 | G-472, G-456, G-458 | done | M1 | A server at a new address, one runtime for background work, bursts of skips |
 | G-457 | done | M2 | The scrobble outbox's waiting after a failure |
 | G-003 | missing | M1 | Persist the last scan's identify summary (in memory only) |
