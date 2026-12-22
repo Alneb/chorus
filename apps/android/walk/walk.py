@@ -296,6 +296,9 @@ def discover(p: Phone) -> None:
 def settings(p: Phone) -> None:
     p.tap("Settings")
     look(p, "settings")
+    p.scroll_tap("6 seconds")
+    p.scroll_tap("More bass")
+    look(p, "settings-sound")
     for row in ("When a song has several files", "How music is sent", "Your devices", "In your library"):
         p.reach(row)
         look(p, "settings-" + row.split()[0].lower())

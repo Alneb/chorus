@@ -50,6 +50,7 @@ fun SettingsScreen() {
         for (t in Theme.entries) Quiet(t.says, on = t == theme) { Theme.choose(context, t) }
       }
     }
+    SoundSettings()
     ServerSettings()
     Column(Modifier.padding(GUTTER), Arrangement.spacedBy(8.dp)) {
       Text("On this phone", Modifier.padding(top = 18.dp), style = Type.heading)

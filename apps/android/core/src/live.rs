@@ -1,6 +1,7 @@
 //! One login's running session, the library in memory beside it, and the tasks that tell Kotlin of news.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
@@ -23,6 +24,7 @@ use tokio::task::AbortHandle;
 use crate::now;
 use crate::rest::{self, Rest};
 use crate::shelf::{Group, Shelf};
+use crate::sound;
 use crate::steer::{self, Ask};
 use crate::views::{Copying, Listener, News, Place, Status};
 
@@ -48,16 +50,18 @@ pub struct Live {
     pub started: Arc<AtomicU64>,
     /// The sleep timer.
     pub rest: Rest,
+    /// Where the app's files are.
+    pub files: PathBuf,
 }
 
 impl Live {
     pub async fn start(
         account: &Account,
-        files: std::path::PathBuf,
+        files: PathBuf,
         audio: Audio,
         listener: Arc<dyn Listener>,
     ) -> anyhow::Result<Self> {
-        let options = Options { audio, connect: true, data_dir: files };
+        let options = Options { audio, connect: true, data_dir: files.clone() };
         let (session, streams) = session::start(account, &options).await?;
         let Streams { snapshots, connect, sync, mut problems, .. } = streams;
         let (problem_tx, problem) = watch::channel(None);
@@ -74,7 +78,9 @@ impl Live {
             tasks: Arc::default(),
             started: Arc::default(),
             rest: Rest::default(),
+            files,
         };
+        sound::restore(&live);
         // Before anything is drawn: the library is there with the first frame, with or without the server.
         live.read_library().await;
         live.put_heard(Heard::kept(&live.session.mirror_path));

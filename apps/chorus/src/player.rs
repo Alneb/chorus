@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chorus_client_core::audio::Volume;
+use chorus_client_core::audio::sound::{ReplayGain, SoundSettings};
 use chorus_client_core::connect::{ConnectView, Standing};
 use chorus_client_core::player::{Command, Snapshot, Transport};
 use chorus_domain::queue::{Queue, QueueOp};
@@ -40,6 +41,10 @@ pub enum Ask {
     },
     Transfer {
         to: EndpointId,
+    },
+    /// Songs about as loud as each other, or as they are.
+    Level {
+        on: bool,
     },
     /// The page is looked at again.
     Awake,
@@ -199,7 +204,7 @@ pub async fn player(ask: Ask, shared: State<'_, Arc<Shared>>) -> Result<(), Stri
         Ask::Previous => Some(Remote::Previous),
         Ask::Seek { ms } => Some(Remote::Seek { position_ms: ms }),
         Ask::Volume { percent } => Some(Remote::Volume { percent: percent.min(100) }),
-        Ask::Edit { .. } | Ask::Transfer { .. } | Ask::Awake => None,
+        Ask::Edit { .. } | Ask::Transfer { .. } | Ask::Level { .. } | Ask::Awake => None,
     };
     if let (true, Some(command), Some(connect)) = (away, remote, session.connect()) {
         connect.command(None, command).await;
@@ -227,6 +232,10 @@ pub async fn player(ask: Ask, shared: State<'_, Arc<Shared>>) -> Result<(), Stri
                 let playing = playing_there || core.snapshots.borrow().transport == Transport::Playing;
                 c.transfer(to, playing).await;
             }
+        }
+        Ask::Level { on } => {
+            let replaygain = if on { ReplayGain::Track } else { ReplayGain::Off };
+            session.sound.set(SoundSettings { replaygain, ..session.sound.settings() });
         }
         Ask::Awake => session.sync_now(),
     }

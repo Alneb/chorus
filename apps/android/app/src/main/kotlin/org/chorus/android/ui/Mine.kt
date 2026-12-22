@@ -32,6 +32,7 @@ import uniffi.chorus.Scrobbler
 import uniffi.chorus.Scrobblers
 import uniffi.chorus.Setting
 import uniffi.chorus.Settings
+import uniffi.chorus.SoundChoice
 import uniffi.chorus.Trouble
 
 /** The settings the server keeps: the same on every device, but for this phone's own quality. */
@@ -42,6 +43,22 @@ fun ServerSettings() {
     var now by remember(read) { mutableStateOf(read) }
     Chosen(now) { to -> model.attempt { now = model.core.changeSetting(to) } }
     Files()
+  }
+}
+
+/** How this phone sounds; it needs no server. */
+@Composable
+fun SoundSettings() {
+  val model = LocalModel.current
+  var now by remember { mutableStateOf(model.core.sound()) }
+  val s = now ?: return
+  fun choose(to: SoundChoice) = model.attempt { now = model.core.changeSound(to) }
+  Column(Modifier.padding(horizontal = GUTTER)) {
+    Text("Sound", Modifier.padding(top = 18.dp), style = Type.heading)
+    Text("For what plays on this phone.", style = Type.small, color = LocalColours.current.soft)
+    Pick("Loudness", s.levels, s.level.toInt()) { choose(SoundChoice.Level(it.toUInt())) }
+    Pick("Songs run into each other", s.crossfades, s.crossfade.toInt()) { choose(SoundChoice.Crossfade(it.toUInt())) }
+    Pick("Equalizer", s.equalisers, s.equaliser.toInt()) { choose(SoundChoice.Equaliser(it.toUInt())) }
   }
 }
 

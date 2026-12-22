@@ -47,6 +47,7 @@ type Ask =
   | { kind: "seek"; ms: number }
   | { kind: "volume"; percent: number }
   | { kind: "transfer"; to: DeviceId }
+  | { kind: "level"; on: boolean }
   | { kind: "awake" };
 
 /** How long "Checking what plays…" stands alone. */
@@ -95,6 +96,7 @@ export class CorePlayer extends Queued implements Player {
       this.#take(view);
     };
     await invoke("player_views", { channel: views });
+    this.#ask({ kind: "level", on: prefs.levelling });
     // A phone's clocks and sockets sleep with it: the core makes sure of its connection.
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") this.#ask({ kind: "awake" });
@@ -201,8 +203,8 @@ export class CorePlayer extends Queued implements Player {
   }
 
   setLevelling(on: boolean): void {
-    // The core levels by the server's loudness values on its own; the choice is kept for later.
     prefs.levelling = on;
+    this.#ask({ kind: "level", on });
   }
 
   transfer(to: DeviceId): void {

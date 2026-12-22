@@ -34,6 +34,7 @@ mod playlists;
 mod rest;
 mod shelf;
 mod sign_in;
+mod sound;
 mod steer;
 pub mod views;
 #[cfg(target_os = "android")]
