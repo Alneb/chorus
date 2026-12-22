@@ -63,7 +63,7 @@ pub async fn covers(args: &Args, cached: &Path) -> Result<()> {
     for id in &albums {
         let album = http.get(format!("{base}/api/library/albums/{id}")).bearer_auth(&key).send().await?;
         let album: serde_json::Value = album.error_for_status()?.json().await?;
-        let url = album["cover_url"].as_str().context("an album without a cover_url")?;
+        let url = album["album"]["cover_url"].as_str().context("an album without a cover_url")?;
         urls.push(format!("{base}{url}&size={EDGE}"));
     }
     println!(

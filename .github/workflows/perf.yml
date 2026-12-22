@@ -50,27 +50,31 @@ jobs:
           tools=$(dirname "$(find "$(rustc --print sysroot)" -name llvm-profdata)")
           "$tools/llvm-profdata" merge -o target/guide.profdata target/traces
           RUSTFLAGS="-Cprofile-use=$PWD/target/guide.profdata" cargo build -q --profile perf-release --target x86_64-unknown-linux-gnu --target-dir target/pgo -p chorus-server
-          ln -s x86_64-unknown-linux-gnu/perf-release target/pgo/perf-release
       - name: Three rounds of each, taking turns
         run: |
           lib=/usr/lib/x86_64-linux-gnu
+          plain=target/plain/perf-release/chorusd
           mkdir -p target/reports
           one() {
-            local name=$1 build=$2 preload=${3:-}
+            local name=$1 server=$2 preload=${3:-}
+            # A missed budget is an answer here; no report is a failure, never the last build's report again.
+            rm -f target/work/report.json
             CHORUS_PERF_PRELOAD=$preload target/plain/perf-release/chorus-perf --work-dir target/work --requests 400 \
-              --chorusd "target/$build/perf-release/chorusd" > "target/reports/$name-$round.md" || true
+              --chorusd "$server" > "target/reports/$name-$round.md" || true
             cp target/work/report.json "target/reports/$name-$round.json"
           }
           for round in 1 2 3; do
-            one plain plain
-            one v3 v3
-            one pgo pgo
-            one mimalloc plain "$lib/libmimalloc.so.2.0"
-            one jemalloc plain "$lib/libjemalloc.so.2"
+            one plain "$plain"
+            one v3 target/v3/perf-release/chorusd
+            # Built with --target, so a folder deeper: the one above it holds only the build's own tools.
+            one pgo target/pgo/x86_64-unknown-linux-gnu/perf-release/chorusd
+            one mimalloc "$plain" "$lib/libmimalloc.so.2.0"
+            one jemalloc "$plain" "$lib/libjemalloc.so.2"
           done
           python3 docs/scripts/perf_compare.py target/reports | tee -a "$GITHUB_STEP_SUMMARY"
       - name: A first sync, and a grid of covers
         run: |
+          set -o pipefail
           for mode in snapshot covers; do
             target/plain/perf-release/chorus-perf --work-dir target/work --mode "$mode" \
               --chorusd target/plain/perf-release/chorusd | tee -a "$GITHUB_STEP_SUMMARY"

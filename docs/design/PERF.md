@@ -292,11 +292,26 @@ runs on each build:
 - **Unwinding and symbols are kept,** so a panicking request task stays isolated and crash
   backtraces still name their functions.
 
-Levers not yet tried, in order of expected value: [G-028]
-1. **Query shape:** see search, below.
-2. **PGO**, using this harness as the training load.
-3. **`target-cpu`:** `x86-64-v3` only if homeserver's CPU supports it.
-4. **A different allocator.**
+### The other levers, side by side (2026-12-22) [G-028]
+
+On GitHub (`perf.yml`, a shared 4-core runner), 100k tracks, 400 requests of each of 17 kinds, three rounds of each build
+taking turns; medians, and the three rounds of p99:
+
+| build | p50 ms | p95 ms | p99 ms | p99, each round | anonymous memory MiB |
+|---|---:|---:|---:|---|---:|
+| as released | 9.5 | 103.9 | 129.4 | 132.7 / 129.4 / 127.8 | 154 |
+| `target-cpu=x86-64-v3` | 9.8 | 105.6 | 129.3 | 135.7 / 129.3 / 127.8 | 156 |
+| mimalloc, preloaded | 9.3 | 101.7 | 127.5 | 127.1 / 127.5 / 128.8 | 162 |
+| jemalloc, preloaded | 8.6 | 90.9 | 115.3 | 115.7 / 113.6 / 115.3 | 193 |
+
+- **`x86-64-v3` and mimalloc change nothing** that the rounds' own spread doesn't. Not used.
+- **jemalloc is about a tenth faster in every round, for about 40 MiB more.** Undecided: the memory budget is already the
+  tighter one.
+- **PGO is not measured yet.** In this run its server was never started (a wrong path), and the script copied the v3 report
+  in its place: two identical rows gave it away. The script now fails when a report is missing.
+- These latencies are the runner's, not the budgets': it is slower than the machines above and the mix has newer, heavier
+  requests than their tables. One of them stands out in every build, Subsonic's `getArtists` (p50 119 ms of the released
+  build's first round, the next slowest 53 ms), and is the first thing to make cheaper.
 
 ## M1 wrap-up rerun (session 004, 2026-12-08)
 
