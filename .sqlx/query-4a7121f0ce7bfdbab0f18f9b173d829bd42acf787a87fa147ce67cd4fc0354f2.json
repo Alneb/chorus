@@ -1,0 +1,47 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH keyed AS MATERIALIZED (\n                   SELECT messy_key, min(listened_at) AS first, max(listened_at) AS last,\n                          sum(listened_at >= ?2) AS plays\n                   FROM listen WHERE user_id = ?1 AND listened_at <= ?3 GROUP BY messy_key)\n               SELECT p.artist_id AS \"id!: i64\", sum(l.plays) AS \"plays!: i64\", max(l.last) AS \"last!: i64\",\n                      count(*) OVER () AS \"all!: i64\"\n               FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key\n               JOIN recording c ON c.id = k.recording_id JOIN artist_credit_part p ON p.credit_id = c.credit_id\n               JOIN artist a ON a.id = p.artist_id AND a.hidden = 0\n               GROUP BY 1 HAVING min(l.first) >= ?2 ORDER BY 2 DESC, 3 DESC, 1 LIMIT ?4",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "plays!: i64",
+        "ordinal": 1,
+        "type_info": "Float",
+        "origin": "Expression"
+      },
+      {
+        "name": "last!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "all!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "4a7121f0ce7bfdbab0f18f9b173d829bd42acf787a87fa147ce67cd4fc0354f2"
+}

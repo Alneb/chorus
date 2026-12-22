@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.artist_id AS \"id!: i64\", count(*) AS \"plays!: i64\", max(l.listened_at) AS \"last!: i64\"\n               FROM listen l JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               JOIN recording c ON c.id = k.recording_id JOIN artist_credit_part p ON p.credit_id = c.credit_id\n               JOIN artist a ON a.id = p.artist_id AND a.hidden = 0\n               WHERE l.user_id = ?1 AND l.listened_at >= ?2 AND l.listened_at <= ?6\n               GROUP BY 1 ORDER BY CASE WHEN ?3 THEN count(*) END DESC, 3 DESC, 1 LIMIT ?4 OFFSET ?5",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "plays!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "last!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "8a6c469cff58667f034fca96292fdd332c7707f4e95831d02944d3b9f7705a0c"
+}

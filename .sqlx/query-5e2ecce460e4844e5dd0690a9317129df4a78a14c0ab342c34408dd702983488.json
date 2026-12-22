@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO lyrics_say (user_id, recording_id, source, kind, language, offset_ms, chosen)\n                 VALUES (?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "5e2ecce460e4844e5dd0690a9317129df4a78a14c0ab342c34408dd702983488"
+}

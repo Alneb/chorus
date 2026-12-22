@@ -1,0 +1,35 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (listened_at + ?1) / ?2 AS \"day!: i64\", count(*) AS \"listens!: i64\",\n                      date((listened_at + ?1) / 1000, 'unixepoch') AS \"date!: String\"\n               FROM listen WHERE user_id = ?3 AND listened_at BETWEEN ?4 AND ?5 GROUP BY 1 ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "day!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "listens!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "date!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "96c14aea3af56cf0cc656933e67f73cd617c7ea1f8ff33a481edfb97c465f2e6"
+}

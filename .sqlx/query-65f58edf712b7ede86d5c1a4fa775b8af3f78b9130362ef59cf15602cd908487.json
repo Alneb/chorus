@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT count(*) AS \"n!: i64\" FROM play\n               WHERE user_id = ? AND started_at >= ? AND ended = 'skipped' AND listens_emitted = 0",
+  "query": "SELECT count(*) AS \"n!: i64\" FROM listen WHERE user_id = ? AND listened_at BETWEEN ? AND ?",
   "describe": {
     "columns": [
       {
@@ -11,11 +11,11 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false
     ]
   },
-  "hash": "34e55c0f331c1067ad2ab16a06885ecb753d6cef8c8b3c7fbbd62e7e13921f74"
+  "hash": "65f58edf712b7ede86d5c1a4fa775b8af3f78b9130362ef59cf15602cd908487"
 }

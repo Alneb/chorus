@@ -13,6 +13,7 @@ use chorus_domain::id::{RecordingUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::QueueOp;
 use chorus_wire::connect::EndpointId;
+use chorus_wire::lyrics::LyricsSayIn;
 use tokio::runtime::Runtime;
 use tokio::task::AbortHandle;
 
@@ -252,14 +253,7 @@ impl Chorus {
 
     /// The song's words: from the server, which looks them up when it has none, else those kept on this phone.
     pub async fn words(self: Arc<Self>, song: String) -> Result<Option<Words>, Trouble> {
-        let Some(live) = self.live() else { return Ok(None) };
-        let track: TrackUid = song.parse().map_err(Trouble::of)?;
-        self.on_core(async move {
-            let Some(recording) = recording(&live, track) else { return Ok(None) };
-            let list = live.session.lyrics.load(recording).await.map_err(Trouble::of)?;
-            Ok(words::of(&list))
-        })
-        .await
+        self.worded(song, None).await
     }
 
     /// Have the lines of a version come `moved_ms` sooner (negative: later), and show it before the others
@@ -271,14 +265,7 @@ impl Chorus {
         moved_ms: i64,
         first: bool,
     ) -> Result<Option<Words>, Trouble> {
-        let Some(live) = self.live() else { return Ok(None) };
-        let track: TrackUid = song.parse().map_err(Trouble::of)?;
-        self.on_core(async move {
-            let Some(recording) = recording(&live, track) else { return Ok(None) };
-            let say = chorus_wire::lyrics::LyricsSayIn { version, offset_ms: moved_ms, first };
-            Ok(words::of(&live.session.lyrics.say(recording, &say).await.map_err(Trouble::of)?))
-        })
-        .await
+        self.worded(song, Some(LyricsSayIn { version, offset_ms: moved_ms, first })).await
     }
 
     /// Keep all of `place` on this phone, or no longer.
@@ -395,6 +382,22 @@ impl Chorus {
         work: impl Future<Output = Result<T, Trouble>> + Send + 'static,
     ) -> Result<T, Trouble> {
         self.runtime.spawn(work).await.map_err(Trouble::of)?
+    }
+
+    /// The song's words, after the person said something of them.
+    async fn worded(&self, song: String, say: Option<LyricsSayIn>) -> Result<Option<Words>, Trouble> {
+        let Some(live) = self.live() else { return Ok(None) };
+        let track: TrackUid = song.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let Some(recording) = recording(&live, track) else { return Ok(None) };
+            let lyrics = &live.session.lyrics;
+            let list = match say {
+                Some(say) => lyrics.say(recording, &say).await,
+                None => lyrics.load(recording).await,
+            };
+            Ok(words::of(&list.map_err(Trouble::of)?))
+        })
+        .await
     }
 
     fn ask(&self, ask: Ask) {

@@ -7,15 +7,15 @@ number of independent paths a test suite needs to cover; past 15 (lizard's defau
 usually mixes decisions that belong in separate functions. The count over the limit is in the
 debt ratchet (docs/reports/DEBT.md); long functions (lines) are a separate metric there.
 
-**7510 functions; 46 over 15.**
+**7582 functions; 46 over 15.**
 
 ## Distribution
 
 | CCN | Functions |
 |---|---|
-| 1–5 | 6464 |
-| 6–10 | 742 |
-| 11–15 | 258 |
+| 1–5 | 6529 |
+| 6–10 | 748 |
+| 11–15 | 259 |
 | 16–25 | 33 |
 | 26–50 | 10 |
 | 51–… | 3 |
@@ -31,7 +31,7 @@ that nests decisions is the real target.
 | 56 | `App::on_event` | `crates/chorus-tui/src/app.rs:568` | 74 |
 | 53 | `Method::parse` | `crates/chorus-subsonic/src/lib.rs:170` | 56 |
 | 49 | `TagField::spec` | `crates/chorus-domain/src/tags.rs:138` | 95 |
-| 42 | `src::dispatch` | `crates/chorus-subsonic/src/lib.rs:471` | 106 |
+| 42 | `src::dispatch` | `crates/chorus-subsonic/src/lib.rs:471` | 107 |
 | 36 | `release::judge_release` | `crates/chorus-metadata/src/rules/release.rs:184` | 61 |
 | 34 | `matching::score` | `crates/chorus-domain/src/matching.rs:284` | 62 |
 | 30 | `WriteTx::edit_because` | `crates/chorus-store/src/edit.rs:275` | 97 |
@@ -67,7 +67,7 @@ that nests decisions is the real target.
 | 17 | `Edit::place` | `crates/chorus-store/src/edit.rs:141` | 80 |
 | 17 | `payload::content_type` | `crates/chorus-subsonic/src/payload.rs:233` | 21 |
 | 17 | `App::overlay_list` | `crates/chorus-tui/src/app.rs:1445` | 56 |
-| 16 | `ApiError::into_response` | `crates/chorus-api/src/lib.rs:539` | 34 |
+| 16 | `ApiError::into_response` | `crates/chorus-api/src/lib.rs:541` | 34 |
 | 16 | `TrackDecoder::next_block` | `crates/chorus-client-core/src/audio/decode.rs:145` | 55 |
 | 16 | `sync::plan` | `crates/chorus-client-core/src/sync.rs:182` | 56 |
 | 16 | `Queue::validate` | `crates/chorus-domain/src/queue.rs:872` | 36 |

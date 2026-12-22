@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE source_record SET fetched_at = ? WHERE source = ? AND kind = ? AND external_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "d343b11955e45a27be078ec26942d5b293287d11ce90a9266994f06957c86623"
+}

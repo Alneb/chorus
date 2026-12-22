@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM lyrics_say WHERE user_id = ? AND recording_id = ? AND chosen = 1 AND offset_ms = 0",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "053dd71b7770dc5ff670db2cb555db06148f3cb2d03d4e14439505406c2c7eaf"
+}

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT count(*) AS \"n!: i64\" FROM play\n               WHERE user_id = ? AND started_at >= ? AND started_at <= ? AND ended = 'skipped' AND listens_emitted = 0",
+  "describe": {
+    "columns": [
+      {
+        "name": "n!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "da9b90b8ce63337f68db7f8aec0e172fa9a35db3e44a44d8bce5369ad860ee2e"
+}

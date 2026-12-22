@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT source, kind, language, offset_ms, chosen AS \"chosen!: bool\" FROM lyrics_say\n               WHERE user_id = ? AND recording_id = ? ORDER BY source, kind, language",
+  "describe": {
+    "columns": [
+      {
+        "name": "source",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lyrics_say",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lyrics_say",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "language",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lyrics_say",
+            "name": "language"
+          }
+        }
+      },
+      {
+        "name": "offset_ms",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "lyrics_say",
+            "name": "offset_ms"
+          }
+        }
+      },
+      {
+        "name": "chosen!: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "lyrics_say",
+            "name": "chosen"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9318c6b82d4165dba29da93568f15abd80ef5c96da622300b7fa3edbd84dd546"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE lyrics_say SET chosen = 0 WHERE user_id = ? AND recording_id = ? AND chosen = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "ecf52f545bfe9f6adbbe5ed82b507d0d78df39d5d504a5b63ead4d52b7696a1d"
+}

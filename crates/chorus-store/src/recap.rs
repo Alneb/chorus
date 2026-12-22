@@ -203,12 +203,10 @@ fn streak(days: &[Day]) -> Option<Streak> {
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec;
-    use chorus_domain::device::DeviceKind;
     use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
-    use chorus_domain::user::UserName;
 
     use super::*;
-    use crate::testutil::{add_file, file, store};
+    use crate::testutil::{add_file, file, scrobbler, store};
 
     /// 2025-12-31 23:30 UTC.
     const LATE: i64 = 1_767_223_800_000;
@@ -220,9 +218,7 @@ mod tests {
         let (_, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
         let song = store.recording_of_track(track).await.unwrap().unwrap();
         let mut tx = store.write().await.unwrap();
-        let user = tx.create_user(&UserName::parse("owner").unwrap(), true).await.unwrap();
-        let kind = DeviceKind::Scrobbler;
-        let client = tx.create_device(user, "pano", kind, kind.default_scopes(), false).await.unwrap();
+        let (user, client) = scrobbler(&mut tx).await;
         // That evening, the two days after it, and twice on the 5th of January.
         for (day, more) in [(0, 0), (1, 0), (2, 0), (5, 0), (5, 60_000)] {
             let l = NewListen {

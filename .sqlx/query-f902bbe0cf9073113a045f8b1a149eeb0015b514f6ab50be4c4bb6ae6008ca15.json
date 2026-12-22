@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT CAST(strftime('%Y', (min(listened_at) + ?) / 1000, 'unixepoch') AS INTEGER) AS \"year?: i64\"\n               FROM listen WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "year?: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "f902bbe0cf9073113a045f8b1a149eeb0015b514f6ab50be4c4bb6ae6008ca15"
+}

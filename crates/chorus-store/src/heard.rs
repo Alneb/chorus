@@ -262,12 +262,11 @@ pub(crate) fn joined<T>(counted: &[Counted], rows: Vec<T>, id: impl Fn(&T) -> i6
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec;
-    use chorus_domain::device::DeviceKind;
     use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
     use chorus_domain::user::UserName;
 
     use super::*;
-    use crate::testutil::{add_file, file, store};
+    use crate::testutil::{add_file, file, scrobbler, store};
     use crate::{StatsQuery, StatsStep};
 
     const DAY: i64 = 86_400_000;
@@ -288,10 +287,8 @@ mod tests {
             songs.push((title, store.recording_of_track(track).await.unwrap().unwrap()));
         }
         let mut tx = store.write().await.unwrap();
-        let user = tx.create_user(&UserName::parse("owner").unwrap(), true).await.unwrap();
+        let (user, client) = scrobbler(&mut tx).await;
         let other = tx.create_user(&UserName::parse("other").unwrap(), false).await.unwrap();
-        let kind = DeviceKind::Scrobbler;
-        let client = tx.create_device(user, "pano", kind, kind.default_scopes(), false).await.unwrap();
         // Archangel twice long ago, Near Dark once today; somebody else's listens don't count.
         let listens = [(user, 0, 10), (user, 0, 11), (user, 1, 100), (other, 1, 101), (other, 1, 102)];
         for (who, song, day) in listens {

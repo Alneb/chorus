@@ -40,31 +40,7 @@ pub async fn beside(store: &Store, art: &ArtCache) -> Result<u32> {
     }
     let had = store.artists_pictured_beside().await?;
     // Listing folders blocks: off the runtime.
-    let looked = tokio::task::spawn_blocking(move || {
-        let mut found: HashMap<Id<Artist>, PathBuf> = HashMap::new();
-        let mut unseen: HashSet<Id<Artist>> = HashSet::new();
-        for (folder, artists) in folders {
-            // A folder of several artists' albums ("Compilations", "Music") is no artist's.
-            let mut artists = artists.into_iter();
-            let (Some(artist), None) = (artists.next(), artists.next()) else { continue };
-            match sidecar::portrait_in(&folder) {
-                Ok(Some(picture)) => {
-                    // Two folders with one each: always the same of them.
-                    let at = found.entry(artist).or_insert_with(|| picture.clone());
-                    if picture < *at {
-                        *at = picture;
-                    }
-                }
-                Ok(None) => {}
-                // A disk that is away says nothing about its pictures.
-                Err(_) => {
-                    unseen.insert(artist);
-                }
-            }
-        }
-        (found, unseen)
-    })
-    .await;
+    let looked = tokio::task::spawn_blocking(move || look(folders)).await;
     let (found, unseen) = match looked {
         Ok(looked) => looked,
         Err(e) => {
@@ -96,6 +72,32 @@ pub async fn beside(store: &Store, art: &ArtCache) -> Result<u32> {
         info!(changed, "artists' pictures read from their folders");
     }
     Ok(changed)
+}
+
+/// The picture in each artist's own folder, and the artists whose folder can't be read now.
+fn look(folders: HashMap<PathBuf, HashSet<Id<Artist>>>) -> (HashMap<Id<Artist>, PathBuf>, HashSet<Id<Artist>>) {
+    let mut found: HashMap<Id<Artist>, PathBuf> = HashMap::new();
+    let mut unseen: HashSet<Id<Artist>> = HashSet::new();
+    for (folder, artists) in folders {
+        // A folder of several artists' albums ("Compilations", "Music") is no artist's.
+        let mut artists = artists.into_iter();
+        let (Some(artist), None) = (artists.next(), artists.next()) else { continue };
+        match sidecar::portrait_in(&folder) {
+            Ok(Some(picture)) => {
+                // Two folders with one each: always the same of them.
+                let at = found.entry(artist).or_insert_with(|| picture.clone());
+                if picture < *at {
+                    *at = picture;
+                }
+            }
+            Ok(None) => {}
+            // A disk that is away says nothing about its pictures.
+            Err(_) => {
+                unseen.insert(artist);
+            }
+        }
+    }
+    (found, unseen)
 }
 
 /// Without a page or an author to name.

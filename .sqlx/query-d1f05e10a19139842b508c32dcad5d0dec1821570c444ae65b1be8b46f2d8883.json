@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.kind, r.external_id FROM source_record r\n             WHERE r.source = ?1 AND r.fetched_at < ?2 AND EXISTS (\n               SELECT 1 FROM source_link l WHERE l.source = r.source AND l.kind = r.kind\n                 AND l.external_id = r.external_id AND l.state = 'linked')\n             ORDER BY r.fetched_at, r.id LIMIT ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "kind",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source_record",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "external_id",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source_record",
+            "name": "external_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d1f05e10a19139842b508c32dcad5d0dec1821570c444ae65b1be8b46f2d8883"
+}
