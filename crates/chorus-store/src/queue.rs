@@ -124,7 +124,7 @@ impl Store {
              LEFT JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
              WHERE rec.hidden = 0 AND rec.owned = 1 AND rel.hidden = 0
                AND (?1 IS NULL OR rel.date_year >= ?1) AND (?3 IS NULL OR rel.date_year <= ?3)
-               AND (?6 IS NULL OR EXISTS (SELECT 1 FROM track_genre g WHERE g.track_id = t.id AND g.genre_id = ?6))
+               AND (?6 IS NULL OR t.id IN (SELECT g.track_id FROM track_genre g WHERE g.genre_id = ?6))
                AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)
              ORDER BY t.id"
         ))

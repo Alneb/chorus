@@ -49,6 +49,8 @@ if [[ "$only" == all || "$only" == docs ]]; then
     'python3 "$here/test_metadata_report.py" -q'
   check "debt ratchet: no debt number may rise above docs/reports/debt-baseline.json (docs/reports/DEBT.md)" \
     'python3 "$here/cohesion.py" --self-test; python3 "$here/debt.py" --check'
+  check "queries: none reads a growing table whole or sorts it in memory, but those listed (docs/reports/query-plans.json)" \
+    'python3 "$here/queryplan.py" --self-test; python3 "$here/queryplan.py" --check'
   wait
   bad=0
   for n in "${!checks[@]}"; do

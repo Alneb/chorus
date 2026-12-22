@@ -220,13 +220,8 @@ impl Store {
 
     /// A track's genres, the strongest first (GENRES.md): at most five, as clients show them.
     async fn genre_names(&self, track: i64) -> Result<Vec<String>> {
-        Ok(sqlx::query_scalar!(
-            r#"SELECT g.name AS "n!: String" FROM track_genre tg JOIN genre g ON g.id = tg.genre_id
-               WHERE tg.track_id = ? GROUP BY g.id ORDER BY MAX(tg.weight) DESC, g.name LIMIT 5"#,
-            track
-        )
-        .fetch_all(self.reader())
-        .await?)
+        let mut genres = self.genres_of_tracks(&crate::browse::id_list(&[track])?).await?;
+        Ok(genres.remove(&track).unwrap_or_default())
     }
 
     async fn first_date(&self, group: i64) -> Result<Option<PartialDate>> {

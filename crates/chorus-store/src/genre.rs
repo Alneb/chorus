@@ -5,7 +5,7 @@
 //! `entity_tag` is derived: [`WriteTx::settle_tags`] rebuilds one entity's rows from its current
 //! claims whenever they change. A person's own tags (`user`) are not claims and are left alone.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chorus_domain::entity::Genre;
 use chorus_domain::genre::{GenreKey, TagSource};
@@ -28,13 +28,19 @@ pub struct GenreRow {
     pub albums: u32,
 }
 
-/// A `json_group_array` of names, read back.
-pub(crate) fn names(json: &str) -> Result<Vec<String>> {
-    serde_json::from_str(json).map_err(|_| StoreError::Corrupt {
-        table: "genre",
-        column: "name",
-        value: json.to_owned(),
-    })
+/// How many genres a song or an album shows.
+const SHOWN: usize = 5;
+
+/// The names of each id, at most [`SHOWN`]: `rows` come one id after another, the strongest first.
+fn by_id(rows: impl IntoIterator<Item = (i64, String)>) -> HashMap<i64, Vec<String>> {
+    let mut out: HashMap<i64, Vec<String>> = HashMap::new();
+    for (id, name) in rows {
+        let names = out.entry(id).or_default();
+        if names.len() < SHOWN {
+            names.push(name);
+        }
+    }
+    out
 }
 
 impl WriteTx {
@@ -119,6 +125,38 @@ impl WriteTx {
 }
 
 impl Store {
+    /// The genres of the tracks in `list` (a JSON array of ids), the strongest first.
+    ///
+    /// Asked for a page at once, never as a subquery per row: SQLite can't push a row's id into the
+    /// `track_genre` view and would work out the whole library's genres to show fifty songs.
+    pub(crate) async fn genres_of_tracks(&self, list: &str) -> Result<HashMap<i64, Vec<String>>> {
+        let rows = sqlx::query!(
+            r#"SELECT tg.track_id AS "track!: i64", g.name AS "name!: String"
+               FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
+               WHERE tg.track_id IN (SELECT value FROM json_each(?1))
+               GROUP BY tg.track_id, g.id ORDER BY tg.track_id, MAX(tg.weight) DESC, g.name"#,
+            list
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(by_id(rows.into_iter().map(|r| (r.track, r.name))))
+    }
+
+    /// The genres of the albums in `list`: those most of their songs have, the strongest first.
+    pub(crate) async fn genres_of_albums(&self, list: &str) -> Result<HashMap<i64, Vec<String>>> {
+        let rows = sqlx::query!(
+            r#"SELECT t.release_id AS "album!: i64", g.name AS "name!: String"
+               FROM track_genre tg JOIN track t ON t.id = tg.track_id
+               JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0
+               WHERE tg.track_id IN (SELECT x.id FROM track x WHERE x.release_id IN (SELECT value FROM json_each(?1)))
+               GROUP BY t.release_id, g.id ORDER BY t.release_id, SUM(tg.weight) DESC, g.name"#,
+            list
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(by_id(rows.into_iter().map(|r| (r.album, r.name))))
+    }
+
     /// Every genre some song here has, by name. Hidden genres and hidden songs are left out.
     pub async fn genres(&self) -> Result<Vec<GenreRow>> {
         let rows = sqlx::query!(
@@ -249,6 +287,24 @@ mod tests {
             .collect();
         tx.put_claims(Origin::Record(row), &claims).await.unwrap();
         tx.commit().await.unwrap();
+    }
+
+    /// Each song of a page has its own genres; an album has its songs', the most shared first; a genre
+    /// the owner hid is in neither.
+    #[tokio::test]
+    async fn a_page_of_rows_has_each_ones_genres() {
+        let (store, _dir) = store().await;
+        let (_, one) = song(&store, 1, &["Ambient", "Dubstep"]).await;
+        let (_, two) = song(&store, 2, &["Dubstep", "Noise"]).await;
+        let (_, three) = song(&store, 3, &[]).await;
+        sqlx::query("UPDATE genre SET hidden = 1 WHERE name = 'Noise'").execute(&store.writer).await.unwrap();
+
+        let rows = store.track_rows(&[two.raw(), three.raw(), one.raw()]).await.unwrap();
+        let genres: Vec<_> = rows.iter().map(|r| r.genres.clone()).collect();
+        assert_eq!(genres, [vec!["Dubstep".to_owned()], vec![], vec!["Ambient".to_owned(), "Dubstep".to_owned()]]);
+
+        let album = store.album(rows[0].album_id).await.unwrap().unwrap();
+        assert_eq!(album.genres, ["Dubstep", "Ambient"]);
     }
 
     #[tokio::test]
