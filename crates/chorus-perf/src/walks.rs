@@ -109,8 +109,10 @@ async fn serve(args: &Args, run: &Path, key: &str) -> Result<(Arc<reqwest::Clien
 async fn with_pictures(args: &Args, db: &Path) -> Result<Vec<String>> {
     let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}?mode=ro", db.display())).await?;
     let albums: Vec<(String, String)> = sqlx::query_as(
-        "SELECT r.uuid, min(f.path) FROM release r JOIN track t ON t.release_id = r.id JOIN copy c ON c.track_id = t.id
-         JOIN file f ON f.id = c.file_id GROUP BY r.id ORDER BY r.id LIMIT ?",
+        // The file whose folder the server looks in: the album's first scanned (SQLite gives `path` from
+        // the row of the `min`). Two albums can share a name and a year, and so be one of two folders.
+        "SELECT uuid, path FROM (SELECT r.id, r.uuid, f.path, min(f.id) FROM release r JOIN track t ON t.release_id = r.id
+         JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id GROUP BY r.id) ORDER BY id LIMIT ?",
     )
     .bind(i64::try_from(COVERS)?)
     .fetch_all(&pool)

@@ -215,17 +215,12 @@ impl Renderer {
             // Markers due here.
             let mut next_at = u64::MAX;
             while let Ok(m) = self.markers.peek().copied() {
-                if m.generation != self.generation || m.at > self.consumed {
+                if !self.due(m) {
                     next_at = if m.generation == self.generation { m.at } else { u64::MAX };
                     break;
                 }
                 if !playing {
                     self.level = 0;
-                    return i;
-                }
-                if matches!(m.kind, MarkKind::Start { .. })
-                    && self.shared.ready.load(Ordering::Acquire) != self.generation
-                {
                     return i;
                 }
                 let _ = self.markers.pop();
@@ -255,6 +250,13 @@ impl Renderer {
                 c.frames += (n / self.spec.channels) as u64;
             }
         }
+    }
+
+    /// `m` applies here: the ring is played up to it, and a start has its head start.
+    fn due(&self, m: Marker) -> bool {
+        let ready =
+            !matches!(m.kind, MarkKind::Start { .. }) || self.shared.ready.load(Ordering::Acquire) == self.generation;
+        m.generation == self.generation && m.at <= self.consumed && ready
     }
 
     fn apply(&mut self, m: Marker) {
