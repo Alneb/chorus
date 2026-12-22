@@ -15,14 +15,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.launch
+import org.chorus.android.CoverFiles
 import org.chorus.android.said
 import uniffi.chorus.Recap
 import uniffi.chorus.Trouble
@@ -37,6 +45,9 @@ fun recapMonths(year: Int, today: LocalDate): IntRange = 1..(if (year == today.y
 @Composable
 fun RecapView() {
   val model = LocalModel.current
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val picture = rememberGraphicsLayer()
   val today = remember { LocalDate.now() }
   var year by rememberSaveable { mutableIntStateOf(today.year) }
   // 0: the whole year.
@@ -67,7 +78,22 @@ fun RecapView() {
     problem?.let { return@Column Message("Your year isn't here", it, "Try again") { again++ } }
     val r = recap ?: return@Column
     if (r.says.isEmpty()) return@Column Message("Nothing was played then", "Choose another year or month.", null) {}
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+    val ground = LocalColours.current.panel
+    // The whole page as it is drawn, also what is scrolled out of sight.
+    val drawn = Modifier.drawWithContent {
+      picture.record {
+        drawRect(ground)
+        this@drawWithContent.drawContent()
+      }
+      drawLayer(picture)
+    }
+    Quiet("Share as a picture", Modifier.padding(horizontal = GUTTER), glyph = Glyph.SHARE) {
+      scope.launch {
+        val name = if (month == 0) "chorus $year" else "chorus $year-${"%02d".format(Locale.ROOT, month)}"
+        CoverFiles.share(context, "$name.png", picture.toImageBitmap().asAndroidBitmap())
+      }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(drawn).padding(bottom = 20.dp)) {
       Text(r.says.joinToString(" "), Modifier.padding(GUTTER), style = Type.heading)
       Top("Artists", r.artists, round = true)
       Top("Albums", r.albums)

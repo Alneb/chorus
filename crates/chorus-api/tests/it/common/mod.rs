@@ -52,9 +52,14 @@ pub fn state(store: Store, dir: &std::path::Path, deployment: Deployment, secure
 
 /// Run one request; (status, body as text).
 pub async fn call(app: &axum::Router, req: Request<Body>) -> (StatusCode, String) {
+    let (status, bytes) = call_bytes(app, req).await;
+    (status, String::from_utf8(bytes).unwrap())
+}
+
+/// Run one request; (status, body).
+pub async fn call_bytes(app: &axum::Router, req: Request<Body>) -> (StatusCode, Vec<u8>) {
     let resp = app.clone().oneshot(req).await.unwrap();
-    let status = resp.status();
-    (status, String::from_utf8(resp.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap())
+    (resp.status(), resp.into_body().collect().await.unwrap().to_bytes().to_vec())
 }
 
 /// A request with a credential (a device key, or a `chorus_session=…` cookie from [`session`]),

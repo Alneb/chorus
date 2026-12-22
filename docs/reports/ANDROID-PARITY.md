@@ -3,16 +3,15 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**99 %** of what the phone should do (a partial feature counts half): 56 done, 1 partial, 0 missing, of 57; and 27 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 57 done, 0 partial, 0 missing, of 57; and 27 left to the web on purpose.
 
 ## Missing (0)
 
 
-## Partial (1)
+## Partial (0)
 
-- A year or a month told back, with a picture to share — `recap`: the picture to share
 
-## Done (56)
+## Done (57)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -46,6 +45,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Lyrics (synced when the file has timings) — `words`
 - Look a song's lyrics up now (LRCLIB, on demand) — `words`
 - Move a song's lines sooner or later; pick a version of its words — `say_words`
+- A year or a month told back, with a picture to share — `recap`
 - Record a listen (scrobble) — `play`
 - Listen history (browse, what plays now, delete a listen) — `history`, `sounding`, `forget_listen`
 - Recently and most played albums and songs — `home`, `read_heard`

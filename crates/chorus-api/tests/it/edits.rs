@@ -688,3 +688,27 @@ async fn tags_are_previewed_before_they_are_written() {
     let artist = json!({"of": {"kind": "artist", "id": song.artist_uid}});
     assert_eq!(w.call("POST", "/api/tag-writes", Some(artist)).await.0, StatusCode::BAD_REQUEST);
 }
+
+/// A person's picture of an artist: shown before any other, theirs to take back, and a curator's to choose.
+#[tokio::test]
+async fn an_artists_picture_is_chosen_and_taken_back() {
+    let w = World::new().await;
+    let artist = w.ok("GET", "/api/library/artists?limit=1", None).await["items"][0]["id"].as_str().unwrap().to_owned();
+    let at = format!("/api/library/artists/{artist}/picture");
+    let put = async |key: &str, bytes: &'static [u8]| {
+        common::call(&w.app, req("PUT", &at, key, None).map(|_| bytes.into())).await.0
+    };
+    let shown = async || w.ok("GET", &format!("/api/library/artists/{artist}/info"), None).await["picture"].clone();
+
+    assert_eq!(put(&w.admin, b"not a picture").await, StatusCode::BAD_REQUEST);
+    assert_eq!(put(&w.friend, b"\xff\xd8\xffmine").await, StatusCode::FORBIDDEN);
+    assert_eq!(shown().await, Value::Null);
+    assert_eq!(put(&w.admin, b"\xff\xd8\xffmine").await, StatusCode::NO_CONTENT);
+    let url = shown().await["url"].as_str().unwrap().to_owned();
+    let (status, bytes) = common::call_bytes(&w.app, req("GET", &url, &w.admin, None)).await;
+    assert_eq!((status, bytes.as_slice()), (StatusCode::OK, b"\xff\xd8\xffmine".as_slice()));
+
+    assert_eq!(w.call("DELETE", &at, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(shown().await, Value::Null);
+    assert_eq!(w.call("DELETE", &at, None).await.0, StatusCode::NOT_FOUND, "none was chosen");
+}
