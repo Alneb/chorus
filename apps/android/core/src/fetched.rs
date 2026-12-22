@@ -49,6 +49,14 @@ impl Chorus {
         .await
     }
 
+    /// How far the server is with this song, in percent; `None` while it waits, or when nobody can tell.
+    pub fn arriving(&self, song: String) -> Option<u8> {
+        let live = self.live()?;
+        let song = crate::app::recording(&live, song.parse().ok()?)?;
+        let now = *live.arriving.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        now.filter(|(of, _)| *of == song)?.1
+    }
+
     /// Try one again now.
     pub async fn retry_fetch(self: Arc<Self>, id: String) -> Result<(), Trouble> {
         let live = self.signed_in()?;
@@ -124,7 +132,7 @@ fn nameless(id: String) -> Fetch {
     }
 }
 
-fn part(n: &DownloadNowDto) -> Option<u8> {
+pub fn part(n: &DownloadNowDto) -> Option<u8> {
     let total = n.total.filter(|t| *t > 0)?;
     u8::try_from((n.bytes.saturating_mul(100) / total).min(100)).ok()
 }

@@ -107,7 +107,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
                   q.song.title, q.song.artist, { core.jump(q.entry) },
                   strong = if (q.part == Part.NOW) colours.accent else null,
                   onHold = {
-                    menus.song(q.song, if (line.toCome()) listOf(Choice(Glyph.TRASH, "Take out of the queue") { core.unqueue(q.entry) }) else emptyList())
+                    menus.song(q.song, if (line.toCome()) listOf(Choice(Glyph.TRASH, "Take out of the queue", group = Group.LAST) { core.unqueue(q.entry) }) else emptyList())
                   },
                   lead = { Cover(q.song.cover, q.song.album, 44.dp) },
                 ) {

@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -41,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -228,7 +231,7 @@ private fun Artists(artists: List<Artist>) {
     LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
       item("tools") { Tools(Browsed.ARTISTS, Modifier.padding(start = GUTTER, end = 4.dp)) }
       if (artists.isEmpty()) item("none") { NoHearts() }
-      items(artists, { it.id }) { ArtistLine(it) { nav.open(Place.Artist(it.id)) } }
+      items(artists, { it.id }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { nav.open(Place.Artist(a.id)) }) } }
     }
   }
 }
@@ -259,7 +262,7 @@ private fun Lists(lists: Lists) {
       val n = lists.playlists.count { it.folder == f.id }
       Line(f.name, if (n == 1) "1 playlist" else "$n playlists", { inside = f.id }, onHold = { menus.open(f.name, "", null, model.folderChoices(f, menus)) }, lead = { Cover(null, "▤", 52.dp) })
     }
-    items(lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id }, { it.id }) { PlaylistLine(it) { nav.open(Place.Playlist(it.id)) } }
+    items(lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id }, { it.id }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { nav.open(Place.Playlist(p.id)) }) } }
     if (here == null) item("deleted") {
       Quiet("Deleted imports", Modifier.padding(GUTTER)) { nav.go(Screen.Aside(Side.DELETED)) }
     }
@@ -302,13 +305,13 @@ fun MenuHost.folder(model: Model, playlist: String, name: String) {
 fun Modifier.faint(here: UInt): Modifier = if (LocalAway.current && here == 0u) alpha(0.45f) else this
 
 @Composable
-fun ArtistLine(artist: Artist, onClick: () -> Unit) {
-  Line(artist.name, (if (artist.albums == 1u) "1 album" else "${artist.albums} albums") + if (artist.here > 0u) " · ${artist.here} songs on this phone".replace(" 1 songs", " 1 song") else "", onClick, Modifier.faint(artist.here), lead = { Cover(artist.cover, artist.name, 52.dp, round = true) })
+fun ArtistLine(artist: Artist, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+  Line(artist.name, (if (artist.albums == 1u) "1 album" else "${artist.albums} albums") + if (artist.here > 0u) " · ${artist.here} songs on this phone".replace(" 1 songs", " 1 song") else "", onClick, modifier.faint(artist.here), onHold = onHold, lead = { Cover(artist.cover, artist.name, 52.dp, round = true) }) { if (onHold != null) MoreOf(Place.Artist(artist.id), artist.name) }
 }
 
 @Composable
-fun PlaylistLine(playlist: Playlist, onClick: () -> Unit) {
-  Line(playlist.name, "${songs(playlist.songs.toInt())} · ${playlist.owner}${hereOf(playlist.here, playlist.songs)}", onClick, Modifier.faint(playlist.here), lead = { Covers(playlist.covers, playlist.name, 52.dp) })
+fun PlaylistLine(playlist: Playlist, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+  Line(playlist.name, "${songs(playlist.songs.toInt())} · ${playlist.owner}${hereOf(playlist.here, playlist.songs)}", onClick, modifier.faint(playlist.here), onHold = onHold, lead = { Covers(playlist.covers, playlist.name, 52.dp) }) { if (onHold != null) MoreOf(Place.Playlist(playlist.id), playlist.name) }
 }
 
 /** The songs, a tap playing the list as it is shown from there on. */
@@ -401,28 +404,34 @@ private fun Albums(albums: List<Album>) {
 @Composable
 private fun AlbumLine(album: Album) {
   val nav = LocalNav.current
+  val place = Place.Album(album.id)
   val under = listOfNotNull(album.artist, album.year?.toString()).joinToString(" · ") + hereOf(album.here, album.songs)
-  Line(album.title, under, { nav.open(Place.Album(album.id)) }, Modifier.faint(album.here), onHold = albumMenu(album), lead = { Cover(album.cover, album.title, 52.dp) })
+  Picked(place) { mark, tap, hold ->
+    Line(album.title, under, tap { nav.open(place) }, mark.faint(album.here), onHold = hold, lead = { Cover(album.cover, album.title, 52.dp) }) { MoreOf(place, album.title) }
+  }
 }
 
-/** What a finger held on an album offers. */
+/** Something of a list that can be picked by holding it, as songs are: how it is marked when it is, what a tap does
+ *  then instead, and what holding it does. */
 @Composable
-private fun albumMenu(album: Album): () -> Unit {
+fun Picked(place: Place, row: @Composable (mark: Modifier, tap: (() -> Unit) -> () -> Unit, hold: () -> Unit) -> Unit) {
+  val picking = LocalPicking.current
+  val on = picking.has(place)
+  val accent = LocalColours.current.accent
+  val mark = if (!picking.on) Modifier else Modifier
+    .semantics { selected = on }
+    .then(if (on) Modifier.background(LocalColours.current.hover, RoundedCornerShape(8.dp)).border(2.dp, accent, RoundedCornerShape(8.dp)) else Modifier)
+  row(mark, { act -> { if (picking.on) picking.toggle(place) else act() } }, { picking.toggle(place) })
+}
+
+/** The menu of an album, an artist or a playlist, at the end of its row. */
+@Composable
+fun MoreOf(place: Place, name: String) {
   val menus = LocalMenus.current
   val model = LocalModel.current
-  val place = Place.Album(album.id)
-  return {
-    menus.open(
-      album.title, album.artist, album.cover,
-      listOf(
-        Choice(Glyph.PLAY, "Play", fill = true) { model.core.play(place, null, false) },
-        Choice(Glyph.MIX, "Start a mix") { model.mix(place) },
-        Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) },
-        Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) },
-        Choice(Glyph.PLUS, "Add to a playlist") { menus.ask(Question.Which(album.title, place)) },
-      ),
-    )
-  }
+  val nav = LocalNav.current
+  val picking = LocalPicking.current
+  Press(Glyph.MORE, "More about $name", { menus.place(place, model, nav, picking) }, size = 20.dp, tint = LocalColours.current.soft)
 }
 
 private val GAP = 14.dp
@@ -437,11 +446,10 @@ fun tiles(width: Dp): Pair<Int, Dp> {
 @Composable
 fun AlbumTile(album: Album, size: Dp, modifier: Modifier = Modifier, under: String = album.artist) {
   val nav = LocalNav.current
-  Column(
+  val place = Place.Album(album.id)
+  Picked(place) { mark, tap, hold -> Column(
     // As wide as its cover: in a row that scrolls, a long title would widen it.
-    modifier.width(size).faint(album.here).clip(RoundedCornerShape(8.dp)).combinedClickable(
-      onLongClick = albumMenu(album),
-    ) { nav.open(Place.Album(album.id)) },
+    modifier.width(size).faint(album.here).then(mark).clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClick = hold, onClick = tap { nav.open(place) }),
     Arrangement.spacedBy(2.dp),
   ) {
     Cover(album.cover, album.title, size)
@@ -450,5 +458,5 @@ fun AlbumTile(album: Album, size: Dp, modifier: Modifier = Modifier, under: Stri
       if (album.here > 0u && album.here == album.songs) Drawn(Glyph.KEEP, "On this phone", size = 13.dp, tint = LocalColours.current.soft)
       Text(withLatin(under), style = Type.small, color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-  }
+  } }
 }

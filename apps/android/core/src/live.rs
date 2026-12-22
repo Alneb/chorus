@@ -19,9 +19,9 @@ use chorus_client_core::session::{self, Account, Audio, Options, Session, Stream
 use chorus_client_core::sorting::Order;
 use chorus_client_core::sound_choice;
 use chorus_client_core::sync::SnapshotKind;
-use chorus_domain::id::TrackUid;
+use chorus_domain::id::{RecordingUid, TrackUid};
 use chorus_domain::time::UnixMs;
-use chorus_wire::downloads::DownloadStateDto;
+use chorus_wire::downloads::{DownloadDto, DownloadStateDto};
 use chorus_wire::library::TrackDto;
 use chorus_wire::sync::{Push, SyncPush};
 use tokio::sync::broadcast::error::RecvError;
@@ -41,6 +41,8 @@ const READ_EVERY: Duration = Duration::from_secs(2);
 const DRAW_EVERY: Duration = Duration::from_secs(1);
 /// Songs of the queue the library doesn't hold are asked for this many at a time.
 const STRANGERS: usize = 30;
+/// A download that ended this lately may not be in the copy of the library yet.
+const JUST_CAME_MS: i64 = 10 * 60_000;
 
 #[derive(Clone)]
 pub struct Live {
@@ -57,6 +59,8 @@ pub struct Live {
     tasks: Arc<Mutex<Vec<AbortHandle>>>,
     /// Moves when a list is started: an older one still being looked for stops.
     pub started: Arc<AtomicU64>,
+    /// What the server downloads now, and how far it is in percent when that is known.
+    pub arriving: Arc<Mutex<Option<(RecordingUid, Option<u8>)>>>,
     /// The sleep timer.
     pub rest: Rest,
     /// Where the app's files are.
@@ -86,6 +90,7 @@ impl Live {
             asks,
             tasks: Arc::default(),
             started: Arc::default(),
+            arriving: Arc::default(),
             rest: Rest::default(),
             files,
         };
@@ -106,7 +111,9 @@ impl Live {
         live.follow(async move {
             loop {
                 match pushes.recv().await {
-                    Ok(Push::Sync(SyncPush::Downloads { changed, .. })) => {
+                    Ok(Push::Sync(SyncPush::Downloads { changed, now })) => {
+                        *here.arriving.lock().unwrap_or_else(PoisonError::into_inner) =
+                            now.as_ref().map(|n| (n.recording, crate::fetched::part(n)));
                         if changed {
                             fetched.send_replace(());
                         }
@@ -168,7 +175,7 @@ impl Live {
     }
 
     /// Change marks, and tell which rows are drawn differently.
-    fn mark(&self, how: impl FnOnce(&mut Shelf)) {
+    pub fn mark(&self, how: impl FnOnce(&mut Shelf)) {
         let before = self.shelf();
         self.change(how);
         let now = self.shelf();
@@ -194,6 +201,7 @@ impl Live {
                     shelf.groups = now.groups.clone();
                     shelf.sorts = now.sorts.clone();
                     shelf.plays = now.plays.clone();
+                    shelf.cover_pins();
                     *now = shelf;
                 });
             }
@@ -293,8 +301,14 @@ impl Live {
             // Its music folders can't be written: nothing would come of asking.
             Ok(all) if all.read_only => None,
             Ok(all) => {
-                let on = |s| matches!(s, DownloadStateDto::Waiting | DownloadStateDto::Filed);
-                Some(all.items.iter().filter(|d| on(d.state)).map(|d| d.recording).collect::<HashSet<_>>())
+                // Its file is there, and the copy of the library here doesn't say so yet.
+                let just = |at: Option<UnixMs>| at.is_some_and(|at| unix_now().0 - at.0 < JUST_CAME_MS);
+                let on = |d: &&DownloadDto| match d.state {
+                    DownloadStateDto::Waiting | DownloadStateDto::Filed => true,
+                    DownloadStateDto::Done => just(d.finished_at),
+                    DownloadStateDto::Failed => false,
+                };
+                Some(all.items.iter().filter(on).map(|d| d.recording).collect::<HashSet<_>>())
             }
             // A guest, or somebody who may not add files.
             Err(Failure::Status { status, .. }) if status.as_u16() == 403 => None,
@@ -456,6 +470,7 @@ async fn kept(live: Live) {
             live.mark(|s| {
                 s.here = here;
                 s.pins = Arc::new(pins);
+                s.cover_pins();
             });
             // Songs arrive one after another: a list is drawn again once for several.
             tokio::time::sleep(DRAW_EVERY).await;

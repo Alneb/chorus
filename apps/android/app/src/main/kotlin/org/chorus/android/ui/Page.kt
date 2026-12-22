@@ -152,7 +152,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
             else -> song.artist
           },
           more = if (place is Place.Playlist) listOfNotNull(
-            page.entries.getOrNull(i)?.let { entry -> Choice(Glyph.CLOSE, "Remove from this playlist") { model.takeOut(place.id, entry) } },
+            page.entries.getOrNull(i)?.let { entry -> Choice(Glyph.CLOSE, "Remove from this playlist", group = Group.LAST) { model.takeOut(place.id, entry) } },
           ) else emptyList(),
         )
       }
@@ -190,52 +190,65 @@ fun Section(says: String) = Text(says, Modifier.padding(GUTTER, 18.dp, GUTTER, 1
 /** The playlist's own order, not turned round. */
 private fun own(now: Sorting) = now.by == "own" && !now.reversed
 
-/** What can be done with all of it, and with a playlist of one's own. */
-private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, arrange: () -> Unit): List<Choice> = buildList {
-  if (page.entries.size > 1) add(
-    Choice(Glyph.GRIP, "Change the order") {
-      if (page.order?.let(::own) != false) arrange() else model.said.value = "Songs are moved in the playlist’s own order. Sort by it first, or save this one."
-    },
-  )
+/** What can be done with an album, an artist or a playlist. `arrange`: only on a playlist's own page. */
+fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, picking: Picking, arrange: (() -> Unit)?): List<Choice> = buildList {
+  val record = place is Place.Album || place is Place.Artist
+  val list = place as? Place.Playlist
   if (page.songs.isNotEmpty()) {
-    add(Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) })
-    add(Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) })
-    add(Choice(Glyph.PLUS, "Add to a playlist") { menus.ask(Question.Which(page.title, place)) })
+    add(Choice(Glyph.PLAY, "Play", fill = true, group = Group.QUICK) { model.core.play(place, null, false) })
+    add(Choice(Glyph.NEXT, "Play next", group = Group.QUICK) { model.enqueue(place, true, page.title) })
+    add(Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, page.title) })
+    add(Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { menus.ask(Question.Which(page.title, place)) })
+    add(Choice(Glyph.SHUFFLE, "Shuffle", group = Group.PLAY) { model.core.play(place, null, true) })
   }
-  if (place is Place.Album || place is Place.Artist) {
-    add(Choice(Glyph.MIX, "Start a mix") { model.mix(place) })
-    add(Choice(Glyph.STAR, if (page.starred) "Starred" else "Star", fill = page.starred) { model.star(place, !page.starred) })
-    add(Choice(Glyph.STAR, rated(page.stars.toInt()), fill = page.stars > 0u) { menus.ask(Question.Rate(page.title, place, page.stars.toInt())) })
-    add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden) { model.hide(place, !page.hidden) })
+  if (record) {
+    add(Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) })
+    add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden, group = Group.PLAY) { model.hide(place, !page.hidden) })
   }
+  if (record || place is Place.Edition) add(Choice(Glyph.ALBUMS, "Which files play", group = Group.PLAY) { menus.files(model, place, page.title) })
   ownChoice(page.songs) { model.own(place) }?.let(::add)
-  if (place is Place.Album || place is Place.Artist || place is Place.Edition) add(Choice(Glyph.ALBUMS, "Which files play") { menus.files(model, place, page.title) })
-  if (place is Place.Playlist) {
-    add(Choice(Glyph.HEART, "Love every song") { model.lovePlaylist(place.id) })
-    add(Choice(Glyph.LIST, "Copy it") { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(place.id, name) { nav.open(Place.Playlist(it)) } }) })
-    if (!page.smart) {
-      add(Choice(Glyph.SEARCH, "Songs not found yet") { nav.go(Screen.Aside(Side.UNKNOWN, place.id)) })
-      add(Choice(Glyph.HISTORY, "Changes") { nav.go(Screen.Aside(Side.CHANGES, place.id)) })
-    }
+  if (keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { model.keep(place, !page.kept) })
+  if (record) {
+    add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.LIBRARY) { model.star(place, !page.starred) })
+    add(Choice(Glyph.STAR, rated(page.stars.toInt()), fill = page.stars > 0u, group = Group.LIBRARY) { menus.ask(Question.Rate(page.title, place, page.stars.toInt())) })
   }
-  if (place is Place.Playlist && page.mine) {
-    if (page.smart) add(Choice(Glyph.SETTINGS, "Change its rules") { nav.go(Screen.Aside(Side.RULES, place.id)) })
-    add(Choice(Glyph.ALBUMS, "Put in a folder") { menus.folder(model, place.id, page.title) })
-    add(Choice(Glyph.ARTISTS, "Share") { nav.go(Screen.Aside(Side.SHARING, place.id)) })
-    add(Choice(Glyph.EDIT, "Rename") { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(place.id, it) }) })
-    add(
-      Choice(Glyph.TRASH, "Delete the playlist") {
-        menus.ask(Question.Sure("Delete ${page.title}?", "The songs stay in your library.", "Delete") { model.deletePlaylist(place.id) { nav.back() } })
+  if (list != null) add(Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) { model.lovePlaylist(list.id) })
+  page.byId?.takeIf { place is Place.Album }?.let { id -> add(Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) }) }
+  if (list != null) {
+    if (!page.smart) {
+      add(Choice(Glyph.SEARCH, "Songs not found yet", group = Group.GO) { nav.go(Screen.Aside(Side.UNKNOWN, list.id)) })
+      add(Choice(Glyph.HISTORY, "Changes", group = Group.GO) { nav.go(Screen.Aside(Side.CHANGES, list.id)) })
+    }
+    if (arrange != null && page.entries.size > 1) add(
+      Choice(Glyph.GRIP, "Change the order", group = Group.MORE) {
+        if (page.order?.let(::own) != false) arrange() else model.said.value = "Songs are moved in the playlist’s own order. Sort by it first, or save this one."
       },
     )
+    if (page.mine) {
+      if (page.smart) add(Choice(Glyph.SETTINGS, "Change its rules", group = Group.MORE) { nav.go(Screen.Aside(Side.RULES, list.id)) })
+      add(Choice(Glyph.EDIT, "Rename", group = Group.MORE) { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(list.id, it) }) })
+      add(Choice(Glyph.ARTISTS, "Share", group = Group.MORE) { nav.go(Screen.Aside(Side.SHARING, list.id)) })
+      add(Choice(Glyph.ALBUMS, "Put in a folder", group = Group.MORE) { menus.folder(model, list.id, page.title) })
+    }
+    add(Choice(Glyph.LIST, "Save a copy", group = Group.MORE) { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(list.id, name) { nav.open(Place.Playlist(it)) } }) })
   }
+  if (record || list != null) add(Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(place) })
+  if (list != null && page.mine) add(
+    Choice(Glyph.TRASH, "Delete the playlist", group = Group.LAST) {
+      menus.ask(Question.Sure("Delete ${page.title}?", "The songs stay in your library.", "Delete") { model.deletePlaylist(list.id) { if ((nav.stack.last() as? Screen.Open)?.place == place) nav.back() } })
+    },
+  )
 }
+
+/** It can be kept on this phone as a whole. */
+private fun keepable(place: Place) = place is Place.Album || place is Place.Artist || place is Place.Playlist || place == Place.Loved
 
 @Composable
 private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Unit, play: (shuffle: Boolean) -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val menus = LocalMenus.current
+  val picking = LocalPicking.current
   Tinted(page.covers.singleOrNull(), Modifier.fillMaxWidth()) {
     val colours = LocalColours.current
     Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
@@ -255,14 +268,20 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
       val all = page.songs.size
       if (page.kept && page.here.toInt() < all) Text(if (LocalAway.current) "${page.here} of $all are here; the rest wait for your server" else "Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
       Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).offset(x = (-12).dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        if (place is Place.Album || place is Place.Artist || place is Place.Playlist || place == Place.Loved) Press(
+        if (keepable(place)) Press(
           if (page.kept) Glyph.GOT else Glyph.KEEP,
-          if (page.kept) "On this phone; tap to remove" else "Keep on this phone",
+          if (page.kept) "Kept on this phone; tap to remove" else "Download to this phone",
           { model.keep(place, !page.kept) },
           tint = if (page.kept) colours.accent else colours.ink,
           enabled = page.songs.isNotEmpty() || page.kept,
         )
-        Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus, arrange)) })
+        ServerButton(page.songs, page.title) {
+          val missing = page.songs.count { it.own == uniffi.chorus.Own.CAN }
+          val go = { (place as? Place.Album)?.let { model.ownAlbum(it.id) } ?: model.own(place); Unit }
+          if (missing < 40) go()
+          else menus.ask(Question.Sure("Download ${songs(missing)} to the server?", "It downloads one after another, so this can take a while.", "Download", go))
+        }
+        Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus, picking, arrange)) })
       }
     }
     Row(Modifier.align(Alignment.BottomEnd).padding(end = GUTTER, bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

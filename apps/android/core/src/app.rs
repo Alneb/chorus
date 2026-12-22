@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use chorus_client_core::accent::{self, Rgb};
 use chorus_client_core::cover::Of;
+use chorus_client_core::offline::Pin;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::Audio;
 use chorus_client_core::writes::Op;
@@ -22,7 +23,8 @@ use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
-    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Trouble, Way, Ways, Words,
+    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Trouble, Way, Ways, Weight,
+    Words,
 };
 use crate::words;
 
@@ -236,12 +238,14 @@ impl Chorus {
         self.on_core(async move {
             let Some(recording) = recording(&live, track) else { return Ok(()) };
             let client = live.session.client.clone();
-            client
-                .writes()
-                .queue(Op::Like { recording, feeling: on.then_some(Feeling::Love) })
-                .await
-                .map_err(Trouble::of)?;
+            // Shown with the press; what is written after it says the same.
+            live.mark(|s| {
+                let loved = Arc::make_mut(&mut s.loved);
+                if on { loved.insert(recording) } else { loved.remove(&recording) };
+            });
+            let queued = client.writes().queue(Op::Like { recording, feeling: on.then_some(Feeling::Love) }).await;
             live.read_hearts().await;
+            queued.map_err(Trouble::of)?;
             if let Err(e) = client.send_writes().await {
                 tracing::warn!(error = %e, "the heart waits");
             }
@@ -265,7 +269,31 @@ impl Chorus {
     /// Keep all of `place` on this phone, or no longer.
     pub async fn keep(self: Arc<Self>, place: Place, on: bool) -> Result<(), Trouble> {
         let (Some(live), Some(pin)) = (self.live(), shelf::pin(&place)) else { return Ok(()) };
-        self.on_core(async move { live.session.offline.pin(pin, on).await.map_err(Trouble::of) }).await
+        self.on_core(async move { keep(&live, &[pin], on).await }).await
+    }
+
+    /// Keep several albums, artists, playlists and songs on this phone.
+    pub async fn keep_all(self: Arc<Self>, places: Vec<Place>) -> Result<(), Trouble> {
+        let Some(live) = self.live() else { return Ok(()) };
+        let pins: Vec<_> = places.iter().filter_map(shelf::pin).collect();
+        self.on_core(async move { keep(&live, &pins, true).await }).await
+    }
+
+    /// The songs of several places, each once: for playing and queueing what was picked.
+    pub fn songs_of(&self, places: Vec<Place>) -> Vec<String> {
+        self.live().map(|l| l.shelf().songs_of(&places)).unwrap_or_default().iter().map(ToString::to_string).collect()
+    }
+
+    /// What downloading them would come to.
+    pub fn weigh(&self, places: Vec<Place>) -> Weight {
+        self.live().map(|l| l.shelf().weigh(&places)).unwrap_or_default()
+    }
+
+    /// The page of who made a song, when the library has one.
+    pub fn artist_of(&self, song: String) -> Option<String> {
+        let shelf = self.live()?.shelf();
+        let album = shelf.library.track(song.parse().ok()?)?.album?;
+        shelf.library.artists.iter().find(|a| a.albums.contains(&album)).map(|a| a.id.to_string())
     }
 
     // ---- the player ----
@@ -344,6 +372,26 @@ impl Chorus {
             self.edit(QueueOp::Remove { entries: vec![entry] });
         }
     }
+}
+
+/// Shown with the press, and taken back when it couldn't be written.
+async fn keep(live: &Live, pins: &[Pin], on: bool) -> Result<(), Trouble> {
+    let put = |s: &mut shelf::Shelf, pin: Pin, on: bool| {
+        let all = Arc::make_mut(&mut s.pins);
+        all.retain(|p| *p != pin);
+        if on {
+            all.push(pin);
+        }
+        s.cover_pins();
+    };
+    live.mark(|s| pins.iter().for_each(|p| put(s, *p, on)));
+    for (i, pin) in pins.iter().enumerate() {
+        if let Err(e) = live.session.offline.pin(*pin, on).await {
+            live.mark(|s| pins[i..].iter().for_each(|p| put(s, *p, !on)));
+            return Err(Trouble::of(e));
+        }
+    }
+    Ok(())
 }
 
 impl Chorus {

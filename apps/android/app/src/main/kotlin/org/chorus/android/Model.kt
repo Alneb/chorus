@@ -381,13 +381,40 @@ class Model(private val context: Context) : Listener {
   /** Play a mix around this song, album or artist. */
   fun mix(place: Place) = attempt { if (!core.mix(place)) said.value = "Nothing like it is in your library." }
 
+  /** Into the queue, and a word that it is. */
+  fun enqueue(place: Place, next: Boolean, name: String) {
+    core.enqueue(place, next)
+    said.value = if (next) "Plays next: $name" else "In the queue: $name"
+  }
+
+  fun keepAll(places: List<Place>) = attempt { core.keepAll(places) }
+
+  /** Albums in full, also the songs of them nobody played yet; of the rest what is known. */
+  fun ownAll(places: List<Place>) = attempt {
+    val (albums, rest) = places.partition { it is Place.Album }
+    var n = 0
+    if (rest.isNotEmpty()) n += core.own(Place.Picked(core.songsOf(rest))).toInt()
+    if (albums.isNotEmpty()) {
+      // Those already known answer the press; the rest of each album is looked for after them.
+      n += core.own(Place.Picked(core.songsOf(albums))).toInt()
+      said.value = "The server is downloading $n of these songs, and looks for the rest of ${if (albums.size == 1) "the album" else "the albums"}."
+      for (a in albums) core.ownAlbum((a as Place.Album).id)
+    } else said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${if (n == 1) "1 song" else "$n songs"}."
+  }
+
   /** Have the server fetch the files of what only streams. */
   fun own(place: Place) = attempt {
     val n = core.own(place).toInt()
     said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${if (n == 1) "1 song" else "$n songs"}."
   }
 
-  fun ownAlbum(id: String) = attempt { said.value = core.ownAlbum(id) }
+  /** The whole of an album: what is known of it at once, then the songs nobody played yet. */
+  fun ownAlbum(id: String) = attempt {
+    val known = core.own(Place.Album(id)).toInt()
+    if (known > 0) said.value = "The server is downloading ${if (known == 1) "1 song" else "$known songs"}, and looks for the rest of the album."
+    val rest = core.ownAlbum(id)
+    if (known == 0) said.value = rest
+  }
 
   /** The lists are read and corrected in turn: one read before the core's news must not be put down after it. */
   private val listing = Any()

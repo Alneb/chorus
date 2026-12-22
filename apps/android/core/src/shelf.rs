@@ -20,7 +20,7 @@ use chorus_wire::per_user::TargetRef;
 use crate::browse::{Browsed, Sorting};
 use crate::groups::{decade, decade_name};
 use crate::orders::{self, Orders};
-use crate::views::{Album, Artist, Own, Page, Place, Playlist, Song};
+use crate::views::{Album, Artist, Own, Page, Place, Playlist, Song, Weight};
 
 #[derive(Debug, Clone, Default)]
 pub struct Shelf {
@@ -35,6 +35,8 @@ pub struct Shelf {
     pub marks: Arc<Marks>,
     pub here: Arc<HashSet<TrackUid>>,
     pub pins: Arc<Vec<Pin>>,
+    /// The songs of kept albums, artists and playlists, with the name of what keeps them ([`Shelf::cover_pins`]).
+    covered: Arc<HashMap<TrackUid, Arc<str>>>,
     /// What the server downloads now; `None`: this person can't have it download anything.
     pub coming: Option<Arc<HashSet<RecordingUid>>>,
     /// Songs played that the library doesn't hold, by the names the server gave.
@@ -121,6 +123,7 @@ impl Shelf {
                 streams: t.streamed.map(service),
                 own: self.own(t.recording, t.streamed.is_some()),
                 pinned: self.pins.contains(&Pin::Track(id)),
+                kept_with: self.covered.get(&id).map(|name| name.to_string()),
                 ..self.marked(t.recording)
             });
         }
@@ -148,6 +151,7 @@ impl Shelf {
             streams: t.streamed.map(service),
             own: self.own(t.recording, t.streamed.is_some()),
             pinned: self.pins.contains(&Pin::Track(t.id)),
+            kept_with: self.covered.get(&t.id).map(|name| name.to_string()),
             ..self.marked(t.recording)
         }
     }
@@ -156,6 +160,51 @@ impl Shelf {
         match &self.coming {
             Some(coming) if streams => if coming.contains(&recording) { Own::Coming } else { Own::Can },
             _ => Own::No,
+        }
+    }
+
+    /// After the pins or the library changed: which songs are kept with something, and with what.
+    pub fn cover_pins(&mut self) {
+        let mut covered = HashMap::new();
+        for pin in self.pins.iter().filter(|p| !matches!(p, Pin::Track(_))) {
+            let name: Arc<str> = match pin {
+                Pin::Album(id) => self.library.album(*id).map(|a| a.title.as_str().into()),
+                Pin::Artist(id) => self.library.artist(*id).map(|a| a.name.as_str().into()),
+                Pin::Playlist(id) => self.library.playlist(*id).map(|p| p.name.as_str().into()),
+                Pin::Loved => Some("Loved songs".into()),
+                Pin::Track(_) => None,
+            }
+            .unwrap_or_else(|| "something kept".into());
+            for t in self.playing(&pinned(*pin)).map(|p| p.tracks).unwrap_or_default() {
+                covered.entry(t).or_insert_with(|| name.clone());
+            }
+        }
+        self.covered = Arc::new(covered);
+    }
+
+    /// The songs of several places, each once, in their order.
+    pub fn songs_of(&self, places: &[Place]) -> Vec<TrackUid> {
+        let mut seen = HashSet::new();
+        let all = places.iter().filter_map(|p| self.playing(p)).flat_map(|p| p.tracks);
+        all.filter(|t| seen.insert(*t)).collect()
+    }
+
+    /// What downloading them would come to.
+    pub fn weigh(&self, places: &[Place]) -> Weight {
+        let songs = self.rows(&self.songs_of(places));
+        Weight {
+            songs: count(songs.len()),
+            to_server: count(songs.iter().filter(|s| s.own == Own::Can).count()),
+            to_phone: count(songs.iter().filter(|s| !s.here).count()),
+        }
+    }
+
+    /// Show songs as on their way to the server, or no longer.
+    pub fn ask_for(&mut self, songs: &[RecordingUid], on: bool) {
+        let Some(coming) = &mut self.coming else { return };
+        let coming = Arc::make_mut(coming);
+        for song in songs {
+            if on { coming.insert(*song) } else { coming.remove(song) };
         }
     }
 
@@ -253,7 +302,7 @@ impl Shelf {
             let on = TargetRef::Recording(recording);
             let (loved, hated) = (s.loved.contains(&recording), s.hated.contains(&recording));
             let own = s.library.track(t).map(|song| s.own(recording, song.streamed.is_some()));
-            let here = (s.here.contains(&t), s.pins.contains(&Pin::Track(t)));
+            let here = (s.here.contains(&t), s.pins.contains(&Pin::Track(t)), s.covered.contains_key(&t));
             Some((loved, hated, here, own, s.marks.ratings.get(&on).copied(), s.marks.hidden.contains(&on)))
         };
         self.songs.iter().filter(|t| marks(self, **t) != marks(before, **t)).filter_map(|t| self.song(*t)).collect()

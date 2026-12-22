@@ -29,6 +29,8 @@ pub struct Song {
     pub own: Own,
     /// It is kept on this phone by itself, not with an album or a playlist.
     pub pinned: bool,
+    /// What it is kept on this phone with: the name of an album, an artist or a playlist.
+    pub kept_with: Option<String>,
     pub hated: bool,
     /// Given by the person, 0 for none.
     pub stars: u8,
@@ -47,6 +49,16 @@ pub enum Own {
     Can,
     /// Its download waits or runs.
     Coming,
+}
+
+/// What downloading some places would come to, before anybody is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Record)]
+pub struct Weight {
+    pub songs: u32,
+    /// Songs the server would download.
+    pub to_server: u32,
+    /// Songs this phone would download.
+    pub to_phone: u32,
 }
 
 /// What a song says.

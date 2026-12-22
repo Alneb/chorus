@@ -296,7 +296,7 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
       Text("Queue: ${p.from}", Modifier.weight(1f).basicMarquee(), style = Type.small, color = colours.soft, textAlign = TextAlign.Center, maxLines = 1)
       Press(Glyph.MORE, "More about ${song.title}", {
         val rest = core.resting()
-        menus.song(song, listOf(Choice(Glyph.HISTORY, if (rest == null) "Sleep timer" else "Sleep timer: $rest") { menus.sleepTimer(core) }))
+        menus.song(song, listOf(Choice(Glyph.HISTORY, if (rest == null) "Sleep timer" else "Sleep timer: $rest", group = Group.PLAY) { menus.sleepTimer(core) }))
       })
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), Alignment.Center) {
@@ -324,6 +324,7 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
         )
         Waiting(p.waiting, song.id)
       }
+      ServerButton(listOf(song), song.title) { model.own(Place.Song(song.id)) }
       Press(Glyph.HEART, if (song.loved) "No longer loved" else "Love", { model.love(song) }, fill = song.loved, size = 26.dp, tint = if (song.loved) colours.accent else colours.ink)
     }
     Where(heard, song)

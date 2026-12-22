@@ -371,9 +371,18 @@ impl Chorus {
             if songs.is_empty() {
                 return Ok(0);
             }
-            let asked = live.session.client.api().ask_downloads(songs, None).await.map_err(Trouble::of)?;
-            live.read_coming().await;
-            Ok(asked)
+            // Shown with the press.
+            live.mark(|s| s.ask_for(&songs, true));
+            match live.session.client.api().ask_downloads(songs.clone(), None).await {
+                Ok(asked) => {
+                    live.read_coming().await;
+                    Ok(asked)
+                }
+                Err(e) => {
+                    live.mark(|s| s.ask_for(&songs, false));
+                    Err(Trouble::of(e))
+                }
+            }
         })
         .await
     }
