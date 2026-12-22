@@ -46,11 +46,12 @@ to, that source's claims and the fetched pictures.
 | TUI | `g i` on an artist, an album or a song (its album) |
 | `chorusd metadata gather` | runs the background pass once |
 
+**Image URLs in Subsonic's answers** [G-333]: three sizes of the portrait or cover, as addresses the native
+API signs (good for one to two weeks, no key in them), under the address the app reached the server by.
+
 ## Not done
 
 - **Similar artists.** None of these sources gives them; they are discovery's [G-181].
-- **Image URLs in Subsonic's answers** [G-333]: an app fetches them without credentials, so they need
-  a signed, long-lived address. Apps get the portrait through `getCoverArt` with the artist's id.
 - **Refreshing.** A kept record is read again only when something asks for it after 30 days; nothing
   walks old ones yet [G-334]. An artist's record fetched before this change has no links until then.
 
