@@ -32,7 +32,7 @@ struct World {
     friend: String,
     /// Files a test added beside Untrue (rescans read them too).
     extra: std::sync::Mutex<Vec<NewLocalFile>>,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 impl World {
@@ -49,7 +49,7 @@ impl World {
         let friend_key =
             register_device(&store, friend, "phone", DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned();
         let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
-        Self { app, store, admin: admin_key, friend: friend_key, extra: std::sync::Mutex::default(), _dir: dir }
+        Self { app, store, admin: admin_key, friend: friend_key, extra: std::sync::Mutex::default(), dir }
     }
 
     async fn call(&self, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
@@ -721,6 +721,68 @@ async fn moves_are_previewed_before_they_are_done() {
     assert_eq!(w.call("GET", "/api/moves/nothing", None).await.0, StatusCode::NOT_FOUND);
     let artist = json!({"of": [{"kind": "artist", "id": song.artist_uid}]});
     assert_eq!(w.call("POST", "/api/moves", Some(artist)).await.0, StatusCode::BAD_REQUEST);
+}
+
+/// Files on disk go where the rules say, and all of them come back.
+#[tokio::test]
+async fn moved_files_are_put_back() {
+    let w = World::new().await;
+    let root = w.dir.path();
+    std::fs::create_dir_all(root.join("Sync/Burial/Untrue")).unwrap();
+    for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
+        let mut f = untrue(n, title);
+        let at = root.join(f.path.as_path());
+        std::fs::write(&at, title).unwrap();
+        let on_disk = std::fs::metadata(&at).unwrap();
+        (f.size, f.mtime) = (on_disk.len(), on_disk.modified().unwrap().into());
+        add_file(&w.store, &f).await;
+    }
+    let files = || {
+        let mut all: Vec<String> = walkdir::WalkDir::new(root.join("Sync"))
+            .into_iter()
+            .map(|e| e.unwrap())
+            .filter(|e| e.file_type().is_file())
+            .map(|e| e.path().strip_prefix(root).unwrap().to_str().unwrap().to_owned())
+            .collect();
+        all.sort();
+        all
+    };
+    // A scan follows each move, and the next one waits for it.
+    let settled = async |method: &str, uri: &str, body: Option<Value>| {
+        for _ in 0..400 {
+            let (status, said) = w.call(method, uri, body.clone()).await;
+            if status == StatusCode::ACCEPTED {
+                let at = format!("/api/moves/{}", said["id"].as_str().unwrap());
+                for _ in 0..400 {
+                    let now = w.ok("GET", &at, None).await["move"].take();
+                    if now["finished_at"].is_number() {
+                        return now;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            }
+            assert_eq!(status, StatusCode::CONFLICT, "{said}");
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("{method} {uri} never went through")
+    };
+
+    let before = files();
+    let rules = json!({"rules": "when always:\n  path {root}/{album}/{track} {title}\n"});
+    let (status, plan) = w.call("POST", "/api/moves", Some(rules)).await;
+    assert_eq!((status, &plan["planned"]), (StatusCode::CREATED, &json!(2)), "{plan}");
+    assert_eq!(files(), before, "a preview moves nothing");
+    let id = plan["id"].as_str().unwrap();
+    let hash = json!({"plan_hash": plan["plan_hash"]});
+    let done = settled("POST", &format!("/api/moves/{id}/apply"), Some(hash)).await;
+    assert_eq!((&done["done"], &done["failed"]), (&json!(2), &json!(0)), "{done}");
+    assert_eq!(files(), ["Sync/Untrue/01 Archangel.opus", "Sync/Untrue/02 Near Dark.opus"]);
+
+    let back = settled("POST", &format!("/api/moves/{id}/undo"), None).await;
+    assert_eq!((&back["undoes"], &back["done"]), (&json!(id), &json!(2)), "{back}");
+    assert_eq!(files(), before);
+    let listed = w.ok("GET", "/api/moves", None).await;
+    assert_eq!(listed.as_array().unwrap().len(), 2, "{listed}");
 }
 
 /// A person's picture of an artist: shown before any other, theirs to take back, and a curator's to choose.
