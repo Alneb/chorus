@@ -1,7 +1,7 @@
 <script lang="ts">
   // What plays after this song: first what the user queued, then the rest of the list, as long as it
   // is. Rows go anywhere among them: by their handle with a finger or a mouse, several at once when
-  // picked, or dragged to a playlist with a mouse.
+  // picked, or dragged to a playlist with a mouse. A finger swipes one out of the queue.
   import { MediaQuery } from "svelte/reactivity";
   import type { Schemas } from "../api/client";
   import { clip } from "../clip.svelte";
@@ -19,6 +19,7 @@
   import PickedBar from "./PickedBar.svelte";
   import { Reorder } from "./reorder.svelte";
   import SongNames from "./SongNames.svelte";
+  import { swipe } from "./swipe";
 
   const ROW = 56;
   const mouse = new MediaQuery("pointer: fine");
@@ -235,6 +236,7 @@
           onclick={(ev) => { click(ev, e); }}
           onkeydown={undefined}
           ondblclick={(ev) => { if (mouse.current && !onLink(ev)) player.jump(e.id); }}
+          {@attach swipe({ ways: { left: () => { player.remove([e.id]); }, right: () => { player.remove([e.id]); } }, leaves: ["left", "right"], off: () => picking || order.from !== undefined })}
         >
           {@render song(e, t)}
           <button type="button" class="round more" aria-label="More about {t?.title ?? 'this song'}" onclick={(ev) => { ev.stopPropagation(); more(ev, e); }}><Icon name="more" /></button>
@@ -261,6 +263,7 @@
   }
   .rows {
     position: relative;
+    overflow-x: clip;
     margin: -12px -8px 0;
     outline: none;
   }
@@ -344,6 +347,8 @@
   }
   .place {
     position: absolute;
+    /* Aside takes it out of the queue; up and down scroll. */
+    touch-action: pan-y;
     inset-inline: 0;
     grid-template-columns: 40px 1fr auto auto auto;
     gap: 0 2px;

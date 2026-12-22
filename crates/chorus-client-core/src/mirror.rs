@@ -59,6 +59,9 @@ pub enum MirrorError {
 
 pub type Result<T, E = MirrorError> = std::result::Result<T, E>;
 
+/// What the account may see, then what each kind of document can hold, in the order they are copied.
+pub type Shapes = [i64; 7];
+
 /// Where the sync engine is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SyncState {
@@ -70,6 +73,8 @@ pub struct SyncState {
     pub mark: Option<i64>,
     /// What the documents could hold when they were copied (`sync::Place`).
     pub shape: Option<i64>,
+    /// The same, for each kind of document (`sync::Place`).
+    pub shapes: Option<Shapes>,
     /// When the last sync pass completed (Unix ms).
     pub synced_at: Option<i64>,
 }
@@ -138,15 +143,17 @@ impl Mirror {
     }
 
     pub async fn state(&self) -> Result<SyncState> {
-        let row = sqlx::query("SELECT cursor, snapshot_from, synced_at, mark, shape FROM sync_state WHERE id = 1")
-            .fetch_one(&self.pool)
-            .await?;
+        let row =
+            sqlx::query("SELECT cursor, snapshot_from, synced_at, mark, shape, shapes FROM sync_state WHERE id = 1")
+                .fetch_one(&self.pool)
+                .await?;
         Ok(SyncState {
             cursor: row.try_get(0)?,
             snapshot_from: row.try_get(1)?,
             synced_at: row.try_get(2)?,
             mark: row.try_get(3)?,
             shape: row.try_get(4)?,
+            shapes: row.try_get::<Option<String>, _>(5)?.and_then(|s| serde_json::from_str(&s).ok()),
         })
     }
 
@@ -459,8 +466,12 @@ impl MirrorTx {
     }
 
     /// What the documents of the snapshot that starts can hold.
-    pub async fn set_shape(&mut self, shape: Option<i64>) -> Result<()> {
-        sqlx::query("UPDATE sync_state SET shape = ? WHERE id = 1").bind(shape).execute(&mut *self.tx).await?;
+    pub async fn set_shape(&mut self, shape: Option<i64>, shapes: Option<Shapes>) -> Result<()> {
+        sqlx::query("UPDATE sync_state SET shape = ?, shapes = ? WHERE id = 1")
+            .bind(shape)
+            .bind(shapes.map(|s| format!("{s:?}")))
+            .execute(&mut *self.tx)
+            .await?;
         Ok(())
     }
 
@@ -564,7 +575,7 @@ mod tests {
         let m = open(dir.path()).await;
         assert_eq!(
             m.state().await.unwrap(),
-            SyncState { cursor: None, snapshot_from: None, mark: None, shape: None, synced_at: None }
+            SyncState { cursor: None, snapshot_from: None, mark: None, shape: None, shapes: None, synced_at: None }
         );
 
         let mut tx = m.write().await.unwrap();
@@ -579,7 +590,7 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(
             m.state().await.unwrap(),
-            SyncState { cursor: Some(10), snapshot_from: None, mark: None, shape: None, synced_at: None }
+            SyncState { cursor: Some(10), snapshot_from: None, mark: None, shape: None, shapes: None, synced_at: None }
         );
         assert_eq!(m.count(DocKind::Artist).await.unwrap(), 2);
         assert_eq!(m.referrers(DocKey::Artist(n(2))).await.unwrap(), vec![DocKey::Artist(n(1))]);

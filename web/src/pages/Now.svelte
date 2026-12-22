@@ -80,14 +80,14 @@
     {#if t !== undefined}
       <p>{#if phone}<Glide><To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To></Glide>{:else}<To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To>{/if}</p>
       {#if !phone}<p class="album"><To to={albumTo(t.album_id)}>{t.album}</To>{#if t.year !== null && t.year !== undefined}<span class="figures">{t.year}</span>{/if}</p>
-        <small class="made"><Source streamed={t.streamed} /> {formatFrom(t)}</small>{:else}<small><Source streamed={t.streamed} named /></small>{/if}
+        <small class="made"><StreamNotice><Source streamed={t.streamed} /> {formatFrom(t)}</StreamNotice></small>{:else}<small class="cut"><StreamNotice><Source streamed={t.streamed} named /></StreamNotice></small>{/if}
     {/if}
   </span>
 {/snippet}
 
 {#if phone}
   <div class="phone" in:fly|global={{ y: "60%", opacity: 0, duration: still ? 0 : 240, easing: cubicOut }}>
-    <section class="stage" aria-label="Now playing" inert={open} {@attach swipe({ ways: { down: close, up: () => { show("next"); } }, pulls: { up: draw }, leaves: "down" })}>
+    <section class="stage" aria-label="Now playing" inert={open} {@attach swipe({ ways: { down: close, up: () => { show("next"); } }, pulls: { up: draw }, leaves: ["down"] })}>
       <header class="bar">
         <button type="button" class="round" aria-label="Close the player" onclick={close}><span class="down"><Icon name="back" size={24} /></span></button>
         <span class="from">
@@ -106,7 +106,6 @@
       </div>
       <Position tall />
       <Transport big />
-      <StreamNotice />
       <div class="tools">
         <button type="button" class="tool where" class:away={player.elsewhere} aria-haspopup="menu" aria-label="Playing on: {where}. Choose where to play" onclick={pickDevice}>
           <Icon name="device" size={20} /><span class="cut">{where}</span>
@@ -117,7 +116,7 @@
     </section>
     {#if open || drawn}
       <section class="sheet" aria-label="Next songs, lyrics and facts" bind:this={sheet} transition:fly={{ y: "100%", opacity: 1, duration: still || drawn ? 0 : 260, easing: cubicOut }}>
-        <header {@attach swipe({ ways: { down: close }, moves: () => sheet ?? null, leaves: "down" })}>
+        <header {@attach swipe({ ways: { down: close }, moves: () => sheet ?? null, leaves: ["down"] })}>
           <i aria-hidden="true"></i>
           <button type="button" class="round" aria-label="Back to the player" onclick={close}><span class="down"><Icon name="back" size={22} /></span></button>
           <span class="what"><b><Glide>{t?.title ?? "Nothing playing"}</Glide></b><small class="cut">{t?.artist ?? ""}</small></span>
@@ -132,7 +131,6 @@
     <div class="one">
       <div class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={560} /></div>
       <div class="song">{@render song()}</div>
-    <StreamNotice />
     </div>
     <div class="other"><NowPanel cover={false} big /></div>
   </div>

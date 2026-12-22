@@ -38,7 +38,7 @@
   <div class="mini" class:lines {@attach swipe({ ways: { up: () => { router.go({ page: "now" }); }, left: player.next, right: player.previous }, moves: () => song ?? null, share: 0.6, off: () => t === undefined })}>
     <a class="playing" href="/now" bind:this={song}>
       <span class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={46} /></span>
-      <span><b><Glide>{t?.title ?? "Nothing playing"}</Glide></b><small class="cut" class:away={said !== undefined} aria-live="polite">{said ?? t?.artist ?? ""}</small></span>
+      <span><b><Glide>{t?.title ?? "Nothing playing"}</Glide></b><small class="cut" class:away={said !== undefined} aria-live="polite">{#if said !== undefined}{said}{:else}<StreamNotice>{t?.artist ?? ""}</StreamNotice>{/if}</small></span>
     </a>
     <!-- Connect from anywhere on a phone: where it plays, and moving it (owner, 2026-12-14, item 11). -->
     <button type="button" class="round" class:away={player.elsewhere} aria-haspopup="menu" aria-label="Playing on: {where}. Choose where to play" onclick={pickDevice}>
@@ -50,7 +50,6 @@
     <button type="button" class="round" aria-label="Next" disabled={t === undefined} onclick={player.next}>
       <Icon name="next" fill />
     </button>
-    <StreamNotice />
     <span class="done" style:width="calc((100% - {lines ? 0 : 24}px) * {player.duration === 0 ? 0 : player.position / player.duration})"></span>
   </div>
 {:else}
@@ -64,7 +63,7 @@
           <span class="title"><Glide><To to={songTo(t.recording)}>{t.title}<Latin text={t.title} /></To></Glide></span>
           <small class="cut"><To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To> · <To to={albumTo(t.album_id)}>{t.album}</To></small>
           {#if said !== undefined && !player.elsewhere}<small class="cut away" role="status">{said}</small>
-          {:else}<small class="cut faint"><Source streamed={t.streamed} /> {formatFrom(t)}</small>{/if}
+          {:else}<small class="cut faint"><StreamNotice><Source streamed={t.streamed} /> {formatFrom(t)}</StreamNotice></small>{/if}
         </span>
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
       {:else}
@@ -77,7 +76,6 @@
         <Transport />
         {#if lines}<span>{clock(player.duration)}</span>{/if}
       </div>
-      <StreamNotice />
       {#if !lines}<Position />{/if}
     </div>
     <div class="place">
@@ -114,7 +112,8 @@
     grid-template-columns: minmax(0, 1fr) minmax(320px, 1.7fr) minmax(0, 1fr);
     gap: 28px;
     align-items: center;
-    min-height: 104px;
+    /* The same whatever it says: a height that follows its words moved the page (owner, 2026-12-22). */
+    height: 104px;
     padding: 8px 20px 8px 14px;
   }
   .playing {
@@ -141,7 +140,7 @@
     opacity: 0.85;
   }
   .bar.lines {
-    min-height: 88px;
+    height: 88px;
   }
   .keys {
     display: flex;
@@ -204,18 +203,13 @@
   .mini {
     position: relative;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
+    height: 64px;
     touch-action: none;
     padding: 9px 6px 9px 12px;
   }
   .mini .playing {
     flex: 1;
-  }
-  .mini :global(.stream-notice) {
-    flex-basis: 100%;
-    order: 10;
-    padding: 0 8px 2px;
   }
   .mini .pic {
     width: 46px;

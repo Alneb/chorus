@@ -16,14 +16,16 @@ use std::time::{Duration, Instant};
 use chorus_wire::catalog::{EditionPage, RecordingPage};
 use chorus_wire::likes::LikeDto;
 use chorus_wire::settings::UserSettingsDto;
-use chorus_wire::sync::{ChangeDto, MIRROR_SHAPE, SyncChange as Change, SyncPage};
+use chorus_wire::sync::{
+    ChangeDto, MIRROR_SHAPE, MIRROR_SHAPES, MirrorShapes, SHAPES_OF_0_0_14, SyncChange as Change, SyncPage,
+};
 use futures_util::future;
 use thiserror::Error;
 use tokio::sync::watch;
 use tracing::{debug, info};
 
 use crate::api::{Admission, Api, Failure};
-use crate::mirror::{Doc, DocKey, DocKind, Mirror, MirrorError, MirrorTx};
+use crate::mirror::{Doc, DocKey, DocKind, Mirror, MirrorError, MirrorTx, Shapes};
 
 mod fetch;
 
@@ -265,18 +267,54 @@ struct Place {
     mark: Option<i64>,
     /// The server's [`MIRROR_SHAPE`] and ours, as one number.
     shape: Option<i64>,
+    /// The same of [`MIRROR_SHAPES`].
+    shapes: Option<Shapes>,
+}
+
+/// What of the mirror may lack fields that the server's answers have now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outgrown {
+    Nothing,
+    /// These kinds, in the order of [`Shapes`] (the first of them is what the account sees).
+    Kinds([bool; 6]),
+    Everything,
+}
+
+const fn list(s: MirrorShapes) -> [u32; 7] {
+    [s.sees, s.albums, s.editions, s.artists, s.recordings, s.copies, s.own]
+}
+
+/// The server's fingerprint and ours: either may be the one that knows a new field.
+fn both(theirs: u32, ours: u32) -> i64 {
+    i64::from(theirs) << 31 | i64::from(ours >> 1)
 }
 
 impl Place {
     /// Where `page` leaves us.
     fn after(page: &SyncPage) -> Self {
-        let shape = page.shape.map(|theirs| i64::from(theirs) << 31 | i64::from(MIRROR_SHAPE >> 1));
-        Self { cursor: page.cursor, mark: page.mark, shape }
+        let shapes = page.shapes.map(|theirs| {
+            let (theirs, ours) = (list(theirs), list(MIRROR_SHAPES));
+            std::array::from_fn(|i| both(theirs[i], ours[i]))
+        });
+        let shape = page.shape.map(|theirs| both(theirs, MIRROR_SHAPE));
+        Self { cursor: page.cursor, mark: page.mark, shape, shapes }
     }
 
-    /// Whether documents copied at `self` may lack fields that those of `now` have.
-    fn is_outgrown(self, now: Self) -> bool {
-        now.shape.is_some() && now.shape != self.shape
+    /// Which documents copied at `self` may lack fields that those of `now` have.
+    fn outgrown(self, now: Self) -> Outgrown {
+        // Copied by 0.0.14, which kept one number for all: when it is still that one, we know them all.
+        let old = list(SHAPES_OF_0_0_14).map(|s| both(s, s));
+        let had = self.shapes.or_else(|| (self.shape.is_some() && self.shape == now.shape).then_some(old));
+        match (had, now.shapes) {
+            (Some(had), Some(has)) if had == has => Outgrown::Nothing,
+            (Some(had), Some(has)) if had[0] == has[0] => {
+                Outgrown::Kinds(std::array::from_fn(|i| had[i + 1] != has[i + 1]))
+            }
+            (_, Some(_)) => Outgrown::Everything,
+            // A server from before it said so.
+            (_, None) if now.shape.is_none() || now.shape == self.shape => Outgrown::Nothing,
+            (_, None) => Outgrown::Everything,
+        }
     }
 }
 
@@ -353,7 +391,7 @@ impl SyncEngine {
                 report.alerts = true;
                 self.snapshot(None).await
             }
-            (Some(cursor), None) => Ok(Place { cursor, mark: state.mark, shape: state.shape }),
+            (Some(cursor), None) => Ok(Place { cursor, mark: state.mark, shape: state.shape, shapes: state.shapes }),
             // First sync: SYNC.md's recipe. Read `latest`, snapshot, continue from it.
             (None, None) => {
                 let latest = Place::after(&retrying(|| self.api.sync(i64::MAX, 1)).await?);
@@ -376,7 +414,15 @@ impl SyncEngine {
             report.pages += 1;
             let behind = page.latest.saturating_sub(at.cursor);
             let far_behind = page.more && behind > RESNAPSHOT_OVER && !self.copied_lately();
-            let outgrown = at.is_outgrown(Place::after(&page));
+            let outgrown = at.outgrown(Place::after(&page));
+            if let Outgrown::Kinds(which) = outgrown
+                && !page.reset
+                && !far_behind
+            {
+                // Where they are, and the log goes on from where it was: what changes during the copy is in it.
+                report.refetched += self.copy_again(which, Place::after(&page)).await?;
+            }
+            let outgrown = outgrown == Outgrown::Everything;
             if page.reset || far_behind || outgrown {
                 let from = if page.reset {
                     info!(cursor = page.cursor, "sync: the server reset our cursor; taking a new snapshot");
@@ -597,7 +643,7 @@ impl SyncEngine {
             let mut tx = self.mirror.write().await?;
             tx.begin_snapshot(from.cursor).await?;
             tx.set_mark(from.mark).await?;
-            tx.set_shape(from.shape).await?;
+            tx.set_shape(from.shape, from.shapes).await?;
             tx.commit().await?;
         } else {
             info!("sync: resuming an interrupted snapshot");
@@ -615,12 +661,41 @@ impl SyncEngine {
             info!(?kind, ms = started.elapsed().as_millis(), "sync: snapshot kind copied");
         }
 
-        // The user's own data is small: whole lists, and each playlist's page.
+        let own = self.fetch_own().await?;
+        let mut tx = self.mirror.write().await?;
+        tx.put_many(&own).await?;
+        // In the same step: what the person did and the server doesn't know yet never leaves the screen.
+        let from = tx.finish_snapshot().await?;
+        crate::writes::reapply(&mut tx).await?;
+        tx.commit().await?;
+        let counts = self.mirror.counts().await?;
+        info!(from, ?counts, "sync: snapshot done");
+        let state = self.mirror.state().await?;
+        Ok(Place { cursor: from, mark: state.mark, shape: state.shape, shapes: state.shapes })
+    }
+
+    /// Copy some kinds once more in place, after an upgrade that gave them a field. Nothing is swept, so the
+    /// library stays whole and usable meanwhile, and nobody is shown a progress; broken off, it starts over.
+    async fn copy_again(&self, which: [bool; 6], now: Place) -> Result<u32, SyncError> {
+        info!(?which, "sync: an upgrade added to what is mirrored; copying these kinds again");
+        let mut copied = 0_u32;
+        for (kind, _) in SnapshotKind::ALL.into_iter().zip(which).filter(|(_, on)| *on) {
+            self.copy_kind(kind, &self.api, self.list_page).await?;
+            copied += 1;
+        }
+        let own = if which[5] { self.fetch_own().await? } else { Vec::new() };
+        copied += u32::from(which[5]);
+        let mut tx = self.mirror.write().await?;
+        tx.put_many(&own).await?;
+        crate::writes::reapply(&mut tx).await?;
+        tx.set_shape(now.shape, now.shapes).await?;
+        tx.commit().await?;
+        Ok(copied)
+    }
+
+    /// The person's own data. It is small: whole lists, and each playlist's page.
+    async fn fetch_own(&self) -> Result<Vec<Doc>, Failure> {
         let playlists = self.fetch_all(vec![DocKey::Playlists]).await?.pop().and_then(|(_, doc)| doc);
-        let ids: Vec<DocKey> = match &playlists {
-            Some(Doc::Playlists(l)) => l.playlists.iter().map(|p| DocKey::Playlist(p.id)).collect(),
-            _ => Vec::new(),
-        };
         let mut keys = vec![
             DocKey::Likes,
             DocKey::Stars,
@@ -630,20 +705,11 @@ impl SyncEngine {
             DocKey::Settings,
             DocKey::CopyRules,
         ];
-        keys.extend(ids);
-        let got = self.fetch_all(keys).await?;
-        let mut tx = self.mirror.write().await?;
-        for doc in playlists.into_iter().chain(got.into_iter().filter_map(|(_, doc)| doc)) {
-            tx.put(&doc).await?;
+        if let Some(Doc::Playlists(l)) = &playlists {
+            keys.extend(l.playlists.iter().map(|p| DocKey::Playlist(p.id)));
         }
-        // In the same step: what the person did and the server doesn't know yet never leaves the screen.
-        let from = tx.finish_snapshot().await?;
-        crate::writes::reapply(&mut tx).await?;
-        tx.commit().await?;
-        let counts = self.mirror.counts().await?;
-        info!(from, ?counts, "sync: snapshot done");
-        let state = self.mirror.state().await?;
-        Ok(Place { cursor: from, mark: state.mark, shape: state.shape })
+        let got = self.fetch_all(keys).await?;
+        Ok(playlists.into_iter().chain(got.into_iter().filter_map(|(_, doc)| doc)).collect())
     }
 
     /// Copy one snapshot kind through its bulk route; one closed to this account holds nothing.

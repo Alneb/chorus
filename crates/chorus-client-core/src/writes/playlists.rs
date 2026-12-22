@@ -108,6 +108,7 @@ async fn create(tx: &mut MirrorTx, id: PlaylistUid, name: &str, at: UnixMs) -> R
             updated_at: at,
             created_at: Some(at),
             last_added_at: None,
+            cover_url: None,
         },
     };
     if detail.is_none() {

@@ -536,7 +536,7 @@ async fn dispatch(
         }
         Method::Stream => stream(app, p, req, false, device.map(|d| (d.user.id, d.id))).await?,
         Method::Download => stream(app, p, req, true, device.map(|d| (d.user.id, d.id))).await?,
-        Method::GetCoverArt => cover(app, p, req).await?,
+        Method::GetCoverArt => cover(app, p, device.map(|d| d.user.id), req).await?,
         Method::GetLyricsBySongId => lyrics::by_song_id(svc, p, f).await?,
         Method::GetLyrics => lyrics::by_name(svc, &app.search, p, f).await?,
         Method::TokenInfo => user::token_info(need_device(device, "tokenInfo needs credentials")?, f)?,
@@ -895,12 +895,21 @@ async fn search1(
 }
 
 /// Cover art (chorus-services `art`): the embedded front cover, another embedded picture, the
-/// folder image, then a fetched one; an artist's id answers their portrait; `size` serves a cached thumbnail (rounded up to 64…1024 px, never upscaled).
-async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response, SubsonicError> {
+/// folder image, then a fetched one; an artist's id answers their portrait, a playlist's its first covers in one; `size` serves a cached thumbnail (rounded up to 64…1024 px, never upscaled).
+async fn cover(app: &SubsonicState, p: &Params, user: Option<UserId>, req: Request) -> Result<Response, SubsonicError> {
     let size = p.get("size").and_then(|v| v.parse().ok());
     let album = match SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))? {
         Some(SubsonicId::Artist(a)) => {
             let path = app.svc().library().portrait(&app.art, a, size).await.map_err(|e| internal(&e))?;
+            return image(path, req).await;
+        }
+        Some(SubsonicId::Playlist(list)) => {
+            let seen = match user {
+                Some(u) => app.svc().playlists().playlist_access(u, list).await.map_err(|e| internal(&e))?,
+                None => None,
+            };
+            seen.ok_or_else(|| SubsonicError::not_found("cover art"))?;
+            let path = app.svc().library().playlist_cover(&app.art, list, size).await.map_err(|e| internal(&e))?;
             return image(path, req).await;
         }
         Some(SubsonicId::Album(id)) => id,

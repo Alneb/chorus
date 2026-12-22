@@ -56,7 +56,7 @@
       <FoundCards title="Albums you don’t have" note="by artists you play" cards={s.albums.map(albumCard)} row />
     {:else if s.kind === "songs_for_you"}
       <h2>Songs to try <small>you never played these</small></h2>
-      <ListedSongs tracks={s.songs} cover={undefined} />
+      <ListedSongs tracks={s.songs} cover={undefined} loose />
     {:else if s.kind === "rediscover" && s.songs.length > 0}
       {@const tracks = s.songs.map((x) => x.track)}
       <h2>Not heard for a while <small>last played {ago(Math.max(...s.songs.map((x) => x.last_at)))} or earlier</small></h2>

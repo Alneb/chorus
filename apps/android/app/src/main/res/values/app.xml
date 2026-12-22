@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <!-- Told from the other app on the same phone until it takes its place. -->
-  <string name="app_name">Chorus new</string>
+  <string name="app_name">Chorus</string>
   <!-- The window before the first frame: the default theme's page. -->
   <color name="page">#fdfaf8</color>
   <style name="Chorus" parent="android:Theme.Material.Light.NoActionBar">

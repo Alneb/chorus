@@ -43,7 +43,9 @@ use chorus_domain::time::UnixMs;
 use chorus_services::connect::Departure;
 use chorus_services::model::{ChangeEntry, Waiting};
 use chorus_wire::connect::{ClientMsg, ConnectOut, EndpointId};
-use chorus_wire::sync::{ChangeDto, MIRROR_SHAPE, Push, SyncChange, SyncPage, SyncPush, TargetUid};
+use chorus_wire::sync::{
+    ChangeDto, MIRROR_SHAPE, MIRROR_SHAPES, MirrorShapes, Push, SyncChange, SyncPage, SyncPush, TargetUid,
+};
 use serde::Deserialize;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, interval, sleep_until, timeout};
@@ -115,7 +117,8 @@ pub async fn changes(
             changes: Vec::new(),
             cursor: window.latest,
             mark: mark_of(&state, window.latest).await.map_err(|e| read_failed(&e))?,
-            shape: Some(shape_for(p)),
+            shape: Some(MIRROR_SHAPE ^ sees(p)),
+            shapes: Some(MirrorShapes { sees: sees(p), ..MIRROR_SHAPES }),
             server: Some(state.server_id()),
             latest: window.latest,
             more: false,
@@ -133,18 +136,19 @@ pub async fn changes(
         changes,
         cursor,
         mark,
-        shape: Some(shape_for(p)),
+        shape: Some(MIRROR_SHAPE ^ sees(p)),
+        shapes: Some(MirrorShapes { sees: sees(p), ..MIRROR_SHAPES }),
         server: Some(state.server_id()),
         latest: window.latest.max(last),
         more,
     }))
 }
 
-/// [`MIRROR_SHAPE`], and another number for each way of holding less than everything (a guest, a key that may
-/// not read the lists): when that changes, no change in the log says so, and the client copies afresh.
-fn shape_for(p: &Principal) -> u32 {
+/// Another number for each way of holding less than everything (a guest, a key that may not read the
+/// lists): when that changes, no change in the log says so, and the client copies afresh.
+fn sees(p: &Principal) -> u32 {
     let less = [guests::guest(p).is_some(), !p.holds(Scope::Playlists)];
-    MIRROR_SHAPE ^ less.into_iter().enumerate().map(|(bit, on)| u32::from(on) << bit).sum::<u32>()
+    less.into_iter().enumerate().map(|(bit, on)| u32::from(on) << bit).sum()
 }
 
 /// A cursor's mark: when the change it names was committed.

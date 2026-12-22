@@ -6,8 +6,8 @@ use std::sync::Arc;
 use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, sign, verify_signature};
-use chorus_domain::entity::Release;
-use chorus_domain::id::{CopyUid, ReleaseUid, TrackUid, Uid, UserId};
+use chorus_domain::entity::{Playlist, Release};
+use chorus_domain::id::{CopyUid, PlaylistUid, ReleaseUid, TrackUid, Uid, UserId};
 use chorus_domain::scope::{Scope, StreamScope};
 use chorus_domain::time::UnixMs;
 use chorus_services::playback::{self, PlaybackError, StreamWish};
@@ -40,6 +40,7 @@ pub(crate) enum SignedKind {
     Stream,
     CopyStream,
     Cover,
+    PlaylistCover,
     ArtistImage,
 }
 
@@ -49,6 +50,7 @@ impl SignedKind {
             Self::Stream => "stream",
             Self::CopyStream => "stream/copies",
             Self::Cover => "cover",
+            Self::PlaylistCover => "cover/playlist",
             Self::ArtistImage => "artist-image",
         }
     }
@@ -63,7 +65,9 @@ impl SignedKind {
     pub(crate) const fn expiry(self, now: UnixMs) -> UnixMs {
         match self {
             Self::Stream | Self::CopyStream => UnixMs(now.0 + URL_TTL_MS),
-            Self::Cover | Self::ArtistImage => UnixMs((now.0.div_euclid(PICTURE_WINDOW_MS) + 2) * PICTURE_WINDOW_MS),
+            Self::Cover | Self::PlaylistCover | Self::ArtistImage => {
+                UnixMs((now.0.div_euclid(PICTURE_WINDOW_MS) + 2) * PICTURE_WINDOW_MS)
+            }
         }
     }
 }
@@ -330,6 +334,39 @@ pub async fn cover(
     }
 }
 
+/// `GET /cover/playlist/{playlist}?s&exp&sig`: its first albums' covers in one picture. `v` in the
+/// address is only there to make it another one after a change.
+#[utoipa::path(get, path = "/cover/playlist/{id}", tag = "media", operation_id = "playlist_cover",
+    params(("id" = PlaylistUid, Path), Signed), security(()),
+    responses((status = 200, description = "the picture", content_type = "image/*"),
+        (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn playlist_cover(
+    State(state): State<Arc<ApiState>>,
+    Path(uid): Path<PlaylistUid>,
+    Query(q): Query<Signed>,
+    req: Request,
+) -> Response {
+    let user = match check_signed(&state, SignedKind::PlaylistCover, uid, &q).await {
+        Ok((user, _)) => user,
+        Err(e) => return e.into_response(),
+    };
+    let id = match live::<Playlist>(&state, uid).await {
+        Ok(id) => id,
+        Err(e) => return e.into_response(),
+    };
+    // It may have stopped being shared since the address was signed.
+    match state.svc().playlists().playlist_access(user, id).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return ApiError::NotFound("playlist").into_response(),
+        Err(e) => return store_err(&e).into_response(),
+    }
+    match state.svc().library().playlist_cover(&state.art, id, q.size).await {
+        Ok(Some(path)) => playback::http::cover(path, req, q.keep()).await,
+        Ok(None) => no_picture("cover"),
+        Err(e) => store_err(&e).into_response(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,7 +377,7 @@ mod tests {
     fn picture_urls_repeat_within_a_window_and_streams_do_not() {
         let w = PICTURE_WINDOW_MS;
         let start = UnixMs(100 * w);
-        for kind in [SignedKind::Cover, SignedKind::ArtistImage] {
+        for kind in [SignedKind::Cover, SignedKind::PlaylistCover, SignedKind::ArtistImage] {
             let first = kind.expiry(start);
             assert_eq!(first, UnixMs(102 * w));
             assert_eq!(kind.expiry(UnixMs(start.0 + w - 1)), first, "the same URL all window");

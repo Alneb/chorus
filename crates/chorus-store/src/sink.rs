@@ -65,6 +65,7 @@ pub struct SinkSummary {
     pub enabled: bool,
     pub account_name: String,
     pub state: AccountState,
+    /// Its last failure, until something was sent again.
     pub last_error: Option<SinkError>,
     pub last_ok_at: Option<UnixMs>,
     /// When it last refused a love for this server's API key ([`WriteTx::note_loves`]).
@@ -258,12 +259,16 @@ impl Store {
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             let account = account_ref(r.id, &r.uuid, r.user_id, &r.protocol, &r.base_url)?;
+            let state = AccountState::parse(&r.state).ok_or_else(|| corrupt("state", &r.state))?;
+            // A failure that was followed by a success is over; a refused credential is not until it is replaced.
+            let over = |e: &SinkError| state == AccountState::Active && r.last_ok_at.is_some_and(|ok| ok > e.at.0);
             out.push(SinkSummary {
                 user_name: r.user_name,
                 enabled: r.enabled != 0,
                 account_name: r.account_name,
-                state: AccountState::parse(&r.state).ok_or_else(|| corrupt("state", &r.state))?,
-                last_error: last_error(r.last_error.as_deref(), r.last_error_text, r.last_error_at)?,
+                state,
+                last_error: last_error(r.last_error.as_deref(), r.last_error_text, r.last_error_at)?
+                    .filter(|e| !over(e)),
                 last_ok_at: r.last_ok_at.map(UnixMs),
                 loves_refused_at: r.loves_refused_at.map(UnixMs),
                 deliveries: self.account_outbox_counts(account.id).await?,
@@ -706,6 +711,23 @@ mod tests {
         assert!(!tx.enable_sink_account(Id::from_raw(999)).await.unwrap(), "no account");
         tx.commit().await.unwrap();
         assert_eq!(store.sink_account(a).await.unwrap().unwrap().state, AccountState::Active);
+    }
+
+    #[tokio::test]
+    async fn a_failure_is_told_until_something_is_sent_again() {
+        let (store, _dir) = store().await;
+        let u = user(&store).await;
+        let mut tx = store.write().await.unwrap();
+        let (a, g) = put(&mut tx, u, Sink::ListenBrainz, LB, "me", 1).await;
+        let down = SinkNote::Failed { class: FailureClass::Transient, text: "500".into() };
+        assert!(tx.note_sink_result(a, g, &down).await.unwrap());
+        tx.commit().await.unwrap();
+        assert!(store.user_sink_summaries(u).await.unwrap()[0].last_error.is_some());
+        tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+        let mut tx = store.write().await.unwrap();
+        assert!(tx.note_sink_result(a, g, &SinkNote::Ok).await.unwrap());
+        tx.commit().await.unwrap();
+        assert_eq!(store.user_sink_summaries(u).await.unwrap()[0].last_error, None);
     }
 
     #[tokio::test]

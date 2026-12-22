@@ -55,7 +55,7 @@ Reused from the present app: the launcher icons, the web's glyph paths, the rele
 
 ## 6. Beside the present app
 
-It installs as `org.chorus.android` ("Chorus new"), beside `org.chorus.app`, under the same release key. The login isn't carried over: Android keeps apps' data apart. The person signs in once more, and the server lists the phone as a second device. When this app replaces the other it takes the id `org.chorus.app`, so it installs as an update; whether the other's stored login can then be read is decided with that step.
+It installs as `org.chorus.android`, named "Chorus" like the other, beside `org.chorus.app`, under the same release key. The login isn't carried over: Android keeps apps' data apart. The person signs in once more, and the server lists the phone as a second device. When this app replaces the other it takes the id `org.chorus.app`, so it installs as an update; whether the other's stored login can then be read is decided with that step.
 
 ## 7. Building
 

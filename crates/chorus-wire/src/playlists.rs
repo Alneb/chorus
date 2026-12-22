@@ -74,6 +74,10 @@ pub struct PlaylistDto {
     /// When a song was last added.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_added_at: Option<UnixMs>,
+    /// Its picture, the covers of its first albums in one (signed; `size` as for a cover). Another
+    /// address after each change. Absent when nothing in it is matched, and for a guest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

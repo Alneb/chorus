@@ -6247,6 +6247,11 @@ export interface components {
         PlaylistDto: {
             /** @description What the caller may do: `viewer` reads, `editor` also changes entries, `owner` all. */
             access: components["schemas"]["Access"];
+            /**
+             * @description Its picture, the covers of its first albums in one (signed; `size` as for a cover). Another
+             *     address after each change. Absent when nothing in it is matched, and for a guest.
+             */
+            cover_url?: string | null;
             created_at?: components["schemas"]["UnixMs"] | null;
             /** Format: int32 */
             entries: number;

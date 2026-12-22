@@ -76,7 +76,7 @@
             <h2>Playlists</h2>
             <div class="artists lists">
               {#each lists.slice(0, 12) as p (p.id)}
-                <a href={href({ page: "playlist", id: p.id })}><PlaylistPicture id={p.id} name={p.name} size={138} /><b class="cut">{p.name}</b><small class="cut">{count(p.entries, "song")}</small></a>
+                <a href={href({ page: "playlist", id: p.id })}><PlaylistPicture of={p} name={p.name} size={138} /><b class="cut">{p.name}</b><small class="cut">{count(p.entries, "song")}</small></a>
               {/each}
             </div>
           </section>

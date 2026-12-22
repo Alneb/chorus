@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use chorus_auth::ServerKey;
 use chorus_domain::copy_rule::Network;
-use chorus_domain::entity::{Artist, Copy, Genre, Release, Track};
+use chorus_domain::entity::{Artist, Copy, Genre, Playlist, Release, Track};
 use chorus_domain::id::{DeviceId, Id, Uid, UserId};
 use chorus_domain::shuffle::{self, Algorithm, Seed};
 use chorus_domain::stream::StreamRef;
@@ -229,6 +229,16 @@ impl Library<'_> {
     /// embedded picture, the folder image, then a fetched one (`art`). `size`: a thumbnail's longest edge.
     pub async fn cover(&self, art: &ArtCache, album: Id<Release>, size: Option<u32>) -> Result<Option<PathBuf>> {
         Ok(art::cover(self.store, art, album, size).await?)
+    }
+
+    /// `playlist`'s picture as a file in the art cache: four covers in one (`art::playlist_cover`).
+    pub async fn playlist_cover(
+        &self,
+        art: &ArtCache,
+        playlist: Id<Playlist>,
+        size: Option<u32>,
+    ) -> Result<Option<PathBuf>> {
+        Ok(art::playlist_cover(self.store, art, playlist, size).await?)
     }
 
     /// Keep a stream's cover for its edition, unless it has one; waits only a moment.

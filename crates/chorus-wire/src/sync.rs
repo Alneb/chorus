@@ -108,10 +108,42 @@ pub enum TargetUid {
 }
 
 /// A fingerprint of what the answers a client mirrors can hold. A mirror keeps them as they came, so a
-/// field added by an upgrade is missing from every page nobody has edited since: when this changes, on
-/// either side, the client copies the library once more. chorus-api's `openapi::` tests work it out from
-/// the schema and say the new number.
+/// field added by an upgrade is missing from every page nobody has edited since: when one of these numbers
+/// changes, on either side, the client copies that kind once more, where it is, and the rest stays.
+/// chorus-api's `openapi::` tests work them out from the schema and say the new ones.
+pub const MIRROR_SHAPES: MirrorShapes = MirrorShapes { own: 0, ..SHAPES_OF_0_0_14 };
+
+/// What the answers of 0.0.14 could hold, by the same reckoning.
+pub const SHAPES_OF_0_0_14: MirrorShapes = MirrorShapes {
+    sees: 0,
+    albums: 0xce74_0691,
+    editions: 0xb405_bdaf,
+    artists: 0x40ef_3a74,
+    recordings: 0x8e22_9d96,
+    copies: 0x2675_fce7,
+    own: 0xdba3_ddb7,
+};
+
+/// 0.0.14 had one number for all kinds, this one. Its apps are told it as long as there are any: they
+/// drop the fields they don't know, so copying everything again would bring them nothing.
 pub const MIRROR_SHAPE: u32 = 0x30ab_1864;
+
+/// See [`MIRROR_SHAPES`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MirrorShapes {
+    /// Which part of everything this account and key may see (a guest, a key that may not read the
+    /// lists). When it changes no change in the log says so: only a fresh snapshot is right.
+    pub sees: u32,
+    pub albums: u32,
+    pub editions: u32,
+    pub artists: u32,
+    pub recordings: u32,
+    pub copies: u32,
+    /// The person's own: playlists, loves, stars, ratings, the queue, the settings.
+    pub own: u32,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -125,10 +157,12 @@ pub struct SyncPage {
     /// from a backup, whose log grew past the same number again. Absent when the log can't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<i64>,
-    /// The server's [`MIRROR_SHAPE`]: one a client hasn't seen asks for a fresh snapshot. Absent from
-    /// servers before 0.0.14.
+    /// [`MIRROR_SHAPE`], for clients of 0.0.14. Absent from servers before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<u32>,
+    /// The server's [`MIRROR_SHAPES`]. Absent from servers before 0.0.15.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shapes: Option<MirrorShapes>,
     /// The server's own id, the same at every address it has: a client knows a server that moved by it.
     /// Absent from servers before 0.0.14.
     #[serde(default, skip_serializing_if = "Option::is_none")]

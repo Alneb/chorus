@@ -23472,6 +23472,13 @@
             "$ref": "#/components/schemas/Access",
             "description": "What the caller may do: `viewer` reads, `editor` also changes entries, `owner` all."
           },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its picture, the covers of its first albums in one (signed; `size` as for a cover). Another\naddress after each change. Absent when nothing in it is matched, and for a guest."
+          },
           "created_at": {
             "oneOf": [
               {

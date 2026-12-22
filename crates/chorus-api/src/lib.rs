@@ -293,6 +293,7 @@ fn media_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(media::stream_copy))
         .routes(routes!(media::streams))
         .routes(routes!(media::cover))
+        .routes(routes!(media::playlist_cover))
         .routes(routes!(discover::found_cover))
         .routes(routes!(info::artist_image))
 }

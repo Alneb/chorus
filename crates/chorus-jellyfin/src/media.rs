@@ -44,7 +44,8 @@ pub(crate) async fn picture(app: &JellyfinState, call: &Call, path: &[&str]) -> 
             Some(t) => library.cover(&app.art, t.album_id, size).await?,
             None => None,
         },
-        Named::Playlist(_) | Named::Genre(_) => None,
+        Named::Playlist(p) => library.playlist_cover(&app.art, p, size).await?,
+        Named::Genre(_) => None,
     };
     let file = file.ok_or(Refused::NotFound("picture"))?;
     let mut req = axum::extract::Request::new(axum::body::Body::empty());

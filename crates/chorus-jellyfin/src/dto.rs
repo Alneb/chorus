@@ -178,7 +178,7 @@ pub(crate) fn playlist(server: &str, p: &PlaylistRow, duration_ms: u64) -> Value
         "SortName": sort_key(&p.name, KeyKind::Text), "DateCreated": p.created_at.iso8601(), "ParentId": guid(LIBRARY),
         "DateLastMediaAdded": p.last_added_at.unwrap_or(p.created_at).iso8601(),
         "ChildCount": songs, "RunTimeTicks": ticks(duration_ms), "CanDelete": p.access == chorus_domain::playlist::Access::Owner,
-        "ImageTags": {}, "BackdropImageTags": [], "UserData": user_data(&id, false, None, None),
+        "ImageTags": if songs == 0 { json!({}) } else { json!({ "Primary": format!("{id}-{}", p.revision) }) }, "BackdropImageTags": [], "UserData": user_data(&id, false, None, None),
     })
 }
 

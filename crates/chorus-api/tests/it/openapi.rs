@@ -213,22 +213,24 @@ fn schemas_in(text: &str) -> Vec<String> {
     out
 }
 
-/// What a client mirrors: the answers `chorus_client_core::mirror::Doc` keeps.
-const MIRRORED: [&str; 14] = [
-    "ReleaseGroupPage",
-    "EditionPage",
-    "RecordingPage",
-    "CopyList",
-    "ArtistProfile",
-    "PlaylistDetail",
-    "PlaylistList",
-    "LikeDto",
-    "StarDto",
-    "RatingDto",
-    "ExclusionDto",
-    "QueueDto",
-    "UserSettingsDto",
-    "CopyRuleDto",
+/// What a client mirrors: the answers `chorus_client_core::mirror::Doc` keeps, as `MirrorShapes` parts them.
+const MIRRORED: [&[&str]; 6] = [
+    &["ReleaseGroupPage"],
+    &["EditionPage"],
+    &["ArtistProfile"],
+    &["RecordingPage"],
+    &["CopyList"],
+    &[
+        "PlaylistDetail",
+        "PlaylistList",
+        "LikeDto",
+        "StarDto",
+        "RatingDto",
+        "ExclusionDto",
+        "QueueDto",
+        "UserSettingsDto",
+        "CopyRuleDto",
+    ],
 ];
 
 /// `v` as text, its keys sorted and what is only said about it left out; `named` gets the schemas it uses.
@@ -255,11 +257,9 @@ fn shape_of(v: &Value, named: &mut Vec<String>) -> String {
     }
 }
 
-/// A mirrored answer with a new field reaches the clients' old copies only when this number moves.
-#[test]
-fn the_mirror_shape_says_what_clients_keep() {
-    let spec = spec();
-    let mut todo: Vec<String> = MIRRORED.iter().map(|&n| n.to_owned()).collect();
+/// A fingerprint (FNV-1a) of these schemas and all they use.
+fn fingerprint(spec: &Value, of: &[&str]) -> u32 {
+    let mut todo: Vec<String> = of.iter().map(|&n| n.to_owned()).collect();
     let mut shapes = std::collections::BTreeMap::<String, String>::new();
     while let Some(name) = todo.pop() {
         let Entry::Vacant(new) = shapes.entry(name) else { continue };
@@ -267,12 +267,19 @@ fn the_mirror_shape_says_what_clients_keep() {
         assert!(schema.is_object(), "no schema named {}", new.key());
         new.insert(shape_of(schema, &mut todo));
     }
-    // FNV-1a.
     let text: String = shapes.into_iter().map(|(name, shape)| name + &shape).collect();
-    let shape = text.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    text.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193))
+}
+
+/// A mirrored answer with a new field reaches the clients' old copies only when these numbers move.
+#[test]
+fn the_mirror_shapes_say_what_clients_keep() {
+    use chorus_wire::sync::{MIRROR_SHAPES, MirrorShapes};
+    let spec = spec();
+    let [albums, editions, artists, recordings, copies, own] = MIRRORED.map(|of| fingerprint(&spec, of));
+    let shapes = MirrorShapes { sees: 0, albums, editions, artists, recordings, copies, own };
     assert_eq!(
-        shape,
-        chorus_wire::sync::MIRROR_SHAPE,
-        "what clients mirror changed: set chorus_wire::sync::MIRROR_SHAPE to {shape:#010x}, so they copy it again"
+        shapes, MIRROR_SHAPES,
+        "what clients mirror changed: set chorus_wire::sync::MIRROR_SHAPES to {shapes:#010x?}, so they copy it again"
     );
 }

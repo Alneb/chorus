@@ -292,6 +292,21 @@ impl Store {
             .collect()
     }
 
+    /// The recordings of a playlist's first `limit` matched entries, in order: what its picture is made of.
+    /// Whoever asks was let see the playlist already.
+    pub async fn playlist_first(&self, playlist: PlaylistId, limit: u32) -> Result<Vec<RecordingId>> {
+        let (p, limit) = (playlist.raw(), i64::from(limit));
+        let rows = sqlx::query_scalar!(
+            r#"SELECT recording_id AS "id!: i64" FROM playlist_entry
+               WHERE playlist_id = ? AND resolution = 'resolved' AND recording_id IS NOT NULL ORDER BY sort_key, id LIMIT ?"#,
+            p,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(Id::from_raw).collect())
+    }
+
     /// Unmatched entries to look a stream up for, oldest first: never tried, or last tried
     /// before `retry`. With the playlist's owner, who the lookup acts as.
     pub async fn entries_to_look_up(&self, retry: RetryBefore, limit: u32) -> Result<Vec<EntryToLookUp>> {

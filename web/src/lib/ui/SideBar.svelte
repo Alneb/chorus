@@ -86,7 +86,7 @@
   <a class="list" href={to} aria-current={router.path === to ? "page" : undefined}
     oncontextmenu={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}
     {@attach songDrop((tracks) => { notices.attempt(add(p, tracks)); }, editable(p))}>
-    <span class="pic"><PlaylistPicture id={p.id} name={p.name} size={32} /></span>
+    <span class="pic"><PlaylistPicture of={p} name={p.name} size={32} /></span>
     <span class="cut">{p.name}</span>
   </a>
 {/snippet}

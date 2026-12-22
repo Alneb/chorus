@@ -36,7 +36,7 @@ use crate::discover::hit_dto;
 use crate::found::{Found, live, uid_map};
 use crate::guests::{guest, tracks_for, within_reach};
 use crate::library::track_dto;
-use crate::media::Urls;
+use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
 use crate::song::Songs;
 use crate::{ApiError, ApiState, Authed, ErrorBody, Open, Principal};
@@ -66,7 +66,7 @@ async fn opt_row<T: HasUid>(state: &ApiState, uid: Option<Uid<T>>) -> Result<Opt
     }
 }
 
-async fn playlist_dtos(state: &ApiState, rows: Vec<PlaylistRow>) -> Result<Vec<PlaylistDto>, ApiError> {
+async fn playlist_dtos(state: &ApiState, urls: &Urls, rows: Vec<PlaylistRow>) -> Result<Vec<PlaylistDto>, ApiError> {
     let folders: Vec<_> = rows.iter().filter_map(|r| r.folder).collect();
     let folder_uids = uid_map(state, &folders).await?;
     Ok(rows
@@ -84,14 +84,18 @@ async fn playlist_dtos(state: &ApiState, rows: Vec<PlaylistRow>) -> Result<Vec<P
             updated_at: r.updated_at,
             created_at: Some(r.created_at),
             last_added_at: r.last_added_at,
+            cover_url: (r.entries > r.unresolved)
+                .then(|| urls.signed(state, SignedKind::PlaylistCover, r.uid))
+                .flatten()
+                .map(|url| format!("{url}&v={}", r.revision)),
         })
         .collect())
 }
 
 /// One playlist as the caller sees it now (after a change).
-async fn playlist_dto(state: &ApiState, user: UserId, id: Id<Playlist>) -> Result<PlaylistDto, ApiError> {
-    let row = state.svc().playlists().playlist(user, id).await.map_err(service_err)?;
-    Ok(playlist_dtos(state, vec![row]).await?.remove(0))
+async fn playlist_dto(state: &ApiState, by: &Principal, id: Id<Playlist>) -> Result<PlaylistDto, ApiError> {
+    let row = state.svc().playlists().playlist(me(by), id).await.map_err(service_err)?;
+    Ok(playlist_dtos(state, &Urls::for_principal(by), vec![row]).await?.remove(0))
 }
 
 async fn members(state: &ApiState, user: UserId, id: Id<Playlist>) -> Result<Vec<MemberDto>, ApiError> {
@@ -158,7 +162,10 @@ pub async fn list(
             })
         })
         .collect();
-    Ok(Json(PlaylistList { playlists: playlist_dtos(&state, rows).await?, folders }))
+    Ok(Json(PlaylistList {
+        playlists: playlist_dtos(&state, &Urls::for_principal(&auth.principal), rows).await?,
+        folders,
+    }))
 }
 
 /// A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest). Sent again with
@@ -184,7 +191,7 @@ pub async fn create(
         (None, None) => playlists.create_playlist(user, folder, &body.name).await,
     }
     .map_err(service_err)?;
-    Ok((StatusCode::CREATED, Json(playlist_dto(&state, user, id).await?)))
+    Ok((StatusCode::CREATED, Json(playlist_dto(&state, &auth.principal, id).await?)))
 }
 
 /// Rules draw from the whole library, which a guest doesn't see.
@@ -223,7 +230,7 @@ pub async fn get(
     Found { id, .. }: Found<Playlist>,
 ) -> Result<Json<PlaylistDetail>, ApiError> {
     let user = me(&auth.principal);
-    let playlist = playlist_dto(&state, user, id).await?;
+    let playlist = playlist_dto(&state, &auth.principal, id).await?;
     let entries = state.svc().playlists().playlist_entries(user, id).await.map_err(service_err)?;
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(PlaylistDetail {
@@ -254,7 +261,7 @@ pub async fn patch(
         state.svc().smart().set_rules(user, id, rules).await.map_err(service_err)?;
     }
     state.svc().playlists().update_playlist(user, id, body.name.as_deref(), folder).await.map_err(service_err)?;
-    Ok(Json(playlist_dto(&state, user, id).await?))
+    Ok(Json(playlist_dto(&state, &auth.principal, id).await?))
 }
 
 /// Delete a playlist (owner only). An imported one is remembered, so importing again skips it
@@ -287,7 +294,7 @@ pub async fn copy(
     let folder = opt_row(&state, body.folder).await?;
     let copy =
         state.svc().playlists().copy_playlist(user, id, folder, body.name.as_deref()).await.map_err(service_err)?;
-    Ok((StatusCode::CREATED, Json(playlist_dto(&state, user, copy).await?)))
+    Ok((StatusCode::CREATED, Json(playlist_dto(&state, &auth.principal, copy).await?)))
 }
 
 /// Add library recordings (owner and editors).
@@ -314,7 +321,7 @@ pub async fn add_entries(
         state.svc().playlists().add_playlist_entries_as(user, id, place, &new, &body.ids).await.map_err(service_err)?;
     let uids = uid_map(&state, &ids).await?;
     Ok(Json(EntriesAdded {
-        playlist: playlist_dto(&state, user, id).await?,
+        playlist: playlist_dto(&state, &auth.principal, id).await?,
         entries: ids.iter().filter_map(|i| uids.get(i).copied()).collect(),
     }))
 }
@@ -336,7 +343,7 @@ pub async fn move_entry(
     }
     let place = opt_row(&state, body.before).await?.map_or(Place::End, Place::Before);
     state.svc().playlists().move_entries(user, id, &entries, place).await.map_err(service_err)?;
-    Ok(Json(playlist_dto(&state, user, id).await?))
+    Ok(Json(playlist_dto(&state, &auth.principal, id).await?))
 }
 
 /// Love every song of the playlist (anyone who may see it; the likes are the caller's). Songs not
@@ -379,7 +386,7 @@ pub async fn remove_entries(
         }
     }
     state.svc().playlists().remove_playlist_entries(user, id, &entries).await.map_err(service_err)?;
-    Ok(Json(playlist_dto(&state, user, id).await?))
+    Ok(Json(playlist_dto(&state, &auth.principal, id).await?))
 }
 
 /// Match an entry to a library recording by hand (owner and editors).
@@ -395,7 +402,7 @@ pub async fn match_entry(
     let user = me(&auth.principal);
     let (entry, recording) = (row(&state, body.entry).await?, row(&state, body.recording).await?);
     state.svc().playlists().match_playlist_entry(user, id, entry, recording).await.map_err(service_err)?;
-    Ok(Json(playlist_dto(&state, user, id).await?))
+    Ok(Json(playlist_dto(&state, &auth.principal, id).await?))
 }
 
 /// Find the stream an unmatched entry names: search the stream providers and compare title,
@@ -523,7 +530,7 @@ pub async fn undo_edit(
     let (user, id) = (me(&auth.principal), live(&state, playlist).await?);
     let event = event_id(&state, edit).await?;
     state.svc().playlists().undo_playlist_edit(user, id, event).await.map_err(service_err)?;
-    Ok(Json(playlist_dto(&state, user, id).await?))
+    Ok(Json(playlist_dto(&state, &auth.principal, id).await?))
 }
 
 /// Invite a user, change their role, or take them off (owner only).
@@ -583,7 +590,7 @@ pub async fn transfer(
         .map_err(service_err)?
         .ok_or(ApiError::NotFound("user"))?;
     state.svc().playlists().transfer_playlist(by, id, to.id).await.map_err(service_err)?;
-    Ok(Json(playlist_dto(&state, user, id).await?))
+    Ok(Json(playlist_dto(&state, &auth.principal, id).await?))
 }
 
 /// Only the owner learns whether a user name exists: this access check comes before any user

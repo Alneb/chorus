@@ -60,10 +60,11 @@ Requires the `library` scope. `limit` defaults to 500, max 5000.
 - **Foreign:** `since > latest`: the cursor came from another database history (a restored backup, a replaced server).
   Once the restored log has grown past it, the number says nothing: the page's **`mark`** (when the change at `cursor`
   was committed) does. A client sends it back with the cursor, and one that doesn't fit is a `reset`.
-- **Outgrown:** the page's **`shape`** (`MIRROR_SHAPE`, a fingerprint of the mirrored answers' schema) isn't the one the
-  client copied with, or the client itself was upgraded: old documents lack the new fields. The client decides this by
-  itself and takes one fresh snapshot. A guest, and a key that may not read playlists, is given another number than
-  everyone else: who becomes a guest loses the library from their devices with the next pull, and who becomes a member
+- **Outgrown:** the page's **`shapes`** (`MIRROR_SHAPES`: for each kind of document, a fingerprint of its schema) aren't
+  those the client copied with, or the client itself was upgraded: old documents lack the new fields. The client
+  decides this by itself and copies the kinds that differ once more, in place, while the library stays usable; the log
+  goes on from where it was. `shape`, one number for all kinds, is for clients of 0.0.14. A guest, and a key that may
+  not read playlists, is given another `sees` than everyone else, and that one asks for a fresh snapshot: who becomes a guest loses the library from their devices with the next pull, and who becomes a member
   again gets it, though no change in the log names it all.
 - `latest` is read from `sqlite_sequence`, not `MAX(seq)`, so it never goes backwards even if the
   newest rows were deleted. `AUTOINCREMENT` guarantees a seq is never reused.
@@ -78,7 +79,7 @@ Requires the `library` scope. `limit` defaults to 500, max 5000.
 ### A newer server, an older client
 
 A change of a kind the client doesn't know is skipped, and so is a page of the library it can't read: what it holds of
-that page stays. Once the client is upgraded its own shape differs, and it copies everything afresh.
+that page stays. Once the client is upgraded its own shapes differ, and it copies those kinds again.
 
 ### A brand-new client
 

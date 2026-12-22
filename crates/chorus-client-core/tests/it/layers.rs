@@ -64,6 +64,7 @@ const EXEMPT: &[(&str, &str)] = &[
     ("stream_copy", "a signed media URL the player fetches"),
     ("cover", "a signed image URL the UI fetches"),
     ("found_cover", "a signed image URL the UI fetches"),
+    ("playlist_cover", "a signed image URL the UI fetches"),
     ("artist_image", "a signed image URL the UI fetches"),
     // The page's reads, bundled by the page itself (web/src/lib/api/patient.ts) and passed on as they are.
     ("batch", "the web UI bundles its own reads; the app's bridge passes them through"),

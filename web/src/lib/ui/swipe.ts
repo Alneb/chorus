@@ -22,8 +22,8 @@ interface Options {
   share?: number;
   /** Something else follows the finger that way, from where it starts to what becomes of it. */
   pulls?: Partial<Record<Way, Pull>>;
-  /** It goes away that way, so it doesn't spring back first. */
-  leaves?: Way;
+  /** It goes away these ways, so it doesn't spring back first; aside it goes on out of sight. */
+  leaves?: readonly Way[];
   off?: () => boolean;
 }
 
@@ -44,7 +44,7 @@ export function wayOf(x: number, y: number): Way | undefined {
 /** Whether a swipe that ended `far` along its way after `ms`, at `speed` at the end, is meant. */
 export const meant = (far: number, speed: number): boolean => far > FAR || (far > STARTS * 2 && speed > FAST);
 
-export function swipe({ ways, moves, share = 1, pulls, leaves, off }: Options): Attachment<HTMLElement> {
+export function swipe({ ways, moves, share = 1, pulls, leaves = [], off }: Options): Attachment<HTMLElement> {
   return (el) => {
     let start: { x: number; y: number; id: number } | undefined;
     let way: Way | undefined;
@@ -109,7 +109,15 @@ export function swipe({ ways, moves, share = 1, pulls, leaves, off }: Options): 
       const go = meant(last.far, speed);
       const pull = pulls?.[went];
       if (pull !== undefined) pull.end(go);
-      else if (go && went === leaves) setTimeout(back, 400);
+      else if (go && leaves.includes(went)) {
+        const t = target();
+        if (t !== null && (went === "left" || went === "right")) {
+          t.style.transition = `translate 0.16s ${THROUGH}`;
+          t.style.translate = went === "left" ? "-110%" : "110%";
+        }
+        // Still here after all: back in its place.
+        setTimeout(() => { if (t?.isConnected === true) back(); }, went === "down" ? 400 : 1500);
+      }
       else back();
       if (go) ways[went]?.();
     };

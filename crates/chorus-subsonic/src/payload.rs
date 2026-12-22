@@ -442,7 +442,7 @@ pub fn playlist(row: &PlaylistRow, tracks: &[TrackRow], st: &Personal, entries: 
         duration: tracks.iter().filter_map(|t| t.duration_ms).sum::<u64>() / 1000,
         created: iso8601(row.created_at.0),
         changed: iso8601(row.updated_at.0),
-        cover_art: tracks.first().map(|t| ids::album(t.album_uid)),
+        cover_art: (!tracks.is_empty()).then(|| ids::playlist(row.uid)),
         readonly: !row.access.edits_entries(),
         entry: if entries { songs(tracks, st) } else { Vec::new() },
     }

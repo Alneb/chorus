@@ -310,6 +310,27 @@ async fn thumbnails_shrink_and_are_cached() {
     assert_eq!(entries, 3, "original, 128 and 512");
 }
 
+/// Four covers become one square picture, each in its corner; the same four are made once.
+#[tokio::test]
+async fn four_covers_become_one_picture() {
+    let lib = Lib::new().await;
+    let four: [PathBuf; 4] = std::array::from_fn(|i| {
+        let path = lib.root.join(format!("{i}.png"));
+        std::fs::create_dir_all(&lib.root).unwrap();
+        std::fs::write(&path, png(60 + u32::try_from(i).unwrap() * 20, 60, [0, 90, 170, 250][i])).unwrap();
+        path
+    });
+    let made = lib.art.four_in_one(four.clone()).await.unwrap();
+    let img = image::open(&made).unwrap().to_rgb8();
+    assert_eq!((img.width(), img.height()), (QUARTER * 2, QUARTER * 2));
+    let red = |x, y| i32::from(img.get_pixel(x, y).0[0]);
+    let (near, far) = (QUARTER / 2, QUARTER + QUARTER / 2);
+    for (at, is) in [((near, near), 0), ((far, near), 90), ((near, far), 170), ((far, far), 250)] {
+        assert!((red(at.0, at.1) - is).abs() < 25, "{at:?}: {} for {is}", red(at.0, at.1));
+    }
+    assert_eq!(lib.art.four_in_one(four).await, Some(made));
+}
+
 /// The owner's library, read-only: scan it into a scratch database first
 /// (`chorusd --db <scratch>/chorus.db scan --root <library>`), then
 /// `CHORUS_ART_DB=<scratch>/chorus.db cargo test -p chorus-services --lib real_library -- --ignored --nocapture`.

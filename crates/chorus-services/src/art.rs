@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use chorus_domain::entity::{Artist, Release};
+use chorus_domain::entity::{Artist, Playlist, Release};
 use chorus_domain::id::Id;
 use chorus_store::{ArtFile, Store, StoreError};
 use image::ImageFormat;
@@ -50,6 +50,9 @@ const WEBP_QUALITY: f32 = 80.0;
 
 /// The longest side of a picture kept for a page about something that isn't in the library.
 const PASSING_EDGE: u32 = 1000;
+
+/// The side of each of the four covers in a playlist's picture.
+const QUARTER: u32 = 512;
 
 /// Thumbnails decoded at once: a 3000² cover is 36 MB decoded, and the server's budget is small.
 const THUMB_WORKERS: usize = 2;
@@ -157,6 +160,48 @@ pub async fn cover(
     }
     let fetched = store.release_pictures(album).await?.into_iter().map(|p| Source::Fetched(p.hash));
     Ok(art.first(fetched, size).await)
+}
+
+/// How many of a playlist's songs are looked at for its picture.
+const PICTURED_ENTRIES: u32 = 60;
+/// How many of their albums are asked for a cover before the picture is made of what there is.
+const PICTURED_ALBUMS: usize = 12;
+
+/// A playlist's picture: the covers of its first four albums that have one, or the first alone when
+/// there are fewer. Made once for these four, whatever playlist and whoever asks. `None`: no covers.
+pub async fn playlist_cover(
+    store: &Store,
+    art: &ArtCache,
+    playlist: Id<Playlist>,
+    size: Option<u32>,
+) -> Result<Option<PathBuf>, StoreError> {
+    let songs = store.playlist_first(playlist, PICTURED_ENTRIES).await?;
+    let tracks = store.playable_tracks(&songs).await?;
+    let mut albums: Vec<Id<Release>> = Vec::new();
+    for album in songs.iter().filter_map(|r| Some(tracks.get(r)?.album_id)) {
+        if !albums.contains(&album) {
+            albums.push(album);
+        }
+    }
+    let (mut first, mut four) = (None, Vec::with_capacity(4));
+    for album in albums.into_iter().take(PICTURED_ALBUMS) {
+        if let Some(path) = cover(store, art, album, Some(QUARTER)).await? {
+            first.get_or_insert(album);
+            four.push(path);
+            if four.len() == 4 {
+                break;
+            }
+        }
+    }
+    if let Ok(four) = <[PathBuf; 4]>::try_from(four)
+        && let Some(whole) = art.four_in_one(four).await
+    {
+        return Ok(Some(art.sized(whole, thumb_edge(size)).await));
+    }
+    match first {
+        Some(album) => cover(store, art, album, size).await,
+        None => Ok(None),
+    }
 }
 
 /// `artist`'s portrait as a file in the art cache, or `None` when none was fetched.
@@ -355,6 +400,23 @@ impl ArtCache {
         }
     }
 
+    /// Four covers as one square picture, two by two. `None`: one can't be decoded, or it can't be kept.
+    async fn four_in_one(&self, four: [PathBuf; 4]) -> Option<PathBuf> {
+        let mut h = blake3::Hasher::new();
+        for path in &four {
+            // An entry's name says which picture it is.
+            h.update(path.file_name()?.as_encoded_bytes());
+            h.update(b"/");
+        }
+        let stem = format!("q-{}", &h.finalize().to_hex()[..32]);
+        if let Some(hit) = self.find(&stem).await {
+            return Some(hit);
+        }
+        let _permit = self.thumbs.acquire().await.ok()?;
+        let made = tokio::task::spawn_blocking(move || quarters(&four)).await.ok().flatten()?;
+        self.put(&stem, "webp", &made).await
+    }
+
     /// `original`, or its thumbnail with longest side `edge`. A cover already that small, or one
     /// that can't be decoded, is its own thumbnail (a hard link, so it's decided once).
     pub async fn sized(&self, original: PathBuf, edge: Option<u32>) -> PathBuf {
@@ -495,6 +557,17 @@ fn thumbnail(original: &Path, edge: u32) -> Option<Vec<u8>> {
 fn lighter(bytes: &[u8]) -> Option<Vec<u8>> {
     let webp = as_webp(&decoded(bytes).ok()?, PASSING_EDGE)?;
     (webp.len() < bytes.len()).then_some(webp)
+}
+
+/// Four pictures cropped to squares, two by two, as a WebP.
+fn quarters(four: &[PathBuf; 4]) -> Option<Vec<u8>> {
+    let mut whole = image::RgbImage::new(QUARTER * 2, QUARTER * 2);
+    for (path, (x, y)) in four.iter().zip([(0, 0), (QUARTER, 0), (0, QUARTER), (QUARTER, QUARTER)]) {
+        let img = decoded(&std::fs::read(path).ok()?).ok()?;
+        let tile = img.resize_to_fill(QUARTER, QUARTER, image::imageops::FilterType::CatmullRom).to_rgb8();
+        image::imageops::replace(&mut whole, &tile, i64::from(x), i64::from(y));
+    }
+    as_webp(&whole.into(), QUARTER * 2)
 }
 
 fn decoded(bytes: &[u8]) -> Result<image::DynamicImage, String> {

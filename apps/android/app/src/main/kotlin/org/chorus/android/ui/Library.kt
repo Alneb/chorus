@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -429,7 +430,8 @@ fun tiles(width: Dp): Pair<Int, Dp> {
 fun AlbumTile(album: Album, size: Dp, modifier: Modifier = Modifier, under: String = album.artist) {
   val nav = LocalNav.current
   Column(
-    modifier.faint(album.here).clip(RoundedCornerShape(8.dp)).combinedClickable(
+    // As wide as its cover: in a row that scrolls, a long title would widen it.
+    modifier.width(size).faint(album.here).clip(RoundedCornerShape(8.dp)).combinedClickable(
       onLongClick = albumMenu(album),
     ) { nav.open(Place.Album(album.id)) },
     Arrangement.spacedBy(2.dp),

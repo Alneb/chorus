@@ -142,6 +142,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("oidc_callback", "browser login"),
     ("cover", "media bytes, not data"),
     ("found_cover", "media bytes, not data"),
+    ("playlist_cover", "media bytes, not data"),
     ("artist_image", "media bytes, not data"),
     ("stream", "media bytes, not data"),
     ("stream_copy", "media bytes, not data"),

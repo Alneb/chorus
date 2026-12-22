@@ -75,7 +75,7 @@
   <div class="grid">
     {#each sorts.arrange("playlists", lists, keys) as p (p.id)}
       <a href={href({ page: "playlist", id: p.id })}>
-        <PlaylistPicture id={p.id} name={p.name} size={180} />
+        <PlaylistPicture of={p} name={p.name} size={180} />
         <b class="cut">{p.name}</b><small class="cut">{count(p.entries, "song")}{p.access === "owner" ? "" : ` · by ${p.owner}`}</small>
       </a>
     {/each}

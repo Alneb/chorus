@@ -4,7 +4,7 @@
 
 use crate::support;
 use chorus_client_core::api::Api;
-use chorus_client_core::mirror::{DocKind, Mirror};
+use chorus_client_core::mirror::{DocKey, DocKind, Mirror};
 use chorus_client_core::reads::{ReadError, Reads};
 use chorus_client_core::sync::{SnapshotKind, SnapshotProgress, SyncEngine};
 use chorus_domain::audio::Codec;
@@ -173,12 +173,36 @@ async fn the_mirror_follows_the_server() {
     assert!(engine.pass().await.unwrap().snapshot);
     assert_eq!(mirror.counts().await.unwrap(), before);
 
-    // 8. Copied before an upgrade: pages nobody edits get the new fields too, by one fresh copy.
+    // 8. Copied before anybody kept count: pages nobody edits get the new fields too, by one fresh copy.
+    let state = mirror.state().await.unwrap();
+    let shaped = async |shape, shapes| {
+        let mut tx = mirror.write().await.unwrap();
+        tx.set_shape(shape, shapes).await.unwrap();
+        tx.commit().await.unwrap();
+        let first = engine.pass().await.unwrap();
+        assert_eq!(engine.pass().await.unwrap().refetched, 0, "once");
+        assert_eq!(mirror.state().await.unwrap().shapes, state.shapes);
+        (first.snapshot, first.refetched)
+    };
+    assert!(shaped(None, None).await.0);
+
+    // 9. Copied by 0.0.14, which kept one number for all kinds: only the lists got a field since.
+    assert_eq!(shaped(state.shape, None).await, (false, 1));
+
+    // 10. An upgrade gave the editions and the person's own lists a field: those two are copied, in place.
+    let mut old = state.shapes.unwrap();
+    (old[2], old[6]) = (0, 0);
     let mut tx = mirror.write().await.unwrap();
-    tx.set_shape(None).await.unwrap();
+    tx.delete(DocKey::Edition(untrue)).await.unwrap();
     tx.commit().await.unwrap();
-    assert!(engine.pass().await.unwrap().snapshot);
-    assert!(!engine.pass().await.unwrap().snapshot, "once");
+    assert_eq!(shaped(state.shape, Some(old)).await, (false, 2));
+    assert_eq!(edition_tracks(&mirror, untrue).await.len(), 2);
+    assert_eq!(mirror.counts().await.unwrap(), before);
+
+    // 11. The account sees more or less than before, which no change says: everything, afresh.
+    old = state.shapes.unwrap();
+    old[0] += 1;
+    assert!(shaped(state.shape, Some(old)).await.0);
 }
 
 #[tokio::test]

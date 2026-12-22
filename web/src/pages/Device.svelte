@@ -102,7 +102,7 @@
         {#each view.kept as k (`${k.pin.kind}:${k.pin.id}`)}
           <li>
             <button type="button" onclick={() => { notices.attempt(openKept(k.pin)); }}>
-              {#if k.pin.kind === "playlist"}<PlaylistPicture id={k.pin.id} name={k.title} size={180} />
+              {#if k.pin.kind === "playlist"}<PlaylistPicture of={{ id: k.pin.id }} name={k.title} size={180} />
               {:else}<Cover url={coverOf(k)} name={k.title} size={180} round={k.pin.kind === "artist"} />{/if}
               <b class="cut">{k.title}</b>
             </button>

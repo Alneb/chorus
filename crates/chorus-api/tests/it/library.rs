@@ -148,6 +148,8 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     let expired = stream_url.replace("exp=", "exp=1");
     assert_eq!(get(&app, &expired, None, None).await.0, StatusCode::UNAUTHORIZED);
 
+    a_playlist_has_a_picture(&app, &store, &key, owner, track["recording"].as_str().unwrap()).await;
+
     signed_url_marks_its_device_seen(&app, &store, dir.path(), owner, &album_id).await;
 
     keyset_pages_walk_by_id(&app, &key).await;
@@ -365,6 +367,43 @@ async fn cover_urls_repeat_and_are_kept(app: &axum::Router, key: &str, cover_url
         .unwrap_or_else(|| panic!("{cache}"));
     assert!(cache.starts_with("private") && cache.ends_with("immutable"), "{cache}");
     assert!(max_age >= 7 * 24 * 3600 - 5, "kept a week at least: {cache}");
+}
+
+/// A list with a matched song names a picture: here its one album's cover. Another address after a change;
+/// gone with the list.
+async fn a_playlist_has_a_picture(
+    app: &axum::Router,
+    store: &Store,
+    key: &str,
+    owner: chorus_domain::id::Id<chorus_domain::entity::User>,
+    recording: &str,
+) {
+    let send = async |method: &str, uri: &str, body: Value| {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::CONTENT_TYPE, "application/json");
+        let resp = app.clone().oneshot(req.body(Body::from(body.to_string())).unwrap()).await.unwrap();
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        serde_json::from_slice::<Value>(&bytes).unwrap_or_default()
+    };
+    let made = send("POST", "/api/playlists", serde_json::json!({ "name": "Night" })).await;
+    assert_eq!(made["cover_url"], Value::Null, "nothing in it: {made}");
+    let url = format!("/api/playlists/{}", made["id"].as_str().unwrap());
+    let songs = serde_json::json!({ "recordings": [recording] });
+    let added = send("POST", &format!("{url}/entries"), songs.clone()).await;
+    let picture = added["playlist"]["cover_url"].as_str().unwrap().to_owned();
+    assert!(picture.starts_with("/cover/playlist/"), "{picture}");
+    let (st, bytes) = get(app, &picture, None, None).await;
+    assert_eq!((st, bytes.starts_with(b"\xff\xd8")), (StatusCode::OK, true));
+    let after = send("POST", &format!("{url}/entries"), songs).await;
+    assert_ne!(after["playlist"]["cover_url"], Value::from(picture.clone()), "another one after a change");
+    let list = store.playlists(owner).await.unwrap()[0].id;
+    let mut tx = store.write().await.unwrap();
+    tx.delete_playlist(owner, list).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(get(app, &picture, None, None).await.0, StatusCode::NOT_FOUND);
 }
 
 /// A URL signed for a device that never sent a header (a Cast receiver) marks it seen.
