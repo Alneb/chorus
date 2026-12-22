@@ -23,6 +23,7 @@
 //!   still has its cover without the server ([`Covers::kept`]).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use chorus_domain::id::{ArtistUid, ReleaseUid};
@@ -175,11 +176,15 @@ impl Covers {
         self.shown_named(&format!("{edition}@{edge}"))
     }
 
-    /// The cover of `edition` at `edge` pixels: kept, else from the server (then kept).
+    /// The cover of `edition` at `edge` pixels: kept, else from the server (then kept). One kept for long is
+    /// shown all the same, and asked for again meanwhile: it may be another by now.
     pub async fn sized(&self, edition: ReleaseUid, edge: u32) -> Result<Option<PathBuf>, CoverError> {
-        if let Some(shown) = self.shown(edition, edge) {
-            return Ok(Some(shown.path));
-        }
+        let Some(shown) = self.shown(edition, edge) else { return self.bring_sized(edition, edge).await };
+        let this = self.clone();
+        Ok(Some(renewed(shown, async move { this.bring_sized(edition, edge).await })))
+    }
+
+    async fn bring_sized(&self, edition: ReleaseUid, edge: u32) -> Result<Option<PathBuf>, CoverError> {
         let Some(url) = self.url(Of::Edition(edition)).await? else { return Ok(None) };
         let joint = if url.contains('?') { '&' } else { '?' };
         let Some(bytes) = self.api.fetch_signed(&format!("{url}{joint}size={edge}")).await? else { return Ok(None) };
@@ -193,16 +198,20 @@ impl Covers {
     }
 
     /// Any other picture, at `edge` pixels, by the address the server gave it: kept, else from the
-    /// server (then kept). An old address without the server still shows what was kept.
+    /// server (then kept), and asked for again as in [`Self::sized`]. An old address without the server still
+    /// shows what was kept.
     pub async fn picture(&self, address: &str, edge: u32) -> Result<Option<PathBuf>, CoverError> {
         let joint = if address.contains('?') { '&' } else { '?' };
         let address = format!("{address}{joint}size={edge}");
-        if let Some(shown) = self.shown_picture(&address) {
-            return Ok(Some(shown.path));
-        }
-        let Some(bytes) = self.api.fetch_signed(&address).await? else { return Ok(None) };
-        self.keep_picture(&address, &bytes)?;
-        Ok(self.shown_picture(&address).map(|s| s.path))
+        let Some(shown) = self.shown_picture(&address) else { return self.bring_picture(&address).await };
+        let this = self.clone();
+        Ok(Some(renewed(shown, async move { this.bring_picture(&address).await })))
+    }
+
+    async fn bring_picture(&self, address: &str) -> Result<Option<PathBuf>, CoverError> {
+        let Some(bytes) = self.api.fetch_signed(address).await? else { return Ok(None) };
+        self.keep_picture(address, &bytes)?;
+        Ok(self.shown_picture(address).map(|s| s.path))
     }
 
     fn shown_named(&self, name: &str) -> Option<Shown> {
@@ -305,6 +314,25 @@ impl Covers {
     }
 }
 
+/// The picture `shown`, which `bring` replaces when it is stale. Counted as asked for from the start, so that a
+/// page full of the same cover asks once; without an answer the next one asks again.
+fn renewed(shown: Shown, bring: impl Future<Output = Result<Option<PathBuf>, CoverError>> + Send + 'static) -> PathBuf {
+    let path = shown.path.clone();
+    if shown.stale
+        && let Ok(file) = std::fs::File::options().write(true).open(&path)
+        && let Ok(was) = file.metadata().and_then(|m| m.modified())
+        && file.set_modified(SystemTime::now()).is_ok()
+    {
+        tokio::spawn(async move {
+            if let Err(e) = bring.await {
+                tracing::debug!(error = %e, "cover: not asked for again now");
+                let _ = file.set_modified(was);
+            }
+        });
+    }
+    path
+}
+
 /// [`Covers::cached`] in `dir`.
 fn cached_in(dir: &Path, of: Of) -> std::io::Result<Option<PathBuf>> {
     for ext in EXTENSIONS {
@@ -374,12 +402,14 @@ fn recently(path: &Path) -> bool {
         .is_ok_and(|t| SystemTime::now().duration_since(t).unwrap_or_default() < NEGATIVE_FOR)
 }
 
-/// Write to a temp file beside `path`, then rename: a reader never sees half a cover.
+/// Write to a temp file beside `path`, then rename: a reader never sees half a cover. Two that write the same
+/// one at once each have their own: the second found its file gone, and a row stayed without its cover.
 pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let tmp = path.with_extension(format!("tmp{}-{}", std::process::id(), WRITES.fetch_add(1, Ordering::Relaxed)));
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)
 }
@@ -431,6 +461,63 @@ mod tests {
         let old = SystemTime::now() - SHOWN_FOR - Duration::from_secs(60);
         std::fs::File::options().write(true).open(&found.path).unwrap().set_modified(old).unwrap();
         assert!(covers.shown_picture("artist-image/a?size=256").unwrap().stale);
+    }
+
+    #[tokio::test]
+    async fn an_old_picture_is_shown_and_asked_for_again() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let (before, now) = (png([1, 2, 3]), png([200, 20, 20]));
+        let answer = now.clone();
+        let asked = std::sync::Arc::new(AtomicU64::new(0));
+        let count = asked.clone();
+        tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                count.fetch_add(1, Ordering::SeqCst);
+                let _ = socket.read(&mut [0; 4096]).await;
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: image/png\r\nconnection: close\r\ncontent-length: {}\r\n\r\n",
+                    answer.len()
+                );
+                socket.write_all(head.as_bytes()).await.unwrap();
+                socket.write_all(&answer).await.unwrap();
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let covers = Covers::new(Api::new(&url, "k".into()).unwrap(), dir.path().to_path_buf());
+        covers.keep_picture("/artist-image/a?size=256", &before).unwrap();
+        let path = covers.picture("/artist-image/a", 256).await.unwrap().unwrap();
+        assert_eq!((std::fs::read(&path).unwrap(), asked.load(Ordering::SeqCst)), (before, 0), "new enough");
+
+        let old = SystemTime::now() - SHOWN_FOR - Duration::from_secs(60);
+        std::fs::File::options().write(true).open(&path).unwrap().set_modified(old).unwrap();
+        for _ in 0..3 {
+            assert_eq!(covers.picture("/artist-image/a", 256).await.unwrap().as_ref(), Some(&path));
+        }
+        for _ in 0..400 {
+            if std::fs::read(&path).unwrap() == now {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), now);
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "once for them all");
+    }
+
+    #[test]
+    fn many_may_write_one_file_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.jpg");
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| (0..50).for_each(|_| write_atomically(&path, b"abc").unwrap()));
+            }
+        });
+        assert_eq!(std::fs::read(&path).unwrap(), b"abc");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "nothing is left beside it");
     }
 
     fn encoded(colour: [u8; 3], side: (u32, u32), format: ImageFormat) -> Vec<u8> {
