@@ -200,7 +200,7 @@ None.
 - `crates/chorus-providers/src/import/listenbrainz.rs:39 parse_reader (170 lines)`
 - `crates/chorus-search/src/index.rs:139 build (84 lines)`
 - `crates/chorus-server/src/listens_cmd.rs:114 run (84 lines)`
-- `crates/chorus-server/src/main.rs:299 serve (122 lines)`
+- `crates/chorus-server/src/main.rs:306 serve (118 lines)`
 - `crates/chorus-server/src/sink_cmd.rs:161 run (88 lines)`
 - `crates/chorus-services/src/playlist_files/sync.rs:127 sync_playlist (86 lines)`
 - `crates/chorus-services/src/rawtags.rs:192 native (86 lines)`
@@ -490,7 +490,7 @@ None.
 - `sound::step_crossfade crates/chorus-client-core/src/audio/sound.rs:133`
 - `PlaylistPage::play_from crates/chorus-client-core/src/explore.rs:346`
 - `OfflineSettings::step_smart crates/chorus-client-core/src/offline.rs:173`
-- `SyncEngine::with_list_page crates/chorus-client-core/src/sync.rs:382`
+- `SyncEngine::with_list_page crates/chorus-client-core/src/sync.rs:391`
 - `Uid::new_v7 crates/chorus-domain/src/id.rs:121`
 - `AuthMode::reads_remote_user crates/chorus-domain/src/login.rs:46`
 - `Line::word_at crates/chorus-domain/src/lyrics.rs:223`
@@ -532,9 +532,9 @@ None.
 | `views` | 1 |
 | `m3u8` | 1 |
 | `journal` | 1 |
+| `session` | 1 |
 | `MusicBrainz` | 1 |
 | `Change` | 1 |
-| `session` | 1 |
 | `Op` | 1 |
 | `sink_cmd` | 1 |
 | `run` | 1 |
@@ -568,7 +568,8 @@ None.
 - `m3u8::read crates/chorus-services/src/playlist_files/m3u8.rs:133 (CCN 21)`
 - `rawtags::id3v2 crates/chorus-services/src/rawtags.rs:432 (CCN 21)`
 - `journal::kind_phrase crates/chorus-client-core/src/journal.rs:157 (CCN 20)`
-- `sync::fetch crates/chorus-client-core/src/sync.rs:242 (CCN 20)`
+- `session::sync_loop crates/chorus-client-core/src/session.rs:377 (CCN 20)`
+- `sync::fetch crates/chorus-client-core/src/sync.rs:251 (CCN 20)`
 - `MusicBrainz::send crates/chorus-metadata-sources/src/musicbrainz/mod.rs:202 (CCN 20)`
 - `Scanner::object crates/chorus-providers/src/import/json_stream.rs:214 (CCN 20)`
 - `Edit::label crates/chorus-store/src/edit.rs:116 (CCN 20)`
@@ -577,7 +578,6 @@ None.
 - `Change::entity crates/chorus-domain/src/change.rs:202 (CCN 19)`
 - `ui::draw_overlay crates/chorus-tui/src/ui/mod.rs:122 (CCN 19)`
 - `ui::overlay_picks crates/chorus-tui/src/ui/mod.rs:480 (CCN 19)`
-- `session::sync_loop crates/chorus-client-core/src/session.rs:377 (CCN 18)`
 - `Op::asked crates/chorus-client-core/src/writes/asked.rs:17 (CCN 18)`
 - `sink_cmd::run crates/chorus-server/src/sink_cmd.rs:161 (CCN 18)`
 - `run::run crates/chorus-tui/src/run.rs:22 (CCN 18)`
@@ -589,7 +589,7 @@ None.
 - `App::overlay_list crates/chorus-tui/src/app.rs:1531 (CCN 17)`
 - `ApiError::into_response crates/chorus-api/src/lib.rs:524 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:145 (CCN 16)`
-- `sync::plan crates/chorus-client-core/src/sync.rs:182 (CCN 16)`
+- `sync::plan crates/chorus-client-core/src/sync.rs:191 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:853 (CCN 16)`
 - `synth::plan crates/chorus-perf/src/synth.rs:127 (CCN 16)`
 - `WriteTx::undo_any crates/chorus-store/src/merge.rs:792 (CCN 16)`
