@@ -315,6 +315,8 @@ struct Current {
     /// Where to start when loaded.
     start_at: Position,
     play: Option<Play>,
+    /// Asked to be here while it was still loading.
+    sought: Option<Position>,
     skips: Skips,
     /// Where it broke off last.
     broke_at: Option<Position>,
@@ -668,6 +670,7 @@ impl Actor {
             start_at: at,
             play: None,
             skips: Skips::default(),
+            sought: None,
             broke_at: None,
             waits: 0,
         });
@@ -740,6 +743,14 @@ impl Actor {
                 if self.current.as_ref().is_some_and(|c| c.loaded) {
                     let from = self.backend.position();
                     self.seek(from, to).await;
+                } else {
+                    let from = self.position();
+                    let Some(c) = self.current.as_mut() else { return Ok(()) };
+                    (c.start_at, c.sought) = (to, Some(to));
+                    // One that broke off goes on elsewhere.
+                    if c.play.is_some() {
+                        self.emit(PlayEventKind::Seeked { from, to }).await;
+                    }
                 }
             }
             Command::SetVolume(v) => {
@@ -766,11 +777,7 @@ impl Actor {
     async fn play(&mut self) {
         match self.transport {
             Transport::Playing => {}
-            Transport::Loading => {
-                if let Some(c) = self.current.as_mut() {
-                    c.want_play = true;
-                }
-            }
+            Transport::Loading => self.want(true).await,
             Transport::Paused => {
                 let paused = self.paused_at.take().map(|since| self.clock.monotonic().saturating_sub(since));
                 if paused.is_some_and(|p| p >= STALE) && self.preload.take().is_some_and(|p| p.handed) {
@@ -811,12 +818,19 @@ impl Actor {
                 let at = self.backend.position();
                 self.emit(PlayEventKind::Paused { at }).await;
             }
-            Transport::Loading => {
-                if let Some(c) = self.current.as_mut() {
-                    c.want_play = false;
-                }
-            }
+            Transport::Loading => self.want(false).await,
             Transport::Paused | Transport::Idle | Transport::Stopped => {}
+        }
+    }
+
+    /// Play or wait once the song is loaded. One that broke off is told so now: the hours until it goes on
+    /// counted as heard.
+    async fn want(&mut self, play: bool) {
+        let at = self.position();
+        let Some(c) = self.current.as_mut().filter(|c| c.want_play != play) else { return };
+        c.want_play = play;
+        if c.play.is_some() {
+            self.emit(if play { PlayEventKind::Resumed { at } } else { PlayEventKind::Paused { at } }).await;
         }
     }
 

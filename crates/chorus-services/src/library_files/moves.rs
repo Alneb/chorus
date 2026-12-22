@@ -134,7 +134,10 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
     };
     let composer = store.first_composer(f.file).await?;
     let soundtrack = t.secondary_types.contains(&SecondaryType::Soundtrack);
-    let filed_under = composer.as_deref().filter(|_| soundtrack).or_else(|| t.album_credit.first().map(|c| c.name()));
+    let filed_under = composer
+        .as_deref()
+        .filter(|_| soundtrack)
+        .or_else(|| t.album_credit.first().map(chorus_store::CreditName::name));
     let (artist, album_artist) = (printed(&t.credit), printed(&t.album_credit));
     let kind = t.primary_type.map(|p| {
         let mut said = p.as_str().to_owned();
@@ -163,7 +166,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
         original_year: year(t.original_date),
         kind: kind.as_deref(),
         disc_title: t.disc_title.as_deref(),
-        media: t.media.map(|m| m.as_str()),
+        media: t.media.map(chorus_domain::release::MediumFormat::as_str),
         codec: codec.as_deref(),
     };
     let traits = Traits { path: &path, primary: t.primary_type, secondary: &t.secondary_types, discs: t.disc_total };

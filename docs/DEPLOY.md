@@ -47,6 +47,25 @@ user (uid 10001) with
 **Back up `/data`.** `server.key` next to the database derives every app password and signed URL:
 without it, every device must be paired again.
 
+## A settings file
+
+Any flag can be written down instead, in a TOML file with the flag's name as the key:
+
+```toml
+# chorusd.toml
+db = "/var/lib/chorus/chorus.db"
+library = "/path/to/music"
+listen = "0.0.0.0:4533"
+public-url = "https://music.example.org"
+trusted-proxy = ["10.0.0.0/8"]
+```
+
+`chorusd --config /etc/chorus/chorusd.toml serve` reads it (or `CHORUS_CONFIG`); without either, a
+`chorusd.toml` in the current folder is read. It counts for every command, so `chorusd user add …` finds the
+same database. A flag wins over its environment variable, and that over the file: in the container the
+image's three variables above stay as they are. An unknown name stops the start and is named. Keep the file
+to yourself (`chmod 600`) when it holds a secret.
+
 ## The desktop app
 
 Each release also carries the desktop app (`apps/chorus`, [design/APP.md](design/APP.md)) for Linux x86_64.
@@ -109,7 +128,8 @@ docker exec chorus chorusd settings set playlist_dir /data/playlists
 Changing the playlist folder later moves the existing playlist files there. Song paths inside the
 files are always relative to the file.
 
-**Playlist files already in the library** (`.m3u8`, `.xspf`, `.jspf`, and Navidrome's smart `.nsp`) are imported after every
+**Playlist files already in the library** (`.m3u8`, `.xspf`, `.jspf`, Navidrome's smart `.nsp`, and
+Spotify playlists as [Exportify](https://exportify.net) saves them, `.csv`) are imported after every
 scan as the oldest enabled admin's playlists, in either case: importing only reads. Turn that off
 with `chorusd settings set playlist_import_at_scan false --by <admin>`. To write no playlist files at
 all: `chorusd settings set playlist_files false --by <admin>`.

@@ -88,6 +88,8 @@ crate::wire_enum! {
         Jspf = "jspf",
         /// Navidrome's smart playlists: rules, no songs. Only read.
         Nsp = "nsp",
+        /// A Spotify playlist as Exportify writes it. Only read.
+        Csv = "csv",
     }
 }
 
@@ -100,6 +102,7 @@ impl FileFormat {
             "xspf" => Some(Self::Xspf),
             "jspf" => Some(Self::Jspf),
             "nsp" => Some(Self::Nsp),
+            "csv" => Some(Self::Csv),
             _ => None,
         }
     }

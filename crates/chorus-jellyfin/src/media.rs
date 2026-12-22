@@ -148,11 +148,10 @@ pub(crate) async fn stream(
         },
         _ => return Err(Refused::NotFound("stream")),
     };
-    let offset = dto::from_ticks(call.number("starttimeticks").map(|n| json!(n)).as_ref()) / 1_000;
     let wish = StreamWish {
         format,
         max_kbps,
-        offset_secs: u32::try_from(offset).ok().filter(|s| *s > 0),
+        offset_secs: call.start_secs(),
         original_only,
         // As for Subsonic: these apps don't say their network, and most are on a phone.
         network: Network::Any,

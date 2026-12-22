@@ -5,7 +5,7 @@
 //! `search3` (ranked by chorus-search; the older `getAlbumList`, `search2` and `search` are the
 //! same reads in the non-ID3 shapes, albums as directories), `getIndexes` and `getMusicDirectory`
 //! ([`folders`]), `getRandomSongs` (the user's shuffler), `getGenres`, `getSongsByGenre` ([`genres`]), `getArtistInfo(2)` and `getAlbumInfo(2)` ([`info`]), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
-//! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
+//! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original; an album or a playlist as one ZIP), `getCoverArt`
 //! (embedded art, else the folder image; `size` thumbnails), `ping`, `getLicense`,
 //! `getOpenSubsonicExtensions`, and `scrobble` (M2: `submission=true` stores a listen counted by
 //! the app, `submission=false` sets "now playing"; docs/design/SCROBBLES.md), `star`/`unstar` (songs → likes mirrored to
@@ -580,7 +580,7 @@ async fn dispatch(
             playlists::answer(svc, method, p, f, need_device(device, "playlists need a device")?, &st).await?
         }
         Method::Stream => stream(app, p, req, false, device.map(|d| (d.user.id, d.id))).await?,
-        Method::Download => stream(app, p, req, true, device.map(|d| (d.user.id, d.id))).await?,
+        Method::Download => download(app, p, req, device).await?,
         Method::GetCoverArt => cover(app, p, device.map(|d| d.user.id), req).await?,
         Method::GetLyricsBySongId => lyrics::by_song_id(svc, device.map(|d| d.user.id), p, f).await?,
         Method::GetLyrics => lyrics::by_name(svc, &app.search, device.map(|d| d.user.id), p, f).await?,
@@ -798,6 +798,24 @@ async fn set_rating(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Resu
     .ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
     svc.per_user().set_rating(user, target, stars).await.map_err(|e| internal(&e))?;
     Ok(())
+}
+
+/// `download` of a song is `stream`'s original; of an album or a playlist, its originals in one ZIP archive.
+async fn download(
+    app: &SubsonicState,
+    p: &Params,
+    req: Request,
+    device: Option<&DeviceRow>,
+) -> Result<Response, SubsonicError> {
+    let who = device.map(|d| (d.user.id, d.id));
+    let user = need_device(device, "a download belongs to a user")?.user.id;
+    let archive = match SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))? {
+        Some(SubsonicId::Album(album)) => app.svc().library().archive(user, album).await,
+        Some(SubsonicId::Playlist(list)) => app.svc().playlists().archive(user, list).await,
+        _ => return stream(app, p, req, true, who).await,
+    };
+    let archive = archive.map_err(playlists::refused)?;
+    Ok(archive.ok_or_else(|| SubsonicError::not_found("file"))?.answer())
 }
 
 /// `stream` (original or transcode, per [`decide`]) and `download` (always the original).

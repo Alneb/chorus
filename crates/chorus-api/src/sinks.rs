@@ -194,10 +194,7 @@ pub async fn enable(
     auth: Authed<ScrobbleScope>,
     Path(account): Path<ScrobbleAccountUid>,
 ) -> Result<Json<SinkDto>, ApiError> {
-    let me = auth.principal.user().id;
-    let id = mine(&state, me, account).await?;
-    state.svc().sinks().enable_sink_account(id).await.map_err(service_err)?;
-    Ok(Json(one(&state, me, id).await?))
+    switched(&state, &auth, account, true).await
 }
 
 /// Stop forwarding to this account: queued listens wait, nothing is lost.
@@ -210,10 +207,20 @@ pub async fn disable(
     auth: Authed<ScrobbleScope>,
     Path(account): Path<ScrobbleAccountUid>,
 ) -> Result<Json<SinkDto>, ApiError> {
+    switched(&state, &auth, account, false).await
+}
+
+async fn switched(
+    state: &ApiState,
+    auth: &Authed<ScrobbleScope>,
+    account: ScrobbleAccountUid,
+    on: bool,
+) -> Result<Json<SinkDto>, ApiError> {
     let me = auth.principal.user().id;
-    let id = mine(&state, me, account).await?;
-    state.svc().sinks().disable_sink_account(id).await.map_err(service_err)?;
-    Ok(Json(one(&state, me, id).await?))
+    let id = mine(state, me, account).await?;
+    let sinks = state.svc().sinks();
+    if on { sinks.enable_sink_account(id).await } else { sinks.disable_sink_account(id).await }.map_err(service_err)?;
+    Ok(Json(one(state, me, id).await?))
 }
 
 /// Forget the account: its credential and its queue are deleted.

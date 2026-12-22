@@ -6,6 +6,7 @@
 //! client. Built from milestone M1 onwards.
 
 pub mod accounts;
+pub mod archive;
 pub mod around;
 pub mod art;
 pub mod background;

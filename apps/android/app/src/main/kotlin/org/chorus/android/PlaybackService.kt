@@ -70,11 +70,11 @@ class PlaybackService : MediaBrowserService() {
         override fun onPlay() = ready { core.resumePlaying() }
         override fun onPlayFromMediaId(mediaId: String, extras: Bundle?) = ready { if (mediaId == LAST) core.resumePlaying() else core.carPlay(mediaId) }
         override fun onPlayFromSearch(query: String?, extras: Bundle?) = ready { core.playWords(query.orEmpty()) }
-        override fun onPause() = core.pause()
+        override fun onPause() = quiet()
         override fun onSkipToNext() = core.next()
         override fun onSkipToPrevious() = core.previous()
         override fun onSeekTo(pos: Long) = core.seek(pos.coerceAtLeast(0).toULong())
-        override fun onStop() = core.pause()
+        override fun onStop() = quiet()
       })
       setSessionActivity(open())
       if (Build.VERSION.SDK_INT >= 31) setMediaButtonBroadcastReceiver(ComponentName(this@PlaybackService, ButtonReceiver::class.java))
@@ -88,6 +88,12 @@ class PlaybackService : MediaBrowserService() {
     ContextCompat.registerReceiver(this, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
     running = this
     show(latest)
+  }
+
+  /** Paused by the person: a call's end doesn't start it again. */
+  private fun quiet() {
+    focus.stays()
+    core.pause()
   }
 
   /** Do this once the stored login runs: a car or a headset may be what started the app. */
@@ -153,14 +159,14 @@ class PlaybackService : MediaBrowserService() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == STOP) {
       // Dismissed here: another device plays on.
-      if (latest.on == null) core.pause()
+      if (latest.on == null) quiet()
       letGo()
       return START_NOT_STICKY
     }
     hold()
     show(latest)
     when (intent?.action) {
-      TOGGLE -> if (latest.state == State.PLAYING) core.pause() else asked { core.resumePlaying() }
+      TOGGLE -> if (latest.state == State.PLAYING) quiet() else asked { core.resumePlaying() }
       NEXT -> asked { core.next() }
       PREVIOUS -> asked { core.previous() }
       CARRY_ON -> asked { core.resumePlaying() }
@@ -177,26 +183,30 @@ class PlaybackService : MediaBrowserService() {
 
   // ---- the sound is asked for, and given back ----
 
-  /** Paused by a call or another app that soon gives the sound back. */
-  private var interrupted = false
-  private var focused = false
-  private val focus by lazy {
+  private val request by lazy {
     AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
       .setAudioAttributes(MUSIC)
       .setOnAudioFocusChangeListener({ change ->
         when (change) {
           // Android itself turns the music down under a spoken direction.
-          AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (playsHere()) { interrupted = true; core.pause() }
-          AudioManager.AUDIOFOCUS_LOSS -> { focused = false; interrupted = false; if (playsHere()) core.pause() }
-          AudioManager.AUDIOFOCUS_GAIN -> if (interrupted) { interrupted = false; core.resumePlaying() }
+          AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> focus.takenForNow()
+          AudioManager.AUDIOFOCUS_LOSS -> focus.taken()
+          AudioManager.AUDIOFOCUS_GAIN -> focus.back()
         }
       }, main)
       .build()
   }
+  private val focus = Focus(
+    ask = { audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED },
+    giveBack = { audio.abandonAudioFocusRequest(request) },
+    pause = { core.pause() },
+    resume = { core.resumePlaying() },
+  )
 
   /** The headphones went: nobody wants it on the loudspeaker. */
   private val noisy = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+      focus.stays()
       if (playsHere()) core.pause()
     }
   }
@@ -258,14 +268,12 @@ class PlaybackService : MediaBrowserService() {
     if (playsHere()) {
       if (!awake.isHeld) awake.acquire(HOLD_AT_MOST_MS)
       if (!wifi.isHeld) wifi.acquire()
-      if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+      if (!focus.heard(true)) ChorusApp.model.said.value = "Another app has the sound now, such as a call."
     } else {
       if (awake.isHeld) awake.release()
       if (wifi.isHeld) wifi.release()
-      if (focused && !interrupted) {
-        audio.abandonAudioFocusRequest(focus)
-        focused = false
-      }
+      focus.heard(false)
+      if (now.on != null) focus.stays()
     }
     // Forgotten on pause, the notification goes after a while; at the end of the queue, soon.
     if (shown?.state != now.state) {
@@ -288,7 +296,7 @@ class PlaybackService : MediaBrowserService() {
     scope.cancel()
     main.removeCallbacksAndMessages(null)
     unregisterReceiver(noisy)
-    if (focused) audio.abandonAudioFocusRequest(focus)
+    focus.release()
     session.release()
     if (awake.isHeld) awake.release()
     if (wifi.isHeld) wifi.release()

@@ -160,7 +160,7 @@ least two of them ship are listed. chorus's column says *built*, or the gap that
 | Multi-user with per-user libraries | Navidrome, Jellyfin, Ampache, Plex | users built; G-041 (per-user folders) |
 | Library watching (rescan on change) | Navidrome, Jellyfin, Plex, gonic | G-253 |
 | Scheduled scans | Navidrome, Jellyfin, Plex | G-092 |
-| Album / playlist download as one archive | Navidrome, Jellyfin, Ampache | G-252 |
+| Album / playlist download as one archive | Navidrome, Jellyfin, Ampache | the server: done; the web's button: G-252 |
 | Scrobbling to Last.fm / ListenBrainz | Navidrome, Jellyfin (plugin), gonic, Ampache | built (sinks); G-234 (Last.fm without Pro) |
 | Lyrics (synced) | Navidrome, Jellyfin, Plexamp | built (fetch, Subsonic); TUI/web display tracked in CAPABILITIES.md |
 | Podcasts | Jellyfin, Ampache, gonic, Lyrion | G-124 (deferred) |

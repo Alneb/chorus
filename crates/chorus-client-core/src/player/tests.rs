@@ -281,6 +281,47 @@ async fn pause_resume_seek_and_next_are_raw_events() {
     assert_eq!(s.queue.current_track(), Some(tid(2)), "the queue follows what plays");
 }
 
+/// Its hours of waiting counted as heard.
+#[tokio::test]
+async fn a_song_that_broke_off_is_paused_while_it_waits() {
+    let mut r = rig_at(true);
+    r.back.store(true, Ordering::SeqCst);
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[80]), start: 0 })).await;
+    r.playing(80).await;
+    r.clock.advance(Duration::from_secs(20));
+    r.back.store(false, Ordering::SeqCst);
+    r.ctl.fail("the connection was lost");
+    r.until("it waits", |s| s.transport == Transport::Loading && s.error.is_some()).await;
+    r.send(Command::Pause).await;
+    r.send(Command::Pause).await;
+    r.clock.advance(Duration::from_secs(3600));
+    r.send(Command::Play).await;
+    r.send(Command::Seek(Position(30_000))).await;
+    assert_eq!(
+        r.events(),
+        vec![
+            (80, 0, 0, started(0)),
+            (80, 1, 20_000, PlayEventKind::Paused { at: Position(20_000) }),
+            (80, 2, 3_620_000, PlayEventKind::Resumed { at: Position(20_000) }),
+            (80, 3, 3_620_000, PlayEventKind::Seeked { from: Position(20_000), to: Position(30_000) }),
+        ]
+    );
+}
+
+/// A streamed song takes a moment: where it was moved to meanwhile is where it begins.
+#[tokio::test]
+async fn a_seek_while_the_song_loads_is_where_it_starts() {
+    let mut r = rig_at(true);
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[80]), start: 0 })).await;
+    r.until("it waits", |s| s.transport == Transport::Loading && s.error.is_some()).await;
+    r.send(Command::Seek(Position(50_000))).await;
+    assert_eq!(r.snaps.borrow().position, Position(50_000), "shown at once");
+    r.back.store(true, Ordering::SeqCst);
+    r.playing(80).await;
+    r.clock.advance(Duration::from_secs(5));
+    assert_eq!(r.events(), vec![(80, 0, 0, started(50_000))]);
+}
+
 #[tokio::test]
 async fn previous_goes_back_early_restarts_later_and_repeat_one_loops() {
     let mut r = rig();

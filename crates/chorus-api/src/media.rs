@@ -22,7 +22,8 @@ use crate::extract::{Json, Path, Query};
 use crate::found::{self, live};
 use crate::guests;
 use crate::library::store_err;
-use crate::{ApiError, ApiState, ErrorBody, Open, Principal, now_ms};
+use crate::service_call::service_err;
+use crate::{ApiError, ApiState, Authed, ErrorBody, Open, Principal, now_ms};
 use chorus_services::model::UserRow;
 
 /// Stream URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
@@ -206,6 +207,37 @@ pub async fn streams(
     let me = auth.principal.user().id;
     let viewer = if auth.principal.allows(Scope::Admin) { Viewer::Admin(me) } else { Viewer::User(me) };
     Ok(Json(StreamsDto { items: stream_activities(&state, viewer).await? }))
+}
+
+/// `GET /api/library/albums/{id}/archive`: the original files of an album in one ZIP, made while it is sent
+/// (no `Range`, no length). Songs that only stream are left out.
+#[utoipa::path(get, path = "/api/library/albums/{id}/archive", tag = "media", params(("id" = ReleaseUid, Path)),
+    security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 200, description = "the archive", content_type = "application/zip"),
+        (status = 404, body = ErrorBody, description = "no such album, or no file of it is here")))]
+pub async fn album_archive(
+    auth: Authed<StreamScope>,
+    State(state): State<Arc<ApiState>>,
+    Path(uid): Path<ReleaseUid>,
+) -> Result<Response, ApiError> {
+    let id = live::<Release>(&state, uid).await?;
+    let archive = state.svc().library().archive(auth.principal.user().id, id).await.map_err(service_err)?;
+    Ok(archive.ok_or(ApiError::NotFound("file"))?.answer())
+}
+
+/// `GET /api/playlists/{id}/archive`: as for an album, the songs numbered in the playlist's order.
+#[utoipa::path(get, path = "/api/playlists/{id}/archive", tag = "media", params(("id" = PlaylistUid, Path)),
+    security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 200, description = "the archive", content_type = "application/zip"),
+        (status = 404, body = ErrorBody, description = "no such playlist, or no file of it is here")))]
+pub async fn playlist_archive(
+    auth: Authed<StreamScope>,
+    State(state): State<Arc<ApiState>>,
+    Path(uid): Path<PlaylistUid>,
+) -> Result<Response, ApiError> {
+    let id = live::<Playlist>(&state, uid).await?;
+    let archive = state.svc().playlists().archive(auth.principal.user().id, id).await.map_err(service_err)?;
+    Ok(archive.ok_or(ApiError::NotFound("file"))?.answer())
 }
 
 /// The streams `viewer` may see, as sent.

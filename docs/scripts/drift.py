@@ -61,6 +61,7 @@ NOT_WEB = {
 }
 # Operations the web should call and doesn't, with their gap.
 WEB_LATER = {
+    "album_archive": "G-252", "playlist_archive": "G-252",
 }
 
 

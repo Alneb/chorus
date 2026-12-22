@@ -6,6 +6,9 @@
 //! * **Album pages and resolve:** every item page embeds its data as JSON in a `data-tralbum`
 //!   attribute: the tracks with their durations, page links and the MP3 128 stream URL
 //!   (`file["mp3-128"]`, valid until the `token=<unix s>_…` it carries). One GET answers both.
+//! * **Artist pages:** `<band>/music` lists every record: the first ones as `music-grid-item` rows of
+//!   the page, the rest as JSON in `data-client-items`. A band with one record is sent to that
+//!   record's page instead. A label's page names each record's own artist.
 //! * **Fallback:** when a page isn't the shape this code knows, a resolve goes to the sidecar's
 //!   yt-dlp (`resolve_item`), which the updater keeps current.
 //!
@@ -97,6 +100,10 @@ impl Bandcamp {
 
     /// An item page's `data-tralbum`.
     async fn page(&self, url: &str) -> Result<Tralbum, PageError> {
+        parse_tralbum(&self.html(url).await?)
+    }
+
+    async fn html(&self, url: &str) -> Result<String, PageError> {
         let resp = self.http.get(url).send().await.map_err(|e| PageError::Transport(e.to_string()))?;
         let status = resp.status();
         if status == reqwest::StatusCode::NOT_FOUND {
@@ -106,7 +113,7 @@ impl Bandcamp {
         if !status.is_success() {
             return Err(PageError::Transport(format!("HTTP {status}")));
         }
-        parse_tralbum(&text)
+        Ok(text)
     }
 }
 
@@ -191,6 +198,7 @@ fn hit(row: &SearchRow) -> Option<RemoteHit> {
 #[derive(Debug, Clone, Deserialize)]
 struct Tralbum {
     item_type: String,
+    url: Option<String>,
     artist: Option<String>,
     art_id: Option<u64>,
     current: Option<Current>,
@@ -325,6 +333,110 @@ fn album_of(target: &AlbumRef, root: &str, t: &Tralbum) -> RemoteAlbum {
     }
 }
 
+/// A record of an artist's page.
+#[derive(Debug, Clone, Deserialize)]
+struct Listed {
+    #[serde(rename = "type")]
+    kind: String,
+    title: String,
+    page_url: String,
+    art_id: Option<u64>,
+    /// Named when it isn't the page's own artist (a label's page, a guest).
+    artist: Option<String>,
+}
+
+/// The text between `from` and the next `to` after it.
+fn between<'a>(s: &'a str, from: &str, to: &str) -> Option<&'a str> {
+    let rest = &s[s.find(from)? + from.len()..];
+    Some(&rest[..rest.find(to)?])
+}
+
+fn words(html: &str) -> String {
+    unescape_html(html.trim())
+}
+
+/// A row of the grid, `root` before an address that has none.
+fn grid_row(root: &str, li: &str) -> Option<Listed> {
+    let href = between(li, "<a href=\"", "\"")?;
+    let title = between(li, "<p class=\"title\">", "</p>")?;
+    Some(Listed {
+        kind: li.split_once('-')?.0.to_owned(),
+        title: words(title.split('<').next()?),
+        page_url: if href.starts_with('/') { format!("{root}{href}") } else { unescape_html(href) },
+        art_id: between(li, "bcbits.com/img/a", "_").and_then(|n| n.parse().ok()),
+        artist: between(title, "<span class=\"artist-override\">", "</span>").map(words),
+    })
+}
+
+/// Everything an artist's page lists, in its order, each record once.
+fn parse_music(root: &str, html: &str) -> Vec<Listed> {
+    let grid = html.split("<li data-item-id=\"").skip(1).filter_map(|li| grid_row(root, li));
+    let rest: Vec<serde_json::Value> = between(html, "data-client-items=\"", "\"")
+        .and_then(|json| serde_json::from_str(&unescape_html(json)).ok())
+        .unwrap_or_default();
+    let mut seen = std::collections::HashSet::new();
+    grid.chain(rest.into_iter().filter_map(|v| serde_json::from_value(v).ok()))
+        .map(|l: Listed| Listed { page_url: l.page_url.split(['?', '#']).next().unwrap_or_default().to_owned(), ..l })
+        .filter(|l| !l.title.is_empty() && seen.insert(l.page_url.clone()))
+        .collect()
+}
+
+/// A band's page as a [`RemoteArtist`]: its records, and the songs that are on none.
+fn artist_of(target: &ArtistRef, root: &str, html: &str) -> Result<RemoteArtist, PageError> {
+    let meta = |name: &str| between(html, &format!("<meta property=\"{name}\" content=\""), "\"").map(words);
+    let (mut albums, mut songs) = (Vec::new(), Vec::new());
+    let mut name = meta("og:title").filter(|n| !n.is_empty());
+    let mut listed = parse_music(root, html);
+    if listed.is_empty() {
+        // One record only: this is its page.
+        let t = parse_tralbum(html)?;
+        name.clone_from(&t.artist);
+        let title = t.current.and_then(|c| c.title);
+        let page_url = t.url.unwrap_or_default();
+        listed.extend(title.map(|title| Listed { kind: t.item_type, title, page_url, art_id: t.art_id, artist: None }));
+    }
+    let name = name.ok_or_else(|| PageError::Shape("an artist page without a name".into()))?;
+    for l in listed {
+        let (target, album_type, to) = match l.kind.as_str() {
+            "album" => match BandcampItemUrl::parse_album(&l.page_url) {
+                Ok(url) => (RemoteRef::Album(AlbumRef::Bandcamp(url)), Some("Album".to_owned()), &mut albums),
+                Err(_) => continue,
+            },
+            "track" => match BandcampItemUrl::parse_track(&l.page_url) {
+                Ok(url) => {
+                    let stream = StreamRef::Bandcamp(url);
+                    (RemoteRef::Track { stream, kind: TrackKind::Upload }, None, &mut songs)
+                }
+                Err(_) => continue,
+            },
+            _ => continue,
+        };
+        to.push(RemoteHit {
+            target,
+            version: Title::parse(&l.title).version(),
+            title: l.title,
+            artists: vec![l.artist.unwrap_or_else(|| name.clone())],
+            album: None,
+            duration_ms: None,
+            year: None,
+            thumbnail: l.art_id.map(picture),
+            explicit: false,
+            album_type,
+            plays: None,
+        });
+    }
+    let thumbnail = meta("og:image");
+    Ok(RemoteArtist {
+        target: target.clone(),
+        name,
+        thumbnail,
+        songs,
+        albums,
+        singles: Vec::new(),
+        related: Vec::new(),
+    })
+}
+
 /// A track page's stream.
 fn resolved_of(stream: &StreamRef, t: &Tralbum) -> Result<Resolved, PageError> {
     if t.item_type != "track" {
@@ -403,8 +515,15 @@ impl StreamProvider for Bandcamp {
         })
     }
 
-    fn artist<'a>(&'a self, _: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
-        super::sidecar::unsupported(ID, "artist pages")
+    fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+        Box::pin(async move {
+            let ArtistRef::Bandcamp(band) = r else {
+                return Err(StreamError::BadRequest(format!("not a Bandcamp artist: {}", r.key())));
+            };
+            let root = band.as_str();
+            let html = self.html(&format!("{root}/music")).await.map_err(PageError::into_stream)?;
+            artist_of(r, root, &html).map_err(PageError::into_stream)
+        })
     }
 
     fn health(&self) -> BoxFuture<'_, ProviderHealth> {
@@ -436,6 +555,37 @@ mod tests {
         assert!(
             matches!(&hits[2].target, RemoteRef::Artist(ArtistRef::Bandcamp(u)) if u.as_str() == "https://kaimoreno.bandcamp.com")
         );
+    }
+
+    #[test]
+    fn an_artists_page_lists_each_record_once() {
+        let root = "https://kaimoreno.bandcamp.com";
+        let r = ArtistRef::parse(ID, root).unwrap();
+        let a = artist_of(&r, root, &fixture("music.html")).unwrap();
+        assert_eq!(a.name, "Kai & Moreno");
+        assert_eq!(a.thumbnail.as_deref(), Some("https://f4.bcbits.com/img/0039000001_23.jpg"));
+        let seen: Vec<_> = a.albums.iter().map(|h| (h.title.as_str(), h.artists[0].as_str(), h.target.key())).collect();
+        assert_eq!(
+            seen,
+            [
+                ("Star Quest", "Kai & Moreno", format!("{root}/album/star-quest")),
+                ("Rain '16", "Kai & Friends", format!("{root}/album/rain")),
+                ("Guests", "Guest Singer", "https://other.bandcamp.com/album/guests".to_owned()),
+            ]
+        );
+        assert_eq!(a.albums[1].thumbnail.as_deref(), Some("https://f4.bcbits.com/img/a3002_10.jpg"));
+        assert_eq!(a.songs.iter().map(|h| h.title.as_str()).collect::<Vec<_>>(), ["Night Forest"], "no shirt");
+    }
+
+    /// Bandcamp sends a band with one record to that record's page.
+    #[test]
+    fn a_band_with_one_record_has_that_one() {
+        let root = "https://kaimoreno.bandcamp.com";
+        let r = ArtistRef::parse(ID, root).unwrap();
+        let html = "<meta property=\"og:title\" content=\"Star Quest, by Kai Moreno\"><script data-tralbum=\"{&quot;item_type&quot;:&quot;album&quot;,&quot;url&quot;:&quot;https://kaimoreno.bandcamp.com/album/star-quest&quot;,&quot;artist&quot;:&quot;Kai Moreno&quot;,&quot;current&quot;:{&quot;title&quot;:&quot;Star Quest&quot;}}\">";
+        let a = artist_of(&r, root, html).unwrap();
+        assert_eq!((a.name.as_str(), a.albums.len(), a.albums[0].title.as_str()), ("Kai Moreno", 1, "Star Quest"));
+        assert!(matches!(artist_of(&r, root, "<html></html>"), Err(PageError::Shape(_))));
     }
 
     #[test]

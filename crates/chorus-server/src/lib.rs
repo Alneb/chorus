@@ -6,7 +6,9 @@
 
 pub mod admin_cmd;
 pub mod api_ports;
+pub mod config_file;
 pub mod discover;
+pub mod found_by;
 pub mod hearing;
 pub mod housekeeping;
 pub mod import;

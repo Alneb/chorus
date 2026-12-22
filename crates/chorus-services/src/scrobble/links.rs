@@ -111,9 +111,7 @@ impl Scrobbles {
         let done = tx.link_manually(user, key, recording, &why).await?;
         tx.commit().await?;
         if let Some(d) = &done {
-            if d.likes > 0 {
-                self.outbox_wake.notify_one();
-            }
+            self.likes_moved(d);
             info!(
                 user = user.raw(),
                 key = key.as_str(),
@@ -124,6 +122,13 @@ impl Scrobbles {
             );
         }
         Ok(done)
+    }
+
+    /// Likes that moved are news for the services that get them.
+    fn likes_moved(&self, done: &Relinked) {
+        if done.likes > 0 {
+            self.outbox_wake.notify_one();
+        }
     }
 
     /// A person removes `key`'s link; with `keep`, the resolver won't link it again until a
@@ -138,9 +143,7 @@ impl Scrobbles {
         let done = tx.unlink(user, key, keep).await?;
         tx.commit().await?;
         if let Some(d) = &done {
-            if d.likes > 0 {
-                self.outbox_wake.notify_one();
-            }
+            self.likes_moved(d);
             info!(
                 user = user.raw(),
                 key = key.as_str(),

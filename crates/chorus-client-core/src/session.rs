@@ -19,18 +19,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chorus_wire::library::TrackDto;
-use chorus_wire::queue::QueueDto;
 use chorus_wire::sync::Push;
 use thiserror::Error;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{Notify, broadcast, watch};
 use tracing::{info, warn};
 
-use crate::api::{Admission, Api, Failure};
+use crate::api::{Api, Failure};
 use crate::audio::output::{self, Output};
 use crate::audio::sound::Sound;
 use crate::audio::{AudioBackend, BackendEvent, fake};
-use crate::client::{Client, Freshness};
+use crate::client::Client;
 use crate::clock::{Clock, SystemClock};
 use crate::connect::{self, ConnectHandle, ConnectParts, ConnectView};
 use crate::cover::{self, Covers};
@@ -42,16 +41,15 @@ use crate::mirror::moved::take_over;
 use crate::mirror::{Mirror, MirrorError};
 use crate::offline::{self, LocalFirst, Offline};
 use crate::outbox::Outbox;
-use crate::player::{self, Command, PlayerError, PlayerHandle, PlayerParts, ServerSource, Snapshot, Transport};
-use crate::sync::{QueueNews, SnapshotProgress};
+use crate::player::{self, Command, PlayerError, PlayerHandle, PlayerParts, ServerSource, Snapshot};
 use chorus_domain::id::{CopyUid, RecordingUid, TrackUid};
 use chorus_domain::queue::QueueOp;
-use chorus_domain::time::Position;
 
-/// A sync pass runs at start, on Connect's wake-ups, and at least this often.
-pub const SYNC_EVERY: Duration = Duration::from_secs(300);
-/// And again this soon after one failed.
-const SYNC_AGAIN: Duration = Duration::from_secs(5);
+mod passes;
+
+use passes::sync_loop;
+pub use passes::{SYNC_EVERY, SyncStatus, SyncView};
+
 /// How long [`Session::shutdown`] waits for the player to end its play.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(2);
 
@@ -92,43 +90,6 @@ pub struct Options {
     pub connect: bool,
     /// The user's data dir (`~/.local/share`); the mirror goes below it ([`mirror_path`]).
     pub data_dir: PathBuf,
-}
-
-/// What the sync loop is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SyncStatus {
-    #[default]
-    Starting,
-    Running,
-    Done {
-        freshness: Option<Freshness>,
-    },
-    /// The device key was refused (revoked, or missing a scope): log in again.
-    HeldForCredentials,
-    /// The server can't be reached (or failed); the mirror still answers.
-    Offline,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct SyncView {
-    pub status: SyncStatus,
-    /// Bumped after every pass that changed mirrored documents (not for skipped changes such as
-    /// listens), and during a snapshot after each
-    /// catalogue kind it finished (a `watch` may skip states; a counter can't lose a change).
-    pub generation: u64,
-    /// A snapshot is copying the catalogue: how far it has got (`None` otherwise).
-    pub progress: Option<SnapshotProgress>,
-    /// Bumped after every pass that saw the user's alerts change (and after a snapshot): an
-    /// app fetches `Api::alerts` again when it moves [G-033].
-    pub alerts: u64,
-}
-
-impl SyncView {
-    /// A pass has finished and changed the mirror: the whole first sync is in, not only the
-    /// kinds a snapshot has copied so far (`generation` alone moves mid-snapshot).
-    pub fn synced(&self) -> bool {
-        self.generation >= 1 && matches!(self.status, SyncStatus::Done { .. })
-    }
 }
 
 #[derive(Debug, Error)]
@@ -376,125 +337,6 @@ fn command_port(player: PlayerHandle, problems: UnboundedSender<String>) -> Unbo
     tx
 }
 
-async fn sync_loop(
-    client: Client,
-    player: PlayerHandle,
-    snapshots: watch::Receiver<Snapshot>,
-    wake: Arc<Notify>,
-    view: watch::Sender<SyncView>,
-) {
-    let mut restored = adopt_queue(&client, &player, &snapshots, false, Command::Adopt).await;
-    let mut failures = 0;
-    let mut progress = client.progress();
-    loop {
-        view.send_modify(|v| v.status = SyncStatus::Running);
-        let before = cursor(&client).await;
-        let pass = client.sync();
-        tokio::pin!(pass);
-        let result = loop {
-            tokio::select! {
-                r = &mut pass => break r,
-                Ok(()) = progress.changed() => {
-                    let now = *progress.borrow_and_update();
-                    view.send_modify(|v| show_progress(v, now));
-                }
-            }
-        };
-        let (status, changed, alerts) = match result {
-            Ok(report) => match report.pass {
-                None => (SyncStatus::HeldForCredentials, false, false),
-                Some(pass) => {
-                    let how: Option<fn(QueueDto) -> Command> = match pass.queue {
-                        QueueNews::Same => None,
-                        QueueNews::Changed => Some(Command::Adopt),
-                        QueueNews::Restored => Some(Command::AdoptRestored),
-                    };
-                    if let Some(how) = how {
-                        restored = adopt_queue(&client, &player, &snapshots, restored, how).await;
-                    }
-                    let fresh = client.freshness().await.ok();
-                    // Only a pass that changed mirrored documents moves `generation`: a listen,
-                    // a device or a request change is skipped by the plan and touches nothing an
-                    // app shows from the mirror, so it must not make the TUI re-read its whole
-                    // library after every played track (research/16 finding 7).
-                    let changed = pass.snapshot || pass.refetched > 0;
-                    failures = 0;
-                    (SyncStatus::Done { freshness: fresh }, changed, pass.alerts)
-                }
-            },
-            Err(e) if e.admission() == Admission::HoldForCredentials => (SyncStatus::HeldForCredentials, false, false),
-            Err(e) => {
-                warn!(error = %e, "sync pass failed");
-                failures += 1;
-                // Pages before the one that failed are in the mirror, and nothing will tell of them again.
-                let moved = cursor(&client).await != before;
-                if moved {
-                    restored = adopt_queue(&client, &player, &snapshots, restored, Command::Adopt).await;
-                }
-                (SyncStatus::Offline, moved, moved)
-            }
-        };
-        view.send_modify(|v| {
-            v.status = status;
-            v.generation += u64::from(changed);
-            v.alerts += u64::from(alerts);
-            v.progress = None;
-        });
-        if view.is_closed() {
-            return;
-        }
-        tokio::select! {
-            () = wake.notified() => {}
-            () = tokio::time::sleep(next_pass(failures)) => {}
-        }
-    }
-}
-
-/// The last change the mirror holds.
-async fn cursor(client: &Client) -> Option<i64> {
-    client.reads().state().await.ok()?.cursor
-}
-
-/// How long until the next pass nobody asks for, after so many failed in a row: soon after the first, since the
-/// line may be fine and nothing else may wake it, then less and less often.
-fn next_pass(failures: u32) -> Duration {
-    match failures {
-        0 => SYNC_EVERY,
-        n => SYNC_AGAIN.saturating_mul(2_u32.saturating_pow(n - 1)).min(SYNC_EVERY),
-    }
-}
-
-/// A snapshot's progress into the view; a newly finished kind is a mirror change to reload.
-fn show_progress(v: &mut SyncView, now: Option<SnapshotProgress>) {
-    let before = v.progress.map_or(0, |p| p.finished);
-    if now.is_some_and(|p| p.finished > before) {
-        v.generation += 1;
-    }
-    v.progress = now;
-}
-
-/// Give the player the mirrored queue. The first time, and only while nothing plays here, load
-/// its current entry paused at the saved position (no play event: nothing was heard). Returns
-/// whether the restore has happened.
-async fn adopt_queue(
-    client: &Client,
-    player: &PlayerHandle,
-    snaps: &watch::Receiver<Snapshot>,
-    restored: bool,
-    how: fn(QueueDto) -> Command,
-) -> bool {
-    let Ok(Some(queue)) = client.reads().queue().await else { return restored };
-    let at = Position(queue.position_ms);
-    if player.send(how(queue)).await.is_err() {
-        return restored;
-    }
-    let idle = matches!(snaps.borrow().transport, Transport::Idle | Transport::Stopped);
-    if !restored && idle {
-        let _ = player.send(Command::StartAt { at, play: false }).await;
-    }
-    true
-}
-
 impl Session {
     /// Queue a player command (sent in order; refusals arrive on [`Streams::problems`]).
     pub fn player(&self, cmd: Command) {
@@ -560,29 +402,6 @@ mod tests {
         assert_eq!(p, Path::new("/d/chorus/music.example.org-8443/owner/mirror.db"));
         let p = mirror_path(Path::new("/d"), "http://127.0.0.1:4533/sub/", "a/b");
         assert_eq!(p, Path::new("/d/chorus/127.0.0.1-4533-sub/a-b/mirror.db"));
-    }
-
-    #[test]
-    fn a_finished_kind_bumps_the_generation_and_page_counts_do_not() {
-        use crate::sync::{Count, SnapshotKind};
-        let mut v = SyncView::default();
-        let mut p = SnapshotProgress::default();
-        p.set(SnapshotKind::Albums, Count { done: 500, total: Some(812) });
-        show_progress(&mut v, Some(p));
-        assert_eq!((v.generation, v.progress), (0, Some(p)), "a page: counts only");
-        p.finished = 1;
-        show_progress(&mut v, Some(p));
-        assert_eq!(v.generation, 1, "albums done: reload");
-        show_progress(&mut v, Some(p));
-        assert_eq!(v.generation, 1, "the same state again: no reload");
-        show_progress(&mut v, None);
-        assert_eq!((v.generation, v.progress), (1, None), "the snapshot ended");
-    }
-
-    #[test]
-    fn a_failed_pass_is_tried_again_soon_and_then_less_often() {
-        let waits: Vec<u64> = [0, 1, 2, 3, 7, 40].map(|n| next_pass(n).as_secs()).into();
-        assert_eq!(waits, [300, 5, 10, 20, 300, 300]);
     }
 
     #[test]

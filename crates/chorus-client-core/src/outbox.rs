@@ -155,9 +155,7 @@ impl Outbox {
 
     /// Move every pending event of `play` aside, with the server's reason.
     async fn set_aside(&self, play: &str, reason: &str) -> Result<u64, OutboxError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        let now = crate::writes::now().0;
         let turn = self.mirror.writing().await;
         let mut tx = turn.begin().await?;
         sqlx::query(
@@ -210,7 +208,8 @@ impl Outbox {
                         for play in plays {
                             let events = self.oldest(u32::MAX, Some(play)).await?;
                             match api.post_plays(&events).await {
-                                Ok(_) => {
+                                // Taken, though the answer says something new: as for the whole batch.
+                                Ok(_) | Err(Failure::Unknown(_)) => {
                                     self.delete(&events).await?;
                                     sent += events.len() as u64;
                                 }

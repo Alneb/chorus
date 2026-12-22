@@ -1,32 +1,20 @@
-//! Users, devices and API-key hashes, sessions and password hashes (tables `user`, `device`,
-//! `api_key`, `session` in `migrations/0001_schema.sql`).
+//! Users, how they sign in, and their password hashes (tables `user`, `oidc_identity`); their devices
+//! ([`devices`]) and browser sessions ([`sessions`]).
 //! Secrets never reach this module: it stores key *hashes*, argon2id PHC strings and per-device
 //! generations; chorus-auth derives, hashes and checks the secrets.
 
-use chorus_domain::change::{Change, Op};
-use chorus_domain::device::DeviceKind;
-use chorus_domain::entity::{Device, User};
+use chorus_domain::change::Change;
+use chorus_domain::entity::User;
 use chorus_domain::id::{Id, Uid};
-use chorus_domain::scope::Scope;
 use chorus_domain::user::{Standing, UserName};
 
 use crate::{Result, Store, StoreError, WriteTx};
 
-/// A device's `last_seen_at` is written at most this often (like a session's sliding expiry), so
-/// a client's every request doesn't become a write.
-pub const SEEN_EVERY_MS: i64 = 60_000;
+mod devices;
+mod sessions;
 
-/// What [`Store::note_device_seen`] did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Seen {
-    /// The loaded row was recent enough; the writer was not touched.
-    Fresh,
-    Written,
-    /// Another request wrote it first (the UPDATE's own check).
-    Raced,
-    /// The write failed; logged, and the request goes on.
-    Failed,
-}
+pub use devices::{DeviceRow, SEEN_EVERY_MS, Seen};
+pub use sessions::{SessionMethod, SessionRow};
 
 /// A user account.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,124 +84,22 @@ pub struct PasswordRow {
     pub hash: Option<String>,
 }
 
-/// How a browser session was established (the `session.method` column).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SessionMethod {
-    Oidc,
-    /// The local username/password form (`POST /auth/login`).
-    Password,
-}
-
-impl SessionMethod {
-    /// The stored name. `Password` is stored as `local`, the name the `session.method` CHECK reserves for it.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Oidc => "oidc",
-            Self::Password => "local",
-        }
-    }
-}
-
-/// A device and what it may do.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeviceRow {
-    pub id: Id<Device>,
-    /// The public id the API and the change log name this device by.
-    pub uid: Uid<Device>,
-    pub user: UserRow,
-    pub name: String,
-    pub kind: DeviceKind,
-    pub scopes: Vec<Scope>,
-    pub legacy_login: bool,
-    /// Bumped on revocation; part of every derived secret.
-    pub generation: i64,
-    pub created_ms: i64,
-    /// When it last authenticated, to within [`SEEN_EVERY_MS`]; `None` if never.
-    pub last_seen_ms: Option<i64>,
-    pub revoked: bool,
-}
-
-impl DeviceRow {
-    /// The key carries `scope`, and its user is no guest: what a guest may do is opened one
-    /// operation at a time ([`Self::carries`]).
-    pub fn allows(&self, scope: Scope) -> bool {
-        self.carries(scope) && !self.user.standing.is_guest()
-    }
-
-    /// The key carries `scope`, whoever its user is.
-    pub fn carries(&self, scope: Scope) -> bool {
-        !self.revoked && self.scopes.contains(&scope)
-    }
-}
-
-fn scopes_to_text(scopes: &[Scope]) -> String {
-    let mut v: Vec<Scope> = scopes.to_vec();
-    v.sort();
-    v.dedup();
-    v.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(",")
-}
-
-fn scopes_from_text(text: &str) -> Result<Vec<Scope>> {
-    text.split(',')
-        .filter(|s| !s.is_empty())
-        .map(|s| {
-            Scope::parse(s).ok_or_else(|| StoreError::Corrupt {
-                table: "device",
-                column: "scopes",
-                value: s.to_owned(),
-            })
-        })
-        .collect()
-}
-
-/// The columns every device query selects, mapped in one place.
-struct RawDevice {
+/// The columns of a user, mapped in one place.
+struct RawUser {
     id: i64,
     uuid: String,
-    user_id: i64,
-    user_uuid: String,
-    user_name: String,
+    name: String,
     is_admin: i64,
     curator: i64,
     guest: i64,
-    user_disabled: bool,
-    user_generation: i64,
-    name: String,
-    kind: String,
-    scopes: String,
-    legacy: i64,
+    disabled: bool,
     generation: i64,
-    created: i64,
-    last_seen: Option<i64>,
-    revoked: Option<i64>,
 }
 
-impl RawDevice {
-    fn into_row(self) -> Result<DeviceRow> {
-        let kind = DeviceKind::parse(&self.kind).ok_or(StoreError::Corrupt {
-            table: "device",
-            column: "kind",
-            value: self.kind.clone(),
-        })?;
-        Ok(DeviceRow {
-            id: Id::from_raw(self.id),
-            uid: crate::browse::uid_of("device", self.uuid)?,
-            user: UserRow::from_db(
-                self.user_id,
-                self.user_uuid,
-                self.user_name,
-                (self.is_admin, self.curator, self.guest, self.user_disabled),
-                self.user_generation,
-            )?,
-            name: self.name,
-            kind,
-            scopes: scopes_from_text(&self.scopes)?,
-            legacy_login: self.legacy == 1,
-            generation: self.generation,
-            created_ms: self.created,
-            last_seen_ms: self.last_seen,
-            revoked: self.revoked.is_some(),
-        })
+impl RawUser {
+    fn into_row(self) -> Result<UserRow> {
+        let flags = (self.is_admin, self.curator, self.guest, self.disabled);
+        UserRow::from_db(self.id, self.uuid, self.name, flags, self.generation)
     }
 }
 
@@ -233,108 +119,6 @@ impl WriteTx {
         Ok(Id::from_raw(id))
     }
 
-    pub async fn create_device(
-        &mut self,
-        user: Id<User>,
-        name: &str,
-        kind: DeviceKind,
-        scopes: &[Scope],
-        legacy_login: bool,
-    ) -> Result<Id<Device>> {
-        let (owner, now, k, sc) = (user.raw(), self.now().0, kind.as_str(), scopes_to_text(scopes));
-        // A revoked device stays for its listens, but its name is free again.
-        sqlx::query!(
-            "UPDATE device SET name = name || ' (removed ' || id || ')' WHERE user_id = ? AND name = ? AND revoked_at IS NOT NULL",
-            owner,
-            name
-        )
-        .execute(self.conn())
-        .await?;
-        let uuid = crate::library::public_id();
-        let id = sqlx::query_scalar!(
-            r#"INSERT INTO device (uuid, user_id, name, kind, scopes, legacy_login, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
-            uuid,
-            owner,
-            name,
-            k,
-            sc,
-            legacy_login,
-            now
-        )
-        .fetch_one(self.conn())
-        .await?;
-        let id = Id::from_raw(id);
-        self.record(Change::Device { user, id, op: Op::Upsert });
-        Ok(id)
-    }
-
-    /// Store the hash of a new API key for a device.
-    pub async fn add_api_key(&mut self, device: Id<Device>, hash: &[u8; 32]) -> Result<()> {
-        let (d, now, h) = (device.raw(), self.now().0, hash.as_slice());
-        sqlx::query!("INSERT INTO api_key (hash, device_id, created_at) VALUES (?, ?, ?)", h, d, now)
-            .execute(self.conn())
-            .await?;
-        Ok(())
-    }
-
-    /// Set a device's `last_seen_at` to now, unless it is already within [`SEEN_EVERY_MS`] of it
-    /// (checked in the UPDATE, so concurrent requests write once). Returns whether it wrote.
-    pub async fn touch_device(&mut self, device: Id<Device>) -> Result<bool> {
-        let (d, now) = (device.raw(), self.now().0);
-        let stale_before = now - SEEN_EVERY_MS;
-        let n = sqlx::query!(
-            "UPDATE device SET last_seen_at = ? WHERE id = ? AND (last_seen_at IS NULL OR last_seen_at <= ?)",
-            now,
-            d,
-            stale_before
-        )
-        .execute(self.conn())
-        .await?
-        .rows_affected();
-        Ok(n == 1)
-    }
-
-    /// Revoke a device: its keys are deleted and its generation bumped, which invalidates its
-    /// derived app password and every URL signed for it. Returns false if it didn't exist.
-    pub async fn revoke_device(&mut self, device: Id<Device>) -> Result<bool> {
-        let (d, now) = (device.raw(), self.now().0);
-        let user = sqlx::query_scalar!(
-            r#"UPDATE device SET generation = generation + 1, revoked_at = COALESCE(revoked_at, ?) WHERE id = ? RETURNING user_id AS "user_id!: i64""#,
-            now,
-            d
-        )
-        .fetch_optional(self.conn())
-        .await?;
-        let Some(user) = user else { return Ok(false) };
-        sqlx::query!("DELETE FROM api_key WHERE device_id = ?", d).execute(self.conn()).await?;
-        self.record(Change::Device { user: Id::from_raw(user), id: device, op: Op::Upsert });
-        Ok(true)
-    }
-
-    /// Give a live device the `admin` scope or take it away; its other scopes stay. `false` when
-    /// there is no such live device.
-    pub async fn set_device_admin(&mut self, device: Id<Device>, admin: bool) -> Result<bool> {
-        let d = device.raw();
-        let row = sqlx::query!(
-            r#"SELECT user_id AS "user_id!: i64", scopes FROM device WHERE id = ? AND revoked_at IS NULL"#,
-            d
-        )
-        .fetch_optional(self.conn())
-        .await?;
-        let Some(row) = row else { return Ok(false) };
-        let mut scopes = scopes_from_text(&row.scopes)?;
-        scopes.retain(|s| *s != Scope::Admin);
-        if admin {
-            scopes.push(Scope::Admin);
-        }
-        let text = scopes_to_text(&scopes);
-        sqlx::query!("UPDATE device SET scopes = ?, generation = generation + 1 WHERE id = ?", text, d)
-            .execute(self.conn())
-            .await?;
-        self.record(Change::Device { user: Id::from_raw(row.user_id), id: device, op: Op::Upsert });
-        Ok(true)
-    }
-
     /// Set (or, with `None`, clear) a user's password hash: an argon2id PHC string from
     /// chorus-auth. Returns false if the user doesn't exist.
     pub async fn set_password_hash(&mut self, user: Id<User>, phc: Option<&str>) -> Result<bool> {
@@ -348,29 +132,6 @@ impl WriteTx {
 }
 
 impl Store {
-    /// Record that `device` just authenticated: the one helper every auth path calls (API bearer
-    /// keys, Subsonic apiKey and legacy logins, signed URLs). Reads stay reads: the loaded row's
-    /// `last_seen_ms` is checked first. Never fails the request: a failed write is logged.
-    pub async fn note_device_seen(&self, device: &DeviceRow) -> Seen {
-        if device.last_seen_ms.is_some_and(|t| crate::now().0 - t < SEEN_EVERY_MS) {
-            return Seen::Fresh;
-        }
-        let write = async {
-            let mut tx = self.write().await?;
-            let wrote = tx.touch_device(device.id).await?;
-            tx.commit().await?;
-            Ok::<_, StoreError>(wrote)
-        };
-        match write.await {
-            Ok(true) => Seen::Written,
-            Ok(false) => Seen::Raced,
-            Err(e) => {
-                tracing::warn!(device = device.id.raw(), error = %e, "could not record the device's last_seen_at");
-                Seen::Failed
-            }
-        }
-    }
-
     pub async fn user_by_name(&self, name: &str) -> Result<Option<UserRow>> {
         let id = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM user WHERE name = ? COLLATE NOCASE"#, name)
             .fetch_optional(self.reader())
@@ -393,28 +154,16 @@ impl Store {
         }
     }
 
-    /// A device by public id.
-    pub async fn device_by_uid(&self, device: Uid<Device>) -> Result<Option<DeviceRow>> {
-        let d = device.to_string();
-        let id = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM device WHERE uuid = ?"#, d)
-            .fetch_optional(self.reader())
-            .await?;
-        match id {
-            Some(id) => self.device(Id::from_raw(id)).await,
-            None => Ok(None),
-        }
-    }
-
     pub async fn user_by_id(&self, user: Id<User>) -> Result<Option<UserRow>> {
         let u = user.raw();
-        let r = sqlx::query!(
+        let r = sqlx::query_as!(
+            RawUser,
             r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, guest, disabled_at IS NOT NULL AS "disabled!: bool", generation FROM user WHERE id = ?"#,
             u
         )
         .fetch_optional(self.reader())
         .await?;
-        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator, r.guest, r.disabled), r.generation))
-            .transpose()
+        r.map(RawUser::into_row).transpose()
     }
 
     /// A user and their password hash, by name (the first step of a password login).
@@ -438,85 +187,6 @@ impl Store {
             })
         })
         .transpose()
-    }
-
-    /// The device owning an API key hash, unless revoked.
-    pub async fn device_by_key_hash(&self, hash: &[u8; 32]) -> Result<Option<DeviceRow>> {
-        let h = hash.as_slice();
-        let r = sqlx::query_as!(
-            RawDevice,
-            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
-                      d.legacy_login AS legacy, d.generation, d.created_at AS created,
-                      d.last_seen_at AS last_seen, d.revoked_at AS revoked
-               FROM api_key k JOIN device d ON d.id = k.device_id JOIN user u ON u.id = d.user_id
-               WHERE k.hash = ? AND d.revoked_at IS NULL AND u.disabled_at IS NULL"#,
-            h
-        )
-        .fetch_optional(self.reader())
-        .await?;
-        r.map(RawDevice::into_row).transpose()
-    }
-
-    /// A user's live devices that accept the legacy Subsonic login (candidates for u/t/s).
-    pub async fn legacy_devices(&self, user_name: &str) -> Result<Vec<DeviceRow>> {
-        let rows = sqlx::query_as!(
-            RawDevice,
-            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
-                      d.legacy_login AS legacy, d.generation, d.created_at AS created,
-                      d.last_seen_at AS last_seen, d.revoked_at AS revoked
-               FROM device d JOIN user u ON u.id = d.user_id
-               WHERE u.name = ? COLLATE NOCASE AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL
-               ORDER BY d.id"#,
-            user_name
-        )
-        .fetch_all(self.reader())
-        .await?;
-        rows.into_iter().map(RawDevice::into_row).collect()
-    }
-
-    /// Every device (revoked ones included), for the "Devices & keys" list.
-    pub async fn devices(&self) -> Result<Vec<DeviceRow>> {
-        let rows = sqlx::query_as!(
-            RawDevice,
-            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
-                      d.legacy_login AS legacy, d.generation, d.created_at AS created,
-                      d.last_seen_at AS last_seen, d.revoked_at AS revoked
-               FROM device d JOIN user u ON u.id = d.user_id ORDER BY u.name, d.id"#
-        )
-        .fetch_all(self.reader())
-        .await?;
-        rows.into_iter().map(RawDevice::into_row).collect()
-    }
-
-    pub async fn device(&self, id: Id<Device>) -> Result<Option<DeviceRow>> {
-        let d = id.raw();
-        let r = sqlx::query_as!(
-            RawDevice,
-            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
-                      d.legacy_login AS legacy, d.generation, d.created_at AS created,
-                      d.last_seen_at AS last_seen, d.revoked_at AS revoked
-               FROM device d JOIN user u ON u.id = d.user_id WHERE d.id = ?"#,
-            d
-        )
-        .fetch_optional(self.reader())
-        .await?;
-        r.map(RawDevice::into_row).transpose()
-    }
-
-    /// `user`'s devices (revoked ones included), for their own "Devices & keys" page.
-    pub async fn devices_of(&self, user: Id<User>) -> Result<Vec<DeviceRow>> {
-        let u = user.raw();
-        let rows = sqlx::query_as!(
-            RawDevice,
-            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
-                      d.legacy_login AS legacy, d.generation, d.created_at AS created,
-                      d.last_seen_at AS last_seen, d.revoked_at AS revoked
-               FROM device d JOIN user u ON u.id = d.user_id WHERE d.user_id = ? ORDER BY d.id"#,
-            u
-        )
-        .fetch_all(self.reader())
-        .await?;
-        rows.into_iter().map(RawDevice::into_row).collect()
     }
 
     /// Every user, by name, for the admin's user list.
@@ -564,14 +234,6 @@ pub struct UserSummary {
     pub has_password: bool,
     /// Devices not revoked.
     pub live_devices: u32,
-}
-
-/// A live browser session.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SessionRow {
-    pub user: UserRow,
-    pub expires_ms: i64,
-    pub last_used_ms: i64,
 }
 
 impl WriteTx {
@@ -716,59 +378,6 @@ impl WriteTx {
         Ok(Some(Disabled { sessions, devices: u64::try_from(live.len()).unwrap_or(u64::MAX) }))
     }
 
-    /// Store a new session (by token hash).
-    pub async fn create_session(
-        &mut self,
-        hash: &[u8; 32],
-        user: Id<User>,
-        method: SessionMethod,
-        expires_ms: i64,
-    ) -> Result<()> {
-        let (h, u, now, method) = (hash.as_slice(), user.raw(), self.now().0, method.as_str());
-        sqlx::query!(
-            "INSERT INTO session (hash, user_id, method, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
-            h,
-            u,
-            method,
-            now,
-            now,
-            expires_ms
-        )
-        .execute(self.conn())
-        .await?;
-        Ok(())
-    }
-
-    /// Slide a session's expiry forward.
-    pub async fn touch_session(&mut self, hash: &[u8; 32], expires_ms: i64) -> Result<()> {
-        let (h, now) = (hash.as_slice(), self.now().0);
-        sqlx::query!("UPDATE session SET last_used_at = ?, expires_at = ? WHERE hash = ?", now, expires_ms, h)
-            .execute(self.conn())
-            .await?;
-        Ok(())
-    }
-
-    pub async fn delete_session(&mut self, hash: &[u8; 32]) -> Result<()> {
-        let h = hash.as_slice();
-        sqlx::query!("DELETE FROM session WHERE hash = ?", h).execute(self.conn()).await?;
-        Ok(())
-    }
-
-    /// "Log out everywhere": delete every session of `user` and bump its generation, which kills
-    /// URLs signed for those sessions. Returns how many sessions there were; `None` if no such user.
-    pub async fn logout_user(&mut self, user: Id<User>) -> Result<Option<u64>> {
-        let u = user.raw();
-        let bumped = sqlx::query!("UPDATE user SET generation = generation + 1 WHERE id = ?", u)
-            .execute(self.conn())
-            .await?
-            .rows_affected();
-        if bumped == 0 {
-            return Ok(None);
-        }
-        let n = sqlx::query!("DELETE FROM session WHERE user_id = ?", u).execute(self.conn()).await?.rows_affected();
-        Ok(Some(n))
-    }
-
     /// Resolve an OIDC identity to an account, all in this transaction (see [`OidcLink`]).
     /// `link_by_name`: an existing account to link on first login (the caller passes the
     /// `preferred_username` only when the operator allowed it); `new_name`: the name for a new one.
@@ -779,7 +388,8 @@ impl WriteTx {
         link_by_name: Option<&UserName>,
         new_name: &UserName,
     ) -> Result<OidcLink> {
-        let known = sqlx::query!(
+        let known = sqlx::query_as!(
+            RawUser,
             r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS "disabled!: bool", u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
                WHERE i.issuer = ? AND i.subject = ?"#,
             issuer,
@@ -788,13 +398,7 @@ impl WriteTx {
         .fetch_optional(self.conn())
         .await?;
         if let Some(r) = known {
-            return Ok(OidcLink::Known(UserRow::from_db(
-                r.id,
-                r.uuid,
-                r.name,
-                (r.is_admin, r.curator, r.guest, r.disabled),
-                r.generation,
-            )?));
+            return Ok(OidcLink::Known(r.into_row()?));
         }
         if let Some(name) = link_by_name
             && let Some(user) = self.user_by_name_tx(name.as_str()).await?
@@ -826,27 +430,22 @@ impl WriteTx {
     }
 
     async fn user_by_name_tx(&mut self, name: &str) -> Result<Option<UserRow>> {
-        let r = sqlx::query!(
+        let r = sqlx::query_as!(
+            RawUser,
             r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, guest, disabled_at IS NOT NULL AS "disabled!: bool", generation FROM user WHERE name = ? COLLATE NOCASE"#,
             name
         )
         .fetch_optional(self.conn())
         .await?;
-        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator, r.guest, r.disabled), r.generation))
-            .transpose()
-    }
-
-    /// Drop expired sessions; returns how many.
-    pub async fn purge_sessions(&mut self) -> Result<u64> {
-        let now = self.now().0;
-        Ok(sqlx::query!("DELETE FROM session WHERE expires_at <= ?", now).execute(self.conn()).await?.rows_affected())
+        r.map(RawUser::into_row).transpose()
     }
 }
 
 impl Store {
     /// The user an OpenID Connect identity is linked to.
     pub async fn user_by_identity(&self, issuer: &str, subject: &str) -> Result<Option<UserRow>> {
-        let r = sqlx::query!(
+        let r = sqlx::query_as!(
+            RawUser,
             r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS "disabled!: bool", u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
                WHERE i.issuer = ? AND i.subject = ?"#,
             issuer,
@@ -854,43 +453,14 @@ impl Store {
         )
         .fetch_optional(self.reader())
         .await?;
-        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator, r.guest, r.disabled), r.generation))
-            .transpose()
-    }
-
-    /// A live session by token hash: unexpired (sliding) and created after `created_after` (the
-    /// absolute lifetime).
-    pub async fn session(&self, hash: &[u8; 32], now_ms: i64, created_after: i64) -> Result<Option<SessionRow>> {
-        let h = hash.as_slice();
-        let r = sqlx::query!(
-            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS "disabled!: bool", u.generation, s.expires_at, s.last_used_at
-               FROM session s JOIN user u ON u.id = s.user_id
-               WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ?"#,
-            h,
-            now_ms,
-            created_after
-        )
-        .fetch_optional(self.reader())
-        .await?;
-        r.map(|r| {
-            Ok(SessionRow {
-                user: UserRow::from_db(
-                    r.id,
-                    r.uuid,
-                    r.name,
-                    (r.is_admin, r.curator, r.guest, r.disabled),
-                    r.generation,
-                )?,
-                expires_ms: r.expires_at,
-                last_used_ms: r.last_used_at,
-            })
-        })
-        .transpose()
+        r.map(RawUser::into_row).transpose()
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::device::DeviceKind;
+
     use super::*;
     use crate::testutil::store;
 
@@ -925,67 +495,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn devices_keys_and_revocation() {
-        let (store, _dir) = store().await;
-        let mut tx = store.write().await.unwrap();
-        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
-        let k = DeviceKind::SubsonicApp;
-        let d = tx.create_device(u, "Symfonium", k, k.default_scopes(), true).await.unwrap();
-        tx.add_api_key(d, &[7; 32]).await.unwrap();
-        tx.commit().await.unwrap();
-
-        let dev = store.device_by_key_hash(&[7; 32]).await.unwrap().unwrap();
-        assert_eq!((dev.id, dev.kind, dev.generation), (d, k, 1));
-        assert!(dev.allows(Scope::Stream) && !dev.allows(Scope::Admin));
-        assert_eq!(store.legacy_devices("owner").await.unwrap().len(), 1);
-        assert!(store.device_by_key_hash(&[8; 32]).await.unwrap().is_none());
-
-        let mut tx = store.write().await.unwrap();
-        assert!(tx.revoke_device(d).await.unwrap());
-        tx.commit().await.unwrap();
-        assert!(store.device_by_key_hash(&[7; 32]).await.unwrap().is_none());
-        assert_eq!(store.legacy_devices("owner").await.unwrap().len(), 0);
-        let dev = store.device(d).await.unwrap().unwrap();
-        assert!(dev.revoked && dev.generation == 2 && !dev.allows(Scope::Stream));
-
-        // Its name is free for the next one, however often.
-        for _ in 0..2 {
-            let mut tx = store.write().await.unwrap();
-            let again = tx.create_device(u, "Symfonium", k, k.default_scopes(), true).await.unwrap();
-            assert!(tx.revoke_device(again).await.unwrap());
-            tx.commit().await.unwrap();
-        }
-    }
-
-    #[tokio::test]
-    async fn device_last_seen_is_written_at_most_once_a_minute() {
-        let (store, _dir) = store().await;
-        let mut tx = store.write().await.unwrap();
-        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
-        let k = DeviceKind::ChorusApp;
-        let d = tx.create_device(u, "laptop", k, k.default_scopes(), false).await.unwrap();
-        tx.commit().await.unwrap();
-        let fresh = store.device(d).await.unwrap().unwrap();
-        assert_eq!(fresh.last_seen_ms, None);
-
-        // A stale (here: never-seen) row writes once; a second write within the minute is refused
-        // by the UPDATE itself, as for two concurrent requests that both loaded the stale row.
-        assert_eq!(store.note_device_seen(&fresh).await, Seen::Written);
-        assert_eq!(store.note_device_seen(&fresh).await, Seen::Raced);
-        let seen = store.device(d).await.unwrap().unwrap();
-        let t = seen.last_seen_ms.expect("written");
-        assert!((crate::now().0 - t).abs() < 10_000, "last_seen {t} is now");
-        // With the reloaded row, the check never reaches the writer.
-        assert_eq!(store.note_device_seen(&seen).await, Seen::Fresh);
-
-        // Once it is a minute old, the next touch writes again.
-        sqlx::query("UPDATE device SET last_seen_at = last_seen_at - 60000").execute(&store.writer).await.unwrap();
-        let old = store.device(d).await.unwrap().unwrap();
-        assert_eq!(store.note_device_seen(&old).await, Seen::Written);
-        assert!(store.device(d).await.unwrap().unwrap().last_seen_ms.unwrap() >= t);
-    }
-
-    #[tokio::test]
     async fn identities_and_sessions() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
@@ -1006,27 +515,6 @@ mod tests {
         tx.delete_session(&[1; 32]).await.unwrap();
         tx.commit().await.unwrap();
         assert!(store.session(&[1; 32], 0, i64::MIN).await.unwrap().is_none());
-    }
-
-    #[tokio::test]
-    async fn sessions_have_an_absolute_lifetime_and_logout_everywhere() {
-        let (store, _dir) = store().await;
-        let mut tx = store.write().await.unwrap();
-        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
-        tx.create_session(&[1; 32], u, SessionMethod::Oidc, i64::MAX).await.unwrap();
-        tx.create_session(&[2; 32], u, SessionMethod::Password, i64::MAX).await.unwrap();
-        tx.commit().await.unwrap();
-        let created = crate::now().0;
-        assert!(store.session(&[1; 32], 0, created - 60_000).await.unwrap().is_some());
-        assert!(store.session(&[1; 32], 0, created + 60_000).await.unwrap().is_none(), "too old, however slid");
-        assert_eq!(store.user_by_id(u).await.unwrap().unwrap().generation, 1);
-
-        let mut tx = store.write().await.unwrap();
-        assert_eq!(tx.logout_user(u).await.unwrap(), Some(2));
-        assert_eq!(tx.logout_user(Id::from_raw(99)).await.unwrap(), None);
-        tx.commit().await.unwrap();
-        assert!(store.session(&[2; 32], 0, i64::MIN).await.unwrap().is_none());
-        assert_eq!(store.user_by_id(u).await.unwrap().unwrap().generation, 2, "signed URLs die too");
     }
 
     #[tokio::test]
@@ -1129,12 +617,5 @@ mod tests {
         assert!(!tx.change_admin(Id::from_raw(99), true).await.unwrap());
         tx.commit().await.unwrap();
         assert!(!store.user_by_id(owner).await.unwrap().unwrap().is_admin);
-    }
-
-    #[test]
-    fn scopes_text_is_sorted_and_deduplicated() {
-        assert_eq!(scopes_to_text(&[Scope::Stream, Scope::Library, Scope::Stream]), "library,stream");
-        assert_eq!(scopes_from_text("library,stream").unwrap(), vec![Scope::Library, Scope::Stream]);
-        assert!(scopes_from_text("library,root").is_err());
     }
 }

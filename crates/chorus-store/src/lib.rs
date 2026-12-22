@@ -327,10 +327,7 @@ impl Store {
 
 /// The current wall-clock time.
 pub(crate) fn now() -> UnixMs {
-    let ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-    UnixMs(ms)
+    UnixMs::from(std::time::SystemTime::now())
 }
 
 /// Fixtures for tests, here and in other crates (feature `test-util`).

@@ -21,6 +21,11 @@ pictures, playing, seeking, plays reported.
 
 A login gate in front of chorus must let `/jellyfin/` through, as it does `/rest/` ([DEPLOY](../DEPLOY.md)).
 
+**Found by itself [G-462].** With `--jellyfin-discovery true` (`CHORUS_JELLYFIN_DISCOVERY`) chorus answers the question
+Jellyfin's apps send to the whole network (UDP port 7359) with `--public-url` and `/jellyfin`. Off by default: it
+opens a port. Only senders on a private network are answered. In a container it needs the host's network, as a
+broadcast doesn't reach a bridge.
+
 ## Why under `/jellyfin`
 Jellyfin's own paths (`/Artists`, `/Playlists`, `/Search`) meet the web app's pages at the root. Jellyfin can be served
 under a base path, so its apps accept one. Paths and query names ignore case there, and the apps rely on it, so the
@@ -78,4 +83,3 @@ has this song" is remembered for 15 minutes, so an app's retries don't search ag
 ## Left
 - HLS in short pieces, so a jump in a transcoded song needn't wait for the whole file [G-460].
 - Moving the queue between one of these apps and a chorus device, and controlling chorus from them [G-461].
-- Being found on the network without typing the address (Jellyfin answers a UDP broadcast) [G-462].

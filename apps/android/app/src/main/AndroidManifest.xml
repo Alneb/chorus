@@ -20,8 +20,10 @@
     android:theme="@style/Chorus"
     tools:ignore="UnusedAttribute">
 
+    <!-- Turned or resized, it stays: a sign-in waiting for a yes in the browser would start over. -->
     <activity
       android:name=".MainActivity"
+      android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
       android:exported="true"
       android:launchMode="singleTask"
       android:windowSoftInputMode="adjustResize">

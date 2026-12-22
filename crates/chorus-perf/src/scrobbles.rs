@@ -72,6 +72,20 @@ struct ScrobbleReport {
 }
 
 /// One library track's text, as the synthetic history quotes it.
+/// What `chorusd import` did.
+struct Imported {
+    listens: u64,
+    took: Duration,
+    memory: Memory,
+}
+
+/// How fast the outbox was sent.
+struct Outbox {
+    took: Duration,
+    /// Listens a second.
+    rate: f64,
+}
+
 struct Text {
     artist: String,
     title: String,
@@ -91,13 +105,13 @@ pub async fn run(args: &Args, cached: &Path) -> Result<()> {
     eprintln!("{} ({} MB)", export.display(), std::fs::metadata(&export)?.len() / 1_000_000);
 
     stage("scrobbles: chorusd import listenbrainz (wall time, peak PSS)");
-    let (import_took, import_mem, imported) = import(args, &run, &export).await?;
+    let imported = import(args, &run, &export).await?;
     eprintln!(
         "import: {} listens stored in {:.1} s, peak PSS {} MiB (RSS {} MiB)",
-        imported,
-        import_took.as_secs_f64(),
-        import_mem.pss,
-        import_mem.rss
+        imported.listens,
+        imported.took.as_secs_f64(),
+        imported.memory.pss,
+        imported.memory.rss
     );
 
     stage("scrobbles: a mock ListenBrainz (down: every submit answers 503)");
@@ -131,18 +145,30 @@ pub async fn run(args: &Args, cached: &Path) -> Result<()> {
     let _ = server.wait().await;
     eprintln!("mock saw {} refused submits while down", mock.state.refused.load(Ordering::Relaxed));
 
+    let outbox = drain(args, &run, port, &mock).await?;
+
+    let report = ScrobbleReport::new(args, &imported, &outbox, serve_mem.pss, &samples);
+    report.print();
+    let path = args.work_dir.join("scrobbles-report.json");
+    std::fs::write(&path, serde_json::to_string_pretty(&report)?)?;
+    eprintln!("\nreport: {}", path.display());
+    Ok(())
+}
+
+/// The outbox once the mock accepts: how long until everything pending is acknowledged.
+async fn drain(args: &Args, run: &Path, port: u16, mock: &MockLb) -> Result<Outbox> {
     stage("scrobbles: outbox: the mock accepts, every delivery due, serve again until all are acknowledged");
     mock.state.up.store(true, Ordering::Relaxed);
     let requests_before = mock.state.requests.load(Ordering::Relaxed);
     let retry = Command::new(&args.chorusd)
-        .args(base_args(&run, &mock.base))
+        .args(base_args(run, &mock.base))
         .args(["sink", "retry", "perf", "lb"])
         .stdout(Stdio::null())
         .status()
         .await?;
     ensure!(retry.success(), "chorusd sink retry failed");
     let t = Instant::now();
-    let mut server = spawn(args, &run, port, &["--lb-url", &mock.base])?;
+    let mut server = spawn(args, run, port, &["--lb-url", &mock.base])?;
     loop {
         let n = mock.state.accepted.load(Ordering::Relaxed);
         if n >= args.pending {
@@ -168,13 +194,7 @@ pub async fn run(args: &Args, cached: &Path) -> Result<()> {
         span.as_secs_f64(),
         mock.state.requests.load(Ordering::Relaxed) - requests_before
     );
-
-    let report = ScrobbleReport::new(args, imported, import_took, import_mem, outbox_took, rate, serve_mem, &samples);
-    report.print();
-    let path = args.work_dir.join("scrobbles-report.json");
-    std::fs::write(&path, serde_json::to_string_pretty(&report)?)?;
-    eprintln!("\nreport: {}", path.display());
-    Ok(())
+    Ok(Outbox { took: outbox_took, rate })
 }
 
 /// `--db`, `--server-key` and the mock's URL for every chorusd command of this mode.
@@ -244,7 +264,7 @@ fn write_export(path: &Path, texts: &[Text], n: u64) -> Result<()> {
 
 /// Run `chorusd import listenbrainz perf <export>`; wall time, the child's peak memory, and how
 /// many listens it says it stored.
-async fn import(args: &Args, run: &Path, export: &Path) -> Result<(Duration, Memory, u64)> {
+async fn import(args: &Args, run: &Path, export: &Path) -> Result<Imported> {
     let log = run.join("import.log");
     let t = Instant::now();
     let mut child = Command::new(&args.chorusd)
@@ -257,17 +277,17 @@ async fn import(args: &Args, run: &Path, export: &Path) -> Result<(Duration, Mem
     let mem = Memory::sample(child.id().context("chorusd import exited at once")?);
     let status = child.wait().await?;
     let took = t.elapsed();
-    let mem = mem.finish().await?;
+    let memory = mem.finish().await?;
     let out = std::fs::read_to_string(&log)?;
     ensure!(status.success(), "chorusd import failed: {out}");
     // "perf: N listens imported, M already there …"
-    let stored = out
+    let listens = out
         .lines()
         .find_map(|l| l.strip_prefix("perf: "))
         .and_then(|l| l.split_whitespace().next())
         .and_then(|n| n.parse::<u64>().ok())
         .with_context(|| format!("no summary line in the import output: {out}"))?;
-    Ok((took, mem, stored))
+    Ok(Imported { listens, took, memory })
 }
 
 type Sample = (&'static str, bool, Duration);
@@ -446,17 +466,8 @@ impl MockLb {
 }
 
 impl ScrobbleReport {
-    #[allow(clippy::too_many_arguments)]
-    fn new(
-        args: &Args,
-        imported: u64,
-        import_took: Duration,
-        import_mem: Memory,
-        outbox_took: Duration,
-        rate: f64,
-        serve_mem: Memory,
-        samples: &[Sample],
-    ) -> Self {
+    fn new(args: &Args, imported: &Imported, outbox: &Outbox, serve_pss: u64, samples: &[Sample]) -> Self {
+        let rate = outbox.rate;
         let mut kinds: Vec<&str> = samples.iter().map(|s| s.0).collect();
         kinds.sort_unstable();
         kinds.dedup();
@@ -486,14 +497,14 @@ impl ScrobbleReport {
             Proposal {
                 name: "import wall time",
                 proposed: format!("{import_budget:.0} s"),
-                measured: format!("{:.1} s", import_took.as_secs_f64()),
-                within: import_took.as_secs_f64() <= import_budget,
+                measured: format!("{:.1} s", imported.took.as_secs_f64()),
+                within: imported.took.as_secs_f64() <= import_budget,
             },
             Proposal {
                 name: "import peak PSS",
                 proposed: format!("{PROPOSED_IMPORT_PSS_MIB} MiB"),
-                measured: format!("{} MiB", import_mem.pss),
-                within: import_mem.pss <= PROPOSED_IMPORT_PSS_MIB,
+                measured: format!("{} MiB", imported.memory.pss),
+                within: imported.memory.pss <= PROPOSED_IMPORT_PSS_MIB,
             },
             Proposal {
                 name: "outbox throughput",
@@ -504,27 +515,21 @@ impl ScrobbleReport {
         ];
         Self {
             tracks: args.tracks,
-            listens_imported: imported,
-            import_secs: import_took.as_secs_f64(),
-            import_peak_pss_mib: import_mem.pss,
-            import_peak_rss_mib: import_mem.rss,
+            listens_imported: imported.listens,
+            import_secs: imported.took.as_secs_f64(),
+            import_peak_pss_mib: imported.memory.pss,
+            import_peak_rss_mib: imported.memory.rss,
             pending: args.pending,
-            outbox_secs: outbox_took.as_secs_f64(),
+            outbox_secs: outbox.took.as_secs_f64(),
             outbox_listens_per_s: rate,
-            serve_peak_pss_mib: serve_mem.pss,
+            serve_peak_pss_mib: serve_pss,
             endpoints,
             proposals,
         }
     }
 
     fn print(&self) {
-        println!("\n| endpoint | n | p50 ms | p95 ms | p99 ms | max ms |\n|---|---:|---:|---:|---:|---:|");
-        for e in &self.endpoints {
-            println!(
-                "| {} | {} | {:.1} | {:.1} | {:.1} | {:.1} |",
-                e.kind, e.n, e.p50_ms, e.p95_ms, e.p99_ms, e.max_ms
-            );
-        }
+        Percentiles::print(&self.endpoints);
         println!(
             "\nimport: {} listens in {:.1} s, peak PSS {} MiB; outbox: {} in {:.2} s ({:.0}/s); serve peak PSS {} MiB",
             self.listens_imported,

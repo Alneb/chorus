@@ -34,13 +34,18 @@ use chorus_services::background::Job;
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
 use chorus_subsonic::SubsonicState;
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 
 #[derive(Debug, Parser)]
 #[command(name = "chorusd", version, about = "chorus: one self-hosted music system (server)")]
 struct Cli {
+    /// A file with any of these flags by name (`listen = "0.0.0.0:4533"`); a flag and its environment variable win
+    /// over it. Left out: `chorusd.toml` in the current folder, if there is one.
+    #[arg(long, env = "CHORUS_CONFIG", global = true)]
+    #[expect(dead_code, reason = "read before the other flags are (`config_file::read`)")]
+    config: Option<PathBuf>,
     /// The SQLite database (created if missing).
     #[arg(long, env = "CHORUS_DB", default_value = "chorus.db")]
     db: PathBuf,
@@ -191,6 +196,8 @@ struct ServeArgs {
     /// Plain-HTTP development only: session cookies without `Secure`/`__Host-`.
     #[arg(long)]
     insecure_cookies: bool,
+    #[command(flatten)]
+    found_by: chorus_server::found_by::FoundByArgs,
     /// Deployment mode: local | oidc | oidc-gated | proxy-header (docs/design/AUTH.md
     /// §Deployment modes). The OIDC modes need --oidc-issuer; proxy-header needs --trusted-proxy.
     #[arg(long, env = "CHORUS_AUTH_MODE", default_value = "local", value_parser = parse_auth_mode)]
@@ -328,6 +335,7 @@ async fn serve(
         web,
         oidc,
         insecure_cookies,
+        found_by,
         auth_mode,
         trusted_proxies,
         proxy_admin_group,
@@ -376,6 +384,7 @@ async fn serve(
     let mb_client = musicbrainz.client()?;
     let metadata = sources.all(store, mb_client.clone(), &musicbrainz.agent(), art.clone(), &ears).await?;
     let public_url = oidc.public_url.clone();
+    let told = found_by.jellyfin_discovery.then(|| format!("{}/jellyfin", public_url.trim_end_matches('/')));
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group)?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
     let lyrics = chorus_server::lyrics::OnDemand { store: store.clone(), lookup: lrclib_client.clone() };
@@ -404,6 +413,9 @@ async fn serve(
         lists: chorus_services::listing::Lists::default(),
         background: chorus_services::background::Background::new(store.clone()),
     });
+    if let Some(address) = told {
+        chorus_server::found_by::start(address, api.server_id()).await?;
+    }
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let discovering =
         chorus_server::discover::background(&api, db, metadata.clone(), &key_file, sources.similar_artists)?;
@@ -694,7 +706,8 @@ async fn main() -> anyhow::Result<()> {
             .with(chorus_server::log_ring::Copy(chorus_server::log_ring::LOG.clone()))
             .init();
     }
-    let cli = Cli::parse();
+    let args = chorus_server::config_file::read(Cli::command(), std::env::args_os())?.get_matches();
+    let cli = Cli::from_arg_matches(&args).unwrap_or_else(|e| e.exit());
     let store = Store::open(&cli.db, &StoreOptions::default())
         .await
         .with_context(|| format!("opening the database {}", cli.db.display()))?;

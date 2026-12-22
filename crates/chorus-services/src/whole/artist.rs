@@ -3,7 +3,7 @@
 use chorus_domain::entity::{Artist, Release};
 use chorus_domain::id::{ArtistUid, Id};
 use chorus_domain::release::PartialDate;
-use chorus_domain::stream::RemoteRef;
+use chorus_domain::stream::{ProviderId, RemoteRef};
 use chorus_domain::title::{RecordingVersion, Title};
 use chorus_metadata::lookup::Record;
 use chorus_metadata::model::{FieldId, RecordKind, RecordRef, ReleaseGroupField, Source};
@@ -80,8 +80,13 @@ impl Whole<'_> {
             match &hit.target {
                 RemoteRef::Artist(page) if NameKey::artist(&hit.title) == key => {
                     at = at.or_else(|| Some(page.clone()));
-                    // Bandcamp and SoundCloud have no artist pages to read: their albums come as rows.
-                    if let Ok(page) = self.discover.artist(page).await {
+                    // SoundCloud has no artist pages to read: its albums come as rows.
+                    if let Ok(mut page) = self.discover.artist(page).await {
+                        // A label's page on Bandcamp lists the records of all its bands.
+                        page.albums.retain(|a| {
+                            a.target.provider() != ProviderId::Bandcamp
+                                || a.artists.iter().any(|n| NameKey::artist(n) == key)
+                        });
                         cards.extend(remote_cards(page));
                     }
                 }

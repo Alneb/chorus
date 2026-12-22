@@ -198,6 +198,9 @@ impl Scrobbles {
             (Some(key), Some(stars)) => {
                 let wish = stars.feeling_after_rating();
                 let set = tx.set_like(user, key, wish).await?;
+                if set.changed && wish == Some(Feeling::Love) {
+                    tx.own_loved(user, recording).await?;
+                }
                 Some(LikeResult { recording: Some(recording), before: set.before, after: wish, changed: set.changed })
             }
             _ => None,

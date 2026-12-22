@@ -42,8 +42,8 @@ use openidconnect::core::{
 };
 use openidconnect::{
     AccessToken, AdditionalClaims, AuthenticationFlow, AuthorizationCode, Client, ClientId, ClientSecret, CsrfToken,
-    EmptyExtraTokenFields, EndpointMaybeSet, EndpointNotSet, EndpointSet, IdTokenFields, IssuerUrl, Nonce,
-    OAuth2TokenResponse, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, StandardErrorResponse,
+    EmptyExtraTokenFields, EndpointMaybeSet, EndpointNotSet, EndpointSet, IdTokenFields, IdTokenVerifier, IssuerUrl,
+    Nonce, OAuth2TokenResponse, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, StandardErrorResponse,
     StandardTokenResponse, SubjectIdentifier, UserInfoClaims,
 };
 use serde::{Deserialize, Serialize};
@@ -51,6 +51,7 @@ use thiserror::Error;
 use tracing::{info, warn};
 
 use crate::AuthError;
+use crate::keys::{KeySet, Keys, may_be_newer};
 use crate::return_to::ReturnTo;
 
 /// The `groups` claim (Authelia, Dex, Keycloak with a mapper all send it with the `groups` scope).
@@ -205,7 +206,11 @@ const PENDING_MAX: usize = 1000;
 pub struct Oidc {
     client: OidcClient,
     http: openidconnect::reqwest::Client,
-    issuer: String,
+    issuer: IssuerUrl,
+    secret: Option<ClientSecret>,
+    /// How the IdP says it signs.
+    algs: Vec<CoreJwsSigningAlgorithm>,
+    keys: Keys,
     pending: Mutex<HashMap<String, Pending>>,
     pub policy: OidcPolicy,
 }
@@ -222,19 +227,29 @@ impl Oidc {
         let http = back_channel()?;
         let issuer_url =
             IssuerUrl::new(issuer.to_owned()).map_err(|e| OidcError::Config(format!("issuer URL: {e}")))?;
-        let meta = CoreProviderMetadata::discover_async(issuer_url, &http)
+        let meta = CoreProviderMetadata::discover_async(issuer_url.clone(), &http)
             .await
             .map_err(|e| OidcError::Discovery { issuer: issuer.to_owned(), reason: e.to_string() })?;
         let redirect =
             RedirectUrl::new(redirect.to_owned()).map_err(|e| OidcError::Config(format!("redirect URL: {e}")))?;
-        let client = Client::from_provider_metadata(
-            meta,
-            ClientId::new(client_id.to_owned()),
-            client_secret.map(ClientSecret::new),
-        )
-        .set_redirect_uri(redirect);
+        let secret = client_secret.map(ClientSecret::new);
+        let keys = Keys::of(&meta, http.clone());
+        let algs = meta.id_token_signing_alg_values_supported().clone();
+        let client = Client::from_provider_metadata(meta, ClientId::new(client_id.to_owned()), secret.clone())
+            .set_redirect_uri(redirect);
         info!(issuer, "OIDC provider discovered");
-        Ok(Self { client, http, issuer: issuer.to_owned(), pending: Mutex::new(HashMap::new()), policy })
+        let pending = Mutex::new(HashMap::new());
+        Ok(Self { client, http, issuer: issuer_url, secret, algs, keys, pending, policy })
+    }
+
+    /// As the client's own verifier, with these keys.
+    fn verifier(&self, keys: &KeySet) -> IdTokenVerifier<'static, CoreJsonWebKey> {
+        let (id, issuer, keys) = (self.client.client_id().clone(), self.issuer.clone(), keys.clone());
+        match &self.secret {
+            Some(secret) => IdTokenVerifier::new_confidential_client(id, secret.clone(), issuer, keys),
+            None => IdTokenVerifier::new_public_client(id, issuer, keys),
+        }
+        .set_allowed_algs(self.algs.clone())
     }
 
     /// Start a login: (the URL to send the browser to, the `state` to bind to this browser in a
@@ -284,11 +299,17 @@ impl Oidc {
             .map_err(|e| OidcError::Exchange(e.to_string()))?;
         let id_token =
             tokens.extra_fields().id_token().ok_or_else(|| OidcError::IdToken("no id_token in the response".into()))?;
-        let claims = id_token
-            .claims(&self.client.id_token_verifier(), &pending.nonce)
-            .map_err(|e| OidcError::IdToken(e.to_string()))?;
+        let known = self.keys.known();
+        let claims = match id_token.claims(&self.verifier(&known.set), &pending.nonce) {
+            Err(e) if may_be_newer(&e) => match self.keys.newer(&known).await {
+                Some(new) => id_token.claims(&self.verifier(&new.set), &pending.nonce),
+                None => Err(e),
+            },
+            out => out,
+        }
+        .map_err(|e| OidcError::IdToken(e.to_string()))?;
         let mut identity = Identity {
-            issuer: self.issuer.clone(),
+            issuer: self.issuer.as_str().to_owned(),
             subject: claims.subject().to_string(),
             // E-mail is never used.
             preferred_username: claims.preferred_username().map(|u| u.to_string()),

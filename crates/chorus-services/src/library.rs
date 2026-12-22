@@ -20,6 +20,7 @@ use chorus_store::{
 };
 use tracing::warn;
 
+use crate::archive::{Archive, Numbers};
 use crate::art::{self, ArtCache};
 use crate::discover::hits::{guest_song, open_hit};
 use crate::discover::{Ahead, Discover};
@@ -119,6 +120,14 @@ impl Library<'_> {
         let done = self.materialise(discover, key, hit, now, looks_up).await?;
         write(self.store, async |tx| tx.add_guest_song(guest, done.recording, &song).await).await?;
         Ok(done)
+    }
+
+    /// The songs of `album` that have a file here, as one archive; `None` without any.
+    pub async fn archive(&self, user: UserId, album: Id<Release>) -> Result<Option<Archive>> {
+        let row = self.album(album).await?.ok_or(ServiceError::NotFound("album"))?;
+        let songs = self.album_tracks(album).await?;
+        let title = format!("{} - {}", row.artist, row.name);
+        Ok(Archive::of(self.store, Some(user), &title, &songs, Numbers::Album).await?.with_songs())
     }
 
     /// What `track` plays from for `user`, on any network.

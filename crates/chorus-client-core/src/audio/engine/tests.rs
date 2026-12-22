@@ -238,6 +238,12 @@ fn a_pause_fades_no_further_than_its_track() {
     rig.engine.load(LoadId(1), file(&a), Position(0), true);
     rig.engine.preload(LoadId(2), file(&b));
     let mut heard = rig.pull_frames(22_000).len();
+    // Its last 2 000 frames are decoded, and more of the next one: only the pause stops it.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while rig.renderer.available() < 3_000 * 2 {
+        assert!(Instant::now() < deadline, "the next song never came");
+        std::thread::sleep(Duration::from_millis(1));
+    }
     rig.engine.pause();
     let mut rest = vec![0.0; 19_200];
     rig.renderer.render(&mut rest);

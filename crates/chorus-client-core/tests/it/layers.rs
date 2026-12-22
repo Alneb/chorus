@@ -15,11 +15,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use chorus_client_core::api::{Failure, MarkOn, QueueEditError, StarOn};
 use chorus_client_core::login::LoginError;
 use chorus_client_core::login::Server as LoginServer;
+use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::Uid;
+use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
 use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
 use chorus_domain::queue::QueueOp;
 use chorus_domain::smart::SmartRules;
+use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_store::testutil::{add_file, file};
 use chorus_wire::curation::LibraryRef;
 use chorus_wire::lyrics::LyricsSayIn;
 use serde::de::DeserializeOwned;
@@ -68,6 +72,8 @@ const EXEMPT: &[(&str, &str)] = &[
     ("found_cover", "a signed image URL the UI fetches"),
     ("playlist_cover", "a signed image URL the UI fetches"),
     ("artist_image", "a signed image URL the UI fetches"),
+    ("album_archive", "a ZIP the browser downloads by its link"),
+    ("playlist_archive", "a ZIP the browser downloads by its link"),
     ("choose_artist_picture", "a picture file sent by the web's edit page; the apps have no picture picker yet"),
     ("unchoose_artist_picture", "goes with `choose_artist_picture`"),
     // The page's reads, bundled by the page itself (web/src/lib/api/patient.ts) and passed on as they are.
@@ -562,6 +568,53 @@ async fn call_with_real_changes(server: &support::Server, seen: &mut Seen) {
     ok("clear_copy_pin", api.set_copy_pin(rec, None, None).await.err().map(|e| e.to_string()));
 }
 
+/// What takes a genre, a second person, two songs that are one, or a listen the library doesn't know:
+/// each is made here, so these answer 2xx too.
+async fn call_with_more_in_the_library(server: &support::Server) {
+    let api = server.api();
+    let mut added = Vec::new();
+    for (n, title) in [(3, "Raver"), (4, "Raver (Live)")] {
+        let mut f = file(&format!("Sync/Burial/Untrue/0{n}.opus"), title, n, Codec::Opus);
+        f.tags.genres = vec!["Dubstep".into()];
+        let (rec, track) = add_file(&server.store, &f).await;
+        added.push((
+            server.store.uid_of(rec).await.unwrap().unwrap(),
+            server.store.uid_of(track).await.unwrap().unwrap(),
+        ));
+    }
+    let [(rec, track), (live, _)] = added[..] else { unreachable!("two were added") };
+    let client = server.store.devices().await.unwrap()[0].id;
+    let mut tx = server.store.write().await.unwrap();
+    tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
+    let mut text = ListenText::new("Radiohead", "Karma Police", None).unwrap();
+    text.duration = Some(DurationMs(264_000));
+    let at = UnixMs(1_700_000_000_000);
+    let listen = NewListen { user: server.user, at, text, origin: ListenOrigin::External { client }, recording: None };
+    tx.insert_listen(&listen, None, None).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let genre = api.genres().await.unwrap()[0].id;
+    api.genre_tracks(genre, 0, 10).await.unwrap();
+    api.genre_albums(genre, 0, 10).await.unwrap();
+
+    let key = api.unlinked(None, None).await.unwrap().items.remove(0).key;
+    api.find_listen(&key).await.unwrap();
+    api.link_text(&key, rec).await.unwrap();
+    api.unlink_text(&key, Some(true)).await.unwrap();
+    let heard = api.listens(None, Some(50)).await.unwrap();
+    api.delete_listen(heard.iter().find(|l| l.key == key).unwrap().id).await.unwrap();
+
+    api.merge(LibraryRef::Recording(live), LibraryRef::Recording(rec)).await.unwrap();
+    api.split_recording(rec, &de(json!({"tracks": [track]}))).await.unwrap();
+
+    let list = api.create_playlist("For two", None).await.unwrap().id;
+    api.add_entries(list, vec![rec], None).await.unwrap();
+    let edit = api.playlist_history(list, None, Some(5)).await.unwrap().items[0].id;
+    api.undo_playlist_edit(list, edit).await.unwrap();
+    api.set_member(list, "friend", Some(de(json!("editor")))).await.unwrap();
+    api.transfer_playlist(list, "friend").await.unwrap();
+}
+
 /// Operations with a JSON success body that the sweep reaches but never gets a 2xx from (fake
 /// ids, refused tokens), and why. Their decoding is tested where the feature is, if anywhere.
 /// Each is a gap in the check, not a decision: shrink it as fixtures grow. A stale entry (the sweep now gets a 2xx, or the operation is gone)
@@ -573,20 +626,9 @@ const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
     ("token", "a password login needs the account password (session.rs logs in another way)"),
     ("oidc_device_exchange", "needs an identity provider"),
     // The fixture holds none of what these act on.
-    ("genre_tracks", "the fixture has no genres"),
-    ("genre_albums", "the fixture has no genres"),
     ("undo_tag_write", "the fixture's songs are only rows: nothing is written, so nothing is taken back"),
     ("get_review", "the fixture's inbox is empty"),
     ("decide_review", "the fixture's inbox is empty"),
-    ("delete_listen", "the sweep's play makes no listen (too short)"),
-    ("link", "needs an unlinked listen text"),
-    ("find_listen", "needs an unlinked listen text"),
-    ("unlink", "needs a linked listen text"),
-    ("merge_entities", "needs two recordings that may merge"),
-    ("split_recording", "needs a recording with two tracks"),
-    ("set_member", "needs a second user"),
-    ("transfer_playlist", "needs a second user"),
-    ("undo_playlist_edit", "the sweep undoes a made-up edit"),
     // Scrobble accounts need a real ListenBrainz or Last.fm handshake (tests/admin.rs mocks none).
     ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),
     ("sink_lastfm_start", "needs the installation's Last.fm key"),
@@ -609,6 +651,7 @@ async fn every_2xx_answer_decodes_in_client_core() {
     call_with_real_changes(&server, &mut changes).await;
     let mut seen = call_every_method(&server).await;
     seen.calls += changes.calls;
+    call_with_more_in_the_library(&server).await;
     assert!(seen.calls > 100, "the sweep ran ({} calls)", seen.calls);
     assert!(seen.undecodable.is_empty(), "2xx answers client-core could not decode: {:#?}", seen.undecodable);
 

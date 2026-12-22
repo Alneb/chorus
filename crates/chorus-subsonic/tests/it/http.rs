@@ -767,6 +767,28 @@ async fn the_play_queue_is_saved_and_read_flat() {
 
 /// An entry without a playable file (an import that matched nothing) is left out of Subsonic
 /// answers and survives a `createPlaylist` replace.
+/// `download` of an album or a playlist is its files in one ZIP; of a song still the file itself.
+#[tokio::test]
+async fn an_album_and_a_playlist_download_as_one_archive() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let (song, album, artist) = ids(&app, &auth).await;
+    let made = json(&app, &format!("/rest/createPlaylist?{auth}&name=Night&songId={song}&songId={song}")).await;
+    let list = made["playlist"]["id"].as_str().unwrap();
+    // The names are written as they are, the songs not compressed: both can be found in the bytes.
+    let holds = |zip: &[u8], what: &[u8]| zip.windows(what.len()).any(|w| w == what);
+    for (id, names) in [
+        (album.as_str(), &["Caribou - Swim/01 Odessa.opus"][..]),
+        (list, &["Night/01 Caribou - Odessa.opus", "Night/02 Caribou - Odessa.opus"]),
+    ] {
+        let (status, zip) = get(&app, &format!("/rest/download?{auth}&id={id}"), None).await;
+        assert_eq!((status, &zip[..4]), (StatusCode::OK, &b"PK\x03\x04"[..]));
+        assert!(names.iter().all(|n| holds(&zip, n.as_bytes())) && holds(&zip, &[7; 4096]), "{names:?}");
+    }
+    assert_eq!(get(&app, &format!("/rest/download?{auth}&id={song}"), None).await.1, vec![7; 4096]);
+    assert_eq!(json(&app, &format!("/rest/download?{auth}&id={artist}")).await["error"]["code"], 70);
+    assert_eq!(json(&app, &format!("/rest/download?{pano}&id={album}")).await["error"]["code"], 50, "needs `stream`");
+}
+
 #[tokio::test]
 async fn unmatched_entries_are_left_out_and_kept() {
     let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;

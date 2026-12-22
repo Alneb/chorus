@@ -123,15 +123,9 @@ impl Items {
 macro_rules! id3_ape {
     ($raw:ident, $file:expr) => {{
         let file = $file;
-        if let Some(t) = file.id3v2() {
-            id3v2($raw, t);
-        }
-        if let Some(t) = file.ape() {
-            ape($raw, t);
-        }
-        if let Some(t) = file.id3v1() {
-            generic($raw, "id3v1", &Tag::from(t.clone()));
-        }
+        id3v2($raw, file.id3v2());
+        ape($raw, file.ape());
+        converted($raw, "id3v1", file.id3v1());
         file.into()
     }};
 }
@@ -202,9 +196,7 @@ fn native(
             if let Some(t) = file.vorbis_comments() {
                 vorbis(raw, t);
             }
-            if let Some(t) = file.id3v2() {
-                id3v2(raw, t);
-            }
+            id3v2(raw, file.id3v2());
             for p in file.pictures() {
                 raw.pictures.push(picture(&p.0));
             }
@@ -228,41 +220,27 @@ fn native(
         FileType::WavPack => {
             // APEv2 and ID3v1 only (WavPack has no ID3v2).
             let file = WavPackFile::read_from(f, opts)?;
-            if let Some(t) = file.ape() {
-                ape(raw, t);
-            }
-            if let Some(t) = file.id3v1() {
-                generic(raw, "id3v1", &Tag::from(t.clone()));
-            }
+            ape(raw, file.ape());
+            converted(raw, "id3v1", file.id3v1());
             file.into()
         }
         FileType::Ape => id3_ape!(raw, ApeFile::read_from(f, opts)?),
         FileType::Mpc => id3_ape!(raw, MpcFile::read_from(f, opts)?),
         FileType::Mp4 => {
             let file = Mp4File::read_from(f, opts)?;
-            if let Some(t) = file.ilst() {
-                mp4(raw, t);
-            }
+            mp4(raw, file.ilst());
             file.into()
         }
         FileType::Wav => {
             let file = WavFile::read_from(f, opts)?;
-            if let Some(t) = file.id3v2() {
-                id3v2(raw, t);
-            }
-            if let Some(t) = file.riff_info() {
-                generic(raw, "riff_info", &Tag::from(t.clone()));
-            }
+            id3v2(raw, file.id3v2());
+            converted(raw, "riff_info", file.riff_info());
             file.into()
         }
         FileType::Aiff => {
             let file = AiffFile::read_from(f, opts)?;
-            if let Some(t) = file.id3v2() {
-                id3v2(raw, t);
-            }
-            if let Some(t) = file.text_chunks() {
-                generic(raw, "aiff_text", &Tag::from(t.clone()));
-            }
+            id3v2(raw, file.id3v2());
+            converted(raw, "aiff_text", file.text_chunks());
             file.into()
         }
         _ => {
@@ -429,7 +407,8 @@ fn vorbis(raw: &mut RawTags, t: &VorbisComments) {
     raw.tags.push(RawTag { format: "vorbis", items: items.0 });
 }
 
-fn id3v2(raw: &mut RawTags, t: &Id3v2Tag) {
+fn id3v2(raw: &mut RawTags, t: Option<&Id3v2Tag>) {
+    let Some(t) = t else { return };
     let mut items = Items(Vec::new());
     for frame in t {
         let id = frame.id_str();
@@ -475,7 +454,8 @@ fn id3v2(raw: &mut RawTags, t: &Id3v2Tag) {
     raw.tags.push(RawTag { format, items: items.0 });
 }
 
-fn mp4(raw: &mut RawTags, t: &Ilst) {
+fn mp4(raw: &mut RawTags, t: Option<&Ilst>) {
+    let Some(t) = t else { return };
     let mut items = Items(Vec::new());
     for atom in t {
         let key = match atom.ident() {
@@ -498,7 +478,8 @@ fn mp4(raw: &mut RawTags, t: &Ilst) {
     raw.tags.push(RawTag { format: "mp4", items: items.0 });
 }
 
-fn ape(raw: &mut RawTags, t: &ApeTag) {
+fn ape(raw: &mut RawTags, t: Option<&ApeTag>) {
+    let Some(t) = t else { return };
     let mut items = Items(Vec::new());
     for item in t {
         match item.value() {
@@ -507,6 +488,16 @@ fn ape(raw: &mut RawTags, t: &ApeTag) {
         }
     }
     raw.tags.push(RawTag { format: "ape", items: items.0 });
+}
+
+/// [`generic`], for a format's own tag.
+fn converted<T: Clone>(raw: &mut RawTags, format: &'static str, t: Option<&T>)
+where
+    Tag: From<T>,
+{
+    if let Some(t) = t {
+        generic(raw, format, &Tag::from(t.clone()));
+    }
 }
 
 /// A tag through lofty's generic view: keys mapped back to the format's own names.
@@ -557,7 +548,7 @@ mod tests {
         let mut ilst = Ilst::default();
         ilst.insert(lofty::mp4::Atom::new(AtomIdent::Fourcc(*b"\xa9nam"), AtomData::UTF8("Beach Cave".into())));
         let mut raw = RawTags::default();
-        mp4(&mut raw, &ilst);
+        mp4(&mut raw, Some(&ilst));
         let json = serde_json::to_string(&raw).unwrap();
         assert!(json.contains(r#""key":"©nam""#), "{json}");
     }

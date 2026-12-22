@@ -224,8 +224,8 @@ title, album, duration → `Found(texts) | Instrumental | NotFound`, errors clas
 
 - **On by default** (like MusicBrainz lookups, owner Q17), turned off with
   `chorusd serve --lrclib false` (`CHORUS_LRCLIB=false`); `--lrclib-url`, `--lrclib-interval-ms`
-  and `--lrclib-sweep-secs` beside it. A `chorusd.toml` key waits for the config file [G-013],
-  and the server setting `lyrics_lookup` (Server → Settings, on by default) stops new lookups without a restart [G-096]. Each future source (Musixmatch, Genius) gets its own
+  and `--lrclib-sweep-secs` beside it. All of them can stand in the settings file
+  ([DEPLOY](../DEPLOY.md)), and the server setting `lyrics_lookup` (Server → Settings, on by default) stops new lookups without a restart [G-096]. Each future source (Musixmatch, Genius) gets its own
   switch [G-097].
 - A background sweep in `chorusd` (like the MusicBrainz sweep): recordings with a present copy,
   **no synced version and no instrumental verdict** (so a song with only plain lyrics, e.g. a

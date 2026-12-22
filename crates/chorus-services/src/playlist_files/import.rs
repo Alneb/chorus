@@ -1,11 +1,11 @@
 //! Import of playlists found in the library, where they are (ROADMAP A5; research/11).
 //!
-//! [`import_dir`] walks a folder for `.jspf`, `.xspf` and `.m3u8`/`.m3u` files and imports each
+//! [`import_dir`] walks a folder for `.jspf`, `.xspf`, `.csv` and `.m3u8`/`.m3u` files and imports each
 //! as a playlist of one user's:
 //!
 //! * **One playlist per name.** Files beside each other with the same stem are one playlist in
 //!   several formats (ListenBrainz exports write `x.jspf` and an `x.m3u8` of YouTube links): the
-//!   richest is read, JSPF before XSPF before M3U8.
+//!   richest is read, JSPF before XSPF before CSV before M3U8.
 //! * **Kind.** A file naming where the playlist comes from (a JSPF or XSPF `identifier` that is
 //!   an http(s) URL, e.g. `https://listenbrainz.org/playlist/<uuid>`) becomes an `external`
 //!   playlist with that `source_uri`; any other a `static` one.
@@ -193,13 +193,14 @@ async fn date_entries(store: &Store, playlist: PlaylistId, doc: &Doc) -> Result<
 }
 
 /// Rules say more than the songs they gave; JSPF carries the most of those (MBIDs, the playlist's
-/// origin), M3U8 the least.
+/// origin), M3U8 the least; a CSV has at least the ISRCs.
 fn richness(f: Format) -> u8 {
     match f {
         Format::Nsp => 0,
         Format::Jspf => 1,
         Format::Xspf => 2,
-        Format::M3u8 => 3,
+        Format::Csv => 3,
+        Format::M3u8 => 4,
     }
 }
 
@@ -259,7 +260,10 @@ pub async fn import_file(
         return Ok(done);
     }
     let Some(doc) = super::read(at.format, &bytes) else {
-        tracing::warn!(path = %rel_str, format = ?at.format, "a playlist file doesn't read as its format; skipped");
+        // Any table is a CSV: one that isn't Spotify's is no mistake.
+        if at.format != Format::Csv {
+            tracing::warn!(path = %rel_str, format = ?at.format, "a playlist file doesn't read as its format; skipped");
+        }
         return Ok(Imported::Unreadable);
     };
     let source = source_of(&doc);
@@ -600,6 +604,37 @@ mod tests {
         assert_eq!(pa, ["owner/Mix.m3u8", "owner/Mix.xspf"]);
         assert!(pb.iter().all(|x| x.starts_with("owner/mix (") && !pa.contains(x)), "{pb:?}");
         assert_eq!(std::fs::read_dir(root.join("Playlists/owner")).unwrap().count(), 4);
+    }
+
+    /// A Spotify export [G-174]: what is here plays, by ISRC however it is written; the rest is kept as it was named.
+    #[tokio::test]
+    async fn a_spotify_export_becomes_a_playlist() {
+        let (store, dir) = store().await;
+        let places = Places::load(&store, None).await.unwrap().unwrap();
+        let mut raver = file("Burial/Raver.ogg", "Raver", 3, Codec::Vorbis);
+        raver.tags.isrcs = vec![chorus_domain::id::Isrc::parse("GBAYE0601498").unwrap()];
+        add_file(&store, &raver).await;
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        tx.commit().await.unwrap();
+        let exports = dir.path().join("Spotify/CSV");
+        std::fs::create_dir_all(&exports).unwrap();
+        let rows = "Track URI,Track Name,Artist Name(s),Album Name,Duration (ms),ISRC,Added At\n\
+            spotify:track:4uLU6hMCjMI75M1A2tKUQC,Raver - 2019 Edit,Somebody,X,1000,GBAYE0601498,2021-03-04T05:06:07Z\n\
+            spotify:track:4uLU6hMCjMI75M1A2tKUQD,Elsewhere,One;Two,Y,2000,,2022-03-04T05:06:07Z\n";
+        std::fs::write(exports.join("night_drive.csv"), rows).unwrap();
+        std::fs::write(exports.join("costs.csv"), "date,amount\n2024-01-01,3\n").unwrap();
+
+        let r = import_dir(&store, &places, owner, dir.path()).await.unwrap();
+        assert_eq!((r.created, r.unreadable, r.entries, r.unresolved), (1, 1, 2, 1), "{r:?}");
+        let p = store.all_playlist_ids().await.unwrap()[0];
+        let place = store.playlist_place(p).await.unwrap().unwrap();
+        assert_eq!((place.name.as_str(), place.folders.as_slice()), ("night_drive", &["Spotify".to_owned()][..]));
+        let entries = store.playlist_entries(owner, p).await.unwrap();
+        assert!(entries[0].matched.recording().is_some(), "{entries:?}");
+        assert_eq!(entries[1].hints.artist.as_deref(), Some("One, Two"));
+        assert_eq!(entries[1].added_at, UnixMs(1_646_370_367_000));
+        assert_eq!(import_dir(&store, &places, owner, dir.path()).await.unwrap().unchanged, 1);
     }
 
     /// A Navidrome smart playlist becomes one here, follows its file, and stays deleted.
