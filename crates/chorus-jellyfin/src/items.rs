@@ -238,7 +238,7 @@ async fn wish(app: &JellyfinState, call: &Call, kind: ListKind, mut scope: ListS
     {
         scope.genres = Some(ids);
     }
-    let named = call.list("genres");
+    let named = call.names("genres");
     if !named.is_empty() {
         let mut ids = Vec::new();
         for name in named {

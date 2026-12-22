@@ -163,6 +163,19 @@ impl Call {
         self.get(name)?.parse().ok()
     }
 
+    /// A list of names, which only `|` parts: there are commas in "Folk, World, & Country".
+    pub fn names(&self, name: &str) -> Vec<&str> {
+        let values = self.query.iter().filter(|(k, _)| k == name).flat_map(|(_, v)| v.split('|'));
+        values.map(str::trim).filter(|v| !v.is_empty()).collect()
+    }
+
+    /// Where in the song to start, in whole seconds; `None` from its beginning.
+    pub fn start_secs(&self) -> Option<u32> {
+        // Ten million ticks a second: seven minutes are more than a `u32` holds.
+        let ticks: u64 = self.get("starttimeticks")?.parse().ok()?;
+        u32::try_from(ticks / 10_000_000).ok().filter(|s| *s > 0)
+    }
+
     /// The first list item, and how many: Jellyfin's paging.
     pub fn page(&self) -> (usize, usize) {
         let of = |name| self.number(name).and_then(|n| usize::try_from(n).ok());
@@ -332,6 +345,20 @@ mod tests {
             req = req.header(*k, *v);
         }
         Call::read(req.body(Body::empty()).unwrap()).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_comma_is_part_of_a_genre() {
+        let c = call("/jellyfin/Items?Genres=Folk%2C%20World%2C%20%26%20Country%7CJazz&Genres=Dub", &[]).await;
+        assert_eq!(c.names("genres"), ["Folk, World, & Country", "Jazz", "Dub"]);
+    }
+
+    #[tokio::test]
+    async fn a_song_starts_where_the_app_says() {
+        for (ticks, secs) in [("12000000000", Some(1_200)), ("95000000", Some(9)), ("0", None), ("-1", None)] {
+            let uri = format!("/jellyfin/Audio/x/stream?StartTimeTicks={ticks}");
+            assert_eq!(call(&uri, &[]).await.start_secs(), secs, "{ticks}");
+        }
     }
 
     #[tokio::test]
