@@ -215,6 +215,7 @@ private fun Pages(nav: Nav) {
           Side.DELETED -> DeletedScreen()
           Side.SCROBBLERS -> ScrobblersScreen()
           Side.MARKS -> MyChangesScreen()
+          Side.HOME -> ShelvesScreen()
           Side.IMPORTS -> ImportsScreen()
           Side.DOWNLOADS -> DownloadsScreen()
         }

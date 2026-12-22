@@ -32,7 +32,7 @@ PAGE = ROOT / "docs" / "reports" / "STATUS.md"
 # Tables the schema keeps ready and the code doesn't fill yet, with the gap that will.
 RESERVED_TABLES = {
     "label": "G-057", "release_label": "G-057", "series": "G-057", "release_group_series": "G-057",
-    "work": "G-019", "work_alias": "G-019", "recording_work": "G-019", "recording_relation": "G-019",
+    "work": "G-019", "work_alias": "G-019", "recording_work": "G-019",
     "artist_relation": "G-018", "release_video": "G-057", "mb_redirect": "G-443",
 }
 # Tables whose statements take the name from a list or a trigger: in use, though no statement spells them.

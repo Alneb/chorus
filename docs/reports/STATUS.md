@@ -5,7 +5,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## Schema
 
-23 migrations, 106 tables, 95 in use.
+25 migrations, 107 tables, 97 in use.
 
 | Kept ready, not in use | Waits for |
 |---|---|
@@ -20,7 +20,6 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 | `library_root.scan_rules` | G-443 |
 | `mb_redirect` | G-443 |
 | `medium.disc_id` | G-443 |
-| `recording_relation` | G-019 |
 | `recording_work` | G-019 |
 | `release_group_series` | G-057 |
 | `release_label` | G-057 |
@@ -31,14 +30,14 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 
 ## API
 
-224 operations.
+226 operations.
 
 | Area | Operations | The web calls | Needs no page | Not in the web yet | No test reaches |
 |---|---:|---:|---:|---:|---:|
 | accounts | 10 | 9 | 1 | 0 | 0 |
 | admin | 34 | 34 | 0 | 0 | 0 |
 | auth | 15 | 7 | 8 | 0 | 0 |
-| connect | 2 | 2 | 0 | 0 | 0 |
+| connect | 4 | 4 | 0 | 0 | 0 |
 | curation | 33 | 31 | 2 | 0 | 0 |
 | discover | 11 | 10 | 0 | 1 | 0 |
 | imports | 3 | 3 | 0 | 0 | 0 |

@@ -64,6 +64,7 @@ fun SettingsScreen() {
 @Composable
 private fun LookSettings(looks: Looks, choose: (Looks) -> Unit) {
   val menus = LocalMenus.current
+  val nav = LocalNav.current
   val dark = LocalTheme.current == looks.theme.night
   Column(Modifier.padding(horizontal = GUTTER)) {
     Text("Look", Modifier.padding(top = 18.dp), style = Type.heading)
@@ -71,6 +72,7 @@ private fun LookSettings(looks: Looks, choose: (Looks) -> Unit) {
     Choose("Light or dark", Hours.entries.map { it.says }, looks.hours.ordinal) { choose(looks.copy(hours = Hours.entries[it])) }
     Choose("Layout", Frame.entries.map { it.says }, looks.frame.ordinal) { choose(looks.copy(frame = Frame.entries[it])) }
     Toggle("Colours from covers", "The player and an album’s page take a little of the cover’s colour", looks.coverColour) { choose(looks.copy(coverColour = it)) }
+    Goes("Home page", "Which shelves it has, and in what order") { nav.go(Screen.Aside(Side.HOME)) }
   }
 }
 

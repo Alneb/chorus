@@ -11,6 +11,7 @@ import coil3.request.crossfade
 import org.chorus.android.ui.CoverFetcher
 import org.chorus.android.ui.CoverKeyer
 import org.chorus.android.ui.Looks
+import org.chorus.android.ui.Shelves
 
 /** The process: the core and what the screens follow live as long as it does. */
 class ChorusApp : Application(), SingletonImageLoader.Factory {
@@ -18,6 +19,7 @@ class ChorusApp : Application(), SingletonImageLoader.Factory {
     super.onCreate()
     Vm.ready(this)
     Looks.read(this)
+    Shelves.read(this)
     model = Model(this)
   }
 

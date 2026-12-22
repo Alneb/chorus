@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -106,7 +107,7 @@ fun HomeScreen() {
     Bar()
     Empty()
   }
-  Shelves(if (LocalAway.current) home.here() else home, lists.albums)
+  Page(if (LocalAway.current) home.here() else home, lists.albums)
 }
 
 /** Of what the home page shows, what plays without the server. */
@@ -120,8 +121,9 @@ private fun Home.here() = copy(
 )
 
 @Composable
-private fun Shelves(home: Home, albums: List<Album>) {
+private fun Page(home: Home, albums: List<Album>) {
   val away = LocalAway.current
+  val shelves by Shelves.chosen.collectAsStateWithLifecycle()
   val here = remember(albums, away) { if (away) albums.filter { it.here > 0u }.take(HERE_SHOWN) else emptyList() }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
@@ -130,33 +132,39 @@ private fun Shelves(home: Home, albums: List<Album>) {
       if (away) item("here") {
         Section("On this phone")
         if (here.isEmpty()) Text("No album yet. With a connection, open one and tap the arrow: it then plays anywhere.", Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft)
-        else Shelf(here, tile)
+        else Covers(here, tile)
       }
-      if (home.recent.isNotEmpty()) item("recent") { Again(home.recent.take(AGAIN)) }
-      if (home.songs.isNotEmpty()) {
-        item("often") { MonthHead() }
-        itemsIndexed(home.songs, { _, s -> "often ${s.song.id}" }) { i, s -> OftenLine(s, i) }
-      }
-      home.week?.let { week -> item("week") { YourWeek(week) } }
-      if (home.month.isNotEmpty()) item("month") {
-        Section("This month’s albums")
-        val plays = home.month.associate { it.album.id to plays(it.plays) }
-        Shelf(home.month.map { it.album }, tile) { plays[it.id].orEmpty() }
-      }
-      if (home.missed.isNotEmpty()) item("missed") {
-        Section("Not heard for a while")
-        val now = System.currentTimeMillis()
-        val last = home.missed.associate { it.album.id to "last ${ago(now - it.lastMs)}" }
-        Shelf(home.missed.map { it.album }, tile) { last[it.id].orEmpty() }
-      }
-      if (home.newest.isNotEmpty()) item("newest") {
-        Section("Newly added")
-        Shelf(home.newest, tile)
-      }
-      if (home.random.isNotEmpty()) item("random") {
-        Section("Picked at random")
-        Shelf(home.random, tile)
-      }
+      for (shelf in shelves.shown()) shelf(shelf, home, tile)
+    }
+  }
+}
+
+private fun LazyListScope.shelf(which: Shelf, home: Home, tile: Dp) {
+  when (which) {
+    Shelf.RECENT -> if (home.recent.isNotEmpty()) item("recent") { Again(home.recent.take(AGAIN)) }
+    Shelf.OFTEN -> if (home.songs.isNotEmpty()) {
+      item("often") { MonthHead() }
+      itemsIndexed(home.songs, { _, s -> "often ${s.song.id}" }) { i, s -> OftenLine(s, i) }
+    }
+    Shelf.WEEK -> home.week?.let { week -> item("week") { YourWeek(week) } }
+    Shelf.MONTH -> if (home.month.isNotEmpty()) item("month") {
+      Section("This month’s albums")
+      val plays = home.month.associate { it.album.id to plays(it.plays) }
+      Covers(home.month.map { it.album }, tile) { plays[it.id].orEmpty() }
+    }
+    Shelf.MISSED -> if (home.missed.isNotEmpty()) item("missed") {
+      Section("Not heard for a while")
+      val now = System.currentTimeMillis()
+      val last = home.missed.associate { it.album.id to "last ${ago(now - it.lastMs)}" }
+      Covers(home.missed.map { it.album }, tile) { last[it.id].orEmpty() }
+    }
+    Shelf.NEWEST -> if (home.newest.isNotEmpty()) item("newest") {
+      Section("Newly added")
+      Covers(home.newest, tile)
+    }
+    Shelf.RANDOM -> if (home.random.isNotEmpty()) item("random") {
+      Section("Picked at random")
+      Covers(home.random, tile)
     }
   }
 }
@@ -219,7 +227,7 @@ private fun OftenLine(often: Often, at: Int) {
 }
 
 @Composable
-private fun Shelf(albums: List<Album>, tile: Dp, under: (Album) -> String = { it.artist }) {
+private fun Covers(albums: List<Album>, tile: Dp, under: (Album) -> String = { it.artist }) {
   LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
     items(albums, { it.id }) { AlbumTile(it, tile, under = under(it)) }
   }
