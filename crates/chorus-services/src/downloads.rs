@@ -40,6 +40,7 @@ use tracing::{info, warn};
 
 use crate::art::{self, ArtCache};
 use crate::discover::{Discover, StreamCache};
+use crate::disk_cache::Part;
 use crate::library_writes::{LibraryWrite, permit};
 use crate::scans::Scans;
 use crate::transcode::{Source, Transcoder};
@@ -343,17 +344,6 @@ enum Trouble {
 
 fn later(e: impl std::fmt::Display) -> Trouble {
     Trouble::Later(e.to_string())
-}
-
-/// A file being made: removed when dropped, unless it was moved into place first (then it isn't
-/// there any more). A stopped download leaves nothing behind.
-#[derive(Debug)]
-struct Part(PathBuf);
-
-impl Drop for Part {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
 }
 
 /// A song's audio, made, with all its filing needs.

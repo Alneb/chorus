@@ -5,9 +5,12 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use tracing::debug;
+
+/// A `.part` nobody wrote to for this long was left by a server that stopped in the middle.
+const ABANDONED: Duration = Duration::from_secs(24 * 60 * 60);
 
 static PART_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -20,24 +23,41 @@ pub fn part_path(entry: &Path) -> PathBuf {
     entry.with_file_name(name)
 }
 
+/// A file being made: removed when dropped, unless it was moved into place first (then it isn't
+/// there any more). Whoever stops waiting for it (a client that hangs up) leaves nothing behind.
+#[derive(Debug)]
+pub(crate) struct Part(pub(crate) PathBuf);
+
+impl Part {
+    /// The temporary name of `entry` ([`part_path`]).
+    pub(crate) fn of(entry: &Path) -> Self {
+        Self(part_path(entry))
+    }
+}
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// Mark `entry` as just used. Failure only affects eviction order.
 pub fn touch(entry: &Path) {
     let _ = std::fs::File::options().write(true).open(entry).and_then(|f| f.set_modified(SystemTime::now()));
 }
 
-/// Write `bytes` as `entry` atomically (`.part` → rename).
+/// Write `bytes` as `entry` atomically (`.part` → rename). Nothing is left behind when it fails.
 pub fn write_entry(entry: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let part = part_path(entry);
-    std::fs::write(&part, bytes)?;
-    std::fs::rename(&part, entry).inspect_err(|_| {
-        let _ = std::fs::remove_file(&part);
-    })
+    let part = Part::of(entry);
+    std::fs::write(&part.0, bytes)?;
+    std::fs::rename(&part.0, entry)
 }
 
 /// Delete least-recently-used entries of `dir` until it fits `budget` bytes; returns the bytes
-/// left. `.part` files (writes in progress) are neither counted nor deleted. Blocking: call from
-/// a blocking task.
+/// left. `.part` files (writes in progress) are neither counted nor deleted, except those a server
+/// that stopped left long ago. Blocking: call from a blocking task.
 pub fn trim(dir: &Path, budget: u64, what: &'static str) -> u64 {
+    drop_abandoned(dir);
     let mut entries: Vec<(SystemTime, u64, PathBuf)> =
         entries(dir).filter_map(|(p, m)| Some((m.modified().ok()?, m.len(), p))).collect();
     let mut total: u64 = entries.iter().map(|(_, n, _)| n).sum();
@@ -52,6 +72,17 @@ pub fn trim(dir: &Path, budget: u64, what: &'static str) -> u64 {
         }
     }
     total
+}
+
+/// Delete the `.part` files nobody has written to for [`ABANDONED`].
+fn drop_abandoned(dir: &Path) {
+    let parts = std::fs::read_dir(dir).into_iter().flatten().filter_map(Result::ok);
+    for part in parts.filter(|e| e.path().extension().is_some_and(|x| x == "part")) {
+        let written = part.metadata().and_then(|m| m.modified()).ok();
+        if written.and_then(|t| t.elapsed().ok()).is_some_and(|age| age > ABANDONED) {
+            let _ = std::fs::remove_file(part.path());
+        }
+    }
 }
 
 /// The cache's own entries in `dir`: its files, without writes in progress (`.part`) or
@@ -133,14 +164,15 @@ impl Budget {
 
     /// `bytes` of new entries were written: trim (on a blocking thread) only if that goes over.
     pub async fn added(&self, bytes: u64) {
-        let before = self.used.load(Ordering::Relaxed);
-        let now = if before == u64::MAX { u64::MAX } else { before.saturating_add(bytes) };
-        if now != u64::MAX && now <= self.limit() {
-            self.used.store(now, Ordering::Relaxed);
-            return;
-        }
+        let limit = self.limit();
+        // In one step: entries that finish together all count.
+        let fits = self.used.try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+            used.checked_add(bytes).filter(|now| *now <= limit && *now != u64::MAX)
+        });
         // Unknown yet, or over budget.
-        self.walk().await;
+        if fits.is_err() {
+            self.walk().await;
+        }
     }
 
     /// Walk once (trimming if needed) and take the true total.
@@ -175,6 +207,51 @@ mod tests {
         b.added(100).await; // 300 > 250: walk, evict the oldest
         assert!(!old.exists());
         assert_eq!(b.used.load(Ordering::Relaxed), 200);
+    }
+
+    /// Entries that finish at the same time are all counted.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn entries_added_together_all_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = std::sync::Arc::new(Budget::new(dir.path().to_owned(), 1_000_000, "test"));
+        b.added(0).await; // the first call walks: nothing there
+        let adding: Vec<_> = (0..8)
+            .map(|_| {
+                let b = b.clone();
+                tokio::spawn(async move {
+                    for _ in 0..10_000 {
+                        b.added(1).await;
+                    }
+                })
+            })
+            .collect();
+        for a in adding {
+            a.await.unwrap();
+        }
+        assert_eq!(b.used.load(Ordering::Relaxed), 80_000);
+    }
+
+    /// A write that fails, and one whose maker went away, leave no `.part`; one a stopped server
+    /// left is deleted once it is a day old.
+    #[test]
+    fn no_part_is_left_for_good() {
+        let dir = tempfile::tempdir().unwrap();
+        let count = || std::fs::read_dir(dir.path()).unwrap().count();
+        let entry = dir.path().join("a.jpg");
+        std::fs::create_dir(&entry).unwrap(); // in the way: the rename fails
+        assert!(write_entry(&entry, &[0; 10]).is_err());
+        assert_eq!(count(), 1);
+        let part = Part::of(&entry);
+        std::fs::write(&part.0, [0; 10]).unwrap();
+        drop(part);
+        assert_eq!(count(), 1);
+
+        let left = part_path(&entry);
+        std::fs::write(&left, [0; 10]).unwrap();
+        let old = SystemTime::now() - ABANDONED - Duration::from_secs(60);
+        std::fs::File::options().write(true).open(&left).unwrap().set_modified(old).unwrap();
+        trim(dir.path(), 1000, "test");
+        assert!(!left.exists());
     }
 
     #[test]
