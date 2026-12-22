@@ -27,6 +27,7 @@ import { standing } from "../standing.svelte";
 
 export type { Subject } from "../actions/model";
 import { deviceLabel, deviceOrder } from "./devices";
+import { sleepItem } from "./sleep.svelte";
 
 /** Ask for a name and make a playlist, with these songs in it. */
 export async function newPlaylist(tracks: readonly Track[] = []): Promise<void> {
@@ -373,6 +374,7 @@ function label(a: Action, s: Subject, of: Target | undefined): string {
 /** The menu of this thing, from the model. */
 export function itemsFor(s: Subject, e: MouseEvent, of: Target | undefined): Item[] {
   const list = actionsFor(s, can(s));
+  const more = s.kind === "songs" && s.place.in === "playing" ? [sleepItem(e)] : [];
   return list.map((a, i): Item => {
     const spec = specOf(a);
     const on = checked(a, s, of);
@@ -383,7 +385,7 @@ export function itemsFor(s: Subject, e: MouseEvent, of: Target | undefined): Ite
       ...(startsSection(list, i) ? { split: true } : {}),
       act: () => { run(a, s, e, of); },
     };
-  });
+  }).concat(more);
 }
 
 /** Open its menu: the "…" button, a right click, a long press, the menu key. */
