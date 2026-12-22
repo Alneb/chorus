@@ -620,7 +620,7 @@ impl Hub {
     }
 
     /// Keep what a message, a departure or a tick answered: written beside the caller, which goes on.
-    pub fn save_later(&self, svc: crate::Services<'_'>, user: Id<User>, save: Option<SavePosition>) {
+    pub fn save_later(&self, svc: crate::Services<'_>, user: Id<User>, save: Option<SavePosition>) {
         if let Some(position) = save {
             self.saver.save(svc.store, user, position);
         }
