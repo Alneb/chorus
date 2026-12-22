@@ -18,6 +18,7 @@ use chorus_client_core::login::Server as LoginServer;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::Uid;
 use chorus_domain::queue::QueueOp;
+use chorus_domain::smart::SmartRules;
 use chorus_wire::curation::LibraryRef;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -365,9 +366,12 @@ async fn call_every_method(server: &support::Server) -> Seen {
     // Playlists.
     let made = api.create_playlist("Layers", None).await.unwrap();
     let pl = made.id;
+    let loved: SmartRules = de(json!({"rules": [{"about": "loved", "yes": true}]}));
     seen.note(&api.playlists().await);
     seen.note(&api.playlist(pl).await);
     seen.note(&api.patch_playlist(pl, &de(json!({}))).await);
+    seen.note(&api.preview_smart_playlist(&loved).await);
+    seen.note(&api.create_smart_playlist("Loved", loved).await);
     seen.note(&api.copy_playlist(pl, &de(json!({}))).await);
     let added = api.add_entries(pl, vec![rec], None).await.unwrap();
     let entry = added.entries[0];

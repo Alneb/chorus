@@ -134,6 +134,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
 | Browse playlists | `playlists` |  |  |
 | Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |
+| Smart playlists: rules fill a playlist | `make_smart_playlist`, `playlist_rules`, `preview_rules`, `change_rules` |  |  |
 | A playlist's entries (add, remove, move, match an unmatched entry; love every song) | `add_to_playlist`, `take_out`, `move_in_playlist`, `seek_entry`, `pick_entry`, `love_playlist` |  |  |
 | A playlist's history and undo | `playlist_changes`, `undo_playlist_change` |  |  |
 | Share a playlist (members by user name) | `members`, `share`, `unshare` |  |  |

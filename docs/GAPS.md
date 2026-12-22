@@ -56,11 +56,11 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 34 | 7 | 18 | 59 |
 | B: discovery (M8 stream tier) | 17 | 19 | 25 | 61 |
-| C: TUI (rest of M3) | 36 | 14 | 19 | 69 |
+| C: TUI (rest of M3) | 36 | 15 | 18 | 69 |
 | D: web (M6) | 21 | 11 | 21 | 53 |
 | E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 8 | 31 | 43 |
-| **all** | 125 | 71 | 149 | 345 |
+| **all** | 125 | 72 | 148 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 37 | 15 | 9 | 61 |
 | M4 | 15 | 9 | 22 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
-| M6 | 16 | 11 | 21 | 48 |
+| M6 | 16 | 12 | 20 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 17 | 17 | 25 | 59 |
 | M9 | 0 | 2 | 4 | 6 |
@@ -190,7 +190,7 @@ would belong to.
 | G-114 | partial | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) **Built (2026-12-12):** equal-power crossfade in the engine. **2026-12-22:** chosen in both apps' settings and the TUI's. Left: the web. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-115 | done | M3 | C | Vanilla parity: a sleep timer **Done (session 017):** client-core `sleep::SleepTimer`; `Z` in the TUI (15–90 minutes, end of track, off) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-116 | partial | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4). **Built:** `GET /api/listens/albums` and `/songs` (last or most played first, optionally of the last days), Subsonic `recent` and `frequent`, client-core, the web's Home. Left: a list in the TUI | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
-| G-117 | missing | M6 | C | Vanilla parity: smart playlists (rules over the library and listens, Navidrome `.nsp`-style; owner's order: step 5) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
+| G-117 | partial | M6 | C | Vanilla parity: smart playlists (rules over the library and listens, Navidrome `.nsp`-style; owner's order: step 5). **Built:** 14 kinds of rule, 11 orders and a limit (`chorus_domain::smart`), kept as ordinary entries so Subsonic, files and offline play have them, filled again every 10 minutes; edited in the web and the Kotlin app with a count of what they hold. Left: editing them in the TUI; reading `.nsp` files | [STORE](design/STORE.md), [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-118 | partial | M3 | C | Vanilla parity: sort options on every list in every client (owner's order: step 3) **Built (session 016):** the TUI Library's sorts (G-226); other lists and clients still to do | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-119 | done | M6 | D | Vanilla parity: browse by composer (the credit roles exist in the schema) **Built (session 017):** composers read from the files' tags; web, TUI (`g c`). Left to MusicBrainz sources: other roles. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-120 | done | M6 | D | Vanilla parity: browse by year and decade **Built (session 017):** every client and Subsonic `byYear`. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |

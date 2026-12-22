@@ -34,6 +34,7 @@ mod playlists;
 mod rest;
 mod shelf;
 mod sign_in;
+mod smart;
 mod sound;
 mod steer;
 pub mod views;

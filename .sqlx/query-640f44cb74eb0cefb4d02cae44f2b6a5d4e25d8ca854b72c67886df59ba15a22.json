@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT rules FROM playlist WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "rules",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist",
+            "name": "rules"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "640f44cb74eb0cefb4d02cae44f2b6a5d4e25d8ca854b72c67886df59ba15a22"
+}

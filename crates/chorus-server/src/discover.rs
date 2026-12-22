@@ -545,7 +545,8 @@ pub fn background(
     let (store, discover, art) = (api.store.clone(), api.discover.clone(), api.art.clone());
     let mut sweeps = vec![
         looking_for_saved(store.clone(), discover.clone(), metadata, art.clone(), key.clone()),
-        looking_up_playlist_songs(store, discover.clone(), art.clone(), key.clone()),
+        looking_up_playlist_songs(store.clone(), discover.clone(), art.clone(), key.clone()),
+        crate::smart::filling(store),
         looking_up_listens(api.scrobbles.clone(), discover, art, key),
     ];
     sweeps.extend(keeping(api, db).context("preparing the stream cache")?);

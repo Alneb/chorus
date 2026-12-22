@@ -84,6 +84,8 @@ pub struct Playlist {
     pub entries: u32,
     /// The person may add to it (owner or editor).
     pub editable: bool,
+    /// Rules fill it.
+    pub smart: bool,
     /// It is theirs: they may rename and delete it.
     pub mine: bool,
     /// When it was made, and when a song was last added; an older server doesn't say.
@@ -467,7 +469,7 @@ async fn playlists(
             Err(ReadError::NotFound | ReadError::Api(_)) => (Vec::new(), Vec::new()),
             Err(ReadError::Mirror(e)) => return Err(e),
         };
-        let editable = p.access != chorus_domain::playlist::Access::Viewer;
+        let editable = p.kind.by_hand() && p.access != chorus_domain::playlist::Access::Viewer;
         out.push(Playlist {
             id: p.id,
             name: p.name,
@@ -476,6 +478,7 @@ async fn playlists(
             places,
             entries: p.entries,
             editable,
+            smart: p.kind == chorus_domain::playlist::PlaylistKind::Smart,
             mine: p.access == chorus_domain::playlist::Access::Owner,
             created_at: p.created_at,
             last_added_at: p.last_added_at,

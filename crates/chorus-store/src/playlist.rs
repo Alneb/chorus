@@ -109,7 +109,7 @@ pub struct FolderRow {
     pub name: String,
 }
 
-fn corrupt(column: &'static str, value: impl std::fmt::Display) -> StoreError {
+pub(crate) fn corrupt(column: &'static str, value: impl std::fmt::Display) -> StoreError {
     StoreError::Corrupt { table: "playlist_entry", column, value: value.to_string() }
 }
 
@@ -404,7 +404,12 @@ impl Store {
 
 impl WriteTx {
     /// The access `user` has, or the error to answer with when it isn't `enough`.
-    async fn require(&mut self, user: UserId, playlist: PlaylistId, enough: fn(Access) -> bool) -> Result<Access> {
+    pub(crate) async fn require(
+        &mut self,
+        user: UserId,
+        playlist: PlaylistId,
+        enough: fn(Access) -> bool,
+    ) -> Result<Access> {
         let (u, p) = (user.raw(), playlist.raw());
         let row = sqlx::query!(
             r#"SELECT p.owner_id, (SELECT role FROM playlist_member m JOIN user g ON g.id = m.user_id AND g.guest = 0
@@ -427,15 +432,20 @@ impl WriteTx {
     }
 
     /// [`Self::require`] for changing entries: owner or editor, and not a playlist chorus
-    /// refreshes (`generated`: read-only; "save a copy" makes an editable one).
+    /// refreshes or rules fill (read-only; "save a copy" makes an editable one).
     pub(crate) async fn require_entry_edit(&mut self, user: UserId, playlist: PlaylistId) -> Result<Access> {
         let access = self.require(user, playlist, Access::edits_entries).await?;
         let p = playlist.raw();
         let kind = sqlx::query_scalar!("SELECT kind FROM playlist WHERE id = ?", p).fetch_one(self.conn()).await?;
-        if PlaylistKind::parse(&kind) == Some(PlaylistKind::Generated) {
-            return Err(StoreError::Forbidden("chorus refreshes this playlist; save a copy to edit it"));
+        match PlaylistKind::parse(&kind) {
+            Some(PlaylistKind::Generated) => {
+                Err(StoreError::Forbidden("chorus refreshes this playlist; save a copy to edit it"))
+            }
+            Some(PlaylistKind::Smart) => {
+                Err(StoreError::Forbidden("its rules fill this playlist; change them, or save a copy to edit it"))
+            }
+            _ => Ok(access),
         }
-        Ok(access)
     }
 
     /// Bump the revision and tell the owner and every member.
@@ -1086,7 +1096,7 @@ impl WriteTx {
     }
 
     /// Write one entry at `key`.
-    async fn insert_entry(
+    pub(crate) async fn insert_entry(
         &mut self,
         playlist: PlaylistId,
         key: &SortKey,

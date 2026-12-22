@@ -13,7 +13,8 @@
   import Fetch from "../lib/ui/Fetch.svelte";
   import { songDrop } from "../lib/ui/drag.svelte";
   import Icon from "../lib/ui/Icon.svelte";
-  import { sharing } from "../lib/ui/sharing.svelte";
+  import { ruling, sharing } from "../lib/ui/sharing.svelte";
+  import Rules from "../lib/ui/Rules.svelte";
   import KeepHere from "../lib/ui/KeepHere.svelte";
   import Load from "../lib/ui/Load.svelte";
   import Match from "../lib/ui/Match.svelte";
@@ -121,7 +122,7 @@
 </script>
 
 <Load {load} last={() => playlist.last(id)}>
-  {#snippet children({ playlist: p, entries, members })}
+  {#snippet children({ playlist: p, entries, members, rules })}
     {@const rows = placed?.of === entries ? placed.rows : here(entries)}
     {@const tracks = rows.map((r) => r.track)}
     {@const mine = editable(p)}
@@ -140,6 +141,7 @@
         <button type="button" class="quiet" disabled={ids.length === 0} onclick={() => { player.shuffle({ kind: "playlist", id }, ids); }}>
           <Icon name="shuffle" />Shuffle
         </button>
+        {#if rules !== undefined && rules !== null && p.access === "owner"}<button type="button" class="quiet" aria-pressed={ruling.open === id} onclick={() => { ruling.open = ruling.open === id ? undefined : id; }}><Icon name="settings" />Rules</button>{/if}
         <KeepHere kind="playlist" {id} title={p.name} />
         <Fetch title={p.name} songs={tracks.map((t) => t.recording)} missing={ownable(tracks).length} start={(format) => download(ownable(tracks), format)} />
         <button type="button" class="round" aria-label="More about {p.name}" onclick={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}><Icon name="more" /></button>
@@ -147,9 +149,10 @@
       {#snippet views()}<SortBy view={{ playlist: id }} />{/snippet}
     </PageHead>
     {#if sharing.open === id}<Sharing {id} name={p.name} {members} close={() => { sharing.open = undefined; }} />{/if}
+    {#if ruling.open === id && rules !== undefined && rules !== null}<Rules {id} {rules} close={() => { ruling.open = undefined; }} />{/if}
     <div {@attach songDrop((t) => { notices.attempt(add(p, t)); }, mine)} {@attach mine ? pasting(p) : undefined}>
     {#if entries.length === 0}
-      <p class="soft empty">Nothing in it yet. Add songs from their menu (“Add to a playlist…”), or drag them onto this list in the side bar.</p>
+      <p class="soft empty">{#if p.kind === "smart"}No song meets its rules now.{:else}Nothing in it yet. Add songs from their menu (“Add to a playlist…”), or drag them onto this list in the side bar.{/if}</p>
     {:else}
       <SongTable
         {tracks}

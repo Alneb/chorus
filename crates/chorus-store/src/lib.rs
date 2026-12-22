@@ -64,6 +64,7 @@ mod scrobble;
 mod search;
 mod settings;
 mod sink;
+mod smart;
 mod suggestion;
 mod sync;
 mod track_order;
@@ -140,6 +141,7 @@ pub use scrobble::{
 #[cfg(any(test, feature = "test-util"))]
 pub use sink::test_support as sink_test_support;
 pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
+pub use smart::{Asked, SmartPlaylist};
 pub use suggestion::{Suggestion, SuggestionKind};
 pub use sync::{ChangeEntry, SyncWindow, Waiting};
 pub use track_order::TrackOrder;

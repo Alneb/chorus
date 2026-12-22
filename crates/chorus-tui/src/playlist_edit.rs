@@ -274,6 +274,7 @@ mod tests {
             places: vec![],
             entries: 0,
             editable,
+            smart: false,
             mine: editable,
             created_at: None,
             last_added_at: None,

@@ -19,6 +19,7 @@ use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
 use chorus_domain::playlist::FolderContents;
 use chorus_domain::scope::{PlaylistsScope, Scope};
+use chorus_domain::smart::SmartRules;
 use chorus_services::discover::identify::NotFound;
 use chorus_services::model::{EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow, PlaylistRow, TransferBy};
 use chorus_services::playlists::{Finder, FoundEntry};
@@ -26,7 +27,7 @@ use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryDto, EntryFound, EntryLookup, FindEntry, FolderDto,
     FolderPatch, LikeAll, LikedAll, MatchEntry, MemberDto, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail,
     PlaylistDto, PlaylistEditDto, PlaylistEditOp, PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries,
-    RestoreImport, Restored, SetMember, TransferPlaylist,
+    RestoreImport, Restored, SetMember, SmartPreview, TransferPlaylist,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -160,10 +161,10 @@ pub async fn list(
     Ok(Json(PlaylistList { playlists: playlist_dtos(&state, rows).await?, folders }))
 }
 
-/// A new, empty playlist of the caller's.
+/// A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest).
 #[utoipa::path(post, operation_id = "create_playlist", path = "/api/playlists", tag = "playlists", request_body = NewPlaylist,
     security(("device_key" = ["playlists"]), ("session" = [])),
-    responses((status = 201, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody, description = "no such folder of the caller's")))]
+    responses((status = 201, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody, description = "no such folder of the caller's")))]
 pub async fn create(
     auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
@@ -171,8 +172,41 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<PlaylistDto>), ApiError> {
     let user = me(&auth.principal);
     let folder = opt_row(&state, body.folder).await?;
-    let id = state.svc().playlists().create_playlist(user, folder, &body.name).await.map_err(service_err)?;
+    let id = match body.rules {
+        Some(rules) => {
+            no_guest(&auth.principal)?;
+            state.svc().smart().create(user, folder, &body.name, rules).await
+        }
+        None => state.svc().playlists().create_playlist(user, folder, &body.name).await,
+    }
+    .map_err(service_err)?;
     Ok((StatusCode::CREATED, Json(playlist_dto(&state, user, id).await?)))
+}
+
+/// Rules draw from the whole library, which a guest doesn't see.
+fn no_guest(p: &Principal) -> Result<(), ApiError> {
+    guest(p).map_or(Ok(()), |_| Err(ApiError::NotAllowed("a guest has no smart playlists")))
+}
+
+/// How many songs a preview shows.
+const PREVIEWED: usize = 20;
+
+/// How many songs these rules would hold, and the first of them.
+#[utoipa::path(post, operation_id = "preview_smart_playlist", path = "/api/playlists/preview", tag = "playlists",
+    request_body = SmartRules, security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = SmartPreview), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody)))]
+pub async fn preview(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(rules): Json<SmartRules>,
+) -> Result<Json<SmartPreview>, ApiError> {
+    let songs = state.svc().smart().preview(me(&auth.principal), &rules).await.map_err(service_err)?;
+    let shown = songs.get(..PREVIEWED).unwrap_or(&songs);
+    let mut tracks = tracks_for(&state, &Urls::for_principal(&auth.principal), shown).await?;
+    Ok(Json(SmartPreview {
+        songs: u32::try_from(songs.len()).unwrap_or(u32::MAX),
+        first: shown.iter().filter_map(|r| tracks.remove(r)).collect(),
+    }))
 }
 
 /// One playlist with its members and entries in order.
@@ -192,10 +226,11 @@ pub async fn get(
         playlist,
         members: members(&state, user, id).await?,
         entries: entry_dtos(&state, &urls, entries).await?,
+        rules: state.svc().smart().rules(user, id).await.map_err(service_err)?,
     }))
 }
 
-/// Rename and/or move to a folder (owner only).
+/// Rename, move to a folder, and/or change a smart playlist's rules (owner only).
 #[utoipa::path(patch, operation_id = "patch_playlist", path = "/api/playlists/{id}", tag = "playlists", params(("id" = PlaylistUid, Path)),
     request_body = PlaylistPatch, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
@@ -210,6 +245,10 @@ pub async fn patch(
         Some(w) => Some(opt_row(&state, w.folder()).await?),
         None => None,
     };
+    if let Some(rules) = body.rules {
+        no_guest(&auth.principal)?;
+        state.svc().smart().set_rules(user, id, rules).await.map_err(service_err)?;
+    }
     state.svc().playlists().update_playlist(user, id, body.name.as_deref(), folder).await.map_err(service_err)?;
     Ok(Json(playlist_dto(&state, user, id).await?))
 }

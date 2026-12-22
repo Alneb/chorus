@@ -296,6 +296,7 @@ impl Shelf {
             here,
             entries: Vec::new(),
             mine: false,
+            smart: false,
             starred: false,
             stars: 0,
             hidden: false,
@@ -331,7 +332,7 @@ impl Shelf {
                 // Beside `songs`, which leaves out what the library doesn't know.
                 let shown = p.tracks.iter().zip(&p.places).filter(|(t, _)| p.editable && self.song(**t).is_some());
                 let entries = shown.map(|(_, e)| e.to_string()).collect();
-                Page { title: p.name.clone(), by: p.owner.clone(), entries, mine: p.mine, ..page }
+                Page { title: p.name.clone(), by: p.owner.clone(), entries, mine: p.mine, smart: p.smart, ..page }
             }
             Place::Loved => Page { title: "Loved songs".to_owned(), ..page },
             Place::Month => Page { title: "Most played this month".to_owned(), ..page },
@@ -563,6 +564,7 @@ pub mod tests {
             entries: 4,
             editable,
             mine: editable,
+            smart: false,
             created_at: None,
             last_added_at: None,
             folder: None,

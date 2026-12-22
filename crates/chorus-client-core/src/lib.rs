@@ -71,6 +71,7 @@ pub mod reads;
 pub mod search;
 pub mod session;
 pub mod sleep;
+pub mod smart_draft;
 pub mod sorting;
 pub mod sound_choice;
 pub mod sources;

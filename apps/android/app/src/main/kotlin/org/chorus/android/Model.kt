@@ -179,6 +179,10 @@ class Model(private val context: Context) : Listener {
     said.value = "Made $name"
     withContext(Dispatchers.Main) { made(id) }
   }
+  fun makeSmartPlaylist(name: String, made: (String) -> Unit) = attempt {
+    val id = core.makeSmartPlaylist(name)
+    withContext(Dispatchers.Main) { made(id) }
+  }
   fun addTo(playlist: Playlist, place: Place) = attempt {
     core.addToPlaylist(playlist.id, place)
     said.value = "Added to ${playlist.name}"

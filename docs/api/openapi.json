@@ -10329,7 +10329,7 @@
         "tags": [
           "playlists"
         ],
-        "summary": "A new, empty playlist of the caller's.",
+        "summary": "A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest).",
         "operationId": "create_playlist",
         "requestBody": {
           "content": {
@@ -10352,6 +10352,15 @@
             }
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
             "content": {
               "application/json": {
                 "schema": {
@@ -10439,6 +10448,64 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Restored"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/preview": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "How many songs these rules would hold, and the first of them.",
+        "operationId": "preview_smart_playlist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmartRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -10556,7 +10623,7 @@
         "tags": [
           "playlists"
         ],
-        "summary": "Rename and/or move to a folder (owner only).",
+        "summary": "Rename, move to a folder, and/or change a smart playlist's rules (owner only).",
         "operationId": "patch_playlist",
         "parameters": [
           {
@@ -21262,6 +21329,13 @@
           "other"
         ]
       },
+      "Meets": {
+        "type": "string",
+        "enum": [
+          "all",
+          "any"
+        ]
+      },
       "MemberDto": {
         "type": "object",
         "description": "Someone a playlist is shared with.",
@@ -21526,6 +21600,17 @@
           },
           "name": {
             "type": "string"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SmartRules",
+                "description": "Given: a smart playlist, which these fill and nobody edits by hand."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -22648,6 +22733,17 @@
           },
           "playlist": {
             "$ref": "#/components/schemas/PlaylistDto"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SmartRules",
+                "description": "What fills it (a `smart` one)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -22967,7 +23063,7 @@
       },
       "PlaylistPatch": {
         "type": "object",
-        "description": "Rename and/or move (owner only). An absent field is left as it is.",
+        "description": "Rename, move, and/or change a smart playlist's rules (owner only). An absent field is left as it is.",
         "properties": {
           "folder": {
             "oneOf": [
@@ -22984,6 +23080,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SmartRules"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }
@@ -25186,6 +25292,348 @@
           }
         }
       },
+      "Rule": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "how",
+              "text",
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "title"
+                ]
+              },
+              "how": {
+                "$ref": "#/components/schemas/Text"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Any artist the song or its album credits.",
+            "required": [
+              "how",
+              "text",
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "artist"
+                ]
+              },
+              "how": {
+                "$ref": "#/components/schemas/Text"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Any album it is on.",
+            "required": [
+              "how",
+              "text",
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "album"
+                ]
+              },
+              "how": {
+                "$ref": "#/components/schemas/Text"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "how",
+              "text",
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "genre"
+                ]
+              },
+              "how": {
+                "$ref": "#/components/schemas/Text"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "how",
+              "text",
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "composer"
+                ]
+              },
+              "how": {
+                "$ref": "#/components/schemas/Text"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The year of its oldest album.",
+            "required": [
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "year"
+                ]
+              },
+              "from": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "to": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "yes",
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "loved"
+                ]
+              },
+              "yes": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One's own stars; 0: not rated.",
+            "required": [
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "stars"
+                ]
+              },
+              "from": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "to": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "plays"
+                ]
+              },
+              "from": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "to": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Played in the last days, or not (never counts as not).",
+            "required": [
+              "within_days",
+              "yes",
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "heard"
+                ]
+              },
+              "within_days": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "yes": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Came in the last days, or not.",
+            "required": [
+              "within_days",
+              "yes",
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "added"
+                ]
+              },
+              "within_days": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "yes": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "minutes"
+                ]
+              },
+              "from": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "to": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A file of it is in the library, or it is only streamed.",
+            "required": [
+              "yes",
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "owned"
+                ]
+              },
+              "yes": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "yes",
+              "about"
+            ],
+            "properties": {
+              "about": {
+                "type": "string",
+                "enum": [
+                  "lossless"
+                ]
+              },
+              "yes": {
+                "type": "boolean"
+              }
+            }
+          }
+        ],
+        "description": "One rule. A range's ends count, and an absent end is open."
+      },
       "RuleTargetDto": {
         "oneOf": [
           {
@@ -26367,6 +26815,76 @@
           "preview",
           "filler"
         ]
+      },
+      "SmartOrder": {
+        "type": "string",
+        "enum": [
+          "artist",
+          "title",
+          "most_played",
+          "least_played",
+          "last_heard",
+          "longest_unheard",
+          "newest_added",
+          "newest_year",
+          "oldest_year",
+          "best_rated",
+          "random"
+        ]
+      },
+      "SmartPreview": {
+        "type": "object",
+        "description": "The songs some rules would hold now (`POST /api/playlists/preview`).",
+        "required": [
+          "songs",
+          "first"
+        ],
+        "properties": {
+          "first": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackDto"
+            },
+            "description": "The first of them."
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SmartRules": {
+        "type": "object",
+        "description": "What fills a smart playlist.",
+        "required": [
+          "rules"
+        ],
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "At most this many songs (the first in that order); absent: all, up to 5,000.",
+            "minimum": 0
+          },
+          "meets": {
+            "$ref": "#/components/schemas/Meets",
+            "description": "Whether a song meets every rule or one is enough."
+          },
+          "order": {
+            "$ref": "#/components/schemas/SmartOrder"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "SnapshotPage_ArtistProfile": {
         "type": "object",
@@ -28444,6 +28962,16 @@
           }
         ],
         "description": "What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire)."
+      },
+      "Text": {
+        "type": "string",
+        "description": "How a name is compared; case, accents and punctuation don't count.",
+        "enum": [
+          "is",
+          "is_not",
+          "contains",
+          "contains_not"
+        ]
       },
       "TextDto": {
         "type": "object",

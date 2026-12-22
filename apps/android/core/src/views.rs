@@ -93,6 +93,8 @@ pub struct Page {
     pub entries: Vec<String>,
     /// A playlist of the person's own, to rename or delete.
     pub mine: bool,
+    /// A playlist that rules fill.
+    pub smart: bool,
     /// An album's or an artist's marks.
     pub starred: bool,
     pub stars: u8,

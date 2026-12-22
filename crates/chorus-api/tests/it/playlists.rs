@@ -559,3 +559,38 @@ async fn an_unsure_playlist_song_keeps_its_best_guess_until_a_person_matches_it(
     let detail = read().await;
     assert_eq!(detail["entries"][0]["song"]["kind"], json!("sure"), "a person's answer wins");
 }
+
+#[tokio::test]
+async fn rules_fill_a_smart_playlist_and_nobody_edits_it_by_hand() {
+    let w = World::new().await;
+    let me = &w.keys.owner;
+    let named = |text: &str| json!({"rules": [{"about": "title", "how": "contains", "text": text}], "order": "title"});
+    let (status, seen) = w.call("POST", "/api/playlists/preview", me, Some(named("a"))).await;
+    assert_eq!((status, &seen["songs"], &seen["first"][0]["title"]), (StatusCode::OK, &json!(2), &json!("Archangel")));
+
+    let (status, made) = w.call("POST", "/api/playlists", me, Some(json!({"name": "A", "rules": named("a")}))).await;
+    assert_eq!((status, &made["kind"], &made["entries"]), (StatusCode::CREATED, &json!("smart"), &json!(2)), "{made}");
+    let url = format!("/api/playlists/{}", made["id"].as_str().unwrap());
+    let (_, got) = w.call("GET", &url, me, None).await;
+    assert_eq!(got["rules"]["rules"][0]["text"], "a", "{got}");
+    assert_eq!(got["entries"][1]["track"]["title"], "Raver");
+
+    // Its songs are its rules' business.
+    let add = json!({"recordings": [w.recs[2]]});
+    let (status, _) = w.call("POST", &format!("{url}/entries"), me, Some(add)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, now) = w.call("PATCH", &url, me, Some(json!({"name": "Light", "rules": named("light")}))).await;
+    assert_eq!((status, &now["name"], &now["entries"]), (StatusCode::OK, &json!("Light"), &json!(1)), "{now}");
+    let (status, _) = w.call("PATCH", &url, me, Some(json!({"rules": {"rules": []}}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Its editor may not change the rules; a copy is an ordinary list.
+    w.share(&url, "editor").await;
+    let (status, _) = w.call("PATCH", &url, &w.keys.friend, Some(json!({"rules": named("a")}))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, copy) = w.call("POST", &format!("{url}/copy"), &w.keys.friend, Some(json!({}))).await;
+    assert_eq!((status, &copy["kind"], &copy["entries"]), (StatusCode::CREATED, &json!("static"), &json!(1)), "{copy}");
+    let night = w.night().await;
+    let (status, _) = w.call("PATCH", &night, me, Some(json!({"rules": named("a")}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

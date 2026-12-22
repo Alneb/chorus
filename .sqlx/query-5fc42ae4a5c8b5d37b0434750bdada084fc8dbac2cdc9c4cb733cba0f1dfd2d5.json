@@ -1,0 +1,148 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH mine AS MATERIALIZED (\n                   SELECT id FROM recording WHERE owned = 1\n                   UNION SELECT recording_id FROM liked WHERE user_id = ?1 AND recording_id IS NOT NULL AND feeling = 'love'\n                   UNION SELECT recording_id FROM listen_link WHERE user_id = ?1)\n               SELECT rec.id AS \"id!: i64\", t.title AS \"title!: String\", t.credit_id AS \"credit!: i64\",\n                      r.credit_id AS \"album_credit!: i64\", ra.text AS \"album!: String\",\n                      ifnull(r.date_year, CAST(substr(g.first_date, 1, 4) AS INTEGER)) AS \"year?: i64\",\n                      m.position AS \"disc!: i64\", t.position AS number, rec.duration_ms, rec.owned AS \"owned!: bool\",\n                      rec.created_at AS \"added!: i64\",\n                      EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = rec.id AND c.playable = 1 AND c.lossless = 1) AS \"lossless!: bool\"\n               FROM mine JOIN recording rec ON rec.id = mine.id AND rec.hidden = 0\n               JOIN track t ON t.recording_id = rec.id\n               JOIN release r ON r.id = t.release_id AND r.hidden = 0\n               JOIN release_group g ON g.id = r.release_group_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN medium m ON m.id = t.medium_id\n               WHERE EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = rec.id AND c.playable = 1)\n                 AND NOT EXISTS (SELECT 1 FROM liked l WHERE l.user_id = ?1 AND l.recording_id = rec.id AND l.feeling = 'hate')\n               ORDER BY rec.id, r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "credit!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "credit_id"
+          }
+        }
+      },
+      {
+        "name": "album_credit!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "credit_id"
+          }
+        }
+      },
+      {
+        "name": "album!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "year?: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "disc!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "number",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "owned!: bool",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "owned"
+          }
+        }
+      },
+      {
+        "name": "added!: i64",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "lossless!: bool",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5fc42ae4a5c8b5d37b0434750bdada084fc8dbac2cdc9c4cb733cba0f1dfd2d5"
+}

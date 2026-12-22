@@ -17,12 +17,13 @@ import { marks, STARS, type Target } from "../marks.svelte";
 import { notices } from "../notices.svelte";
 import { offline } from "../offline.svelte";
 import { player, type Shuffler, type Source } from "../player";
-import { add, create, editable, move, remove } from "../playlists";
+import { add, create, createSmart, editable, move, remove } from "../playlists";
+import { FIRST } from "../smart";
 import { href, router, type Route } from "../router.svelte";
 import { ask } from "./ask.svelte";
 import { menu, type Item, type Place } from "./menu.svelte";
 import { askCopy, askErase, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
-import { sharing } from "./sharing.svelte";
+import { ruling, sharing } from "./sharing.svelte";
 import { standing } from "../standing.svelte";
 
 export type { Subject } from "../actions/model";
@@ -36,6 +37,26 @@ export async function newPlaylist(tracks: readonly Track[] = []): Promise<void> 
   const made = await create(name, tracks);
   if (tracks.length === 0) router.go({ page: "playlist", id: made.id });
 }
+
+/** Ask for a name and make a smart playlist, with its rules open. */
+export async function newSmartPlaylist(): Promise<void> {
+  const name = await ask.name({ title: "New smart playlist", text: "Rules fill it, and it follows your library and what you play.", action: "Create", name: "My smart playlist" });
+  if (name === undefined) return;
+  const made = await createSmart(name, FIRST);
+  ruling.open = made.id;
+  router.go({ page: "playlist", id: made.id });
+}
+
+/** A playlist or a smart one (a guest has no smart ones). */
+export function choosePlaylistKind(e: MouseEvent): void {
+  if (standing.guest) notices.attempt(newPlaylist());
+  else menu.open(e, NEW_LISTS);
+}
+
+export const NEW_LISTS: Item[] = [
+  { label: "New playlist…", icon: "list", act: (): void => { notices.attempt(newPlaylist()); } },
+  { label: "New smart playlist…", icon: "settings", act: (): void => { notices.attempt(newSmartPlaylist()); } },
+];
 
 async function choosePlaylist(e: MouseEvent, tracks: readonly Track[]): Promise<void> {
   const lists = (await playlists()).playlists.filter(editable);
@@ -325,6 +346,12 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "sharePlaylist":
       if (list !== undefined) {
         sharing.open = list.id;
+        router.go({ page: "playlist", id: list.id });
+      }
+      return;
+    case "editRules":
+      if (list !== undefined) {
+        ruling.open = list.id;
         router.go({ page: "playlist", id: list.id });
       }
       return;

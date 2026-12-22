@@ -7,7 +7,7 @@
   import { curation } from "../curation.svelte";
   import { notices } from "../notices.svelte";
   import { offline } from "../offline.svelte";
-  import { newPlaylist, openMenu } from "./actions";
+  import { choosePlaylistKind, openMenu } from "./actions";
   import { songDrop } from "./drag.svelte";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
@@ -103,7 +103,7 @@
     <span class="tools">
       <button type="button" class="round" aria-label="Find a playlist" aria-pressed={seeking} onclick={() => { seeking = !seeking; words = ""; }}><Icon name="search" size={17} /></button>
       <button type="button" class="round" aria-label={prefs.playlistFolders ? "Show as one list" : "Show in folders"} title={prefs.playlistFolders ? "Show as one list" : "Show in folders"} onclick={() => { prefs.playlistFolders = !prefs.playlistFolders; }}><Icon name={prefs.playlistFolders ? "list" : "folder"} size={17} /></button>
-      <button type="button" class="round" aria-label="New playlist" onclick={() => { notices.attempt(newPlaylist()); }}><Icon name="plus" size={18} /></button>
+      <button type="button" class="round" aria-label="New playlist" onclick={choosePlaylistKind}><Icon name="plus" size={18} /></button>
     </span>
   </div>
   {#if seeking}

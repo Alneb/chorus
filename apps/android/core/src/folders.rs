@@ -74,7 +74,8 @@ impl Chorus {
         let id = playlist.parse().map_err(Trouble::of)?;
         let folder: Option<PlaylistFolderUid> = folder.map(|f| f.parse()).transpose().map_err(Trouble::of)?;
         self.on_core(async move {
-            let patch = PlaylistPatch { name: None, folder: Some(folder.map_or(Within::Top, Within::Folder)) };
+            let patch =
+                PlaylistPatch { name: None, folder: Some(folder.map_or(Within::Top, Within::Folder)), rules: None };
             live.session.client.api().patch_playlist(id, &patch).await.map_err(Trouble::of)?;
             changed(&live).await;
             Ok(())

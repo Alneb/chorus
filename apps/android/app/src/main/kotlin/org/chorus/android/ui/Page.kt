@@ -134,7 +134,7 @@ private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
         )
       }
       if (page.songs.isEmpty()) {
-        item("none") { Text("There are no songs here yet.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+        item("none") { Text(if (page.smart) "No song meets its rules now." else "There are no songs here yet.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
       }
       if (album) about?.let { item("about") { AboutIt(it) } }
     }
@@ -162,10 +162,13 @@ private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHo
   if (place is Place.Playlist) {
     add(Choice(Glyph.HEART, "Love every song") { model.lovePlaylist(place.id) })
     add(Choice(Glyph.LIST, "Copy it") { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(place.id, name) { nav.open(Place.Playlist(it)) } }) })
-    add(Choice(Glyph.SEARCH, "Songs not found yet") { nav.go(Screen.Aside(Side.UNKNOWN, place.id)) })
-    add(Choice(Glyph.HISTORY, "Changes") { nav.go(Screen.Aside(Side.CHANGES, place.id)) })
+    if (!page.smart) {
+      add(Choice(Glyph.SEARCH, "Songs not found yet") { nav.go(Screen.Aside(Side.UNKNOWN, place.id)) })
+      add(Choice(Glyph.HISTORY, "Changes") { nav.go(Screen.Aside(Side.CHANGES, place.id)) })
+    }
   }
   if (place is Place.Playlist && page.mine) {
+    if (page.smart) add(Choice(Glyph.SETTINGS, "Change its rules") { nav.go(Screen.Aside(Side.RULES, place.id)) })
     add(Choice(Glyph.ALBUMS, "Put in a folder") { menus.folder(model, place.id, page.title) })
     add(Choice(Glyph.ARTISTS, "Share") { nav.go(Screen.Aside(Side.SHARING, place.id)) })
     add(Choice(Glyph.EDIT, "Rename") { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(place.id, it) }) })

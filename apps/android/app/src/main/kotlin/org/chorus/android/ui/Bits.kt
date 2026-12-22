@@ -63,7 +63,7 @@ fun <T : Any> Answered(ask: suspend () -> T, wait: String, page: @Composable (T,
 @Composable
 fun Pick(title: String, all: List<String>, now: Int, choose: (Int) -> Unit) {
   Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
-    Text(title, style = Type.strong)
+    if (title != "") Text(title, style = Type.strong)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       all.forEachIndexed { i, says -> Quiet(says, on = i == now) { if (i != now) choose(i) } }
     }

@@ -147,6 +147,28 @@ void test("a song's menu puts it next", () =>
     await queueIs(page, ["> Gust", "Tape", "Calm"]);
   }));
 
+void test("rules fill a smart playlist, and change", () =>
+  flow("smart playlist", DESK, async (page) => {
+    await page.goto("/playlists");
+    await page.getByRole("main").getByRole("button", { name: "New playlist" }).click();
+    await page.getByText("New smart playlist…").click();
+    await page.getByLabel("Name").fill("Early");
+    await page.getByRole("button", { name: "Create" }).click();
+    const rules = page.getByRole("region", { name: "Rules" });
+    await rules.getByLabel("What the rule asks about").selectOption({ label: "Year" });
+    await rules.getByText("Fill in every rule").waitFor();
+    await rules.getByLabel("Year, to").fill("2001");
+    await rules.getByText("4 songs:").waitFor();
+    await rules.getByRole("button", { name: "Save" }).click();
+    await rules.waitFor({ state: "detached" });
+    await page.getByText("Midnight").first().waitFor();
+    assert.equal(await page.getByText("Gust").count(), 0);
+    // Its rules come back as they were saved.
+    await page.reload();
+    await page.getByRole("button", { name: "Rules", exact: true }).click();
+    assert.equal(await rules.getByLabel("Year, to").inputValue(), "2001");
+  }));
+
 void test("the sleep timer pauses once its song is over", () =>
   flow("sleep timer", DESK, async (page) => {
     await openAlbum(page, "First Light");

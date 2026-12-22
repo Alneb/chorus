@@ -3,6 +3,7 @@
 
 use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
 use chorus_domain::playlist::{Access, EntryHints, PlaylistKind, Resolution, Role};
+use chorus_domain::smart::SmartRules;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -127,6 +128,18 @@ pub struct PlaylistDetail {
     pub playlist: PlaylistDto,
     pub members: Vec<MemberDto>,
     pub entries: Vec<EntryDto>,
+    /// What fills it (a `smart` one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<SmartRules>,
+}
+
+/// The songs some rules would hold now (`POST /api/playlists/preview`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SmartPreview {
+    pub songs: u32,
+    /// The first of them.
+    pub first: Vec<TrackDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +149,9 @@ pub struct NewPlaylist {
     /// One of the caller's folders (absent or `null`: at the top).
     #[serde(default)]
     pub folder: Option<PlaylistFolderUid>,
+    /// Given: a smart playlist, which these fill and nobody edits by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<SmartRules>,
 }
 
 /// "Save a copy" of a playlist the caller can see (typically a chorus-made one, which is
@@ -151,7 +167,7 @@ pub struct CopyPlaylist {
     pub folder: Option<PlaylistFolderUid>,
 }
 
-/// Rename and/or move (owner only). An absent field is left as it is.
+/// Rename, move, and/or change a smart playlist's rules (owner only). An absent field is left as it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PlaylistPatch {
@@ -161,6 +177,8 @@ pub struct PlaylistPatch {
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "openapi", schema(value_type = Option<PlaylistFolderUid>))]
     pub folder: Option<Within>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<SmartRules>,
 }
 
 /// Love every song of a playlist (`POST /api/playlists/{id}/like-all`).

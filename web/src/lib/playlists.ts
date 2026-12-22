@@ -4,6 +4,7 @@ import { changes } from "./changes.svelte";
 import { must, mustBeDone, type Playlist, type Track } from "./data";
 import { count, day } from "./format";
 import { notices } from "./notices.svelte";
+import type { Rules } from "./smart";
 
 type Uid = Schemas["PlaylistUid"];
 export type EntryId = Schemas["PlaylistEntryUid"];
@@ -20,6 +21,20 @@ export async function create(name: string, tracks: readonly Track[] = []): Promi
   else changes.saw("playlists");
   return made;
 }
+
+/** A smart one: the server fills it with what meets its rules, and keeps it so. */
+export async function createSmart(name: string, rules: Rules): Promise<Playlist> {
+  const made = must(await api.POST("/api/playlists", { body: { name, rules } }));
+  changes.saw("playlists");
+  return made;
+}
+
+export async function setRules(id: Uid, rules: Rules): Promise<void> {
+  must(await api.PATCH("/api/playlists/{id}", { params: at(id), body: { rules } }));
+  changes.saw("playlists");
+}
+
+export const preview = async (rules: Rules): Promise<Schemas["SmartPreview"]> => must(await api.POST("/api/playlists/preview", { body: rules }));
 
 export async function rename(id: Uid, name: string): Promise<void> {
   must(await api.PATCH("/api/playlists/{id}", { params: at(id), body: { name } }));

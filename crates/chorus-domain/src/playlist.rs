@@ -18,13 +18,20 @@ crate::wire_enum! {
     pub enum PlaylistKind {
         /// Edited by hand.
         Static = "static",
-        /// Filled by rules (later).
+        /// Filled by its rules (`crate::smart`): read-only, as `Generated`.
         Smart = "smart",
         /// Mirrors a playlist made elsewhere (a ListenBrainz "created for" list), refreshed.
         External = "external",
         /// Made and refreshed by chorus (`Generator`): read-only, "save a copy" makes a static
         /// one (owner, session 009).
         Generated = "generated",
+    }
+}
+
+impl PlaylistKind {
+    /// Whether a person changes its songs: `Generated` and `Smart` ones are filled for them.
+    pub const fn by_hand(self) -> bool {
+        matches!(self, Self::Static | Self::External)
     }
 }
 

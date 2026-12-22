@@ -327,7 +327,8 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `cover` | `GET /cover/{id}` | online | a signed URL the player or UI fetches |
 | `found_cover` | `GET /cover/found/{token}` | online | a signed URL the player or UI fetches: the picture of a search row |
 | `create_folder` | `POST /api/playlist-folders` | online | `create_folder` |
-| `create_playlist` | `POST /api/playlists` | online | `create_playlist` |
+| `create_playlist` | `POST /api/playlists` | online | `create_playlist`, `create_smart_playlist` |
+| `preview_smart_playlist` | `POST /api/playlists/preview` | online | `preview_smart_playlist` |
 | `decide_review` | `POST /api/reviews/{id}` | online | `decide_review` |
 | `decide_reviews` | `POST /api/reviews/batch` | online | `decide_reviews` |
 | `delete` | `DELETE /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |

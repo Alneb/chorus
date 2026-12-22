@@ -22,6 +22,7 @@ pub mod shuffle_cmd;
 pub mod sink_cmd;
 pub mod sinks;
 pub mod smaller;
+pub mod smart;
 pub mod suggesting;
 pub mod sweeping;
 pub mod watcher;

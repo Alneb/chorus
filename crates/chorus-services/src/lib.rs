@@ -47,6 +47,7 @@ pub mod search;
 mod services;
 pub mod settings;
 pub mod sinks;
+pub mod smart;
 pub mod stream_status;
 pub mod suggestions;
 pub mod sync;

@@ -2571,7 +2571,7 @@ export interface paths {
         /** The caller's playlists (their own and shared ones, by name) and their folders. */
         get: operations["list_playlists"];
         put?: never;
-        /** A new, empty playlist of the caller's. */
+        /** A new playlist of the caller's: empty, or a smart one its `rules` fill (not for a guest). */
         post: operations["create_playlist"];
         delete?: never;
         options?: never;
@@ -2613,6 +2613,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playlists/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** How many songs these rules would hold, and the first of them. */
+        post: operations["preview_smart_playlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playlists/{id}": {
         parameters: {
             query?: never;
@@ -2631,7 +2648,7 @@ export interface paths {
         delete: operations["delete_playlist"];
         options?: never;
         head?: never;
-        /** Rename and/or move to a folder (owner only). */
+        /** Rename, move to a folder, and/or change a smart playlist's rules (owner only). */
         patch: operations["patch_playlist"];
         trace?: never;
     };
@@ -5607,6 +5624,8 @@ export interface components {
         };
         /** @enum {string} */
         MediumFormat: "cd" | "vinyl" | "digital" | "bluray" | "dvd" | "cassette" | "other";
+        /** @enum {string} */
+        Meets: "all" | "any";
         /** @description Someone a playlist is shared with. */
         MemberDto: {
             role: components["schemas"]["Role"];
@@ -5676,6 +5695,7 @@ export interface components {
         NewPlaylist: {
             folder?: components["schemas"]["PlaylistFolderUid"] | null;
             name: string;
+            rules?: components["schemas"]["SmartRules"] | null;
         };
         /** @description Create a user (admin). */
         NewUser: {
@@ -6024,6 +6044,7 @@ export interface components {
             entries: components["schemas"]["EntryDto"][];
             members: components["schemas"]["MemberDto"][];
             playlist: components["schemas"]["PlaylistDto"];
+            rules?: components["schemas"]["SmartRules"] | null;
         };
         /** @description Import the playlist files under a folder of the library as one user's playlists (admin). */
         PlaylistDirImport: {
@@ -6137,10 +6158,11 @@ export interface components {
             folders: components["schemas"]["FolderDto"][];
             playlists: components["schemas"]["PlaylistDto"][];
         };
-        /** @description Rename and/or move (owner only). An absent field is left as it is. */
+        /** @description Rename, move, and/or change a smart playlist's rules (owner only). An absent field is left as it is. */
         PlaylistPatch: {
             folder?: components["schemas"]["PlaylistFolderUid"] | null;
             name?: string | null;
+            rules?: components["schemas"]["SmartRules"] | null;
         };
         /** @description What a playlist-file sync did. */
         PlaylistSyncReport: {
@@ -6759,6 +6781,85 @@ export interface components {
             /** @description One per text, in order; `null`: it is in Latin letters already. */
             romanised: (string | null)[];
         };
+        /** @description One rule. A range's ends count, and an absent end is open. */
+        Rule: {
+            /** @enum {string} */
+            about: "title";
+            how: components["schemas"]["Text"];
+            text: string;
+        } | {
+            /** @enum {string} */
+            about: "artist";
+            how: components["schemas"]["Text"];
+            text: string;
+        } | {
+            /** @enum {string} */
+            about: "album";
+            how: components["schemas"]["Text"];
+            text: string;
+        } | {
+            /** @enum {string} */
+            about: "genre";
+            how: components["schemas"]["Text"];
+            text: string;
+        } | {
+            /** @enum {string} */
+            about: "composer";
+            how: components["schemas"]["Text"];
+            text: string;
+        } | {
+            /** @enum {string} */
+            about: "year";
+            /** Format: int32 */
+            from?: number | null;
+            /** Format: int32 */
+            to?: number | null;
+        } | {
+            /** @enum {string} */
+            about: "loved";
+            yes: boolean;
+        } | {
+            /** @enum {string} */
+            about: "stars";
+            /** Format: int32 */
+            from?: number | null;
+            /** Format: int32 */
+            to?: number | null;
+        } | {
+            /** @enum {string} */
+            about: "plays";
+            /** Format: int32 */
+            from?: number | null;
+            /** Format: int32 */
+            to?: number | null;
+        } | {
+            /** @enum {string} */
+            about: "heard";
+            /** Format: int32 */
+            within_days: number;
+            yes: boolean;
+        } | {
+            /** @enum {string} */
+            about: "added";
+            /** Format: int32 */
+            within_days: number;
+            yes: boolean;
+        } | {
+            /** @enum {string} */
+            about: "minutes";
+            /** Format: int32 */
+            from?: number | null;
+            /** Format: int32 */
+            to?: number | null;
+        } | {
+            /** @enum {string} */
+            about: "owned";
+            yes: boolean;
+        } | {
+            /** @enum {string} */
+            about: "lossless";
+            yes: boolean;
+        };
         /** @description What a copy rule reaches (design/COPY-RULES.md); narrower wins: edition, album, artist, all. */
         RuleTargetDto: {
             edition: components["schemas"]["ReleaseUid"];
@@ -7137,6 +7238,27 @@ export interface components {
         };
         /** @enum {string} */
         SkipKind: "non_music" | "sponsor" | "self_promo" | "interaction" | "intro" | "outro" | "preview" | "filler";
+        /** @enum {string} */
+        SmartOrder: "artist" | "title" | "most_played" | "least_played" | "last_heard" | "longest_unheard" | "newest_added" | "newest_year" | "oldest_year" | "best_rated" | "random";
+        /** @description The songs some rules would hold now (`POST /api/playlists/preview`). */
+        SmartPreview: {
+            /** @description The first of them. */
+            first: components["schemas"]["TrackDto"][];
+            /** Format: int32 */
+            songs: number;
+        };
+        /** @description What fills a smart playlist. */
+        SmartRules: {
+            /**
+             * Format: int32
+             * @description At most this many songs (the first in that order); absent: all, up to 5,000.
+             */
+            limit?: number | null;
+            /** @description Whether a song meets every rule or one is enough. */
+            meets?: components["schemas"]["Meets"];
+            order?: components["schemas"]["SmartOrder"];
+            rules: components["schemas"]["Rule"][];
+        };
         /**
          * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
          *     detail route's answers, in keyset order.
@@ -7767,6 +7889,11 @@ export interface components {
             /** @enum {string} */
             kind: "artist";
         };
+        /**
+         * @description How a name is compared; case, accents and punctuation don't count.
+         * @enum {string}
+         */
+        Text: "is" | "is_not" | "contains" | "contains_not";
         /** @description A listen's text as submitted (the newest one with this key). */
         TextDto: {
             artist: string;
@@ -8246,6 +8373,7 @@ export type SchemaMbLookups = components['schemas']['MbLookups'];
 export type SchemaMe = components['schemas']['Me'];
 export type SchemaMediumDto = components['schemas']['MediumDto'];
 export type SchemaMediumFormat = components['schemas']['MediumFormat'];
+export type SchemaMeets = components['schemas']['Meets'];
 export type SchemaMemberDto = components['schemas']['MemberDto'];
 export type SchemaMembers = components['schemas']['Members'];
 export type SchemaMergeRequest = components['schemas']['MergeRequest'];
@@ -8359,6 +8487,7 @@ export type SchemaRole = components['schemas']['Role'];
 export type SchemaRoleDto = components['schemas']['RoleDto'];
 export type SchemaRomaniseIn = components['schemas']['RomaniseIn'];
 export type SchemaRomaniseOut = components['schemas']['RomaniseOut'];
+export type SchemaRule = components['schemas']['Rule'];
 export type SchemaRuleTargetDto = components['schemas']['RuleTargetDto'];
 export type SchemaSaveAlbum = components['schemas']['SaveAlbum'];
 export type SchemaScanProgress = components['schemas']['ScanProgress'];
@@ -8401,6 +8530,9 @@ export type SchemaSinkList = components['schemas']['SinkList'];
 export type SchemaSkipCount = components['schemas']['SkipCount'];
 export type SchemaSkipDto = components['schemas']['SkipDto'];
 export type SchemaSkipKind = components['schemas']['SkipKind'];
+export type SchemaSmartOrder = components['schemas']['SmartOrder'];
+export type SchemaSmartPreview = components['schemas']['SmartPreview'];
+export type SchemaSmartRules = components['schemas']['SmartRules'];
 export type SchemaSnapshotPageArtistProfile = components['schemas']['SnapshotPage_ArtistProfile'];
 export type SchemaSnapshotPageCopyList = components['schemas']['SnapshotPage_CopyList'];
 export type SchemaSnapshotPageEditionPage = components['schemas']['SnapshotPage_EditionPage'];
@@ -8448,6 +8580,7 @@ export type SchemaTagWritePage = components['schemas']['TagWritePage'];
 export type SchemaTargetKind = components['schemas']['TargetKind'];
 export type SchemaTargetRef = components['schemas']['TargetRef'];
 export type SchemaTargetUid = components['schemas']['TargetUid'];
+export type SchemaText = components['schemas']['Text'];
 export type SchemaTextDto = components['schemas']['TextDto'];
 export type SchemaTextProgressDto = components['schemas']['TextProgressDto'];
 export type SchemaTextState = components['schemas']['TextState'];
@@ -15138,6 +15271,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description no such folder of the caller's */
             404: {
                 headers: {
@@ -15187,6 +15328,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Restored"];
+                };
+            };
+        };
+    };
+    preview_smart_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmartRules"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmartPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

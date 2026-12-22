@@ -115,6 +115,9 @@ void test("a playlist: its owner manages it, others may copy it", () => {
   const theirs = actionsFor({ kind: "playlist", playlist: list({ access: "viewer" }) }, anybody);
   assert.deepEqual(theirs.filter((x) => ["rename", "deletePlaylist", "undoChange"].includes(x)), []);
   assert.ok(theirs.includes("saveCopy"));
+  assert.ok(!own.includes("editRules"));
+  const smart = actionsFor({ kind: "playlist", playlist: list({ kind: "smart" }) }, anybody);
+  assert.ok(smart.includes("editRules") && !smart.includes("undoChange"));
 });
 
 void test("keys do what the menu offers there, nothing else", () => {

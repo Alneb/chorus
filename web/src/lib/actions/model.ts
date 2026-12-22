@@ -101,6 +101,7 @@ export const ACTIONS = {
   pasteSongs: { label: "Paste songs", icon: "paste", section: "play" },
   copyLink: { label: "Copy link", icon: "link", section: "share" },
   rename: { label: "Rename…", icon: "edit", section: "manage", asks: true },
+  editRules: { label: "Change its rules…", icon: "settings", section: "manage", asks: true },
   sharePlaylist: { label: "Share…", icon: "artists", section: "manage", asks: true },
   putInFolder: { label: "Put in a folder…", icon: "folder", section: "manage", asks: true },
   saveCopy: { label: "Save a copy…", icon: "plus", section: "manage", asks: true },
@@ -174,6 +175,7 @@ function artist(can: Can): Action[] {
 function playlist(p: Playlist, can: Can): Action[] {
   const out: Action[] = ["play", "shuffle", "playNext", "enqueue", "saveCopy", "likeAll"];
   if (p.access === "owner") out.push("rename", "sharePlaylist", "putInFolder", "deletePlaylist");
+  if (p.kind === "smart" && p.access === "owner") out.push("editRules");
   if (editable(p)) {
     out.push("undoChange");
     if (can.paste === true) out.push("pasteSongs");
@@ -183,7 +185,7 @@ function playlist(p: Playlist, can: Can): Action[] {
 }
 
 /** What the server refuses a guest, or leads to a page it lacks. Going to the artist is by name. */
-const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["rate", "hide", "download", "goSong", "goAlbum", "copyLink", "sharePlaylist", "likeAll", "whichFiles", "correct", "identify"]);
+const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["rate", "hide", "download", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "identify"]);
 
 /** Its name over its menu (a phone's menu sheet says what it is about). */
 export function subjectName(s: Subject): string {

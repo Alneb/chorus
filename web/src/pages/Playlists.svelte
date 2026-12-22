@@ -5,7 +5,7 @@
   import { notices } from "../lib/notices.svelte";
   import { deletedImports, eraseFolder, foldersIn, listsWithin, newFolder, pathTo, renameFolder, restore, type Folder } from "../lib/playlists";
   import { href, router } from "../lib/router.svelte";
-  import { newPlaylist } from "../lib/ui/actions";
+  import { choosePlaylistKind, NEW_LISTS } from "../lib/ui/actions";
   import { ask } from "../lib/ui/ask.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
@@ -60,7 +60,7 @@
   /** One button where there is no room for two (a phone). */
   function make(e: MouseEvent): void {
     menu.open(e, [
-      { label: "New playlist…", icon: "list", act: () => { notices.attempt(newPlaylist()); } },
+      ...(standing.guest ? NEW_LISTS.slice(0, 1) : NEW_LISTS),
       { label: "New folder…", icon: "folder", act: () => { notices.attempt(askFolder(at ?? null)); } },
     ]);
   }
@@ -85,7 +85,7 @@
 <LibraryHead page="playlists" title={folders.find((f) => f.id === at)?.name}>
   <SortBy view="playlists" />
   <button type="button" class="quiet roomy" onclick={() => { notices.attempt(askFolder(at ?? null)); }}>New folder</button>
-  <button type="button" class="quiet roomy" onclick={() => { notices.attempt(newPlaylist()); }}><Icon name="plus" />New playlist</button>
+  <button type="button" class="quiet roomy" onclick={choosePlaylistKind}><Icon name="plus" />New playlist</button>
   <button type="button" class="quiet narrow" aria-label="New playlist or folder" onclick={make}><Icon name="plus" />New</button>
 </LibraryHead>
 <Load {load} last={playlists.last}>

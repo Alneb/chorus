@@ -1,4 +1,4 @@
-// Which playlist's sharing panel is open: any menu can open it, the playlist's page draws it.
+// Which playlist's sharing panel, or rules, are open: any menu can open them, the playlist's page draws them.
 import type { Schemas } from "../api/client";
 
 class Sharing {
@@ -6,3 +6,4 @@ class Sharing {
 }
 
 export const sharing = new Sharing();
+export const ruling = new Sharing();

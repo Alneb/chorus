@@ -84,6 +84,7 @@ pub mod secret;
 pub mod settings;
 pub mod shuffle;
 pub mod skip;
+pub mod smart;
 pub mod source;
 pub mod split;
 pub mod stream;

@@ -4,7 +4,8 @@ name: Android walk
 
 on:
   push:
-    branches: [main, "work/**"]
+    # Not main: its last APK is older than the walk it gets with a merge.
+    branches: ["work/**"]
     paths:
       - "apps/android/walk/**"
       - ".github/actions/android-walk/**"

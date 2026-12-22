@@ -4,10 +4,11 @@
 
 use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
 use chorus_domain::playlist::{FolderContents, Role};
+use chorus_domain::smart::SmartRules;
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryFound, FindEntry, FolderDto, FolderPatch,
     MatchEntry, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistHistory, PlaylistList,
-    PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, TransferPlaylist,
+    PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, SmartPreview, TransferPlaylist,
 };
 use reqwest::Method;
 
@@ -25,8 +26,19 @@ impl Api {
     }
 
     pub async fn create_playlist(&self, name: &str, folder: Option<PlaylistFolderUid>) -> Result<PlaylistDto, Failure> {
-        let body = NewPlaylist { name: name.to_owned(), folder };
+        let body = NewPlaylist { name: name.to_owned(), folder, rules: None };
         self.send(Method::POST, "api/playlists", Some(&body)).await
+    }
+
+    /// A smart playlist: the server fills it with what meets `rules`.
+    pub async fn create_smart_playlist(&self, name: &str, rules: SmartRules) -> Result<PlaylistDto, Failure> {
+        let body = NewPlaylist { name: name.to_owned(), folder: None, rules: Some(rules) };
+        self.send(Method::POST, "api/playlists", Some(&body)).await
+    }
+
+    /// The songs these rules would hold now.
+    pub async fn preview_smart_playlist(&self, rules: &SmartRules) -> Result<SmartPreview, Failure> {
+        self.send(Method::POST, "api/playlists/preview", Some(rules)).await
     }
 
     /// "Save a copy" of a playlist the user can see (the way to edit a chorus-made one): a new

@@ -138,6 +138,16 @@ private fun Lists(lists: Lists) {
       item("new") {
         NewPlaylistLine { menus.ask(naming { name -> model.makePlaylist(name, null) { nav.open(Place.Playlist(it)) } }) }
       }
+      item("smart") {
+        Line("New smart playlist", "Rules fill it", {
+          menus.ask(Question.Name("New smart playlist", "Make it", "") { name ->
+            model.makeSmartPlaylist(name) {
+              nav.open(Place.Playlist(it))
+              nav.go(Screen.Aside(Side.RULES, it))
+            }
+          })
+        }, lead = { Cover(null, "+", 52.dp) })
+      }
     } else item("up") { Line(here.name, "Back to where it is", { inside = here.within }, lead = { Cover(null, "‹", 52.dp) }) }
     items(lists.folders.filter { it.within == here?.id }, { "folder ${it.id}" }) { f ->
       val n = lists.playlists.count { it.folder == f.id }

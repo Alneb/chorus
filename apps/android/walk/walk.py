@@ -247,6 +247,28 @@ def a_playlist(p: Phone) -> None:
 
 
 @step
+def a_smart_playlist(p: Phone) -> None:
+    library(p)
+    p.tap("Playlists")
+    p.tap("New smart playlist")
+    p.type("Name", "By year")
+    p.tap("Make it")
+    p.see("Love: loved")
+    p.tap("Add a rule")
+    p.scroll_tap("Year")
+    p.type("From", "1900")
+    look(p, "rule")
+    p.tap("Done")
+    p.see("Year: 1900 or more")
+    p.tap("any of these")
+    look(p, "rules")
+    p.scroll_tap("Save")
+    p.see("More about By year")
+    p.reach("Morning")
+    look(p, "smart-playlist")
+
+
+@step
 def a_folder(p: Phone) -> None:
     library(p)
     p.tap("Playlists")
