@@ -68,6 +68,14 @@ const EXEMPT: &[(&str, &str)] = &[
     ("artist_image", "a signed image URL the UI fetches"),
     // The page's reads, bundled by the page itself (web/src/lib/api/patient.ts) and passed on as they are.
     ("batch", "the web UI bundles its own reads; the app's bridge passes them through"),
+    // Where the files go is decided on the web page alone (Tidy up).
+    ("moves", "moving files is browser-only"),
+    ("file_move", "moving files is browser-only"),
+    ("move_rules", "moving files is browser-only"),
+    ("check_move_rules", "moving files is browser-only"),
+    ("preview_move", "moving files is browser-only"),
+    ("apply_move", "moving files is browser-only"),
+    ("undo_move", "moving files is browser-only"),
     // A WebSocket: chorus_client_core::connect holds it (tests/connect.rs).
     ("events", "the event socket, opened by the Connect client"),
 ];
@@ -409,6 +417,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.post_plays(&[]).await);
     seen.note(&api.listens(None, Some(5)).await);
     seen.note(&api.playing_now().await);
+    seen.note(&api.steer_app(fake.cast(), de(json!({"kind": "pause"}))).await);
     seen.note(&api.heard_albums(true, Some(30), 5).await);
     seen.note(&api.heard_songs(false, None, 5).await);
     seen.note(&api.skipped_songs(None, 5).await);

@@ -13,7 +13,7 @@ use chorus_store::testutil::store_with_lib;
 use chorus_store::{Actor, Edit, FileScope, Store, TrackRow};
 
 use super::native::{NativeTags, type_of};
-use super::ops::{OpError, USUAL, apply, plan, recover, undo};
+use super::ops::{Fill, OpError, USUAL, apply, plan, recover, undo};
 use super::rewrite::copy_path;
 use super::tests::{KINDS, song};
 use crate::hearing::Ears;
@@ -92,7 +92,7 @@ async fn what_the_library_says_is_previewed_written_and_taken_back() {
     assert_eq!((p.state, p.counts.planned), (OpState::Planned, 1));
     assert_eq!(std::fs::read(&b.file).unwrap(), was, "a preview writes nothing");
     let item = b.store.library_op_items(p.id, None, None, 10).await.unwrap().remove(0).item;
-    let ItemChange::Tags { changes } = item.change;
+    let ItemChange::Tags { changes } = item.change else { panic!("a change of tags") };
     let title = changes.iter().find(|c| c.field == TagField::Title).unwrap();
     assert_eq!(
         (title.before.as_slice(), title.after.as_slice()),

@@ -926,7 +926,7 @@ mod tests {
         assert!(waited.is_ok());
         drop(Part(part.clone()));
         assert!(!part.exists(), "a part is removed when dropped");
-        board.end();
+        board.end(true);
         assert!(board.progress(None).is_none());
     }
 }

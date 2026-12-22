@@ -98,7 +98,7 @@ impl Chorus {
                 return Err(Trouble::of("This playlist isn't yours to change."));
             };
             let mut entries: Vec<_> = shelf.in_order(p).into_iter().filter_map(|i| p.places.get(i).copied()).collect();
-            let all = live.session.client.reads().playlist(id).await.map_err(Trouble::of)?.entries;
+            let all = live.session.client.api().playlist(id).await.map_err(Trouble::of)?.entries;
             entries.extend(all.iter().map(|e| e.id).filter(|e| !p.places.contains(e)));
             let op = Op::MoveEntries { playlist: id, entries, before: None };
             live.session.client.write_or_why(op).await.map_err(Trouble::of)?;

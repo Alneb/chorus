@@ -97,6 +97,7 @@ pub(crate) const GROUP_REFS: &[Ref] = &[
 
 /// Everything that points at a release (a tagless file's guessed album joining its folder's).
 pub(crate) const RELEASE_REFS: &[Ref] = &[
+    r("album_list", "release_id"),
     r("claim", "release_id"),
     r("copy_rule", "release_id"),
     r("copy_preference", "release_id"),
