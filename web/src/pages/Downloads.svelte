@@ -57,6 +57,7 @@
 
   /** The page in one line: what goes on, what came today, how long it takes, what room there is. */
   function summary(all: All, waiting: number, failed: number, now: boolean): string {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once
     const today = new Date().setHours(0, 0, 0, 0);
     const came = all.items.filter((d) => d.state === "done" && (d.finished_at ?? 0) >= today).length;
     const wait = left(waiting + (now ? 1 : 0), all.each_ms, all.read_only || (all.pause ?? null) !== null);

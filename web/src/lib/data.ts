@@ -174,7 +174,7 @@ export const GRID = 60;
 /** The albums of a grid: all in an order, the loved ones that aren't here, or those of some years. */
 export type AlbumList = Order | "saved" | `${number}-${number}`;
 
-const isOrder = (list: AlbumList): list is Order => !list.includes("-") && list !== "saved";
+const isOrder = (list: string): list is Order => !list.includes("-") && list !== "saved";
 function yearsOf(list: string): { from: number; to: number } {
   const [from = 0, to = 9999] = list.split("-").map(Number);
   return { from, to };
@@ -182,13 +182,10 @@ function yearsOf(list: string): { from: number; to: number } {
 
 /** A list of the whole library ("all "), or of what the server has as files. */
 type Listed<T extends string> = T | `all ${T}`;
-function wide<T extends string>(list: Listed<T>): { list: T; all: boolean } {
-  const all = list.startsWith("all ");
-  return { list: (all ? list.slice(4) : list) as T, all };
-}
 
 async function albumRows(asked: Listed<AlbumList>, offset: number): Promise<Album[]> {
-  const { list, all } = wide<AlbumList>(asked);
+  const all = asked.startsWith("all ");
+  const list = all ? asked.slice(4) : asked;
   const which = list === "saved" ? { saved: true } : { ...(isOrder(list) ? { order: list } : yearsOf(list)), all };
   return must(await api.GET("/api/library/albums", { params: { query: { ...which, limit: GRID, offset } } })).items;
 }

@@ -11,6 +11,7 @@ class DeviceMusic {
   #known: ReadonlyMap<string, Track> = $state.raw(new Map());
   readonly songs: readonly Track[] = $derived((offline.view?.here ?? []).flatMap((id) => this.#known.get(id) ?? []));
   readonly albums: readonly AlbumHere[] = $derived.by(() => {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- made anew each time
     const all = new Map<string, AlbumHere>();
     for (const t of this.songs) {
       const a = all.get(t.album_id);
@@ -20,15 +21,16 @@ class DeviceMusic {
     return [...all.values()];
   });
   readonly artists: readonly Artist[] = $derived.by(() => {
-    const all = new Map<string, Artist & { albums: Set<string> }>();
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- made anew each time
+    const all = new Map<string, { artist: Artist; albums: Set<string> }>();
     for (const t of this.songs) {
       if (t.artist_id === null || t.artist_id === undefined) continue;
-      const a = all.get(t.artist_id) ?? { id: t.artist_id, name: t.artist, album_count: 0, albums: new Set<string>() };
+      const a = all.get(t.artist_id) ?? { artist: { id: t.artist_id, name: t.artist, album_count: 0 }, albums: new Set<string>() };
       a.albums.add(t.album_id);
-      a.album_count = a.albums.size;
+      a.artist.album_count = a.albums.size;
       all.set(t.artist_id, a);
     }
-    return [...all.values()].map(({ albums: _, ...a }) => a).toSorted((a, b) => a.name.localeCompare(b.name));
+    return [...all.values()].map((a) => a.artist).toSorted((a, b) => a.name.localeCompare(b.name));
   });
   /** Not reactive: what was asked for already. */
   readonly #asked = new Set<string>();

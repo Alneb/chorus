@@ -25,6 +25,7 @@
   /** The rows and albums that are open. */
   let open: ReadonlySet<string> = $state.raw(new Set());
   function turn(key: string): void {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole
     const next = new Set(open);
     if (!next.delete(key)) next.add(key);
     open = next;
