@@ -1,8 +1,9 @@
 //! Streamed songs fetched into the library as files (`/api/downloads`, DISCOVERY.md §7) [G-168]:
 //! the queue with the one being fetched now, the history and the failures.
 
-use chorus_domain::download::DownloadFormat;
+pub use chorus_domain::download::DownloadFormat;
 use chorus_domain::id::RecordingUid;
+use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
@@ -66,6 +67,37 @@ pub struct DownloadDto {
     #[serde(default)]
     #[cfg_attr(feature = "openapi", schema(value_type = Option<i64>))]
     pub next_at: Option<UnixMs>,
+    /// Where its audio comes from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<ProviderId>,
+    /// Who asked for it, when several people use the server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// The file's bytes, once the library has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// `reason` in plain words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<DownloadTroubleDto>,
+}
+
+/// Why a try failed, for people.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DownloadTroubleDto {
+    pub says: String,
+    /// What one can do.
+    pub help: String,
+}
+
+/// The service most downloads come from isn't asked now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DownloadPauseDto {
+    #[cfg_attr(feature = "openapi", schema(value_type = i64))]
+    pub until: UnixMs,
+    /// Why, in a sentence.
+    pub says: String,
 }
 
 /// How far the song being fetched is.
@@ -113,6 +145,18 @@ pub struct DownloadsDto {
     /// What a download is made as when it doesn't say.
     #[serde(default)]
     pub format: DownloadFormat,
+    /// Free where the files go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_bytes: Option<u64>,
+    /// How long a song takes, by the last that came; left out until there were a few.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub each_ms: Option<u64>,
+    /// Songs from YouTube wait, whatever their turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pause: Option<DownloadPauseDto>,
+    /// How often a song is tried before it counts as failed.
+    #[serde(default)]
+    pub most_tries: u32,
 }
 
 /// `POST /api/downloads/clear`: take the finished ones of a kind off the list.

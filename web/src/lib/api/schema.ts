@@ -4645,6 +4645,17 @@ export interface components {
             asked_at: number;
             /** Format: int32 */
             attempts?: number;
+            /** @description Who asked for it, when several people use the server. */
+            by?: string | null;
+            /** @description Where its audio comes from. */
+            from?: components["schemas"]["ProviderId"] | null;
+            /**
+             * Format: int64
+             * @description The file's bytes, once the library has it.
+             */
+            size?: number | null;
+            /** @description `reason` in plain words. */
+            trouble?: components["schemas"]["DownloadTroubleDto"] | null;
             /**
              * Format: int64
              * @description When its last try ended.
@@ -4702,7 +4713,36 @@ export interface components {
              */
             waiting: number;
         };
+        /** @description The service most downloads come from isn't asked now. */
+        DownloadPauseDto: {
+            /** @description Why, in a sentence. */
+            says: string;
+            /** Format: int64 */
+            until: number;
+        };
+        /** @description Why a try failed, for people. */
+        DownloadTroubleDto: {
+            /** @description What one can do. */
+            help: string;
+            says: string;
+        };
         DownloadsDto: {
+            /**
+             * Format: int64
+             * @description How long a song takes, by the last that came; left out until there were a few.
+             */
+            each_ms?: number | null;
+            /**
+             * Format: int64
+             * @description Free where the files go.
+             */
+            free_bytes?: number | null;
+            /**
+             * Format: int32
+             * @description How often a song is tried before it counts as failed.
+             */
+            most_tries?: number;
+            pause?: components["schemas"]["DownloadPauseDto"] | null;
             /** @description What a download is made as when it doesn't say. */
             format?: components["schemas"]["DownloadFormat"];
             /** @description Those waiting in their turn's order, then the rest, the last ended first. */

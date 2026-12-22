@@ -23,6 +23,7 @@ mod guess;
 pub mod hearing;
 /// How the outside services have answered (chorus-providers; the Server page reads it).
 pub use chorus_providers::health;
+pub use chorus_providers::stream::budget;
 pub mod ids;
 pub mod imports;
 pub mod info;

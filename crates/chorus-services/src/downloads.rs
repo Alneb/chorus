@@ -10,6 +10,7 @@
 //! it is, and stops it when it is cancelled. Who shows any of it is told when it changes
 //! ([`Downloads::changes`], [`Board::subscribe`]; docs/REFACTOR-downloads-live.md).
 
+use std::collections::VecDeque;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -28,7 +29,7 @@ use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::StreamError;
 use chorus_store::{
-    Actor, Decision, Download, DownloadRow, DownloadState, Filed, FiledAt, LibraryDirRow, MergeKind, PlaySource, Store,
+    Actor, Decision, Download, DownloadFacts, DownloadRow, DownloadState, Filed, FiledAt, LibraryDirRow, MergeKind, PlaySource, Store,
     TrackRow,
 };
 use lofty::config::WriteOptions;
@@ -48,7 +49,7 @@ use crate::scans::Scans;
 use crate::transcode::{Source, Transcoder};
 
 /// Tries before a download is given up, and the wait between them.
-const TRIES: u32 = 4;
+pub const TRIES: u32 = 4;
 const AGAIN_MS: i64 = 10 * 60 * 1000;
 /// Downloads listed.
 const LISTED: u32 = 500;
@@ -75,6 +76,11 @@ impl Downloads<'_> {
         fn forget_download(song: Id<Recording>) -> ();
         /// Take every download in this state off the list. How many went.
         fn clear_downloads(state: DownloadState) -> u32;
+    }
+
+    /// Where each on the list comes from, who asked, how big its file is.
+    pub async fn facts(&self) -> crate::error::Result<std::collections::HashMap<Id<Recording>, DownloadFacts>> {
+        Ok(self.store.download_facts().await?)
     }
 
     /// The downloads: those waiting in their turn's order, then the rest, the last ended first.
@@ -260,11 +266,17 @@ pub struct Board {
     wake: Arc<Notify>,
     now: Mutex<Option<Now>>,
     steps: watch::Sender<u64>,
+    /// How long the last songs that came took.
+    took: Mutex<VecDeque<u64>>,
 }
+
+/// How many songs' times tell how long the next ones take, and how few tell nothing.
+const TIMED: usize = 20;
+const TOO_FEW: usize = 3;
 
 impl Default for Board {
     fn default() -> Self {
-        Self { wake: Arc::default(), now: Mutex::default(), steps: watch::Sender::new(0) }
+        Self { wake: Arc::default(), now: Mutex::default(), steps: watch::Sender::new(0), took: Mutex::default() }
     }
 }
 
@@ -308,8 +320,22 @@ impl Board {
         });
     }
 
-    fn end(&self) {
-        self.change(|now| *now = None);
+    fn end(&self, came: bool) {
+        let mut took = None;
+        self.change(|now| took = now.take().map(|n| n.began.elapsed()));
+        if let Some(took) = took.filter(|_| came) {
+            let mut last = self.took.lock().unwrap_or_else(PoisonError::into_inner);
+            last.push_back(u64::try_from(took.as_millis()).unwrap_or(u64::MAX));
+            if last.len() > TIMED {
+                last.pop_front();
+            }
+        }
+    }
+
+    /// How long a song takes, by the last ones that came; `None` until there were a few.
+    pub fn each_ms(&self) -> Option<u64> {
+        let last = self.took.lock().unwrap_or_else(PoisonError::into_inner);
+        (last.len() >= TOO_FEW).then(|| last.iter().sum::<u64>() / last.len() as u64)
     }
 
     /// Stop `song` if it is being fetched now; whether it was. What it wrote goes; once it is
@@ -331,6 +357,41 @@ impl Board {
         };
         let elapsed_ms = u64::try_from(now.began.elapsed().as_millis()).unwrap_or(u64::MAX);
         Some(Progress { song: now.song, step: now.step, bytes, total, started: now.started, elapsed_ms })
+    }
+}
+
+/// Why a download failed in plain words, and what one can do; from the reason written down with it.
+pub fn plainly(reason: &str) -> (&'static str, &'static str) {
+    let r = reason.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| r.contains(w));
+    if crate::budget::refuses(reason) {
+        ("The service refuses this server for now: it was asked too often.", "It is tried again later. Nothing to do.")
+    } else if has(&["paused for a while"]) {
+        ("The service isn't asked for now.", "It goes on by itself.")
+    } else if has(&["confirm your age", "age-restricted", "age restricted"]) {
+        ("The service only plays this song to people who are signed in.", "Look for another version of it.")
+    } else if has(&["not available in your country", "geo", "in your location"]) {
+        ("The song can't be played in this country.", "Look for another version of it.")
+    } else if r == "not found" || has(&["video unavailable", "private video", "removed", "nothing plays this song"]) {
+        ("The service doesn't have this song any more.", "Look for another version of it.")
+    } else if has(&["it is here already"]) {
+        ("The library has this song already.", "Remove it from this list.")
+    } else if has(&["s long instead of"]) {
+        ("What came isn't as long as the song: it broke off, or is another recording.", "Try again, or look for another version.")
+    } else if has(&["no space left", "disk full", "quota exceeded"]) {
+        ("The music disk is full.", "Make room, then try again.")
+    } else if has(&["permission denied", "read-only file system"]) {
+        ("chorus may not write to the music folder.", "An admin has to change that on the server.")
+    } else if has(&["link out of the music folder", "too many files of that name"]) {
+        ("Its place in the music folder can't be used.", "Change the folder pattern in the server's settings.")
+    } else if has(&["moved or deleted before a scan"]) {
+        ("Its file was moved or deleted before the library knew it.", "Try again.")
+    } else if has(&["took too long", "timed out", "timeout", "connection", "dns", "unavailable", "waiting for the extractor"]) {
+        ("The service didn't answer.", "Try again later.")
+    } else if has(&["extractor is failing"]) {
+        ("The service changed something, and chorus can't read it now.", "An update usually mends it in a day or two; try again then.")
+    } else {
+        ("It didn't work.", "Try again, or look for another version.")
     }
 }
 
@@ -452,6 +513,7 @@ impl Fetcher {
             Ok(ready) => self.file(ready).await,
             Err(e) => Err(e),
         };
+        let came = outcome.is_ok();
         let recorded = match outcome {
             Ok((file, at)) => self.keep(next.recording, &file, &at).await,
             // Its row went with the cancel.
@@ -461,7 +523,7 @@ impl Fetcher {
             }
             Err(e) => self.failed(&next, &e, now).await,
         };
-        board.end();
+        board.end(came);
         recorded.map(|()| true)
     }
 

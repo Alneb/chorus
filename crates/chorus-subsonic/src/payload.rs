@@ -5,7 +5,6 @@
 //! per user, and Symfonium/Feishin read it on every song, album and artist they list.
 
 use chorus_domain::audio::Codec;
-use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{AlbumRow, ArtistRow, Personal, PlaylistRow, RowSource, TrackRow};
 use serde::Serialize;

@@ -109,7 +109,7 @@ pub use claim::{ClaimCount, NewClaim};
 pub use composer::ComposerRow;
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
-pub use download::{Download, DownloadRow, DownloadState, Filed, FiledAt};
+pub use download::{Download, DownloadFacts, DownloadRow, DownloadState, Filed, FiledAt};
 pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
 pub use genre::GenreRow;
 pub use guess::KeptGuess;

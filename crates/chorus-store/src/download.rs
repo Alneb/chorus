@@ -1,12 +1,15 @@
 //! Streamed songs on their way into the library as files (`download`, DISCOVERY.md §7 "Owning a
 //! song"). One row per song, whoever asked; the file itself is indexed by a scan like any other.
 
+use std::collections::HashMap;
+
 use chorus_domain::asset::{OriginBy, Provenance, Service};
 use chorus_domain::change::Change;
 use chorus_domain::download::DownloadFormat;
 use chorus_domain::entity::{Recording, Release};
 use chorus_domain::id::{Id, LibraryDirId, UserId};
 use chorus_domain::path::LibPath;
+use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
 
 use crate::catalog::wire;
@@ -71,6 +74,17 @@ pub struct DownloadRow {
     pub attempts: u32,
     /// A waiting one's turn; a failed try waits for it.
     pub next: Option<UnixMs>,
+}
+
+/// What else is known of a listed download.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DownloadFacts {
+    /// Where its audio came from, or will.
+    pub from: Option<ProviderId>,
+    /// Who asked, by name.
+    pub by: Option<String>,
+    /// The file's bytes, once the library has it.
+    pub size: Option<u64>,
 }
 
 /// A stored format name; anything else reads as the server's setting.
@@ -292,6 +306,26 @@ impl Store {
             found: r.found.map(Id::from_raw),
         });
         Ok(filed.collect())
+    }
+
+    /// [`DownloadFacts`] of the downloads on the list.
+    pub async fn download_facts(&self) -> Result<HashMap<Id<Recording>, DownloadFacts>> {
+        let rows: Vec<(i64, Option<String>, Option<String>, Option<i64>)> = sqlx::query_as(
+            "SELECT d.recording_id,
+                    coalesce(d.service, (SELECT c.provider FROM copy c WHERE c.recording_id = d.recording_id
+                       AND c.kind = 'remote' AND c.status = 'present' ORDER BY c.pick_rank DESC, c.id LIMIT 1)),
+                    u.name, f.size
+             FROM download d
+             LEFT JOIN user u ON u.id = d.user_id
+             LEFT JOIN file f ON f.dir_id = d.dir_id AND f.path = d.file_path",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let facts = rows.into_iter().map(|(song, from, by, size)| {
+            let from = from.as_deref().and_then(ProviderId::parse);
+            (Id::from_raw(song), DownloadFacts { from, by, size: size.and_then(|s| u64::try_from(s).ok()) })
+        });
+        Ok(facts.collect())
     }
 
     /// The downloads: those waiting in their turn's order, then the rest, the last ended first.

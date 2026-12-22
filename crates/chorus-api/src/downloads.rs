@@ -10,11 +10,12 @@ use chorus_domain::entity::Recording;
 use chorus_domain::id::RecordingUid;
 use chorus_domain::naming::{EXAMPLE, NamePattern};
 use chorus_domain::scope::{AdminScope, CurateScope};
-use chorus_services::downloads::{Progress, Step};
+use chorus_services::budget::{self, What, Who};
+use chorus_services::downloads::{self, Progress, Step};
 use chorus_services::model::DownloadState;
 use chorus_wire::downloads::{
-    AskDownloads, ClearDownloads, DownloadDto, DownloadNowDto, DownloadStateDto, DownloadStepDto, DownloadsAsked,
-    DownloadsDto, PatternPreview, PreviewPattern,
+    AskDownloads, ClearDownloads, DownloadDto, DownloadNowDto, DownloadPauseDto, DownloadStateDto, DownloadStepDto,
+    DownloadTroubleDto, DownloadsAsked, DownloadsDto, PatternPreview, PreviewPattern,
 };
 
 use crate::extract::Json;
@@ -66,6 +67,18 @@ pub(crate) async fn now(state: &ApiState) -> Result<Option<DownloadNowDto>, ApiE
     }))
 }
 
+/// Whether YouTube isn't asked for downloads now, why and until when.
+fn pause() -> Option<DownloadPauseDto> {
+    let youtube = budget::shared()?;
+    let until = youtube.shut(Who::Later, What::Play)?;
+    let says = if youtube.spent().paused_until.is_some() {
+        "YouTube refuses this server for now, so downloads from it wait. Songs you play go first."
+    } else {
+        "YouTube was asked enough for this hour, so downloads from it wait a little."
+    };
+    Some(DownloadPauseDto { until, says: says.into() })
+}
+
 /// The queue with the song being fetched now, then the history and the failures.
 #[utoipa::path(get, path = "/api/downloads", tag = "curation", operation_id = "downloads",
     security(("device_key" = ["curate"]), ("session" = [])),
@@ -82,7 +95,11 @@ pub async fn downloads(
     let mut tracks = svc.playlists().playable_tracks(&songs).await.map_err(service_err)?;
     let dirs = svc.settings().library_dirs().await.map_err(service_err)?;
     let urls = Urls::for_principal(&auth.principal);
+    let mut facts = svc.downloads().facts().await.map_err(service_err)?;
+    let several = svc.accounts().users().await.map_err(service_err)?.len() > 1;
     let items = rows.into_iter().filter_map(|r| {
+        let facts = facts.remove(&r.recording).unwrap_or_default();
+        let trouble = r.reason.as_deref().map(downloads::plainly);
         Some(DownloadDto {
             recording: *uids.get(&r.recording)?,
             track: tracks.remove(&r.recording).map(|t| track_dto(&state, &urls, &t)),
@@ -94,15 +111,27 @@ pub async fn downloads(
             format: r.format,
             attempts: r.attempts,
             next_at: r.next,
+            from: facts.from,
+            by: facts.by.filter(|_| several),
+            size: facts.size,
+            trouble: trouble.map(|(says, help)| DownloadTroubleDto { says: says.into(), help: help.into() }),
         })
     });
     let items = items.collect();
     let settings = svc.settings().server_settings().await.map_err(service_err)?;
+    let free_bytes = match downloads::folder(&dirs, settings.download_dir.as_deref()) {
+        Ok(at) => crate::status::free_at(at.path().to_owned()).await,
+        Err(_) => None,
+    };
     Ok(Json(DownloadsDto {
         read_only: settings.library_writes.is_read_only(),
         items,
         now,
         format: settings.download_format,
+        free_bytes,
+        each_ms: state.discover.downloads_board().each_ms(),
+        pause: pause(),
+        most_tries: downloads::TRIES,
     }))
 }
 

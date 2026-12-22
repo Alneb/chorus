@@ -90,7 +90,7 @@ fn doing(s: &StreamActivityDto) -> String {
 }
 
 /// A codec in the web's words, with its rate where that says anything.
-fn format(codec: Codec, kbps: Option<u32>) -> String {
+pub fn format(codec: Codec, kbps: Option<u32>) -> String {
     let word = codec.as_str();
     let name = match word.chars().next() {
         Some(first) if word.len() > 4 => format!("{}{}", first.to_uppercase(), &word[first.len_utf8()..]),

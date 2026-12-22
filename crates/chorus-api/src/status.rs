@@ -10,13 +10,13 @@ use axum::extract::{Path as UrlPath, Query, State};
 use chorus_domain::scope::AdminScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::background::Asked;
+use chorus_services::budget;
 use chorus_services::disk_cache::Budget;
 use chorus_services::health::{self, Health};
 use chorus_services::scrobble::now;
-use chorus_providers::stream::budget;
 use chorus_wire::status::{
-    AskedDto, BackgroundJob, CacheName, CacheUse, DiskSpace, JobName, LibrarySize, LogLevel, LogLine, Problem, ServerOverview,
-    ServerTab, SourceHealth, SourceState, Storage,
+    AskedDto, BackgroundJob, CacheName, CacheUse, DiskSpace, JobName, LibrarySize, LogLevel, LogLine, Problem,
+    ServerOverview, ServerTab, SourceHealth, SourceState, Storage,
 };
 use serde::Deserialize;
 
@@ -116,6 +116,12 @@ fn one_per_disk(places: &[(String, PathBuf)]) -> Vec<DiskSpace> {
         entry.label.push_str(label);
     }
     by_fs.into_values().collect()
+}
+
+/// The bytes free where `path` is.
+pub(crate) async fn free_at(path: PathBuf) -> Option<u64> {
+    let of = move || rustix::fs::statvfs(&path).ok().map(|st| st.f_bavail.saturating_mul(st.f_frsize));
+    tokio::task::spawn_blocking(of).await.ok().flatten()
 }
 
 fn disk_problems(disks: &[DiskSpace]) -> Vec<Problem> {
