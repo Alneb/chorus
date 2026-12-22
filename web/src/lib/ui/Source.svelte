@@ -4,6 +4,7 @@
   // server streams; the words are in its tooltip and for screen readers.
   import type { Schemas } from "../api/client";
   import { provider } from "../format";
+  import { offline } from "../offline.svelte";
   import Icon from "./Icon.svelte";
   interface Props {
     /** The service it streams from; `null`/`undefined` is a file here, `"some"` is whichever service has
@@ -11,13 +12,17 @@
     streamed: Schemas["ProviderId"] | "some" | null | undefined;
     /** Also the service's name in words, where a row has room (the player, the song page). */
     named?: boolean;
+    /** The song itself: says too when it is kept on this device, and plays without the server. */
+    track?: string | undefined;
   }
-  const { streamed, named = false }: Props = $props();
-  const what = $derived(streamed === null || streamed === undefined ? "A file in your library" : streamed === "some" ? "Streams: chorus finds the service when you play it" : `Streams from ${provider(streamed)}`);
+  const { streamed, named = false, track }: Props = $props();
+  const kept = $derived(track !== undefined && offline.has(track));
+  const from = $derived(streamed === null || streamed === undefined ? "A file in your library" : streamed === "some" ? "Streams: chorus finds the service when you play it" : `Streams from ${provider(streamed)}`);
+  const what = $derived(kept ? `Downloaded on this device. ${from}` : from);
 </script>
 
 <span class="source" class:streamed={streamed !== null && streamed !== undefined} title={what} role="img" aria-label={what}>
-  <Icon name={streamed === null || streamed === undefined ? "disc" : "stream"} size={14} />
+  <Icon name={streamed === null || streamed === undefined ? "disc" : "stream"} size={14} />{#if kept}<Icon name="keep" size={13} />{/if}
   {#if named}<span class="cut">{streamed === null || streamed === undefined ? "Your file" : streamed === "some" ? "Streams" : provider(streamed)}</span>{/if}
 </span>
 

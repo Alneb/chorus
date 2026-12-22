@@ -162,7 +162,7 @@
       <small class="cut"><To to={artistTo(t?.artist_id)} artist={l.artist}>{l.artist}</To>{#if guessed(guess) && !standing.guest} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, (x) => link(l, x)); }}>?</button>{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span></small>
     </span>
     <span class="soft cut album"><To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>
-    <span class="from">{#if t !== undefined}<Source streamed={t.streamed} />{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>
+    <span class="from">{#if t !== undefined}<Source streamed={t.streamed} track={t.id} />{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>
     <small class="figures soft length">{clock(t?.duration_ms)}</small>
     {#if undelivered(l) !== undefined}<span class="late" title={undelivered(l)} aria-label={undelivered(l)} role="img">!</span>{:else}<span></span>{/if}
     {@render when(l)}

@@ -176,7 +176,7 @@
 
 {#snippet song(e: Schemas["Entry"], t: Track | undefined)}
   <button type="button" class="pic" tabindex="-1" aria-label="Play {t?.title ?? ''}" disabled={t === undefined || picking} onclick={(ev) => { ev.stopPropagation(); player.jump(e.id); }}><Cover url={t?.cover_url} name={t?.album ?? " "} size={40} /></button>
-  {#if t === undefined}<b>…</b>{:else}<SongNames {t} album={false} />{/if}
+  {#if t === undefined}<b>…</b>{:else}<SongNames {t} album={false} from={t} />{/if}
   <small class="figures">{clock(t?.duration_ms)}</small>
 {/snippet}
 

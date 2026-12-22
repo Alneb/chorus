@@ -93,7 +93,7 @@
           <h1 class="cut">{#if t === undefined}{said ?? "Nothing playing"}{:else}<Glide><To to={songTo(t.recording)}>{t.title}</To></Glide><Latin text={t.title} line />{/if}</h1>
           {#if t !== undefined}
             <p><Glide><To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To></Glide></p>
-            <small class="cut"><StreamNotice><Source streamed={t.streamed} named /></StreamNotice></small>
+            <small class="cut"><StreamNotice><Source streamed={t.streamed} track={t.id} named /></StreamNotice></small>
           {/if}
         </span>
         {#if t !== undefined}<Heart of={{ kind: "recording", id: t.recording }} title={t.title} />{/if}

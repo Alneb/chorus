@@ -10,11 +10,11 @@
   import { menuAt } from "./actions";
   import { menu } from "./menu.svelte";
   import Cover from "./Cover.svelte";
-  import Latin from "./Latin.svelte";
   import Heart from "./Heart.svelte";
   import Icon from "./Icon.svelte";
   import { albumTo, onLink, songTo } from "./links";
   import Source from "./Source.svelte";
+  import Title from "./Title.svelte";
   import To from "./To.svelte";
   import { router } from "../router.svelte";
   import { standing } from "../standing.svelte";
@@ -81,13 +81,13 @@
   </button>
   <span class:wide={!album}>
     <!-- The title goes to the song's page (links.ts), once the song has its place; a first click gives it one. -->
-    {#if t !== undefined}<span class="title cut"><To to={songTo(t.recording)} {title}>{title}<Latin text={title} /></To></span>
-    {:else if standing.guest}<span class="title cut" {title}>{title}</span>
-    {:else}<button type="button" class="title cut" {title} disabled={busy} onclick={() => { notices.attempt(use((x) => { const to = songTo(x.recording); if (to !== undefined) router.go(to); })); }}>{title}<Latin text={title} /></button>{/if}
-    <small class="cut">{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
+    {#if t !== undefined}<span class="title cut"><To to={songTo(t.recording)} {title}><Title text={title} /></To></span>
+    {:else if standing.guest}<span class="title cut" {title}><Title text={title} /></span>
+    {:else}<button type="button" class="title cut" {title} disabled={busy} onclick={() => { notices.attempt(use((x) => { const to = songTo(x.recording); if (to !== undefined) router.go(to); })); }}><Title text={title} /></button>{/if}
+    <small class="cut"><span class="near"><Source streamed={mark} track={t?.id} /></span>{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
   </span>
   {#if album}<span class="soft cut album"><To to={t === undefined ? undefined : albumTo(t.album_id)}>{album}</To></span>{/if}
-  <span class="soft from">{#if busy}<span class="cut">Getting it ready…</span>{:else}<Source streamed={mark} />{#if note !== undefined}<span class="cut">{note}</span>{/if}{/if}</span>
+  <span class="soft from">{#if busy}<span class="cut">Getting it ready…</span>{:else}<Source streamed={mark} track={t?.id} />{#if note !== undefined}<span class="cut">{note}</span>{/if}{/if}</span>
   {#if t === undefined}
     <button type="button" class="round heart" aria-label="Love {title}" disabled={busy} onclick={() => { notices.attempt(use((x) => { marks.love({ kind: "recording", id: x.recording }, true); })); }}><Icon name="heart" size={18} /></button>
   {:else}
@@ -160,6 +160,12 @@
   .time {
     text-align: end;
   }
+  /* Beside the artist where the row has no column for it. */
+  .near {
+    display: none;
+    margin-inline-end: 6px;
+    vertical-align: -2px;
+  }
   @media (max-width: 900px) {
     li {
       grid-template-columns: 40px minmax(0, 1fr) 110px 40px 52px 40px;
@@ -185,6 +191,9 @@
     .from,
     .time {
       display: none;
+    }
+    .near {
+      display: inline;
     }
   }
 </style>

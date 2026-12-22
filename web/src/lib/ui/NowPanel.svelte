@@ -49,7 +49,7 @@
             {#if r !== undefined}<dt>Rating</dt><dd><Stars of={{ kind: "recording", id: t.recording }} title={t.title} /></dd>{/if}
             <dt>Album</dt><dd><To to={albumTo(t.album_id)}>{t.album}</To></dd>
             {#if t.year !== null && t.year !== undefined}<dt>Year</dt><dd>{t.year}</dd>{/if}
-            <dt>Plays from</dt><dd><Source streamed={t.streamed} /> {formatFrom(t)}</dd>
+            <dt>Plays from</dt><dd><Source streamed={t.streamed} track={t.id} /> {formatFrom(t)}</dd>
             <dt>Length</dt><dd>{clock(t.duration_ms)}</dd>
             {#if r === undefined}
               <dt>Artist</dt><dd><To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To></dd>

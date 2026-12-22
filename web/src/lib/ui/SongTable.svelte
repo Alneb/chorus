@@ -27,6 +27,7 @@
   import PickedBar from "./PickedBar.svelte";
   import { Reorder } from "./reorder.svelte";
   import Source from "./Source.svelte";
+  import Title from "./Title.svelte";
   import { swipe } from "./swipe";
   import To from "./To.svelte";
 
@@ -311,9 +312,8 @@
         {/if}
         <span class="names">
           <span class="first">
-            <To to={songTo(t.recording)} cut><b class="title">{t.title}</b><Latin text={t.title} /></To>
-            {#if !has("format")}<Source streamed={t.streamed} />{/if}
-            {#if offline.has(t.id)}<span class="here-mark" role="img" aria-label="On this device" title="On this device"><Icon name="keep" size={13} /></span>{/if}
+            <To to={songTo(t.recording)} cut><b class="title"><Title text={t.title} /></b></To>
+            {#if !has("format")}<Source streamed={t.streamed} track={t.id} />{/if}
           </span>
           {#if has("artist") || has("cover")}
             <small class="cut">
@@ -326,7 +326,7 @@
         {/if}
         {#if has("year")}<span class="soft end figures">{t.year ?? ""}</span>{/if}
         {#if has("format")}
-          <span class="soft format"><Source streamed={t.streamed} /><span class="cut">{formatFrom(t)}</span></span>
+          <span class="soft format"><Source streamed={t.streamed} track={t.id} /><span class="cut">{formatFrom(t)}</span></span>
         {/if}
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
         {#if !narrow}<span class="end figures">{clock(t.duration_ms)}</span>{/if}
@@ -376,9 +376,6 @@
   /* Not on this device, and the server can't be reached. */
   .away {
     opacity: 0.45;
-  }
-  .here-mark {
-    color: var(--ink-soft);
   }
   .dragged {
     opacity: 0.4;
