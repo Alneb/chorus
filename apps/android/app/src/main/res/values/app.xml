@@ -2,6 +2,11 @@
 <resources>
   <!-- Told from the other app on the same phone until it takes its place. -->
   <string name="app_name">Chorus</string>
+  <string name="widget_says">What plays, with its buttons</string>
+  <string name="previous">Previous song</string>
+  <string name="play">Play</string>
+  <string name="pause">Pause</string>
+  <string name="next">Next song</string>
   <!-- The window before the first frame: the default theme's page. -->
   <color name="page">#fdfaf8</color>
   <style name="Chorus" parent="android:Theme.Material.Light.NoActionBar">

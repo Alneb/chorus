@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.chorus.android.BuildConfig
 import org.chorus.android.Model
+import org.chorus.android.PlaybackService
+import org.chorus.android.Widget
 import uniffi.chorus.Told
 
 @Composable
@@ -40,7 +42,7 @@ fun SettingsScreen() {
     Column(Modifier.padding(horizontal = GUTTER)) {
       Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
     }
-    LookSettings(looks) { Looks.choose(context, it) }
+    LookSettings(looks) { Looks.choose(context, it); Widget.show(context, PlaybackService.latest) }
     SoundSettings()
     ServerSettings()
     Column(Modifier.padding(horizontal = GUTTER)) {

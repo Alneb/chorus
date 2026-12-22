@@ -133,6 +133,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
 | Names and lyrics in other scripts, with their Latin reading | `latin` |  |  |
 | The shared queue and Chorus Connect (play here, move playback, remote control) | `queue`, `play_on`, `arrange`, `jump`, `unqueue` |  |  |
+| The queues left before, to go back to | `past_queues`, `go_back_to` |  |  |
 | Browse playlists | `playlists` |  |  |
 | Create, rename, copy or delete a playlist | `make_playlist`, `rename_playlist`, `copy_playlist`, `delete_playlist` |  |  |
 | Smart playlists: rules fill a playlist | `make_smart_playlist`, `playlist_rules`, `preview_rules`, `change_rules` |  |  |
@@ -185,4 +186,4 @@ In this order, each shipped by itself:
 | 7 | Queues played before, to go back to | Finamp | **built**: the server remembers the last 20 of each person (`past_queue`), listed under "Played before" in the queue |
 | 8 | A home page whose shelves can be chosen and ordered | Finamp | **built**: Settings, "Home page"; kept on the phone (`ui/Shelves.kt`) |
 | 9 | Speed; a short fade on pause [G-255] | Finamp | the fade is **built**, for every app with the shared player: 150 ms down on a pause, 30 ms up on going on (`engine.rs`). Speed: **built** in the sound settings, 0.5× to 2× at the same pitch (`audio/stretch.rs`), and in the browser |
-| 10 | A widget; a black theme | Auxio, Finamp | the theme Mono, dark, is black; no widget |
+| 10 | A widget; a black theme | Auxio, Finamp | **built**: the theme Mono, dark, is black; the widget (`Widget.kt`) shows what plays and has its buttons, in the app's colours |

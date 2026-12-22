@@ -11,8 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -30,7 +28,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.service.media.MediaBrowserService
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.scale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -162,12 +159,20 @@ class PlaybackService : MediaBrowserService() {
     }
     hold()
     show(latest)
-    if (intent?.action == CARRY_ON) {
-      ready { core.resumePlaying() }
-      // Nothing to go on with.
-      if (latest.state != State.PLAYING) main.postDelayed(leave, ENDED_AFTER_MS)
+    when (intent?.action) {
+      TOGGLE -> if (latest.state == State.PLAYING) core.pause() else asked { core.resumePlaying() }
+      NEXT -> asked { core.next() }
+      PREVIOUS -> asked { core.previous() }
+      CARRY_ON -> asked { core.resumePlaying() }
     }
     return START_NOT_STICKY
+  }
+
+  /** From outside, maybe with the app gone. */
+  private fun asked(work: suspend () -> Unit) {
+    ready(work)
+    // Should nothing come of it.
+    if (latest.state != State.PLAYING) main.postDelayed(leave, ENDED_AFTER_MS)
   }
 
   // ---- the sound is asked for, and given back ----
@@ -234,7 +239,7 @@ class PlaybackService : MediaBrowserService() {
       .putString(MediaMetadata.METADATA_KEY_ARTIST, now.artist)
       .putString(MediaMetadata.METADATA_KEY_ALBUM, now.album)
       .putLong(MediaMetadata.METADATA_KEY_DURATION, now.durationMs.toLong())
-    picture(now.cover)?.let { metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
+    Pictures.small(now.cover)?.let { metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
     session.setMetadata(metadata.build())
     val playing = now.state == State.PLAYING
     val state = when (now.state) {
@@ -290,24 +295,6 @@ class PlaybackService : MediaBrowserService() {
     super.onDestroy()
   }
 
-  private var drawn: Pair<String, Bitmap>? = null
-
-  /** The cover, small enough to hand to the system (it goes through a 1 MB parcel). */
-  private fun picture(path: String?): Bitmap? {
-    if (path == null) return null
-    drawn?.let { if (it.first == path) return it.second }
-    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(path, size)
-    val options = BitmapFactory.Options()
-    options.inSampleSize = Integer.highestOneBit(maxOf(1, maxOf(size.outWidth, size.outHeight) / COVER_EDGE))
-    val whole = BitmapFactory.decodeFile(path, options) ?: return null
-    val edge = maxOf(whole.width, whole.height)
-    val bitmap = if (edge <= COVER_EDGE) whole else
-      whole.scale(maxOf(1, whole.width * COVER_EDGE / edge), maxOf(1, whole.height * COVER_EDGE / edge))
-    drawn = path to bitmap
-    return bitmap
-  }
-
   private fun open(): PendingIntent =
     PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
@@ -318,7 +305,7 @@ class PlaybackService : MediaBrowserService() {
       .setContentTitle(now.title)
       .setContentText(now.artist)
       .setSubText(now.on)
-      .setLargeIcon(picture(now.cover))
+      .setLargeIcon(Pictures.small(now.cover))
       .setContentIntent(open())
       .setDeleteIntent(stop)
       .setOngoing(now.state == State.PLAYING)
@@ -329,12 +316,13 @@ class PlaybackService : MediaBrowserService() {
   companion object {
     private const val CHANNEL = "playback"
     private const val NOTIFICATION = 1
-    /** The longest side of the cover the system gets, in pixels. */
-    private const val COVER_EDGE = 320
     /** One press of a volume button, in percent. */
     private const val VOLUME_STEP = 5
     private const val STOP = "org.chorus.android.STOP"
     private const val CARRY_ON = "org.chorus.android.CARRY_ON"
+    const val TOGGLE = "org.chorus.android.TOGGLE"
+    const val NEXT = "org.chorus.android.NEXT"
+    const val PREVIOUS = "org.chorus.android.PREVIOUS"
     /** What a media browser starts from; every other key is the core's. */
     private const val ROOT = "root"
     private const val LAST = "last"
@@ -352,7 +340,8 @@ class PlaybackService : MediaBrowserService() {
       PlaybackState.ACTION_PLAY_FROM_MEDIA_ID or PlaybackState.ACTION_PLAY_FROM_SEARCH
 
     private var running: PlaybackService? = null
-    private var latest = Now("Chorus", "", "", 0u, null, State.STOPPED, 0u, 100u, 100u, null)
+    var latest = Now("Chorus", "", "", 0u, null, State.STOPPED, 0u, 100u, 100u, null)
+      private set
 
     /** The session the app's own volume buttons act on. */
     val token = MutableStateFlow<MediaSession.Token?>(null)
@@ -363,6 +352,7 @@ class PlaybackService : MediaBrowserService() {
         latest = now
         val service = running
         service?.show(now)
+        Widget.show(context, now)
         if (service?.held != true && now.state == State.PLAYING) start(context, null)
       }
     }

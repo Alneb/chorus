@@ -157,6 +157,7 @@ Its **seat**: *remote*, *claiming* (play was pressed, the server hasn't confirme
   to stop.
 - A `start` or `stop` sent before the server heard our claim is ignored: the user's press is newer.
 
+- **Speed** (2026-12-22, percent of how the song was recorded): in `state`, `claim` and `player`, so that the position runs on at it everywhere. A client that doesn't know it sends none: 100.
 - **What was asked shows at once** (`connect/hope.rs`): a pause, a skip, a seek, a volume or a picked song for the device that plays is
   shown until that device agrees, says something else, or 3 s have passed.
 
@@ -174,7 +175,6 @@ Tests: `connect/session.rs` and `connect/tests.rs` (racing handoffs, a phone dro
 - Shuffle isn't built yet. Its design, with the two-layer queue (context + user queue) that replaces this flat
   queue, is [SHUFFLE.md](SHUFFLE.md): a stored seed + permutation per pass, three algorithms (pure, spread,
   weighted), the QueueOp changes and their Connect sync semantics. [G-015, G-113, G-150–G-156]
-- **Speed** (2026-12-22, percent of how the song was recorded): in `state`, `claim` and `player`, so that the position runs on at it everywhere. A client that doesn't know it sends none: 100.
 - ~~Volume is relayed but not part of `PlayerView`.~~ Built in session 020: the player reports it. [G-016]
 
 
