@@ -66,7 +66,7 @@ fn external(w: &World, at: i64, artist: &str, title: &str) -> NewListen {
 #[tokio::test]
 async fn a_play_counts_once_however_its_events_arrive() {
     let w = world().await;
-    let start = 1_700_000_000_000;
+    let start = now().0;
     // The library track is 200 s long; 60 s heard is not a listen yet.
     let first = [ev(&w, 0, start, PlayEventKind::Started { at: Position(0) })];
     let r = w.s.play_events(w.user, w.phone, play(), w.track, &first).await.unwrap();
@@ -87,6 +87,30 @@ async fn a_play_counts_once_however_its_events_arrive() {
     assert_eq!(listens.len(), 1);
     assert_eq!((listens[0].at, listens[0].recording), (UnixMs(start), Some(w.recording)));
     assert_eq!(listens[0].origin, ListenOrigin::Played { device: w.phone });
+}
+
+/// A phone back online sends last week's play, cut off without its end: it isn't playing now, here
+/// or at the services, and doesn't replace what is.
+#[tokio::test]
+async fn an_old_play_sent_late_is_not_playing_now() {
+    let w = world().await;
+    let mut playing = w.s.forward_now_playing(4);
+    let current = ListenText::new("Burial", "Near Dark", None).unwrap();
+    w.s.set_now_playing(w.user, NowPlaying { text: current.clone(), device: w.pano, since: now() });
+    let old = now().0 - 7 * 86_400_000;
+    let r = w
+        .s
+        .play_events(w.user, w.phone, play(), w.track, &[ev(&w, 0, old, PlayEventKind::Started { at: Position(0) })])
+        .await
+        .unwrap();
+    assert!(!r.ended);
+    assert_eq!(w.s.now_playing(w.user, now()).map(|np| np.text), Some(current));
+    assert_eq!(playing.recv().await.unwrap().text.title(), "Near Dark");
+    assert!(playing.try_recv().is_err(), "the old play is not reported to the services");
+    // Resumed a week later, it is.
+    let resumed = [ev(&w, 1, now().0, PlayEventKind::Resumed { at: Position(1_000) })];
+    w.s.play_events(w.user, w.phone, play(), w.track, &resumed).await.unwrap();
+    assert_eq!(playing.recv().await.unwrap().text.title(), "Archangel");
 }
 
 #[tokio::test]

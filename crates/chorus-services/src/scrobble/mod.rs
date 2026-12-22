@@ -65,8 +65,13 @@ pub struct NowPlaying {
 impl NowPlaying {
     /// Still current at `now`: within the track's length (or 10 minutes when unknown).
     fn current(&self, now: UnixMs) -> bool {
+        self.lasts_from(self.since, now)
+    }
+
+    /// Whether the track, still playing at `heard`, may be playing at `now`.
+    fn lasts_from(&self, heard: UnixMs, now: UnixMs) -> bool {
         let ttl = self.text.duration.map_or(NOW_PLAYING_TTL_MS, |d| i64::try_from(d.0).unwrap_or(i64::MAX));
-        now.0.saturating_sub(self.since.0) <= ttl
+        now.0.saturating_sub(heard.0) <= ttl
     }
 }
 
@@ -287,11 +292,13 @@ impl Scrobbles {
         }
         if v.ended.is_some() {
             self.clear_now_playing_if(user, &facts.text);
-        } else {
-            self.set_now_playing(
-                user,
-                NowPlaying { text: facts.text, device, since: v.started_at.unwrap_or(UnixMs(0)) },
-            );
+        } else if let Some(last) = events.iter().map(|e| e.at).max() {
+            let playing = NowPlaying { text: facts.text, device, since: v.started_at.unwrap_or(last) };
+            // A phone that was offline sends plays of days ago, some without their end: they are
+            // not playing now. Judged by the newest event, so one resumed after a long pause is.
+            if playing.lasts_from(last, now()) {
+                self.set_now_playing(user, playing);
+            }
         }
         Ok(PlayResult {
             play,
