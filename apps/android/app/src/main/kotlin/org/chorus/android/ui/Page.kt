@@ -177,7 +177,7 @@ private fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHo
     add(Choice(Glyph.STAR, rated(page.stars.toInt()), fill = page.stars > 0u) { menus.ask(Question.Rate(page.title, place, page.stars.toInt())) })
     add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden) { model.hide(place, !page.hidden) })
   }
-  if (page.songs.isNotEmpty()) add(Choice(Glyph.DISC, "Download to the server") { model.own(place) })
+  ownChoice(page.songs) { model.own(place) }?.let(::add)
   if (place is Place.Album || place is Place.Artist || place is Place.Edition) add(Choice(Glyph.ALBUMS, "Which files play") { menus.files(model, place, page.title) })
   if (place is Place.Playlist) {
     add(Choice(Glyph.HEART, "Love every song") { model.lovePlaylist(place.id) })

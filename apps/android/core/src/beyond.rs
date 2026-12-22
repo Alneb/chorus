@@ -22,7 +22,7 @@ use crate::app::{Chorus, recording};
 use crate::live::Live;
 use crate::shelf::Shelf;
 use crate::steer::{self, Ask};
-use crate::views::{Place, Song, Trouble};
+use crate::views::{Own, Place, Song, Trouble};
 
 /// Where a card leads.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -318,9 +318,16 @@ impl Chorus {
     pub async fn own(self: Arc<Self>, place: Place) -> Result<u32, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
-            let tracks = live.shelf().playing(&place).map(|p| p.tracks).unwrap_or_default();
-            let songs = tracks.into_iter().filter_map(|t| recording(&live, t)).collect();
-            live.session.client.api().ask_downloads(songs, None).await.map_err(Trouble::of)
+            let shelf = live.shelf();
+            let tracks = shelf.playing(&place).map(|p| p.tracks).unwrap_or_default();
+            let missing = tracks.into_iter().filter(|t| shelf.song(*t).is_some_and(|s| s.own == Own::Can));
+            let songs: Vec<_> = missing.filter_map(|t| recording(&live, t)).collect();
+            if songs.is_empty() {
+                return Ok(0);
+            }
+            let asked = live.session.client.api().ask_downloads(songs, None).await.map_err(Trouble::of)?;
+            live.read_coming().await;
+            Ok(asked)
         })
         .await
     }

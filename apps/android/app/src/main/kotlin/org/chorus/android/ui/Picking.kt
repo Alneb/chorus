@@ -24,6 +24,7 @@ class Picking {
   val count get() = songs.size
   val place get() = Place.Picked(songs.map { it.id })
   val ids get() = songs.map { it.id }
+  val all: List<Song> get() = songs.toList()
 
   fun has(song: Song): Boolean = songs.any { it.id == song.id }
 
@@ -62,11 +63,11 @@ fun PickedBar() {
       val ids = picking.ids
       menus.open(
         count, "", null,
-        listOf(
+        listOfNotNull(
           Choice(Glyph.NEXT, "Play next", act = done { model.core.enqueue(it, true) }),
           Choice(Glyph.QUEUE, "Add to queue", act = done { model.core.enqueue(it, false) }),
           Choice(Glyph.HEART, "Love them", act = done { model.loveAll(ids) }),
-          Choice(Glyph.DISC, "Download to the server", act = done { model.own(it) }),
+          ownChoice(picking.all, done { model.own(it) }),
         ),
       )
     })

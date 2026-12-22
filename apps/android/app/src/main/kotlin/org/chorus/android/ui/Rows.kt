@@ -63,6 +63,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.launch
+import uniffi.chorus.Own
 import uniffi.chorus.Place
 import uniffi.chorus.Song
 
@@ -292,9 +293,25 @@ private fun Swiped(on: Boolean, next: () -> Unit, last: () -> Unit, row: @Compos
   }
 }
 
+/** "Download to the server" for those of `songs` that only stream, how many when others are files already; that they
+ *  are on their way, when all of them are; nothing when there is nothing to ask for. */
+fun ownChoice(songs: List<Song>, own: () -> Unit): Choice? {
+  val missing = songs.filter { it.own == Own.CAN }.distinctBy { it.id }.size
+  val coming = songs.any { it.own == Own.COMING }
+  return when {
+    missing > 0 -> Choice(
+      Glyph.DISC,
+      if (missing == songs.size) "Download to the server" else "Download ${if (missing == 1) "1 missing song" else "$missing missing songs"} to the server",
+      act = own,
+    )
+    coming -> Choice(Glyph.DISC, "Downloading to the server", on = false) {}
+    else -> null
+  }
+}
+
 // ---- menus from the bottom ----
 
-data class Choice(val glyph: Glyph, val says: String, val fill: Boolean = false, val swatch: Colours? = null, val act: () -> Unit)
+data class Choice(val glyph: Glyph, val says: String, val fill: Boolean = false, val swatch: Colours? = null, /** Only says something. */ val on: Boolean = true, val act: () -> Unit)
 
 private data class Menu(val title: String, val under: String, val cover: String?, val choices: List<Choice>)
 
@@ -330,7 +347,8 @@ fun Menus(content: @Composable () -> Unit) {
         Choice(Glyph.CLOSE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated) { model.hate(song) },
         Choice(Glyph.STAR, rated(song.stars.toInt()), fill = song.stars > 0u) { question = Question.Rate(song.title, place, song.stars.toInt()) },
         Choice(Glyph.MINUS, if (song.hidden) "Back into shuffle" else "Keep out of shuffle", fill = song.hidden) { model.hide(place, !song.hidden) },
-        Choice(Glyph.DISC, "Download to the server") { model.own(place) },
+        ownChoice(listOf(song)) { model.own(place) },
+        if (song.pinned || !song.here) Choice(Glyph.KEEP, if (song.pinned) "Remove from this phone" else "Keep on this phone", fill = song.pinned) { model.keep(place, !song.pinned) } else null,
         Choice(Glyph.GOT, "Pick several", fill = false) { if (!picking.has(song)) picking.toggle(song) },
         Choice(Glyph.LIST, "About this song") { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
         song.albumId?.let { id -> Choice(Glyph.DISC, "Go to the album") { nav.open(Place.Album(id)) } },
@@ -357,7 +375,7 @@ fun Menus(content: @Composable () -> Unit) {
           Row(
             Modifier
               .fillMaxWidth()
-              .clickable(role = Role.Button) {
+              .clickable(enabled = choice.on, role = Role.Button) {
                 choice.act()
                 scope.launch { state.hide() }.invokeOnCompletion { if (menu === now) menu = null }
               }
@@ -366,8 +384,9 @@ fun Menus(content: @Composable () -> Unit) {
             Alignment.CenterVertically,
           ) {
             if (choice.swatch == null) {
-              Drawn(choice.glyph, null, fill = choice.fill, size = 22.dp)
-              Text(choice.says)
+              val tint = if (choice.on) LocalColours.current.ink else LocalColours.current.soft
+              Drawn(choice.glyph, null, fill = choice.fill, size = 22.dp, tint = tint)
+              Text(choice.says, color = tint)
             } else {
               Swatch(choice.swatch)
               Text(choice.says, Modifier.weight(1f))

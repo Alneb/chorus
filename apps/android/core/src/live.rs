@@ -1,6 +1,6 @@
 //! One login's running session, the library in memory beside it, and the tasks that tell Kotlin of news.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -20,6 +20,7 @@ use chorus_client_core::sound_choice;
 use chorus_client_core::sync::SnapshotKind;
 use chorus_domain::id::TrackUid;
 use chorus_domain::time::UnixMs;
+use chorus_wire::downloads::DownloadStateDto;
 use chorus_wire::library::TrackDto;
 use chorus_wire::sync::{Push, SyncPush};
 use tokio::sync::broadcast::error::RecvError;
@@ -97,10 +98,19 @@ impl Live {
             }
         });
         let (here, mut pushes) = (live.clone(), live.session.pushes());
+        let (fetched, fetches) = watch::channel(());
+        live.follow(owning(live.clone(), fetches));
         live.follow(async move {
             loop {
                 match pushes.recv().await {
-                    Ok(Push::Sync(SyncPush::Downloads { .. })) | Err(RecvError::Lagged(_)) => {
+                    Ok(Push::Sync(SyncPush::Downloads { changed, .. })) => {
+                        if changed {
+                            fetched.send_replace(());
+                        }
+                        here.listener.news(News::Fetches);
+                    }
+                    Err(RecvError::Lagged(_)) => {
+                        fetched.send_replace(());
                         here.listener.news(News::Fetches);
                     }
                     Ok(_) => {}
@@ -175,6 +185,7 @@ impl Live {
                     // These may have changed while it was read.
                     shelf.here = now.here.clone();
                     shelf.pins = now.pins.clone();
+                    shelf.coming = now.coming.clone();
                     shelf.strangers = now.strangers.clone();
                     shelf.heard = now.heard.clone();
                     shelf.groups = now.groups.clone();
@@ -250,6 +261,27 @@ impl Live {
                 self.mark(|s| s.love(&likes));
             }
             Err(e) => tracing::warn!(error = %e, "the loved songs couldn't be read"),
+        }
+    }
+
+    /// What the server downloads, and whether this person can have it download at all.
+    pub async fn read_coming(&self) {
+        let coming = match self.session.client.api().downloads().await {
+            // Its music folders can't be written: nothing would come of asking.
+            Ok(all) if all.read_only => None,
+            Ok(all) => {
+                let on = |s| matches!(s, DownloadStateDto::Waiting | DownloadStateDto::Filed);
+                Some(all.items.iter().filter(|d| on(d.state)).map(|d| d.recording).collect::<HashSet<_>>())
+            }
+            // A guest, or somebody who may not add files.
+            Err(Failure::Status { status, .. }) if status.as_u16() == 403 => None,
+            Err(e) => {
+                tracing::debug!(error = %e, "what the server downloads couldn't be read");
+                return;
+            }
+        };
+        if self.shelf().coming.as_deref() != coming.as_ref() {
+            self.mark(|s| s.coming = coming.map(Arc::new));
         }
     }
 
@@ -367,6 +399,24 @@ fn status(view: SyncView, reach: Reach, offline: &OfflineView) -> Status {
         kept: offline.line(),
         left: count(offline.left),
         wanted: count(offline.wanted),
+    }
+}
+
+/// What the server downloads: read when it can be reached again, and when its list changed.
+async fn owning(live: Live, mut fetches: watch::Receiver<()>) {
+    let mut reach = live.session.client.api().line().reach();
+    loop {
+        let away = matches!(*reach.borrow_and_update(), Reach::Away(_));
+        fetches.mark_unchanged();
+        if !away {
+            live.read_coming().await;
+            // An album's songs come one after another: the list is read once for several.
+            tokio::time::sleep(READ_EVERY).await;
+        }
+        tokio::select! {
+            r = fetches.changed() => if r.is_err() { return },
+            r = reach.changed() => if r.is_err() { return },
+        }
     }
 }
 

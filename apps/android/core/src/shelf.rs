@@ -19,7 +19,7 @@ use chorus_wire::per_user::TargetRef;
 
 use crate::browse::{Browsed, Sorting};
 use crate::groups::{decade, decade_name};
-use crate::views::{Album, Artist, Page, Place, Playlist, Song};
+use crate::views::{Album, Artist, Own, Page, Place, Playlist, Song};
 
 #[derive(Debug, Clone, Default)]
 pub struct Shelf {
@@ -34,6 +34,8 @@ pub struct Shelf {
     pub marks: Arc<Marks>,
     pub here: Arc<HashSet<TrackUid>>,
     pub pins: Arc<Vec<Pin>>,
+    /// What the server downloads now; `None`: this person can't have it download anything.
+    pub coming: Option<Arc<HashSet<RecordingUid>>>,
     /// Songs played that the library doesn't hold, by the names the server gave.
     pub strangers: Arc<HashMap<TrackUid, TrackDto>>,
     /// Genres and composers that were opened.
@@ -112,6 +114,8 @@ impl Shelf {
                 loved: self.loved.contains(&t.recording),
                 here: self.here.contains(&id),
                 streams: t.streamed.map(service),
+                own: self.own(t.recording, t.streamed.is_some()),
+                pinned: self.pins.contains(&Pin::Track(id)),
                 ..self.marked(t.recording)
             });
         }
@@ -137,7 +141,16 @@ impl Shelf {
             loved: self.loved.contains(&t.recording),
             here: self.here.contains(&t.id),
             streams: t.streamed.map(service),
+            own: self.own(t.recording, t.streamed.is_some()),
+            pinned: self.pins.contains(&Pin::Track(t.id)),
             ..self.marked(t.recording)
+        }
+    }
+
+    fn own(&self, recording: RecordingUid, streams: bool) -> Own {
+        match &self.coming {
+            Some(coming) if streams => if coming.contains(&recording) { Own::Coming } else { Own::Can },
+            _ => Own::No,
         }
     }
 
@@ -234,7 +247,9 @@ impl Shelf {
             let recording = s.library.track(t).map(|song| song.recording)?;
             let on = TargetRef::Recording(recording);
             let (loved, hated) = (s.loved.contains(&recording), s.hated.contains(&recording));
-            Some((loved, hated, s.here.contains(&t), s.marks.ratings.get(&on).copied(), s.marks.hidden.contains(&on)))
+            let own = s.library.track(t).map(|song| s.own(recording, song.streamed.is_some()));
+            let here = (s.here.contains(&t), s.pins.contains(&Pin::Track(t)));
+            Some((loved, hated, here, own, s.marks.ratings.get(&on).copied(), s.marks.hidden.contains(&on)))
         };
         self.songs.iter().filter(|t| marks(self, **t) != marks(before, **t)).filter_map(|t| self.song(*t)).collect()
     }

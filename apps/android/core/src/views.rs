@@ -23,6 +23,10 @@ pub struct Song {
     pub here: bool,
     /// The service it streams from ("YouTube Music"); `None` when the server has a file of it.
     pub streams: Option<String>,
+    /// Whether the server may be asked for its file.
+    pub own: Own,
+    /// It is kept on this phone by itself, not with an album or a playlist.
+    pub pinned: bool,
     pub hated: bool,
     /// Given by the person, 0 for none.
     pub stars: u8,
@@ -30,6 +34,17 @@ pub struct Song {
     pub hidden: bool,
     /// As [`Album::letter`].
     pub letter: String,
+}
+
+/// A streamed song's way into the library's files on the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum Own {
+    /// Nothing to ask for: a file is there already, or this person may not download there.
+    #[default]
+    No,
+    Can,
+    /// Its download waits or runs.
+    Coming,
 }
 
 /// What a song says.
