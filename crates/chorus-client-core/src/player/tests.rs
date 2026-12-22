@@ -203,11 +203,11 @@ async fn without_the_server_the_next_song_that_is_here_plays() {
     let s = r.until("the end", |s| s.transport == Transport::Stopped).await;
     assert_eq!(s.error.as_deref(), Some("not on this device"), "none is left");
 
-    // With the server there the song itself is at fault, and nothing is passed over.
+    // With the server there the song itself is at fault: the next one plays, wherever it is kept.
     let mut r = rig();
-    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[80, 1]), start: 0 })).await;
-    let s = r.until("the stop", |s| s.transport == Transport::Stopped).await;
-    assert_eq!((s.queue.current_track(), s.error.as_deref()), (Some(tid(80)), Some("not on this device")));
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[80, 20]), start: 0 })).await;
+    r.playing(20).await;
+    assert_eq!(r.snaps.borrow().error.as_deref(), Some("not on this device"));
 }
 
 /// "a play event could not be stored: database is locked" (owner, 2026-12-17): the event was dropped.
@@ -663,4 +663,33 @@ async fn songs_whose_answer_was_lost_are_added_once() {
         assert_eq!(shown(&s), [1, 2, 3], "told first: {told_first}");
         assert_eq!(queue.lock().unwrap().entries().len(), 3);
     }
+}
+
+/// The clock stands still between the skips, so they are a burst.
+#[tokio::test]
+async fn of_a_burst_of_skips_only_the_last_song_is_looked_up() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2, 3, 4]), start: 0 })).await;
+    r.playing(1).await;
+    for _ in 0..3 {
+        r.send(Command::Next).await;
+    }
+    let shown = r.snaps.borrow().queue.current_track();
+    assert_eq!(shown, Some(tid(4)), "shown at once");
+    r.playing(4).await;
+    let began: Vec<i64> = r.events().iter().filter(|e| e.3 == started(0)).map(|e| e.0).collect();
+    assert_eq!(began, [1, 4]);
+}
+
+#[tokio::test]
+async fn a_song_without_sound_is_passed_over_but_not_a_whole_queue_of_them() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[99, 2]), start: 0 })).await;
+    r.playing(2).await;
+    let s = r.snaps.borrow().clone();
+    assert_eq!((s.error.as_deref(), s.failures), (Some("no such file"), 0));
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[99, 99, 99, 99, 2]), start: 0 })).await;
+    let s = r.until("it stops", |s| s.transport == Transport::Stopped).await;
+    let third = s.queue.entries()[2].id;
+    assert_eq!((s.queue.current(), s.failures), (Some(third), 1), "after the third");
 }

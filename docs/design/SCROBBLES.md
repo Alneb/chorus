@@ -73,7 +73,7 @@ One delivery per (listen, sink). `Delivery::after(outcome, now)` is the only tra
 |---|---|---|
 | pending | accepted | **sent** (final; the acknowledgement is stored) |
 | pending | transient | pending, `next_at = now + backoff` (30 s doubling, capped at 6 h; never gives up) |
-| pending | rate limited until T | pending, `next_at = max(T, now + backoff)` |
+| pending | rate limited until T | pending, `next_at = max(T, now + backoff)`; until T nothing is sent to that account, not even a new listen [G-457] |
 | pending | permanent (bad data, ignored by the service) | **failed** (final, reason kept) |
 | pending | auth | **held** until the user fixes the credentials (`release` makes it due again) |
 | sent / failed / held | anything | unchanged |

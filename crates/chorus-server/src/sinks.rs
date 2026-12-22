@@ -203,6 +203,16 @@ pub struct AccountSink {
     clients: Mutex<HashMap<ScrobbleAccountId, Ready>>,
     /// The administrators were told that the API account is refused.
     told: AtomicBool,
+    /// Accounts whose service said to wait, and until when: nothing is sent before, not even a new listen.
+    /// Listens and jobs wait apart: Last.fm's daily limit is one of listens.
+    resting: Mutex<HashMap<(ScrobbleAccountId, What), UnixMs>>,
+}
+
+/// What is sent to an account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum What {
+    Listens,
+    Job,
 }
 
 /// Why a user's deliveries can't go now: held (`Auth`) or retried later (`Transient`).
@@ -212,7 +222,30 @@ fn refused(class: RetryClass, reason: impl Into<String>) -> Outcome {
 
 impl AccountSink {
     pub fn new(sink: Sink, store: Store, sealer: Arc<Sealer>, config: Arc<SinkConfig>) -> Self {
-        Self { sink, store, sealer, config, clients: Mutex::default(), told: AtomicBool::new(false) }
+        Self {
+            sink,
+            store,
+            sealer,
+            config,
+            clients: Mutex::default(),
+            told: AtomicBool::new(false),
+            resting: Mutex::default(),
+        }
+    }
+
+    /// The answer for an account whose service said to wait, while it lasts.
+    fn rests(&self, id: ScrobbleAccountId, what: What) -> Option<Outcome> {
+        let until = self.resting.lock().unwrap_or_else(PoisonError::into_inner).get(&(id, what)).copied()?;
+        (until > now()).then(|| refused(RetryClass::RateLimited { until }, "the service asked to wait"))
+    }
+
+    /// Keep what a service said about waiting. Any other answer leaves an older word as it is.
+    fn heed<'a>(&self, id: ScrobbleAccountId, what: What, outcomes: impl IntoIterator<Item = &'a Outcome>) {
+        for o in outcomes {
+            if let Outcome::Refused { class: RetryClass::RateLimited { until }, .. } = o {
+                self.resting.lock().unwrap_or_else(PoisonError::into_inner).insert((id, what), *until);
+            }
+        }
     }
 
     /// The account's client, or the outcome every listen gets without one.
@@ -375,18 +408,25 @@ impl ScrobbleSink for AccountSink {
     }
 
     async fn submit(&self, account: ScrobbleAccountId, listens: &[OutgoingListen]) -> Vec<Outcome> {
+        if let Some(wait) = self.rests(account, What::Listens) {
+            return vec![wait; listens.len()];
+        }
         let ready = match self.ready(account).await {
             Ok(r) => r,
             Err(o) => return vec![o; listens.len()],
         };
         let batch: Vec<SinkListen> = listens.iter().map(|l| SinkListen { at: l.at, text: l.text.clone() }).collect();
         let outcomes = ready.client.submit(&batch).await;
+        self.heed(account, What::Listens, &outcomes);
         self.note_outcomes(account, ready.generation, &outcomes).await;
         self.tell_admins().await;
         outcomes
     }
 
     async fn run_job(&self, account: ScrobbleAccountId, job: &Job) -> Outcome {
+        if let Some(wait) = self.rests(account, What::Job) {
+            return wait;
+        }
         let ready = match self.ready(account).await {
             Ok(r) => r,
             Err(o) => return o,
@@ -398,6 +438,7 @@ impl ScrobbleSink for AccountSink {
             return refused(RetryClass::Permanent, "Last.fm takes loves only with Last.fm Pro");
         }
         let outcome = ready.client.run_job(job, &ready.account_name).await;
+        self.heed(account, What::Job, [&outcome]);
         if love && matches!(*ready.client, Client::LastFm(_)) {
             if ready.client.needs_pro(now()) {
                 self.note_loves(account, false).await;
