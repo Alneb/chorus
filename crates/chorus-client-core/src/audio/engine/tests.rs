@@ -165,22 +165,61 @@ fn a_seek_just_before_a_gapless_switch_stays_in_the_track_heard() {
 }
 
 #[test]
-fn pause_holds_the_position_and_plays_silence() {
+fn a_pause_fades_out_and_play_goes_on_where_it_ended() {
     let dir = tempfile::tempdir().unwrap();
     let a = test_audio::sine(dir.path(), "a", "flac", 0, 48_000);
     let mut rig = Rig::new(STEREO_48K);
     rig.engine.load(LoadId(1), file(&a), Position(0), true);
     let mut s = rig.pull_frames(12_000);
     assert_eq!(rig.engine.position(), Position(250));
+    assert!(max_error(&s, 0) < 1e-5);
     rig.engine.pause();
+    // 150 ms to silence, each part no louder than the one before.
+    let faded = rig.pull_frames(7_200);
+    let peaks: Vec<f32> = faded.chunks(1_440).map(|c| c.iter().fold(0.0f32, |m, x| m.max(x.abs()))).collect();
+    assert!(peaks.windows(2).all(|w| w[1] < w[0]), "quieter and quieter: {peaks:?}");
+    assert!(
+        peaks[0] < test_audio::AMPLITUDE + 1e-3 && *peaks.last().unwrap() < test_audio::AMPLITUDE * 0.12,
+        "{peaks:?}"
+    );
     let mut quiet = vec![1.0; 9_600];
     rig.renderer.render(&mut quiet);
     assert!(quiet.iter().all(|&x| x == 0.0), "silence while paused");
-    assert_eq!(rig.engine.position(), Position(250));
+    assert_eq!(rig.engine.position(), Position(400));
     rig.engine.play();
-    s.extend(rig.pull_until(ended));
+    s.extend(faded);
+    let back = rig.pull_until(ended);
+    assert!(back[0].abs() < 1e-2, "no click");
+    s.extend(&back);
     assert_eq!(s.len() / 2, 48_000, "nothing lost or repeated across the pause");
-    assert!(max_error(&s, 0) < 1e-5);
+    // Whole again after 30 ms.
+    let whole: u16 = 12_000 + 7_200 + 1_440;
+    assert!(max_error(&s[usize::from(whole) * 2..], whole.into()) < 1e-5);
+}
+
+/// A pause just before the end waits there: the next song is not begun by its fade.
+#[test]
+fn a_pause_fades_no_further_than_its_track() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "flac", 0, 24_000);
+    let b = test_audio::sine(dir.path(), "b", "flac", 24_000, 48_000);
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.load(LoadId(1), file(&a), Position(0), true);
+    rig.engine.preload(LoadId(2), file(&b));
+    let mut heard = rig.pull_frames(22_000).len();
+    rig.engine.pause();
+    let mut rest = vec![0.0; 19_200];
+    rig.renderer.render(&mut rest);
+    std::thread::sleep(Duration::from_millis(50));
+    while let Ok(e) = rig.events.try_recv() {
+        rig.seen.push(e);
+    }
+    assert_eq!(rig.seen, [BackendEvent::Started { load: LoadId(1) }]);
+    assert_eq!(rig.engine.position(), Position(500));
+    heard += 2_000 * 2;
+    rig.engine.play();
+    heard += rig.pull_until(ended).len();
+    assert_eq!(heard / 2, 48_000);
 }
 
 /// A load that starts paused announces nothing (the player begins the play itself on play).

@@ -35,6 +35,11 @@ use super::{AudioBackend, BackendEvent, LoadId, Source, Volume};
 /// The sample ring holds this much audio: the decode thread's head start.
 const RING_SECONDS: f64 = 0.5;
 
+/// A pause fades out over this long, so that it doesn't cut the sound off.
+const FADE_OUT_MS: u32 = 150;
+/// Going on after a pause comes back this many times quicker: only the click is taken away.
+const FADE_IN_SPEED: u32 = 5;
+
 /// What the control side and the renderer share.
 #[derive(Debug)]
 struct Shared {
@@ -92,6 +97,8 @@ pub struct Renderer {
     consumed: u64,
     generation: u64,
     current: Option<Current>,
+    /// How far the sound is up, in frames of the fade out: 0 is silent, [`Self::fade`] is whole.
+    level: u32,
     /// The visualiser reads what was heard from here.
     sound: Sound,
 }
@@ -127,10 +134,17 @@ impl Renderer {
         if self.shared.generation.load(Ordering::Acquire) == self.generation { self.samples.slots() } else { 0 }
     }
 
-    /// Fill `out` (interleaved, whole frames): audio while playing, silence otherwise.
+    /// The length of a whole fade out, in frames.
+    fn fade(&self) -> u32 {
+        (self.spec.rate * FADE_OUT_MS / 1_000).max(1)
+    }
+
+    /// Fill `out` (interleaved, whole frames): audio while playing and while a pause fades out, silence
+    /// otherwise.
     pub fn render(&mut self, out: &mut [f32]) {
-        let filled = if self.catch_up_generation() && self.shared.playing.load(Ordering::Acquire) {
-            self.play_into(out)
+        let playing = self.shared.playing.load(Ordering::Acquire);
+        let filled = if self.catch_up_generation(playing) && (playing || self.level > 0) {
+            self.play_into(out, playing)
         } else {
             0
         };
@@ -152,7 +166,7 @@ impl Renderer {
 
     /// After a flush: drop old audio up to the new generation's first marker. `false` while that
     /// marker hasn't arrived yet.
-    fn catch_up_generation(&mut self) -> bool {
+    fn catch_up_generation(&mut self, playing: bool) -> bool {
         let wanted = self.shared.generation.load(Ordering::Acquire);
         if wanted == self.generation {
             return true;
@@ -177,13 +191,17 @@ impl Renderer {
                 self.consumed += n as u64;
             }
             self.generation = m.generation;
+            // Other audio begins whole, or silent if it waits.
+            self.level = if playing { self.fade() } else { 0 };
             return true;
         }
     }
 
-    /// Play from the ring into `out`, acting on markers on the way. Returns the samples written.
-    fn play_into(&mut self, out: &mut [f32]) -> usize {
+    /// Play from the ring into `out`, acting on markers on the way. Returns the samples written. Not
+    /// `playing`: only what is left of the fade out, which never reaches into the next track.
+    fn play_into(&mut self, out: &mut [f32], playing: bool) -> usize {
         let gain = f32::from_bits(self.shared.gain.load(Ordering::Relaxed));
+        let fade = self.fade();
         let mut i = 0;
         loop {
             // Markers due here.
@@ -193,6 +211,10 @@ impl Renderer {
                     next_at = if m.generation == self.generation { m.at } else { u64::MAX };
                     break;
                 }
+                if !playing {
+                    self.level = 0;
+                    return i;
+                }
                 let _ = self.markers.pop();
                 self.apply(m);
             }
@@ -200,14 +222,32 @@ impl Renderer {
                 return i;
             }
             let until_marker = usize::try_from(next_at - self.consumed).unwrap_or(usize::MAX);
-            let n = (out.len() - i).min(self.samples.slots()).min(until_marker);
+            let mut n = (out.len() - i).min(self.samples.slots()).min(until_marker);
+            if !playing {
+                n = n.min(self.level as usize * self.spec.channels);
+            }
             if n == 0 {
+                if !playing && i < out.len() {
+                    self.level = 0;
+                }
                 return i;
             }
             let (got, _) = self.samples.pop_partial_slice(&mut out[i..i + n]);
             self.sound.tap().push(got, self.spec.channels);
-            for s in got.iter_mut() {
-                *s *= gain;
+            if playing && self.level == fade {
+                for s in got.iter_mut() {
+                    *s *= gain;
+                }
+            } else {
+                for frame in got.chunks_mut(self.spec.channels) {
+                    self.level =
+                        if playing { (self.level + FADE_IN_SPEED).min(fade) } else { self.level.saturating_sub(1) };
+                    #[expect(clippy::cast_precision_loss, reason = "a few thousand frames")]
+                    let gain = gain * (self.level as f32 / fade as f32);
+                    for s in frame {
+                        *s *= gain;
+                    }
+                }
             }
             let n = got.len();
             i += n;
@@ -652,6 +692,7 @@ pub(crate) fn engine(spec: Spec) -> (Engine, Renderer, UnboundedReceiver<Backend
         consumed: 0,
         generation: 0,
         current: None,
+        level: 0,
         sound: sound.clone(),
     };
     let engine = Engine { shared, cmds: cmd_tx, worker: handle, target: (0, Position(0)), output: None, sound };
