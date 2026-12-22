@@ -1074,6 +1074,30 @@ impl WriteTx {
         Ok(())
     }
 
+    /// Queue a listen that came from an import for every account the user has enabled, except the
+    /// service it was exported from, and those that have it. A listen heard live is left alone: it
+    /// was queued when it was stored.
+    pub async fn forward_import(&mut self, listen: ListenId) -> Result<()> {
+        let (l, now) = (listen.raw(), self.now().0);
+        let (lb, lastfm) = (Sink::ListenBrainz.default_url(), Sink::LastFm.default_url());
+        let (lb, lastfm) = (lb.as_str(), lastfm.as_str());
+        // The two protocols' names are also their home services' import sources.
+        sqlx::query!(
+            r#"INSERT OR IGNORE INTO outbox (listen_id, account_id, state, attempts, next_at, updated_at)
+               SELECT l.id, a.id, 'pending', 0, ?2, ?2 FROM listen l JOIN scrobble_account a ON a.user_id = l.user_id
+               WHERE l.id = ?1 AND l.import_source IS NOT NULL AND a.enabled = 1
+                 AND NOT (a.protocol = l.import_source AND a.base_url IN (?3, ?4))
+                 AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = l.id AND k.account_id = a.id)"#,
+            l,
+            now,
+            lb,
+            lastfm
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
     /// Claim up to `limit` deliveries to accounts speaking `sink` that are due at `now`, oldest
     /// listen first, and push their `next_at` out by `lease_ms`, so a worker that dies mid-send
     /// leaves them to be retried after the lease. A listen the account has acknowledged is never

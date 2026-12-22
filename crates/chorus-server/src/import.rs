@@ -5,7 +5,8 @@
 //!   bounded channel, so a 100k-row history never sits in memory and the parser waits when the
 //!   store is slower.
 //! * Rows are stored through [`Scrobbles::submit`] in batches (one transaction each), as
-//!   `Imported` listens: **never forwarded** to ListenBrainz/Last.fm.
+//!   `Imported` listens: forwarded to the user's scrobble accounts only when the import asks for it
+//!   (opt-in, SCROBBLES.md question 3), and never to the service they came from.
 //! * **Idempotent:** a row imported again is the same listen (same text, same time), which the
 //!   store's dedup returns instead of inserting. So re-running an import, or importing
 //!   overlapping exports, changes nothing.
@@ -88,12 +89,13 @@ fn parse(source: ImportFormat, path: &Path, tx: &mpsc::Sender<ExternalListen>) -
     Ok(report)
 }
 
-/// Import one file for `user`.
+/// Import one file for `user`; with `forward`, its listens go on to their scrobble accounts.
 pub async fn import_file(
     scrobbles: &Scrobbles,
     user: UserId,
     source: ImportFormat,
     path: &Path,
+    forward: bool,
 ) -> anyhow::Result<FileReport> {
     let (tx, mut rx) = mpsc::channel(CHANNEL);
     let owned = path.to_path_buf();
@@ -107,10 +109,10 @@ pub async fn import_file(
             batch.push(l);
         }
         if batch.len() >= BATCH {
-            store(scrobbles, &mut batch, &mut report, &mut cache).await?;
+            store(scrobbles, &mut batch, &mut report, &mut cache, forward).await?;
         }
     }
-    store(scrobbles, &mut batch, &mut report, &mut cache).await?;
+    store(scrobbles, &mut batch, &mut report, &mut cache, forward).await?;
     tracing::debug!(hits = cache.hits, misses = cache.misses, "import: library lookups");
     report.parsed = parser.await.context("the parser thread failed")??;
     Ok(report)
@@ -161,11 +163,12 @@ async fn store(
     batch: &mut Vec<NewListen>,
     report: &mut FileReport,
     cache: &mut FindCache,
+    forward: bool,
 ) -> anyhow::Result<()> {
     if batch.is_empty() {
         return Ok(());
     }
-    for r in scrobbles.submit_with(batch, cache).await? {
+    for r in scrobbles.submit_import(batch, cache, forward).await? {
         match r {
             ListenInsert::Inserted(_) => report.inserted += 1,
             ListenInsert::Duplicate(_) => report.duplicates += 1,

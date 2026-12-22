@@ -172,6 +172,17 @@ impl Scrobbles {
         listens: &[NewListen],
         cache: &mut resolve::FindCache,
     ) -> Result<Vec<ListenInsert>, ScrobbleError> {
+        self.submit_import(listens, cache, false).await
+    }
+
+    /// [`Self::submit_with`] for an import, whose listens stay here unless it asks to `forward` them
+    /// (owner: opt-in per import) [G-080]. One already imported without it is then sent on too.
+    pub async fn submit_import(
+        &self,
+        listens: &[NewListen],
+        cache: &mut resolve::FindCache,
+        forward: bool,
+    ) -> Result<Vec<ListenInsert>, ScrobbleError> {
         // Resolve first (reads only), so a link can also catch a duplicate spelled differently.
         let mut found = Vec::with_capacity(listens.len());
         for l in listens {
@@ -186,12 +197,16 @@ impl Scrobbles {
         let mut tx = self.store.write().await?;
         let mut out = Vec::with_capacity(listens.len());
         for (l, link) in listens.iter().zip(&found) {
-            out.push(tx.insert_listen(l, None, link.as_ref()).await?);
+            let stored = tx.insert_listen(l, None, link.as_ref()).await?;
+            if forward && let Some(id) = stored.id() {
+                tx.forward_import(id).await?;
+            }
+            out.push(stored);
         }
         tx.commit().await?;
         let inserted = out.iter().filter(|r| matches!(r, ListenInsert::Inserted(_))).count();
-        let forwarded =
-            listens.iter().zip(&out).any(|(l, r)| l.origin.forwarded() && matches!(r, ListenInsert::Inserted(_)));
+        let forwarded = forward
+            || listens.iter().zip(&out).any(|(l, r)| l.origin.forwarded() && matches!(r, ListenInsert::Inserted(_)));
         if forwarded {
             self.outbox_wake.notify_one();
         }

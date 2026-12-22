@@ -46,7 +46,7 @@ Earlier notes: [research/02](../research/02-servers-scrobblers-recommenders.md) 
 - **`ListenText`**: what was submitted, trimmed: `artist`, `title`, `release` (required: artist and title, ≤ 1,000 characters each), plus `release_artist`, `track_number`, `duration`, `recording_mbid`, `release_mbid`, `artist_mbids`, `isrc`, `client`. Kept forever, so a link can always be redone.
 - **`MessyKey`**: a 128-bit blake3 hash of the normalised (artist, title, release). Normalisation: NFKC, lowercase, every non-alphanumeric is a separator. Derived from the text, never stored apart from it.
 - **`ListenOrigin`**: `Played{device}` (chorus counted it) | `External{client}` (the client counted it: LB API, Audioscrobbler, Subsonic `scrobble`) | `Imported{source: listenbrainz|lastfm|maloja|spotify}`. Each case carries exactly what it needs; the store's CHECK mirrors that.
-- **Forwarding:** `Played` and `External` go to the outbox; **imports never do** (the history is already where it came from, and replaying years of it would flood the account).
+- **Forwarding:** `Played` and `External` go to the outbox; **an import does only when it asks to** (question 3; the history is already where it came from, and replaying years of it would flood the account).
 
 ### Linking (`chorus_domain::link`)
 - A link is per **MessyKey**: `listen_link(user, key) → recording, method, confidence, why`. Every listen with that key follows it, so fixing one fixes all.
@@ -226,7 +226,7 @@ _Added in session 004 (M2 wiring)._ The outbox above says *what* to deliver; thi
 | `chorusd sink lastfm link <user> [--url U] [--backfill-since YYYY-MM-DD] [--poll-secs 5] [--timeout-secs 900]` | Last.fm-protocol web auth (Last.fm, or Libre.fm with `--url`): `auth.getToken`, prints the approval URL, polls `auth.getSession` (lfm 14 = not yet), stores the session key sealed. Needs `--lastfm-api-key` + `--lastfm-secret-file` |
 | `chorusd sink list` | Every account: protocol, address, switch, state, deliveries sent/pending/held/failed, last error |
 | `chorusd sink disable / enable / remove / retry <user> <lb\|listenbrainz\|lastfm> [--url U]` | Switch off (queued listens wait); on again (+ clears needs_auth, releases held); forget the account (credential and queue deleted); make every waiting delivery due now |
-| `chorusd import <listenbrainz\|lastfm\|maloja\|spotify> <user> <path>…` | A history file (a Spotify download folder is read whole) through the parsers of SINKS-IMPORTS.md into `Imported` listens; per-file report; never forwarded; idempotent |
+| `chorusd import <listenbrainz\|lastfm\|maloja\|spotify> <user> <path>…` | A history file (a Spotify download folder is read whole) through the parsers of SINKS-IMPORTS.md into `Imported` listens; per-file report; forwarded only with `--forward`; idempotent |
 
 The default service URLs are flags (`--lb-url`, `--lastfm-url`, `--lastfm-auth-url`, also as `CHORUS_*` env); each account then carries its own address. The same operations are `/api/sinks` (design/API-ADMIN.md), accounts named by uuid.
 
@@ -310,7 +310,7 @@ Scrobbler keys may set likes through the LB and Last.fm APIs: that is what the l
 | The database copied without `server.key` | The tokens in it are sealed: unreadable |
 | A sink switched off with listens queued | They wait, pending, and go when it is switched on again |
 | No Last.fm API account configured | Last.fm deliveries wait; ListenBrainz is unaffected |
-| An import run twice, or overlapping exports | Every row is a duplicate the second time: nothing stored twice, nothing forwarded |
+| An import run twice, or overlapping exports | Every row is a duplicate the second time: nothing stored twice; with `forward`, nothing sent twice |
 | A listen the service rejects as invalid | `failed`, with the reason kept for the UI |
 | chorus crashes after the service accepted, before our commit | Sent again after the 5-minute lease; both services dedup an identical scrobble |
 | A rescan removes a recording | Its links cascade away; listens keep their text and are linked again when it returns |
@@ -341,7 +341,7 @@ Scrobbler keys may set likes through the LB and Last.fm APIs: that is what the l
 Conservative choices were made so work could continue; each is cheap to change.
 1. ~~**`/1/user/{u}/listens` and `playing-now` need the user's own key**~~ **Answered (2026-12-09): private on chorus** (key required); public on ListenBrainz is LB's own setting. Was: (ListenBrainz makes them public). Keep private, or make "now playing" public for a profile page?
 2. ~~**Subsonic `submission=false` records no play event**~~ **Answered: keep it as now-playing only.** Was: only "now playing" (as Navidrome). PLAN §2 listed it as a PlayEvent source, but a start without any later event adds a dangling play; skip detection for Subsonic apps can be derived from now-playing-without-listen later if wanted.
-3. ~~**Imports are never forwarded**~~ **Answered (2026-12-09): forwarding is opt-in per import.** To build. Was: never forwarded to ListenBrainz/Last.fm. A Spotify history import might be one you *do* want on Last.fm. Per-import opt-in? [G-080]
+3. ~~**Imports are never forwarded**~~ **Answered (2026-12-09): forwarding is opt-in per import.** Built: `POST /api/imports?forward=true` and `chorusd import --forward` queue the import's listens for every enabled account except the service they came from (`WriteTx::forward_import`); the job keeps the choice, so a resumed one goes on the same way. Asking for it in a second import of the same file sends what the first one stored. The web page has no switch for it yet. Was: never forwarded to ListenBrainz/Last.fm. A Spotify history import might be one you *do* want on Last.fm. Per-import opt-in? [G-080]
 4. ~~**Enabling a sink does not replay history.**~~ **Answered (session 009): adding an account offers an optional backfill from a date** (built: `backfill_since`). Was: Backfill on request (e.g. "send my last 2 weeks")? Last.fm refuses scrobbles older than ~2 weeks anyway.
 5. ~~**Browser sessions can't post play events**~~ **Answered: one device per browser**, registered on its first play. Was:  (no device). The M6 web player should register a device per browser on first play; agree? [G-140]
 6. ~~**Links are per user.**~~ **Answered (2026-12-09): mostly one user; share strong links** (MBID/ISRC) between users, text links stay per user. Was:  With one owner this changes nothing; for several users, should a link found by MBID/ISRC be shared? Not built: `listen_link` is keyed per user [G-139].

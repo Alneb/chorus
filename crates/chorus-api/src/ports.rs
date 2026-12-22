@@ -79,7 +79,8 @@ pub trait SinkLinks: Send + Sync + Debug {
 /// The listen-history import pipeline (chorus-server `import`).
 pub trait ListenImports: Send + Sync + Debug {
     /// Import one uploaded file (`name` is the name it was uploaded as) for `user`. A file that
-    /// isn't an export of `format` is reported as ignored, not failed. `Err` stops the import;
+    /// isn't an export of `format` is reported as ignored, not failed. `forward`: the listens go on
+    /// to the user's scrobble accounts. `Err` stops the import;
     /// listens stored before it are kept.
     fn import_file<'a>(
         &'a self,
@@ -87,6 +88,7 @@ pub trait ListenImports: Send + Sync + Debug {
         format: ImportFormat,
         name: &'a str,
         path: &'a Path,
+        forward: bool,
     ) -> BoxFuture<'a, Result<ImportFileReport, String>>;
 }
 
@@ -139,6 +141,7 @@ impl ListenImports for Unwired {
         _: ImportFormat,
         _: &'a str,
         _: &'a Path,
+        _: bool,
     ) -> BoxFuture<'a, Result<ImportFileReport, String>> {
         Box::pin(async { Err(format!("listen imports are {UNWIRED}")) })
     }

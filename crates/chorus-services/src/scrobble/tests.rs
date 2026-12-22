@@ -237,6 +237,27 @@ async fn imports_are_stored_but_never_forwarded() {
     assert_eq!(r.claimed, 0);
 }
 
+#[tokio::test]
+async fn an_import_is_forwarded_when_asked_but_not_to_where_it_came_from() {
+    let w = world().await;
+    let mut l = external(&w, 1_000_000_000_000, "Burial", "Archangel");
+    l.origin = ListenOrigin::Imported { source: ImportSource::LastFm };
+    // Heard live: queued by itself.
+    w.s.submit(&[external(&w, 1_000_100_000_000, "Burial", "Untrue")]).await.unwrap();
+    // First imported without asking, then again asking.
+    w.s.submit(std::slice::from_ref(&l)).await.unwrap();
+    let wake = w.s.outbox_wake();
+    wake.notified().await;
+    let r = w.s.submit_import(&[l], &mut resolve::FindCache::default(), true).await.unwrap();
+    assert!(matches!(r[..], [ListenInsert::Duplicate(_)]));
+    tokio::time::timeout(std::time::Duration::from_secs(1), wake.notified()).await.expect("woken");
+    let at = UnixMs(i64::MAX / 2);
+    let lb = FakeSink::new(Sink::ListenBrainz, vec![]);
+    assert_eq!(deliver_due(w.s.store(), &lb, at).await.unwrap().sent, 2);
+    let lastfm = FakeSink::new(Sink::LastFm, vec![]);
+    assert_eq!(deliver_due(w.s.store(), &lastfm, at).await.unwrap().sent, 1, "Last.fm has its own history");
+}
+
 /// A sink that answers from a script, one answer per call, and records what it was sent.
 struct FakeSink {
     which: Sink,

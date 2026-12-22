@@ -44,6 +44,10 @@ pub const MAX_UPLOAD: u64 = 1 << 30;
 pub struct ImportQuery {
     /// The export's format.
     format: ImportFormat,
+    /// Send the listens on to your scrobble accounts too (never to the service they came from).
+    /// Last.fm refuses scrobbles older than about two weeks.
+    #[serde(default)]
+    forward: bool,
 }
 
 fn bad_upload(e: &multer::Error) -> ApiError {
@@ -139,7 +143,7 @@ async fn run(state: Arc<ApiState>, row: ImportJobRow) {
             ));
             break;
         }
-        match state.ports.imports.import_file(user, row.format, &f.name, &path).await {
+        match state.ports.imports.import_file(user, row.format, &f.name, &path, row.forward).await {
             Ok(report) => {
                 let json = serde_json::to_string(&report).unwrap_or_default();
                 if let Err(e) = file_done(&state, id, f.ordinal, &json).await {
@@ -184,8 +188,8 @@ pub async fn resume(state: &Arc<ApiState>) {
 }
 
 /// Import a listening history from export files (multipart, each in a part named `file`). Runs
-/// in the background; poll `GET /api/imports/{id}`. Imported listens are never forwarded, and
-/// importing the same files again stores nothing twice. A restart doesn't lose it: the server
+/// in the background; poll `GET /api/imports/{id}`. Imported listens are forwarded
+/// only with `forward=true`, and importing the same files again stores nothing twice. A restart doesn't lose it: the server
 /// continues it when it starts again.
 #[utoipa::path(post, operation_id = "import_start", path = "/api/imports", tag = "imports", params(ImportQuery),
     request_body(content = ImportUpload, content_type = "multipart/form-data"),
@@ -210,11 +214,12 @@ pub async fn start(
         tempfile::Builder::new().prefix("upload-").tempdir_in(&state.ports.spool).map_err(|e| spool_failed(&e))?;
     let names = spool(form(&headers, body)?, upload.path()).await?;
     // The database decides "one running import per user" (two uploads may finish at once).
-    let (_, uid) = state.svc().imports().create_import_job(user, q.format, &names).await.map_err(service_err)?;
+    let (_, uid) =
+        state.svc().imports().create_import_job(user, q.format, &names, q.forward).await.map_err(service_err)?;
     // The spool becomes the job's: kept (not a temp dir) so a restart can continue it.
     std::fs::rename(upload.keep(), job_dir(&state, uid)).map_err(|e| spool_failed(&e))?;
     let row = state.svc().imports().import_job(user, uid).await.map_err(service_err)?.ok_or(ApiError::Internal)?;
-    info!(import = %uid, user = user.raw(), format = %q.format, files = names.len(), "listen import started");
+    info!(import = %uid, user = user.raw(), format = %q.format, files = names.len(), forward = q.forward, "listen import started");
     let shown = status(&row);
     tokio::spawn(run(state.clone(), row));
     Ok((StatusCode::ACCEPTED, Json(shown)))

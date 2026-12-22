@@ -146,6 +146,7 @@ impl ListenImports for Imports {
         format: ImportFormat,
         name: &'a str,
         path: &'a Path,
+        forward: bool,
     ) -> BoxFuture<'a, Result<ImportFileReport, String>> {
         Box::pin(async move {
             // A Spotify download holds video and podcast histories too: only the audio ones are
@@ -154,7 +155,7 @@ impl ListenImports for Imports {
             {
                 return Ok(ImportFileReport { name: name.to_owned(), ignored: true, ..ImportFileReport::default() });
             }
-            let r = import_file(&self.0, user, format, path).await.map_err(|e| format!("{e:#}"))?;
+            let r = import_file(&self.0, user, format, path, forward).await.map_err(|e| format!("{e:#}"))?;
             Ok(wire_report(name, &r))
         })
     }
