@@ -237,7 +237,7 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 
 **The device goes** (a headset unplugged, a dock left): `audio/output/device.rs` opens a stream on the default device of that moment, in the engine's own rate, and the same renderer plays on where it was; with no device it looks again each second. **Surround** (3 to 8 channels) becomes stereo with every channel in it but the bass one (`convert.rs`, ITU-R BS.775, scaled so nothing is cut off). **A cut connection** is read on from where it broke, then from the spare address (`source.rs`).
 
-**Not yet:** the resampler's filter doesn't run across a gapless seam when the device rate differs from the files' (each track is resampled on its own; inaudible for music). [G-011]
+**Not yet:** the resampler's filter doesn't run across a gapless seam when the device rate differs from the files' (each track is resampled on its own; inaudible for music). [G-011] Loudness is levelled in the engine's `sound.rs`. [G-010]
 
 ## The play-event outbox (`outbox`)
 
