@@ -28,7 +28,8 @@ pub struct CoverArtArchive {
 
 impl CoverArtArchive {
     pub fn new(base: &str, agent: &str, interval: Duration) -> Result<Self, ProviderError> {
-        let web = Web::new(Source::CoverArtArchive, "the Cover Art Archive", agent, interval)?;
+        let web = Web::new(Source::CoverArtArchive, "the Cover Art Archive", agent, interval)?
+            .at_once(crate::web::PICTURE_LANES);
         Ok(Self { web, base: base.trim_end_matches('/').to_owned() })
     }
 }

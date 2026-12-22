@@ -56,11 +56,11 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
 | B: discovery (M8 stream tier) | 27 | 17 | 17 | 61 |
-| C: TUI (rest of M3) | 46 | 9 | 14 | 69 |
+| C: TUI (rest of M3) | 47 | 9 | 13 | 69 |
 | D: web (M6) | 38 | 10 | 5 | 53 |
 | E: clean and complete (M4 + M5) | 24 | 12 | 24 | 60 |
 | F: later milestones (M7, M9–M14) | 9 | 9 | 30 | 48 |
-| **all** | 206 | 66 | 90 | 362 |
+| **all** | 207 | 66 | 89 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 4 | 4 | 12 | 20 |
 | M6 | 34 | 9 | 5 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 24 | 16 | 19 | 59 |
+| M8 | 25 | 16 | 18 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
@@ -358,7 +358,7 @@ would belong to.
 | G-385 | missing | M8 | B | The catalogue reader still orders by popularity (`by_isrc`, the text lookups' `MAX_ROWS`); the owner said "dont use popularity" (2026-12-14, about pictures): ask whether that covers lookups | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-386 | done | M6 | C | Discover's "didn't answer" lines: one per provider at the top of the page; the owner wants one quiet line or an indicator (the web UI work; the data is `providers[].outcome`) **Done (2026-12-22):** One quiet line names the services that didn’t answer; what each said is its tooltip | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-387 | missing | M8 | B | Later (owner, 2026-12-14): song recommendations from the catalogue's audio features, and a stronger catalogue voice in artist suggestions | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
-| G-388 | missing | M8 | C | An artist page from MusicBrainz asks for up to ~30 pictures at once on its first view, paced one source request at a time (`Web` interval): the first view fills in over seconds; a background prefetch of the suggested artists' and albums' pictures would hide it | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
+| G-388 | done | M8 | C | An artist page from MusicBrainz asks for up to ~30 pictures at once on its first view, paced one source request at a time (`Web` interval): the first view fills in over seconds; a background prefetch of the suggested artists' and albums' pictures would hide it **Done (2026-12-22):** The Cover Art Archive (it states no rate limit) and the catalogue's picture host are asked four at a time, with the same pause per request (`web.rs` `at_once`) | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-314 | done | M8 | B | Discover is a home, not just a search bar (owner, 2026-12-12): shelves (ListenBrainz weeklies, release radar, recommendations, related artists) with search as one part of it; the layout half of G-186, filled by G-180–G-184 **Built (2026-12-13):** `GET /api/discover/home` with artists for you, albums you don't have, songs to try and rediscover, in the TUI and the web. Left: the radar **Done (2026-12-22):** the radar is there too (G-182) | [TUI](design/TUI.md) |
 | G-315 | partial | M8 | B | The demo (`docs/scripts/tui-demo.sh`) runs with every stream source on: YouTube Music, YouTube, SoundCloud, Bandcamp (owner, 2026-12-12); today it starts `chorusd` without setting up the extractor **Written, not yet run (2026-12-12):** the script builds the extractor's environment with uv from the lock and turns every source on; `--no-streams` leaves them off | [TUI](design/TUI.md) |
 | G-316 | done | M3 | C | A search box never takes the keyboard by itself: opening Search or Discover leaves the keys to navigation, and only `/` (or a click) starts typing (owner, 2026-12-12) **Built (2026-12-12):** `App::show` no longer turns typing on | [TUI](design/TUI.md) |

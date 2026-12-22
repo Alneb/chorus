@@ -320,7 +320,8 @@ impl CataloguePictures {
         agent: &str,
         interval: Duration,
     ) -> Result<Self, chorus_providers::http::ProviderError> {
-        let web = crate::web::Web::new(Source::Catalogue, "Spotify's image server", agent, interval)?;
+        let web = crate::web::Web::new(Source::Catalogue, "Spotify's image server", agent, interval)?
+            .at_once(crate::web::PICTURE_LANES);
         Ok(Self { file, web })
     }
 }
