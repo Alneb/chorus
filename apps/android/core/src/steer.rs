@@ -2,14 +2,15 @@
 //! here, the controls are that device's. (The other app's `apps/chorus/src/player.rs`, for Kotlin.)
 
 use chorus_client_core::audio::Volume;
-use chorus_client_core::connect::{ConnectView, Standing};
-use chorus_client_core::player::{Command, Snapshot, Transport};
+use chorus_client_core::connect::Standing;
+use chorus_client_core::now;
+use chorus_client_core::player::Command;
 use chorus_client_core::playing::{new_seed, toggle_shuffle};
 use chorus_client_core::queue_view::{self, Row, Section};
 use chorus_domain::queue::{ContextRef, EntryId, Queue, QueueOp, Repeat};
 use chorus_domain::shuffle::Algorithm;
 use chorus_domain::time::Position;
-use chorus_wire::connect::{EndpointId, Presence};
+use chorus_wire::connect::EndpointId;
 
 use crate::live::Live;
 use crate::views::{Again, Device, Part, Player, Queued};
@@ -17,37 +18,13 @@ use crate::views::{Again, Device, Part, Player, Queued};
 /// Songs already played that the queue's screen still shows.
 const PLAYED_SHOWN: usize = 30;
 
-/// Another device plays and this one doesn't.
-pub fn elsewhere(snapshot: &Snapshot, connect: &ConnectView) -> bool {
-    connect.other_active() && !sounds(snapshot)
-}
-
-fn sounds(snapshot: &Snapshot) -> bool {
-    matches!(snapshot.transport, Transport::Playing | Transport::Loading)
-}
-
-fn devices(connect: &ConnectView, away: bool) -> Vec<Device> {
-    let chosen = if away { connect.player.active } else { connect.endpoint };
-    let device = |d: &chorus_wire::connect::EndpointView| {
-        let here = Some(d.id) == connect.endpoint;
-        Device {
-            id: d.id.0,
-            name: if here { "This phone".into() } else { d.name.clone() },
-            here,
-            chosen: Some(d.id) == chosen,
-            reconnecting: d.presence == Presence::Reconnecting,
-        }
-    };
-    connect.devices.iter().filter(|d| d.can_play).map(device).collect()
-}
-
 /// The player as it is now.
 pub fn view(live: &Live) -> Player {
     let snapshot = live.snapshots.borrow().clone();
     let connect = live.connect.borrow().clone();
     let shelf = live.shelf();
-    let away = elsewhere(&snapshot, &connect);
-    let clock = live.session.clock.as_ref();
+    let controls = now::controls(&snapshot, &connect, live.session.clock.as_ref(), "This phone");
+    let away = controls.away;
     let queue = &snapshot.queue;
     // The other device may be on a song whose queue edit is still on its way here.
     let track = if away {
@@ -56,26 +33,24 @@ pub fn view(live: &Live) -> Player {
     } else {
         queue.current_track()
     };
-    let known = sounds(&snapshot) || (away && track.is_some()) || connect.queue != Standing::Checking;
-    let name = |id: Option<EndpointId>| {
-        connect.devices.iter().find(|d| id.is_some() && Some(d.id) == id).map(|d| d.name.clone())
-    };
+    let known = now::sounds(&snapshot) || (away && track.is_some()) || connect.queue != Standing::Checking;
+    let on = connect.devices.iter().find(|d| away && Some(d.id) == connect.player.active);
     Player {
         song: track.filter(|_| known).and_then(|t| shelf.song(t)),
-        remembered: !away && !sounds(&snapshot) && connect.queue == Standing::Remembered,
-        playing: if away { connect.player.playing } else { snapshot.transport == Transport::Playing },
-        waiting: !away && snapshot.transport == Transport::Loading,
-        position_ms: if away { connect.position(clock) } else { snapshot.position_now(clock) }.0,
-        volume: connect.player.volume.filter(|_| away).unwrap_or_else(|| snapshot.volume.percent()),
+        remembered: !away && !now::sounds(&snapshot) && connect.queue == Standing::Remembered,
+        playing: controls.playing,
+        waiting: controls.waiting,
+        position_ms: controls.position_ms,
+        volume: controls.volume,
         shuffled: queue.shuffle().is_some(),
         again: match queue.repeat() {
             Repeat::Off => Again::Off,
             Repeat::All => Again::All,
             Repeat::One => Again::One,
         },
-        devices: devices(&connect, away),
-        on: if away { name(connect.player.active) } else { None },
-        moving_to: name(connect.player.moving_to),
+        devices: controls.devices.into_iter().map(Device::from).collect(),
+        on: on.map(|d| d.name.clone()),
+        moving_to: controls.moving_to,
         connected: connect.connected,
         from: queue_view::context_label(queue.source(), &shelf.library),
         problems: [connect.error, snapshot.error, live.problem.borrow().clone()].into_iter().flatten().collect(),
@@ -138,7 +113,7 @@ pub async fn ask(live: &Live, ask: Ask) {
     let command = match ask {
         Ask::Edit(ops) => return ops.into_iter().for_each(|op| session.player(Command::Edit(op))),
         Ask::Awake => return session.sync_now(),
-        Ask::Transfer(to) => return transfer(live, to).await,
+        Ask::Transfer(to) => return now::transfer(&live.stage(), to).await,
         Ask::Toggle => Command::Toggle,
         Ask::Play => Command::Play,
         Ask::Pause => Command::Pause,
@@ -147,21 +122,7 @@ pub async fn ask(live: &Live, ask: Ask) {
         Ask::Seek(ms) => Command::Seek(Position(ms)),
         Ask::Volume(percent) => Command::SetVolume(Volume::new(percent.min(100))),
     };
-    crate::now::control(live, command).await;
-}
-
-async fn transfer(live: &Live, to: EndpointId) {
-    let Some(connect) = live.session.connect() else { return };
-    let (here, playing_there) = {
-        let view = live.connect.borrow();
-        (view.endpoint, view.player.playing)
-    };
-    if Some(to) == here {
-        connect.play_here().await;
-    } else {
-        let playing = playing_there || live.snapshots.borrow().transport == Transport::Playing;
-        connect.transfer(to, playing).await;
-    }
+    now::control(&live.stage(), command).await;
 }
 
 /// Start `tracks`: at the row tapped, else from the top (with shuffle on, anywhere). `shuffle` turns it

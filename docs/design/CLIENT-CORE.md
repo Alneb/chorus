@@ -19,6 +19,7 @@ Every chorus client (TUI, Tauri desktop, Android through UniFFI) is **screens on
 | `outbox` | durable play events, flushed to `POST /api/plays` | **built (M3)** |
 | `connect` | Chorus Connect on `/api/events` (announce, report, obey, transfer) | designed (§Connect) |
 | `cover`, `accent`, `search`, `explore`, `account_settings`, `prefs`, `media_keys` | covers on disk, the accent, online/offline search choice, explore pages, the user's settings, preference files, MPRIS | **built (session 012)**, see §Covers, accent… |
+| `now` | what plays here or on another device, as the apps show it: the system's player and its buttons, the controls, the device picker | **built**, for both apps |
 | `lyrics` | a recording's lyrics (online, cached per recording on disk), the best version, the sung line | **built (session 012)**, [LYRICS.md](LYRICS.md) §9 |
 | `offline` | pins + smart cache within a byte budget | designed (§Offline) |
 

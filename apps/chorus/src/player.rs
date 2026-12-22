@@ -6,11 +6,12 @@ use std::sync::Arc;
 
 use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::{ConnectView, Standing};
-use chorus_client_core::player::{Command, Snapshot, Transport};
+use chorus_client_core::now::{self, Device};
+use chorus_client_core::player::{Command, Snapshot};
 use chorus_client_core::sound_choice::{self, SoundChoice, SoundMenu};
 use chorus_domain::queue::{Queue, QueueOp};
 use chorus_domain::time::Position;
-use chorus_wire::connect::{EndpointId, Presence, Remote};
+use chorus_wire::connect::EndpointId;
 use chorus_wire::queue::QueueDto;
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -39,17 +40,6 @@ pub enum Ask {
     },
     /// The page is looked at again.
     Awake,
-}
-
-/// A device in the picker.
-#[derive(Debug, Serialize)]
-pub struct Device {
-    id: EndpointId,
-    name: String,
-    here: bool,
-    chosen: bool,
-    /// Its connection broke; it is waited for.
-    reconnecting: bool,
 }
 
 /// Whether the song shown is what is on now.
@@ -87,13 +77,8 @@ pub struct View {
     problems: Vec<String>,
 }
 
-/// Another device plays and this one doesn't.
-pub(crate) fn elsewhere(snapshot: &Snapshot, connect: &ConnectView) -> bool {
-    connect.other_active() && !matches!(snapshot.transport, Transport::Playing | Transport::Loading)
-}
-
 fn freshness(snapshot: &Snapshot, connect: &ConnectView) -> Freshness {
-    if matches!(snapshot.transport, Transport::Playing | Transport::Loading) {
+    if now::sounds(snapshot) {
         return Freshness::Current;
     }
     let entry = connect.player.entry;
@@ -108,27 +93,11 @@ fn freshness(snapshot: &Snapshot, connect: &ConnectView) -> Freshness {
     }
 }
 
-fn devices(connect: &ConnectView, away: bool) -> Vec<Device> {
-    let chosen = if away { connect.player.active } else { connect.endpoint };
-    let device = |d: &chorus_wire::connect::EndpointView| {
-        let here = Some(d.id) == connect.endpoint;
-        Device {
-            id: d.id,
-            name: if here { "This device".into() } else { d.name.clone() },
-            here,
-            chosen: Some(d.id) == chosen,
-            reconnecting: d.presence == Presence::Reconnecting,
-        }
-    };
-    connect.devices.iter().filter(|d| d.can_play).map(device).collect()
-}
-
 /// The view now; `sent` is the queue the page has.
 fn view(core: &Core, sent: &mut Option<Arc<Queue>>) -> View {
     let snapshot = core.snapshots.borrow().clone();
     let connect = core.connect.borrow().clone();
-    let away = elsewhere(&snapshot, &connect);
-    let clock = core.session.clock.as_ref();
+    let controls = now::controls(&snapshot, &connect, core.session.clock.as_ref(), "This device");
     let queue = (!sent.as_ref().is_some_and(|s| Arc::ptr_eq(s, &snapshot.queue))).then(|| QueueDto {
         version: snapshot.queue.version(),
         entries: snapshot.queue.entries(),
@@ -138,20 +107,19 @@ fn view(core: &Core, sent: &mut Option<Arc<Queue>>) -> View {
         state: Some(Box::new((*snapshot.queue).clone())),
     });
     *sent = Some(snapshot.queue.clone());
-    let moving_to = connect.player.moving_to;
     let trouble = core.session.client.api().line().away();
     View {
         queue,
         freshness: freshness(&snapshot, &connect),
         connected: trouble.is_none(),
         trouble: trouble.map(|why| why.to_string()),
-        playing: if away { connect.player.playing } else { snapshot.transport == Transport::Playing },
-        waiting: !away && snapshot.transport == Transport::Loading,
-        position_ms: if away { connect.position(clock) } else { snapshot.position_now(clock) }.0,
-        volume: connect.player.volume.filter(|_| away).unwrap_or_else(|| snapshot.volume.percent()),
-        devices: devices(&connect, away),
-        elsewhere: away,
-        moving_to: connect.devices.iter().find(|d| Some(d.id) == moving_to).map(|d| d.name.clone()),
+        playing: controls.playing,
+        waiting: controls.waiting,
+        position_ms: controls.position_ms,
+        volume: controls.volume,
+        devices: controls.devices,
+        elsewhere: controls.away,
+        moving_to: controls.moving_to,
         problems: [connect.error, snapshot.error, core.problem.borrow().clone()].into_iter().flatten().collect(),
     }
 }
@@ -161,8 +129,7 @@ fn view(core: &Core, sent: &mut Option<Arc<Queue>>) -> View {
 pub async fn player_views(channel: Channel<View>, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
     let core = shared.core().await.ok_or("This app isn't signed in.")?;
     tauri::async_runtime::spawn(async move {
-        let (mut snapshots, mut connect, mut problem) =
-            (core.snapshots.clone(), core.connect.clone(), core.problem.clone());
+        let (mut stage, mut problem) = (core.stage(), core.problem.clone());
         let mut reach = core.session.client.api().line().reach();
         let mut sent = None;
         loop {
@@ -170,8 +137,7 @@ pub async fn player_views(channel: Channel<View>, shared: State<'_, Arc<Shared>>
                 return;
             }
             tokio::select! {
-                r = snapshots.changed() => if r.is_err() { return },
-                r = connect.changed() => if r.is_err() { return },
+                goes_on = stage.changed() => if !goes_on { return },
                 r = problem.changed() => if r.is_err() { return },
                 r = reach.changed() => if r.is_err() { return },
             }
@@ -196,48 +162,37 @@ pub async fn change_sound(to: SoundChoice, shared: State<'_, Arc<Shared>>) -> Re
 #[tauri::command]
 pub async fn player(ask: Ask, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
     let core = shared.core().await.ok_or("This app isn't signed in.")?;
-    let session = &core.session;
-    let away = elsewhere(&core.snapshots.borrow(), &core.connect.borrow());
-    let (playing_there, here) = {
-        let connect = core.connect.borrow();
-        (connect.player.playing, connect.endpoint)
-    };
-    let remote = match ask {
-        Ask::Toggle => Some(if playing_there { Remote::Pause } else { Remote::Play }),
-        Ask::Next => Some(Remote::Next),
-        Ask::Previous => Some(Remote::Previous),
-        Ask::Seek { ms } => Some(Remote::Seek { position_ms: ms }),
-        Ask::Volume { percent } => Some(Remote::Volume { percent: percent.min(100) }),
-        Ask::Edit { .. } | Ask::Transfer { .. } | Ask::Awake => None,
-    };
-    if let (true, Some(command), Some(connect)) = (away, remote, session.connect()) {
-        connect.command(None, command).await;
-        return Ok(());
-    }
-    match ask {
+    let command = match ask {
         // Picked while another device plays, it plays there: the core sees to that.
-        Ask::Edit { op } => session.player(Command::Edit(op)),
-        Ask::Toggle => session.player(Command::Toggle),
-        Ask::Next => session.player(Command::Next),
-        Ask::Previous => session.player(Command::Previous),
-        Ask::Seek { ms } => session.player(Command::Seek(Position(ms))),
-        Ask::Volume { percent } => session.player(Command::SetVolume(Volume::new(percent))),
-        Ask::Transfer { to } => {
-            let Some(c) = session.connect() else { return Err("Connect is off.".into()) };
-            if Some(to) == here {
-                c.play_here().await;
-            } else {
-                let playing = playing_there || core.snapshots.borrow().transport == Transport::Playing;
-                c.transfer(to, playing).await;
-            }
+        Ask::Edit { op } => {
+            core.session.player(Command::Edit(op));
+            return Ok(());
         }
-        Ask::Awake => session.sync_now(),
-    }
+        Ask::Awake => {
+            core.session.sync_now();
+            return Ok(());
+        }
+        Ask::Transfer { to } => {
+            if core.session.connect().is_none() {
+                return Err("Connect is off.".into());
+            }
+            now::transfer(&core.stage(), to).await;
+            return Ok(());
+        }
+        Ask::Toggle => Command::Toggle,
+        Ask::Next => Command::Next,
+        Ask::Previous => Command::Previous,
+        Ask::Seek { ms } => Command::Seek(Position(ms)),
+        Ask::Volume { percent } => Command::SetVolume(Volume::new(percent.min(100))),
+    };
+    now::control(&core.stage(), command).await;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use chorus_client_core::player::Transport;
+
     use super::*;
 
     fn connect(queue: Standing) -> ConnectView {

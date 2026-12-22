@@ -1,5 +1,7 @@
 //! What the screens draw. Ids are the server's, as text: Kotlin only hands them back.
 
+use chorus_client_core::now;
+
 /// A song in a list.
 #[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct Song {
@@ -309,6 +311,12 @@ pub struct Device {
     pub reconnecting: bool,
 }
 
+impl From<now::Device> for Device {
+    fn from(d: now::Device) -> Self {
+        Self { id: d.id.0, name: d.name, here: d.here, chosen: d.chosen, reconnecting: d.reconnecting }
+    }
+}
+
 /// The player, whichever device it is on.
 #[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct Player {
@@ -431,6 +439,26 @@ pub struct Now {
     pub on: Option<String>,
 }
 
+impl From<&now::Now> for Now {
+    fn from(now: &now::Now) -> Self {
+        Self {
+            title: now.title.clone(),
+            artist: now.artist.clone(),
+            album: now.album.clone(),
+            duration_ms: now.duration_ms,
+            cover: now.cover.as_deref().and_then(|c| c.to_str()).map(str::to_owned),
+            state: match now.state {
+                now::State::Stopped => State::Stopped,
+                now::State::Paused => State::Paused,
+                now::State::Playing => State::Playing,
+            },
+            position_ms: now.position_ms,
+            volume: now.volume,
+            on: now.on.clone(),
+        }
+    }
+}
+
 /// Told from the core's threads, never the main one.
 #[uniffi::export(with_foreign)]
 pub trait Listener: Send + Sync {
@@ -486,12 +514,6 @@ pub enum Trouble {
     Gated,
     #[error("{why}")]
     Failed { why: String },
-}
-
-/// With a capital letter first.
-pub fn capital(text: &str) -> String {
-    let mut letters = text.chars();
-    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }
 
 impl Trouble {

@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use chorus_client_core::offline::Pin;
 use chorus_client_core::writes::{Op, StarTarget};
 use chorus_domain::like::Feeling;
 use chorus_domain::rating::{ExclusionScope, Stars};
@@ -10,6 +11,7 @@ use chorus_wire::per_user::TargetRef;
 
 use crate::app::{Chorus, recording};
 use crate::live::Live;
+use crate::shelf::pin;
 use crate::views::{Place, Trouble};
 
 #[uniffi::export]
@@ -52,26 +54,14 @@ impl Chorus {
 
 /// What a mark is put on.
 pub fn target(live: &Live, place: &Place) -> Result<TargetRef, Trouble> {
-    Ok(match place {
-        Place::Song { id } => TargetRef::Recording(
-            recording(live, id.parse().map_err(Trouble::of)?)
-                .ok_or_else(|| Trouble::of("This song isn't known here yet."))?,
-        ),
-        Place::Album { id } => TargetRef::ReleaseGroup(id.parse().map_err(Trouble::of)?),
-        Place::Artist { id } => TargetRef::Artist(id.parse().map_err(Trouble::of)?),
-        Place::Playlist { .. }
-        | Place::Songs
-        | Place::Here
-        | Place::Loved
-        | Place::Month
-        | Place::Picked { .. }
-        | Place::Genre { .. }
-        | Place::Composer { .. }
-        | Place::Decade { .. }
-        | Place::Edition { .. } => {
-            return Err(Trouble::of("That can't be marked."));
+    match pin(place) {
+        Some(Pin::Track(id)) => {
+            recording(live, id).map(TargetRef::Recording).ok_or_else(|| Trouble::of("This song isn't known here yet."))
         }
-    })
+        Some(Pin::Album(id)) => Ok(TargetRef::ReleaseGroup(id)),
+        Some(Pin::Artist(id)) => Ok(TargetRef::Artist(id)),
+        Some(Pin::Playlist(_) | Pin::Loved) | None => Err(Trouble::of("That can't be marked.")),
+    }
 }
 
 async fn send(live: Live, op: Op) -> Result<(), Trouble> {

@@ -110,6 +110,10 @@ pub struct DeviceTokenRefusal {
 pub struct DeviceExchange {
     /// The ID token the IdP issued to the device client.
     pub id_token: String,
+    /// The access token that came with it: chorus asks the IdP's userinfo endpoint for the groups an
+    /// ID token may leave out, and keeps nothing of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_token: Option<String>,
     pub device_name: String,
     pub kind: DeviceKind,
     /// Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable

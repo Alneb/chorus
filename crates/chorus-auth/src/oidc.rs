@@ -26,7 +26,7 @@
 //! truth for roles): a member becomes admin, a non-member stops being one. **Only when the IdP
 //! said which groups the person is in**: groups missing from the ID token are asked of the
 //! userinfo endpoint (Authelia 4.39+ keeps them out of ID tokens), and if neither says anything
-//! (userinfo failed, or a device-flow token without them) the flag is left as it is, so an IdP
+//! (userinfo failed, or a device-flow login from an app too old to send its access token) the flag is left as it is, so an IdP
 //! hiccup never demotes an admin. E-mail is never used to match (ADR 0006).
 
 use std::collections::HashMap;
@@ -70,7 +70,7 @@ type Fields = IdTokenFields<
     CoreJwsSigningAlgorithm,
 >;
 type TokenResponse = StandardTokenResponse<Fields, CoreTokenType>;
-type OidcClient = Client<
+pub(crate) type OidcClient = Client<
     GroupsClaim,
     CoreAuthDisplay,
     CoreGenderClaim,
@@ -296,25 +296,32 @@ impl Oidc {
             groups: claims.additional_claims().groups.clone(),
         };
         if identity.lacks_profile(&self.policy) {
-            self.top_up(&mut identity, tokens.access_token().clone(), claims.subject().clone()).await;
+            top_up(&self.client, &self.http, &mut identity, tokens.access_token().clone()).await;
         }
         Ok(Login { identity, return_to: pending.return_to })
     }
+}
 
-    /// Ask the userinfo endpoint for what the ID token left out. A failure is logged and the
-    /// login goes on with what it has: the policy then refuses it with the precise reason.
-    async fn top_up(&self, identity: &mut Identity, access: AccessToken, subject: SubjectIdentifier) {
-        let request = match self.client.user_info(access, Some(subject)) {
-            Ok(r) => r,
-            Err(e) => return warn!(error = %e, "the ID token lacks the profile and the IdP has no userinfo endpoint"),
-        };
-        match request.request_async(&self.http).await {
-            Ok(info) => {
-                identity.fill_from(&info);
-                info!(subject = %identity.subject, "profile claims taken from the IdP's userinfo endpoint");
-            }
-            Err(e) => warn!(error = %e, "the IdP's userinfo endpoint failed; logging in with the ID token alone"),
+/// Ask the userinfo endpoint for what the ID token left out; an answer about anybody but the token's
+/// subject is refused. A failure is logged and the login goes on with what it has: the policy then
+/// refuses it with the precise reason.
+pub(crate) async fn top_up(
+    client: &OidcClient,
+    http: &openidconnect::reqwest::Client,
+    identity: &mut Identity,
+    access: AccessToken,
+) {
+    let subject = SubjectIdentifier::new(identity.subject.clone());
+    let request = match client.user_info(access, Some(subject)) {
+        Ok(r) => r,
+        Err(e) => return warn!(error = %e, "the ID token lacks the profile and the IdP has no userinfo endpoint"),
+    };
+    match request.request_async(http).await {
+        Ok(info) => {
+            identity.fill_from(&info);
+            info!(subject = %identity.subject, "profile claims taken from the IdP's userinfo endpoint");
         }
+        Err(e) => warn!(error = %e, "the IdP's userinfo endpoint failed; logging in with the ID token alone"),
     }
 }
 

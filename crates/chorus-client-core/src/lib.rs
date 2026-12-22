@@ -60,6 +60,7 @@ pub mod lyrics;
 #[cfg(feature = "media-keys")]
 pub mod media_keys;
 pub mod mirror;
+pub mod now;
 pub mod offline;
 pub mod outbox;
 pub mod player;

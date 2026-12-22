@@ -4,19 +4,19 @@
 use std::time::Duration;
 
 use chorus_client_core::media_keys::{self, MediaKeys, NowPlaying};
+use chorus_client_core::now::{self, Now, State};
 
 use crate::Core;
-use crate::now::{self, Now, State};
 
 /// Publish what plays, for as long as `core` runs.
 pub async fn follow(core: Core) {
-    let controlled = core.clone();
+    let controlled = core.stage();
     let keys = MediaKeys::start("chorus", "chorus", move |command| {
-        let core = controlled.clone();
-        tauri::async_runtime::spawn(async move { now::control(&core, command).await });
+        let stage = controlled.clone();
+        tauri::async_runtime::spawn(async move { now::control(&stage, command).await });
     });
     match keys {
-        Ok(keys) => now::follow(core, move |now| keys.update(playing(now))).await,
+        Ok(keys) => now::follow(core.stage(), move |now| keys.update(playing(now))).await,
         // No session bus (a container), or the terminal app holds the name.
         Err(e) => tracing::info!(error = %e, "no media keys"),
     }

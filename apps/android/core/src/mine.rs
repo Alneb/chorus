@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use chorus_client_core::account_settings::{self, Linked, account_detail, quality_label};
+use chorus_client_core::format::capital;
 use chorus_client_core::journal::{keys, mark_line, names_for};
 use chorus_domain::copy_rule::Network;
 use chorus_domain::quality::{Quality, StreamQuality};
@@ -14,7 +15,7 @@ use chorus_wire::sinks::SinkDto;
 use crate::app::Chorus;
 use crate::lists::Change;
 use crate::live::Live;
-use crate::views::{Trouble, capital};
+use crate::views::Trouble;
 
 /// Choices are places in their lists.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

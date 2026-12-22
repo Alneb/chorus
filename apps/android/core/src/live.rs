@@ -11,6 +11,7 @@ use chorus_client_core::connect::ConnectView;
 use chorus_client_core::flat;
 use chorus_client_core::heard::{self, Heard};
 use chorus_client_core::library::{self, Library};
+use chorus_client_core::now::{self, Stage};
 use chorus_client_core::offline::OfflineView;
 use chorus_client_core::player::Snapshot;
 use chorus_client_core::reads::Reads;
@@ -23,7 +24,6 @@ use chorus_wire::library::TrackDto;
 use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 
-use crate::now;
 use crate::rest::{self, Rest};
 use crate::shelf::{Group, Shelf, count};
 use crate::steer::{self, Ask};
@@ -106,8 +106,13 @@ impl Live {
         live.follow(kept(live.clone()));
         live.follow(rest::watch(live.clone()));
         let told = live.listener.clone();
-        live.follow(now::follow(live.clone(), move |now| told.now(now.clone())));
+        live.follow(now::follow(live.stage(), move |now| told.now(now.into())));
         Ok(live)
+    }
+
+    /// What plays here or on another device, for the controls.
+    pub fn stage(&self) -> Stage {
+        Stage { session: self.session.clone(), snapshots: self.snapshots.clone(), connect: self.connect.clone() }
     }
 
     fn follow(&self, task: impl Future<Output = ()> + Send + 'static) {
@@ -268,8 +273,7 @@ pub fn unix_now() -> UnixMs {
 
 /// The player's view, whenever it changes.
 async fn player(live: Live) {
-    let (mut snapshots, mut connect, mut problem, mut redraw) =
-        (live.snapshots.clone(), live.connect.clone(), live.problem.clone(), live.redraw.subscribe());
+    let (mut stage, mut problem, mut redraw) = (live.stage(), live.problem.clone(), live.redraw.subscribe());
     let mut queue = None;
     let mut told = None;
     let mut asked = None;
@@ -292,8 +296,7 @@ async fn player(live: Live) {
             told = Some(view);
         }
         tokio::select! {
-            r = snapshots.changed() => if r.is_err() { return },
-            r = connect.changed() => if r.is_err() { return },
+            goes_on = stage.changed() => if !goes_on { return },
             r = problem.changed() => if r.is_err() { return },
             r = redraw.changed() => if r.is_err() { return },
         }

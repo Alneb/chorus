@@ -234,21 +234,7 @@ impl Renderer {
             }
             let (got, _) = self.samples.pop_partial_slice(&mut out[i..i + n]);
             self.sound.tap().push(got, self.spec.channels);
-            if playing && self.level == fade {
-                for s in got.iter_mut() {
-                    *s *= gain;
-                }
-            } else {
-                for frame in got.chunks_mut(self.spec.channels) {
-                    self.level =
-                        if playing { (self.level + FADE_IN_SPEED).min(fade) } else { self.level.saturating_sub(1) };
-                    #[expect(clippy::cast_precision_loss, reason = "a few thousand frames")]
-                    let gain = gain * (self.level as f32 / fade as f32);
-                    for s in frame {
-                        *s *= gain;
-                    }
-                }
-            }
+            self.level = level(got, self.spec.channels, gain, Fade { at: self.level, whole: fade, rising: playing });
             let n = got.len();
             i += n;
             self.consumed += n as u64;
@@ -283,6 +269,30 @@ impl Renderer {
         // Full only if the worker is stuck; an event lost then is the lesser harm.
         let _ = self.notes.push(note);
     }
+}
+
+/// How far a pause's fade is.
+#[derive(Clone, Copy)]
+struct Fade {
+    /// Frames of the fade that sound: 0 is silence, `whole` full volume.
+    at: u32,
+    whole: u32,
+    rising: bool,
+}
+
+/// Bring `samples` to their volume, along the fade. Returns how far it is after them.
+fn level(samples: &mut [f32], channels: usize, gain: f32, mut fade: Fade) -> u32 {
+    if fade.rising && fade.at == fade.whole {
+        samples.iter_mut().for_each(|s| *s *= gain);
+        return fade.at;
+    }
+    for frame in samples.chunks_mut(channels) {
+        fade.at = if fade.rising { (fade.at + FADE_IN_SPEED).min(fade.whole) } else { fade.at.saturating_sub(1) };
+        #[expect(clippy::cast_precision_loss, reason = "a few thousand frames")]
+        let gain = gain * (fade.at as f32 / fade.whole as f32);
+        frame.iter_mut().for_each(|s| *s *= gain);
+    }
+    fade.at
 }
 
 /// Worker commands (play, pause and volume go straight to [`Shared`]).

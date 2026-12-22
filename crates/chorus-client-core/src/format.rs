@@ -24,6 +24,12 @@ pub fn sort_key(s: &str) -> String {
     s.to_lowercase()
 }
 
+/// With a capital letter first.
+pub fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use chorus_domain::id::Uid;

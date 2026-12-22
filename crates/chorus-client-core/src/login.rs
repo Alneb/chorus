@@ -23,7 +23,7 @@ use openidconnect::core::{
 };
 use openidconnect::{
     AdditionalProviderMetadata, AuthType, ClientId, DeviceAuthorizationUrl, DeviceCodeErrorResponseType, IssuerUrl,
-    ProviderMetadata, RequestTokenError, Scope,
+    OAuth2TokenResponse, ProviderMetadata, RequestTokenError, Scope,
 };
 use reqwest::{StatusCode, Url};
 use serde::{Deserialize, Serialize};
@@ -331,12 +331,18 @@ impl Server {
 
     pub async fn idp_exchange(
         &self,
-        id_token: &str,
+        tokens: &IdpTokens,
         device_name: &str,
         kind: DeviceKind,
         admin: bool,
     ) -> Result<NewDeviceKey, LoginError> {
-        let body = DeviceExchange { id_token: id_token.to_owned(), device_name: device_name.to_owned(), kind, admin };
+        let body = DeviceExchange {
+            id_token: tokens.id.clone(),
+            access_token: tokens.access.clone(),
+            device_name: device_name.to_owned(),
+            kind,
+            admin,
+        };
         let resp = self.http.post(self.at("api/auth/oidc/device-exchange")?).json(&body).send().await?;
         if resp.status() != StatusCode::OK {
             return Err(refused(resp).await);
@@ -367,6 +373,14 @@ type DeviceProviderMetadata = ProviderMetadata<
     CoreSubjectIdentifierType,
 >;
 
+/// What the IdP's device grant ends in, for [`Server::idp_exchange`].
+#[derive(Clone)]
+pub struct IdpTokens {
+    pub id: String,
+    /// The server asks the IdP with it for the groups an ID token may leave out [G-379].
+    pub access: Option<String>,
+}
+
 /// The IdP's device grant, run with the `openidconnect` crate (its RFC 8628 client polls and
 /// honours `slow_down`) as the public client the chorus server named.
 #[derive(Debug, Clone, Copy)]
@@ -374,8 +388,8 @@ pub struct Idp;
 
 impl Idp {
     /// Discover the IdP, get a device code, call `show` with it, poll until the person has
-    /// approved, and return the raw ID token (chorusd verifies it; the client doesn't need to).
-    pub async fn login(info: &IdpDeviceInfo, show: impl FnOnce(&DeviceAuthorization)) -> Result<String, LoginError> {
+    /// approved, and return the raw tokens (chorusd verifies the ID token; the client doesn't need to).
+    pub async fn login(info: &IdpDeviceInfo, show: impl FnOnce(&DeviceAuthorization)) -> Result<IdpTokens, LoginError> {
         let http = openidconnect::reqwest::ClientBuilder::new()
             // Never follow redirects from the IdP (SSRF hardening, the crate's advice).
             .redirect(openidconnect::reqwest::redirect::Policy::none())
@@ -418,11 +432,11 @@ impl Idp {
                 },
                 _ => LoginError::Grant(grant_error(&e)),
             })?;
-        tokens
-            .extra_fields()
-            .id_token()
-            .map(ToString::to_string)
-            .ok_or_else(|| LoginError::Grant("the IdP returned no ID token (is the `openid` scope allowed?)".into()))
+        let id =
+            tokens.extra_fields().id_token().map(ToString::to_string).ok_or_else(|| {
+                LoginError::Grant("the IdP returned no ID token (is the `openid` scope allowed?)".into())
+            })?;
+        Ok(IdpTokens { id, access: Some(tokens.access_token().secret().clone()) })
     }
 }
 
@@ -609,11 +623,11 @@ pub async fn log_in_with(
             let info = methods
                 .idp_device
                 .ok_or_else(|| LoginError::Unsupported("this server has no IdP device flow; use pairing".into()))?;
-            let id_token = Idp::login(&info, |code| {
+            let tokens = Idp::login(&info, |code| {
                 show(&prompt(code, code.verification_uri.clone(), code.verification_uri_complete.clone()));
             })
             .await?;
-            server.idp_exchange(&id_token, device_name, kind, admin).await?
+            server.idp_exchange(&tokens, device_name, kind, admin).await?
         }
         Way::Pair => {
             let code = server.pair_start(device_name, kind, admin).await?;

@@ -28,6 +28,9 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rustscan import code_only  # noqa: E402 (a sibling script)
+
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "docs" / "reports" / "debt-baseline.json"
 REPORT = ROOT / "docs" / "reports" / "DEBT.md"
@@ -49,15 +52,23 @@ class Metric:
         return len(self.where)
 
 
+# Where our Rust is: the workspace, and the two apps, each a workspace of its own [G-453].
+RUST_ROOTS = (ROOT / "crates", ROOT / "apps" / "chorus", ROOT / "apps" / "android")
+
+
+def rust_sources() -> list[Path]:
+    """Every Rust file we wrote: nothing built, nothing generated."""
+    skip = {"target", "gen", "build", "node_modules"}
+    return sorted(p for root in RUST_ROOTS for p in root.rglob("*.rs") if not skip & set(p.relative_to(ROOT).parts))
+
+
 TEST_CFG = re.compile(r'#\[cfg\((test\)|any\(test\b|.*feature\s*=\s*"test)')
 
 
 def out_of_line_test_modules() -> set[Path]:
     """Files of modules declared as `#[cfg(test…)] mod name;` (unit tests kept in their own file)."""
     found: set[Path] = set()
-    for p in (ROOT / "crates").rglob("*.rs"):
-        if "target" in p.parts:
-            continue
+    for p in rust_sources():
         lines = p.read_text(errors="replace").splitlines()
         for i, line in enumerate(lines):
             if TEST_CFG.match(line.strip()):
@@ -73,10 +84,8 @@ def out_of_line_test_modules() -> set[Path]:
 def rust_files(kind: str) -> list[Path]:
     """kind = 'src' (production code) or 'tests' (integration tests and benches)."""
     out, test_mods = [], out_of_line_test_modules()
-    for p in sorted((ROOT / "crates").rglob("*.rs")):
+    for p in rust_sources():
         rel = p.relative_to(ROOT).parts
-        if "target" in rel:
-            continue
         # Unit-test modules kept in their own file under src/ (`tests.rs`, `links_tests.rs`, `testing.rs`)
         # are test code too.
         in_tests = ("tests" in rel or "benches" in rel
@@ -158,15 +167,17 @@ def measure() -> list[Metric]:
                 if not line.strip().startswith("//"):  # also skips `///` doc examples
                     m_unwrap.where.append(f"{rel(p)}:{n}")
         # Function length: from the `fn` line to the line where braces balance again.
-        prod_lines = dict(prod)
+        # Braces inside strings and comments don't count (`b"}\n"` made a 9-line function 164 long).
+        prod_lines, state = dict(prod), {}
+        code = [code_only(line, state) for line in lines]
         i = 0
         while i < len(lines):
             mt = fn_re.match(lines[i])
             if mt and (i + 1) in prod_lines and not lines[i].rstrip().endswith(";"):
                 depth, started, j = 0, False, i
                 while j < len(lines):
-                    depth += lines[j].count("{") - lines[j].count("}")
-                    started = started or "{" in lines[j]
+                    depth += code[j].count("{") - code[j].count("}")
+                    started = started or "{" in code[j]
                     if started and depth <= 0:
                         break
                     if not started and lines[j].rstrip().endswith(";"):
