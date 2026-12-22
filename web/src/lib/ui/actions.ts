@@ -1,6 +1,6 @@
 // Doing what lib/actions/model.ts offers: the one place menu actions touch the player, the server and
 // the router. `openMenu` is what the "…" button, a right click, a long press and the menu key call.
-import { ACTIONS, actionsFor, specOf, startsSection, subjectName, type Action, type Can, type Subject } from "../actions/model";
+import { ACTIONS, actionsFor, SECTION_NAMES, sectionOf, specOf, startsSection, subjectName, type Action, type Can, type Subject } from "../actions/model";
 import { inApp } from "../app";
 import { apps } from "../apps.svelte";
 import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wish } from "../copyRules";
@@ -212,9 +212,9 @@ function loveAll(tracks: readonly Track[]): void {
 
 /** Keep these songs on this device, or no longer (those of a kept album or playlist stay). */
 async function keep(tracks: readonly Track[], on: boolean): Promise<void> {
-  for (const t of tracks) await offline.keep("track", t.id, on);
   const what = tracks.length === 1 ? (tracks[0]?.title ?? "") : count(tracks.length, "song");
-  notices.say(on ? `${what}: kept on this device` : `${what}: no longer kept by itself`);
+  notices.say(on ? `Downloading to this device: ${what}` : `Removed from this device: ${what}`);
+  await Promise.all(tracks.map((t) => offline.keep("track", t.id, on)));
 }
 
 /** Take songs out of a queue or playlist, with an undo. */
@@ -421,7 +421,7 @@ function label(a: Action, s: Subject, of: Target | undefined): string {
   if (a === "love") return `Love ${n}`;
   if (a === "download") {
     const missing = ownable(s.tracks).length;
-    return missing === s.tracks.length ? base : `Download ${count(missing, "missing song")} into the library`;
+    return missing === s.tracks.length ? base : `Download ${count(missing, "missing song")} to the server`;
   }
   if (a === "copySongs") return `Copy ${n}`;
   if (a === "removeFromPlaylist") return `Remove ${n} from this playlist`;
@@ -439,7 +439,7 @@ export function itemsFor(s: Subject, e: MouseEvent, of: Target | undefined): Ite
       label: label(a, s, of),
       ...(spec.icon === undefined ? {} : { icon: spec.icon }),
       ...(on === undefined ? {} : { checked: on }),
-      ...(startsSection(list, i) ? { split: true } : {}),
+      ...(sectionOf(a, s.kind) === "quick" ? { quick: true } : startsSection(list, i, s.kind) ? { split: true, group: SECTION_NAMES[sectionOf(a, s.kind)] } : {}),
       act: () => { run(a, s, e, of); },
     };
   }).concat(more);

@@ -15,6 +15,7 @@
   import { whereabouts } from "../lib/ui/devices";
   import Glide from "../lib/ui/Glide.svelte";
   import Heart from "../lib/ui/Heart.svelte";
+  import ServerGet from "../lib/ui/ServerGet.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Latin from "../lib/ui/Latin.svelte";
   import NowPanel from "../lib/ui/NowPanel.svelte";
@@ -96,7 +97,7 @@
             <small class="cut"><StreamNotice><Source streamed={t.streamed} track={t.id} named /></StreamNotice></small>
           {/if}
         </span>
-        {#if t !== undefined}<Heart of={{ kind: "recording", id: t.recording }} title={t.title} />{/if}
+        {#if t !== undefined}<ServerGet {t} /><Heart of={{ kind: "recording", id: t.recording }} title={t.title} />{/if}
       </div>
       <Position tall />
       <Transport big />

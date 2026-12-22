@@ -31,15 +31,15 @@ const songs = (tracks: Track[], place: Place = { in: "list" }): Subject => ({ ki
 
 void test("one song has the full song menu, in sections", () => {
   const got = actionsFor(songs([song(1)]), anybody);
-  assert.deepEqual(got, ["play", "mix", "playNext", "enqueue", "addToPlaylist", "love", "hate", "rate", "hide", "goSong", "goAlbum", "goArtist", "copySongs", "copyLink"]);
-  assert.equal(startsSection(got, got.indexOf("addToPlaylist")), true);
-  assert.equal(startsSection(got, got.indexOf("playNext")), false);
+  assert.deepEqual(got, ["love", "playNext", "enqueue", "addToPlaylist", "play", "mix", "hide", "hate", "rate", "goSong", "goAlbum", "goArtist", "copySongs", "copyLink"]);
+  assert.equal(startsSection(got, got.indexOf("play"), "songs"), true);
+  assert.equal(startsSection(got, got.indexOf("playNext"), "songs"), false);
 });
 
 void test("a guest's menus have nothing the server would refuse", () => {
   const guest: Can = { ...anybody, guest: true };
-  assert.deepEqual(actionsFor(songs([song(1, false)]), guest), ["play", "playNext", "enqueue", "addToPlaylist", "love", "hate", "goArtist", "copySongs"]);
-  assert.deepEqual(actionsFor({ kind: "playlist", playlist: list() }, guest), ["play", "shuffle", "playNext", "enqueue", "rename", "putInFolder", "saveCopy", "undoChange", "deletePlaylist"]);
+  assert.deepEqual(actionsFor(songs([song(1, false)]), guest), ["love", "playNext", "enqueue", "addToPlaylist", "play", "hate", "goArtist", "copySongs"]);
+  assert.deepEqual(actionsFor({ kind: "playlist", playlist: list() }, guest), ["play", "playNext", "enqueue", "shuffle", "rename", "putInFolder", "saveCopy", "undoChange", "deletePlaylist"]);
   assert.deepEqual(actionsFor({ kind: "listen", listen: { id: id("x"), title: "Song", key: "k" } }, guest), ["deleteListen"]);
 });
 

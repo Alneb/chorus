@@ -7,6 +7,10 @@ export interface Item {
   checked?: boolean;
   /** A line above it: a new group starts. */
   split?: boolean;
+  /** The name of the group that starts with it, instead of the line. */
+  group?: string;
+  /** One of the usual ones: an icon in the row on top. */
+  quick?: boolean;
   act: () => void;
 }
 

@@ -12,16 +12,16 @@ const streams = (t: Track): boolean => t.streamed !== null && t.streamed !== und
 
 /** Those of these songs somebody could own: streamed, not here as a file, and not on their way already. */
 export const ownable = (tracks: readonly Track[]): Track[] =>
-  curation.allowed && !downloading.readOnly ? tracks.filter((t) => streams(t) && !downloading.going.has(t.recording)) : [];
+  curation.allowed && !downloading.readOnly ? tracks.filter((t) => streams(t) && !downloading.going.has(t.recording) && !downloading.came.has(t.recording)) : [];
 
 /** Whether one of these songs is on its way into the library. */
 export const coming = (tracks: readonly Track[]): boolean => curation.allowed && tracks.some((t) => streams(t) && downloading.going.has(t.recording));
 
 /** Ask for these songs' files, made as `format` (left out: the server's setting). */
 export async function download(tracks: readonly Track[], format?: Format): Promise<void> {
-  const { waiting } = must(await api.POST("/api/downloads", { body: { recordings: tracks.map((t) => t.recording), format: format ?? null } }));
-  downloading.read();
-  notices.say(waiting === 0 ? "On the way already." : `Downloading ${count(waiting, "song")} into the library. See Downloads.`);
+  const recordings = tracks.map((t) => t.recording);
+  const { waiting } = await downloading.asking(recordings, api.POST("/api/downloads", { body: { recordings, format: format ?? null } }).then(must));
+  notices.say(waiting === 0 ? "On the way already." : `The server is downloading ${count(waiting, "song")}. See Downloads.`);
 }
 
 /** Ask again for songs that failed or were taken off the list, in the format they had. */

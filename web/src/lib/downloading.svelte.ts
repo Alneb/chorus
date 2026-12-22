@@ -14,8 +14,12 @@ class Downloading {
   rows: readonly Schemas["DownloadDto"][] = $state.raw([]);
   /** The music folders can't be written: nothing would come of asking. */
   readOnly = $state(false);
+  /** Asked for with a press the server hasn't answered yet: shown as on their way at once. */
+  asked: ReadonlySet<string> = $state.raw(new Set());
   /** Songs whose download waits or runs. */
-  readonly going: ReadonlySet<string> = $derived(new Set(this.rows.filter((r) => r.state === "waiting" || r.state === "filed").map((r) => r.recording)));
+  readonly going: ReadonlySet<string> = $derived(new Set([...this.asked, ...this.rows.filter((r) => r.state === "waiting" || r.state === "filed").map((r) => r.recording)]));
+  /** Songs that came: what a list read before said of them is old. */
+  readonly came: ReadonlySet<string> = $derived(new Set(this.rows.filter((r) => r.state === "done").map((r) => r.recording)));
   #reading = false;
   #again = false;
   /** Counts the changes of the list: the page reads it again. */
@@ -45,11 +49,30 @@ class Downloading {
       return;
     }
     this.#reading = true;
-    api.GET("/api/downloads").then((got) => {
-      const all = must(got);
-      this.rows = all.items;
-      this.readOnly = all.read_only;
-    }).catch(() => undefined).finally(() => {
+    this.#load();
+  }
+
+  /** Songs a press asks for: on their way until the list says so itself, or `sent` fails. */
+  async asking<T>(songs: readonly string[], sent: Promise<T>): Promise<T> {
+    this.asked = new Set([...this.asked, ...songs]);
+    try {
+      const answer = await sent;
+      await this.#fetch();
+      return answer;
+    } finally {
+      const gone = new Set(songs);
+      this.asked = new Set([...this.asked].filter((s) => !gone.has(s)));
+    }
+  }
+
+  async #fetch(): Promise<void> {
+    const all = must(await api.GET("/api/downloads"));
+    this.rows = all.items;
+    this.readOnly = all.read_only;
+  }
+
+  #load(): void {
+    this.#fetch().catch(() => undefined).finally(() => {
       this.#reading = false;
       if (!this.#again) return;
       this.#again = false;

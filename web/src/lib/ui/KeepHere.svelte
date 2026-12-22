@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Keep on this device": the app only (an album, artist or playlist downloaded in full).
+  // "Download to this device": the app only (an album, artist or playlist downloaded in full).
   import { notices } from "../notices.svelte";
   import { offline, type PinKind } from "../offline.svelte";
   import Icon from "./Icon.svelte";
@@ -13,10 +13,11 @@
     class="round"
     class:on={kept}
     aria-pressed={kept}
-    aria-label={kept ? `Stop keeping ${title} on this device` : `Keep ${title} on this device`}
-    title={kept ? "Kept on this device" : "Keep on this device"}
+    aria-label={kept ? `Remove ${title} from this device` : `Download ${title} to this device`}
+    title={kept ? "Kept on this device; press to remove" : "Download to this device"}
     onclick={() => {
-      notices.attempt(offline.keep(kind, id, !kept).then(() => { notices.say(kept ? "No longer kept on this device" : "Kept on this device"); }));
+      notices.say(kept ? "Removed from this device" : "Downloading to this device");
+      notices.attempt(offline.keep(kind, id, !kept));
     }}><Icon name="keep" /></button>
 {/if}
 

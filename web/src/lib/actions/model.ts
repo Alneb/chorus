@@ -67,7 +67,10 @@ export interface Can {
   guest?: boolean;
 }
 
-type Section = "play" | "here" | "keep" | "go" | "share" | "manage" | "delete";
+/** The parts of a menu, the same everywhere and as in the Kotlin app (ui/Rows.kt `Group`): the usual ones as icons on
+ *  top, the rest under a name, what can't be taken back last. */
+type Section = "quick" | "play" | "library" | "go" | "more" | "last";
+export const SECTION_NAMES: Record<Section, string> = { quick: "", play: "Play", library: "Library", go: "Go to", more: "More", last: "" };
 interface Spec {
   label: string;
   icon?: IconName;
@@ -81,42 +84,42 @@ export const ACTIONS = {
   play: { label: "Play", icon: "play", section: "play" },
   shuffle: { label: "Shuffle", icon: "shuffle", section: "play" },
   mix: { label: "Start a mix", icon: "mix", section: "play" },
-  playNext: { label: "Play next", icon: "queue", section: "play" },
-  enqueue: { label: "Add to queue", icon: "list", section: "play" },
-  moveIntoQueue: { label: "Move into your queue", icon: "queue", section: "here" },
-  moveUp: { label: "Move up", icon: "up", section: "here" },
-  moveDown: { label: "Move down", icon: "down", section: "here" },
-  removeFromQueue: { label: "Remove from the queue", icon: "minus", section: "here" },
-  removeFromPlaylist: { label: "Remove from this playlist", icon: "minus", section: "here" },
-  addToPlaylist: { label: "Add to a playlist…", icon: "plus", section: "keep", asks: true },
-  love: { label: "Love", icon: "heart", section: "keep" },
-  hate: { label: "Hate this song", section: "keep" },
-  rate: { label: "Rate…", icon: "discover", section: "keep", asks: true },
-  hide: { label: "Keep out of shuffle", section: "keep" },
-  keepHere: { label: "Keep on this device", icon: "keep", section: "keep" },
-  dropHere: { label: "Stop keeping on this device", icon: "keep", section: "keep" },
-  download: { label: "Download into the library", icon: "down", section: "keep" },
-  coming: { label: "Downloading into the library: see how far", icon: "down", section: "keep" },
+  playNext: { label: "Play next", icon: "queue", section: "quick" },
+  enqueue: { label: "Add to queue", icon: "list", section: "quick" },
+  moveIntoQueue: { label: "Move into your queue", icon: "queue", section: "play" },
+  moveUp: { label: "Move up", icon: "up", section: "play" },
+  moveDown: { label: "Move down", icon: "down", section: "play" },
+  removeFromQueue: { label: "Remove from the queue", icon: "minus", section: "last" },
+  removeFromPlaylist: { label: "Remove from this playlist", icon: "minus", section: "last" },
+  addToPlaylist: { label: "Add to a playlist…", icon: "plus", section: "quick", asks: true },
+  love: { label: "Love", icon: "heart", section: "library" },
+  hate: { label: "Hate this song", icon: "close", section: "library" },
+  rate: { label: "Rate…", icon: "discover", section: "library", asks: true },
+  hide: { label: "Keep out of shuffle", icon: "minus", section: "play" },
+  keepHere: { label: "Download to this device", icon: "keep", section: "library" },
+  dropHere: { label: "Remove from this device", icon: "keep", section: "library" },
+  download: { label: "Download to the server", icon: "get", section: "library" },
+  coming: { label: "Downloading to the server: see how far", icon: "get", section: "library" },
   goSong: { label: "About this song", icon: "songs", section: "go" },
-  goAlbum: { label: "Go to album", icon: "albums", section: "go" },
-  goArtist: { label: "Go to artist", icon: "artists", section: "go" },
-  select: { label: "Select", icon: "check", section: "here" },
-  copySongs: { label: "Copy", icon: "copy", section: "share" },
+  goAlbum: { label: "Go to the album", icon: "albums", section: "go" },
+  goArtist: { label: "Go to the artist", icon: "artists", section: "go" },
+  select: { label: "Pick several", icon: "check", section: "more" },
+  copySongs: { label: "Copy", icon: "copy", section: "more" },
   pasteSongs: { label: "Paste songs", icon: "paste", section: "play" },
-  copyLink: { label: "Copy link", icon: "link", section: "share" },
-  rename: { label: "Rename…", icon: "edit", section: "manage", asks: true },
-  editRules: { label: "Change its rules…", icon: "settings", section: "manage", asks: true },
-  sharePlaylist: { label: "Share…", icon: "artists", section: "manage", asks: true },
-  putInFolder: { label: "Put in a folder…", icon: "folder", section: "manage", asks: true },
-  saveCopy: { label: "Save a copy…", icon: "plus", section: "manage", asks: true },
-  likeAll: { label: "Like every song…", icon: "heart", section: "manage", asks: true },
-  undoChange: { label: "Undo a change…", icon: "back", section: "manage", asks: true },
-  whichFiles: { label: "Which files play…", section: "manage", asks: true },
-  editTags: { label: "Edit the tags in their files…", icon: "edit", section: "manage", asks: true },
-  correct: { label: "Correct it…", icon: "settings", section: "manage", asks: true },
-  identify: { label: "Say which song it is…", icon: "songs", section: "manage", asks: true },
-  deleteListen: { label: "Delete this listen…", icon: "trash", section: "delete", asks: true },
-  deletePlaylist: { label: "Delete…", icon: "trash", section: "delete", asks: true },
+  copyLink: { label: "Copy link", icon: "link", section: "more" },
+  rename: { label: "Rename…", icon: "edit", section: "more", asks: true },
+  editRules: { label: "Change its rules…", icon: "settings", section: "more", asks: true },
+  sharePlaylist: { label: "Share…", icon: "artists", section: "more", asks: true },
+  putInFolder: { label: "Put in a folder…", icon: "folder", section: "more", asks: true },
+  saveCopy: { label: "Save a copy…", icon: "plus", section: "more", asks: true },
+  likeAll: { label: "Love every song…", icon: "heart", section: "library", asks: true },
+  undoChange: { label: "Undo a change…", icon: "back", section: "more", asks: true },
+  whichFiles: { label: "Which files play…", icon: "disc", section: "play", asks: true },
+  editTags: { label: "Edit the tags in their files…", icon: "edit", section: "library", asks: true },
+  correct: { label: "Correct it…", icon: "settings", section: "library", asks: true },
+  identify: { label: "Say which song it is…", icon: "songs", section: "library", asks: true },
+  deleteListen: { label: "Delete this listen…", icon: "trash", section: "last", asks: true },
+  deletePlaylist: { label: "Delete…", icon: "trash", section: "last", asks: true },
 } as const satisfies Record<string, Spec>;
 
 export type Action = keyof typeof ACTIONS;
@@ -126,8 +129,11 @@ export const specOf = (a: Action): Spec => ACTIONS[a];
 /** The menu's order: by section, then as listed in `ACTIONS`. */
 const isAction = (k: string): k is Action => k in ACTIONS;
 const ORDER = Object.keys(ACTIONS).filter(isAction);
-const SECTIONS: readonly Section[] = ["play", "here", "keep", "go", "share", "manage", "delete"];
-const rank = (a: Action): number => SECTIONS.indexOf(ACTIONS[a].section) * 100 + ORDER.indexOf(a);
+const SECTIONS: readonly Section[] = ["quick", "play", "library", "go", "more", "last"];
+/** A song is loved and an album is played with one press: the first icon of their menus. */
+export const sectionOf = (a: Action, of: Subject["kind"]): Section =>
+  (a === "love" && of === "songs") || (a === "play" && of !== "songs") ? "quick" : ACTIONS[a].section;
+const rank = (a: Action, of: Subject["kind"]): number => SECTIONS.indexOf(sectionOf(a, of)) * 100 + (a === "love" || a === "play" ? -1 : ORDER.indexOf(a));
 
 /** A list anyone may add to or reorder: not a smart one, not one only to look at. */
 export const editable = (p: Playlist): boolean => p.kind === "static" && p.access !== "viewer";
@@ -218,14 +224,14 @@ export function actionsFor(s: Subject, can: Can): Action[] {
     : s.kind === "artist" ? artist(can)
     : playlist(s.playlist, can);
   const open = can.guest !== true ? all : all.filter((a) => !NOT_A_GUESTS.has(a) && !(a === "play" && s.kind === "listen"));
-  return open.toSorted((a, b) => rank(a) - rank(b));
+  return open.toSorted((a, b) => rank(a, s.kind) - rank(b, s.kind));
 }
 
-/** Where a new section starts: the menu draws a line above these. */
-export function startsSection(list: readonly Action[], i: number): boolean {
+/** Where a new section starts: the menu names it above these. */
+export function startsSection(list: readonly Action[], i: number, of: Subject["kind"]): boolean {
   const here = list[i];
   const before = list[i - 1];
-  return here !== undefined && before !== undefined && ACTIONS[here].section !== ACTIONS[before].section;
+  return here !== undefined && (before === undefined || sectionOf(here, of) !== sectionOf(before, of));
 }
 
 /** The action a key does on focused rows (Delete takes them out of where they are). */

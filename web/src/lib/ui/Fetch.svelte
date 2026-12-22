@@ -67,7 +67,7 @@
 
 {#if curation.allowed && (busy || (missing > 0 && !downloading.readOnly))}
   <button type="button" class="round" class:busy aria-label={busy ? `Downloading ${title}: ${said}` : `Download ${title}`}
-    title={busy ? "Downloading" : `Download ${count(missing, "song")} into the library. Right click for the formats`} onclick={click} oncontextmenu={formats}>
+    title={busy ? "Downloading" : `Download ${count(missing, "song")} to the server. Right click for the formats`} onclick={click} oncontextmenu={formats}>
     {#if busy}
       <svg viewBox="0 0 36 36" width="26" height="26" aria-hidden="true" class:unknown={batch.total === 0}>
         <circle cx="18" cy="18" r="15" /><circle class="far" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="{Math.max(6, share * 100)} 100" />
