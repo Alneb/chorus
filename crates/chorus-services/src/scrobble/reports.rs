@@ -36,6 +36,8 @@ const FORGET_MS: i64 = 24 * 3600 * 1000;
 struct Playing {
     play: PlayId,
     track: TrackId,
+    /// The song it came after: a "stopped" of that one may still be on its way.
+    after: Option<TrackId>,
     length: Option<DurationMs>,
     next: u32,
     paused: bool,
@@ -90,7 +92,8 @@ impl Playing {
         let Report { track, length, paused, speed, .. } = r;
         let at = r.at.unwrap_or(0);
         let heard = PlayAccumulator::new();
-        let mut new = Self { play, track, length, next: 0, paused, speed, at, when: now, heard, counted: false };
+        let mut new =
+            Self { play, track, after: None, length, next: 0, paused, speed, at, when: now, heard, counted: false };
         let mut kinds = vec![PlayEventKind::Started { at: Position(at) }];
         if paused {
             kinds.push(PlayEventKind::Paused { at: Position(at) });
@@ -165,6 +168,14 @@ impl Reports {
         Some(Place { track: p.track, at: Position(p.expected(now)), paused: p.paused, speed: p.speed })
     }
 
+    /// Whether `r` says that the song before this one stopped. It is known already: that request was overtaken by
+    /// the next song's.
+    fn is_late(&self, device: DeviceId, r: Report) -> bool {
+        let map = self.by_device.lock().unwrap_or_else(PoisonError::into_inner);
+        let playing = map.get(&device).filter(|p| p.track != r.track);
+        r.kind == ReportKind::Stop && playing.is_some_and(|p| p.after == Some(r.track))
+    }
+
     /// Take a report in: the events to store, of the song before and of this one.
     fn take(&self, device: DeviceId, r: Report, now: UnixMs) -> Vec<Batch> {
         let mut map = self.by_device.lock().unwrap_or_else(PoisonError::into_inner);
@@ -184,6 +195,7 @@ impl Reports {
                 Some(p)
             }
             before => {
+                let after = before.as_ref().map(|p| p.track);
                 if let Some(mut old) = before {
                     let end = old.ended(old.reached(now), EndReason::Skipped);
                     out.push(old.batch(vec![end], now));
@@ -191,7 +203,7 @@ impl Reports {
                 let new = if r.kind == ReportKind::Stop { None } else { Playing::start(r, now) };
                 new.map(|(p, started)| {
                     out.push(started);
-                    p
+                    Playing { after, ..p }
                 })
             }
         };
@@ -216,6 +228,9 @@ impl Scrobbles {
     /// so this only tells what is playing.
     pub async fn report(&self, user: UserId, device: DeviceId, r: Report, counts: bool) -> Result<(), ScrobbleError> {
         let now = now();
+        if self.reports.is_late(device, r) {
+            return Ok(());
+        }
         let batches = self.reports.take(device, r, now);
         let facts = self.facts_for(user, r.track).await?;
         self.app_said(user, device, r, (facts.recording, facts.text.clone()));
@@ -324,6 +339,18 @@ mod tests {
             "restarted server"
         );
     }
+
+    #[test]
+    fn a_stop_that_the_next_song_overtook_ends_nothing() {
+        let r = Reports::default();
+        r.take(D, report(1, 0, ReportKind::Start), at(0));
+        assert!(!r.is_late(D, report(1, 100, ReportKind::Stop)), "it plays");
+        r.take(D, report(2, 0, ReportKind::Start), at(100));
+        assert!(r.is_late(D, report(1, 100, ReportKind::Stop)));
+        assert!(!r.is_late(D, report(1, 0, ReportKind::Start)), "gone back to");
+        assert!(!r.is_late(D, report(2, 1, ReportKind::Stop)) && !r.is_late(D, report(3, 1, ReportKind::Stop)));
+    }
+
     #[test]
     fn a_faster_song_is_where_its_speed_takes_it() {
         let r = Reports::default();
