@@ -60,7 +60,7 @@ NOT_WEB = {
 }
 # Operations the web should call and doesn't, with their gap.
 WEB_LATER = {
-    "alerts": "G-033", "metadata_record": "G-305",
+    "alerts": "G-033",
     "discover_providers": "G-187",
 }
 
