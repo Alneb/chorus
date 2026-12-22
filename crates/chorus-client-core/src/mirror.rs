@@ -65,6 +65,10 @@ pub struct SyncState {
     pub cursor: Option<i64>,
     /// A snapshot in progress will continue from here.
     pub snapshot_from: Option<i64>,
+    /// The server's mark of `snapshot_from`, or else of `cursor`.
+    pub mark: Option<i64>,
+    /// What the documents could hold when they were copied (`sync::Place`).
+    pub shape: Option<i64>,
     /// When the last sync pass completed (Unix ms).
     pub synced_at: Option<i64>,
 }
@@ -415,10 +419,16 @@ impl Mirror {
     }
 
     pub async fn state(&self) -> Result<SyncState> {
-        let row = sqlx::query("SELECT cursor, snapshot_from, synced_at FROM sync_state WHERE id = 1")
+        let row = sqlx::query("SELECT cursor, snapshot_from, synced_at, mark, shape FROM sync_state WHERE id = 1")
             .fetch_one(&self.pool)
             .await?;
-        Ok(SyncState { cursor: row.try_get(0)?, snapshot_from: row.try_get(1)?, synced_at: row.try_get(2)? })
+        Ok(SyncState {
+            cursor: row.try_get(0)?,
+            snapshot_from: row.try_get(1)?,
+            synced_at: row.try_get(2)?,
+            mark: row.try_get(3)?,
+            shape: row.try_get(4)?,
+        })
     }
 
     /// Wait for one's turn to write: every write takes one, first come, first served. SQLite lets one
@@ -716,9 +726,24 @@ impl MirrorTx {
         Ok(())
     }
 
-    /// The new cursor, committed with this transaction's documents.
+    /// The new cursor, committed with this transaction's documents. Its mark is still to be said.
     pub async fn set_cursor(&mut self, cursor: i64) -> Result<()> {
-        sqlx::query("UPDATE sync_state SET cursor = ? WHERE id = 1").bind(cursor).execute(&mut *self.tx).await?;
+        sqlx::query("UPDATE sync_state SET cursor = ?, mark = NULL WHERE id = 1")
+            .bind(cursor)
+            .execute(&mut *self.tx)
+            .await?;
+        Ok(())
+    }
+
+    /// The server's mark of the cursor, or of the snapshot's start, set just before.
+    pub async fn set_mark(&mut self, mark: Option<i64>) -> Result<()> {
+        sqlx::query("UPDATE sync_state SET mark = ? WHERE id = 1").bind(mark).execute(&mut *self.tx).await?;
+        Ok(())
+    }
+
+    /// What the documents of the snapshot that starts can hold.
+    pub async fn set_shape(&mut self, shape: Option<i64>) -> Result<()> {
+        sqlx::query("UPDATE sync_state SET shape = ? WHERE id = 1").bind(shape).execute(&mut *self.tx).await?;
         Ok(())
     }
 
@@ -727,7 +752,7 @@ impl MirrorTx {
     /// carry it.
     pub async fn begin_snapshot(&mut self, from: i64) -> Result<()> {
         self.snap += 1;
-        sqlx::query("UPDATE sync_state SET snapshot_from = ?, snap = ? WHERE id = 1")
+        sqlx::query("UPDATE sync_state SET snapshot_from = ?, mark = NULL, snap = ? WHERE id = 1")
             .bind(from)
             .bind(self.snap)
             .execute(&mut *self.tx)
@@ -828,7 +853,10 @@ mod tests {
     async fn documents_refs_and_the_snapshot_sweep() {
         let dir = tempfile::tempdir().unwrap();
         let m = open(dir.path()).await;
-        assert_eq!(m.state().await.unwrap(), SyncState { cursor: None, snapshot_from: None, synced_at: None });
+        assert_eq!(
+            m.state().await.unwrap(),
+            SyncState { cursor: None, snapshot_from: None, mark: None, shape: None, synced_at: None }
+        );
 
         let mut tx = m.write().await.unwrap();
         tx.begin_snapshot(10).await.unwrap();
@@ -840,7 +868,10 @@ mod tests {
         let mut tx = m.write().await.unwrap();
         assert_eq!(tx.finish_snapshot().await.unwrap(), 10);
         tx.commit().await.unwrap();
-        assert_eq!(m.state().await.unwrap(), SyncState { cursor: Some(10), snapshot_from: None, synced_at: None });
+        assert_eq!(
+            m.state().await.unwrap(),
+            SyncState { cursor: Some(10), snapshot_from: None, mark: None, shape: None, synced_at: None }
+        );
         assert_eq!(m.count(DocKind::Artist).await.unwrap(), 2);
         assert_eq!(m.referrers(DocKey::Artist(n(2))).await.unwrap(), vec![DocKey::Artist(n(1))]);
         assert_eq!(m.referrers(DocKey::Recording(n(7))).await.unwrap(), vec![DocKey::Copies(n(7))]);

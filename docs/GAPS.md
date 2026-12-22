@@ -54,18 +54,18 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 34 | 8 | 17 | 59 |
+| A: base schema + close-out | 34 | 8 | 22 | 64 |
 | B: discovery (M8 stream tier) | 17 | 19 | 25 | 61 |
 | C: TUI (rest of M3) | 40 | 11 | 18 | 69 |
-| D: web (M6) | 21 | 11 | 21 | 53 |
+| D: web (M6) | 22 | 11 | 20 | 53 |
 | E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 8 | 31 | 43 |
-| **all** | 129 | 69 | 147 | 345 |
+| **all** | 130 | 69 | 151 | 350 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 15 | 4 | 25 | 44 |
-| M2 | 11 | 2 | 11 | 24 |
+| M1 | 16 | 4 | 28 | 48 |
+| M2 | 11 | 2 | 12 | 25 |
 | M3 | 39 | 13 | 9 | 61 |
 | M4 | 15 | 9 | 22 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
@@ -126,7 +126,7 @@ would belong to.
 | G-040 | missing | — | F | Federation between servers (`domain`, `peer`, activities): interesting, not planned | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-041 | missing | M1 | F | Per-user library folders (`user_library_dir`; owner: later) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-042 | missing | M1 | F | A retention rule for old `mark` journal events | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
-| G-043 | missing | M1 | D | Change-log compaction (the sync window's floor) | [STORE](design/STORE.md) |
+| G-043 | done | M1 | D | Change-log compaction (the sync window's floor) **Built (2026-12-22):** changes older than 60 days go, hourly, the newest 50,000 stay | [STORE](design/STORE.md) |
 | G-044 | done | M1 | A | Safe user deletes in the schema: `AUTOINCREMENT` on `user`, playlist ownership (session 009) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-045 | missing | — | F | Web/WebDAV library locations (`library_dir.kind`) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md), [STORE](design/STORE.md) |
 | G-046 | done | M2 | A | LB loves for likes linked after the fact (session 004) | [SCROBBLES](design/SCROBBLES.md) |
@@ -437,3 +437,8 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-451 | done | M1 | A | Found in the real server's log (2026-12-16): the catalogue search's slow statement (1 to 1.5 s), the search index rebuilt every 10 to 30 s, blank log lines, ListenBrainz answering `null` read as an error **Done (2026-12-16):** rebuilds grow apart to 80 s while the library keeps changing and are prompt again after a quiet while; Home's lists count per text first (0.28 s became 0.11 s on the real history); `null` is read since 0.0.4; no colour codes outside a terminal. Left as they are: the catalogue search (8 slow ones in two days, none in a request) and the blank lines, which Podman adds to every service's log | [ROADMAP](ROADMAP.md) |
 | G-452 | done | M6 | D | No test opens the web's pages: 117 components, and only the logic beside them is tested. A few runs in a real browser (play, queue, search, download) in the gate **Built (2026-12-16):** `web/e2e/run.sh <image>`: seven flows, and every page on a desktop and a phone, run by image.yml against the image it built. | [ROADMAP](ROADMAP.md) |
 | G-453 | missing | M1 | A | The app's own code (`apps/chorus`) is outside the workspace: the gate's lints and the debt numbers don't see it; only GitHub's App run compiles and tests it | [ROADMAP](ROADMAP.md) |
+| G-454 | missing | M1 | A | The apps' sync asks for each changed page with a request of its own; `/api/batch` could answer up to 64 at once | [research/23](research/23-sync-jobs-offline.md) |
+| G-455 | missing | M1 | A | The event socket sends nothing a web page can see while idle, so a dead one goes unnoticed; and an open page isn't told that the server was upgraded | [research/23](research/23-sync-jobs-offline.md) |
+| G-456 | missing | M1 | A | One runtime for background work: names, last result, next run over restarts, a panic noticed and started again, cancel and "Run now" on the Server page | [research/23](research/23-sync-jobs-offline.md) |
+| G-457 | missing | M2 | A | Compare the scrobble outbox's waiting with Navidrome's: a new play must not cut a failure's wait short, and a service's own "retry after" counts | [research/23](research/23-sync-jobs-offline.md) |
+| G-458 | missing | M1 | A | The player: only the last of a burst of skips is loaded, and it stops after a few songs in a row without audio | [research/23](research/23-sync-jobs-offline.md) |

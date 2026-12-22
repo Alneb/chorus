@@ -175,7 +175,7 @@ the owner has it [G-087].
 
 ### Stage 7: the first deploy (1 session, **only with the owner's yes**; M1)
 Before it: `chorusd.toml` [G-013], the Authelia device-grant check [G-008], the 100k perf run on
-the final schema and the budgets [G-029, G-088, G-028], change-log compaction [G-043], persisted
+the final schema and the budgets [G-029, G-088, G-028], persisted
 identify summary and a jobs table with scan cancel [G-003, G-004]. Then DEPLOY.md: a full scan
 of the real library on the homeserver, the LB/Last.fm history imported, a Symfonium/Feishin
 smoke test, a backup of the database and `server.key`. **From then on migrations are permanent**
@@ -337,7 +337,8 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-008 | missing | M1 | The Authelia client for the device grant, untested against Authelia (deploy session) |
 | G-029 | partial | M1 | The 100k-track perf run on the final schema (A7): run in session 013, every budget met except peak PSS 282 MiB (budget 256); search p99 is the… |
 | G-028 | missing | M1 | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator |
-| G-043 | missing | M1 | Change-log compaction (the sync window's floor) |
+| G-454, G-455, G-456, G-458 | missing | M1 | Sync by batches, a socket whose death shows, one runtime for background work, bursts of skips |
+| G-457 | missing | M2 | The scrobble outbox's waiting after a failure |
 | G-003 | missing | M1 | Persist the last scan's identify summary (in memory only) |
 | G-004 | missing | M5 | A durable general jobs table; cancelling a scan |
 

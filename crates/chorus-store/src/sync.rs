@@ -4,10 +4,13 @@
 //! is append-only with `AUTOINCREMENT` sequence numbers, so a cursor always means the same point
 //! in history. Two things can make a cursor unusable, and [`SyncWindow::admits`] detects both:
 //!
-//! * **compaction** (later) deletes the oldest rows; a cursor older than the oldest surviving row
-//!   would silently miss the deleted ones, so the client must re-snapshot instead;
+//! * **compaction** ([`Store::compact_changes`]) deletes the oldest rows; a cursor older than the
+//!   oldest surviving row would silently miss the deleted ones, so the client must re-snapshot;
 //! * **a restored or replaced database**: a cursor *newer* than anything this database ever
-//!   issued belongs to another history.
+//!   issued belongs to another history. Once the restored log has grown past it, only the change's
+//!   time tells ([`Store::change_at`], a cursor's *mark*).
+
+use std::time::Duration;
 
 use chorus_domain::change::Change;
 use chorus_domain::entity::User;
@@ -54,7 +57,43 @@ pub struct ChangeEntry {
     pub uid: Option<uuid::Uuid>,
 }
 
+/// Rows deleted in one transaction: what else is written waits for no more than these.
+const COMPACT_AT_ONCE: i64 = 5_000;
+
 impl Store {
+    /// When change `seq` was committed (`None`: compacted away, or never issued).
+    pub async fn change_at(&self, seq: i64) -> Result<Option<UnixMs>> {
+        let at = sqlx::query_scalar!("SELECT at FROM change WHERE seq = ?", seq).fetch_optional(self.reader()).await?;
+        Ok(at.map(UnixMs))
+    }
+
+    /// Delete the changes older than `age`, but never the newest `keep` [G-043]. Only from the old
+    /// end, without holes: the window's floor is then the whole truth about what is gone.
+    pub async fn compact_changes(&self, age: Duration, keep: i64) -> Result<u64> {
+        let age = i64::try_from(age.as_millis()).unwrap_or(i64::MAX);
+        self.compact_before(UnixMs(crate::now().0.saturating_sub(age)), keep).await
+    }
+
+    async fn compact_before(&self, before: UnixMs, keep: i64) -> Result<u64> {
+        let top = self.sync_window().await?.latest - keep;
+        let mut gone = 0;
+        loop {
+            let last = sqlx::query_scalar!(
+                r#"SELECT MAX(seq) AS "seq: i64" FROM
+                     (SELECT seq, at FROM change WHERE seq <= ?1 ORDER BY seq LIMIT ?2) WHERE at < ?3"#,
+                top,
+                COMPACT_AT_ONCE,
+                before.0,
+            )
+            .fetch_one(self.reader())
+            .await?;
+            let Some(last) = last else { return Ok(gone) };
+            let mut tx = self.write().await?;
+            gone += sqlx::query!("DELETE FROM change WHERE seq <= ?", last).execute(tx.conn()).await?.rows_affected();
+            tx.commit().await?;
+        }
+    }
+
     /// The current [`SyncWindow`].
     pub async fn sync_window(&self) -> Result<SyncWindow> {
         // `sqlite_sequence` keeps the highest seq even if the newest rows were deleted; MAX(seq)
@@ -214,6 +253,24 @@ mod tests {
         assert!(!w.admits(1) && w.admits(2));
         sqlx::query("DELETE FROM change").execute(&store.writer).await.unwrap();
         assert_eq!(store.sync_window().await.unwrap(), SyncWindow { floor: 3, latest: 3 });
+    }
+
+    #[tokio::test]
+    async fn old_changes_go_from_the_old_end_and_the_newest_stay() {
+        let (store, _dir) = store().await;
+        for n in 1..=6 {
+            let mut tx = store.write().await.unwrap();
+            tx.record(Change::Artist { id: Id::from_raw(n), op: Op::Upsert });
+            tx.commit().await.unwrap();
+        }
+        sqlx::query("UPDATE change SET at = seq * 10").execute(&store.writer).await.unwrap();
+        assert_eq!(store.compact_before(UnixMs(35), 0).await.unwrap(), 3);
+        assert_eq!(store.sync_window().await.unwrap(), SyncWindow { floor: 3, latest: 6 });
+        assert_eq!(store.change_at(3).await.unwrap(), None);
+        assert_eq!(store.change_at(4).await.unwrap(), Some(UnixMs(40)));
+        assert_eq!(store.compact_before(UnixMs(1_000), 2).await.unwrap(), 1, "the newest two stay, however old");
+        assert_eq!(store.compact_before(UnixMs(1_000), 2).await.unwrap(), 0);
+        assert_eq!(store.sync_window().await.unwrap(), SyncWindow { floor: 4, latest: 6 });
     }
 
     #[tokio::test]
