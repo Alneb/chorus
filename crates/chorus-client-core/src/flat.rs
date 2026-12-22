@@ -4,7 +4,7 @@
 //! player bar names its song with one, and the album and artist pages are built on them.
 //!
 //! **Not [`crate::reads::Reads`]:** those are mirrored answers, equal to the server's. These are
-//! derived, and say less: no loudness, the codec only when the copy is known, URLs unsigned (a
+//! derived (and so are a search's answer, `/api/search`, and the composers), and say less: no loudness, the codec only when the copy is known, URLs unsigned (a
 //! player takes its sound from [`crate::offline`], the app its covers from [`crate::cover`]).
 
 use std::collections::HashMap;
@@ -13,18 +13,35 @@ use chorus_domain::asset::{CopyKind, CopyStatus};
 use chorus_domain::audio::Codec;
 use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
 use chorus_domain::stream::ProviderId;
-use chorus_wire::catalog::{ArtistProfile, CopyDto, EditionPage, EditionTrackDto, MediumDto, ReleaseGroupPage};
-use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
+use chorus_wire::catalog::{
+    ArtistProfile, CopyDto, EditionPage, EditionTrackDto, MediumDto, RecordingPage, ReleaseGroupPage,
+};
+use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, SearchResult, TrackDto};
 
 use crate::format::credit;
 use crate::mirror::{DocKey, DocKind, Mirror};
 use crate::reads::{Answer, Query, ReadError, ReadResult, Reads, json, page_size};
+
+mod composers;
+pub use composers::{composer_tracks, composers};
 
 /// A flat GET answered from the mirror; `None` for a route or a query this can't answer.
 pub async fn answer(mirror: &Mirror, path_and_query: &str) -> Option<Answer> {
     let (path, query) = path_and_query.split_once('?').unwrap_or((path_and_query, ""));
     let query = Query::parse(query);
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
+    if segments == ["api", "search"] && query.only(&["q", "limit"]) {
+        let limit = query.number("limit").ok()?.unwrap_or(SEARCHED);
+        return Some(json(search(mirror, &decoded(query.get("q")?)?, limit).await));
+    }
+    match segments.as_slice() {
+        ["api", "composers"] => return Some(json(composers(mirror).await)),
+        ["api", "composers", id, "tracks"] if query.only(&["offset", "limit"]) => {
+            let (offset, limit) = (query.number("offset").ok()?.unwrap_or(0), query.number("limit").ok()?);
+            return Some(json(composer_tracks(mirror, id.parse().ok()?, offset, limit).await));
+        }
+        _ => {}
+    }
     let ["api", "library", rest @ ..] = segments.as_slice() else { return None };
     Some(match rest {
         ["tracks", id] => json(track(mirror, id.parse().ok()?).await),
@@ -39,6 +56,42 @@ pub async fn answer(mirror: &Mirror, path_and_query: &str) -> Option<Answer> {
         }
         _ => return None,
     })
+}
+
+/// Answers per kind when the search doesn't say.
+const SEARCHED: u32 = 20;
+
+/// A query parameter as it was before it went into the address.
+fn decoded(value: &str) -> Option<String> {
+    let url = reqwest::Url::parse(&format!("http://mirror/?v={value}")).ok()?;
+    url.query_pairs().next().map(|(_, v)| v.into_owned())
+}
+
+/// The library's half of a search, as far as the mirror knows it: at most `limit` of each kind, best first.
+pub async fn search(mirror: &Mirror, words: &str, limit: u32) -> ReadResult<SearchResult> {
+    let room = |n: usize| n < limit as usize;
+    let mut found = SearchResult { artists: Vec::new(), albums: Vec::new(), tracks: Vec::new() };
+    let mut songs = Vec::new();
+    for key in mirror.search(words, u32::MAX).await? {
+        match key {
+            DocKey::Artist(id) if room(found.artists.len()) => {
+                let profile = mirror.artist_profile(id).await?;
+                found.artists.extend(profile.owned.then(|| artist_dto(&profile)));
+            }
+            DocKey::Group(_) if room(found.albums.len()) => {
+                if let Some(page) = mirror.get::<ReleaseGroupPage>(key).await?.filter(|p| p.group.owned) {
+                    found.albums.extend(front(mirror, &page).await?);
+                }
+            }
+            DocKey::Recording(_) if room(songs.len()) => {
+                let page = mirror.get::<RecordingPage>(key).await?.filter(|r| r.owned && !r.hidden);
+                songs.extend(page.and_then(|r| r.appearances.first().map(|a| a.track)));
+            }
+            _ => {}
+        }
+    }
+    found.tracks = tracks(mirror, &songs).await?;
+    Ok(found)
 }
 
 /// How the album list is ordered. A random one needs no server: any order will do, by name.

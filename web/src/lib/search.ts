@@ -19,6 +19,12 @@ export function plain(text: string): string {
     .trim();
 }
 
+/** The lists with every word of `words` at the start of one of their name's. */
+export function namedLists<L extends { name: string }>(words: string, lists: readonly L[]): L[] {
+  const asked = plain(words).split(" ").filter((w) => w !== "");
+  return asked.length === 0 ? [] : lists.filter((l) => { const name = plain(l.name).split(" "); return asked.every((q) => name.some((w) => w.startsWith(q))); });
+}
+
 interface Found<A, B, S> {
   artists: readonly A[];
   albums: readonly B[];

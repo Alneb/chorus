@@ -59,7 +59,8 @@ answer, and playing on another device. This is that plan. Asked the same day, th
 **Step 4: the rest offline.**
 - Playlists made, renamed and put in order offline: ids made by the client, sent in order [G-025]. **Built.**
   A change the server refuses is taken back on the device and holds up nothing behind it.
-- Genres and composers in the mirror [G-332]; search over playlists offline [G-027].
+- Composers offline, from the credits the mirror has, and search offline, over playlists and with typos [G-027]. **Built.**
+  Genres in the mirror [G-332]: a field on the recording's page, once the server side is merged.
 - An artist's and album's extra shelves are kept, shown at once, and refreshed behind.
 
 **Step 5: the feel.** Every screen of the Kotlin app is looked at beside the best music apps, on pictures from the walk:

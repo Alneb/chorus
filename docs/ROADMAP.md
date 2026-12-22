@@ -283,7 +283,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 |---|---|---|---|
 | G-012 | missing | M3 | The offline manager: pins, the smart cache, download workers, local files first (ROADMAP C1) |
 | G-025 | done | M3 | Offline playlist editing beyond entries (owner: wanted, not a priority) |
-| G-027 | missing | M3 | Offline search over playlists and the user's lists; typo tolerance offline |
+| G-027 | done | M3 | Offline search over playlists and the user's lists; typo tolerance offline |
 | G-212 | missing | M3 | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) |
 | G-213 | missing | M3 | client-core and TUI: play one chosen copy (`/stream/copies/{id}`); the player always streams the track's preferred copy |
 

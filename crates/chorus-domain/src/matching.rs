@@ -168,6 +168,21 @@ fn similarity(a: &str, b: &str) -> (f64, usize) {
     (strsim::normalized_levenshtein(a, b), strsim::levenshtein(a, b))
 }
 
+/// How far `word` as typed is from the `known` one (both folded), when that is near enough to be
+/// what was meant: a letter off, or two swapped, in a word of four or more; two in one of eight or more.
+pub fn typed_for(word: &str, known: &str) -> Option<usize> {
+    let long = |s: &str| s.chars().count();
+    let allowed = match long(word) {
+        0..=3 => return None,
+        4..=7 => 1,
+        _ => 2,
+    };
+    if long(word).abs_diff(long(known)) > allowed {
+        return None;
+    }
+    Some(strsim::osa_distance(word, known)).filter(|d| *d <= allowed)
+}
+
 /// The best of comparing `submitted` with each of `known` as is, and detuned on either side.
 /// Returns (similarity, edits, detuned).
 fn best_name(submitted: &str, known: &[String], artist: bool) -> (f64, usize, bool) {

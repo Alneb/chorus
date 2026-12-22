@@ -36,6 +36,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 
 mod offline;
 mod pending;
+mod search;
 
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
@@ -446,22 +447,6 @@ impl Mirror {
             .collect()
     }
 
-    /// Offline search over mirrored albums, recordings and artists (titles, credited names,
-    /// aliases; accents and case ignored, every word a prefix), best first. Its ranking is its
-    /// own, not the server's (MIRROR.md, question 3): exempt from the parity test.
-    pub async fn search(&self, query: &str, limit: u32) -> Result<Vec<DocKey>> {
-        let Some(m) = fts_query(query) else { return Ok(Vec::new()) };
-        // bm25 weights: the title counts five times the names.
-        let rows = sqlx::query(
-            "SELECT kind, id FROM doc_search WHERE doc_search MATCH ? ORDER BY bm25(doc_search, 0, 0, 5, 1) LIMIT ?",
-        )
-        .bind(m)
-        .bind(i64::from(limit.clamp(1, 200)))
-        .fetch_all(&self.pool)
-        .await?;
-        rows.iter().map(|r| DocKey::parse(&r.try_get::<String, _>(0)?, &r.try_get::<String, _>(1)?)).collect()
-    }
-
     /// How many documents of one kind are mirrored.
     pub async fn count(&self, kind: DocKind) -> Result<u64> {
         let n: i64 = sqlx::query_scalar("SELECT count(*) FROM doc WHERE kind = ?")
@@ -759,14 +744,6 @@ impl MirrorTx {
     }
 }
 
-/// A user's words as an FTS5 query: each word quoted (so `-`, `:` or `"` mean nothing) and a
-/// prefix; all words must match. `None` when there is no word.
-fn fts_query(text: &str) -> Option<String> {
-    let words: Vec<String> =
-        text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| format!("\"{w}\"*")).collect();
-    (!words.is_empty()).then(|| words.join(" "))
-}
-
 #[cfg(test)]
 mod tests {
     use chorus_domain::queue::{QueueVersion, Repeat};
@@ -903,6 +880,24 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(m.search("kode9", 10).await.unwrap(), vec![]);
         assert_eq!(m.search("four", 10).await.unwrap(), vec![DocKey::Artist(n(2))]);
+    }
+
+    #[tokio::test]
+    async fn a_mistyped_word_finds_what_it_was_meant_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = open(dir.path()).await;
+        let mut tx = m.write().await.unwrap();
+        tx.put_many(&[artist(1, "Radiohead", &[]), artist(2, "Beyoncé", &[]), artist(3, "Four Tet", &[])])
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        for (typed, id) in [("radiohaed", 1), ("raidohed", 1), ("beyonse", 2), ("BEYONÇE", 2), ("fuor tet", 3)] {
+            assert_eq!(m.search(typed, 10).await.unwrap(), vec![DocKey::Artist(n(id))], "{typed}");
+        }
+        // A short word has to be right, and so does every other word.
+        for typed in ["tat", "radiohaed tet", "zebra", "\"radioxxxx:"] {
+            assert_eq!(m.search(typed, 10).await.unwrap(), vec![], "{typed}");
+        }
     }
 
     #[tokio::test]

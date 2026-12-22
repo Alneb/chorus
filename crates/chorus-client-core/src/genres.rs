@@ -1,12 +1,14 @@
 //! Genre, composer [G-119] and year [G-120] browsing for clients; genres are [G-245] (docs/design/GENRES.md). Online only: the counts and the
 //! songs of a genre come from the server, whose sources keep changing them; the mirror holds no
-//! genres.
+//! genres. Composers it does hold, in every song's credits: [`Client::composers`] needs no server.
 
 use chorus_domain::id::{ArtistUid, GenreUid};
 use chorus_wire::genres::{ComposerDto, GenreDto, YearDto};
 use chorus_wire::library::{AlbumDto, Page, TrackDto};
 
 use crate::api::{Api, Failure};
+use crate::client::Client;
+use crate::flat;
 
 /// Songs asked for per genre (the server's page limit).
 pub const PAGE: u32 = 500;
@@ -45,6 +47,31 @@ impl Api {
     /// The years the library's albums are from. (Their albums: the mirror has every album's year.)
     pub async fn album_years(&self) -> Result<Vec<YearDto>, Failure> {
         self.get("api/library/years").await
+    }
+}
+
+impl Client {
+    /// [`Api::composers`]; without the server, those the mirror knows.
+    pub async fn composers(&self) -> Result<Vec<ComposerDto>, Failure> {
+        match self.api().composers().await {
+            Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => flat::composers(self.reads()).await.map_err(|_| e),
+            answer => answer,
+        }
+    }
+
+    /// [`Api::composer_tracks`]; without the server, those the mirror knows.
+    pub async fn composer_tracks(
+        &self,
+        composer: ArtistUid,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Page<TrackDto>, Failure> {
+        match self.api().composer_tracks(composer, offset, limit).await {
+            Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => {
+                flat::composer_tracks(self.reads(), composer, offset, Some(limit)).await.map_err(|_| e)
+            }
+            answer => answer,
+        }
     }
 }
 

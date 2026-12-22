@@ -62,7 +62,11 @@ pub async fn search(client: &Client, library: &Library, query: &str, mode: Mode)
 /// a user's playlists are all in the library, so no server search is needed.
 fn with_playlists(library: &Library, query: &str, mut hits: Vec<Hit>) -> Vec<Hit> {
     let songs = hits.iter().position(|h| matches!(h, Hit::Track(_))).unwrap_or(hits.len());
-    hits.splice(songs..songs, library.playlists_named(query));
+    let mut named = library.playlists_named(query);
+    if named.is_empty() && hits.is_empty() {
+        named = library.playlists_nearly_named(query);
+    }
+    hits.splice(songs..songs, named);
     hits
 }
 
@@ -118,6 +122,9 @@ mod tests {
         assert_eq!(with_playlists(&lib, "jam week", vec![artist]), [artist, Hit::Playlist(id(2))]);
         assert_eq!(with_playlists(&lib, "ams", vec![song]), [song]);
         assert_eq!(with_playlists(&lib, " ", vec![]), []);
+        // Mistyped, and only when nothing has the words as they are.
+        assert_eq!(with_playlists(&lib, "weakly jmas", vec![]), [Hit::Playlist(id(2))]);
+        assert_eq!(with_playlists(&lib, "weakly jmas", vec![song]), [song]);
     }
 
     #[test]

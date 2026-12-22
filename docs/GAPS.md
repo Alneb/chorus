@@ -56,20 +56,20 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 34 | 8 | 17 | 59 |
 | B: discovery (M8 stream tier) | 18 | 18 | 25 | 61 |
-| C: TUI (rest of M3) | 41 | 11 | 17 | 69 |
-| D: web (M6) | 21 | 11 | 21 | 53 |
+| C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
+| D: web (M6) | 21 | 12 | 20 | 53 |
 | E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 8 | 31 | 43 |
-| **all** | 131 | 68 | 146 | 345 |
+| **all** | 132 | 69 | 144 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 15 | 4 | 25 | 44 |
 | M2 | 11 | 2 | 11 | 24 |
-| M3 | 41 | 12 | 8 | 61 |
+| M3 | 42 | 12 | 7 | 61 |
 | M4 | 15 | 9 | 22 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
-| M6 | 18 | 10 | 20 | 48 |
+| M6 | 18 | 11 | 19 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 17 | 17 | 25 | 59 |
 | M9 | 0 | 2 | 4 | 6 |
@@ -110,7 +110,7 @@ would belong to.
 | G-024 | missing | M6 | D | After a split, list the likes, ratings, stars and entries left on the original so the owner can move any by hand (the owner's chosen option) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-025 | done | M3 | C | Offline playlist editing beyond entries (owner: wanted) **Done (2026-12-22):** made, renamed and put in order offline, in every app; a refused change is taken back and holds nothing up | [MIRROR](design/MIRROR.md) |
 | G-026 | done | M12 | F | Re-signing mirrored URLs for the desktop web UI over IPC **Done (session 020):** covers come from the core's cache by their unsigned URL; sound from the kept files | [MIRROR](design/MIRROR.md) |
-| G-027 | missing | M3 | C | Offline search over playlists and the user's lists; typo tolerance offline | [MIRROR](design/MIRROR.md) |
+| G-027 | done | M3 | C | Offline search over playlists and the user's lists; typo tolerance offline **Done (2026-12-22):** in every app; the web's search also shows playlists | [MIRROR](design/MIRROR.md) |
 | G-028 | missing | M1 | A | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator | [PERF](design/PERF.md) |
 | G-029 | partial | M1 | A | The 100k-track perf run on the final schema (A7): run in session 013, every budget met except peak PSS 282 MiB (budget 256); search p99 is the first index build after start-up | [ROADMAP](ROADMAP.md) |
 | G-030 | missing | M1 | F | OpenSubsonic bookmarks (`bookmark` table) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
@@ -364,7 +364,7 @@ would belong to.
 | G-316 | done | M3 | C | A search box never takes the keyboard by itself: opening Search or Discover leaves the keys to navigation, and only `/` (or a click) starts typing (owner, 2026-12-12) **Built (2026-12-12):** `App::show` no longer turns typing on | [TUI](design/TUI.md) |
 | G-317 | done | M8 | B | YouTube links in imported playlists don't play (owner, 2026-12-12): an entry whose location is a new stream's URL stayed unmatched. **Built (2026-12-12):** `playlist_files/links.rs` gives such an entry its stream on every import, for the standard formats only (M3U8, XSPF, JSPF). The owner's own export format stays out of chorus (owner, 2026-12-12): a one-time script outside it writes the links as JSPF locations | [TUI](design/TUI.md) |
 | G-318 | partial | M8 | B | Playlist entries without a library match or a link (owner, 2026-12-12: the JSPF "contains all the information already"): chorus finds the stream itself from the entry's title, artist, album and length, through the providers' search and the stream matcher (G-170), when the entry plays and for the next few; a sure match is kept, an unsure one asks. Also: list what stays unrecognised on real playlists and the queue, by cause, as regression tests; with G-085, G-177 **Built (2026-12-12):** the stream is found when the entry plays and for the next ones; Enter opens the choices. Left: listing the unrecognised songs by cause. | [TUI](design/TUI.md) |
-| G-319 | partial | M3 | C | Search also finds playlists, and shows Discover (stream) results (owner, 2026-12-12); the stream half is the TUI side of G-169, offline playlists are G-027 **Built (2026-12-12):** playlists by name, online and offline (`Library::playlists_named`). Left: the stream results (G-169) | [TUI](design/TUI.md) |
+| G-319 | partial | M3 | C | Search also finds playlists, and shows Discover (stream) results (owner, 2026-12-12); the stream half is the TUI side of G-169, offline playlists are G-027 (done) **Built (2026-12-12):** playlists by name, online and offline (`Library::playlists_named`). Left: the stream results (G-169) | [TUI](design/TUI.md) |
 | G-320 | done | M3 | C | Sorting is hard everywhere (owner, 2026-12-12: "every thing is hard to sort"): `O` opens a small menu in every list (Library, playlists, a playlist's songs, Search, Discover, artist and album pages), showing its orders, the current one and the direction; the choice is remembered per list; extends G-118 **Built (2026-12-12):** `O` in every list, remembered per list (`client-core/sorting.rs`). | [TUI](design/TUI.md) |
 | G-321 | done | M3 | C | The TUI shows no extra information about tracks, copies, releases and recordings, such as the codec (owner, 2026-12-12): format, bitrate and source on the rows and in the player bar, the selected row's details beside the list without opening a page, and the song page (`I`) easy to find **Built (2026-12-12):** facts under the cover, the format in the player bar (`tui/ui/details.rs`). | [TUI](design/TUI.md) |
 | G-337 | partial | M12 | F | `chorus-client-bridge`: the API's operations answered by client-core over Tauri IPC (local, queued, forwarded, browser only), one exhaustive table (owner, 2026-12-12) **Checked 2026-12-16:** the app's bridge answers from the server, then from its own copy; downloads and edits offline work. Left: the one exhaustive table. | [WEB](design/WEB.md) |
@@ -381,7 +381,7 @@ would belong to.
 | G-363 | done | M4 | B | `hidden` means two things in the schema: what a person hid, and what isn't in the library's lists (streams not kept, files gone). Split them, so that a song whose file is gone stays a song and plays from a provider (owner, 2026-12-13) | [DISCOVERY](design/DISCOVERY.md) |
 | G-330 | missing | M4 | E | Genres from the other sources: the catalogue's artist genres, ListenBrainz, Last.fm, Discogs and Bandcamp tags as `genre` claims, each kept apart | [GENRES](design/GENRES.md) |
 | G-331 | missing | M4 | E | Curating genres: rename, hide and merge genres, MusicBrainz's genre tree with its ids, `map_genre` reviews, and a person's own tags | [GENRES](design/GENRES.md) |
-| G-332 | missing | M6 | D | Genres offline: the mirror holds none, so an offline client can't browse by genre | [GENRES](design/GENRES.md) |
+| G-332 | partial | M6 | D | Genres offline: the mirror holds none, so an offline client can't browse by genre. **2026-12-22:** composers are browsed offline, from the songs' credits. Left: genres, which need a field on the recording's page | [GENRES](design/GENRES.md) |
 | G-333 | missing | M4 | E | Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)` without image URLs: they need a signed address an app can fetch without credentials | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-334 | missing | M4 | F | Kept source records older than 30 days are refreshed only when something asks for them; no pass walks the old ones | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-335 | missing | M4 | F | An artist's own picture: read `artist.jpg` in their folder, and let a person choose or upload a picture for an artist or album | [COVER-ART](design/COVER-ART.md) |

@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrangedFor, plain } from "./search.ts";
+import { arrangedFor, namedLists, plain } from "./search.ts";
 
 const artist = (name: string) => ({ name });
 const album = (name: string, by: string) => ({ name, artist: by });
 const song = (title: string, by: string) => ({ title, artist: by });
+
+void test("playlists are found by the start of their words", () => {
+  const lists = [{ name: "Canción del Verano" }, { name: "Weekly Jams" }];
+  assert.deepEqual(namedLists("cancion ver", lists), [lists[0]]);
+  assert.deepEqual(namedLists("jam week", lists), [lists[1]]);
+  assert.deepEqual(namedLists("ams", lists), []);
+  assert.deepEqual(namedLists(" ", lists), []);
+});
 
 void test("the artist of that name leads, with their own albums and songs", () => {
   const r = arrangedFor("queen", {

@@ -105,8 +105,8 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("genres", "every source keeps changing them: counts and songs come from the server (GENRES.md)"),
     ("genre_tracks", "see genres"),
     ("genre_albums", "see genres"),
-    ("composers", "read now and then, like genres: online-only"),
-    ("composer_tracks", "see composers"),
+    ("composers", "the server's list; offline `flat` derives it"),
+    ("composer_tracks", "the server's order of albums; offline `flat` derives it"),
     ("album_years", "clients with a mirror count the years of its albums"),
     ("artist_info", "long texts read now and then: from the server (ARTIST-INFO.md)"),
     ("release_group_info", "see artist_info"),
@@ -148,8 +148,14 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
 /// The flat pages the mirror derives say what the server's do, but for what only it knows.
 async fn flat_pages_agree(api: &Api, mirror: &Mirror) -> Vec<String> {
     let ids = ids_of(api, &Ids::default()).await;
-    let mut paths: Vec<String> =
-        vec!["/api/library/albums?order=name&limit=60".into(), "/api/library/artists?limit=60".into()];
+    let mut paths: Vec<String> = vec![
+        "/api/library/albums?order=name&limit=60".into(),
+        "/api/library/artists?limit=60".into(),
+        "/api/composers".into(),
+    ];
+    let composers = api.composers().await.unwrap();
+    assert!(!composers.is_empty(), "the fixture has a composer");
+    paths.extend(composers.iter().map(|c| format!("/api/composers/{}/tracks?offset=0&limit=50", c.id)));
     paths.extend(ids.artists.iter().map(|id| format!("/api/library/artists/{id}")));
     for id in &ids.releases {
         paths.push(format!("/api/library/albums/{id}"));
@@ -413,6 +419,7 @@ async fn the_mirror_answers_like_the_server() {
         f.tags.album = "Rounds".into();
         f.tags.artists = vec![chorus_store::testutil::artist("Four Tet")];
         f.tags.album_artists = f.tags.artists.clone();
+        f.tags.composers = vec![chorus_store::testutil::artist("Kieran Hebden")];
         add_file(&server.store, &f).await;
     }
     let groups = api.release_groups(0, 50).await.unwrap().items;
@@ -458,6 +465,18 @@ async fn the_mirror_answers_like_the_server() {
     assert!(found("four tet").await.contains(&DocKey::Artist(rounds_artist)), "an artist by name");
     assert!(found("untrue hands").await.is_empty(), "every word must match");
     assert!(found("  -:\"  ").await.is_empty(), "no words, no query (and no FTS syntax error)");
+    // The page's search, answered by the mirror: a mistyped title still finds the album, and a song its page.
+    let answer = async |path: &str| {
+        let body = chorus_client_core::flat::answer(&mirror, path).await.expect("routed").expect("answered");
+        serde_json::from_slice::<chorus_wire::library::SearchResult>(&body).unwrap()
+    };
+    let album = answer("/api/search?q=Unture%20burial&limit=30").await;
+    assert_eq!(album.albums.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Untrue"]);
+    let song = answer("/api/search?q=hands&limit=30").await;
+    assert_eq!(
+        song.tracks.iter().map(|t| (t.title.as_str(), t.album.as_str())).collect::<Vec<_>>(),
+        [("Hands", "Rounds")]
+    );
 
     // 2. Mutate: a track joins an album, two recordings merge, a new artist appears, every mark
     // changes, playlists gain, lose and vanish, the queue moves.
