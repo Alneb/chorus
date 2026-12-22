@@ -63,6 +63,31 @@ fn external(w: &World, at: i64, artist: &str, title: &str) -> NewListen {
     }
 }
 
+/// Five stars are a love, so a person who owns what they love gets the song too.
+#[tokio::test]
+async fn five_stars_own_a_streamed_song_as_a_heart_does() {
+    let w = world().await;
+    let mut tx = w.s.store.write().await.unwrap();
+    let new = chorus_store::NewStream {
+        stream: "ytmusic:4IJI6soiQhI".parse().unwrap(),
+        title: "Raver".into(),
+        artists: vec![chorus_store::testutil::artist("Burial")],
+        album: None,
+        year: None,
+        duration: None,
+        place: chorus_store::TrackPlace::default(),
+    };
+    let streamed = tx.materialise_stream(&new).await.unwrap().recording;
+    let owns = chorus_domain::settings::SettingsPatch { like_owns: Some(true), ..Default::default() };
+    tx.set_user_settings(w.user, owns).await.unwrap();
+    tx.commit().await.unwrap();
+    let stars = |n| chorus_domain::rating::Stars::new(n);
+    w.s.rate_recording(w.user, streamed, stars(4)).await.unwrap();
+    assert!(w.s.store.downloads(5).await.unwrap().is_empty(), "four are no love");
+    w.s.rate_recording(w.user, streamed, stars(5)).await.unwrap();
+    assert_eq!(w.s.store.downloads(5).await.unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn a_play_counts_once_however_its_events_arrive() {
     let w = world().await;
