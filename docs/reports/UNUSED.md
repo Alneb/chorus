@@ -28,7 +28,7 @@ in the debt ratchet (docs/reports/DEBT.md).
 | `sound::step_crossfade` | `crates/chorus-client-core/src/audio/sound.rs:135` | 5 |
 | `PlaylistPage::play_from` | `crates/chorus-client-core/src/explore.rs:346` | 13 |
 | `OfflineSettings::step_smart` | `crates/chorus-client-core/src/offline.rs:173` | 8 |
-| `SyncEngine::with_pages` | `crates/chorus-client-core/src/sync.rs:354` | 5 |
+| `SyncEngine::with_pages` | `crates/chorus-client-core/src/sync.rs:353` | 5 |
 | `Uid::new_v7` | `crates/chorus-domain/src/id.rs:121` | 3 |
 | `AuthMode::reads_remote_user` | `crates/chorus-domain/src/login.rs:46` | 6 |
 | `Line::word_at` | `crates/chorus-domain/src/lyrics.rs:223` | 3 |

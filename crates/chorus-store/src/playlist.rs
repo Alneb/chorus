@@ -1198,18 +1198,7 @@ impl WriteTx {
         Ok(Id::from_raw(id))
     }
 
-    /// Move one entry to `place` (owner and editors). One row is written.
-    pub async fn move_playlist_entry(
-        &mut self,
-        user: UserId,
-        playlist: PlaylistId,
-        entry: PlaylistEntryId,
-        place: Place,
-    ) -> Result<()> {
-        self.move_playlist_entries(user, playlist, &[entry], place).await
-    }
-
-    /// Move entries to `place`, in the order given: one edit in the playlist's history, however many.
+    /// Move entries to `place`, in the order given (owner and editors): one edit in the playlist's history, however many.
     pub async fn move_playlist_entries(
         &mut self,
         user: UserId,
@@ -1580,8 +1569,8 @@ mod tests {
         assert_eq!(order(&w, p).await, [r[0], r[3], r[1], r[2]].map(Some));
 
         let mut tx = w.store.write().await.unwrap();
-        tx.move_playlist_entry(w.owner, p, ids[2], Place::Before(ids[0])).await.unwrap();
-        tx.move_playlist_entry(w.owner, p, ids[0], Place::End).await.unwrap();
+        tx.move_playlist_entries(w.owner, p, &[ids[2]], Place::Before(ids[0])).await.unwrap();
+        tx.move_playlist_entries(w.owner, p, &[ids[0]], Place::End).await.unwrap();
         assert_eq!(tx.remove_playlist_entries(w.owner, p, &[ids[1]]).await.unwrap(), 1);
         tx.commit().await.unwrap();
         assert_eq!(order(&w, p).await, [r[2], r[3], r[0]].map(Some));

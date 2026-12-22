@@ -6,13 +6,13 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **227**
-- called by client-core: **189 of 227 (83 %)**
-- reached from the TUI (through client-core): **103 of 227 (45 %)** certain, at most 121 counting ambiguous names
-- called by the web: **218 of 227 (96 %)**
-- client-core public functions the TUI reaches: **366 of 794 (46 %)** certain, at most 620
-- client code: client-core 26,208 lines, chorus-tui 12,131 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
-- ambiguous names (175: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- API operations: **240**
+- called by client-core: **200 of 240 (83 %)**
+- reached from the TUI (through client-core): **104 of 240 (43 %)** certain, at most 122 counting ambiguous names
+- called by the web: **230 of 240 (96 %)**
+- client-core public functions the TUI reaches: **370 of 813 (46 %)** certain, at most 627
+- client code: client-core 26,627 lines, chorus-tui 12,132 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- ambiguous names (178: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -58,6 +58,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/admin/users/{user}/logout` | `admin_logout_user` | — | — | yes |
 | `PUT /api/admin/users/{user}/password` | `admin_set_password` | — | — | yes |
 | `GET /api/alerts` | `alerts` | `Api::alerts` | yes | yes |
+| `POST /api/apps/{device}/command` | `steer_app` | `Api::steer_app` | — | yes |
 | `POST /api/auth/device/approve` | `device_approve` | — | — | yes |
 | `POST /api/auth/device/deny` | `device_deny` | — | — | yes |
 | `POST /api/auth/device/pending` | `device_pending` | — | — | yes |
@@ -117,6 +118,8 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/library/artists/{id}` | `artist` | `Api::shuffled`, `Api::artist` | maybe | yes |
 | `PATCH /api/library/artists/{id}` | `edit_artist` | `Api::edit_artist` | — | yes |
 | `GET /api/library/artists/{id}/info` | `artist_info` | `Api::shuffled`, `Api::artist`, `Api::artist_info` | yes | yes |
+| `DELETE /api/library/artists/{id}/picture` | `unchoose_artist_picture` | — | — | yes |
+| `PUT /api/library/artists/{id}/picture` | `choose_artist_picture` | — | — | yes |
 | `GET /api/library/artists/{id}/profile` | `get_artist_profile` | `Api::shuffled`, `Api::artist`, `Api::artist_profile`, `fetch::path` | yes | yes |
 | `PATCH /api/library/copies/{id}` | `edit_copy` | `Api::edit_copy` | — | yes |
 | `GET /api/library/credit-rules` | `list_credit_rules` | `Api::shuffled`, `Api::credit_rules` | — | yes |
@@ -127,6 +130,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PATCH /api/library/recordings/{id}` | `edit_recording` | `Api::edit_recording` | — | yes |
 | `GET /api/library/recordings/{id}/copies` | `list_recording_copies` | `Api::shuffled`, `Api::recording`, `Api::recording_copies`, `fetch::path` | yes | yes |
 | `GET /api/library/recordings/{id}/lyrics` | `list_recording_lyrics` | `Api::shuffled`, `Api::recording`, `Api::recording_lyrics`, `fetch::path` | yes | yes |
+| `PUT /api/library/recordings/{id}/lyrics` | `say_recording_lyrics` | `Api::say_recording_lyrics` | yes | yes |
 | `POST /api/library/recordings/{id}/lyrics/fetch` | `fetch_recording_lyrics` | `Api::fetch_recording_lyrics` | maybe | yes |
 | `POST /api/library/recordings/{id}/split` | `split_recording` | `Api::split_recording` | — | yes |
 | `GET /api/library/recordings/{id}/versions` | `list_recording_versions` | `Api::shuffled`, `Api::recording`, `Api::recording_versions`, `fetch::path` | yes | yes |
@@ -160,6 +164,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PUT /api/listens/links/{key}` | `link` | `Api::link_text` | yes | yes |
 | `POST /api/listens/links/{key}/find` | `find_listen` | `Api::find_listen` | — | yes |
 | `GET /api/listens/now` | `playing_now` | `Api::playing_now` | — | yes |
+| `GET /api/listens/recap` | `listen_recap` | `Api::listen_recap` | — | yes |
 | `POST /api/listens/resolve` | `resolve` | `Api::resolve_listens` | yes | yes |
 | `GET /api/listens/songs` | `heard_songs` | `Api::heard_songs`, `Api::skipped_songs` | yes | yes |
 | `GET /api/listens/stats` | `listen_stats` | `Api::listen_stats` | — | yes |
@@ -181,6 +186,13 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/metadata/{kind}/{id}/links` | `link_entity_source` | `Api::link_entity_source` | yes | yes |
 | `DELETE /api/metadata/{kind}/{id}/links/{source}` | `unlink_entity_source` | `Api::unlink_entity_source` | yes | yes |
 | `GET /api/metadata/{kind}/{id}/sources` | `entity_sources` | `Api::entity_sources` | yes | yes |
+| `GET /api/moves` | `moves` | `Api::moves` | — | yes |
+| `POST /api/moves` | `preview_move` | `Api::preview_move` | — | yes |
+| `GET /api/moves/rules` | `move_rules` | `Api::move_rules`, `Api::file_move` | — | yes |
+| `POST /api/moves/rules/check` | `check_move_rules` | `Api::check_move_rules` | — | yes |
+| `GET /api/moves/{id}` | `file_move` | `Api::move_rules`, `Api::file_move` | — | yes |
+| `POST /api/moves/{id}/apply` | `apply_move` | `Api::apply_move` | — | yes |
+| `POST /api/moves/{id}/undo` | `undo_move` | `Api::undo_move` | — | yes |
 | `POST /api/playlist-folders` | `create_folder` | `Api::create_folder` | — | yes |
 | `DELETE /api/playlist-folders/{id}` | `delete_folder` | `Api::delete_folder` | — | yes |
 | `PATCH /api/playlist-folders/{id}` | `patch_folder` | `Api::patch_folder` | — | yes |
@@ -246,6 +258,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /auth/oidc/callback` | `oidc_callback` | — | — | — |
 | `GET /auth/oidc/login` | `oidc_login` | — | — | — |
 | `GET /cover/found/{token}` | `found_cover` | `(signed URL)` | — | — |
+| `GET /cover/playlist/{id}` | `playlist_cover` | `(signed URL)` | — | — |
 | `GET /cover/{id}` | `cover` | `(signed URL)` | — | — |
 | `GET /stream/copies/{id}` | `stream_copy` | `(signed URL)` | — | — |
 | `GET /stream/{id}` | `stream` | `(signed URL)` | — | — |

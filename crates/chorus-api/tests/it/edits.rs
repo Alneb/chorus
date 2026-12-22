@@ -709,13 +709,15 @@ async fn moves_are_previewed_before_they_are_done() {
 
     let (status, plan) = w.call("POST", "/api/moves", Some(of)).await;
     assert_eq!((status, plan["state"].as_str()), (StatusCode::CREATED, Some("planned")), "{plan}");
-    let uri = format!("/api/moves/{}", plan["id"].as_str().unwrap());
-    assert_eq!(w.ok("GET", &uri, None).await["files"].as_array().unwrap().len(), 2);
+    let id = plan["id"].as_str().unwrap();
+    assert_eq!(w.ok("GET", &format!("/api/moves/{id}"), None).await["files"].as_array().unwrap().len(), 2);
     assert_eq!(w.ok("GET", "/api/moves", None).await, json!([]), "a preview is not a move");
 
-    let hash = json!({"plan_hash": "another"});
-    assert_eq!(w.call("POST", &format!("{uri}/apply"), Some(hash)).await.0, StatusCode::CONFLICT);
-    assert_eq!(w.call("POST", &format!("{uri}/undo"), None).await.0, StatusCode::CONFLICT, "nothing was moved");
+    let (apply, undo) = (format!("/api/moves/{id}/apply"), format!("/api/moves/{id}/undo"));
+    assert_eq!(w.call("POST", &apply, Some(json!({"plan_hash": "another"}))).await.0, StatusCode::CONFLICT);
+    let hash = json!({"plan_hash": plan["plan_hash"]});
+    assert_eq!(w.call("POST", &apply, Some(hash)).await.0, StatusCode::ACCEPTED);
+    assert_eq!(w.call("POST", &undo, None).await.0, StatusCode::CONFLICT, "nothing was moved");
     assert_eq!(w.call("GET", "/api/moves/nothing", None).await.0, StatusCode::NOT_FOUND);
     let artist = json!({"of": [{"kind": "artist", "id": song.artist_uid}]});
     assert_eq!(w.call("POST", "/api/moves", Some(artist)).await.0, StatusCode::BAD_REQUEST);
