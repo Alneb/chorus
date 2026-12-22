@@ -13,7 +13,7 @@ use chorus_domain::time::Position;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 /// The two library tracks get real Opus files: one sine, cut at `cut` frames.
-fn write_tracks(server: &support::Server, cut: u64, end: u64) {
+pub fn write_tracks(server: &support::Server, cut: u64, end: u64) {
     let dir = server.dir.path().join("lib/Sync/Burial/Untrue");
     std::fs::create_dir_all(&dir).unwrap();
     test_audio::sine(&dir, "01", "opus", 0, cut);

@@ -18,6 +18,7 @@
 //!
 //! The player stays the authority on transport; this module only translates.
 
+mod hope;
 mod seat;
 mod view;
 
@@ -45,6 +46,7 @@ use crate::api::{Api, Failure};
 use crate::audio::Volume;
 use crate::clock::Clock;
 use crate::player::{Command, PlayerError, PlayerHandle, Snapshot, Transport};
+use hope::Hope;
 use seat::{Act, Event, Seat, Whose};
 use view::{Ask, millis};
 pub use view::{ConnectHandle, ConnectView, Standing};
@@ -96,6 +98,8 @@ pub fn spawn(parts: ConnectParts) -> (ConnectHandle, watch::Receiver<ConnectView
         probe: None,
         early: Vec::new(),
         heard_wall: UnixMs(0),
+        told: (PlayerView::default(), Duration::ZERO),
+        hope: None,
     };
     let task = tokio::spawn(run(link, asks, fetched));
     (ConnectHandle { tx }, view_rx, task)
@@ -147,6 +151,9 @@ struct Link {
     early: Vec<Ask>,
     /// The wall clock when the server was last heard: it runs on while a phone sleeps.
     heard_wall: UnixMs,
+    /// What the server said last of the player, and when; the view may show a [`Hope`] in its place.
+    told: (PlayerView, Duration),
+    hope: Option<(Hope, Instant)>,
 }
 
 enum Ended {
@@ -248,6 +255,10 @@ async fn connected(
                 link.look(false).map(|m| frame(&m))
             }
             _ = tick.tick() => link.look(true).map(|m| frame(&m)),
+            () = sleep_until(link.hope.map_or(deadline, |(_, until)| until)), if link.hope.is_some() => {
+                link.give_up();
+                None
+            }
             // The link holds a sender, so this never ends.
             Some((then, queue)) = fetched.recv() => {
                 link.queue_came(then, queue).await?;
@@ -317,6 +328,7 @@ impl Link {
         self.heard();
         self.parts.api.line().answered();
         self.last = None;
+        self.hope = None;
         self.view.send_modify(|v| {
             v.connected = true;
             v.error = None;
@@ -465,10 +477,36 @@ impl Link {
         view.other_active() && entry.is_some() && entry != self.parts.snapshots.borrow().queue.current()
     }
 
+    /// Show what the server says, not what was asked.
+    fn give_up(&mut self) {
+        self.hope = None;
+        self.view.send_modify(|v| (v.player, v.heard) = self.told);
+    }
+
+    /// Show what `command` will do to the device that plays.
+    fn expect(&mut self, target: Option<EndpointId>, command: Remote) {
+        let shown = {
+            let view = self.view.borrow();
+            if !view.other_active() || target.is_some_and(|t| Some(t) != view.player.active) {
+                return;
+            }
+            PlayerView { position_ms: view.position(self.parts.clock.as_ref()).0, ..view.player }
+        };
+        let now = self.parts.clock.monotonic();
+        let queue = self.parts.snapshots.borrow().queue.clone();
+        if let Some(hope) = Hope::of(self.hope.map(|(h, _)| h), command, shown, &queue, now) {
+            self.hope = Some((hope, Instant::now() + hope::WITHIN));
+            self.view.send_modify(|v| (v.player, v.heard) = (hope.view, hope.at));
+        }
+    }
+
     async fn session_is(&mut self, player: PlayerView) -> Result<Option<Message>, Gone> {
         let heard = self.parts.clock.monotonic();
         let before = self.view.borrow().other_active();
-        self.view.send_modify(|v| (v.player, v.heard) = (player, heard));
+        self.told = (player, heard);
+        if self.hope.is_none_or(|(h, _)| h.answered(&player, heard)) {
+            self.give_up();
+        }
         let other = self.view.borrow().other_active();
         self.player(Command::OtherPlayer(other)).await?;
         self.played &= !other;
@@ -591,7 +629,10 @@ impl Link {
     fn ask(&mut self, ask: Ask) -> Option<Message> {
         self.view.send_modify(|v| v.error = None);
         let msg = match ask {
-            Ask::Remote { target, command } => ClientMsg::Command { target, command },
+            Ask::Remote { target, command } => {
+                self.expect(target, command);
+                ClientMsg::Command { target, command }
+            }
             Ask::Transfer { to, play } => self.transfer(to, play),
             // Through the server like any other handoff: the other device plays on until we start.
             Ask::PlayHere => {

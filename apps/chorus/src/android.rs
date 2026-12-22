@@ -69,7 +69,7 @@ pub extern "system" fn Java_org_chorus_app_Native_control<'l>(
         let Some(shared) = SHARED.get().cloned() else { return };
         tauri::async_runtime::spawn(async move {
             if let Some(core) = shared.core().await {
-                core.session.network_changed();
+                core.session.network(value != 0);
             }
         });
         return;

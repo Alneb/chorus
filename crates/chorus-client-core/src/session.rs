@@ -490,10 +490,13 @@ impl Session {
         self.sync_wake.notify_one();
     }
 
-    /// The device is on another network, or on none.
-    pub fn network_changed(&self) {
-        self.client.api().line().moved();
-        self.sync_now();
+    /// The device is on another network, or on none at all (`on: false`): then it is away from here on,
+    /// not once something timed out.
+    pub fn network(&self, on: bool) {
+        self.client.api().line().connected(on);
+        if on {
+            self.sync_now();
+        }
     }
 
     /// End the current play ("stopped") and stop the actor, bounded so quitting never hangs.

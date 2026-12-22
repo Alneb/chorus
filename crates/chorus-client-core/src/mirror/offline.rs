@@ -6,7 +6,7 @@ use chorus_wire::library::SkipDto;
 use sqlx::Row;
 
 use super::{Mirror, MirrorError, Result, uid};
-use crate::offline::{OfflineFile, OfflineSettings, Pin, PinKind};
+use crate::offline::{OfflineFile, OfflineSettings, Pin, PinKind, as_opus};
 
 fn size(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
@@ -122,7 +122,7 @@ impl Mirror {
             .await?;
         let Some(r) = row else { return Ok(OfflineSettings::default()) };
         Ok(OfflineSettings {
-            quality: quality(r.try_get(0)?)?,
+            quality: as_opus(quality(r.try_get(0)?)?),
             smart: r.try_get(1)?,
             smart_bytes: u64::try_from(r.try_get::<i64, _>(2)?).unwrap_or(0),
         })
@@ -130,7 +130,7 @@ impl Mirror {
 
     pub async fn set_offline_settings(&self, s: OfflineSettings) -> Result<()> {
         sqlx::query("INSERT OR REPLACE INTO offline_setting (id, quality, smart, smart_bytes) VALUES (1, ?, ?, ?)")
-            .bind(s.quality.as_str())
+            .bind(as_opus(s.quality).as_str())
             .bind(s.smart)
             .bind(size(s.smart_bytes))
             .execute(&*self.writing().await)

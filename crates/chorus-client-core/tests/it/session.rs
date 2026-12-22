@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use chorus_client_core::credentials::Stored;
 use chorus_client_core::library::{self, Hit, Library};
+use chorus_client_core::offline::Pin;
 use chorus_client_core::player::{Command, Transport};
 use chorus_client_core::session::{self, Account, Audio, Options, SyncView};
 use chorus_client_core::writes::Op;
@@ -23,10 +24,7 @@ async fn until<T: Clone + std::fmt::Debug>(rx: &watch::Receiver<T>, what: &str, 
     got.unwrap_or_else(|| panic!("timed out waiting for {what}: {:?}", *rx.borrow()))
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_session_syncs_browses_searches_and_plays() {
-    let server = support::start().await;
-    let data = tempfile::tempdir().unwrap();
+fn setting(server: &support::Server, data: &std::path::Path) -> (Account, Options) {
     let account = Account {
         server: server.url.clone(),
         stored: Stored {
@@ -37,7 +35,35 @@ async fn a_session_syncs_browses_searches_and_plays() {
             gate: None,
         },
     };
-    let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };
+    (account, Options { audio: Audio::None, connect: false, data_dir: data.to_owned() })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_is_kept_plays_with_no_network() {
+    let server = support::start().await;
+    crate::audio::write_tracks(&server, 48_000, 96_000);
+    let data = tempfile::tempdir().unwrap();
+    let (account, opts) = setting(&server, data.path());
+    let (session, streams) = session::start(&account, &opts).await.unwrap();
+    until(&streams.sync, "the first sync", SyncView::synced).await;
+    let song = server.tracks[1].0;
+    session.offline.pin(Pin::Track(song), true).await.unwrap();
+    let kept = until(&session.offline.view(), "the song here", |v| v.here.contains(&song)).await;
+    assert_eq!((kept.waiting, kept.problem), (0, None));
+    let file = session.mirror_path.parent().unwrap().join("files").join(format!("{song}.audio"));
+    assert!(std::fs::read(file).unwrap().starts_with(b"OggS"));
+
+    session.network(false);
+    session.player(Command::Edit(QueueOp::Replace { tracks: vec![song], start: 0 }));
+    until(&streams.snapshots, "it plays offline", |s| s.transport == Transport::Playing).await;
+    session.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_syncs_browses_searches_and_plays() {
+    let server = support::start().await;
+    let data = tempfile::tempdir().unwrap();
+    let (account, opts) = setting(&server, data.path());
     let (session, streams) = session::start(&account, &opts).await.unwrap();
     assert!(session.mirror_path.starts_with(data.path()) && session.mirror_path.exists());
     until(&streams.sync, "the first sync", SyncView::synced).await;

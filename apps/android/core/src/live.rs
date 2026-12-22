@@ -26,7 +26,8 @@ use crate::now;
 use crate::rest::{self, Rest};
 use crate::shelf::{Group, Shelf};
 use crate::steer::{self, Ask};
-use crate::views::{Copying, Listener, News, Place, Status};
+use crate::views::{Copying, Listener, News, Place, Reached, Status};
+use chorus_client_core::line::{Reach, Why};
 
 /// The library is read again at most this often while the first copy runs.
 const READ_EVERY: Duration = Duration::from_secs(2);
@@ -294,10 +295,11 @@ async fn player(live: Live) {
 async fn copying(live: Live, mut sync: watch::Receiver<SyncView>) {
     let mut generation = sync.borrow().generation;
     let mut offline = live.session.offline.view();
+    let mut reach = live.session.client.api().line().reach();
     let mut told = None;
     loop {
         let view = *sync.borrow_and_update();
-        let status = status(view, offline.borrow_and_update().line());
+        let status = status(view, *reach.borrow_and_update(), offline.borrow_and_update().line());
         if told.as_ref() != Some(&status) {
             live.listener.status(status.clone());
             told = Some(status);
@@ -313,13 +315,20 @@ async fn copying(live: Live, mut sync: watch::Receiver<SyncView>) {
         tokio::select! {
             r = sync.changed() => if r.is_err() { return },
             r = offline.changed() => if r.is_err() { return },
+            r = reach.changed() => if r.is_err() { return },
         }
     }
 }
 
-fn status(view: SyncView, kept: String) -> Status {
+fn status(view: SyncView, reach: Reach, kept: String) -> Status {
     let counts = view.progress.map(|p| SnapshotKind::ALL.map(|k| p.count(k))).unwrap_or_default();
     Status {
+        reached: match reach {
+            Reach::Unknown | Reach::Here => Reached::Here,
+            Reach::Away(Why::NoNetwork) => Reached::NoNetwork,
+            Reach::Away(Why::NoAnswer) => Reached::NoAnswer,
+            Reach::Away(Why::LoginPage) => Reached::LoginPage,
+        },
         copying: match view.status {
             SyncStatus::Starting => Copying::Starting,
             SyncStatus::Running => Copying::Running,

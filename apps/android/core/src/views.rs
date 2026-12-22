@@ -344,9 +344,24 @@ pub enum Copying {
     Refused,
 }
 
+/// Whether the server can be reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum Reached {
+    /// It answers, or nothing says it doesn't.
+    #[default]
+    Here,
+    /// The phone itself has no network.
+    NoNetwork,
+    /// The phone is on a network, and the server doesn't answer.
+    NoAnswer,
+    /// A login page answers for it.
+    LoginPage,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct Status {
     pub copying: Copying,
+    pub reached: Reached,
     /// The first copy: how many of how many things are here.
     pub done: u32,
     pub total: u32,

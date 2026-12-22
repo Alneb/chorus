@@ -155,3 +155,24 @@ async fn a_line_that_is_only_slow_is_not_asked_twice() {
     assert_eq!(late.unwrap().status.as_u16(), 200);
     assert_eq!(front.asked.load(Ordering::SeqCst), 6, "each of them once");
 }
+
+#[tokio::test]
+async fn without_a_network_the_server_is_away_at_once_and_back_with_it() {
+    let (api, front) = server().await;
+    let _watch = api.watch().unwrap();
+    becomes(&api, Reach::Here).await;
+    front.be(SILENT);
+    let at = Instant::now();
+    api.line().connected(false);
+    assert!(matches!(read(&api).await, Err(Failure::Away(Why::NoNetwork))));
+    assert!(at.elapsed() < Duration::from_millis(100), "{:?}, no question waited for", at.elapsed());
+
+    front.be(FINE);
+    api.line().connected(true);
+    becomes(&api, Reach::Here).await;
+    assert!(at.elapsed() < Duration::from_secs(2), "{:?}", at.elapsed());
+
+    // A platform that is wrong about it is found out.
+    api.line().connected(false);
+    becomes(&api, Reach::Here).await;
+}

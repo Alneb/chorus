@@ -488,10 +488,10 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `unrate` | `DELETE /api/ratings/{kind}/{id}` | queued | Op::Rate (`set_rating` sends it) |
 | `unstar` | `DELETE /api/stars/{kind}/{id}` | queued | Op::Star (`set_star` sends it) |
 
-## Offline manager (designed, not built in M3) [G-012]
-- **Pins** (album, playlist, liked) download the original file, or a transcode per network profile (`wifi: original`, `metered: opus 96`), into `<data dir>/chorus/<server>/files/` — never anywhere else (tuna's "never move files" rule extends to "never write outside our cache").
+## Offline manager [G-012]
+- **Pins** (album, playlist, liked) are kept as Opus on any network (owner, 2026-12-22), at 192 kbps unless changed to 128 or 64, in `<data dir>/chorus/<server>/files/` — never anywhere else (tuna's "never move files" rule extends to "never write outside our cache").
 - **Smart cache:** recently played and the next N queued tracks, owned or streamed, within a byte budget (2 GB unless changed), evicted least-recently-played; pins never evicted. **On by default** (owner, 2026-12-13: "cache music, both owned and not owned, with a budget, so that the latest music is always available even when offline").
-- A bounded worker pool (tuna's yt-dlp lesson), resumable with Range requests, checked by size (and a hash once the server exposes one).
+- A bounded worker pool (tuna's yt-dlp lesson), resumable with Range requests also after a restart (`<track>.part`, and `<track>.of`: which bytes it is the beginning of), checked by size (and a hash once the server exposes one).
 - `TrackSource` prefers a local file, so offline playback needs no change in the player.
 
 ## Connect client (`connect`) — built; rebuilt in session 020 by CONNECT.md

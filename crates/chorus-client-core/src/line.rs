@@ -13,7 +13,7 @@
 //! * All requests share one HTTP/2 connection where the server's proxy speaks it: a page of covers needs no
 //!   thirty handshakes.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
@@ -56,6 +56,8 @@ pub enum Reach {
 /// What stands between this device and the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {
+    /// The platform says this device has no network at all.
+    NoNetwork,
     /// No answer, or only a proxy's "nothing there".
     NoAnswer,
     /// A web page answered for the server: a login gate that no longer lets this app in, or a Wi-Fi
@@ -66,6 +68,7 @@ pub enum Why {
 impl std::fmt::Display for Why {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::NoNetwork => "this device has no network",
             Self::NoAnswer => "the server can't be reached",
             Self::LoginPage => "a login page answers instead of the server",
         })
@@ -101,6 +104,8 @@ struct Inner {
     begun: AtomicU64,
     doubt: Notify,
     network: RwLock<Network>,
+    /// There is no network, as far as the platform says.
+    cut: AtomicBool,
 }
 
 #[derive(Debug, Clone)]
@@ -130,6 +135,7 @@ impl Line {
             begun: AtomicU64::new(0),
             doubt: Notify::new(),
             network: RwLock::default(),
+            cut: AtomicBool::new(false),
         })))
     }
 
@@ -167,6 +173,10 @@ impl Line {
     pub(crate) fn answered(&self) {
         self.0.answers.fetch_add(1, Ordering::Relaxed);
         self.0.heard.store(now(), Ordering::Relaxed);
+        // It may have been on its way when the network went, and say nothing about now: ask.
+        if self.away() == Some(Why::NoNetwork) {
+            self.0.doubt.notify_one();
+        }
         self.set(Reach::Here);
     }
 
@@ -181,6 +191,17 @@ impl Line {
     /// The device is on another network: no kept connection works there.
     pub fn moved(&self) {
         self.renew(self.numbered().1);
+        self.0.doubt.notify_one();
+    }
+
+    /// The device has a network now, or none at all: then the server is away without a question. It is asked
+    /// all the same, in case the platform is wrong (a server on this very device).
+    pub fn connected(&self, on: bool) {
+        self.0.cut.store(!on, Ordering::Relaxed);
+        if on {
+            return self.moved();
+        }
+        self.set(Reach::Away(Why::NoNetwork));
         self.0.doubt.notify_one();
     }
 
@@ -320,6 +341,9 @@ impl Line {
                     continue;
                 }
                 Found::LoginPage => self.set(Reach::Away(Why::LoginPage)),
+                Found::Server | Found::Nothing { .. } if self.0.cut.load(Ordering::Relaxed) => {
+                    self.set(Reach::Away(Why::NoNetwork));
+                }
                 Found::Server | Found::Nothing { .. } => self.set(Reach::Away(Why::NoAnswer)),
             }
             tokio::select! {
@@ -358,7 +382,7 @@ async fn ask(asker: &Client, question: &Url) -> Found {
             match stranger(status, kind, &body) {
                 None => Found::Server,
                 Some(Why::LoginPage) => Found::LoginPage,
-                Some(Why::NoAnswer) => Found::Nothing { slow: false },
+                Some(Why::NoAnswer | Why::NoNetwork) => Found::Nothing { slow: false },
             }
         }
         Err(e) => Found::Nothing { slow: e.is_timeout() },

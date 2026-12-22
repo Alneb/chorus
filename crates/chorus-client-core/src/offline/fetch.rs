@@ -1,14 +1,17 @@
 //! One song's bytes into a file: from YouTube where this app gets them by itself, else from the server.
-//! Both go on where a cut connection left them.
+//! Both go on where a cut connection, or the end of the app, left them.
 
-use std::io::Write;
+use std::fs::{File, OpenOptions};
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::time::Duration;
 
+use chorus_domain::id::TrackUid;
 use chorus_domain::quality::{Quality, StreamFormat};
 use chorus_wire::library::TrackDto;
 use reqwest::StatusCode;
 use reqwest::header::{CONTENT_RANGE, ETAG};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tracing::{debug, info};
 
@@ -30,21 +33,28 @@ pub(super) enum DownloadError {
     NoScope,
     #[error("the download stopped early")]
     Cut,
-    #[error("can't write the file: {0}")]
+    #[error("{}", disk(.0))]
     Disk(#[from] std::io::Error),
     #[error(transparent)]
     Mirror(#[from] MirrorError),
 }
 
-/// A streamed song from YouTube into `part`, when this app can get it by itself and `quality` takes it as it
+fn disk(e: &std::io::Error) -> String {
+    match e.kind() {
+        ErrorKind::StorageFull => "there is no room left on this device".to_owned(),
+        _ => format!("can't write the file: {e}"),
+    }
+}
+
+/// A streamed song from YouTube into its part, when this app can get it by itself and `quality` takes it as it
 /// is (the server would send the same bytes). `None`: ask the server.
-pub(super) async fn from_youtube(parts: &Parts, t: &TrackDto, quality: Quality, part: &Path) -> Option<u64> {
+pub(super) async fn from_youtube(parts: &Parts, t: &TrackDto, quality: Quality) -> Option<u64> {
     let as_it_is = match quality.target() {
         None => true,
         Some((format, kbps)) => format == StreamFormat::Opus && kbps >= StreamFormat::Opus.default_kbps(),
     };
     let found = parts.look_ups.find(&parts.api, t.id, t.streamed.filter(|_| as_it_is)?).await?;
-    match write_whole(parts, &found, part).await {
+    match write_whole(parts, t.id, &found).await {
         Ok(bytes) => Some(bytes),
         Err(e) => {
             info!(track = %t.id, error = %e, "offline: YouTube broke off; asking the server for the song");
@@ -53,9 +63,13 @@ pub(super) async fn from_youtube(parts: &Parts, t: &TrackDto, quality: Quality, 
     }
 }
 
-async fn write_whole(parts: &Parts, found: &Found, part: &Path) -> Result<u64, DownloadError> {
-    let mut file = std::fs::File::create(part)?;
-    let (mut got, mut fruitless) = (0, 0);
+async fn write_whole(parts: &Parts, t: TrackUid, found: &Found) -> Result<u64, DownloadError> {
+    let of = Identity { tag: Some(format!("youtube {}", found.bytes)), total: Some(found.bytes) };
+    let (mut file, mut got) = match begun(parts, t) {
+        Some((file, got, was)) if was == of => (file, got),
+        _ => (begin(parts, t, &of)?, 0),
+    };
+    let mut fruitless = 0;
     while got < found.bytes {
         let before = got;
         if let Some(mut resp) = parts.look_ups.open(found, got).await {
@@ -70,20 +84,57 @@ async fn write_whole(parts: &Parts, found: &Found, part: &Path) -> Result<u64, D
     Ok(got)
 }
 
-/// What tells one version of a file from another: its `ETag` and its whole length.
-type Identity = (Option<String>, Option<u64>);
-
-fn identity_of(resp: &reqwest::Response, resumed: bool) -> Identity {
-    let total = if resumed { range_total(resp) } else { resp.content_length() };
-    (resp.headers().get(ETAG).and_then(|v| v.to_str().ok()).map(str::to_owned), total)
+/// What tells one version of a file from another.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Identity {
+    /// Its `ETag`.
+    tag: Option<String>,
+    /// Its whole length.
+    total: Option<u64>,
 }
 
-/// The whole body of `url` into `part`, continuing after a cut connection when the server
+impl Identity {
+    fn of(resp: &reqwest::Response, resumed: bool) -> Self {
+        let tag = resp.headers().get(ETAG).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        Self { tag, total: if resumed { range_total(resp) } else { resp.content_length() } }
+    }
+}
+
+/// A new file for `track`, noted as the beginning of `of`. One of unknown length can't be gone on with later: a
+/// transcode still being made.
+fn begin(parts: &Parts, track: TrackUid, of: &Identity) -> std::io::Result<File> {
+    let note = parts.files.of_part(track);
+    if of.total.is_some() {
+        std::fs::write(note, serde_json::to_vec(of)?)?;
+    } else {
+        remove(&note)?;
+    }
+    File::create(parts.files.part(track))
+}
+
+/// What an earlier run left of `track`: the file to go on writing, how much is there, and of what.
+fn begun(parts: &Parts, track: TrackUid) -> Option<(File, u64, Identity)> {
+    let of: Identity = serde_json::from_slice(&std::fs::read(parts.files.of_part(track)).ok()?).ok()?;
+    let file = OpenOptions::new().append(true).open(parts.files.part(track)).ok()?;
+    let got = file.metadata().ok()?.len();
+    (got > 0 && of.total.is_some_and(|t| got < t)).then_some((file, got, of))
+}
+
+/// Delete `path`, if it is there.
+pub(super) fn remove(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// The whole body of `url` into the song's part, going on after a cut connection, or a restart, when the server
 /// still serves the same bytes (same `ETag`, or same total length without one).
-pub(super) async fn from_server(parts: &Parts, url: &str, part: &Path) -> Result<u64, DownloadError> {
-    let mut file = std::fs::File::create(part)?;
-    let mut got = 0_u64;
-    let mut identity: Option<Identity> = None;
+pub(super) async fn from_server(parts: &Parts, url: &str, track: TrackUid) -> Result<u64, DownloadError> {
+    let (mut file, mut got, mut identity) = match begun(parts, track) {
+        Some((file, got, of)) => (Some(file), got, Some(of)),
+        None => (None, 0, None),
+    };
     for attempt in 1..=TRIES {
         let mut resp = match parts.api.open_signed(url, got).await {
             Ok(r) => r,
@@ -91,21 +142,24 @@ pub(super) async fn from_server(parts: &Parts, url: &str, part: &Path) -> Result
             Err(e) => return Err(e.into()),
         };
         let resumed = resp.status() == StatusCode::PARTIAL_CONTENT;
-        let now = identity_of(&resp, resumed);
-        let total = now.1;
+        let now = Identity::of(&resp, resumed);
+        let total = now.total;
         if got > 0 && (!resumed || identity.as_ref() != Some(&now)) {
             // Not the same bytes any more, or no Range support: from the start. A 206 that
             // starts at `got` is useless then, so ask again.
-            file = std::fs::File::create(part)?;
-            got = 0;
+            (file, got) = (None, 0);
             if resumed {
                 continue;
             }
         }
+        let into = match &mut file {
+            Some(f) => f,
+            None => file.insert(begin(parts, track, &now)?),
+        };
         identity = Some(now);
         // Whole when it has the promised length (a transcode may promise none).
-        if drain(&mut resp, &mut file, &mut got).await? && got > 0 && total.is_none_or(|t| t == got) {
-            file.sync_all()?;
+        if drain(&mut resp, into, &mut got).await? && got > 0 && total.is_none_or(|t| t == got) {
+            into.sync_all()?;
             return Ok(got);
         }
         debug!(attempt, got, ?total, "offline: a download was cut; continuing");
@@ -114,7 +168,7 @@ pub(super) async fn from_server(parts: &Parts, url: &str, part: &Path) -> Result
 }
 
 /// Write what `resp` still sends, counting it in `got`. `false`: it was cut or stalled.
-async fn drain(resp: &mut reqwest::Response, file: &mut std::fs::File, got: &mut u64) -> std::io::Result<bool> {
+async fn drain(resp: &mut reqwest::Response, file: &mut File, got: &mut u64) -> std::io::Result<bool> {
     while let Ok(Ok(chunk)) = tokio::time::timeout(STALL, resp.chunk()).await {
         let Some(chunk) = chunk else { return Ok(true) };
         file.write_all(&chunk)?;
@@ -126,4 +180,86 @@ async fn drain(resp: &mut reqwest::Response, file: &mut std::fs::File, got: &mut
 /// `Content-Range: bytes 10-999/1000` → 1000.
 fn range_total(resp: &reqwest::Response) -> Option<u64> {
     resp.headers().get(CONTENT_RANGE)?.to_str().ok()?.rsplit_once('/')?.1.trim().parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    use super::*;
+    use crate::api::Api;
+    use crate::cover::Covers;
+    use crate::lookup::LookUps;
+    use crate::lyrics::LyricsStore;
+    use crate::mirror::Mirror;
+    use crate::offline::Files;
+
+    const SONG: &[u8] = b"OggS: every byte of this song has its place in it";
+
+    /// Serves [`SONG`] with ranges. Each answer ends after `most` bytes; the ranges asked for are noted.
+    async fn server(most: Arc<AtomicU64>, asked: Arc<Mutex<Vec<u64>>>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buffer = [0; 4096];
+                let n = socket.read(&mut buffer).await.unwrap();
+                let head = String::from_utf8_lossy(&buffer[..n]).to_lowercase();
+                let from = head.split("range: bytes=").nth(1).and_then(|r| r.split('-').next()?.parse().ok());
+                asked.lock().unwrap().push(from.unwrap_or(0));
+                let (start, whole) = (usize::try_from(from.unwrap_or(0)).unwrap(), SONG.len());
+                let status = match from {
+                    Some(f) => format!("206 Partial Content\r\ncontent-range: bytes {f}-{}/{whole}", whole - 1),
+                    None => "200 OK".to_owned(),
+                };
+                let sent = usize::try_from(most.load(Ordering::SeqCst)).unwrap().min(whole - start);
+                let head = format!(
+                    "HTTP/1.1 {status}\r\netag: \"one\"\r\nconnection: close\r\ncontent-length: {}\r\n\r\n",
+                    whole - start
+                );
+                socket.write_all(head.as_bytes()).await.unwrap();
+                socket.write_all(&SONG[start..start + sent]).await.unwrap();
+            }
+        });
+        url
+    }
+
+    #[tokio::test]
+    async fn a_song_cut_off_goes_on_where_it_stopped_after_a_restart() {
+        let (most, asked) = (Arc::new(AtomicU64::new(5)), Arc::new(Mutex::new(Vec::new())));
+        let url = server(most.clone(), asked.clone()).await;
+        let dir = tempfile::tempdir().unwrap();
+        let parts = || async {
+            let api = Api::new(&url, "chk_x".into()).unwrap();
+            Parts {
+                mirror: Mirror::open(&dir.path().join("m.db"), &url, "owner").await.unwrap(),
+                files: Files::new(dir.path().to_owned()),
+                covers: Covers::new(api.clone(), dir.path().join("covers")),
+                lyrics: LyricsStore::new(api.clone(), dir.path().join("lyrics")),
+                look_ups: LookUps::new(),
+                api,
+            }
+        };
+        let song = TrackUid::from_u128(1);
+        let first = from_server(&parts().await, "/stream", song).await;
+        assert!(matches!(first, Err(DownloadError::Cut)), "{first:?}");
+        assert_eq!(*asked.lock().unwrap(), [0, 5, 10, 15]);
+
+        most.store(1_000, Ordering::SeqCst);
+        let again = parts().await;
+        assert_eq!(from_server(&again, "/stream", song).await.unwrap(), SONG.len() as u64);
+        assert_eq!(asked.lock().unwrap().last(), Some(&20), "what was here isn't asked for again");
+        assert_eq!(std::fs::read(again.files.part(song)).unwrap(), SONG);
+
+        // Another file by now (a new master): from its start.
+        std::fs::write(again.files.part(song), b"other").unwrap();
+        std::fs::write(again.files.of_part(song), format!(r#"{{"tag":"\"old\"","total":{}}}"#, SONG.len())).unwrap();
+        assert_eq!(from_server(&again, "/stream", song).await.unwrap(), SONG.len() as u64);
+        assert_eq!(std::fs::read(again.files.part(song)).unwrap(), SONG);
+    }
 }

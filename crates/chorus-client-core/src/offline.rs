@@ -9,6 +9,9 @@
 //! * Files live only in `<mirror dir>/files/`, named `<track>.audio`: chorus never writes
 //!   anywhere else on a client. The audio format is read from the bytes.
 //! * The words and the cover of each kept song are kept with it.
+//! * **Opus, always** (owner, 2026-12-22), at one of three bitrates: about a tenth of a lossless file. Songs kept
+//!   before that stay as they are.
+//! * A download that was cut off goes on where it stopped, also after a restart.
 //! * [`LocalFirst`] makes the player prefer a local file; nothing else in the player knows.
 //!
 //! One task owns the downloads ([`worker`]); a UI reads [`OfflineView`] and calls [`Offline`].
@@ -144,7 +147,7 @@ pub struct OfflineFile {
 /// How this device keeps music (the device's own choice, not the account's).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OfflineSettings {
-    /// What is downloaded from now on; files already here stay as they are.
+    /// What is downloaded from now on, one of [`OPUS`]; files already here stay as they are.
     pub quality: Quality,
     pub smart: bool,
     pub smart_bytes: u64,
@@ -152,8 +155,16 @@ pub struct OfflineSettings {
 
 impl Default for OfflineSettings {
     fn default() -> Self {
-        Self { quality: Quality::Original, smart: true, smart_bytes: SMART_BYTES }
+        Self { quality: Quality::High, smart: true, smart_bytes: SMART_BYTES }
     }
+}
+
+/// What kept music may be: the best first.
+pub const OPUS: [Quality; 3] = [Quality::High, Quality::Normal, Quality::Low];
+
+/// `quality`, or the best one of [`OPUS`] for a choice made when others were offered.
+pub fn as_opus(quality: Quality) -> Quality {
+    if OPUS.contains(&quality) { quality } else { Quality::High }
 }
 
 impl OfflineSettings {
@@ -250,8 +261,14 @@ impl Files {
         self.0.join(format!("{track}.audio"))
     }
 
+    /// What is here of a song still being downloaded.
     fn part(&self, track: TrackUid) -> PathBuf {
         self.0.join(format!("{track}.part"))
+    }
+
+    /// Which bytes [`Self::part`] is the beginning of.
+    fn of_part(&self, track: TrackUid) -> PathBuf {
+        self.0.join(format!("{track}.of"))
     }
 }
 
@@ -384,6 +401,15 @@ mod tests {
         assert_eq!(seen, BUDGETS);
         assert!(!s.step_smart(true).smart, "wraps to off");
         assert_eq!(s.step_smart(false).smart_bytes, BUDGETS[BUDGETS.len() - 2]);
+    }
+
+    #[test]
+    fn what_is_kept_is_opus_whatever_was_chosen_before() {
+        for q in Quality::ALL {
+            assert!(OPUS.contains(&as_opus(*q)), "{q:?}");
+        }
+        assert_eq!(as_opus(Quality::Low), Quality::Low);
+        assert!(OPUS.iter().all(|q| q.target().is_some_and(|(f, _)| f == chorus_domain::quality::StreamFormat::Opus)));
     }
 
     #[test]

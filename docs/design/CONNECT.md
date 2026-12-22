@@ -130,6 +130,9 @@ Its **seat**: *remote*, *claiming* (play was pressed, the server hasn't confirme
   to stop.
 - A `start` or `stop` sent before the server heard our claim is ignored: the user's press is newer.
 
+- **What was asked shows at once** (`connect/hope.rs`): a pause, a skip, a seek or a volume for the device that plays is
+  shown until that device agrees, says something else, or 3 s have passed.
+
 Tests: `connect/session.rs` and `connect/tests.rs` (racing handoffs, a phone dropping off Wi-Fi, no sockets), and
 `crates/chorus-api/tests/it/connect.rs` and `crates/chorus-client-core/tests/it/connect.rs` (real sockets).
 

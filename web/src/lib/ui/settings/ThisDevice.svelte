@@ -7,10 +7,9 @@
   import KeepHere from "../KeepHere.svelte";
   import { openKept } from "../kept";
   const QUALITIES: { value: Quality; name: string }[] = [
-    { value: "original", name: "As the file is" },
-    { value: "high", name: "High" },
-    { value: "normal", name: "Normal" },
-    { value: "low", name: "Low (saves space)" },
+    { value: "high", name: "Opus, 192 kbps" },
+    { value: "normal", name: "Opus, 128 kbps" },
+    { value: "low", name: "Opus, 64 kbps (smallest)" },
   ];
   const v = $derived(offline.view);
   const gb = (bytes: number): string => `${String(bytes / 2 ** 30)} GB`;

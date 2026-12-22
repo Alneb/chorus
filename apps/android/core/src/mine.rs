@@ -205,6 +205,13 @@ impl Chorus {
         .await
     }
 
+    /// The phone has a network, or none at all: then nothing waits for the server.
+    pub fn online(&self, on: bool) {
+        if let Ok(live) = self.signed_in() {
+            live.session.network(on);
+        }
+    }
+
     /// The network counts what is loaded: the server sends music as set for mobile data.
     pub fn metered(&self, on: bool) {
         if let Ok(live) = self.signed_in() {

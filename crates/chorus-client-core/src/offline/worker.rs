@@ -16,7 +16,7 @@ use tokio::task::JoinSet;
 use tokio::time::Instant;
 use tracing::{debug, info, warn};
 
-use super::fetch::{DownloadError, from_server, from_youtube};
+use super::fetch::{DownloadError, from_server, from_youtube, remove};
 use super::{AHEAD, Kept, Offline, OfflineFile, OfflineView, Parts, Pin};
 use crate::api::Admission;
 use crate::cover::Of;
@@ -27,8 +27,10 @@ use crate::session::SyncView;
 
 /// Downloads at a time: enough to fill a home connection, few enough to leave playback alone.
 const AT_ONCE: usize = 2;
-/// How long to wait after the server couldn't be reached.
+/// How long to wait after a failure that isn't one song's; the server coming back ends it.
 const PAUSE: Duration = Duration::from_secs(60);
+/// What is here of a song nobody asked for again goes after this long.
+const PARTS_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// What a failed download means for the rest.
 enum Verdict {
@@ -118,6 +120,7 @@ impl Worker {
         }
         let mut generation = None;
         let mut reread = true;
+        let mut reach = self.parts.api.line().reach();
         loop {
             if reread {
                 self.skipped.clear();
@@ -147,6 +150,12 @@ impl Worker {
                 // Positions change constantly; only a different upcoming list matters, and
                 // `turn` compares it.
                 r = feeds.snapshots.changed() => if r.is_err() { return },
+                r = reach.changed() => {
+                    if r.is_err() { return }
+                    if !matches!(*reach.borrow_and_update(), Reach::Away(_)) {
+                        self.paused = None;
+                    }
+                }
                 () = sleep_until(self.paused), if self.paused.is_some() => self.paused = None,
             }
         }
@@ -169,7 +178,7 @@ impl Worker {
                 continue;
             };
             let ours = match path.extension().and_then(|e| e.to_str()) {
-                Some("part") => true,
+                Some("part" | "of") => old(&path),
                 Some("audio") => !self.here.contains_key(&track),
                 _ => false,
             };
@@ -202,7 +211,8 @@ impl Worker {
             self.settle(settings.smart).await?;
         }
         self.evict(if settings.smart { settings.smart_bytes } else { 0 }, feeds).await?;
-        if self.paused.is_some() {
+        // Away nothing arrives; the line says when that changes.
+        if self.paused.is_some() || self.parts.api.line().away().is_some() {
             return Ok(());
         }
         // Songs about to play first, then the pins in order.
@@ -312,10 +322,7 @@ impl Worker {
                 continue;
             }
             self.parts.mirror.delete_offline_file(track).await?;
-            match std::fs::remove_file(self.parts.files.path(track)) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-                _ => {}
-            }
+            remove(&self.parts.files.path(track))?;
             self.here.remove(&track);
             total -= bytes;
         }
@@ -340,7 +347,8 @@ impl Worker {
             }
             Err(e) => {
                 warn!(%track, error = %e, "offline: a download failed");
-                self.problem = Some(e.to_string());
+                // Every client says by itself that it is offline.
+                self.problem = self.parts.api.line().away().is_none().then(|| e.to_string());
                 match e.verdict() {
                     Verdict::Pause => self.paused = Some(Instant::now() + PAUSE),
                     Verdict::Skip => {
@@ -375,6 +383,12 @@ impl Worker {
     }
 }
 
+/// Whether nobody wrote it for [`PARTS_KEPT`].
+fn old(path: &std::path::Path) -> bool {
+    let written = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    written.and_then(|w| w.elapsed().ok()).is_some_and(|age| age > PARTS_KEPT)
+}
+
 async fn sleep_until(at: Option<Instant>) {
     if let Some(at) = at {
         tokio::time::sleep_until(at).await;
@@ -400,12 +414,12 @@ async fn download(
     let skips = if t.streamed.is_some() { parts.api.track_skips(track).await.unwrap_or_default() } else { Vec::new() };
     let sound = crate::player::sound_of(&t);
     let url = format!("{}{}", t.stream_url.as_ref().ok_or(DownloadError::NoScope)?, wish(quality));
-    let part = parts.files.part(track);
-    let bytes = match from_youtube(parts, &t, quality, &part).await {
+    let bytes = match from_youtube(parts, &t, quality).await {
         Some(bytes) => bytes,
-        None => from_server(parts, &url, &part).await?,
+        None => from_server(parts, &url, track).await?,
     };
-    std::fs::rename(&part, parts.files.path(track))?;
+    std::fs::rename(parts.files.part(track), parts.files.path(track))?;
+    remove(&parts.files.of_part(track))?;
     // The song is kept without its cover too.
     if let Err(e) = parts.covers.file(Of::Edition(t.album_id)).await {
         debug!(%track, error = %e, "offline: no cover now");

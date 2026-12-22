@@ -46,6 +46,8 @@ import kotlinx.coroutines.delay
 import org.chorus.android.Entry
 import org.chorus.android.Model
 import uniffi.chorus.Copying
+import uniffi.chorus.Reached
+import uniffi.chorus.Status
 
 val LocalModel = staticCompositionLocalOf<Model> { error("no Model") }
 /** The server has been out of reach for a while: what isn't on this phone is dimmed. */
@@ -98,14 +100,9 @@ private fun Shell() {
   val model = LocalModel.current
   val nav = rememberNav()
   val sheet = rememberPlayerSheet()
-  var away by remember { mutableStateOf(false) }
   val heard by model.player.collectAsStateWithLifecycle()
-  val connected = heard.player.connected
-  LaunchedEffect(connected) {
-    // A connection that breaks and is back in a moment isn't worth a word.
-    if (!connected) delay(4_000)
-    away = !connected
-  }
+  val status by model.status.collectAsStateWithLifecycle()
+  val away = status.reached != Reached.HERE
   val picking = remember { Picking() }
   CompositionLocalProvider(LocalNav provides nav, LocalAway provides away, LocalPicking provides picking) {
     BackHandler(nav.deep) { nav.back() }
@@ -115,7 +112,7 @@ private fun Shell() {
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().unread(sheet.player)) {
           Column(Modifier.weight(1f).statusBarsPadding()) {
-            Word(away)
+            Word(status)
             Pages(nav)
           }
           PickedBar()
@@ -131,13 +128,13 @@ private fun Shell() {
 
 /** What stands in the way, above every page. */
 @Composable
-private fun Word(away: Boolean) {
-  val model = LocalModel.current
-  val status by model.status.collectAsStateWithLifecycle()
+private fun Word(status: Status) {
   val colours = LocalColours.current
   val text = when {
     status.copying == Copying.REFUSED -> "The server no longer knows this phone. Sign out and in again under Settings."
-    away -> "Offline. Songs on this phone play; changes are sent later."
+    status.reached == Reached.NO_NETWORK -> "No network. Songs on this phone play; changes are sent later."
+    status.reached == Reached.NO_ANSWER -> "Your server doesn’t answer. Songs on this phone play; changes are sent later."
+    status.reached == Reached.LOGIN_PAGE -> "A login page is in the way: this Wi-Fi may want you to sign in first."
     else -> null
   }
   if (text != null) {

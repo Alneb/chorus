@@ -357,8 +357,15 @@ def kept_songs_play_offline(p: Phone) -> None:
     p.see("On this phone; tap to remove", 60)
     look(p, "kept")
     home(p)
-    p.stop()
     try:
+        # While it is open: the phone says at once that its network is gone.
+        p.shell("svc wifi disable; svc data disable")
+        p.see("No network", 6)
+        look(p, "no-network")
+        p.shell("svc wifi enable; svc data enable")
+        p.gone("No network", 30)
+        # And started without one.
+        p.stop()
         p.shell("svc wifi disable; svc data disable")
         p.start()
         p.see("Shuffle everything", 30)

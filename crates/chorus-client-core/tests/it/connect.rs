@@ -169,6 +169,17 @@ async fn two_clients_hand_playback_over() {
     until(&a.snaps, "a got b's edit", |s| s.queue.entries().len() == 3).await;
     assert_eq!(b.snaps.borrow().transport, Transport::Idle, "a remote's edit doesn't play there");
 
+    // A button of B shows what it does before A has said a word.
+    b.connect.command(None, Remote::Volume { percent: 31 }).await;
+    b.connect.command(None, Remote::Pause).await;
+    let shown = Duration::from_millis(20);
+    let mut view = b.view.clone();
+    let paused = view.wait_for(|v| !v.player.playing && v.player.volume == Some(31));
+    assert!(tokio::time::timeout(shown, paused).await.is_ok(), "shown at once");
+    until(&a.snaps, "a paused", |s| s.transport == Transport::Paused && s.volume.percent() == 31).await;
+    b.connect.command(None, Remote::Play).await;
+    until(&a.snaps, "a plays on", |s| playing(s, t1)).await;
+
     // Remote control: B skips; A plays the queued t2 and reports it.
     b.connect.command(None, Remote::Next).await;
     until(&a.snaps, "a plays t2", |s| playing(s, t2)).await;
@@ -196,6 +207,8 @@ async fn two_clients_hand_playback_over() {
         a_events,
         vec![
             PlayEventKind::Started { at: chorus_domain::time::Position(0) },
+            PlayEventKind::Paused { at: chorus_domain::time::Position(0) },
+            PlayEventKind::Resumed { at: chorus_domain::time::Position(0) },
             ended(EndReason::Skipped),
             PlayEventKind::Started { at: chorus_domain::time::Position(0) },
             ended(EndReason::Stopped),

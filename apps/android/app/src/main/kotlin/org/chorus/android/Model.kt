@@ -30,6 +30,7 @@ import uniffi.chorus.Now
 import uniffi.chorus.Place
 import uniffi.chorus.Player
 import uniffi.chorus.Playlist
+import uniffi.chorus.Reached
 import uniffi.chorus.Song
 import uniffi.chorus.Status
 import uniffi.chorus.Suggested
@@ -84,7 +85,7 @@ class Model(private val context: Context) : Listener {
   val entry: StateFlow<Entry> = _entry
   private val _player = MutableStateFlow(Heard(QUIET, 0))
   val player: StateFlow<Heard> = _player
-  private val _status = MutableStateFlow(Status(Copying.STARTING, 0u, 0u, ""))
+  private val _status = MutableStateFlow(Status(Copying.STARTING, Reached.HERE, 0u, 0u, ""))
   val status: StateFlow<Status> = _status
   private val _lists = MutableStateFlow(Lists())
   val lists: StateFlow<Lists> = _lists
@@ -103,12 +104,21 @@ class Model(private val context: Context) : Listener {
   /** What is loaded here is counted: the server sends music as set for mobile data. */
   @Volatile private var metered = false
 
+  /** The phone has a network at all. */
+  @Volatile private var online = true
+
   init {
     resume()
-    context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
+    val networks = context.getSystemService(ConnectivityManager::class.java)
+    // Without one the callback stays silent.
+    online = networks.activeNetwork != null
+    networks.registerDefaultNetworkCallback(
       object : ConnectivityManager.NetworkCallback() {
         // Another network: don't wait for the next try.
-        override fun onAvailable(network: Network) = core.awake()
+        override fun onAvailable(network: Network) = online(true)
+
+        // Known now, not when a request has waited long enough.
+        override fun onLost(network: Network) = online(false)
 
         override fun onCapabilitiesChanged(network: Network, can: NetworkCapabilities) {
           metered = !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
@@ -116,6 +126,17 @@ class Model(private val context: Context) : Listener {
         }
       },
     )
+  }
+
+  private fun online(on: Boolean) {
+    online = on
+    core.online(on)
+  }
+
+  /** What the phone said of its network before there was a core to hear it. */
+  private fun network() {
+    core.metered(metered)
+    if (!online) core.online(false)
   }
 
   fun resume() {
@@ -127,7 +148,7 @@ class Model(private val context: Context) : Listener {
         Entry.Failed(e.said())
       }
       if (_entry.value is Entry.In) {
-        core.metered(metered)
+        network()
         read()
       }
     }
@@ -136,7 +157,7 @@ class Model(private val context: Context) : Listener {
   /** After a sign-in. */
   fun signedIn() {
     core.account()?.let { _entry.value = Entry.In(it) }
-    core.metered(metered)
+    network()
     scope.launch { read() }
   }
 
