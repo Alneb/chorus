@@ -48,7 +48,7 @@
       <Cover url={info.picture?.url} {name} size={96} round />
       <div>
         <p>{told(info.picture)}</p>
-        <label class="quiet pick">{sending ? "Sending…" : "Choose a picture"}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={sending} onchange={(e) => { notices.attempt(send(e.currentTarget.files?.[0])); }} /></label>
+        <label class="quiet pick">{sending ? "Sending…" : "Choose a picture"}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={sending} onchange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ""; notices.attempt(send(file)); }} /></label>
         {#if info.picture?.source === "user"}<button type="button" class="quiet" onclick={() => { notices.attempt(back()); }}>Take it back</button>{/if}
         <p class="soft">A file called artist.jpg in the artist’s folder is read by itself, within the hour.</p>
       </div>
