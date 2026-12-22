@@ -265,7 +265,7 @@ pub async fn events(
         let how = if matches!(why, LEFT | UNAUTHENTICATED) { Departure::Closed } else { Departure::Lost };
         // Always leave the room, however the loop ended, so a dead socket never stays "playing".
         let save = state.connect.leave(uid, endpoint, how, now());
-        state.connect.save_later(&state.store, uid, save);
+        state.connect.save_later(state.svc(), uid, save);
         debug!(%user, why, "event socket closed");
     })
 }
@@ -400,7 +400,7 @@ async fn push_loop(
                 // Deciding to keep a pair apart commits no library change: catch it here.
                 curation.refresh(&mut socket, state, &who).await?;
             }
-            _ = connect.tick() => state.connect.save_later(&state.store, user, state.connect.tick(user, now())),
+            _ = connect.tick() => state.connect.save_later(state.svc(), user, state.connect.tick(user, now())),
             changed = logouts.changed() => {
                 changed.map_err(|_| "server shutting down")?;
                 who = still_allowed(&mut socket, state, &who, headers, peer).await?;
@@ -485,7 +485,7 @@ fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId, text:
     let msg: ClientMsg = serde_json::from_str(text).map_err(|e| format!("unreadable message: {e}"))?;
     let user = who.user().id;
     let save = state.connect.handle(user, endpoint, msg, now()).map_err(|e| e.to_string())?;
-    state.connect.save_later(&state.store, user, save);
+    state.connect.save_later(state.svc(), user, save);
     Ok(())
 }
 

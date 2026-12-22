@@ -717,7 +717,7 @@ async fn main() -> anyhow::Result<()> {
             sinks.lastfm.load(&store, &chorus_auth::seal::Sealer::for_sinks(&key)).await?;
             chorus_server::sink_cmd::run(&store, &key, &sinks, cmd).await?;
         }
-        Cmd::Import { format, user, paths, forward } => import_cmd(&store, format, &user, &paths, forward).await?,
+        Cmd::Import { format, user, paths, forward } => import::run(&store, format, &user, &paths, forward).await?,
         Cmd::Listens { cmd } => chorus_server::listens_cmd::run(&store, &cli.musicbrainz, cmd).await?,
         Cmd::Metadata { cmd } => {
             let art = beside_db(&cli.db, "art-cache");
@@ -749,30 +749,6 @@ async fn report_cmd(store: &Store, cmd: Cmd) -> anyhow::Result<()> {
         Cmd::ShuffleMetrics(args) => chorus_server::shuffle_cmd::run(store, &args).await,
         _ => anyhow::bail!("not a report command"),
     }
-}
-
-async fn import_cmd(
-    store: &Store,
-    format: ImportFormat,
-    user: &str,
-    paths: &[PathBuf],
-    forward: bool,
-) -> anyhow::Result<()> {
-    let id = store.user_by_name(user).await?.with_context(|| format!("no user `{user}`"))?.id;
-    let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
-    let (mut stored, mut known) = (0, 0);
-    for path in paths {
-        for file in import::files_for(format, path)? {
-            let r = import::import_file(&scrobbles, id, format, &file, forward).await.with_context(|| {
-                format!("importing {} (listens before the error are kept; run again to finish)", file.display())
-            })?;
-            import::print_report(&r);
-            (stored, known) = (stored + r.inserted, known + r.duplicates);
-        }
-    }
-    let then = if forward { "the running server sends them on" } else { "not forwarded" };
-    println!("{user}: {stored} listens imported, {known} already there ({then})");
-    Ok(())
 }
 
 fn key_path(db: &std::path::Path, explicit: Option<&std::path::Path>) -> PathBuf {

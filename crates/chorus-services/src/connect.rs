@@ -31,7 +31,6 @@ use chorus_domain::entity::User;
 use chorus_domain::id::{DeviceUid, Id};
 use chorus_domain::queue::EntryId;
 use chorus_domain::time::UnixMs;
-use chorus_store::Store;
 /// The messages themselves are wire types (chorus-wire), shared with the clients.
 pub use chorus_wire::connect::{
     ClientMsg, Command, ConnectFailure, ConnectOut, EndpointId, EndpointView, Epoch, Handoff, InstanceId, PlayerView,
@@ -621,9 +620,9 @@ impl Hub {
     }
 
     /// Keep what a message, a departure or a tick answered: written beside the caller, which goes on.
-    pub fn save_later(&self, store: &Store, user: Id<User>, save: Option<SavePosition>) {
+    pub fn save_later(&self, svc: crate::Services<'_'>, user: Id<User>, save: Option<SavePosition>) {
         if let Some(position) = save {
-            self.saver.save(store, user, position);
+            self.saver.save(svc.store, user, position);
         }
     }
 

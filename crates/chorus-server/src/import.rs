@@ -198,3 +198,28 @@ pub fn print_report(r: &FileReport) {
         }
     }
 }
+
+/// `chorusd import`: every file under `paths`, for this user.
+pub async fn run(
+    store: &chorus_store::Store,
+    format: ImportFormat,
+    user: &str,
+    paths: &[PathBuf],
+    forward: bool,
+) -> anyhow::Result<()> {
+    let id = store.user_by_name(user).await?.with_context(|| format!("no user `{user}`"))?.id;
+    let scrobbles = Scrobbles::new(store.clone());
+    let (mut stored, mut known) = (0, 0);
+    for path in paths {
+        for file in files_for(format, path)? {
+            let r = import_file(&scrobbles, id, format, &file, forward).await.with_context(|| {
+                format!("importing {} (listens before the error are kept; run again to finish)", file.display())
+            })?;
+            print_report(&r);
+            (stored, known) = (stored + r.inserted, known + r.duplicates);
+        }
+    }
+    let then = if forward { "the running server sends them on" } else { "not forwarded" };
+    println!("{user}: {stored} listens imported, {known} already there ({then})");
+    Ok(())
+}
