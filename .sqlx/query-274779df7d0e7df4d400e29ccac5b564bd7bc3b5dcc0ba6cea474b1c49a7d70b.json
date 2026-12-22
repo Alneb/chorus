@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT q.id AS \"id!: i64\", q.left_at, q.source, q.tracks, q.at,\n                 CASE json_extract(q.source, '$.kind')\n                   WHEN 'album' THEN (SELECT n.text FROM release r JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1\n                     WHERE r.uuid = json_extract(q.source, '$.id'))\n                   WHEN 'album_group' THEN (SELECT n.text FROM release_group g JOIN release_alias n ON n.release_id = g.default_release_id AND n.is_primary = 1\n                     WHERE g.uuid = json_extract(q.source, '$.id'))\n                   WHEN 'playlist' THEN (SELECT p.name FROM playlist p WHERE p.uuid = json_extract(q.source, '$.id'))\n                   WHEN 'artist' THEN (SELECT n.text FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1\n                     WHERE a.uuid = json_extract(q.source, '$.id'))\n                 END AS \"name?: String\"\n               FROM past_queue q WHERE q.user_id = ? ORDER BY q.left_at DESC, q.id DESC",
+  "query": "SELECT q.id AS \"id!: i64\", q.left_at, q.source, q.tracks, q.at,\n                 CASE json_extract(q.source, '$.kind')\n                   WHEN 'album' THEN (SELECT n.text FROM release r JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1\n                     WHERE r.uuid = json_extract(q.source, '$.id'))\n                   WHEN 'album_group' THEN (SELECT n.text FROM release_group g JOIN release r ON r.release_group_id = g.id\n                     JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1\n                     WHERE g.uuid = json_extract(q.source, '$.id') ORDER BY r.id = g.default_release_id DESC, r.id LIMIT 1)\n                   WHEN 'playlist' THEN (SELECT p.name FROM playlist p WHERE p.uuid = json_extract(q.source, '$.id'))\n                   WHEN 'artist' THEN (SELECT n.text FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1\n                     WHERE a.uuid = json_extract(q.source, '$.id'))\n                 END AS \"name?: String\"\n               FROM past_queue q WHERE q.user_id = ? ORDER BY q.left_at DESC, q.id DESC",
   "describe": {
     "columns": [
       {
@@ -77,5 +77,5 @@
       true
     ]
   },
-  "hash": "c966611a6d5b3e046ac0213c8050bfdf43d703338e6d4a54334f9ee53747b7ba"
+  "hash": "274779df7d0e7df4d400e29ccac5b564bd7bc3b5dcc0ba6cea474b1c49a7d70b"
 }
