@@ -295,6 +295,11 @@ async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
         assert_eq!(r["error"]["code"], 0, "{odd}: {r}");
     }
     assert_eq!(latest().await.unwrap().len(), 1);
+    // A song gone from the library is said so, and the play sent after it is kept.
+    let later = t + 3_600_000;
+    let batch = json(&app, &format!("/rest/scrobble?{auth}&id={NO_TRACK}&time={t}&id={tr}&time={later}")).await;
+    assert_eq!(batch["error"]["code"], 70, "{batch}");
+    assert_eq!(latest().await.unwrap().len(), 2);
 }
 
 /// Folder-mode clients walk the library as directories, with the ID3 calls' ids [G-243].

@@ -622,7 +622,8 @@ async fn random_songs(
 /// `scrobble`: `id` (repeatable), `time` (ms, repeatable, matched to the ids by position),
 /// `submission` (default true). Submissions are listens the app counted, stamped with `time` or,
 /// without it, estimated to have started one track length ago (apps report at the end);
-/// `submission=false` is "now playing" only, as on Navidrome.
+/// `submission=false` is "now playing" only, as on Navidrome. An id that names no song is said so once
+/// the others are stored: one song gone from the library must not lose the plays sent with it.
 async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
     let ids: Vec<&str> = p.all("id");
     if ids.is_empty() {
@@ -641,25 +642,26 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
         warn!(error = %e, "scrobble failed");
         SubsonicError::new(ErrorCode::Generic, "scrobble failed; see the server log")
     };
+    let user = device.user.id;
+    let mut unknown = false;
     for (i, raw) in ids.iter().enumerate() {
         let Some(SubsonicId::Track(track)) = SubsonicId::find(app.svc(), raw).await.map_err(|e| internal(&e))? else {
-            return Err(SubsonicError::not_found("song"));
+            unknown = true;
+            continue;
         };
-        let user = device.user.id;
         if submission {
             let at = times.get(i).copied().flatten().map(chorus_domain::time::UnixMs);
             match app.scrobbles.library_listen(user, device.id, track, at).await {
                 Ok(_) => {}
-                Err(chorus_services::scrobble::ScrobbleError::UnknownTrack(_)) => {
-                    return Err(SubsonicError::not_found("song"));
-                }
+                Err(chorus_services::scrobble::ScrobbleError::UnknownTrack(_)) => unknown = true,
                 Err(e) => return Err(fail(&e)),
             }
         } else {
             let text = match app.scrobbles.track_text(track).await {
                 Ok(t) => t,
                 Err(chorus_services::scrobble::ScrobbleError::UnknownTrack(_)) => {
-                    return Err(SubsonicError::not_found("song"));
+                    unknown = true;
+                    continue;
                 }
                 Err(e) => return Err(fail(&e)),
             };
@@ -668,7 +670,7 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
                 .set_now_playing(user, chorus_services::scrobble::NowPlaying { text, device: device.id, since });
         }
     }
-    Ok(())
+    if unknown { Err(SubsonicError::not_found("song")) } else { Ok(()) }
 }
 
 /// The user's starred albums, one page (by id: the order they were added to the library).
