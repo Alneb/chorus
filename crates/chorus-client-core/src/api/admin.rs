@@ -68,6 +68,23 @@ impl Api {
         self.with_query::<(), _>(Method::GET, "api/admin/log", &q, None).await
     }
 
+    /// What the server does by itself, and how each job last went (admins) [G-456].
+    pub async fn admin_background(&self) -> Result<Vec<chorus_wire::status::BackgroundJob>, Failure> {
+        self.get("api/admin/background").await
+    }
+
+    /// Run a background job now (admins).
+    pub async fn admin_run_background(&self, name: &str) -> Result<Vec<chorus_wire::status::BackgroundJob>, Failure> {
+        let job = chorus_wire::status::JobName { name: name.to_owned() };
+        self.send(Method::POST, "api/admin/background/run", Some(&job)).await
+    }
+
+    /// Stop the round a background job is in (admins).
+    pub async fn admin_stop_background(&self, name: &str) -> Result<Vec<chorus_wire::status::BackgroundJob>, Failure> {
+        let job = chorus_wire::status::JobName { name: name.to_owned() };
+        self.send(Method::POST, "api/admin/background/stop", Some(&job)).await
+    }
+
     /// The extractor, its environments and its update history (admins) [G-161].
     pub async fn admin_extractor(&self) -> Result<ExtractorAdmin, Failure> {
         self.get("api/admin/extractor").await

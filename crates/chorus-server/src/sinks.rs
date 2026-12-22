@@ -37,6 +37,7 @@ use chorus_providers::http::ProviderError;
 use chorus_providers::lastfm::{self, LastFm};
 use chorus_providers::listenbrainz::{self, Feedback, FeedbackTarget, ListenBrainz};
 use chorus_providers::scrobble::{ScrobbleSink as AccountClient, SinkListen};
+use chorus_services::background::kept_alive;
 use chorus_services::scrobble::outbox::{ScrobbleSink, deliver_due};
 use chorus_services::scrobble::{NowPlayingReport, Scrobbles, now};
 use chorus_store::{OutgoingListen, SinkAccount, SinkNote, Store};
@@ -536,8 +537,14 @@ impl Forwarding {
         let (stop, stopped) = watch::channel(false);
         let store = scrobbles.store().clone();
         let sinks = account_sinks(&store, &Arc::new(sealer), config);
-        let outbox = tokio::spawn(run_outbox(store, sinks.clone(), scrobbles.outbox_wake(), settings, stopped.clone()));
-        let playing = tokio::spawn(run_now_playing(sinks, scrobbles.forward_now_playing(64), stopped));
+        let (scrobbles, wake) = (scrobbles.clone(), scrobbles.outbox_wake());
+        let (to, stops) = (sinks.clone(), stopped.clone());
+        let outbox = tokio::spawn(kept_alive("outbox", move || {
+            run_outbox(store.clone(), to.clone(), wake.clone(), settings.clone(), stops.clone())
+        }));
+        let playing = tokio::spawn(kept_alive("now playing", move || {
+            run_now_playing(sinks.clone(), scrobbles.forward_now_playing(64), stopped.clone())
+        }));
         Self { stop, tasks: vec![("outbox", outbox), ("now playing", playing)] }
     }
 

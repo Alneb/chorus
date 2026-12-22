@@ -13,12 +13,11 @@ use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
 use chorus_providers::http::ProviderError;
 use chorus_providers::listenbrainz::{ListenBrainz, TopRecording};
+use chorus_services::background::Job;
 use chorus_services::suggestions::{SongToTry, SongVoice};
 use chorus_store::SuggestionKind;
-use tokio::sync::Notify;
 use tracing::{debug, info, warn};
 
-use crate::sweeping::Sweeping;
 use crate::weeklies;
 
 /// A day's suggestions stay for the day; this is how soon a failed try is made up for.
@@ -31,22 +30,21 @@ const SONGS_EACH: usize = 5;
 const GRACE_MS: i64 = 12 * 3600 * 1000;
 
 /// What is brought to each person from their accounts and their taste.
-pub fn for_people(api: &Arc<ApiState>, sealer: Sealer) -> [Sweeping; 2] {
+pub fn for_people(api: &Arc<ApiState>, sealer: Sealer) -> [Job; 2] {
     let sealer = Arc::new(sealer);
     [weeklies::bringing(api.store.clone(), sealer.clone()), suggesting(api.clone(), sealer)]
 }
 
-fn suggesting(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Sweeping {
+fn suggesting(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Job {
     let failing = Arc::new(Mutex::new(Failing::default()));
-    Sweeping::start("suggestions", EVERY, Arc::new(Notify::new()), move || {
+    Job::new("suggestions", EVERY, move || {
         let (api, sealer, failing) = (api.clone(), sealer.clone(), failing.clone());
         async move {
-            if let Err(e) = pass(&api, &sealer, &failing).await {
-                warn!(error = %e, "the day's suggestions could not be prepared; trying again later");
-            }
-            false
+            pass(&api, &sealer, &failing).await?;
+            Ok(false)
         }
     })
+    .when_due()
 }
 
 async fn pass(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>) -> anyhow::Result<()> {

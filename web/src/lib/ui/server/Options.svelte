@@ -12,7 +12,7 @@
   type Key = Schemas["ServerSettingKey"];
   type Value = Schemas["SettingValue"];
   const NAMES: Record<Key, string> = {
-    library_read_only: "Never write in the music folders", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files", stream_cache_gb: "GB kept of songs you streamed (0: none)",
+    library_read_only: "Never write in the music folders", playlist_files: "Keep every playlist as a file too", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files", stream_cache_gb: "GB kept of songs you streamed (0: none)",
     playlist_sync_secs: "Seconds between playlist file checks", outbox_interval_secs: "Seconds between scrobble deliveries",
     download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads",
   };
@@ -79,14 +79,14 @@
   <Load {load}>
     {#if page !== undefined}
       {@const o = page.settings}
-      {#each ["library_read_only", "playlist_import_at_scan"] as const as key (key)}
+      {#each ["library_read_only", "playlist_files", "playlist_import_at_scan"] as const as key (key)}
         {@const flag = lock(o, key)}
         <label class="choice wide"><input type="checkbox" checked={o[key]} disabled={flag !== undefined} onchange={(e) => { notices.attempt(change({ [key]: e.currentTarget.checked })); }} />{NAMES[key]}{#if flag !== undefined}<small>held by <code>{flag}</code></small>{/if}</label>
       {/each}
       <label class="wide">{NAMES.playlist_dir}
         <input class="field" value={o.playlist_dir ?? ""} placeholder="Playlists, in the first music folder" spellcheck="false" onchange={(e) => { const dir = e.currentTarget.value.trim(); notices.attempt(change({ playlist_dir: dir === "" ? null : dir })); }} /></label>
       {#each [["stream_cache_gb", 100000], ["playlist_sync_secs", 86400], ["outbox_interval_secs", 3600]] as const as [key, max] (key)}
-        <label class="wide">{NAMES[key]}<input class="field number" type="number" min={key === "outbox_interval_secs" ? 1 : 0} {max} value={o[key]} onchange={(e) => { notices.attempt(change({ [key]: whole(e.currentTarget.value) })); }} /></label>
+        <label class="wide">{NAMES[key]}<input class="field number" type="number" min={key === "stream_cache_gb" ? 0 : 1} {max} value={o[key]} onchange={(e) => { notices.attempt(change({ [key]: whole(e.currentTarget.value) })); }} /></label>
       {/each}
       <label class="wide">{NAMES.download_dir}
         <input class="field" value={o.download_dir ?? ""} placeholder="The first music folder" spellcheck="false" onchange={(e) => { const dir = e.currentTarget.value.trim(); notices.attempt(change({ download_dir: dir === "" ? null : dir })); }} /></label>

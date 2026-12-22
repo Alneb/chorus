@@ -9,12 +9,10 @@ use chorus_domain::id::UserId;
 use chorus_domain::outbox::Sink;
 use chorus_domain::time::UnixMs;
 use chorus_providers::listenbrainz::{ListenBrainz, MadePlaylist};
+use chorus_services::background::Job;
 use chorus_services::playlist_files::made;
 use chorus_store::{SinkAccount, Store};
-use tokio::sync::Notify;
 use tracing::{info, warn};
-
-use crate::sweeping::Sweeping;
 
 /// New lists come on Mondays; asking four times a day finds them soon enough.
 const EVERY: Duration = Duration::from_secs(6 * 3600);
@@ -22,16 +20,15 @@ const EVERY: Duration = Duration::from_secs(6 * 3600);
 const WEEKLY_MS: i64 = 12 * 7 * 24 * 3600 * 1000;
 const FOLDER: &str = "ListenBrainz";
 
-pub fn bringing(store: Store, sealer: Arc<Sealer>) -> Sweeping {
-    Sweeping::start("weekly playlists", EVERY, Arc::new(Notify::new()), move || {
+pub fn bringing(store: Store, sealer: Arc<Sealer>) -> Job {
+    Job::new("weekly playlists", EVERY, move || {
         let (store, sealer) = (store.clone(), sealer.clone());
         async move {
-            if let Err(e) = pass(&store, &sealer).await {
-                warn!(error = %e, "the weekly playlists could not be looked after; trying again later");
-            }
-            false
+            pass(&store, &sealer).await?;
+            Ok(false)
         }
     })
+    .when_due()
 }
 
 async fn pass(store: &Store, sealer: &Sealer) -> anyhow::Result<()> {

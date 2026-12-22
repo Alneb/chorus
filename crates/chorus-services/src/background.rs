@@ -1,0 +1,459 @@
+//! One runtime for what the server does on its own [G-456]: each [`Job`] has a name, runs once per
+//! period or when woken, and tells how it went. A job that fails or panics is logged and tried again
+//! next time; an admin sees them all on the Server page, runs one now, or stops the round it is in.
+
+use std::collections::BTreeMap;
+use std::panic::AssertUnwindSafe;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use chorus_domain::time::UnixMs;
+use chorus_store::{BackgroundRun, Store};
+use chorus_wire::status::{BackgroundJob, JobState};
+use tokio::sync::{Notify, watch};
+use tokio::task::{JoinError, JoinHandle, JoinSet};
+use tracing::{debug, error, info, warn};
+
+use crate::scrobble::now;
+
+/// Why a pass failed, in its own words.
+pub type Failure = Box<dyn std::error::Error + Send + Sync>;
+type Pass = Pin<Box<dyn Future<Output = Result<bool, Failure>> + Send>>;
+type Period = Box<dyn Fn() -> Option<Duration> + Send + Sync>;
+
+/// How long the server waits for the running passes when it stops.
+const STOP_WAIT: Duration = Duration::from_secs(10);
+/// How long after a panic [`kept_alive`] starts its task again.
+const AFTER_PANIC: Duration = Duration::from_secs(30);
+
+/// Something to do again and again.
+pub struct Job {
+    name: &'static str,
+    every: Period,
+    wake: Arc<Notify>,
+    pass: Box<dyn Fn() -> Pass + Send + Sync>,
+    when_due: bool,
+    whole: bool,
+}
+
+impl std::fmt::Debug for Job {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Job").field("name", &self.name).finish_non_exhaustive()
+    }
+}
+
+impl Job {
+    /// Run `pass` at start and then every `every`. A pass that answers `true` has more to do and runs
+    /// again at once. It is cut off at its next await when the server stops: passes write whole
+    /// transactions, so nothing half-done is kept.
+    pub fn new<P, F>(name: &'static str, every: Duration, pass: P) -> Self
+    where
+        P: Fn() -> F + Send + Sync + 'static,
+        F: Future<Output = Result<bool, Failure>> + Send + 'static,
+    {
+        Self {
+            name,
+            every: Box::new(move || Some(every)),
+            wake: Arc::default(),
+            pass: Box::new(move || Box::pin(pass())),
+            when_due: false,
+            whole: false,
+        }
+    }
+
+    /// Run also whenever `wake` is notified.
+    pub fn woken_by(mut self, wake: Arc<Notify>) -> Self {
+        self.wake = wake;
+        self
+    }
+
+    /// The period is asked for before each wait; `None`: only when woken.
+    pub fn every(mut self, every: impl Fn() -> Option<Duration> + Send + Sync + 'static) -> Self {
+        self.every = Box::new(every);
+        self
+    }
+
+    /// Count the period over restarts: at start it runs only if its time has come, if the last round
+    /// failed or was cut off, or if chorus is a new version.
+    pub fn when_due(mut self) -> Self {
+        self.when_due = true;
+        self
+    }
+
+    /// Never cut a pass off (it writes files): stopping waits for it.
+    pub fn whole(mut self) -> Self {
+        self.whole = true;
+        self
+    }
+}
+
+/// What the Server page is told of a job.
+#[derive(Debug)]
+struct Seen {
+    wake: Arc<Notify>,
+    cancel: Arc<Notify>,
+    whole: bool,
+    every: Option<Duration>,
+    /// When the round it is in began.
+    running: Option<UnixMs>,
+    ended_at: Option<UnixMs>,
+    failure: Option<String>,
+    next_at: Option<UnixMs>,
+}
+
+#[derive(Debug)]
+struct Inner {
+    store: Store,
+    seen: Mutex<BTreeMap<&'static str, Seen>>,
+    tasks: Mutex<Vec<(&'static str, JoinHandle<()>)>>,
+    stop: watch::Sender<bool>,
+}
+
+/// The server's background jobs.
+#[derive(Debug, Clone)]
+pub struct Background(Arc<Inner>);
+
+/// How a request about one job ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    Done,
+    /// There was nothing to do: it runs already, or it doesn't run, or it can't be cut off.
+    Nothing,
+    Unknown,
+}
+
+/// How a pass ended.
+enum Ran {
+    More,
+    Done,
+    Failed(String),
+    /// An admin stopped it.
+    Cut,
+    ServerStops,
+}
+
+impl Background {
+    pub fn new(store: Store) -> Self {
+        Self(Arc::new(Inner {
+            store,
+            seen: Mutex::default(),
+            tasks: Mutex::default(),
+            stop: watch::Sender::new(false),
+        }))
+    }
+
+    pub fn start(&self, job: Job) {
+        let name = job.name;
+        let cancel = Arc::new(Notify::new());
+        self.with(|all| {
+            all.insert(
+                name,
+                Seen {
+                    wake: job.wake.clone(),
+                    cancel: cancel.clone(),
+                    whole: job.whole,
+                    every: (job.every)(),
+                    running: None,
+                    ended_at: None,
+                    failure: None,
+                    next_at: None,
+                },
+            );
+        });
+        let task = tokio::spawn(self.clone().keep(job, cancel, self.0.stop.subscribe()));
+        self.0.tasks.lock().unwrap_or_else(PoisonError::into_inner).push((name, task));
+    }
+
+    /// Stop every job, all at once, waiting up to 10 s.
+    pub async fn stop(&self) {
+        self.0.stop.send_replace(true);
+        let tasks = std::mem::take(&mut *self.0.tasks.lock().unwrap_or_else(PoisonError::into_inner));
+        let until = tokio::time::Instant::now() + STOP_WAIT;
+        for (name, task) in tasks {
+            if tokio::time::timeout_at(until, task).await.is_err() {
+                warn!(name, "the job did not stop within 10 s; leaving it");
+            }
+        }
+    }
+
+    /// Every job, by name.
+    pub fn list(&self) -> Vec<BackgroundJob> {
+        self.with(|all| {
+            all.iter()
+                .map(|(name, s)| BackgroundJob {
+                    name: (*name).to_owned(),
+                    state: match (s.running, s.every) {
+                        (Some(_), _) => JobState::Running,
+                        (None, Some(_)) => JobState::Waiting,
+                        (None, None) => JobState::Paused,
+                    },
+                    began_at: s.running,
+                    ended_at: s.ended_at,
+                    failure: s.failure.clone(),
+                    next_at: s.next_at,
+                    every_secs: s.every.map(|e| e.as_secs()),
+                    can_stop: s.running.is_some() && !s.whole,
+                })
+                .collect()
+        })
+    }
+
+    /// Run a job now instead of at its next time.
+    pub fn run_now(&self, name: &str) -> Asked {
+        self.with(|all| match all.get(name) {
+            None => Asked::Unknown,
+            Some(s) if s.running.is_some() => Asked::Nothing,
+            Some(s) => {
+                s.wake.notify_one();
+                Asked::Done
+            }
+        })
+    }
+
+    /// End the round a job is in; it runs again at its next time.
+    pub fn cut(&self, name: &str) -> Asked {
+        self.with(|all| match all.get(name) {
+            None => Asked::Unknown,
+            Some(s) if s.running.is_none() || s.whole => Asked::Nothing,
+            Some(s) => {
+                s.cancel.notify_waiters();
+                Asked::Done
+            }
+        })
+    }
+
+    fn with<R>(&self, f: impl FnOnce(&mut BTreeMap<&'static str, Seen>) -> R) -> R {
+        f(&mut self.0.seen.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn note(&self, name: &str, f: impl FnOnce(&mut Seen)) {
+        self.with(|all| {
+            if let Some(s) = all.get_mut(name) {
+                f(s);
+            }
+        });
+    }
+
+    async fn keep(self, job: Job, cancel: Arc<Notify>, mut stopped: watch::Receiver<bool>) {
+        let name = job.name;
+        let mut wait = self.first_wait(&job).await;
+        info!(name, first_in_s = wait.map(|w| w.as_secs()), "background job started");
+        loop {
+            if wait != Some(Duration::ZERO) {
+                let next_at =
+                    wait.and_then(|w| i64::try_from(w.as_millis()).ok()).map(|ms| UnixMs(now().0.saturating_add(ms)));
+                self.note(name, |s| s.next_at = next_at);
+                tokio::select! {
+                    () = tokio::time::sleep(wait.unwrap_or(Duration::MAX)) => {}
+                    () = job.wake.notified() => debug!(name, "background job woken"),
+                    _ = stopped.wait_for(|s| *s) => break,
+                }
+            }
+            self.note(name, |s| (s.running, s.next_at) = (Some(now()), None));
+            let ran = loop {
+                match pass(&job, &cancel, &mut stopped).await {
+                    Ran::More if !*stopped.borrow() => {}
+                    Ran::More => break Ran::ServerStops,
+                    other => break other,
+                }
+            };
+            let failure = match ran {
+                Ran::ServerStops => break,
+                Ran::More | Ran::Done => None,
+                Ran::Failed(why) => Some(why),
+                Ran::Cut => {
+                    info!(name, "background job stopped by an admin until its next time");
+                    Some("stopped by an administrator".to_owned())
+                }
+            };
+            self.ended(&job, failure).await;
+            // Never a busy loop, whatever period was set.
+            wait = (job.every)().map(|e| e.max(Duration::from_secs(1)));
+        }
+        self.note(name, |s| s.running = None);
+        info!(name, "background job stopped");
+    }
+
+    async fn ended(&self, job: &Job, failure: Option<String>) {
+        let (ended_at, every) = (now(), (job.every)());
+        self.note(job.name, |s| {
+            s.running = None;
+            s.ended_at = Some(ended_at);
+            s.failure.clone_from(&failure);
+            s.every = every;
+        });
+        if job.when_due {
+            let run = BackgroundRun { ended_at, failure, version: env!("CARGO_PKG_VERSION").to_owned() };
+            if let Err(e) = self.0.store.keep_background_run(job.name, &run).await {
+                warn!(name = job.name, error = %e, "when the job ran could not be kept: it runs again after a restart");
+            }
+        }
+    }
+
+    /// How long until the first round: none, or what is left of the period from before the restart.
+    async fn first_wait(&self, job: &Job) -> Option<Duration> {
+        let every = (job.every)();
+        let (true, Some(period)) = (job.when_due, every) else { return Some(Duration::ZERO) };
+        let last = match self.0.store.background_run(job.name).await {
+            Ok(last) => last,
+            Err(e) => {
+                warn!(name = job.name, error = %e, "when the job last ran could not be read: it runs now");
+                None
+            }
+        };
+        let Some(last) = last else { return Some(Duration::ZERO) };
+        self.note(job.name, |s| {
+            s.ended_at = Some(last.ended_at);
+            s.failure.clone_from(&last.failure);
+        });
+        if last.failure.is_some() || last.version != env!("CARGO_PKG_VERSION") {
+            return Some(Duration::ZERO);
+        }
+        // A clock set back must not hold the job off for longer than its period.
+        let since = Duration::from_millis(u64::try_from(now().0 - last.ended_at.0).unwrap_or(0));
+        Some(period.saturating_sub(since))
+    }
+}
+
+/// One pass, in a task of its own so a panic ends only the pass.
+async fn pass(job: &Job, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -> Ran {
+    let name = job.name;
+    // Making the future may panic too.
+    let made = match std::panic::catch_unwind(AssertUnwindSafe(|| (job.pass)())) {
+        Ok(made) => made,
+        Err(_) => {
+            error!(name, "a background job panicked; trying again next time");
+            return Ran::Failed("it broke off: a fault in chorus".to_owned());
+        }
+    };
+    let mut running = JoinSet::new();
+    running.spawn(made);
+    tokio::select! {
+        done = running.join_next() => match done {
+            Some(Ok(Ok(true))) => Ran::More,
+            Some(Ok(Ok(false))) | None => Ran::Done,
+            Some(Ok(Err(e))) => {
+                warn!(name, error = %e, "background job failed; trying again next time");
+                Ran::Failed(e.to_string())
+            }
+            Some(Err(e)) => {
+                error!(name, error = %e, "a background job panicked; trying again next time");
+                Ran::Failed("it broke off: a fault in chorus".to_owned())
+            }
+        },
+        () = cancel.notified(), if !job.whole => {
+            running.shutdown().await;
+            Ran::Cut
+        }
+        _ = stopped.wait_for(|s| *s) => {
+            if job.whole {
+                running.join_next().await;
+            } else {
+                running.shutdown().await;
+            }
+            Ran::ServerStops
+        }
+    }
+}
+
+/// Run a task that never ends by itself, and start it again when it panics.
+pub async fn kept_alive<F>(name: &'static str, task: impl Fn() -> F)
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    loop {
+        let mut running = JoinSet::new();
+        running.spawn(task());
+        match running.join_next().await {
+            Some(Err(e)) if JoinError::is_panic(&e) => {
+                error!(name, error = %e, "a background task panicked; starting it again in 30 s");
+                tokio::time::sleep(AFTER_PANIC).await;
+            }
+            _ => return,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use chorus_store::testutil::store;
+
+    use super::*;
+
+    const HOUR: Duration = Duration::from_secs(3600);
+
+    fn counting(times: &Arc<AtomicU32>, then: fn(u32) -> Result<bool, Failure>) -> Job {
+        let times = times.clone();
+        Job::new("test", HOUR, move || {
+            let n = times.fetch_add(1, Ordering::SeqCst);
+            async move { then(n) }
+        })
+    }
+
+    async fn until(b: &Background, what: impl Fn(&BackgroundJob) -> bool) -> BackgroundJob {
+        for _ in 0..500 {
+            let j = b.list().remove(0);
+            if what(&j) {
+                return j;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("it never came: {:?}", b.list());
+    }
+
+    fn rested(j: &BackgroundJob) -> bool {
+        j.state == JobState::Waiting && j.ended_at.is_some() && j.next_at.is_some()
+    }
+
+    #[tokio::test]
+    async fn a_panic_is_told_and_the_job_runs_again() {
+        let (store, _dir) = store().await;
+        let b = Background::new(store);
+        let times = Arc::new(AtomicU32::new(0));
+        b.start(counting(&times, |n| if n == 0 { panic!("a bug") } else { Ok(n < 3) }));
+        let j = until(&b, rested).await;
+        assert!(j.failure.is_some(), "{j:?}");
+        assert_eq!(b.run_now("test"), Asked::Done);
+        let j = until(&b, |j| rested(j) && j.failure.is_none()).await;
+        assert_eq!((times.load(Ordering::SeqCst), j.failure), (4, None), "a pass with more to do goes on at once");
+        assert_eq!(b.run_now("nothing"), Asked::Unknown);
+        b.stop().await;
+    }
+
+    #[tokio::test]
+    async fn the_period_counts_over_a_restart_unless_the_last_round_failed() {
+        let (store, _dir) = store().await;
+        let times = Arc::new(AtomicU32::new(0));
+        // Fails the first time, then goes well.
+        for ran in [1, 2, 2] {
+            let b = Background::new(store.clone());
+            b.start(counting(&times, |n| if n == 0 { Err("no network".into()) } else { Ok(false) }).when_due());
+            until(&b, rested).await;
+            b.stop().await;
+            assert_eq!(times.load(Ordering::SeqCst), ran);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_round_can_be_stopped_by_hand() {
+        let (store, _dir) = store().await;
+        let b = Background::new(store);
+        b.start(Job::new("test", HOUR, || async {
+            tokio::time::sleep(HOUR).await;
+            Ok(false)
+        }));
+        until(&b, |j| j.can_stop).await;
+        // The pass may not be waited on yet the first time.
+        for _ in 0..100 {
+            b.cut("test");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let j = until(&b, rested).await;
+        assert!(j.failure.is_some());
+        assert_eq!(b.cut("test"), Asked::Nothing);
+        b.stop().await;
+    }
+}

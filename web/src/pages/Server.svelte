@@ -7,6 +7,7 @@
   import Apps from "../lib/ui/server/Apps.svelte";
   import Folders from "../lib/ui/server/Folders.svelte";
   import Health from "../lib/ui/server/Health.svelte";
+  import Jobs from "../lib/ui/server/Jobs.svelte";
   import Log from "../lib/ui/server/Log.svelte";
   import Options from "../lib/ui/server/Options.svelte";
   import Overview from "../lib/ui/server/Overview.svelte";
@@ -40,6 +41,7 @@
     <Options />
   {:else}
     <Work />
+    <Jobs />
     <Log />
   {/if}
 </div>

@@ -128,6 +128,8 @@ pub struct ApiState {
     /// The stream providers and the extractor (chorus-services `discover`; `Discover::none()`
     /// when this server runs no discovery).
     pub discover: chorus_services::discover::Discover,
+    /// What the server does by itself, and how each job last went.
+    pub background: chorus_services::background::Background,
 }
 
 /// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.
@@ -352,6 +354,9 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(status::empty_cache))
         .routes(routes!(status::sources))
         .routes(routes!(status::log))
+        .routes(routes!(status::background))
+        .routes(routes!(status::run_background))
+        .routes(routes!(status::stop_background))
         .routes(routes!(settings::server_undo))
         .routes(routes!(accounts::admin_set_password))
         .routes(routes!(accounts::admin_logout))

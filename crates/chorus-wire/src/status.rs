@@ -129,6 +129,44 @@ pub enum SourceState {
     Off,
 }
 
+/// `GET /api/admin/background`: one of the jobs the server does again and again by itself [G-456].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct BackgroundJob {
+    /// Its name, in plain words ("release matching"); requests about it send it back.
+    pub name: String,
+    pub state: JobState,
+    /// When the round it is in began.
+    pub began_at: Option<UnixMs>,
+    /// When its last round ended.
+    pub ended_at: Option<UnixMs>,
+    /// Why the last round failed; `None`: it went well, or there was none yet.
+    pub failure: Option<String>,
+    pub next_at: Option<UnixMs>,
+    /// Its period; `None`: only when something wakes it.
+    pub every_secs: Option<u64>,
+    /// The round it is in can be stopped.
+    pub can_stop: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum JobState {
+    Running,
+    /// For its next time.
+    Waiting,
+    /// Switched off in the settings.
+    Paused,
+}
+
+/// `POST /api/admin/background/run` and `…/stop`: which job.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct JobName {
+    pub name: String,
+}
+
 /// `GET /api/admin/log`: the server's recent warnings and errors, newest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

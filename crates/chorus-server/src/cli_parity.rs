@@ -78,6 +78,9 @@ const NO_COMMAND: &[(&str, &str)] = &[
     ("admin_overview", "the running server's state; a new process has none"),
     ("admin_sources", "what the running server heard from outside services"),
     ("admin_log", "the running server's log: the shell reads the log itself"),
+    ("admin_background", "what the running server does by itself, and how it went"),
+    ("admin_run_background", "a job of the running server"),
+    ("admin_stop_background", "a job of the running server"),
     ("admin_storage", "`du` on the data directory"),
     ("admin_empty_cache", "`rm` in the cache directory (caches may be deleted at any time)"),
     (

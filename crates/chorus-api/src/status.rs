@@ -9,12 +9,13 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use axum::extract::{Path as UrlPath, Query, State};
 use chorus_domain::scope::AdminScope;
 use chorus_domain::time::UnixMs;
+use chorus_services::background::Asked;
 use chorus_services::disk_cache::Budget;
 use chorus_services::health::{self, Health};
 use chorus_services::scrobble::now;
 use chorus_wire::status::{
-    CacheName, CacheUse, DiskSpace, LibrarySize, LogLevel, LogLine, Problem, ServerOverview, ServerTab, SourceHealth,
-    SourceState, Storage,
+    BackgroundJob, CacheName, CacheUse, DiskSpace, JobName, LibrarySize, LogLevel, LogLine, Problem, ServerOverview,
+    ServerTab, SourceHealth, SourceState, Storage,
 };
 use serde::Deserialize;
 
@@ -265,6 +266,49 @@ fn source(name: String, h: &Health, now: UnixMs) -> SourceHealth {
         ok_count: h.ok_count,
         failed_count: h.failed_count,
         waiting_until: h.waiting_until.filter(|w| *w > now),
+    }
+}
+
+/// What the server does again and again by itself, by name, and how each last went.
+#[utoipa::path(get, path = "/api/admin/background", tag = "admin", operation_id = "admin_background",
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = Vec<BackgroundJob>), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+pub async fn background(_: Authed<AdminScope>, State(state): State<Arc<ApiState>>) -> Json<Vec<BackgroundJob>> {
+    Json(state.background.list())
+}
+
+/// Run one job now instead of at its next time (nothing if it runs already); answers them all.
+#[utoipa::path(post, path = "/api/admin/background/run", tag = "admin", operation_id = "admin_run_background",
+    request_body = JobName,
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = Vec<BackgroundJob>), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody, description = "this server has no such job")))]
+pub async fn run_background(
+    _: Authed<AdminScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(job): Json<JobName>,
+) -> Result<Json<Vec<BackgroundJob>>, ApiError> {
+    asked(&state, state.background.run_now(&job.name))
+}
+
+/// Stop the round one job is in (nothing if it isn't in one); it runs again at its next time.
+#[utoipa::path(post, path = "/api/admin/background/stop", tag = "admin", operation_id = "admin_stop_background",
+    request_body = JobName,
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = Vec<BackgroundJob>), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody, description = "this server has no such job")))]
+pub async fn stop_background(
+    _: Authed<AdminScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(job): Json<JobName>,
+) -> Result<Json<Vec<BackgroundJob>>, ApiError> {
+    asked(&state, state.background.cut(&job.name))
+}
+
+fn asked(state: &ApiState, asked: Asked) -> Result<Json<Vec<BackgroundJob>>, ApiError> {
+    match asked {
+        Asked::Unknown => Err(ApiError::NotFound("job")),
+        Asked::Done | Asked::Nothing => Ok(Json(state.background.list())),
     }
 }
 

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use chorus_domain::playlist::{EntryHints, EntryMatch};
 use chorus_domain::settings::{ServerSettingKey, SettingValue};
 use chorus_domain::user::UserName;
-use chorus_server::playlists::Mirroring;
+use chorus_server::playlists::mirroring;
 use chorus_services::playlist_files::sync::{SyncError, sync_configured};
 use chorus_services::testutil::wav;
 use chorus_store::{Actor, NewEntry, Place, Store, StoreOptions};
@@ -43,7 +43,9 @@ async fn set(store: &Store, key: ServerSettingKey, value: SettingValue) {
 async fn mirror_pass(store: &Store) {
     let settings = store.server_settings().await.unwrap();
     let (_tx, rx) = tokio::sync::watch::channel(settings);
-    Mirroring::start(store.clone(), rx).stop().await;
+    let background = chorus_services::background::Background::new(store.clone());
+    background.start(mirroring(store.clone(), rx));
+    background.stop().await;
 }
 
 #[tokio::test]
@@ -126,4 +128,54 @@ async fn scan_time_import_can_be_turned_off() {
     set(&store, ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(false)).await;
     chorus_server::scan_dirs_and_relink(&store, &chorus_services::hearing::Ears::default()).await.unwrap();
     assert_eq!(store.playlists(admin).await.unwrap().len(), 0, "nothing imported");
+}
+
+#[tokio::test]
+async fn a_changed_playlist_is_written_at_once_and_no_file_is_when_they_are_off() {
+    let tmp = tempfile::tempdir().unwrap();
+    let lib = tmp.path().join("lib");
+    std::fs::create_dir_all(&lib).unwrap();
+    let store = Store::open(&tmp.path().join("c.db"), &StoreOptions::default()).await.unwrap();
+    store.seed_library_dir(&lib.to_string_lossy()).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user(&UserName::parse("admin").unwrap(), true).await.unwrap();
+    let night = tx.create_playlist(owner, None, "Night").await.unwrap();
+    tx.commit().await.unwrap();
+
+    // An hour between the whole passes: what is written sooner is written for the change.
+    set(&store, ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(3600)).await;
+    let (live, settings) = tokio::sync::watch::channel(store.server_settings().await.unwrap());
+    let background = chorus_services::background::Background::new(store.clone());
+    background.start(mirroring(store.clone(), settings));
+    let file = lib.join("Playlists/admin/Night.m3u8");
+    until(|| file.is_file()).await;
+
+    let add = async |title: &str| {
+        let mut tx = store.write().await.unwrap();
+        let hints = EntryHints { title: Some(title.into()), ..EntryHints::default() };
+        let entry = NewEntry { matched: EntryMatch::Unresolved, hints };
+        tx.add_playlist_entries(owner, night, Place::End, &[entry]).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    let says = |title: &str| std::fs::read_to_string(&file).unwrap().contains(title);
+    add("Near Dark").await;
+    until(|| says("Near Dark")).await;
+
+    live.send_modify(|s| s.playlist_files = false);
+    add("Endorphin").await;
+    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+    assert!(!says("Endorphin"), "off: nothing is written");
+    live.send_modify(|s| s.playlist_files = true);
+    until(|| says("Endorphin")).await;
+    background.stop().await;
+}
+
+async fn until(what: impl Fn() -> bool) {
+    for _ in 0..200 {
+        if what() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("it never came");
 }

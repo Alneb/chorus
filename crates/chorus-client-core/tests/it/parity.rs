@@ -74,6 +74,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("admin_storage", "admin: the server's disk right now"),
     ("admin_sources", "admin: what the running server heard from outside services"),
     ("admin_log", "admin: the running server's recent log"),
+    ("admin_background", "admin: what the running server does by itself"),
     ("scan_status", "curation: live server state"),
     ("tag_writes", "curation: what the server did to its own files"),
     ("tag_write", "curation: what the server does to its own files"),

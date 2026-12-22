@@ -14,11 +14,10 @@ use chorus_domain::id::{Isrc, Mbid};
 use chorus_domain::matching::MbRecording;
 use chorus_metadata_sources::musicbrainz::{self, MusicBrainz};
 use chorus_providers::http::ProviderError;
+use chorus_services::background::Job;
 use chorus_services::scrobble::Scrobbles;
 use chorus_services::scrobble::musicbrainz::{LookupError, NETWORK_PER_PASS, RecordingLookup, sweep};
-use tracing::{info, warn};
-
-use crate::sweeping::Sweeping;
+use tracing::info;
 
 /// MusicBrainz flags. Global, so `chorusd listens resolve` sees them too.
 #[derive(Debug, Clone, clap::Args)]
@@ -103,26 +102,22 @@ const WHEN_BUSY: Duration = Duration::from_secs(130);
 
 /// The background sweep of `chorusd serve`: at start, every `every`, and whenever `scrobbles`'
 /// MusicBrainz wake is notified.
-pub fn resolving(scrobbles: &Scrobbles, lookup: MbLookup, every: Duration) -> Sweeping {
+pub fn resolving(scrobbles: &Scrobbles, lookup: MbLookup, every: Duration) -> Job {
     scrobbles.enable_musicbrainz();
     let (store, lookup) = (scrobbles.store().clone(), Arc::new(lookup));
-    Sweeping::start("MusicBrainz listen resolver", every, scrobbles.musicbrainz_wake(), move || {
+    Job::new("song names at MusicBrainz", every, move || {
         let (store, lookup) = (store.clone(), lookup.clone());
         async move {
-            match sweep(&store, lookup.as_ref(), NETWORK_PER_PASS).await {
+            let r = sweep(&store, lookup.as_ref(), NETWORK_PER_PASS).await?;
+            if r.stopped.is_some() && r.looked_up > 0 {
                 // MusicBrainz was busy: on again once it has been left alone, not at the next period.
-                Ok(r) if r.stopped.is_some() && r.looked_up > 0 => {
-                    tokio::time::sleep(WHEN_BUSY).await;
-                    true
-                }
-                Ok(r) => r.is_full(NETWORK_PER_PASS),
-                Err(e) => {
-                    warn!(error = %e, "MusicBrainz sweep failed; trying again next time");
-                    false
-                }
+                tokio::time::sleep(WHEN_BUSY).await;
+                return Ok(true);
             }
+            Ok(r.is_full(NETWORK_PER_PASS))
         }
     })
+    .woken_by(scrobbles.musicbrainz_wake())
 }
 
 #[cfg(test)]

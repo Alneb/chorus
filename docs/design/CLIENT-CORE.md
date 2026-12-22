@@ -305,6 +305,9 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `admin_empty_cache` | `POST /api/admin/storage/{cache}/empty` | online | `admin_empty_cache` |
 | `admin_sources` | `GET /api/admin/sources` | online | `admin_sources` |
 | `admin_log` | `GET /api/admin/log` | online | `admin_log` |
+| `admin_background` | `GET /api/admin/background` | online | `admin_background` [G-456] |
+| `admin_run_background` | `POST /api/admin/background/run` | online | `admin_run_background` [G-456] |
+| `admin_stop_background` | `POST /api/admin/background/stop` | online | `admin_stop_background` [G-456] |
 | `admin_import_playlist_dir` | `POST /api/admin/playlists/imports` | online | — (browser only, or a person's own account action) |
 | `admin_library_dirs` | `GET /api/admin/library-dirs` | online | `admin_library_dirs` |
 | `admin_logout_user` | `POST /api/admin/users/{user}/logout` | online | — (browser only, or a person's own account action) |

@@ -237,7 +237,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-061 | missing | M1 | `retired_uid` triggers for tracks and copies |
 | G-063 | missing | M1 | Stale comments in the schema and store modules (the tables-only banner, A3 wording, old migration numbers, scanner stage 5) |
 | G-077 | partial | M3 | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 28 operations… |
-| G-196 | missing | M1 | Playlist file writes behind a `playlist_files` toggle (default on), written when a playlist changes (debounced), `playlist_sync_secs = 0` no… |
+| G-196 | done | M1 | Playlist file writes behind a `playlist_files` toggle (default on), written when a playlist changes (debounced), `playlist_sync_secs = 0` no… |
 | G-218 | missing | M1 | Subsonic: `startScan` and `getScanStatus` (the native API has scans; the dispatcher has no such method) |
 
 #### Stage 2 Shuffle and queue: its gaps
@@ -338,7 +338,8 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-008 | missing | M1 | The Authelia client for the device grant, untested against Authelia (deploy session) |
 | G-029 | partial | M1 | The 100k-track perf run on the final schema (A7): run in session 013, every budget met except peak PSS 282 MiB (budget 256); search p99 is the… |
 | G-028 | missing | M1 | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator |
-| G-454, G-455, G-456, G-458 | missing | M1 | Sync by batches, a socket whose death shows, one runtime for background work, bursts of skips |
+| G-456 | done | M1 | Sync by batches, a socket whose death shows, one runtime for background work, bursts of skips |
+| G-454, G-455, G-458 | missing | M1 | Sync by batches, a socket whose death shows, one runtime for background work, bursts of skips |
 | G-470, G-471, G-472, G-473, G-474, G-475 | missing | M1 | Sync and offline: likes past 10,000, an unsent playlist deleted, a server at a new address, a write that always fails, a late seek, plays from a wrong clock |
 | G-457 | missing | M2 | The scrobble outbox's waiting after a failure |
 | G-003 | missing | M1 | Persist the last scan's identify summary (in memory only) |

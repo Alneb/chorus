@@ -47,6 +47,8 @@ pub enum SyncError {
     /// Read-only library mode: the playlist files are not written (design/SETTINGS.md).
     #[error("the library is read-only (setting library_read_only): playlist files are not written")]
     ReadOnlyLibrary,
+    #[error("playlist files are off (setting playlist_files)")]
+    Off,
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> SyncError + '_ {
@@ -101,13 +103,34 @@ pub(super) async fn sync_all_held(store: &Store, places: &Places, w: &LibraryWri
     Ok(report)
 }
 
+/// Sync `playlists` only: the ones that changed.
+pub async fn sync_some(
+    store: &Store,
+    places: &Places,
+    playlists: &[PlaylistId],
+    w: &LibraryWrite,
+) -> Result<SyncReport, SyncError> {
+    let _one_at_a_time = SYNCING.lock().await;
+    let mut report = SyncReport::default();
+    let mut cache = FindCache::default();
+    for p in playlists {
+        report.add(sync_playlist(store, places, *p, &mut cache, w).await?);
+    }
+    tracing::debug!(?report, playlists = playlists.len(), "changed playlists written to their files");
+    Ok(report)
+}
+
 /// [`sync_all`] with the directories and playlist folder configured now; nothing (logged) when
 /// there is no library directory yet.
 ///
 /// # Errors
-/// [`SyncError::ReadOnlyLibrary`] in read-only library mode; a store or file error.
+/// [`SyncError::ReadOnlyLibrary`] in read-only library mode, [`SyncError::Off`] with the files turned off;
+/// a store or file error.
 pub async fn sync_configured(store: &Store) -> Result<SyncReport, SyncError> {
     let w = permit(store).await?.ok_or(SyncError::ReadOnlyLibrary)?;
+    if !store.server_settings().await?.playlist_files {
+        return Err(SyncError::Off);
+    }
     let Some(places) = Places::configured(store).await? else {
         tracing::warn!("no library directory: playlist files not synced");
         return Ok(SyncReport::default());

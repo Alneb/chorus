@@ -26,6 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
+use chorus_services::background::kept_alive;
 use chorus_services::playlist_files::places::Places;
 use chorus_services::scanner::{Entry, watched};
 use chorus_services::scans::Scans;
@@ -64,7 +65,9 @@ impl Watcher {
     /// [`Self::start`] with the quiet and hold-back windows given (tests use short ones).
     pub(crate) fn with_times(store: Store, scans: Scans, quiet: Duration, most: Duration) -> Self {
         let (stop, stopped) = watch::channel(false);
-        let task = tokio::spawn(run(store, scans, Times { quiet, most }, Arc::default(), stopped));
+        let task = tokio::spawn(kept_alive("library watcher", move || {
+            run(store.clone(), scans.clone(), Times { quiet, most }, Arc::default(), stopped.clone())
+        }));
         Self { stop, task }
     }
 

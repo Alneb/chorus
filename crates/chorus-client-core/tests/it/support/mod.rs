@@ -68,6 +68,7 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
         search: chorus_services::search::Search::empty(store.clone()),
         scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
         scans: chorus_services::scans::Scans::new(store.clone()),
+        background: chorus_services::background::Background::new(store.clone()),
         store: store.clone(),
         root: LibRoot::new(dir.path().join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),

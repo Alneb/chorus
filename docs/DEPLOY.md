@@ -104,8 +104,8 @@ files are always relative to the file.
 
 **Playlist files already in the library** (`.m3u8`, `.xspf`, `.jspf`, and Navidrome's smart `.nsp`) are imported after every
 scan as the oldest enabled admin's playlists, in either case: importing only reads. Turn that off
-with `chorusd settings set playlist_import_at_scan false --by <admin>`. (Before this, a read-only
-setup used `CHORUS_PLAYLIST_SYNC_SECS=0`, which pauses the mirror but imports nothing.)
+with `chorusd settings set playlist_import_at_scan false --by <admin>`. To write no playlist files at
+all: `chorusd settings set playlist_files false --by <admin>`.
 
 More library folders: `chorusd dir add /music2 --label "Second disk"` (mount it into the
 container first). A folder that is unreachable at scan time (an unmounted disk) is skipped and its

@@ -7,6 +7,7 @@
 
 pub mod accounts;
 pub mod art;
+pub mod background;
 pub mod catalog;
 pub mod connect;
 pub mod copies;

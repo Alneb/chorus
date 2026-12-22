@@ -6,18 +6,11 @@
 use std::time::Duration;
 
 use chorus_services::art::ArtCache;
+use chorus_services::background::Job;
 use chorus_store::Store;
-use tokio::sync::watch;
-use tokio::task::JoinHandle;
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 
 const EVERY: Duration = Duration::from_secs(3600);
-
-#[derive(Debug)]
-pub struct Housekeeping {
-    stop: watch::Sender<bool>,
-    task: JoinHandle<()>,
-}
 
 /// What one pass did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -53,40 +46,22 @@ async fn lighten(art: &ArtCache) {
     }
 }
 
-impl Housekeeping {
-    pub fn start(store: Store, art: ArtCache) -> Self {
-        let (stop, mut stopped) = watch::channel(false);
-        let task = tokio::spawn(async move {
-            loop {
-                match pass(&store).await {
-                    Ok(s) if s == Swept::default() => debug!("housekeeping: nothing to do"),
-                    Ok(s) => info!(
-                        sessions = s.sessions,
-                        entries = s.entries_matched,
-                        renamed = s.renamed,
-                        changes = s.changes,
-                        "housekeeping: sessions purged, playlist entries matched, swapped names put right, old changes dropped"
-                    ),
-                    Err(e) => warn!(error = %e, "housekeeping failed; trying again next time"),
-                }
-                tokio::select! {
-                    () = lighten(&art) => {}
-                    _ = stopped.changed() => break,
-                }
-                tokio::select! {
-                    () = tokio::time::sleep(EVERY) => {}
-                    _ = stopped.changed() => break,
-                }
+pub fn job(store: Store, art: ArtCache) -> Job {
+    Job::new("housekeeping", EVERY, move || {
+        let (store, art) = (store.clone(), art.clone());
+        async move {
+            match pass(&store).await? {
+                s if s == Swept::default() => debug!("housekeeping: nothing to do"),
+                s => info!(
+                    sessions = s.sessions,
+                    entries = s.entries_matched,
+                    renamed = s.renamed,
+                    changes = s.changes,
+                    "housekeeping: sessions purged, playlist entries matched, swapped names put right, old changes dropped"
+                ),
             }
-        });
-        Self { stop, task }
-    }
-
-    /// Stop (waiting up to 10 s for a pass in flight).
-    pub async fn stop(self) {
-        let _ = self.stop.send(true);
-        if tokio::time::timeout(Duration::from_secs(10), self.task).await.is_err() {
-            warn!("housekeeping did not stop within 10 s; leaving it");
+            lighten(&art).await;
+            Ok(false)
         }
-    }
+    })
 }

@@ -354,6 +354,9 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&granted.admin_empty_cache(chorus_wire::status::CacheName::Art).await);
     seen.note(&granted.admin_sources().await);
     seen.note(&granted.admin_log(Some(chorus_wire::status::LogLevel::Error)).await);
+    seen.note(&granted.admin_background().await);
+    seen.note(&granted.admin_run_background("housekeeping").await);
+    seen.note(&granted.admin_stop_background("housekeeping").await);
     seen.note(&granted.preview_download_pattern(&de(json!({"pattern": "{artist}/{title}"}))).await);
     let changed = granted.set_admin_settings(&de(json!({"stream_cache_gb": 7}))).await;
     let change = changed.ok().and_then(|p| p.history.into_iter().next()).expect("the granted key changed a setting");
