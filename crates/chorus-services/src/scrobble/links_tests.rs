@@ -15,7 +15,7 @@ use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::testutil::{add_file, file, store};
 use chorus_store::{ListenRange, MbCached, RetryBefore};
 
-use super::musicbrainz::{LookupError, RecordingLookup, sweep_user};
+use super::musicbrainz::{LookupError, RecordingLookup, SweepReport, link_cached, sweep_user};
 use super::*;
 
 const ARCHANGEL_MBID: &str = "4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e";
@@ -195,6 +195,26 @@ async fn a_miss_is_cached_with_a_backoff_and_a_failure_is_not_cached() {
     }
     sweep_user(store, &empty, w.user, 10).await.unwrap();
     assert_eq!(empty.calls().len(), 1, "not asked again before the wait is over");
+}
+
+/// Only the most listened texts MusicBrainz knows were looked for in the library again.
+#[tokio::test]
+async fn cached_matches_are_checked_to_the_last_page() {
+    let w = world().await;
+    let store = w.s.store();
+    listen(&w, 1_700_000_000_000, "Burial", "Ghost Hardware", Some(293)).await;
+    listen(&w, 1_700_000_600_000, "Burial", "Ghost Hardware", Some(293)).await;
+    let text = listen(&w, 1_700_001_200_000, "Burial", "Kindred", Some(690)).await;
+    let hits = [(ARCHANGEL_MBID, "Ghost Hardware", 293), (KINDRED, "Kindred", 690)];
+    let mb = FakeMb::new(hits.iter().map(|(id, title, secs)| mb_hit(id, "Burial", title, *secs, None)).collect());
+    assert_eq!(sweep_user(store, &mb, w.user, 10).await.unwrap().matched, 2);
+    let mut f = file("Sync/kindred.opus", "Kindred", 3, Codec::Opus);
+    f.tags.recording_mbid = Some(Mbid::parse(KINDRED).unwrap());
+    let (kindred, _) = add_file(store, &f).await;
+    let mut r = SweepReport::default();
+    link_cached(store, w.user, 1, &mut r).await.unwrap();
+    assert_eq!(r.linked, 1);
+    assert_eq!(store.link_of(w.user, &text.key()).await.unwrap().unwrap().recording, kindred);
 }
 
 /// The backlog (owner, 2026-12-15: about 3,000 songs "being identified") is asked about most listened
