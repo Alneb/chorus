@@ -3,7 +3,8 @@
 //! Subsonic 1.16.1 + OpenSubsonic. **M1 scope** (the owner chose "OpenSubsonic first"): browse
 //! (`getArtists`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList2`, `getMusicFolders`),
 //! `search3` (ranked by chorus-search; the older `getAlbumList`, `search2` and `search` are the
-//! same reads in the non-ID3 shapes, albums as directories), `getRandomSongs` (the user's shuffler), `getGenres`, `getSongsByGenre` ([`genres`]), `getArtistInfo(2)` and `getAlbumInfo(2)` ([`info`]), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
+//! same reads in the non-ID3 shapes, albums as directories), `getIndexes` and `getMusicDirectory`
+//! ([`folders`]), `getRandomSongs` (the user's shuffler), `getGenres`, `getSongsByGenre` ([`genres`]), `getArtistInfo(2)` and `getAlbumInfo(2)` ([`info`]), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
 //! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
 //! (embedded art, else the folder image; `size` thumbnails), `ping`, `getLicense`,
 //! `getOpenSubsonicExtensions`, and `scrobble` (M2: `submission=true` stores a listen counted by
@@ -21,6 +22,7 @@
 //! library itself: no curation over Subsonic (owner, session 006). `startScan` re-reads the files,
 //! and needs the `curate` scope no Subsonic app has by default.
 
+mod folders;
 mod genres;
 mod ids;
 mod info;
@@ -118,6 +120,8 @@ enum Method {
     GetMusicFolders,
     GetArtists,
     GetArtist,
+    GetIndexes,
+    GetMusicDirectory,
     GetAlbum,
     GetSong,
     /// The album lists and searches, ID3 and older forms.
@@ -166,6 +170,8 @@ impl Method {
             "getMusicFolders" => Self::GetMusicFolders,
             "getArtists" => Self::GetArtists,
             "getArtist" => Self::GetArtist,
+            "getIndexes" => Self::GetIndexes,
+            "getMusicDirectory" => Self::GetMusicDirectory,
             "getAlbum" => Self::GetAlbum,
             "getSong" => Self::GetSong,
             "getAlbumList" => Self::List(Listing::AlbumList),
@@ -215,6 +221,8 @@ impl Method {
             Self::Ping | Self::GetLicense | Self::TokenInfo | Self::GetUser => Kind::Connection,
             Self::GetArtists
             | Self::GetArtist
+            | Self::GetIndexes
+            | Self::GetMusicDirectory
             | Self::GetAlbum
             | Self::GetSong
             | Self::List(_)
@@ -481,6 +489,8 @@ async fn dispatch(
             let albums = svc.library().albums_by_artist(id, Editions::Every).await.map_err(|e| internal(&e))?;
             ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, &st))?))
         }
+        Method::GetIndexes => folders::indexes(svc, p, f, &st).await?,
+        Method::GetMusicDirectory => folders::directory(svc, p, f, &st).await?,
         Method::GetAlbum => album(svc, p, f, &st).await?,
         Method::GetSong => song(svc, p, f, &st).await?,
         Method::List(list) => lists(app, list, p, f, &st, device.map(|d| d.user.id)).await?,

@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 
+use chorus_domain::time::UnixMs;
 use chorus_search::{Doc, Field, Library, Signals};
 
 use crate::{Result, Store, StoreError};
@@ -258,5 +259,17 @@ impl Store {
         .fetch_optional(self.reader())
         .await?
         .unwrap_or(0))
+    }
+
+    /// When the shared library last changed: the time of [`Self::library_generation`]'s entry.
+    pub async fn library_changed_at(&self) -> Result<Option<UnixMs>> {
+        // The same WHERE as the index's, for the same reason.
+        let at = sqlx::query_scalar!(
+            r#"SELECT at FROM change WHERE entity IN ('artist', 'release', 'recording', 'assets')
+               ORDER BY seq DESC LIMIT 1"#
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(at.map(UnixMs))
     }
 }

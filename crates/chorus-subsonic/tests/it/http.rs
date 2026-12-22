@@ -266,6 +266,34 @@ async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
     assert_eq!(latest().await.unwrap().len(), 1);
 }
 
+/// Folder-mode clients walk the library as directories, with the ID3 calls' ids [G-243].
+#[tokio::test]
+async fn folders_go_from_letter_to_artist_to_album_to_song() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let auth = auth.as_str();
+    let (song, album, artist) = ids(&app, auth).await;
+    json(&app, &format!("/rest/star?{auth}&artistId={artist}")).await;
+
+    let all = json(&app, &format!("/rest/getIndexes?{auth}&musicFolderId=1")).await["indexes"].clone();
+    assert_eq!((&all["index"][0]["name"], &all["index"][0]["artist"][0]["id"]), (&json!("C"), &json!(artist)), "{all}");
+    let at = all["lastModified"].as_i64().unwrap();
+    assert!(at > 0 && all["ignoredArticles"].is_string(), "{all}");
+    let same = json(&app, &format!("/rest/getIndexes?{auth}&ifModifiedSince={at}")).await["indexes"].clone();
+    assert_eq!((&same["index"], &same["lastModified"]), (&json!([]), &json!(at)), "nothing new");
+    let older = json(&app, &format!("/rest/getIndexes?{auth}&ifModifiedSince={}", at - 1)).await;
+    assert_eq!(older["indexes"]["index"].as_array().unwrap().len(), 1);
+
+    let dir = json(&app, &format!("/rest/getMusicDirectory?{auth}&id={artist}")).await["directory"].clone();
+    assert_eq!((&dir["name"], dir["starred"].is_string()), (&json!("Caribou"), true), "{dir}");
+    assert_eq!((&dir["child"][0]["id"], &dir["child"][0]["isDir"]), (&json!(album), &json!(true)), "{dir}");
+    let dir = json(&app, &format!("/rest/getMusicDirectory?{auth}&id={album}")).await["directory"].clone();
+    assert_eq!((&dir["name"], &dir["parent"]), (&json!("Swim"), &json!(artist)), "{dir}");
+    assert_eq!((&dir["child"][0]["id"], &dir["child"][0]["isDir"]), (&json!(song), &json!(false)), "{dir}");
+
+    assert_eq!(json(&app, &format!("/rest/getMusicDirectory?{auth}&id={song}")).await["error"]["code"], 70);
+    assert_eq!(json(&app, &format!("/rest/getMusicDirectory?{pano}&id={album}")).await["error"]["code"], 50);
+}
+
 #[tokio::test]
 async fn the_non_id3_forms_list_albums_as_directories() {
     let (app, _dir, auth, pano) = fixture().await;
