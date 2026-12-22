@@ -120,11 +120,14 @@ def main() -> int:
         print("queryplan: self-test ok")
         return 0
     found = measure()
+    known = json.loads(KNOWN.read_text()) if KNOWN.exists() else {}
     if a.accept:
+        # Another SQLite plans some queries otherwise (GitHub's Python has an older one): what it found stays listed.
+        for k, v in found.items():
+            v["plan"] = sorted({*v["plan"], *known.get(k, {}).get("plan", [])})
         KNOWN.write_text(json.dumps(found, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
         print(f"queryplan: {len(found)} listed in {KNOWN.relative_to(ROOT)}")
         return 0
-    known = json.loads(KNOWN.read_text()) if KNOWN.exists() else {}
     new = {k: v for k, v in found.items() if k not in known or set(v["plan"]) - set(known[k]["plan"])}
     for k, v in (new if a.check else found).items():
         print(f"{k}  {', '.join(v['plan'])}\n    {v['query'][:240]}")

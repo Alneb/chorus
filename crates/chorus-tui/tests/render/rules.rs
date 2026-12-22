@@ -6,7 +6,8 @@ use chorus_tui::app::Overlay;
 use super::*;
 
 pub async fn fill_a_playlist(app: &mut App, inputs: &mut Inputs) {
-    let track = app.library.tracks.values().next().unwrap();
+    // One with a file: the stream played before is in the tree too, and no rule finds it.
+    let track = app.library.tracks.values().find(|t| t.title == "Archangel").unwrap();
     let title = track.title.clone();
     app.run(Action::ShowPlaylists);
     key(app, KeyCode::Char('B'));

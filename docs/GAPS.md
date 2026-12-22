@@ -54,20 +54,20 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 34 | 8 | 28 | 70 |
-| B: discovery (M8 stream tier) | 18 | 18 | 25 | 61 |
+| A: base schema + close-out | 40 | 8 | 22 | 70 |
+| B: discovery (M8 stream tier) | 19 | 18 | 24 | 61 |
 | C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
-| D: web (M6) | 22 | 12 | 19 | 53 |
-| E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
-| F: later milestones (M7, M9–M14) | 5 | 8 | 34 | 47 |
-| **all** | 134 | 69 | 157 | 360 |
+| D: web (M6) | 23 | 12 | 18 | 53 |
+| E: clean and complete (M4 + M5) | 20 | 11 | 29 | 60 |
+| F: later milestones (M7, M9–M14) | 6 | 8 | 33 | 47 |
+| **all** | 150 | 68 | 142 | 360 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 16 | 4 | 34 | 54 |
-| M2 | 11 | 2 | 12 | 25 |
+| M1 | 20 | 4 | 30 | 54 |
+| M2 | 17 | 2 | 6 | 25 |
 | M3 | 42 | 12 | 7 | 61 |
-| M4 | 15 | 9 | 22 | 46 |
+| M4 | 21 | 8 | 17 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
 | M6 | 18 | 11 | 19 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -86,7 +86,7 @@ would belong to.
 |---|---|---|---|---|---|
 | G-001 | missing | M1 | D | Deleting a user: shared playlists go to the oldest other editor, private ones are deleted (schema audit Q3); listens and scrobble accounts still to design | [API-ADMIN](design/API-ADMIN.md), [API-FINISH](history/API-FINISH.md), [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-002 | done | M2 | D | Import progress that survives a restart: built in session 013 (owner 2026-12-11: resumable): `import_job`/`import_file` tables, the spool kept per job, `imports::resume` at `chorusd serve` start-up, public `ImportJobUid` ids, the list from the database | [API-ADMIN](design/API-ADMIN.md) |
-| G-003 | missing | M1 | D | Persist the last scan's identify summary (in memory only) | [API-CURATION](design/API-CURATION.md) |
+| G-003 | done | M1 | D | Persist the last scan's identify summary (in memory only) **Built (2026-12-22):** `scan.found`, with the scan | [API-CURATION](design/API-CURATION.md) |
 | G-004 | missing | M5 | E | A durable general jobs table; cancelling a scan | [API-CURATION](design/API-CURATION.md), [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-005 | done | M1 | A | Unmatched playlist entries re-matched after scans and merges; expired sessions purged (hourly housekeeping, session 008) | [API-FINISH](history/API-FINISH.md) |
 | G-006 | done | M1 | A | A6 close-out: user and device uuids, `disabled`, per-user settings, lossless-first copy pick, copy pin, `rated_at`, default edition pin (session 008) | [API-FINISH](history/API-FINISH.md), [API-PER-USER](design/API-PER-USER.md) |
@@ -131,20 +131,20 @@ would belong to.
 | G-045 | missing | — | F | Web/WebDAV library locations (`library_dir.kind`) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md), [STORE](design/STORE.md) |
 | G-046 | done | M2 | A | LB loves for likes linked after the fact (session 004) | [SCROBBLES](design/SCROBBLES.md) |
 | G-047 | missing | M2 | F | Audioscrobbler 1.2, Last.fm's browser auth as ingress, LB `listen-count` (no client of the owner's needs them) | [SCROBBLES](design/SCROBBLES.md) |
-| G-048 | missing | M2 | F | A listen deleted while its delivery is in flight may reach LB (a "delete at LB by time" tool) | [SCROBBLES](design/SCROBBLES.md) |
+| G-048 | done | M2 | F | A listen deleted while its delivery is in flight may reach LB (a "delete at LB by time" tool) **Built (2026-12-22):** an acceptance for a deleted listen queues its delete; ids are never used again | [SCROBBLES](design/SCROBBLES.md) |
 | G-049 | done | M2 | A | Q15: tombstones for deleted listens, so resubmits are ignored (session 012; the API import report carries the count as `deleted_before`) | [SCROBBLES](design/SCROBBLES.md), [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md), [ROADMAP](ROADMAP.md) |
 | G-050 | done | M2 | D | Q11: `/api/sinks` built; the settings page waits for the web **Built (session 017):** Settings → Scrobbling: ListenBrainz (any server) and Last.fm accounts with their state, pause, send again, disconnect; importing a history with its report. | [SCROBBLES](design/SCROBBLES.md) |
 | G-051 | done | M2 | A | Q12: love on ListenBrainz by MSID (answered 2026-12-09; built: `listen.lb_msid`, kept by LB ingress) | [SCROBBLES](design/SCROBBLES.md), [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md), [ROADMAP](ROADMAP.md) |
 | G-052 | done | M2 | A | Q13: stars survive rescans (superseded by "hidden, never deleted", schema audit 2026-12-09) | [SCROBBLES](design/SCROBBLES.md) |
 | G-053 | done | M2 | A | Q16: a Subsonic rating of 5 loves, 1 hates (the 1–5 rating kept; `Stars::feeling` and the `setRating` wiring through `Scrobbles::rate_track`, session 012) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-054 | done | M2 | A | Q17: MusicBrainz lookups on by default, with an off switch (`--musicbrainz false`, session 012) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
-| G-055 | missing | M2 | A | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
+| G-055 | done | M2 | A | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin **Built (2026-12-22):** deliveries wait, one tries again each hour, the administrators are alerted | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-056 | missing | M6 | D | Skip statistics from short plays | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-057 | partial | M4 | E | The "tables only" group filled by later milestones (works, series, labels, images, tags, genres…; `lyrics` filled in session 012). Tags and genres are filled (session 017, G-245); left: works, series, labels and the other groups (images: G-102) | [STORE](design/STORE.md) |
 | G-058 | missing | M1 | A | `FileLoc`/`LibDirs` newtypes, so forgetting a file's directory is a compile error | [STORE](design/STORE.md) |
-| G-059 | missing | M1 | E | Tag reading: vinyl-style track numbers ("A1"); ffmpeg's `TXXX:RELEASETYPE`/`TXXX:MEDIA` and APEv2 `DATE` | [STORE](design/STORE.md) |
+| G-059 | done | M1 | E | Tag reading: vinyl-style track numbers ("A1"); ffmpeg's `TXXX:RELEASETYPE`/`TXXX:MEDIA` and APEv2 `DATE` **Built (2026-12-22):** the number as printed is kept, sides in order | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets parsed into segments | [STORE](design/STORE.md) |
-| G-061 | missing | M1 | A | `retired_uid` triggers for tracks and copies | [STORE](design/STORE.md) |
+| G-061 | done | M1 | A | `retired_uid` triggers for tracks and copies **Built (2026-12-22):** migration 0020 | [STORE](design/STORE.md) |
 | G-062 | missing | M5 | E | Deciding review kinds other than the three merges | [STORE](design/STORE.md) |
 | G-063 | partial | M1 | A | Stale comments in the schema and store modules (the tables-only banner, A3 wording, old migration numbers, scanner stage 5) **Session 017:** the Rust comments are corrected; those inside `0001_schema.sql` wait for the next schema change, because editing that file changes the migration's checksum and every existing database would refuse to open | [STORE](design/STORE.md) |
 | G-064 | partial | M3 | C | TUI placeholders: Discover, the visualiser, the palette (cover art and synced lyrics built in session 012) **Session 017:** Discover is built (discovery B1–B3: search rows that play, queue and are loved); left: the visualiser and the command palette. | [TUI](design/TUI.md) |
@@ -163,12 +163,12 @@ would belong to.
 | G-077 | partial | M3 | A | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 28 operations still get no 2xx from the fixture: `NO_2XX_IN_SWEEP`) | [ROADMAP](ROADMAP.md) |
 | G-078 | done | M3 | A | The offline plan (what works offline, what doesn't), enforced by a test (CLIENT-CORE.md §The offline plan, session 012) | [ROADMAP](ROADMAP.md), [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-079 | done | M3 | C | The TUI redesign: cover column, accent from the cover, borderless, player bar, popups, touch (merged 319253c, session 012); what is left is the Now view and help rework (G-222) | [ROADMAP](ROADMAP.md) |
-| G-080 | missing | M2 | A | Q3: forwarding imported listens is opt-in per import | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
+| G-080 | done | M2 | A | Q3: forwarding imported listens is opt-in per import **Built (2026-12-22):** `forward=true`, `chorusd import --forward`; no switch in the web yet | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-081 | missing | M2 | A | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-082 | missing | M2 | A | Q20: a MusicBrainz match for a song not owned feeds LB loves and a "listened but not owned" list | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
-| G-083 | missing | M2 | A | Q27: the normalised-title index for the resolver's text step | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
+| G-083 | done | M2 | A | Q27: the normalised-title index for the resolver's text step **Built (2026-12-22):** `recording_alias.title_key`, migration 0017 | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-084 | partial | M2 | A | Q28: a later listen's MBID upgrades an earlier text link (built session 012; the real-data run the owner asked for is still to do) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
-| G-085 | missing | M2 | A | Resolver misses: `feat.` credits against the main artist; Ghost's "Hunter’s Moon" | [research/11](research/11-playlist-libraries.md), [ROADMAP](ROADMAP.md) |
+| G-085 | done | M2 | A | Resolver misses: `feat.` credits against the main artist; Ghost's "Hunter’s Moon" **Built (2026-12-22):** by the title index | [research/11](research/11-playlist-libraries.md), [ROADMAP](ROADMAP.md) |
 | G-086 | partial | M6 | D | The scrobble UI: history, stats, link fixing (web, and the TUI where it fits) **Built (session 017):** the TUI part: the Listens popup (`L`): history with delete, unlinked texts linked through library candidates, doubtful links unlinked, resolve now. The web: History with deleting, Statistics, Unknown songs (linking, doubtful links). Left: statistics in the TUI. | [ROADMAP](ROADMAP.md) |
 | G-087 | done | M2 | D | The installation's Last.fm API key (the owner creates it; mocked until then) **Checked 2026-12-16:** the key exists and is set on the Server page. | [ROADMAP](ROADMAP.md) |
 | G-088 | done | M1 | A | Perf budgets: the owner decided "measure only, no gate" (2026-12-11); PERF.md keeps the proposals as targets | [ROADMAP](ROADMAP.md) |
@@ -177,8 +177,8 @@ would belong to.
 | G-090 | done | M3 | C | TUI search: the server's ranked search (typo tolerance) as the online upgrade **Found built (registry fixed in session 017):** client-core `search::{Mode, search}` asks `/api/search` online (3 s bound, mirror fallback) since 22a6be2 (session 012); the TUI passes `Mode::Auto` unless offline and labels the answer "ranked by the server". | [TUI](design/TUI.md) |
 | G-091 | partial | M3 | C | TUI keys and touch: mouse taps and wheel everywhere built (session 012); moving through the lyrics by key built with G-221. **Multi-select built (after session 017):** `Shift+↑↓` marks rows in the Library, Search, the Queue and album, artist and playlist pages; Enter, `e`, `a`, `C` and `x` act on all of them. Left: selecting and copying lyrics lines (tuna's `v`, `y`) | [TUI](design/TUI.md) |
 | G-093 | missing | M4 | E | Lyrics: songLyrics v2 (`enhanced=true`: kinds, word cues), choosing or hiding a version, a user's own lyrics | [LYRICS](design/LYRICS.md) |
-| G-094 | partial | M4 | E | Lyrics sidecars other than `.lrc`: `.txt` built (session 013, c295e60); `.elrc`, `.ttml`, `.srt` left | [LYRICS](design/LYRICS.md) |
-| G-095 | missing | M4 | E | ID3 `SYLT` lyrics with MPEG-frame timestamps (skipped with a log line) | [LYRICS](design/LYRICS.md) |
+| G-094 | done | M4 | E | Lyrics sidecars other than `.lrc`: `.txt` built (session 013, c295e60); `.elrc`, `.ttml`, `.srt` left **Built (2026-12-22):** all of them, beside the song | [LYRICS](design/LYRICS.md) |
+| G-095 | done | M4 | E | ID3 `SYLT` lyrics with MPEG-frame timestamps (skipped with a log line) **Built (2026-12-22):** by the frames of the file | [LYRICS](design/LYRICS.md) |
 | G-096 | missing | M6 | D | The LRCLIB on/off switch on the web settings page | [LYRICS](design/LYRICS.md) |
 | G-097 | missing | M4 | E | Musixmatch and Genius lyrics providers (unofficial APIs, last resort, each switchable); NetEase/QQ word-synced lyrics | [LYRICS](design/LYRICS.md) |
 | G-101 | partial | M6 | D | Cover thumbnails as AVIF/WebP with content-addressed `immutable` URLs (JPEG thumbnails at five edges built in session 012) **Checked 2026-12-16:** thumbnails and found pictures are WebP. Left: addresses by content. | [COVER-ART](design/COVER-ART.md) |
@@ -297,7 +297,7 @@ would belong to.
 | G-231 | done | M6 | D | chorusd serves the built web UI, so the `/pair` approval page is reachable without a separate web server (open since session 004) **Built (2026-12-12): `chorusd --web DIR` / `CHORUS_WEB`, in the image by default; strict content security policy** | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-232 | missing | M1 | A | The perf review's open findings (research/16): identify off the writer, a `title_key` column, the TUI window, lazy art sources and blocking probes, the hourly playlist re-match retrying every unresolved entry, single-flight transcodes, perf harness `--mode rescan`/`snapshot` and a wider request mix (the rescan findings closed: the owner says full rescans are rare) | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-233 | missing | M1 | A | Real-client checks before the deploy: Cast plays a signed stream URL; Symfonium and Feishin play with an apiKey (PLAN §11) | [AUDIT](history/AUDIT-owner-requests.md) |
-| G-234 | missing | M2 | A | Last.fm without Pro (since 2026-12-01 read methods and `track.love`/`unlove` answer error 33 "Pro Required"; `track.scrobble`, `updateNowPlaying` and `auth.*` stay free; measured with the owner's key 2026-12-11): classify error 33 as its own `ProRequired`, stop queueing loves/unloves to a key without Pro, one alert instead of a failed job per love, the `user.getRecentTracks` backfill refused with a clear message (import the export file instead), Last.fm similar artists off for discovery | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
+| G-234 | done | M2 | A | Last.fm without Pro (since 2026-12-01 read methods and `track.love`/`unlove` answer error 33 "Pro Required"; `track.scrobble`, `updateNowPlaying` and `auth.*` stay free; measured with the owner's key 2026-12-11): classify error 33 as its own `ProRequired`, stop queueing loves/unloves to a key without Pro, one alert instead of a failed job per love, the `user.getRecentTracks` backfill refused with a clear message (import the export file instead), Last.fm similar artists off for discovery **Built (2026-12-22):** error 33 stops loves for that account for a week, with one alert | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-235 | partial | M4 | E | MusicBrainz matching of the owned library: releases, recordings and artists looked up (by the MBIDs and ISRCs the files carry, then by search with the confidence rules), MBIDs stored as evidence with their source, results proposed in the review inbox (tag writes stay manual); feeds relations, works, genres and the Cover Art Archive (found missing 2026-12-11: only listens are looked up today) **Built (session 017):** MD1.5–MD1.6: the MusicBrainz source in `chorus-metadata-sources`, `rules::release`, the matching sweep (off with MusicBrainz off) and `chorusd metadata match`; sure links, doubtful ones as `match_mb` review items. Left: a real run, the measures, relations/works/genres. | [IDENTITY](design/IDENTITY.md) |
 | G-236 | done | — | A | Cohesion per file: function groups (shared calls, `self` fields, file types, SQL tables), LCOM4 components plus Louvain communities tested against a shuffled null model; split candidates ratcheted in debt.py (`split_candidates`) and listed with their cut lines in docs/reports/COHESION.md (owner, 2026-12-11: scripts for cohesion, debt and gaps). **Built (session 015):** docs/scripts/cohesion.py on the shared scanner rustscan.py | [DEBT](reports/DEBT.md), [COHESION](reports/COHESION.md) |
 | G-237 | done | — | A | Copied code measured: jscpd (pinned, docs/scripts/jscpd/) over crates, web and scripts; generated files (by header) and migrations skipped; production clones ratcheted in debt.py (`duplicate_blocks`), both places listed in docs/reports/DUPLICATES.md (owner, 2026-12-11; jscpd chosen in session 015). **Built (session 015):** docs/scripts/duplicates.py | [DEBT](reports/DEBT.md), [DUPLICATES](reports/DUPLICATES.md) |
@@ -306,7 +306,7 @@ would belong to.
 | G-240 | done | — | A | Unused public functions: rustc's dead_code stops at `pub`, so a by-name scan of the workspace finds bare-`pub` fns nothing names (6) and those only tests call (28, mostly client-core calls the TUI has no screen for yet); both counts ratcheted in debt.py (owner, 2026-12-11). **Built (session 015):** docs/scripts/unused.py | [UNUSED](reports/UNUSED.md) |
 | G-241 | done | — | A | Complexity per function: cyclomatic complexity (lizard's rules, `?` not counted) of every production Rust fn; 42 of 3173 over 15, ratcheted in debt.py as `complex_functions` (owner, 2026-12-11). **Built (session 015):** docs/scripts/complexity.py | [COMPLEXITY](reports/COMPLEXITY.md) |
 | G-242 | done | M1 | A | Subsonic `tokenInfo` (the API-key extension's check: whose key this is); `apiKey` is accepted, the endpoint is missing (owner's inventory request, 2026-12-11) **Built (session 015):** `crates/chorus-subsonic/src/user.rs`, tested in http.rs `token_info_and_get_user_describe_the_calling_device` | [18-inventory](research/18-feature-inventory.md) |
-| G-243 | missing | M1 | E | Subsonic folder browsing: `getIndexes`, `getMusicDirectory` over the library folders (folder-mode clients such as DSub and Ultrasonic browse only this way) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-243 | done | M1 | E | Subsonic folder browsing: `getIndexes`, `getMusicDirectory` over the library folders (folder-mode clients such as DSub and Ultrasonic browse only this way) (owner's inventory request, 2026-12-11) **Built (2026-12-22):** artists by letter, their albums, their songs | [18-inventory](research/18-feature-inventory.md) |
 | G-244 | done | M1 | A | Subsonic non-ID3 forms: `getAlbumList`, `search`, `search2`, served by the ID3 handlers (owner's inventory request, 2026-12-11) (built in session 016: albums as directories, `search` over songs; `tests/it/http.rs` the_non_id3_forms_list_albums_as_directories) | [18-inventory](research/18-feature-inventory.md) |
 | G-245 | done | M4 | E | Genre browsing: a native genre list and songs by genre, Subsonic `getGenres`/`getSongsByGenre` (needs the genres of G-057) (owner's inventory request, 2026-12-11) **Built (session 017):** `crates/chorus-store/src/genre.rs`, `/api/genres*`, Subsonic `getGenres`/`getSongsByGenre`/`byGenre` and the `getRandomSongs` genre, client-core `genres.rs`, TUI `g e`; tests `genres_list_their_songs_and_albums`, `a_genre_lists_its_songs_and_albums` | [18-inventory](research/18-feature-inventory.md) |
 | G-246 | done | M1 | A | Random songs: Subsonic `getRandomSongs` (size, genre, year, folder filters) and its native operation, over the shuffle functions of G-150 (owner's inventory request, 2026-12-11) **Built (session 016):** `chorus_domain::shuffle::mix`, `Store::mix_candidates`, `Library::mix` (the user's shuffler; owner: genre is a clear error until G-057), `getRandomSongs` and `GET /api/library/random-tracks`; client-core/TUI/web are G-259/G-200 | [18-inventory](research/18-feature-inventory.md) |
@@ -375,7 +375,7 @@ would belong to.
 | G-342 | partial | M4 | D | Several layouts, independent of the style (owner, 2026-12-12: Spotify desktop and Apple Music as references), over the tokens of the chosen look (`web/src/styles/tokens.css`, written 2026-12-12) **Built: three panes, wide and phone, over the tokens; left: the owner's review of the phone** | [STYLE](design/STYLE.md) |
 | G-343 | missing | M4 | D | The client parity report: one scenario per feature run on every client, `docs/PARITY.md`, report only (owner, 2026-12-12) | [WEB](design/WEB.md) |
 | G-344 | done | M4 | D | Waveform peaks per song, measured on the server with loudness, for the position bar of the chosen look **Built (2026-12-12): `GET /api/library/tracks/{id}/waveform`, 200 levels measured on demand and cached beside the transcodes** | [STYLE](design/STYLE.md) |
-| G-360 | missing | M4 | B | A scan reads each file's tags twice, once for the library and once for the raw copy: read them once | [PERF](design/PERF.md) |
+| G-360 | done | M4 | B | A scan reads each file's tags twice, once for the library and once for the raw copy: read them once **Built (2026-12-22):** one read of each file | [PERF](design/PERF.md) |
 | G-361 | missing | M8 | B | Streams aren't levelled: loudness is measured on files only, so a streamed song may jump in volume beside an owned one | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose service names no album (a YouTube video) is its own single and finds its album only if a single of that name exists: ask by song, through the catalogue and MusicBrainz's recordings **Checked 2026-12-16:** a lone single's stream joins the album that lists it when the album is opened or found again (0.0.4). | [DISCOVERY](design/DISCOVERY.md) |
 | G-363 | done | M4 | B | `hidden` means two things in the schema: what a person hid, and what isn't in the library's lists (streams not kept, files gone). Split them, so that a song whose file is gone stays a song and plays from a provider (owner, 2026-12-13) | [DISCOVERY](design/DISCOVERY.md) |
@@ -412,11 +412,11 @@ would belong to.
 | G-420 | missing | M8 | B | The TUI has no Downloads screen: the queue, progress, history, retry and pattern preview are only in the web UI | [DISCOVERY](design/DISCOVERY.md) |
 | G-421 | partial | M4 | D | The web player shows stream loading feedback (provider lookup, bytes, buffered %, failure reason); client-core's native player exposes no buffered percentage and ignores the socket's `streams` | [DISCOVERY](design/DISCOVERY.md) |
 | G-422 | missing | M8 | B | Downloading an artist's whole catalogue in one step: “Download” is on playlists and “Download the rest” on album pages, not on artist pages | [DISCOVERY](design/DISCOVERY.md) |
-| G-423 | missing | M4 | E | A download's name doesn't know how many discs the album has, so disc 1 of a two-disc album gets no disc number while disc 2 does | [REFACTOR-downloads-live](history/REFACTOR-downloads-live.md) |
-| G-430 | missing | M4 | E | A copy longer than 30 s is scanned while it runs (the watcher's cap on a burst), so a move between file systems is indexed as new files before the old ones vanish, and what a detected move keeps (the copy's service) is lost; skip files younger than the quiet window, or let the cap grow while files keep arriving | [API-CURATION](design/API-CURATION.md) |
+| G-423 | done | M4 | E | A download's name doesn't know how many discs the album has, so disc 1 of a two-disc album gets no disc number while disc 2 does **Built (2026-12-22):** the edition's discs in the library are counted | [REFACTOR-downloads-live](history/REFACTOR-downloads-live.md) |
+| G-430 | done | M4 | E | A copy longer than 30 s is scanned while it runs (the watcher's cap on a burst), so a move between file systems is indexed as new files before the old ones vanish, and what a detected move keeps (the copy's service) is lost; skip files younger than the quiet window, or let the cap grow while files keep arriving **Built (2026-12-22):** the cap grows while files keep arriving | [API-CURATION](design/API-CURATION.md) |
 | G-431 | missing | M4 | E | A disk mounted *inside* a library directory is not noticed by the watcher (only the directory itself is compared), so its files wait for a scan and changes on it are not seen until the directory is watched afresh | [API-CURATION](design/API-CURATION.md) |
 | G-440 | done | M4 | E | A picture that could not be fetched just now (archive slow or busy) is answered as "no picture" and kept for an hour by browsers; tell a passing failure from "none" and do not let it be cached **Done (session 020):** answered 502, not cached, and the page tries again | [REFACTOR-identification](history/REFACTOR-identification.md) |
-| G-441 | missing | M4 | E | A rejected question leaves no event, so it cannot be undone from the history; record rejects in the journal with their inverse | [API-CURATION](design/API-CURATION.md) |
+| G-441 | done | M4 | E | A rejected question leaves no event, so it cannot be undone from the history; record rejects in the journal with their inverse **Built (2026-12-22):** a `separate` event, undoable | [API-CURATION](design/API-CURATION.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 

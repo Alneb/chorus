@@ -295,6 +295,13 @@ async fn check_read_only(
     Ok(())
 }
 
+/// One router for every protocol chorus speaks.
+fn every_door(subsonic: Arc<SubsonicState>, api: Arc<ApiState>) -> axum::Router {
+    let lb = Arc::new(chorus_lb::LbState { scrobbles: api.scrobbles.clone() });
+    let jellyfin = chorus_server::jellyfin::router(&api);
+    chorus_subsonic::router(subsonic).merge(jellyfin).merge(chorus_api::router(api)).merge(chorus_lb::router(lb))
+}
+
 /// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
 async fn serve(
     store: &Store,
@@ -409,11 +416,7 @@ async fn serve(
     let background = Background::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watching.watch);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
-    let lb = Arc::new(chorus_lb::LbState { scrobbles });
-    let jellyfin = chorus_server::jellyfin::router(&api);
-    let app =
-        chorus_subsonic::router(state).merge(jellyfin).merge(chorus_api::router(api)).merge(chorus_lb::router(lb));
-    let served = listen_until_stopped(chorus_server::smaller::over(web.over(app)?), listen).await;
+    let served = listen_until_stopped(chorus_server::smaller::over(web.over(every_door(state, api))?), listen).await;
     // Whatever ended the server, stop the background tasks too.
     background.stop().await;
     served

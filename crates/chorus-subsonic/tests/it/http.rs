@@ -144,8 +144,11 @@ async fn browse_search_stream_and_cover() {
     assert_eq!(bytes.len(), 100);
     // Saying nothing, a Subsonic app gets the mobile preset (Opus 128, owner, session 010): this
     // 160 kbps Opus file is transcoded, so the range is not honoured.
-    let (status, _) = get(&app, &format!("/rest/stream?{auth}&id={song_id}"), Some("bytes=0-99")).await;
-    assert_eq!(status, StatusCode::OK);
+    let mobile = Request::get(format!("/rest/stream?{auth}&id={song_id}")).header(header::RANGE, "bytes=0-99");
+    let resp = app.clone().oneshot(mobile.body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    // The file is no real music, so ffmpeg fails: the stream breaks off, it doesn't end like a whole song.
+    assert!(resp.into_body().collect().await.is_err());
 
     let (status, bytes) = get(&app, &format!("/rest/getCoverArt?{auth}&id={id}"), None).await;
     assert_eq!(status, StatusCode::OK);

@@ -415,29 +415,34 @@ impl SyncEngine {
         copied.is_some_and(|at| at.elapsed() < RESNAPSHOT_EVERY)
     }
 
-    /// Bring the mirror up to date: snapshot if needed, then pull pages until none is left.
-    pub async fn pass(&self) -> Result<PassReport, SyncError> {
-        let mut report = PassReport::default();
+    /// Where the pass reads the log from; the first one, and one after an interrupted copy, copies everything.
+    async fn begin(&self, report: &mut PassReport) -> Result<Place, SyncError> {
         let state = self.mirror.state().await?;
-        let mut at = match (state.cursor, state.snapshot_from) {
+        match (state.cursor, state.snapshot_from) {
             // A snapshot was interrupted: resume it (same generation, same starting cursor).
             (_, Some(_)) => {
                 report.snapshot = true;
                 // What began it is not known any more; it may have been a restored server.
                 report.queue = QueueNews::Restored;
                 report.alerts = true;
-                self.snapshot(None).await?
+                self.snapshot(None).await
             }
-            (Some(cursor), None) => Place { cursor, mark: state.mark, shape: state.shape },
+            (Some(cursor), None) => Ok(Place { cursor, mark: state.mark, shape: state.shape }),
             // First sync: SYNC.md's recipe. Read `latest`, snapshot, continue from it.
             (None, None) => {
                 let latest = Place::after(&retrying(|| self.api.sync(i64::MAX, 1)).await?);
                 report.snapshot = true;
                 report.queue = QueueNews::Changed;
                 report.alerts = true;
-                self.snapshot(Some(latest)).await?
+                self.snapshot(Some(latest)).await
             }
-        };
+        }
+    }
+
+    /// Bring the mirror up to date: snapshot if needed, then pull pages until none is left.
+    pub async fn pass(&self) -> Result<PassReport, SyncError> {
+        let mut report = PassReport::default();
+        let mut at = self.begin(&mut report).await?;
         loop {
             let page = retrying(|| self.api.sync_from(at.cursor, at.mark, PAGE)).await?;
             report.pages += 1;
@@ -480,6 +485,7 @@ impl SyncEngine {
                 // setting comes with the snapshot: written before it, an app stopped in between never took one.
                 info!("sync: \"show hidden\" changed; taking a new snapshot");
                 (report.snapshot, report.queue) = (true, report.queue.max(QueueNews::Changed));
+                self.note_moved(&batch).await?;
                 at = self.snapshot(Some(Place::after(&page))).await?;
                 continue;
             }
@@ -495,6 +501,16 @@ impl SyncEngine {
         tx.set_synced_at(crate::writes::now().0).await?;
         tx.commit().await?;
         Ok(report)
+    }
+
+    /// Keep where merged ids went: a snapshot holds only what is there, and says nothing of them.
+    async fn note_moved(&self, batch: &Batch) -> Result<(), SyncError> {
+        let mut tx = self.mirror.write().await?;
+        for (from, into) in &batch.moved {
+            tx.moved(*from, *into).await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Write what a page of changes brought, then its cursor.
@@ -567,7 +583,7 @@ impl SyncEngine {
             next.retain(|k| !done.contains(k));
             want = next;
         }
-        if !done.contains(&DocKey::Likes) && self.renames_a_liked(&batch).await? {
+        if !done.contains(&DocKey::Likes) && self.changes_a_liked(&batch).await? {
             batch.put.extend(self.fetch_all(vec![DocKey::Likes]).await?.into_iter().filter_map(|(_, doc)| doc));
         }
         Ok(batch)
@@ -590,21 +606,21 @@ impl SyncEngine {
     }
 
     /// Whether a song in `batch` that the person marked reads otherwise than before: the list of marks
-    /// carries its title and artist, and no change names that list.
-    async fn renames_a_liked(&self, batch: &Batch) -> Result<bool, SyncError> {
-        let mut renamed = BTreeSet::new();
+    /// carries each song whole (title, artist, album), and no change names that list.
+    async fn changes_a_liked(&self, batch: &Batch) -> Result<bool, SyncError> {
+        let mut changed = BTreeSet::new();
         for doc in &batch.put {
             let Doc::Recording(now) = doc else { continue };
             let before: Option<RecordingPage> = self.mirror.get(DocKey::Recording(now.id)).await?;
-            if before.is_some_and(|b| (&b.title, &b.credit, b.owned) != (&now.title, &now.credit, now.owned)) {
-                renamed.insert(now.id);
+            if before.is_some_and(|b| b != *now) {
+                changed.insert(now.id);
             }
         }
-        if renamed.is_empty() {
+        if changed.is_empty() {
             return Ok(false);
         }
         let likes: Vec<LikeDto> = self.mirror.get(DocKey::Likes).await?.unwrap_or_default();
-        Ok(likes.iter().filter_map(|l| l.recording).any(|r| renamed.contains(&r)))
+        Ok(likes.iter().filter_map(|l| l.recording).any(|r| changed.contains(&r)))
     }
 
     /// Read these documents again from the server, the person's unsent writes on top: what the mirror
