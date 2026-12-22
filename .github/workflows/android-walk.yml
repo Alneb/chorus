@@ -30,7 +30,16 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
+      - name: Does this push build the app too? Then android-kotlin.yml walks with that one
+        id: built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 15
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-kotlin.yml/runs?head_sha=$GITHUB_SHA" -q .total_count)
+          echo "too=$([ "$n" -gt 0 ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
       - name: The branch's last APK, or the last one
+        if: steps.built.outputs.too == 'no'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -42,6 +51,7 @@ jobs:
           gh run download "$run" -n chorus-kotlin-debug-apk -D "$RUNNER_TEMP/apk"
           mv "$(find "$RUNNER_TEMP/apk" -name '*.apk' | head -1)" "$RUNNER_TEMP/chorus.apk"
       - uses: ./.github/actions/android-walk
+        if: steps.built.outputs.too == 'no'
         with:
           apk: ${{ runner.temp }}/chorus.apk
           part: ${{ matrix.part }}
