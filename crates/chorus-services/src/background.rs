@@ -247,7 +247,7 @@ impl Background {
                 tokio::select! {
                     () = tokio::time::sleep(wait.unwrap_or(Duration::MAX)) => {}
                     () = job.wake.notified() => debug!(name, "background job woken"),
-                    _ = stopped.wait_for(|s| *s) => break,
+                    () = stopping(&mut stopped) => break,
                 }
             }
             self.note(name, |s| (s.running, s.next_at) = (Some(now()), None));
@@ -316,6 +316,11 @@ impl Background {
     }
 }
 
+/// Until the server stops. (What `wait_for` gives back is a lock's guard, which may not be held over an await.)
+async fn stopping(stopped: &mut watch::Receiver<bool>) {
+    let _ = stopped.wait_for(|s| *s).await;
+}
+
 /// One pass, in a task of its own so a panic ends only the pass.
 async fn pass(job: &Job, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -> Ran {
     let name = job.name;
@@ -346,7 +351,7 @@ async fn pass(job: &Job, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -
             running.shutdown().await;
             Ran::Cut
         }
-        _ = stopped.wait_for(|s| *s) => {
+        () = stopping(stopped) => {
             if job.whole {
                 running.join_next().await;
             } else {
