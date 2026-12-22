@@ -1,6 +1,5 @@
 <script lang="ts">
-  // The player as a whole page. On a desktop: the cover beside what comes next, the words or the
-  // facts. On a phone: the whole screen, laid out as Spotify, YouTube Music and Finamp do for the
+  // The player as a whole page. On a desktop it is the whole window (Stage.svelte). On a phone: the whole screen, laid out as Spotify, YouTube Music and Finamp do for the
   // thumb (docs/REFACTOR-phone-ui.md §2): a bar to close it and the song's menu, the cover, the
   // song, the position, the controls, then where it plays (Connect), the words and the queue. Those
   // two and the facts open over it (`/now/more`, so Back closes them). Swipes: down closes, up opens
@@ -8,7 +7,6 @@
   import { flushSync } from "svelte";
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
-  import { formatFrom } from "../lib/format";
   import { player } from "../lib/player";
   import { prefs, type Panel } from "../lib/prefs.svelte";
   import { router } from "../lib/router.svelte";
@@ -25,6 +23,7 @@
   import { swipe, type Pull } from "../lib/ui/swipe";
   import Transport from "../lib/ui/Transport.svelte";
   import { albumTo, artistTo, songTo } from "../lib/ui/links";
+  import Stage from "../lib/ui/Stage.svelte";
   import Source from "../lib/ui/Source.svelte";
   import To from "../lib/ui/To.svelte";
   const { phone }: { phone: boolean } = $props();
@@ -74,17 +73,6 @@
   };
 </script>
 
-{#snippet song()}
-  <span class="names">
-    <h1 class:cut={phone}>{#if t === undefined}{said ?? "Nothing playing"}{:else if phone}<Glide><To to={songTo(t.recording)}>{t.title}</To></Glide><Latin text={t.title} line />{:else}<To to={songTo(t.recording)}>{t.title}</To><Latin text={t.title} line />{/if}</h1>
-    {#if t !== undefined}
-      <p>{#if phone}<Glide><To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To></Glide>{:else}<To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To>{/if}</p>
-      {#if !phone}<p class="album"><To to={albumTo(t.album_id)}>{t.album}</To>{#if t.year !== null && t.year !== undefined}<span class="figures">{t.year}</span>{/if}</p>
-        <small class="made"><StreamNotice><Source streamed={t.streamed} /> {formatFrom(t)}</StreamNotice></small>{:else}<small class="cut"><StreamNotice><Source streamed={t.streamed} named /></StreamNotice></small>{/if}
-    {/if}
-  </span>
-{/snippet}
-
 {#if phone}
   <div class="phone" in:fly|global={{ y: "60%", opacity: 0, duration: still ? 0 : 240, easing: cubicOut }}>
     <section class="stage" aria-label="Now playing" inert={open} {@attach swipe({ ways: { down: close, up: () => { show("next"); } }, pulls: { up: draw }, leaves: ["down"] })}>
@@ -101,7 +89,13 @@
       </header>
       <div class="pic" {@attach swipe({ ways: { left: player.next, right: player.previous }, off: () => t === undefined })}><Cover url={t?.cover_url} name={t?.album ?? ""} size={560} /></div>
       <div class="song">
-        {@render song()}
+        <span class="names">
+          <h1 class="cut">{#if t === undefined}{said ?? "Nothing playing"}{:else}<Glide><To to={songTo(t.recording)}>{t.title}</To></Glide><Latin text={t.title} line />{/if}</h1>
+          {#if t !== undefined}
+            <p><Glide><To to={artistTo(t.artist_id)} artist={t.artist}>{t.artist}</To></Glide></p>
+            <small class="cut"><StreamNotice><Source streamed={t.streamed} named /></StreamNotice></small>
+          {/if}
+        </span>
         {#if t !== undefined}<Heart of={{ kind: "recording", id: t.recording }} title={t.title} />{/if}
       </div>
       <Position tall />
@@ -127,65 +121,22 @@
     {/if}
   </div>
 {:else}
-  <div class="now">
-    <div class="one">
-      <div class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={560} /></div>
-      <div class="song">{@render song()}</div>
-    </div>
-    <div class="other"><NowPanel cover={false} big /></div>
-  </div>
+  <Stage {close} />
 {/if}
 
 <style>
-  .now {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    gap: 36px;
-    height: 100%;
-    padding: 28px;
-  }
-  .now .pic {
-    max-width: min(100%, 56vh);
-    --cover-radius: 14px;
-  }
   .song {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin: 20px 0 8px;
-  }
-  h1 {
-    font-size: clamp(28px, 3vw, 46px);
+    margin: 4px 0 0;
   }
   .names p {
-    margin-top: 5px;
+    margin-top: 2px;
     color: var(--ink-soft);
-    font-size: 17px;
+    font-size: 16px;
   }
-  .now .names p:not(.album) {
-    margin-top: 8px;
-    color: var(--ink);
-    font-size: 20px;
-    font-weight: 700;
-  }
-  .album span::before {
-    content: "·";
-    margin-inline: 6px;
-  }
-  .made {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 12px;
-    padding: 3px 10px;
-    border-radius: 999px;
-    background: var(--hover);
-  }
-  .other {
-    min-height: 0;
-  }
-
   .phone {
     flex: 1;
     min-height: 0;
@@ -236,9 +187,6 @@
     margin: auto 0;
     --cover-radius: 18px;
   }
-  .phone .song {
-    margin: 4px 0 0;
-  }
   .phone .names {
     flex: 1;
     min-width: 0;
@@ -246,10 +194,6 @@
   .phone h1 {
     font-size: 26px;
     line-height: 1.15;
-  }
-  .phone .names p {
-    margin-top: 2px;
-    font-size: 16px;
   }
   .tools {
     display: flex;

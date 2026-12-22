@@ -16,9 +16,10 @@
   import To from "./To.svelte";
   import UpNext from "./UpNext.svelte";
 
-  const { cover = true, big = false }: { cover?: boolean; big?: boolean } = $props();
+  /** `tabs`: its own; the whole-window player has them among its buttons. */
+  const { cover = true, big = false, tabs = true }: { cover?: boolean; big?: boolean; tabs?: boolean } = $props();
   const t = $derived(player.track);
-  const tabs: [Panel, string][] = [["next", "Next"], ["lyrics", "Lyrics"], ["about", "About"]];
+  const TABS: [Panel, string][] = [["next", "Next"], ["lyrics", "Lyrics"], ["about", "About"]];
 </script>
 
 <div class="now">
@@ -28,12 +29,12 @@
       {#if t === undefined}<p class="title">Nothing playing</p>{:else}<span class="title"><SongNames {t} /></span>{/if}
     </div>
   {/if}
-  <div class="tabs" role="tablist">
-    {#each tabs as [id, label] (id)}
+  {#if tabs}<div class="tabs" role="tablist">
+    {#each TABS as [id, label] (id)}
       <button type="button" role="tab" aria-selected={prefs.panel === id} onclick={() => (prefs.panel = id)}>{label}</button>
     {/each}
-  </div>
-  <div class="content" role="tabpanel" data-view>
+  </div>{/if}
+  <div class="content" role={tabs ? "tabpanel" : undefined} data-view>
     {#if prefs.panel === "next"}
       <UpNext />
     {:else if t === undefined}

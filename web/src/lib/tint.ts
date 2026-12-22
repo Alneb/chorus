@@ -8,6 +8,8 @@ const MIN_COLOURFUL = 0.03;
 const MAX_SATURATION = 0.75;
 /** How much of the cover goes into a ground at most (owner, 2026-12-22: "but make them subtler"). */
 const SHARE = 0.16;
+/** The player as the whole window is about one cover: it may take more of it. */
+export const DEEP = 0.5;
 
 export function contrast(a: Rgb, b: Rgb): number {
   const light = (c: Rgb): number => {
@@ -60,8 +62,8 @@ const mix = (a: Rgb, b: Rgb, share: number): Rgb => [a[0] + (b[0] - a[0]) * shar
 
 /** `ground` with some of the cover in it: less of it where the words or the accent would get hard to
  *  read, and none where even a little would. */
-export function tinted(cover: Rgb, ground: Rgb, ink: Rgb, accent: Rgb): Rgb {
-  for (let share = SHARE; share > 0.01; share -= 0.02) {
+export function tinted(cover: Rgb, ground: Rgb, ink: Rgb, accent: Rgb, most = SHARE): Rgb {
+  for (let share = most; share > 0.01; share -= 0.02) {
     const out = mix(ground, calmed(cover), share);
     const soft = mix(out, ink, 0.7);
     if (contrast(ink, out) >= 7 && contrast(soft, out) >= 4.5 && contrast(accent, out) >= 4.5) return out;

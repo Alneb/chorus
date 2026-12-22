@@ -24,6 +24,8 @@
   import Offline from "./lib/ui/Offline.svelte";
   import PlayerBar from "./lib/ui/PlayerBar.svelte";
   import SideBar from "./lib/ui/SideBar.svelte";
+  import TopPlaces from "./lib/ui/TopPlaces.svelte";
+  import { DEEP } from "./lib/tint";
   import { tint } from "./lib/ui/tint.svelte";
   import Album from "./pages/Album.svelte";
   import Artist from "./pages/Artist.svelte";
@@ -61,7 +63,11 @@
   $effect(() => { if (route !== router.route && router.route.page !== "home") router.instead(route); });
   /** Nothing is loaded and there is nothing to say: no room is taken for it. */
   const silent = $derived(player.track === undefined && whereabouts(player).said === undefined);
-  const pane = $derived(!phone && !middling.current && prefs.layout === "panes" && route.page !== "now" && !silent);
+  const wide = $derived(!phone && prefs.layout === "wide");
+  /** The player as the whole window: nothing else is on it. */
+  const whole = $derived(!phone && route.page === "now");
+  const room = $derived(!phone && !middling.current && !whole && !silent);
+  const pane = $derived(room && (!wide || prefs.beside));
   let view: HTMLElement | undefined = $state();
 
   /** Without the server there is nothing to search or discover: the device's own music leads. */
@@ -77,6 +83,7 @@
   const tabOn = (to: string): boolean => router.path === to || (to === "/search" && route.page === "search") || (to === "/playlists" && (route.page === "playlist" || route.page === "folder")) || (to === "/albums" && libraryPages.has(route.page)) || (to === "/history" && historyPages.has(route.page));
   /** The player shows a cover, and what stands on it takes a little of its colour. */
   const cover = tint(() => player.track?.cover_url);
+  const deep = tint(() => player.track?.cover_url, DEEP);
   const lines = $derived(prefs.frame === "lines");
   const playing = $derived(route.page === "now");
 
@@ -130,9 +137,10 @@
   <title>{player.playing && player.track !== undefined ? `${player.track.title} · ${player.track.artist}` : "chorus"}</title>
 </svelte:head>
 
-<div class="shell" class:phone class:pane class:lines class:wide={!phone && prefs.layout === "wide"} class:tinted={phone && playing} {@attach phone && playing && cover}>
-  {#if !phone}<aside class="left ground"><SideBar {me} /></aside>{/if}
-  <main class="view" class:playing={phone && playing} class:tinted={!phone && playing} {@attach !phone && playing && cover} data-view bind:this={view}>
+<div class="shell" class:phone class:pane class:lines class:wide class:whole class:tinted={phone && playing} {@attach phone && playing && deep}>
+  {#if wide && !whole}<div class="top ground tinted" {@attach !lines && cover}><TopPlaces {me} /></div>
+  {:else if !phone && !whole}<aside class="left ground"><SideBar {me} /></aside>{/if}
+  <main class="view" class:playing={phone && playing} class:ground={whole} class:tinted={whole} {@attach whole && deep} data-view bind:this={view}>
     <Offline />
     {#if route.page === "device" || (route.page === "home" && offline.away)}<Device />
     {:else if route.page === "home"}<Home {me} />
@@ -162,7 +170,7 @@
     {:else}<p class="lost">There is nothing at this address. <a href="/">Go home</a></p>{/if}
   </main>
   {#if pane}<aside class="right ground" aria-label="Now playing"><NowPanel cover={false} /></aside>{/if}
-  {#if !phone}<div class="player ground tinted" {@attach cover}><PlayerBar {phone} /></div>
+  {#if !phone}{#if !whole}<div class="player ground tinted" {@attach cover}><PlayerBar {phone} line={wide} {room} /></div>{/if}
   {:else if !playing}
     <!-- One ground for the player and the places in Sheet; in Lines only the player takes the cover's colour. -->
     <div class="foot ground tinted" {@attach !silent && !lines && cover}>
@@ -194,7 +202,18 @@
     grid-template: "left view right" minmax(0, 1fr) "player player player" auto / 236px minmax(0, 1fr) clamp(260px, 22vw, 340px);
   }
   .wide {
-    grid-template: "left player" auto "left view" minmax(0, 1fr) / 236px minmax(0, 1fr);
+    grid-template: "player" auto "top" auto "view" minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .wide.pane {
+    grid-template: "player player" auto "top top" auto "view right" minmax(0, 1fr) / minmax(0, 1fr) clamp(280px, 24vw, 380px);
+  }
+  .whole,
+  .whole.pane {
+    grid-template: "view" minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .top {
+    grid-area: top;
+    background: var(--panel);
   }
   .left {
     grid-area: left;
@@ -221,7 +240,11 @@
     margin-inline-end: 0;
   }
   .wide .view {
-    margin-top: 0;
+    margin: 0 var(--gap-page) var(--gap-page);
+  }
+  .whole .view {
+    margin: 0;
+    border-radius: 0;
   }
   .player {
     grid-area: player;
@@ -234,6 +257,9 @@
   }
   .lines .left {
     border-inline-end: 1px solid var(--line);
+  }
+  .lines .top {
+    border-block: 1px solid var(--line);
   }
   .lines .right {
     border-inline-start: 1px solid var(--line);

@@ -90,7 +90,7 @@
     font: 700 19px/1.32 var(--font-title);
   }
   .big {
-    font-size: clamp(24px, 3vw, 40px);
+    font-size: clamp(26px, 3.3vw, 56px);
     line-height: 1.2;
   }
   .none {

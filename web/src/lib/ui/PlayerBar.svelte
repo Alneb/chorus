@@ -18,20 +18,25 @@
   import StreamNotice from "./StreamNotice.svelte";
   import { swipe } from "./swipe";
   import Transport from "./Transport.svelte";
+  import Volume from "./Volume.svelte";
 
-  const { phone }: { phone: boolean } = $props();
+  /** `line`: all in one line, for the wide layout. `room`: a panel can stand beside the page. */
+  const { phone, line = false, room = false }: { phone: boolean; line?: boolean; room?: boolean } = $props();
   const t = $derived(player.track);
-  const lines = $derived(prefs.frame === "lines");
+  const lines = $derived(prefs.frame === "lines" && !line);
   let song: HTMLElement | undefined = $state();
   let drag: number | undefined = $state();
   const { device: where, said } = $derived(whereabouts(player));
 
   function panel(to: Panel): void {
-    const same = prefs.panel === to;
+    if (line && room) prefs.beside = !(prefs.beside && prefs.panel === to);
+    else if (!room) {
+      prefs.besideCover = true;
+      router.go({ page: "now" });
+    }
     prefs.panel = to;
-    if (prefs.layout === "wide" && (router.route.page !== "now" || same)) router.go({ page: "now" });
   }
-
+  const showing = (what: Panel): boolean => room && prefs.panel === what && (!line || prefs.beside);
 </script>
 
 {#if phone}
@@ -54,7 +59,7 @@
   </div>
 {:else}
   {#if lines}<Position edge bind:drag />{/if}
-  <div class="bar" class:lines role="region" aria-label="Player">
+  <div class="bar" class:lines class:line role="region" aria-label="Player">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="playing" oncontextmenu={(e) => { if (t !== undefined) openMenu(e, { kind: "songs", tracks: [t], place: { in: "playing" } }); }}>
       <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? ""} size={64} /></a>
@@ -80,28 +85,17 @@
     </div>
     <div class="place">
       <div>
-        <button type="button" class="tool" aria-pressed={prefs.panel === "lyrics"} aria-label="Lyrics" title="Lyrics" onclick={() => { panel("lyrics"); }}>
+        <button type="button" class="tool" aria-pressed={showing("lyrics")} aria-label="Lyrics" title="Lyrics" onclick={() => { panel("lyrics"); }}>
           <Icon name="lyrics" />
         </button>
-        <button type="button" class="tool" aria-pressed={prefs.panel === "next"} aria-label="Next songs" title="Next songs" onclick={() => { panel("next"); }}>
+        <button type="button" class="tool" aria-pressed={showing("next")} aria-label="Next songs" title="Next songs" onclick={() => { panel("next"); }}>
           <Icon name="queue" />
         </button>
         <button type="button" class="tool" class:away={player.elsewhere} aria-label="Playing on: {where}" aria-haspopup="menu" onclick={pickDevice}>
           <Icon name="device" /><span class="cut">{where}</span>
         </button>
       </div>
-      <label class="volume">
-        <Icon name="volume" />
-        <input
-          type="range"
-          min="0"
-          max="100"
-          value={player.volume}
-          style:--played="{player.volume}%"
-          aria-label="Volume"
-          oninput={(e) => { player.setVolume(e.currentTarget.valueAsNumber); }}
-        />
-      </label>
+      <span class="volume"><Volume /></span>
     </div>
   </div>
 {/if}
@@ -141,6 +135,31 @@
   }
   .bar.lines {
     height: 88px;
+  }
+  /* The wide layout: the song, the controls and the position beside each other, so the page keeps its height. */
+  .line {
+    grid-template-columns: minmax(200px, 1fr) minmax(420px, 2.2fr) auto;
+    gap: 24px;
+    height: 80px;
+    padding: 6px 16px;
+  }
+  .line .pic {
+    width: 60px;
+  }
+  .line .middle {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+  }
+  .line .place {
+    display: flex;
+    align-items: center;
+  }
+  .line .volume {
+    width: 120px;
+  }
+  .line .tool span {
+    display: none;
   }
   .keys {
     display: flex;
@@ -188,15 +207,11 @@
     color: var(--accent);
   }
   .volume {
-    display: flex;
-    align-items: center;
-    gap: 10px;
     width: min(190px, 100%);
-    padding-inline-end: 8px;
-    color: var(--ink-soft);
   }
   @media (max-width: 1100px) {
-    .tool span {
+    .tool span,
+    .line .volume {
       display: none;
     }
   }

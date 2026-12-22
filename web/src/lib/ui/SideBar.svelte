@@ -2,47 +2,23 @@
   import { playlists, type Playlist } from "../data";
   import { changes } from "../changes.svelte";
   import { add, editable, foldersIn, listsWithin, type Folder } from "../playlists";
-  import { href, router, type Route } from "../router.svelte";
+  import { href, router } from "../router.svelte";
   import type { Me } from "../session";
-  import { curation } from "../curation.svelte";
   import { notices } from "../notices.svelte";
   import { offline } from "../offline.svelte";
   import { choosePlaylistKind, openMenu } from "./actions";
   import { songDrop } from "./drag.svelte";
   import Mark from "./Mark.svelte";
   import Icon from "./Icon.svelte";
-  import type { IconName } from "./icons";
   import Load from "./Load.svelte";
-  import { menu } from "./menu.svelte";
-  import { yourItems } from "./you";
+  import Keeping from "./Keeping.svelte";
+  import { current, libraryPlaces, mainPlaces, type Place } from "./places";
   import PlaylistPicture from "./PlaylistPicture.svelte";
   import { prefs } from "../prefs.svelte";
   import { standing } from "../standing.svelte";
 
   const { me }: { me: Me } = $props();
 
-  type Place = [Route, string, IconName];
-  const top: Place[] = $derived(offline.away ? [[{ page: "home" }, "On this device", "keep"]] : [
-    ...(standing.guest ? [] : [[{ page: "home" }, "Home", "home"] satisfies Place]),
-    [{ page: "search" }, "Search", "search"],
-    [{ page: "history" }, "History", "history"],
-    ...(offline.available ? [[{ page: "device" }, "On this device", "keep"] satisfies Place] : []),
-  ]);
-  const library: Place[] = $derived(standing.guest ? [[{ page: "loved" }, "Loved songs", "heart"]] : [
-    [{ page: "albums" }, "Albums", "albums"],
-    [{ page: "artists" }, "Artists", "artists"],
-    [{ page: "songs" }, "Songs", "songs"],
-    [{ page: "loved" }, "Loved songs", "heart"],
-    [{ page: "genres" }, "Genres", "genres"],
-    [{ page: "composers" }, "Composers", "composers"],
-  ]);
-  const keeping: Place[] = $derived(offline.away ? [] : [
-    ...(me.curate ? [[{ page: "downloads" }, "Downloads", "down"] satisfies Place, [{ page: "tidy" }, "Tidy up", "tidy"] satisfies Place] : []),
-    ...(me.manage ? [[{ page: "server" }, "Server", "server"] satisfies Place] : []),
-  ]);
-  const PARTS: Partial<Record<Route["page"], readonly Route["page"][]>> = { history: ["stats", "marks", "links"], genres: ["genre"], composers: ["composer"], tidy: ["edit"] };
-  /** A place stays lit on the pages inside it. */
-  const current = (r: Route): boolean => router.route.page === r.page || (standing.guest && r.page === "search" && router.route.page === "home") || (PARTS[r.page]?.includes(router.route.page) ?? false);
   const lists = $derived.by(() => {
     void changes.playlists;
     return () => playlists();
@@ -55,14 +31,9 @@
   const matches = (p: Playlist): boolean => fold(words).split(/\s+/).every((w) => fold(p.name).includes(w));
   /** A folder's name as people write it: `ListenBrainz_recommendations` reads "ListenBrainz recommendations". */
   const shown = (name: string): string => name.replaceAll("_", " ");
-
-  /** Your name opens what is yours: this device, settings, app passwords, signing out. */
-  function you(e: MouseEvent): void {
-    menu.open(e, yourItems(me, false));
-  }
 </script>
 
-{#snippet places(all: Place[])}
+{#snippet places(all: readonly Place[])}
   {#each all as [route, label, icon] (label)}
     <a class="place" href={href(route)} aria-current={current(route) ? "page" : undefined}>
       <Icon name={icon} />{label}
@@ -93,10 +64,10 @@
 
 <nav class="side" aria-label="Places">
   <a class="brand" href="/"><Mark size={31} />chorus</a>
-  {@render places(top)}
+  {@render places(mainPlaces())}
   {#if !offline.away}
     <h2>{standing.guest ? "Yours" : "Your library"}</h2>
-    {@render places(library)}
+    {@render places(libraryPlaces())}
   {/if}
   <div class="over">
     <h2><a href="/playlists">Playlists</a></h2>
@@ -123,15 +94,7 @@
       {/snippet}
     </Load>
   </div>
-  <!-- Looking after things: rarely wanted, so it takes one line. -->
-  <div class="foot">
-    <button type="button" class="you" aria-haspopup="menu" onclick={you}><span class="cut">{me.user}</span></button>
-    {#each keeping as [route, label, icon] (label)}
-      {@const open = route.page === "tidy" ? curation.open : 0}
-      <a class="round" href={href(route)} aria-label={open > 0 ? `${label}, ${open.toLocaleString()} to look at` : label} title={open > 0 ? `${label} (${open.toLocaleString()})` : label} aria-current={current(route) ? "page" : undefined}><Icon name={icon} size={19} />{#if open > 0}<i></i>{/if}</a>
-    {/each}
-    <a class="round" href="/settings" aria-label="Settings" title="Settings" aria-current={router.route.page === "settings" ? "page" : undefined}><Icon name="settings" size={19} /></a>
-  </div>
+  <div class="foot"><Keeping {me} /></div>
 </nav>
 
 <style>
@@ -179,8 +142,7 @@
     background: var(--hover);
   }
   .place[aria-current],
-  .list[aria-current],
-  .foot [aria-current] {
+  .list[aria-current] {
     background: color-mix(in oklab, var(--ink) 13%, transparent);
     color: var(--ink);
     font-weight: 700;
@@ -240,35 +202,8 @@
     --cover-radius: 5px;
   }
   .foot {
-    display: flex;
-    align-items: center;
-    flex: none;
     margin-top: 6px;
     padding-top: 8px;
     border-top: 1px solid var(--line);
-  }
-  .foot .round {
-    position: relative;
-    width: 34px;
-    height: 34px;
-  }
-  .foot i {
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-  .you {
-    flex: 1;
-    min-height: 34px;
-    padding: 0 10px;
-    border-radius: var(--radius-control);
-    font-weight: 650;
-  }
-  .you:hover {
-    background: var(--hover);
   }
 </style>

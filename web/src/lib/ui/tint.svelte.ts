@@ -49,7 +49,7 @@ function themed(el: HTMLElement): { ground: Rgb; ink: Rgb; accent: Rgb } {
 const dark = new MediaQuery("prefers-color-scheme: dark");
 
 /** Paints the element's `--panel`; give it the class `tinted`, so what derives from it follows. */
-export function tint(url: () => string | null | undefined): Attachment<HTMLElement> {
+export function tint(url: () => string | null | undefined, most?: number): Attachment<HTMLElement> {
   return (el) => {
     const from = url();
     // Read here, so that another theme paints again.
@@ -59,7 +59,7 @@ export function tint(url: () => string | null | undefined): Attachment<HTMLEleme
     void colourOf(from).then((cover) => {
       if (!current || cover === undefined) return;
       const { ground, ink, accent } = themed(el);
-      el.style.setProperty("--panel", `rgb(${tinted(cover, ground, ink, accent).map(Math.round).join(" ")})`);
+      el.style.setProperty("--panel", `rgb(${tinted(cover, ground, ink, accent, most).map(Math.round).join(" ")})`);
     });
     return () => {
       current = false;
