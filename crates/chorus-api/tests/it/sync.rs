@@ -367,7 +367,12 @@ async fn a_guest_is_told_of_their_own_changes_alone() {
     let (phone, own_id) = (store.device(phone).await.unwrap().unwrap().uid, store.uid_of(own).await.unwrap().unwrap());
     assert_eq!(
         changes,
-        [(json!("device"), json!(phone)), (json!("playlist"), json!(own_id))],
+        [
+            (json!("device"), json!(phone)),
+            (json!("playlist"), json!(own_id)),
+            // That they are a guest now.
+            (json!("settings"), json!(null)),
+        ],
         "theirs, and nothing else: {page}"
     );
     assert_eq!(page["cursor"], page["latest"]);
