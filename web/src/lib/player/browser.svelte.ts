@@ -105,7 +105,8 @@ export class BrowserPlayer extends Queued implements Player {
 
   async start(): Promise<void> {
     live.start({
-      queueChanged: () => {
+      queueChanged: (restored) => {
+        if (restored === true) this.#afresh = true;
         void this.#refresh().catch(() => undefined);
       },
       queueIs: (queue) => {
@@ -330,12 +331,16 @@ export class BrowserPlayer extends Queued implements Player {
   async #refresh(resume = false): Promise<void> {
     const before = this.queue?.version;
     const queue = await this.#read();
-    if (queue.version !== before) await this.#took(queue, resume);
+    if (this.#afresh || queue.version !== before) await this.#took(queue, resume);
   }
+
+  /** A backup was restored on the server: the next queue it tells counts, however low its number. */
+  #afresh = false;
 
   /** The server's queue, when it is news: an edit made here meanwhile may be newer. */
   async #took(queue: Queue, resume = false): Promise<void> {
-    if (queue.version <= (this.queue?.version ?? -1)) return;
+    if (!this.#afresh && queue.version <= (this.queue?.version ?? -1)) return;
+    this.#afresh = false;
     this.queue = queue;
     if (this.#sounding && this.#loaded !== queue.current) await this.#playHere(0);
     else await this.#show(resume || this.#loaded !== queue.current ? queue.position_ms : undefined);

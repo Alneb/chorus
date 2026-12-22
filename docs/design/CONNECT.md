@@ -89,6 +89,7 @@ room and immediately receives `welcome {endpoint}`, `devices {...}` and `player 
 ```
 Remote commands: `play`, `pause`, `seek{position_ms}`, `next`, `previous`, `volume{percent}`, and `play_entry{entry}`
 (play the queue's current entry from its start; a player whose queue has another one reads it again).
+A `seek` names no entry, so one that arrives late moves the song after [G-474].
 
 **A song picked for the device that plays** takes one request: `POST /api/queue` with `"play": true` edits the queue, and
 the server sends every device the new queue and the player a `play_entry`. A device that is only a remote sends it so by

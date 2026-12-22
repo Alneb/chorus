@@ -78,7 +78,7 @@ async fn send(live: Live, op: Op) -> Result<(), Trouble> {
     let client = live.session.client.clone();
     client.writes().queue(op).await.map_err(Trouble::of)?;
     live.read_marks().await;
-    if let Err(e) = client.writes().flush(client.api()).await {
+    if let Err(e) = client.send_writes().await {
         tracing::warn!(error = %e, "the mark waits");
     }
     Ok(())

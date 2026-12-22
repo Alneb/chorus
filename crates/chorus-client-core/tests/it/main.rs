@@ -16,6 +16,7 @@ mod client;
 mod connect;
 mod explore;
 mod gate;
+mod hears;
 mod layers;
 mod line;
 mod lookup;

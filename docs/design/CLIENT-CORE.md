@@ -103,7 +103,7 @@ Implements SYNC.md's client side. One pass:
 
 **The server fix this needed (made in M3):** a track added to, or removed from, a release that already existed recorded no change naming that release (`Assets`/`Recording` only). A client showing the album never learned of its new track. The store now records `Release{upsert}` when a track row is created in, or pruned from, a surviving release (test in `chorus-store`).
 
-**Wake-ups:** a pass runs at start, after a `changed` push on `/api/events` (with §Connect), on a 5-minute timer as a fallback, and on demand. Failures follow the admission table: `Retry` backs off (1 s doubling to 5 min), `HoldForCredentials` stops and tells the UI.
+**Wake-ups:** a pass runs at start, after a `changed` push on `/api/events` (with §Connect), on a 5-minute timer as a fallback, and on demand. Failures follow the admission table: `Retry` backs off (5 s doubling to 5 min), `HoldForCredentials` stops and tells the UI.
 
 ## The player actor (`player`)
 
@@ -144,6 +144,11 @@ A tokio task owning, and alone owning:
 - **Sending.** One intent in flight at a time: `POST /api/queue {expect: base.version, op}`.
   - **200:** the intent is confirmed; the answer becomes `base`.
   - **409:** the body carries the server's queue, which becomes `base`, and the intents are replayed on it, then sending resumes.
+    It counts whatever its version: a server restored from a backup counts from a lower one again. The same holds for the
+    queue of a pass that found another history (`PassReport::restored`); any other queue told with a lower or equal
+    version is old news.
+  - **A lost answer:** an edit that may have arrived is sent again. When the server's queue turns out to hold the songs it
+    added (they are the first new ones since `base`), it counts as confirmed: they were added twice before.
   - **422/400 (`Refused`):** that intent is dropped and reported in `Snapshot.error`.
   - **Unreachable/5xx (`Retry`):** retried after 1 s, doubling to 60 s. Intents pile up offline and replay on reconnect.
   - **401/403:** held until restart, with "log in again".
@@ -234,7 +239,7 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 
 - `push` writes the event to `play_outbox` (SQLite) **before** anything else happens with it: a crash, a dead network or a week offline loses nothing (tuna's fire-and-forget lost them).
 - A flusher sends the oldest events in batches of ≤ 500 (server limit 10,000 per request, 1,000 per play) and deletes them only after a 200. Resending is harmless: the server keys events by `(play, seq)`.
-- On `Refused` (400/409…), one bad event must not block the rest forever: the flusher retries the batch **one play at a time**, and only the plays the server still refuses move to `play_outbox_refused` with the server's message (kept for inspection; a future "problems" screen shows them).
+- On `Refused` (400/409…), one bad event must not block the rest forever: the flusher retries the batch **one play at a time**, and only the plays the server still refuses move to `play_outbox_refused` with the server's message (kept for inspection; a future "problems" screen shows them). A play whose stored event this version can't read moves there as well. So do the plays of a device whose clock runs ahead [G-475].
 - On `Retry` it backs off (1 s doubling to 5 min) and is woken early by a new event or by the network coming back; on `HoldForCredentials` it stops and reports "log in again".
 - Needs a device key with `scrobble` (every `chorus_app` key has it).
 
