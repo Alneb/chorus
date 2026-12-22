@@ -433,6 +433,9 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `password_login` | `POST /auth/login` | online | — (browser only, or a person's own account action) |
 | `patch_folder` | `PATCH /api/playlist-folders/{id}` | online | `patch_folder` |
 | `patch_playlist` | `PATCH /api/playlists/{id}` | queued | Op::RenamePlaylist (`patch_playlist` sends it); its folder and rules are online |
+| `album_archive` | `GET /api/library/albums/{id}/archive` | online | a ZIP a browser saves |
+| `playlist_archive` | `GET /api/playlists/{id}/archive` | online | a ZIP a browser saves |
+| `list_recording_playlists` | `GET /api/library/recordings/{id}/playlists` | online | `playlists_holding`: a hint when a song is added |
 | `playlist_history` | `GET /api/playlists/{id}/history` | online | `playlist_history` |
 | `playlist_cover` | `GET /cover/playlist/{id}` | online | a signed URL the player or UI fetches |
 | `post_events` | `POST /api/plays` | queued | the play-event outbox (`post_plays` sends it) |

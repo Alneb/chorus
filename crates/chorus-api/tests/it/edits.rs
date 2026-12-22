@@ -768,7 +768,7 @@ async fn moved_files_are_put_back() {
     };
 
     let before = files();
-    let rules = json!({"rules": "when always:\n  path {root}/{album}/{track} {title}\n"});
+    let rules = json!({"rules": "when always:\n  path {root}/{album}/{track:02} {title}\n"});
     let (status, plan) = w.call("POST", "/api/moves", Some(rules)).await;
     assert_eq!((status, &plan["planned"]), (StatusCode::CREATED, &json!(2)), "{plan}");
     assert_eq!(files(), before, "a preview moves nothing");

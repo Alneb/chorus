@@ -573,8 +573,10 @@ async fn call_with_real_changes(server: &support::Server, seen: &mut Seen) {
 async fn call_with_more_in_the_library(server: &support::Server) {
     let api = server.api();
     let mut added = Vec::new();
-    for (n, title) in [(3, "Raver"), (4, "Raver (Live)")] {
-        let mut f = file(&format!("Sync/Burial/Untrue/0{n}.opus"), title, n, Codec::Opus);
+    // On two albums: on one, a merge makes their two tracks one, and there is nothing to split.
+    for (n, title, album) in [(3, "Raver", "Untrue"), (4, "Raver (Live)", "On Stage")] {
+        let mut f = file(&format!("Sync/Burial/{album}/0{n}.opus"), title, n, Codec::Opus);
+        f.tags.album = album.into();
         f.tags.genres = vec!["Dubstep".into()];
         let (rec, track) = add_file(&server.store, &f).await;
         added.push((
