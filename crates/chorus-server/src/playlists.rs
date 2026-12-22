@@ -17,7 +17,7 @@ use chorus_services::library_writes::{LibraryWrite, permit};
 use chorus_services::playlist_files::import::import_dir;
 use chorus_services::playlist_files::places::Places;
 use chorus_services::playlist_files::relocate::relocate;
-use chorus_services::playlist_files::sync::{sync_all, sync_configured, sync_some};
+use chorus_services::playlist_files::sync::{edited_outside, sync_all, sync_configured, sync_some};
 use chorus_store::{ChangedPlaylists, Store};
 use tokio::sync::{Mutex, Notify, watch};
 use tracing::{info, warn};
@@ -122,6 +122,8 @@ struct Mirror {
     seen: i64,
     /// When every playlist was last looked at.
     whole_at: Option<Instant>,
+    /// The change log was here when every playlist was last written out.
+    whole_seen: i64,
 }
 
 impl Mirror {
@@ -151,6 +153,18 @@ impl Mirror {
         self.placed = follow_folder(store, self.placed.clone(), &w).await;
         let Some(places) = &self.placed else { return Ok(()) };
         let due = self.whole_at.is_none_or(|at| at.elapsed() >= period(settings));
+        // Nothing new since every playlist was written: only somebody else can have changed a file.
+        let quiet = due
+            && self.whole_at.is_some()
+            && !store.library_changed_since(self.whole_seen).await?
+            && store.playlists_changed_since(self.whole_seen).await?.is_empty();
+        if quiet {
+            let edited = edited_outside(store, places).await?;
+            sync_some(store, places, &edited, &w).await?;
+            self.whole_at = Some(Instant::now());
+            self.seen = latest;
+            return Ok(());
+        }
         let changed = if due { ChangedPlaylists::default() } else { store.playlists_changed_since(self.seen).await? };
         if due || changed.folders || changed.is_empty() {
             // A pass that fails is followed by a whole one.
@@ -158,6 +172,7 @@ impl Mirror {
             let began = Instant::now();
             sync_all(store, places, &w).await?;
             self.whole_at = Some(began);
+            self.whole_seen = latest;
         } else if let Err(e) = sync_some(store, places, &changed.playlists, &w).await {
             self.whole_at = None;
             return Err(e.into());

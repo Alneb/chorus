@@ -228,7 +228,7 @@ async fn a_browser_plays_under_the_users_one_browser_device() {
     assert_eq!(names, ["Web browser"]);
 }
 
-/// A phone whose clock is a day ahead: every play it sent was refused.
+/// A phone whose clock is two days ahead: every play it sent was refused.
 #[tokio::test]
 async fn a_clock_that_is_off_is_put_right() {
     let (store, dir) = store().await;
@@ -241,7 +241,7 @@ async fn a_clock_that_is_off_is_put_right() {
     let app = router(Arc::new(common::state(store, dir.path(), Deployment::local(), false)));
     let key = phone.api_key.expose();
     let now = chorus_services::scrobble::now().0;
-    let ahead = now + 24 * 3_600_000;
+    let ahead = now + 48 * 3_600_000;
     let ev = |seq: u32, at: i64, event: Value| json!({ "play": "0b6b1f4e-2f0e-4d7e-b8f7-2b1f0a4f5c12", "track": &track, "seq": seq, "at": at, "event": event });
     let events = json!([
         ev(0, ahead - 200_000, json!({ "kind": "started", "at": 0 })),

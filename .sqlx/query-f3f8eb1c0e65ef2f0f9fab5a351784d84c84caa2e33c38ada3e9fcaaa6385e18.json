@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.recording_mbid FROM mb_lookup m\n               WHERE m.outcome = 'matched' AND m.messy_key IN (\n                   SELECT ?1 UNION SELECT k.messy_key FROM listen_link k WHERE k.user_id = ?2 AND k.recording_id = ?3)\n               ORDER BY m.messy_key = ?1 DESC, m.score DESC, m.messy_key LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "recording_mbid",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "recording_mbid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "f3f8eb1c0e65ef2f0f9fab5a351784d84c84caa2e33c38ada3e9fcaaa6385e18"
+}

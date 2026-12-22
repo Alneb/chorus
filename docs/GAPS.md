@@ -54,18 +54,18 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 58 | 8 | 4 | 70 |
+| A: base schema + close-out | 59 | 8 | 3 | 70 |
 | B: discovery (M8 stream tier) | 20 | 18 | 23 | 61 |
 | C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
 | D: web (M6) | 23 | 12 | 18 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 11 | 29 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 8 | 33 | 47 |
-| **all** | 169 | 68 | 123 | 360 |
+| **all** | 170 | 68 | 122 | 360 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 35 | 4 | 15 | 54 |
-| M2 | 20 | 2 | 3 | 25 |
+| M2 | 21 | 2 | 2 | 25 |
 | M3 | 42 | 12 | 7 | 61 |
 | M4 | 21 | 8 | 17 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
@@ -164,7 +164,7 @@ would belong to.
 | G-078 | done | M3 | A | The offline plan (what works offline, what doesn't), enforced by a test (CLIENT-CORE.md §The offline plan, session 012) | [ROADMAP](ROADMAP.md), [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-079 | done | M3 | C | The TUI redesign: cover column, accent from the cover, borderless, player bar, popups, touch (merged 319253c, session 012); what is left is the Now view and help rework (G-222) | [ROADMAP](ROADMAP.md) |
 | G-080 | done | M2 | A | Q3: forwarding imported listens is opt-in per import **Built (2026-12-22):** `forward=true`, `chorusd import --forward`; no switch in the web yet | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
-| G-081 | missing | M2 | A | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
+| G-081 | done | M2 | A | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI **Done (2026-12-22):** checked on the real history: the limits hold, concerts named by date and credits cut short on the same album are told apart, another take is no longer linked by its MBID (SCROBBLES.md) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-082 | done | M2 | A | Q20: a MusicBrainz match for a song not owned feeds LB loves and a "listened but not owned" list **Done (2026-12-22):** the love gets its MBID as soon as MusicBrainz knows the text; "Played, but not in the library" in Statistics (`/api/listens/songs?owned=false`) | [SCROBBLES](design/SCROBBLES.md) |
 | G-083 | done | M2 | A | Q27: the normalised-title index for the resolver's text step **Built (2026-12-22):** `recording_alias.title_key`, migration 0017 | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-084 | partial | M2 | A | Q28: a later listen's MBID upgrades an earlier text link (built session 012; the real-data run the owner asked for is still to do) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |

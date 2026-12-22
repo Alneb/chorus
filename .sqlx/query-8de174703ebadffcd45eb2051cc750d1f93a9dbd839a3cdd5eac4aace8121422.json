@@ -1,0 +1,76 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\",\n                 (SELECT value FROM external_id WHERE recording_id = r.id AND namespace = 'mb' ORDER BY id LIMIT 1) AS \"mbid?: String\",\n                 (SELECT value FROM external_id WHERE recording_id = r.id AND namespace = 'isrc' ORDER BY id LIMIT 1) AS \"isrc?: String\",\n                 -- The file a playlist file names: a `Sync/` one first, deliberately unlike the\n                 -- streaming pick (`copy.pick_rank`): devices get the Sync tree, and the playlist\n                 -- file must name a file that exists there.\n                 (SELECT d.path || '/' || f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id\n                   JOIN library_dir d ON d.id = f.dir_id\n                   WHERE t.recording_id = r.id AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n                   ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS \"path?: String\",\n                 (SELECT c.provider || ':' || c.provider_ref FROM copy c WHERE c.recording_id = r.id AND c.kind = 'remote' AND c.playable = 1\n                   ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS \"stream?: String\"\n               FROM recording r WHERE r.id IN (SELECT value FROM json_each(?1))",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "mbid?: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_id",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "name": "isrc?: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_id",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "name": "path?: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "stream?: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "8de174703ebadffcd45eb2051cc750d1f93a9dbd839a3cdd5eac4aace8121422"
+}

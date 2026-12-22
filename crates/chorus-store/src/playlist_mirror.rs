@@ -136,46 +136,50 @@ impl ChangedPlaylists {
 impl Store {
     /// The facts for each matched recording (missing ones are simply absent).
     pub async fn entry_facts(&self, recordings: &[RecordingId]) -> Result<HashMap<RecordingId, EntryFacts>> {
-        let mut out = HashMap::with_capacity(recordings.len());
-        let tracks = self.playable_tracks(recordings).await?;
-        for &rec in recordings {
-            let r = rec.raw();
-            let row = sqlx::query!(
-                r#"SELECT uuid,
-                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'mb' ORDER BY id LIMIT 1) AS "mbid?: String",
-                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'isrc' ORDER BY id LIMIT 1) AS "isrc?: String",
-                     -- The file a playlist file names: a `Sync/` one first, deliberately unlike the
-                     -- streaming pick (`copy.pick_rank`): devices get the Sync tree, and the playlist
-                     -- file must name a file that exists there.
-                     (SELECT d.path || '/' || f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
-                       JOIN library_dir d ON d.id = f.dir_id
-                       WHERE t.recording_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-                       ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS "path?: String",
-                     (SELECT c.provider || ':' || c.provider_ref FROM copy c WHERE c.recording_id = ?1 AND c.kind = 'remote' AND c.playable = 1
-                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "stream?: String"
-                   FROM recording WHERE id = ?1"#,
-                r
-            )
-            .fetch_optional(self.reader())
-            .await?;
-            let Some(row) = row else { continue };
-            let track = tracks.get(&rec);
-            out.insert(
-                rec,
+        let mut tracks = self.playable_tracks(recordings).await?;
+        let ids: Vec<i64> = recordings.iter().map(|r| r.raw()).collect();
+        let ids = crate::browse::id_list(&ids)?;
+        let rows = sqlx::query!(
+            r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String",
+                 (SELECT value FROM external_id WHERE recording_id = r.id AND namespace = 'mb' ORDER BY id LIMIT 1) AS "mbid?: String",
+                 (SELECT value FROM external_id WHERE recording_id = r.id AND namespace = 'isrc' ORDER BY id LIMIT 1) AS "isrc?: String",
+                 -- The file a playlist file names: a `Sync/` one first, deliberately unlike the
+                 -- streaming pick (`copy.pick_rank`): devices get the Sync tree, and the playlist
+                 -- file must name a file that exists there.
+                 (SELECT d.path || '/' || f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
+                   JOIN library_dir d ON d.id = f.dir_id
+                   WHERE t.recording_id = r.id AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
+                   ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS "path?: String",
+                 (SELECT c.provider || ':' || c.provider_ref FROM copy c WHERE c.recording_id = r.id AND c.kind = 'remote' AND c.playable = 1
+                   ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "stream?: String"
+               FROM recording r WHERE r.id IN (SELECT value FROM json_each(?1))"#,
+            ids
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let facts = rows.into_iter().map(|row| {
+            let recording = Id::from_raw(row.id);
+            let (mut facts, track) = (
                 EntryFacts {
                     uuid: row.uuid,
                     mbid: row.mbid,
                     isrc: row.isrc,
                     file: row.path.map(PathBuf::from),
                     stream: row.stream.and_then(|s| s.parse().ok()),
-                    title: track.map(|t| t.title.clone()),
-                    artist: track.map(|t| t.artist.clone()),
-                    album: track.map(|t| t.album.clone()),
-                    duration_ms: track.and_then(|t| t.duration_ms),
+                    title: None,
+                    artist: None,
+                    album: None,
+                    duration_ms: None,
                 },
+                tracks.remove(&recording),
             );
-        }
-        Ok(out)
+            if let Some(t) = track {
+                facts.duration_ms = t.duration_ms;
+                (facts.title, facts.artist, facts.album) = (Some(t.title), Some(t.artist), Some(t.album));
+            }
+            (recording, facts)
+        });
+        Ok(facts.collect())
     }
 
     pub async fn recording_by_uuid(&self, uuid: &str) -> Result<Option<RecordingId>> {
@@ -305,6 +309,29 @@ impl Store {
             folders: rows.iter().any(|r| r.uid.is_none()),
             playlists: rows.iter().filter(|r| r.guest != Some(true)).filter_map(|r| r.id.map(Id::from_raw)).collect(),
         })
+    }
+
+    /// Whether a song, album or artist changed since `since` (a change number): the names and files
+    /// playlist files tell may have.
+    pub async fn library_changed_since(&self, since: i64) -> Result<bool> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM change WHERE seq > ? AND entity IN ('artist', 'release', 'recording', 'assets')) AS "b!: bool""#,
+            since
+        )
+        .fetch_one(self.reader())
+        .await?)
+    }
+
+    /// Every file chorus wrote, of every playlist.
+    pub async fn mirror_files(&self) -> Result<Vec<PlaylistFileRow>> {
+        let rows = sqlx::query_as!(
+            RawFile,
+            "SELECT place, dir_id, path, playlist_id, format, hash, revision FROM playlist_file ORDER BY playlist_id, path"
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let rows: Vec<PlaylistFileRow> = rows.into_iter().map(file_row).collect::<Result<_>>()?;
+        Ok(rows.into_iter().filter(|r| r.location.is_mirror()).collect())
     }
 
     /// The files written for one playlist.

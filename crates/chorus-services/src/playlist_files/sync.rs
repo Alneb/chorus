@@ -120,6 +120,20 @@ pub async fn sync_some(
     Ok(report)
 }
 
+/// The playlists with a file somebody edited or took away: what a pass has left to do while nothing
+/// changed here.
+pub async fn edited_outside(store: &Store, places: &Places) -> Result<Vec<PlaylistId>, SyncError> {
+    let mut edited = Vec::new();
+    for row in store.mirror_files().await? {
+        let Some(abs) = places.file(&row.location) else { continue };
+        let as_written = read_if_exists(&abs).await?.is_some_and(|b| *blake3::hash(&b).as_bytes() == row.hash);
+        if !as_written && edited.last() != Some(&row.playlist) {
+            edited.push(row.playlist);
+        }
+    }
+    Ok(edited)
+}
+
 /// [`sync_all`] with the directories and playlist folder configured now; nothing (logged) when
 /// there is no library directory yet.
 ///
@@ -160,7 +174,8 @@ pub async fn sync_playlist(
 
     // 1. Read back outside edits (only files chorus writes: an imported source is read on import).
     let mut edited_away = HashSet::new();
-    for row in store.playlist_files(playlist).await? {
+    let recorded = store.playlist_files(playlist).await?;
+    for row in recorded.iter().cloned() {
         if !row.location.is_mirror() {
             continue;
         }
@@ -212,6 +227,11 @@ pub async fn sync_playlist(
         } else {
             write_atomic(w, &abs, text.as_bytes()).await?;
             report.written += 1;
+        }
+        // Written down already: no transaction for what is known.
+        let known = |r: &PlaylistFileRow| r.location == at && r.hash == hash && r.revision == place.revision;
+        if recorded.iter().any(known) {
+            continue;
         }
         let mut tx = store.write().await?;
         tx.record_playlist_file(&at, playlist, *format, &hash, place.revision).await?;
@@ -752,6 +772,29 @@ mod tests {
             }
         }
         (head, out)
+    }
+
+    /// A pass while nothing changed here looks at the files only; one edited or gone names its playlist.
+    #[tokio::test]
+    async fn a_file_edited_or_gone_is_noticed_and_nothing_else() {
+        let (store, dir) = store().await;
+        let places = Places::load(&store, None).await.unwrap().unwrap();
+        let w = LibraryWrite::for_tests();
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let mut lists = Vec::new();
+        for name in ["One", "Two", "Three"] {
+            lists.push(tx.create_playlist(user, None, name).await.unwrap());
+        }
+        tx.commit().await.unwrap();
+        sync_all(&store, &places, &w).await.unwrap();
+        assert_eq!(edited_outside(&store, &places).await.unwrap(), []);
+        let file = |name: &str| places.playlists().join("owner").join(name);
+        std::fs::write(file("One.m3u8"), "#EXTM3U\n").unwrap();
+        std::fs::remove_file(file("Three.xspf")).unwrap();
+        assert_eq!(edited_outside(&store, &places).await.unwrap(), [lists[0], lists[2]]);
+        sync_some(&store, &places, &[lists[0], lists[2]], &w).await.unwrap();
+        assert_eq!(edited_outside(&store, &places).await.unwrap(), []);
     }
 
     async fn order(store: &Store, owner: UserId, p: PlaylistId) -> Vec<Option<RecordingId>> {

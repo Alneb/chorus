@@ -10,6 +10,199 @@
     "version": "0.0.13"
   },
   "paths": {
+    "/api/admin/background": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "What the server does again and again by itself, by name, and how each last went.",
+        "operationId": "admin_background",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BackgroundJob"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/background/run": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Run one job now instead of at its next time (nothing if it runs already); answers them all.",
+        "operationId": "admin_run_background",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BackgroundJob"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "this server has no such job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/background/stop": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Stop the round one job is in (nothing if it isn't in one); it runs again at its next time.",
+        "operationId": "admin_stop_background",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BackgroundJob"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "this server has no such job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/devices": {
       "get": {
         "tags": [
@@ -8254,6 +8447,15 @@
             }
           },
           {
+            "name": "owned",
+            "in": "query",
+            "description": "`false`: only songs the library has no file of, what one plays and doesn't own; `true`: only\nthose it has. For songs and albums; a guest is told nothing about it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Default 50, at most 500.",
@@ -8339,6 +8541,15 @@
               "type": "integer",
               "format": "int32",
               "minimum": 0
+            }
+          },
+          {
+            "name": "owned",
+            "in": "query",
+            "description": "`false`: only songs the library has no file of, what one plays and doesn't own; `true`: only\nthose it has. For songs and albums; a guest is told nothing about it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -8726,6 +8937,15 @@
               "type": "integer",
               "format": "int32",
               "minimum": 0
+            }
+          },
+          {
+            "name": "owned",
+            "in": "query",
+            "description": "`false`: only songs the library has no file of, what one plays and doesn't own; `true`: only\nthose it has. For songs and albums; a guest is told nothing about it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -15519,6 +15739,76 @@
           "proxy-header"
         ]
       },
+      "BackgroundJob": {
+        "type": "object",
+        "description": "`GET /api/admin/background`: one of the jobs the server does again and again by itself [G-456].",
+        "required": [
+          "name",
+          "state",
+          "can_stop"
+        ],
+        "properties": {
+          "began_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "When the round it is in began."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_stop": {
+            "type": "boolean",
+            "description": "The round it is in can be stopped."
+          },
+          "ended_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "When its last round ended."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "every_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its period; `None`: only when something wakes it.",
+            "minimum": 0
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last round failed; `None`: it went well, or there was none yet."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name, in plain words (\"release matching\"); requests about it send it back."
+          },
+          "next_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          }
+        }
+      },
       "BaseUrl": {
         "type": "string",
         "description": "Where an account's service answers: an `http(s)://` API root without a trailing slash\n(`scrobble_account.base_url`). Accounts are a protocol at an address\n(REFACTOR-scrobble-accounts.md), so this is what tells listenbrainz.org from a Koito server.",
@@ -17231,6 +17521,13 @@
           "kind"
         ],
         "properties": {
+          "access_token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The access token that came with it: chorus asks the IdP's userinfo endpoint for the groups an\nID token may leave out, and keeps nothing of it."
+          },
           "admin": {
             "type": "boolean",
             "description": "Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable\nunder Settings → Apps and devices."
@@ -19742,7 +20039,8 @@
           "listenbrainz",
           "lastfm",
           "maloja",
-          "spotify"
+          "spotify",
+          "youtube_music"
         ]
       },
       "ImportJobUid": {
@@ -19925,6 +20223,26 @@
           "refused",
           "done",
           "failed"
+        ]
+      },
+      "JobName": {
+        "type": "object",
+        "description": "`POST /api/admin/background/run` and `…/stop`: which job.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "JobState": {
+        "type": "string",
+        "enum": [
+          "running",
+          "waiting",
+          "paused"
         ]
       },
       "JobsStatus": {
@@ -22949,7 +23267,7 @@
         "properties": {
           "dir": {
             "type": "string",
-            "description": "A folder relative to the library root (`Sync/ListenBrainz_recommendations`); `\"\"` is the\nwhole library."
+            "description": "A folder relative to a library directory (`Sync/ListenBrainz_recommendations`); `\"\"` is the\nwhole library."
           },
           "owner": {
             "oneOf": [
@@ -26209,6 +26527,7 @@
         "type": "string",
         "enum": [
           "outbox_interval_secs",
+          "playlist_files",
           "playlist_sync_secs",
           "playlist_dir",
           "library_read_only",
@@ -26275,6 +26594,10 @@
             ],
             "description": "The folder playlist files are written to (absolute, on the server); `null` is\n`Playlists/` in the first library directory."
           },
+          "playlist_files": {
+            "type": "boolean",
+            "description": "Write each playlist as a file when it changes, and read edits made to those files back\n(on by default)."
+          },
           "playlist_import_at_scan": {
             "type": "boolean",
             "description": "Import the playlist files found in the library directories after each scan, as the\noldest enabled admin's playlists (on by default)."
@@ -26282,7 +26605,7 @@
           "playlist_sync_secs": {
             "type": "integer",
             "format": "int32",
-            "description": "Seconds between playlist file syncs (0–86400; 0 = the mirror is off).",
+            "description": "Seconds between the passes over every playlist file (1–86400), which read outside edits back.",
             "minimum": 0
           },
           "stream_cache_gb": {
@@ -26362,6 +26685,12 @@
               "null"
             ],
             "description": "Must be an existing directory on the server."
+          },
+          "playlist_files": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "playlist_import_at_scan": {
             "type": [

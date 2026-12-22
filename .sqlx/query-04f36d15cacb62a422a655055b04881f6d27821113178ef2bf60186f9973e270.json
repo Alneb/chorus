@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM change WHERE seq > ? AND entity IN ('artist', 'release', 'recording', 'assets')) AS \"b!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "b!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "04f36d15cacb62a422a655055b04881f6d27821113178ef2bf60186f9973e270"
+}

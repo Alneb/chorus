@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.user_id AS \"user!: i64\", l.recording_id AS \"recording?: i64\", l.feeling, l.artist, l.title\n               FROM user u CROSS JOIN liked l ON l.user_id = u.id\n               WHERE ((l.recording_id IS NULL AND l.messy_key = ?1) OR l.recording_id =\n                      (SELECT k.recording_id FROM listen_link k WHERE k.user_id = u.id AND k.messy_key = ?1))\n                 AND EXISTS (SELECT 1 FROM scrobble_account a JOIN sink_job j ON j.account_id = a.id\n                             WHERE a.user_id = l.user_id AND j.protocol = 'listenbrainz' AND j.kind = 'feedback'\n                               AND j.state != 'sent' AND json_extract(j.body, '$.recording_mbid') IS NULL\n                               AND j.subject IN ('text:' || l.messy_key, 'recording:' || l.recording_id))",
+  "describe": {
+    "columns": [
+      {
+        "name": "user!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "recording?: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "feeling",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "feeling"
+          }
+        }
+      },
+      {
+        "name": "artist",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "artist"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "title"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "3b5d1d52481899408c9f6996c9bd622d753141cd62b3f04a848c326a942f2185"
+}

@@ -5,6 +5,57 @@
 export type Brand<T, B extends string> = T & { readonly __brand: B };
 
 export interface paths {
+    "/api/admin/background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the server does again and again by itself, by name, and how each last went. */
+        get: operations["admin_background"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/background/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run one job now instead of at its next time (nothing if it runs already); answers them all. */
+        post: operations["admin_run_background"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/background/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop the round one job is in (nothing if it isn't in one); it runs again at its next time. */
+        post: operations["admin_stop_background"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/devices": {
         parameters: {
             query?: never;
@@ -3824,6 +3875,24 @@ export interface components {
         };
         /** @enum {string} */
         AuthMode: "local" | "oidc" | "oidc-gated" | "proxy-header";
+        /** @description `GET /api/admin/background`: one of the jobs the server does again and again by itself [G-456]. */
+        BackgroundJob: {
+            began_at?: components["schemas"]["UnixMs"] | null;
+            /** @description The round it is in can be stopped. */
+            can_stop: boolean;
+            ended_at?: components["schemas"]["UnixMs"] | null;
+            /**
+             * Format: int64
+             * @description Its period; `None`: only when something wakes it.
+             */
+            every_secs?: number | null;
+            /** @description Why the last round failed; `None`: it went well, or there was none yet. */
+            failure?: string | null;
+            /** @description Its name, in plain words ("release matching"); requests about it send it back. */
+            name: string;
+            next_at?: components["schemas"]["UnixMs"] | null;
+            state: components["schemas"]["JobState"];
+        };
         /**
          * @description Where an account's service answers: an `http(s)://` API root without a trailing slash
          *     (`scrobble_account.base_url`). Accounts are a protocol at an address
@@ -4329,6 +4398,11 @@ export interface components {
             user_id: components["schemas"]["UserUid"];
         };
         DeviceExchange: {
+            /**
+             * @description The access token that came with it: chorus asks the IdP's userinfo endpoint for the groups an
+             *     ID token may leave out, and keeps nothing of it.
+             */
+            access_token?: string | null;
             /**
              * @description Ask to manage the server too (the `admin` scope). Granted only to an admin user; revocable
              *     under Settings → Apps and devices.
@@ -5107,7 +5181,7 @@ export interface components {
             undecided?: number;
         };
         /** @enum {string} */
-        ImportFormat: "listenbrainz" | "lastfm" | "maloja" | "spotify";
+        ImportFormat: "listenbrainz" | "lastfm" | "maloja" | "spotify" | "youtube_music";
         /**
          * Format: uuid
          * @description A ImportJob's public id (a uuid; a merged-away one answers 308 with the survivor).
@@ -5176,6 +5250,12 @@ export interface components {
         InstanceId: string;
         /** @enum {string} */
         ItemState: "planned" | "unchanged" | "refused" | "done" | "failed";
+        /** @description `POST /api/admin/background/run` and `…/stop`: which job. */
+        JobName: {
+            name: string;
+        };
+        /** @enum {string} */
+        JobState: "running" | "waiting" | "paused";
         /** @description `GET /api/admin/jobs`: the background jobs' state, read-only. */
         JobsStatus: {
             musicbrainz: components["schemas"]["MbLookups"];
@@ -6093,7 +6173,7 @@ export interface components {
         /** @description Import the playlist files under a folder of the library as one user's playlists (admin). */
         PlaylistDirImport: {
             /**
-             * @description A folder relative to the library root (`Sync/ListenBrainz_recommendations`); `""` is the
+             * @description A folder relative to a library directory (`Sync/ListenBrainz_recommendations`); `""` is the
              *     whole library.
              */
             dir: string;
@@ -7012,7 +7092,7 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "download_dir" | "download_pattern" | "download_format";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "download_dir" | "download_pattern" | "download_format";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -7051,13 +7131,18 @@ export interface components {
              */
             playlist_dir?: string | null;
             /**
+             * @description Write each playlist as a file when it changes, and read edits made to those files back
+             *     (on by default).
+             */
+            playlist_files?: boolean;
+            /**
              * @description Import the playlist files found in the library directories after each scan, as the
              *     oldest enabled admin's playlists (on by default).
              */
             playlist_import_at_scan: boolean;
             /**
              * Format: int32
-             * @description Seconds between playlist file syncs (0–86400; 0 = the mirror is off).
+             * @description Seconds between the passes over every playlist file (1–86400), which read outside edits back.
              */
             playlist_sync_secs: number;
             /**
@@ -7089,6 +7174,7 @@ export interface components {
             outbox_interval_secs?: number | null;
             /** @description Must be an existing directory on the server. */
             playlist_dir?: string | null;
+            playlist_files?: boolean | null;
             playlist_import_at_scan?: boolean | null;
             /** Format: int32 */
             playlist_sync_secs?: number | null;
@@ -8247,6 +8333,7 @@ export type SchemaArtistUid = components['schemas']['ArtistUid'];
 export type SchemaAskDownloads = components['schemas']['AskDownloads'];
 export type SchemaAuthMethods = components['schemas']['AuthMethods'];
 export type SchemaAuthMode = components['schemas']['AuthMode'];
+export type SchemaBackgroundJob = components['schemas']['BackgroundJob'];
 export type SchemaBaseUrl = components['schemas']['BaseUrl'];
 export type SchemaBatch = components['schemas']['Batch'];
 export type SchemaBatchAnswerValue = components['schemas']['BatchAnswer_Value'];
@@ -8381,6 +8468,8 @@ export type SchemaInfoDto = components['schemas']['InfoDto'];
 export type SchemaInfoTextDto = components['schemas']['InfoTextDto'];
 export type SchemaInstanceId = components['schemas']['InstanceId'];
 export type SchemaItemState = components['schemas']['ItemState'];
+export type SchemaJobName = components['schemas']['JobName'];
+export type SchemaJobState = components['schemas']['JobState'];
 export type SchemaJobsStatus = components['schemas']['JobsStatus'];
 export type SchemaLastFmAppIn = components['schemas']['LastFmAppIn'];
 export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
@@ -8675,6 +8764,137 @@ export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
 export type SchemaYearDto = components['schemas']['YearDto'];
 export type $defs = Record<string, never>;
 export interface operations {
+    admin_background: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundJob"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_run_background: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobName"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundJob"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server has no such job */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_stop_background: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobName"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundJob"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server has no such job */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     admin_devices: {
         parameters: {
             query?: never;
@@ -14012,6 +14232,11 @@ export interface operations {
                 by?: "recent" | "most";
                 /** @description Only listens of the last so many days (default: all of them). */
                 days?: number;
+                /**
+                 * @description `false`: only songs the library has no file of, what one plays and doesn't own; `true`: only
+                 *     those it has. For songs and albums; a guest is told nothing about it.
+                 */
+                owned?: boolean;
                 /** @description Default 50, at most 500. */
                 limit?: number;
                 offset?: number;
@@ -14046,6 +14271,11 @@ export interface operations {
                 by?: "recent" | "most";
                 /** @description Only listens of the last so many days (default: all of them). */
                 days?: number;
+                /**
+                 * @description `false`: only songs the library has no file of, what one plays and doesn't own; `true`: only
+                 *     those it has. For songs and albums; a guest is told nothing about it.
+                 */
+                owned?: boolean;
                 /** @description Default 50, at most 500. */
                 limit?: number;
                 offset?: number;
@@ -14279,6 +14509,11 @@ export interface operations {
                 by?: "recent" | "most";
                 /** @description Only listens of the last so many days (default: all of them). */
                 days?: number;
+                /**
+                 * @description `false`: only songs the library has no file of, what one plays and doesn't own; `true`: only
+                 *     those it has. For songs and albums; a guest is told nothing about it.
+                 */
+                owned?: boolean;
                 /** @description Default 50, at most 500. */
                 limit?: number;
                 offset?: number;

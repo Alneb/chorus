@@ -5,6 +5,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use chorus_api::ApiState;
 use chorus_api::mode::Deployment;
@@ -12,6 +13,7 @@ use chorus_auth::ServerKey;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{RecordingUid, TrackUid, UserId};
+use chorus_services::background::{Background, Job};
 use chorus_services::transcode::Transcoder;
 use chorus_store::Store;
 use chorus_store::testutil::{add_file, file};
@@ -67,7 +69,7 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
         search: chorus_services::search::Search::empty(store.clone()),
         scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
         scans: chorus_services::scans::Scans::new(store.clone()),
-        background: chorus_services::background::Background::new(store.clone()),
+        background: a_quiet_job(store.clone()),
         store: store.clone(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
         art: chorus_services::art::ArtCache::new(dir.path().join("art-cache"), 1 << 20).unwrap(),
@@ -224,4 +226,11 @@ impl Server {
     pub async fn mirror(&self, dir: &std::path::Path) -> chorus_client_core::mirror::Mirror {
         chorus_client_core::mirror::Mirror::open(&dir.join("mirror.db"), &self.url, "owner").await.unwrap()
     }
+}
+
+/// The background work of the test server: one job, which does nothing and only runs when asked.
+fn a_quiet_job(store: Store) -> Background {
+    let background = Background::new(store);
+    background.start(Job::new("housekeeping", Duration::ZERO, || async { Ok(false) }).every(|| None));
+    background
 }

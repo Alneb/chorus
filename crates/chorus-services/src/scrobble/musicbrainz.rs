@@ -160,7 +160,9 @@ impl SweepReport {
     }
 }
 
-/// Link `key` from MusicBrainz's answers (best first; ties tried in order). Returns whether it
+/// Link `key` from MusicBrainz's answers (best first; ties tried in order). A submitted MBID that names
+/// the song in another take (a concert's, or minutes longer) says what the song is, not that the
+/// library's is what was heard. Returns whether it
 /// linked, and the hit the cache should keep (the linked one, else the best).
 async fn link_from_hits(
     store: &Store,
@@ -169,7 +171,7 @@ async fn link_from_hits(
     hits: &[(MbRecording, Score)],
 ) -> Result<bool, ScrobbleError> {
     let Some(best) = hits.first().map(|(_, s)| s.value) else { return Ok(false) };
-    for (hit, s) in hits.iter().take_while(|(_, s)| best - s.value <= TIE) {
+    for (hit, s) in hits.iter().take_while(|(_, s)| best - s.value <= TIE).filter(|(_, s)| !s.another_version) {
         if let Some(link) = library_link(store, hit, s.value, &s.why).await? {
             let mut tx = store.write().await?;
             tx.put_mb_match(&k.key, hit, s.value, &s.why).await?;
@@ -252,6 +254,7 @@ pub(super) async fn link_cached(
         after = Some(last.first);
         for k in &keys {
             if let Some(MbCached::Matched { hit, score, why }) = store.mb_cached(&k.key).await?
+                && !matching::score(&k.text, &hit.candidate()).another_version
                 && let Some(link) = library_link(store, &hit, score, &why).await?
             {
                 let mut tx = store.write().await?;

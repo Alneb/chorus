@@ -170,13 +170,25 @@ pub fn mentions_remaster(s: &str) -> bool {
 }
 
 /// Whether a title names a concert: a "(Live)" decoration, or "… Live at …", "Live in Paris",
-/// "… Live": the phrase, not the word (an album titled "Live Wire …").
+/// "… Live": the phrase, not the word (an album titled "Live Wire …"). An album named by its evening
+/// ("2012-08-24: Reading Festival, Reading, UK", how MusicBrainz names concert recordings) is one too.
 pub fn mentions_live(s: &str) -> bool {
+    if names_an_evening(s) {
+        return true;
+    }
     let k = format!(" {} ", crate::stream_match::text_key(s));
     Title::parse(s).version() == RecordingVersion::Live
         || k.contains(" live at ")
         || k.contains(" live in ")
         || k.ends_with(" live ")
+}
+
+/// "2012-08-24: …", with whichever dash.
+fn names_an_evening(s: &str) -> bool {
+    let Some((date, place)) = s.trim_start().split_once(':') else { return false };
+    let parts: Vec<&str> = date.split(['-', '\u{2010}', '\u{2011}', '\u{2013}']).collect();
+    let digits = |p: &str, n: usize| p.len() == n && p.bytes().all(|b| b.is_ascii_digit());
+    !place.trim().is_empty() && matches!(parts[..], [y, m, d] if digits(y, 4) && digits(m, 2) && digits(d, 2))
 }
 
 /// What two spellings of one album's title share: its core, with a concert kept apart from the
@@ -367,6 +379,12 @@ mod tests {
     fn album_titles_say_live_or_compilation() {
         for t in ["Radical Action (Live)", "Live in Paris", "Nightwatch - Live at the Rainbow", "One Night Live"] {
             assert!(mentions_live(t) && !names_compilation(t), "{t}");
+        }
+        for t in ["2012\u{2010}08\u{2010}24: Reading Festival, Reading, UK", "1981-01-15: Los Angeles, CA, USA"] {
+            assert!(mentions_live(t), "{t}");
+        }
+        for t in ["1984", "2112: Overture", "1999-2009: The Singles", "2020-01-01"] {
+            assert!(!mentions_live(t), "{t}");
         }
         for t in ["Greatest Hits", "Lo Mejor de Camarón", "The Very Best of Nina Simone", "Grandes Éxitos"] {
             assert!(names_compilation(t) && !mentions_live(t), "{t}");

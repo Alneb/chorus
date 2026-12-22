@@ -19,7 +19,8 @@
 //!
 //! A candidate is [`accepted`](Score::accepted) when its weighted score is at least [`ACCEPT`]
 //! and its class is `Medium` or better, or `Low` with the length confirming it (both known,
-//! within 3 s). Short titles can't sneak through on a lenient edit distance ("Help" vs "Hurt" is
+//! within 3 s) or, when only the artist was cut and the title is equal, the album ("A" for "A, B & C"
+//! on the album both name). Short titles can't sneak through on a lenient edit distance ("Help" vs "Hurt" is
 //! within 5 edits but scores 0.25 on the title), and long ones aren't held to an absolute count.
 
 use serde::{Deserialize, Serialize};
@@ -124,6 +125,10 @@ pub struct Score {
     pub quality: Option<MatchQuality>,
     /// Both lengths known and within [`LENGTH_GRACE_MS`].
     pub length_agrees: bool,
+    /// The title is equal, nothing cut, and so is the name of an album it is on.
+    pub album_agrees: bool,
+    /// The same song in another take: the lengths veto it, or one is a concert and the other isn't.
+    pub another_version: bool,
     /// The same song beyond doubt, so nobody is asked: the title equal, the artist equal up to its
     /// guests, and the lengths (when both are known) within [`CLEAR_LENGTH_MS`].
     pub clear: bool,
@@ -136,7 +141,7 @@ impl Score {
     pub fn accepted(&self) -> bool {
         self.value >= ACCEPT
             && match self.quality {
-                Some(MatchQuality::Low) => self.length_agrees,
+                Some(MatchQuality::Low) => self.length_agrees || self.album_agrees,
                 Some(q) => q.rank() >= MatchQuality::Medium.rank(),
                 None => false,
             }
@@ -278,9 +283,11 @@ pub fn score(text: &ListenText, c: &Candidate) -> Score {
     let (a_sim, a_edits, a_det) = best_name(text.artist(), std::slice::from_ref(&c.artist), true);
     let length = length_score(text.duration, c.length);
     let release = match text.release() {
-        Some(r) if !c.releases.is_empty() => Some(best_name(r, &c.releases, false).0),
+        Some(r) if !c.releases.is_empty() => Some(best_name(r, &c.releases, false)),
         _ => None,
     };
+    let album_agrees = t_edits == 0 && !t_det && matches!(release, Some((_, 0, false)));
+    let release = release.map(|(sim, _, _)| sim);
     let mut parts = vec![(t_sim, W_TITLE), (a_sim, W_ARTIST)];
     if let Some((s, _, _)) = length {
         parts.push((s, W_LENGTH));
@@ -330,7 +337,8 @@ pub fn score(text: &ListenText, c: &Candidate) -> Score {
     }
     let clear =
         !another_take && t_edits == 0 && !t_det && a_edits == 0 && length.is_none_or(|(_, _, d)| d <= CLEAR_LENGTH_MS);
-    Score { value, quality, length_agrees, clear, why: why.join(", ") }
+    let another_version = vetoed || another_take;
+    Score { value, quality, length_agrees, album_agrees, another_version, clear, why: why.join(", ") }
 }
 
 /// MusicBrainz hits that are good enough, best first. Ties keep MusicBrainz's own order (its
@@ -525,5 +533,25 @@ mod tests {
                 "00000000-0000-4000-8000-000000000001"
             ]
         );
+    }
+
+    /// Out of the owner's history (G-081): scrobblers send the first artist only.
+    #[test]
+    fn an_album_confirms_a_credit_cut_short() {
+        let on = |release: &str, title: &str| {
+            let text = ListenText::new("Ada Ruiz", "Marching Home", Some(release)).unwrap();
+            score(
+                &text,
+                &Candidate {
+                    titles: vec![title.into()],
+                    artist: "Ada Ruiz, Ben Olsen & Cleo Marsh".into(),
+                    length: None,
+                    releases: vec!["The Lesson (Original Score)".into()],
+                },
+            )
+        };
+        assert!(on("The Lesson (Original Score)", "Marching Home").accepted());
+        assert!(!on("Another Album", "Marching Home").accepted());
+        assert!(!on("The Lesson (Original Score)", "Marching Home (Reprise)").accepted());
     }
 }
