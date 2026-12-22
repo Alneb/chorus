@@ -444,12 +444,14 @@ def kept_songs_play_offline(p: Phone) -> None:
     p.see("Bone Dry")
     look(p, "downloads")
     p.back()
+    p.tap("Which music")
     p.tap("On this phone")
     # One that wasn't played: songs fetched ahead while another plays are on the phone too.
     p.gone("Long Road")
     p.see("Bone Dry")
     look(p, "library-here")
-    p.tap("On this phone")
+    p.tap("Which music")
+    p.tap("Everything")
     p.see("Long Road")
     home(p)
     try:

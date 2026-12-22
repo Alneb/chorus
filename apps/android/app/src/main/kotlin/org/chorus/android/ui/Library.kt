@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -26,8 +25,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,7 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,9 +67,17 @@ import uniffi.chorus.Where
 private val KINDS = listOf("Albums", "Artists", "Playlists", "Songs", "Genres", "Composers", "Decades")
 val GUTTER = 16.dp
 
+/** Where the music of the lists is: its mark, and how it is said. */
+private val WHERES = linkedMapOf(
+  Where.ALL to (Glyph.STREAM to "Everything"),
+  Where.SERVER to (Glyph.SERVER to "On the server"),
+  Where.PHONE to (Glyph.DEVICE to "On this phone"),
+)
+
 @Composable
 fun LibraryScreen() {
   val model = LocalModel.current
+  val menus = LocalMenus.current
   val nav = LocalNav.current
   val part by model.part.collectAsStateWithLifecycle()
   val at by model.where.collectAsStateWithLifecycle()
@@ -82,7 +86,14 @@ fun LibraryScreen() {
   val places = rememberSaveableStateHolder()
   Column(Modifier.fillMaxSize()) {
     Row(Modifier.padding(start = GUTTER, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text("Your library", Modifier.weight(1f), style = Type.title)
+      Column(Modifier.weight(1f)) {
+        Text("Your library", style = Type.title)
+        if (kind < 4 && at != Where.ALL) Text(WHERES.getValue(at).second, style = Type.small, color = LocalColours.current.soft)
+      }
+      // The other lists come from the server whole.
+      if (kind < 4) Press(WHERES.getValue(at).first, "Which music", {
+        menus.pick("Which music", WHERES.values.map { it.second }, WHERES.keys.indexOf(at), { model.show(WHERES.keys.elementAt(it)) }, "For albums, artists, playlists and songs.")
+      }, state = WHERES.getValue(at).second)
       Press(Glyph.KEEP, "Downloads", { nav.go(Screen.Aside(Side.DOWNLOADS)) })
       Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
     }
@@ -98,40 +109,12 @@ fun LibraryScreen() {
     LazyRow(state = chips, contentPadding = PaddingValues(GUTTER, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       itemsIndexed(kinds) { i, says -> Quiet(says, on = i == kind) { kind = i } }
     }
-    if (kind < 4) Parts(at, Modifier.padding(start = GUTTER, end = GUTTER, bottom = 4.dp)) { model.show(it) }
     if (whole.empty) return@Column Empty()
     val loved by model.onlyLoved.collectAsStateWithLifecycle()
     val shown = remember(part, loved) { part.lists.run { if (loved) loved() else this } }
     if (part.at == Where.PHONE && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Open an album, an artist or a playlist and tap the arrow: its songs then play without a connection.", null) {}
     if (part.at == Where.SERVER && !loved && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("The server has no files yet", "Add a music folder there, or have it download what you play: an album’s or a song’s menu has Download to the server.", null) {}
     places.SaveableStateProvider("$kind ${part.at}") { Kind(kind, shown, part.at) }
-  }
-}
-
-/** Where the music of the lists is: one of three, side by side, for whichever list is open. */
-@Composable
-private fun Parts(now: Where, modifier: Modifier, choose: (Where) -> Unit) {
-  val colours = LocalColours.current
-  Row(modifier.fillMaxWidth().selectableGroup().clip(RoundedCornerShape(10.dp)).background(colours.hover).padding(3.dp)) {
-    for ((at, says) in listOf(Where.ALL to "All", Where.SERVER to "On the server", Where.PHONE to "On this phone")) {
-      val on = at == now
-      Text(
-        says,
-        Modifier
-          .weight(1f)
-          .clip(RoundedCornerShape(8.dp))
-          .then(if (on) Modifier.background(colours.panel) else Modifier)
-          .selectable(on, role = Role.RadioButton) { choose(at) }
-          .heightIn(min = 42.dp)
-          .wrapContentHeight(Alignment.CenterVertically)
-          .padding(horizontal = 4.dp),
-        style = if (on) Type.strong else Type.text,
-        color = if (on) colours.ink else colours.soft,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
   }
 }
 
