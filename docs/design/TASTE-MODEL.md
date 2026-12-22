@@ -1,7 +1,7 @@
 # The taste model (plan) [G-183]
 
 A model that learns what a person likes and proposes artists, albums and songs they don't know. This is
-the plan, drafted on 2026-12-22; nothing of it is built. What exists is the blend of outside
+the plan, drafted on 2026-12-22; nothing of it is built yet. What exists is the blend of outside
 sources ([DISCOVERY](DISCOVERY.md) §11), and the model joins it as one more source.
 
 ## In short
@@ -18,7 +18,7 @@ on your server, and your history never leaves it.
 |---|---|---|
 | ListenBrainz's public listens | who played what and when: the only one that shows taste | little about songs few people play |
 | MusicBrainz | ids that join the sources, band members, versions, release dates | taste |
-| The Spotify catalogue file | genres, who recorded with whom, which songs exist | who listens to what; anything after November 2025. Its popularity numbers are not used |
+| The Spotify catalogue | energy, mood, tempo and nine more numbers for each song; genres; who recorded with whom | who listens to what; anything after November 2025. Its popularity numbers are not used |
 | Your server | your listens, skips, playlists, saves, ratings | anything about music you never met |
 
 **A sample is enough.** The full ListenBrainz export is 111 GB, but its files can be read in part. One
@@ -26,30 +26,97 @@ of them was measured: 12.1 million listens, of which the three columns needed (p
 147 MB of 439 MB. So 10 files are about 1.5 GB and 120 million listens, and 40 files about 6 GB. The sample
 grows only while the test below still improves. It is deleted once the map is made.
 
-## The parts
-**1. The map.** Three candidates, simplest first; the best in the test wins:
-- *neighbours*: songs scored by how many listeners they share;
-- *factors*: the same data pressed into about 64 to 128 numbers per song and artist;
-- *a sequence model* (a small transformer) that reads the order of plays. Tried last: in a large
-  published music test, plain neighbours were slightly ahead of it on the small data set, and it led the
-  factor model on the largest ([Yambda](https://arxiv.org/html/2505.22238v2)).
+## The architecture
+```text
+ made on an ordinary computer, every few months          on the server, every day
+ ------------------------------------------------        ------------------------------------------
+ public listens --> (1) song + artist map  --+
+ catalogue ------> (2) content model --------+--> map file --> (3) your groups --> (4) candidates
+ public listens --> (5a) ranker, trained on many people ---->  (5b) ranker + your outcomes
+                                                                       |
+                                              shelf, playlist <-- (6) list builder <-- the dial
+                                                      |
+                                                      +--> played, skipped, saved --> back to 3 and 5b
+```
 
-Very popular songs are weighed down, or everything would lie close to the hits. A song needs several
-different listeners to be on the map, so that no single person's history can be read from the file.
+**What it aims at, in this order:** artists you don't know, each brought by one song; then songs that are
+new to you; then unheard songs by artists you do know. The unit is always a song, because a song can be
+tried in three minutes.
 
-**2. Your taste.** Your listens fall into a handful of groups on the map. Each has a weight: recent
-plays count more, old favourites never vanish, and early skips count a little against. Every group gets
-places, so the biggest one doesn't fill the page.
+### 1. The map
+- **Input:** one row for each person and song, with how often and when. People with fewer than 20 songs are
+  left out, and so are songs with fewer than 10 listeners.
+- **Weight:** `log(1 + plays)`, so 500 plays of one song don't drown the rest; heavy users are capped and
+  hits weighed down.
+- **Method:** weighted matrix factorisation, 128 numbers for each artist and each song. *Plain neighbours*
+  (songs that share listeners) is the one to beat.
+- **A song leans on its artist:** its place is the artist's place plus its own difference, and the difference
+  counts more the more listeners it has. So a song with 15 listeners is still placed sensibly.
 
-**3. Music few people play.** A new or rare song has no place on the map yet. It borrows one from its
-artist, the people it was recorded with, and its genres. Listening to the audio itself is a possible
-extension, only if this proves too weak.
+### 2. The content model
+For music with too few listeners, above all new and small artists. A small neural network of two layers
+reads what is known about a song and says where on the map it should lie. It learns from the songs whose
+place is known. It reads:
+- **sound:** the catalogue's 12 audio features, among them energy, mood (valence), tempo, danceability,
+  acousticness, how instrumental, how live, and loudness;
+- **facts:** genres, year, language, length;
+- **company:** the places of the artists it was recorded with.
 
-**4. The picker.** Candidates come from the map and from today's sources. A small model orders them by
-closeness to your groups, how many sources agree, genre, and how new the artist is to you. Then the rules
-that exist already apply: nothing you dismissed, few per artist, some places kept for surprises.
-- **The dial**, familiar to adventurous, moves how far from your groups it may look.
-- **The reason** is the favourites of yours nearest to the pick: "because you play A and B".
+The audio features cover 99.7 % of the catalogue's songs. They have to be read again from the public data
+(9.6 GB read, a file of 2.6 GB). Songs newer than the catalogue go by facts and company only.
+
+### 3. Your groups
+- **Each song you played gets a weight:** `log(1 + plays)`, times an age factor that halves every year but
+  never falls below 0.3. Early skips take a little away. Hearts and ratings add when there are any, but
+  nothing depends on them. **Most listened is the main signal.** Playlists count only while you still play
+  them, so an old favourites folder says nothing by itself.
+- **The songs are gathered into about 5 to 20 groups** on the map (Ward clustering). Each is stood for by
+  real songs of yours, not by an average, as in [PinnerSage](https://arxiv.org/abs/2007.03634).
+- **Each group knows its sound:** its usual range of energy, mood and tempo.
+
+### 4. Candidates
+For each group: the 200 nearest artists you don't know, with up to three songs each, and the 300 nearest
+unheard songs. Today's sources add theirs. That makes a few thousand; what you dismissed or excluded goes
+out first.
+
+### 5. The ranker
+It gives each candidate the chance that you would *take it up*: play it at least three times, on two
+different days. About 20 clues go in:
+- how near it is to the group, and how strong that group is now;
+- how far its sound is from the group's usual range;
+- how many sources agree, and which;
+- how new the artist is to you; how many listeners it has on the map, and how sure its place is;
+- genre, language and year against yours.
+
+**It is trained on many people, not on one.** The public sample holds thousands of histories: go back to a
+date in each, and see what that person later took up. That gives far more examples than one household. The
+server then adjusts it slowly with your own outcomes. First as logistic regression, which can be read and
+explained; boosted trees only if they are clearly better.
+
+### 6. The list
+A shelf of 30 songs. The dial moves the shares; this is the middle:
+
+| Share | What |
+|---|---|
+| 18 | a song by an artist you don't know, one for each artist |
+| 6 | a new song by an artist you have barely heard |
+| 6 | an unheard song by an artist you know well |
+
+- Every group gets places by its weight, and none more than a third.
+- Three of the 30 are surprises from further away, marked as such.
+- What was shown and not played rests for two weeks.
+- **Why:** each song names the one or two of yours it lies nearest to.
+- **Energy and mood** can become controls on the shelf ("calmer", "faster"), as the numbers are there.
+
+### In chorus
+- **The map file:** one read-only SQLite file, 128 bytes for each song and artist. Half a million songs are
+  about 64 MB, plus their ids.
+- **The daily pass:** each of about 20 groups against half a million songs is some 1.3 billion small
+  multiplications. How long that takes on a small home server is to be measured in T4.
+- **Code:** the arithmetic in `chorus-domain`, the pass beside today's in `chorus-services`, and the maker
+  as scripts outside the server.
+- **Playing it:** the map speaks in MusicBrainz ids. A picked song goes through the matcher that already
+  finds streams, and one that can't be found with certainty isn't shown.
 
 ## The test: does it beat what we have?
 Go back in time. Give the model your history up to a date, and count how many of the artists and songs
@@ -68,6 +135,7 @@ you *later* took up are in its top 100. Several dates, the last one looked at on
 | T1 The test | today's suggestions have a score | the score is repeatable |
 | T2 A first sample | 10 files read; how much of the library is on the map | enough of a person's songs are found there |
 | T3 The simple maps | neighbours and factors, scored | one beats today's blend at finding new artists or songs |
+| T3b The content model | places for songs with few listeners | hidden songs land near their real place |
 | T4 In chorus | the map file, your groups, the picker, the reasons; one shelf, off until chosen | the daily pass is light enough for a small home server |
 | T5 The live test | mixed shelf, outcomes counted | it holds up for some weeks |
 | T6 The rest | the dial, radio from the map, weekly playlist; then the sequence model | it beats the simple map by enough to be worth its cost |
@@ -78,8 +146,7 @@ a model.
 ## Where it runs
 - **Making the map:** outside chorus, with a script in this repository, on an ordinary computer without
   a graphics card. Again every few months for new music.
-- **Using it:** inside chorusd, in Rust, in the daily pass that prepares suggestions. Comparing one
-  person with half a million songs is one pass over about 32 MB (64 small numbers each).
+- **Using it:** inside chorusd, in Rust, in the daily pass that prepares suggestions.
 - **Without the file** everything works as today.
 
 ## Risks
