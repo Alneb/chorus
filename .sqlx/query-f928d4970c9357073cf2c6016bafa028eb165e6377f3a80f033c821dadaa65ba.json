@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT o.external_id AS \"other!: String\", theirs.name AS \"through!: String\"\n               FROM source_record me\n               JOIN artist_edge mine ON mine.record_id = me.id AND mine.relation IN ('member','member_of')\n               JOIN artist_edge theirs ON theirs.to_mbid = mine.to_mbid AND theirs.relation IN ('member','member_of')\n                 AND theirs.relation = mine.relation AND theirs.record_id <> mine.record_id\n               JOIN source_record o ON o.id = theirs.record_id AND o.source = 'musicbrainz' AND o.kind = 'artist'\n               WHERE me.source = 'musicbrainz' AND me.kind = 'artist' AND me.external_id = ?\n               ORDER BY o.external_id, theirs.name",
+  "describe": {
+    "columns": [
+      {
+        "name": "other!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source_record",
+            "name": "external_id"
+          }
+        }
+      },
+      {
+        "name": "through!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_edge",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f928d4970c9357073cf2c6016bafa028eb165e6377f3a80f033c821dadaa65ba"
+}
