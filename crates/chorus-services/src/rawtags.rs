@@ -147,18 +147,18 @@ pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawRead, String> {
 }
 
 /// A file read once, for everything a scan wants of it.
-pub struct WholeRead {
+pub(crate) struct WholeRead {
     /// lofty's own view: the audio's properties and the tags under common names, with the fields
     /// it doesn't know from their raw ones ([`UNMAPPED`]).
-    pub tagged: TaggedFile,
-    pub raw: RawRead,
+    pub(crate) tagged: TaggedFile,
+    pub(crate) raw: RawRead,
 }
 
 /// Read the audio file at `abs`: what it is comes from its content, else from its name.
 ///
 /// # Errors
 /// The file can't be opened, is no audio lofty knows, or can't be parsed.
-pub fn read_whole(abs: &Path) -> Result<WholeRead, String> {
+pub(crate) fn read_whole(abs: &Path) -> Result<WholeRead, String> {
     let probe = Probe::new(open(abs)?).guess_file_type().map_err(|e| at(abs, &e))?;
     let ft = probe.file_type().or_else(|| FileType::from_path(abs)).ok_or_else(|| at(abs, &"no known audio format"))?;
     let mut raw = RawTags::default();
@@ -626,7 +626,8 @@ mod tests {
     fn fields_the_common_view_misses_are_taken_from_the_raw_tags() {
         use lofty::config::WriteOptions;
         use lofty::id3::v2::ExtendedTextFrame;
-        use lofty::tag::TagExt;
+        use lofty::tag::items::Timestamp;
+        use lofty::tag::{Accessor, TagExt};
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("song.wav");
         crate::testutil::wav(&path);

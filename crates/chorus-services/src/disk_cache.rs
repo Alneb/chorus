@@ -166,13 +166,15 @@ impl Budget {
     pub async fn added(&self, bytes: u64) {
         let limit = self.limit();
         // In one step: entries that finish together all count.
-        let fits = self.used.try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
-            used.checked_add(bytes).filter(|now| *now <= limit && *now != u64::MAX)
-        });
-        // Unknown yet, or over budget.
-        if fits.is_err() {
-            self.walk().await;
+        let mut used = self.used.load(Ordering::Relaxed);
+        while let Some(now) = used.checked_add(bytes).filter(|now| *now <= limit && *now != u64::MAX) {
+            match self.used.compare_exchange_weak(used, now, Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => return,
+                Err(other) => used = other,
+            }
         }
+        // Unknown yet, or over budget.
+        self.walk().await;
     }
 
     /// Walk once (trimming if needed) and take the true total.
