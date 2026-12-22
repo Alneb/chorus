@@ -282,6 +282,15 @@ impl TagField {
     }
 }
 
+/// A value typed for a field, to be written into many files at once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TagSet {
+    pub field: TagField,
+    /// Empty: the field goes.
+    pub values: Vec<String>,
+}
+
 /// One field of one file: what it holds, and what it will.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

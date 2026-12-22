@@ -2,13 +2,14 @@
 //! and touches nothing; then exactly that plan, file by file, each logged as it is done; and the way
 //! back. A restart finishes the log of what was under way, never the writing.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use chorus_domain::id::UserId;
 use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
 use chorus_domain::path::LibDirs;
 use chorus_domain::release::PrimaryType;
-use chorus_domain::tags::{TagChange, TagField};
+use chorus_domain::tags::{TagChange, TagField, TagSet};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
     FileScope, FileSeen, IndexedFile, LibraryTags, NewItem, OpItem, OpRow, Outcome, Store, StoreError, printed,
@@ -55,23 +56,59 @@ pub enum OpError {
 /// One change to the files at a time: two would race for the same names.
 static WRITING: Mutex<()> = Mutex::const_new(());
 
-/// Look at the files and say what writing what the library says of `fields` would change. A field the
-/// library knows nothing of stays as it is. Nothing is written.
-pub async fn plan(store: &Store, user: UserId, scope: FileScope, fields: &[TagField]) -> Result<OpRow, OpError> {
-    let files = store.files_in(scope).await?;
+/// Where a plan's values come from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fill {
+    /// What the library says of these fields; one it knows nothing of stays as it is.
+    Library(Vec<TagField>),
+    /// What a person typed, the same for every file; no value takes the field out.
+    Typed(Vec<TagSet>),
+}
+
+/// Look at the files and say what writing `fill` into them would change. Nothing is written.
+pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
+    let mut files = Vec::new();
+    let mut seen = HashSet::new();
+    for scope in scopes {
+        files.extend(store.files_in(*scope).await?.into_iter().filter(|f| seen.insert(f.file)));
+    }
     if files.is_empty() {
         return Err(OpError::Refused("none of these songs has a file here".into()));
     }
     if files.len() > MOST_FILES {
         return Err(OpError::Refused(format!("{} files at once; at most {MOST_FILES}", files.len())));
     }
+    let typed = match fill {
+        Fill::Library(_) => Vec::new(),
+        Fill::Typed(sets) => typed(sets)?,
+    };
     let mut items = Vec::with_capacity(files.len());
     for f in files {
-        let says = store.library_tags(f.file).await?;
-        let wanted = says.map(|t| from_library(&t, fields)).unwrap_or_default();
+        let wanted = match fill {
+            Fill::Library(fields) => {
+                store.library_tags(f.file).await?.map(|t| from_library(&t, fields)).unwrap_or_default()
+            }
+            Fill::Typed(_) => typed.clone(),
+        };
         items.push(looked_at(f, wanted).await?);
     }
     keep(store, user, None, &items).await
+}
+
+/// The typed values as they are written, each field once.
+fn typed(sets: &[TagSet]) -> Result<Vec<(TagField, Vec<String>)>, OpError> {
+    let mut named = HashSet::new();
+    sets.iter()
+        .map(|s| {
+            if s.field == TagField::ChorusRecording {
+                return Err(OpError::Refused("chorus’s own id is not for typing".into()));
+            }
+            if !named.insert(s.field) {
+                return Err(OpError::Refused(format!("{} is given twice", s.field)));
+            }
+            Ok((s.field, s.field.check(&s.values).map_err(|e| OpError::Refused(e.to_string()))?))
+        })
+        .collect()
 }
 
 /// What the library says, field by field, as a file would hold it.
@@ -265,8 +302,8 @@ impl TagWrites<'_> {
     ///
     /// # Errors
     /// No files there, or too many.
-    pub async fn plan(&self, user: UserId, scope: FileScope, fields: &[TagField]) -> Result<OpRow, OpError> {
-        plan(self.store, user, scope, fields).await
+    pub async fn plan(&self, user: UserId, scopes: &[FileScope], fill: &Fill) -> Result<OpRow, OpError> {
+        plan(self.store, user, scopes, fill).await
     }
 }
 

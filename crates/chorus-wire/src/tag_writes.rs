@@ -2,7 +2,7 @@
 //! (docs/design/TAGS-AND-RENAMER.md).
 
 use chorus_domain::library_op::{ItemState, OpState};
-use chorus_domain::tags::{TagChange, TagField};
+use chorus_domain::tags::{TagChange, TagField, TagSet};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,12 @@ pub struct TagWriteIn {
     /// Which tags; without it the usual ones (title, artist, album, its artist, numbers, date).
     #[serde(default)]
     pub fields: Option<Vec<TagField>>,
+    /// More of them, written in the same go.
+    #[serde(default)]
+    pub also: Vec<LibraryRef>,
+    /// Values typed by the person, the same for every file, instead of what the library says.
+    #[serde(default)]
+    pub set: Option<Vec<TagSet>>,
 }
 
 /// `POST /api/tag-writes/{id}/apply`.

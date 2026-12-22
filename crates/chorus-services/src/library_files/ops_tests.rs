@@ -69,7 +69,7 @@ impl Bench {
     /// The song renamed by hand, and the plan to write that.
     async fn renamed(&self, title: &str) -> chorus_store::OpRow {
         self.edit(Edit::RenameRecording(self.song().await.recording, title.to_owned())).await;
-        plan(&self.store, self.user, self.album().await, &[TagField::Title]).await.unwrap()
+        plan(&self.store, self.user, &[self.album().await], &Fill::Library(vec![TagField::Title])).await.unwrap()
     }
 }
 
@@ -88,7 +88,7 @@ async fn what_the_library_says_is_previewed_written_and_taken_back() {
     let by = NamePart { name: "William Bevan".into(), join: String::new() };
     b.edit(Edit::GroupArtists(group, vec![by])).await;
 
-    let p = plan(&b.store, b.user, b.album().await, &USUAL).await.unwrap();
+    let p = plan(&b.store, b.user, &[b.album().await], &Fill::Library(USUAL.to_vec())).await.unwrap();
     assert_eq!((p.state, p.counts.planned), (OpState::Planned, 1));
     assert_eq!(std::fs::read(&b.file).unwrap(), was, "a preview writes nothing");
     let item = b.store.library_op_items(p.id, None, None, 10).await.unwrap().remove(0).item;
@@ -112,7 +112,7 @@ async fn what_the_library_says_is_previewed_written_and_taken_back() {
     b.scan().await;
     let after = b.song().await;
     assert_eq!((after.recording, after.album_id, after.title.as_str()), (song.recording, song.album_id, "Archangel"));
-    let again = plan(&b.store, b.user, b.album().await, &USUAL).await.unwrap();
+    let again = plan(&b.store, b.user, &[b.album().await], &Fill::Library(USUAL.to_vec())).await.unwrap();
     assert_eq!((again.counts.planned, again.counts.unchanged), (0, 1));
 
     let back = undo(&b.store, &b.ears, b.user, &p.uuid).await.unwrap();

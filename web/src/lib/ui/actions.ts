@@ -25,6 +25,7 @@ import { menu, type Item, type Place } from "./menu.svelte";
 import { askCopy, askErase, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
 import { ruling, sharing } from "./sharing.svelte";
 import { standing } from "../standing.svelte";
+import { tagging } from "../tagging.svelte";
 
 export type { Subject } from "../actions/model";
 import { deviceLabel, deviceOrder } from "./devices";
@@ -347,6 +348,12 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "whichFiles":
       if (of?.kind === "release_group") attempt(chooseCopies(e, { level: "album", album: of.id }));
       if (s.kind === "artist") attempt(chooseCopies(e, { level: "artist", artist: s.artist.id }));
+      return;
+    case "editTags":
+      if (songs !== undefined) {
+        tagging.songs = songs.tracks;
+        router.go({ page: "tidy", tab: "files" });
+      }
       return;
     case "correct":
       if (of !== undefined) router.go({ page: "edit", of });

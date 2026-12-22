@@ -1,7 +1,7 @@
 <script lang="ts">
   // What the library says, written into the files' own tags: first what would change, then, when the
   // person says so, the writing, and taking it back.
-  import { onDestroy } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { api, type Schemas } from "../../api/client";
   import { must } from "../../data";
@@ -10,7 +10,16 @@
   import { words, type Ref } from "../../tidy";
   type Write = Schemas["TagWriteDto"];
   type File = Schemas["TagWriteFileDto"];
-  const { of }: { of: Ref } = $props();
+  interface Props {
+    of: Ref;
+    /** More of them, in the same go. */
+    also?: readonly Ref[];
+    /** Values typed for all of them, instead of what the library says; none yet: `undefined`. */
+    typed?: Schemas["TagSet"][] | undefined;
+    /** Where they are typed. */
+    form?: Snippet;
+  }
+  const { of, also = [], typed, form }: Props = $props();
 
   type Tag = NonNullable<Schemas["TagWriteIn"]["fields"]>[number];
   /** What is written unless another choice is made: the server's own list. */
@@ -42,7 +51,7 @@
   async function look(): Promise<void> {
     looking = true;
     try {
-      await page(must(await api.POST("/api/tag-writes", { body: { of, fields: [...chosen] } })).id);
+      await page(must(await api.POST("/api/tag-writes", { body: form === undefined ? { of, also: [...also], fields: [...chosen] } : { of, also: [...also], set: typed ?? [] } })).id);
     } finally {
       looking = false;
     }
@@ -61,7 +70,10 @@
   const undo = async (w: Write): Promise<void> => { await follow(must(await api.POST("/api/tag-writes/{id}/undo", { params: { path: { id: w.id } } }))); };
 </script>
 
-{#if write === undefined}
+{#if write === undefined && form !== undefined}
+  {@render form()}
+  <button type="button" class="go" disabled={looking || typed === undefined} onclick={() => { notices.attempt(look()); }}>{looking ? "Reading the files…" : "See what would change"}</button>
+{:else if write === undefined}
   <p>Your files keep the tags they have until you write these into them. You see every change first, and can take it back.</p>
   <details>
     <summary>Which tags</summary>

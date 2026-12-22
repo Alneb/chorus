@@ -27,7 +27,7 @@ export type Route =
 
 export const SETTINGS_TABS = ["look", "playing", "history", "apps", "account"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
-export const TIDY_TABS = ["todo", "changes", "names", "sources"] as const;
+export const TIDY_TABS = ["todo", "changes", "names", "files", "sources"] as const;
 export type TidyTab = (typeof TIDY_TABS)[number];
 const SERVER_TABS: readonly Schemas["ServerTab"][] = ["library", "people", "sources", "settings", "activity"];
 

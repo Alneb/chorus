@@ -8,7 +8,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chorus_domain::library_op::ItemChange;
 use chorus_domain::scope::CurateScope;
-use chorus_services::library_files::ops::{OpError, USUAL};
+use chorus_services::library_files::ops::{Fill, OpError, USUAL};
 use chorus_services::model::{FileScope, OpItem, OpRow};
 use chorus_wire::curation::LibraryRef;
 use chorus_wire::tag_writes::{TagWriteApply, TagWriteDto, TagWriteFileDto, TagWriteIn, TagWritePage};
@@ -22,6 +22,8 @@ use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// Writes listed.
 const RECENT: u32 = 50;
+/// Songs or albums named in one preview.
+const MOST_REFS: usize = 2_000;
 /// Files per page.
 const PAGE: u32 = 200;
 
@@ -37,6 +39,16 @@ fn op_err(e: OpError) -> ApiError {
             service_err(e.into())
         }
     }
+}
+
+/// The files a person means by a song, an edition or an album.
+pub(crate) async fn scope(state: &ApiState, of: LibraryRef) -> Result<FileScope, ApiError> {
+    Ok(match of {
+        LibraryRef::ReleaseGroup(g) => FileScope::Group(named(state, g, "album").await?),
+        LibraryRef::Release(r) => FileScope::Release(named(state, r, "edition").await?),
+        LibraryRef::Recording(r) => FileScope::Recording(named(state, r, "song").await?),
+        LibraryRef::Artist(_) => return Err(ApiError::Invalid("pick an album or a song".into())),
+    })
 }
 
 fn dto(op: OpRow) -> TagWriteDto {
@@ -80,7 +92,8 @@ pub async fn list(
     Ok(Json(ops.into_iter().map(dto).collect()))
 }
 
-/// See what writing what the library says into these files would change. Nothing is written; a preview
+/// See what writing what the library says, or values typed for all of them (`set`), into these files
+/// would change. Nothing is written; a preview
 /// not applied is forgotten after a day.
 #[utoipa::path(post, path = "/api/tag-writes", tag = "curation", operation_id = "preview_tag_write",
     request_body = TagWriteIn, security(("device_key" = ["curate"]), ("session" = [])),
@@ -92,17 +105,21 @@ pub async fn preview(
     State(state): State<Arc<ApiState>>,
     Json(body): Json<TagWriteIn>,
 ) -> Result<(StatusCode, Json<TagWriteDto>), ApiError> {
-    let scope = match body.of {
-        LibraryRef::ReleaseGroup(g) => FileScope::Group(named(&state, g, "album").await?),
-        LibraryRef::Release(r) => FileScope::Release(named(&state, r, "edition").await?),
-        LibraryRef::Recording(r) => FileScope::Recording(named(&state, r, "song").await?),
-        LibraryRef::Artist(_) => return Err(ApiError::Invalid("pick an album or a song".into())),
-    };
-    let fields = body.fields.unwrap_or_else(|| USUAL.to_vec());
-    if fields.is_empty() {
-        return Err(ApiError::Invalid("`fields` names no tag".into()));
+    if body.also.len() >= MOST_REFS {
+        return Err(ApiError::Invalid(format!("at most {MOST_REFS} songs or albums at once")));
     }
-    let op = state.svc().tag_writes().plan(auth.principal.user().id, scope, &fields).await.map_err(op_err)?;
+    let mut scopes = Vec::with_capacity(body.also.len() + 1);
+    for of in std::iter::once(body.of).chain(body.also) {
+        scopes.push(scope(&state, of).await?);
+    }
+    let fill = match (body.set, body.fields) {
+        (Some(_), Some(_)) => return Err(ApiError::Invalid("either `set` or `fields`, not both".into())),
+        (Some(set), None) if set.is_empty() => return Err(ApiError::Invalid("`set` names no tag".into())),
+        (Some(set), None) => Fill::Typed(set),
+        (None, Some(fields)) if fields.is_empty() => return Err(ApiError::Invalid("`fields` names no tag".into())),
+        (None, fields) => Fill::Library(fields.unwrap_or_else(|| USUAL.to_vec())),
+    };
+    let op = state.svc().tag_writes().plan(auth.principal.user().id, &scopes, &fill).await.map_err(op_err)?;
     Ok((StatusCode::CREATED, Json(dto(op))))
 }
 
