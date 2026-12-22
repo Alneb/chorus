@@ -7,13 +7,14 @@ use std::path::PathBuf;
 use chorus_auth::ServerKey;
 use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{Artist, Copy, Genre, Playlist, Release, Track};
-use chorus_domain::id::{DeviceId, Id, Uid, UserId};
+use chorus_domain::id::{ArtistId, DeviceId, Id, Uid, UserId};
+use chorus_domain::key::{KeyKind, sort_key};
 use chorus_domain::shuffle::{self, Algorithm, Seed};
 use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
-    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, Keyset, Materialised, MixCandidate, PlaySource, TrackOrder,
+    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, Keyset, ListScope, Materialised, MixCandidate, PlaySource, TrackOrder,
     TrackRow, YearRow, Years, one_each,
 };
 use tracing::warn;
@@ -64,6 +65,16 @@ impl Library<'_> {
         fn artist_rows(ids: &[i64]) -> Vec<ArtistRow>;
         fn album_rows(ids: &[i64]) -> Vec<AlbumRow>;
         fn track_rows(ids: &[i64]) -> Vec<TrackRow>;
+    }
+
+    /// Every edition by `artist` that plays, here or from a stream, oldest first: their page in the apps that
+    /// know no other place for streams.
+    pub async fn albums_that_play(&self, artist: ArtistId) -> Result<Vec<AlbumRow>> {
+        let scope = ListScope { album_artists: Some(vec![artist.raw()]), streams: true, ..ListScope::default() };
+        let mut albums = self.store.album_facts(&scope).await?;
+        albums.sort_by_cached_key(|a| (a.year, sort_key(&a.name, KeyKind::Text), a.id));
+        let ids: Vec<i64> = albums.iter().map(|a| a.id).collect();
+        Ok(self.store.album_rows(&ids).await?)
     }
 
     /// Give a search hit a place in the library (DISCOVERY.md §6) and start resolving its stream: it is

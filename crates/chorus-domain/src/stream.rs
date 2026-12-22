@@ -89,6 +89,24 @@ impl ProviderId {
             Self::Bandcamp => Codec::Mp3,
         }
     }
+
+    /// What its streams are packed in, as a file name would end.
+    pub const fn container(self) -> &'static str {
+        match self {
+            Self::YtMusic | Self::YouTube => "webm",
+            Self::SoundCloud => "m4a",
+            Self::Bandcamp => "mp3",
+        }
+    }
+
+    /// The MIME type of [`Self::container`].
+    pub const fn content_type(self) -> &'static str {
+        match self {
+            Self::YtMusic | Self::YouTube => "audio/webm",
+            Self::SoundCloud => "audio/mp4",
+            Self::Bandcamp => "audio/mpeg",
+        }
+    }
 }
 
 crate::wire_enum! {

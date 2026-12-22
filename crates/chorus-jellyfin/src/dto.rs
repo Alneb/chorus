@@ -182,11 +182,11 @@ pub(crate) fn playlist(server: &str, p: &PlaylistRow, duration_ms: u64) -> Value
     })
 }
 
-/// The file's container by its extension, or a stream's codec.
+/// The file's container by its extension, or what the service packs its streams in.
 pub(crate) fn container(t: &TrackRow) -> String {
     let by_name = match &t.source {
         RowSource::File { path, .. } => path.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()),
-        RowSource::Stream(_) => None,
+        RowSource::Stream(provider) => Some(provider.container().to_owned()),
     };
     by_name.unwrap_or_else(|| t.codec.as_str().to_owned())
 }
@@ -207,6 +207,8 @@ pub(crate) fn source(t: &TrackRow, lyrics: bool) -> Value {
         streams[1]["IsExternal"] = json!(true);
         streams[1]["IsTextSubtitleStream"] = json!(true);
     }
+    // A stream comes through this server like a file does, so it isn't "remote" to the app (which would
+    // look for an address of its own); how long it is in bytes nobody knows before it is fetched.
     let size = match &t.source {
         RowSource::File { size, .. } => Some(*size),
         RowSource::Stream(_) => None,

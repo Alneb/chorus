@@ -690,7 +690,8 @@ async fn playlists_are_made_read_edited_and_deleted() {
     let made = json(&app, &format!("/rest/createPlaylist?{auth}&name=Night&songId={tr}&songId={tr}")).await;
     let pl = &made["playlist"];
     assert_eq!((&pl["name"], &pl["songCount"], &pl["duration"]), (&json!("Night"), &json!(2), &json!(610)), "{made}");
-    assert_eq!((&pl["owner"], &pl["readonly"], &pl["coverArt"]), (&json!("owner"), &json!(false), &pl["id"]));
+    assert_eq!((&pl["owner"], &pl["readonly"]), (&json!("owner"), &json!(false)));
+    assert!(pl["coverArt"].as_str().unwrap().starts_with(pl["id"].as_str().unwrap()), "{pl}");
     assert_eq!(pl["entry"][0]["id"], json!(tr));
     let id = pl["id"].as_str().unwrap().to_owned();
     assert!(id.starts_with("pl-"), "{id}");

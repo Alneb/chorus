@@ -252,29 +252,12 @@ const fn content_type(c: Codec) -> &'static str {
     }
 }
 
-/// What a provider's streams are packed in (`playback`'s answer says the same).
-const fn stream_suffix(p: ProviderId) -> &'static str {
-    match p {
-        ProviderId::YtMusic | ProviderId::YouTube => "webm",
-        ProviderId::SoundCloud => "m4a",
-        ProviderId::Bandcamp => "mp3",
-    }
-}
-
-const fn stream_type(p: ProviderId) -> &'static str {
-    match p {
-        ProviderId::YtMusic | ProviderId::YouTube => "audio/webm",
-        ProviderId::SoundCloud => "audio/mp4",
-        ProviderId::Bandcamp => "audio/mpeg",
-    }
-}
-
 pub fn child(t: &TrackRow, st: &Personal) -> Child {
     let (path, size) = match &t.source {
         RowSource::File { path, size } => (path.clone(), *size),
         // A stream has neither: apps show the path, and count an unknown size as 0.
         RowSource::Stream(provider) => {
-            (format!("{}/{}.{}", provider.display_name(), t.title, stream_suffix(*provider)), 0)
+            (format!("{}/{}.{}", provider.display_name(), t.title, provider.container()), 0)
         }
     };
     let suffix =
@@ -295,7 +278,7 @@ pub fn child(t: &TrackRow, st: &Personal) -> Child {
         size,
         content_type: match &t.source {
             RowSource::File { .. } => content_type(t.codec),
-            RowSource::Stream(provider) => stream_type(*provider),
+            RowSource::Stream(provider) => provider.content_type(),
         },
         suffix,
         duration: t.duration_ms.map(|d| d / 1000),
@@ -443,7 +426,7 @@ pub fn playlist(row: &PlaylistRow, tracks: &[TrackRow], st: &Personal, entries: 
         duration: tracks.iter().filter_map(|t| t.duration_ms).sum::<u64>() / 1000,
         created: iso8601(row.created_at.0),
         changed: iso8601(row.updated_at.0),
-        cover_art: (!tracks.is_empty()).then(|| ids::playlist(row.uid)),
+        cover_art: (!tracks.is_empty()).then(|| ids::playlist_cover(row.uid, row.revision)),
         readonly: !row.access.edits_entries(),
         entry: if entries { songs(tracks, st) } else { Vec::new() },
     }

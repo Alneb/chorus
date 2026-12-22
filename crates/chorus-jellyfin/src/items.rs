@@ -8,7 +8,7 @@ use axum::response::{IntoResponse, Response};
 use chorus_domain::entity::Genre;
 use chorus_domain::id::{Id, PlaylistId};
 use chorus_domain::key::{KeyKind, sort_key};
-use chorus_services::listing::{ListKind, ListSort, ListWish, Marks, NameRange};
+use chorus_services::listing::{FirstPage, ListKind, ListSort, ListWish, Marks, NameRange};
 use chorus_services::model::{DeviceRow, GenreRow, ListScope, Named, PlaylistRow, TrackRow, Years};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -121,10 +121,17 @@ async fn list(app: &JellyfinState, call: &Call, device: &DeviceRow) -> Result<Va
             Named::Track(_) => return Ok(dto::page(Vec::new(), 0, 0)),
         }
     }
+    let kinds = asked(call).unwrap_or_else(|| vec![Asked::Rows(usual)]);
+    if let [Asked::Rows(kind)] = *kinds {
+        return only(app, call, device, kind, scope).await;
+    }
     let mut places = Vec::new();
-    for kind in asked(call).unwrap_or_else(|| vec![Asked::Rows(usual)]) {
+    for kind in kinds {
         match kind {
-            Asked::Rows(kind) => places.extend(rows(app, call, device, kind, scope.clone()).await?),
+            Asked::Rows(kind) => {
+                let wish = wish(app, call, kind, scope.clone()).await?;
+                places.extend(rows(app, call, device, kind, wish).await?);
+            }
             Asked::Playlists => places.extend(own_playlists(app, call, device).await?),
             Asked::Genres => places.extend(genres(app, call).await?),
         }
@@ -133,24 +140,48 @@ async fn list(app: &JellyfinState, call: &Call, device: &DeviceRow) -> Result<Va
 }
 
 async fn of_kind(app: &JellyfinState, call: &Call, device: &DeviceRow, kind: ListKind) -> Result<Value, Refused> {
-    let places = rows(app, call, device, kind, ListScope::default()).await?;
-    paged(app, call, device, places).await
+    only(app, call, device, kind, ListScope::default()).await
 }
 
-/// The rows of `kind` within `scope` and the request's own filters, in its order.
-async fn rows(
+/// A page of the rows of one kind. A shuffled list is dealt from the device's own deck: Finamp asks for
+/// every page of one from its start.
+async fn only(
     app: &JellyfinState,
     call: &Call,
     device: &DeviceRow,
     kind: ListKind,
     scope: ListScope,
-) -> Result<Vec<Place>, Refused> {
+) -> Result<Value, Refused> {
     let wish = wish(app, call, kind, scope).await?;
-    let place = |id: &i64| match kind {
-        ListKind::Songs => Place::Song(*id),
-        ListKind::Albums => Place::Album(*id),
-        ListKind::Artists { .. } => Place::Artist(*id),
-    };
+    let page = call.page();
+    let shuffled = wish.sorts.iter().any(|(s, _)| *s == ListSort::Random);
+    if !shuffled || call.get("searchterm").is_some() || page.1 == 0 || call.get("limit").is_none() {
+        let places = rows(app, call, device, kind, wish).await?;
+        return paged(app, call, device, places).await;
+    }
+    let who = (device.user.id, device.id);
+    let dealt = app.lists.deal(app.svc(), who, kind, wish, page, FirstPage::GoesOn).await?;
+    let places = dealt.ids.iter().map(|id| place(kind, *id)).collect();
+    Ok(dto::page(described(app, call, device, places).await?, dealt.total, page.0))
+}
+
+const fn place(kind: ListKind, id: i64) -> Place {
+    match kind {
+        ListKind::Songs => Place::Song(id),
+        ListKind::Albums => Place::Album(id),
+        ListKind::Artists { .. } => Place::Artist(id),
+    }
+}
+
+/// The rows of `kind` that `wish` and the request's search ask for, in its order.
+async fn rows(
+    app: &JellyfinState,
+    call: &Call,
+    device: &DeviceRow,
+    kind: ListKind,
+    wish: ListWish,
+) -> Result<Vec<Place>, Refused> {
+    let place = |id: &i64| place(kind, *id);
     let within = app.lists.ids(app.svc(), device.user.id, kind, wish).await?;
     let Some(words) = call.get("searchterm") else { return Ok(within.iter().map(place).collect()) };
     let within: HashSet<i64> = within.iter().copied().collect();
@@ -226,10 +257,18 @@ async fn wish(app: &JellyfinState, call: &Call, kind: ListKind, mut scope: ListS
     let filters = call.list("filters");
     let says = |f: &str| filters.iter().any(|x| x.eq_ignore_ascii_case(f)).then_some(true);
     let unplayed = says("isunplayed").map(|_| false);
+    let loved = call.flag("isfavorite").or_else(|| says("isfavorite")).or_else(|| says("isfavoriteorlikes"));
+    let played = call.flag("isplayed").or_else(|| says("isplayed")).or(unplayed);
+    // The library's lists are what is here. What somebody searches for, loves or played may be a stream,
+    // and an artist's or album's page is all of it that plays.
+    scope.streams = call.get("searchterm").is_some()
+        || loved == Some(true)
+        || played == Some(true)
+        || [&scope.albums, &scope.artists, &scope.album_artists].iter().any(|side| side.is_some());
     Ok(ListWish {
         sorts: sorts(call, kind),
-        loved: call.flag("isfavorite").or_else(|| says("isfavorite")).or_else(|| says("isfavoriteorlikes")),
-        played: call.flag("isplayed").or_else(|| says("isplayed")).or(unplayed),
+        loved,
+        played,
         names: names(call),
         years: call.list("years").iter().filter_map(|y| y.parse().ok()).collect(),
         without: ids_of(app, call, &["excludeitemids"], raw).await?.unwrap_or_default(),

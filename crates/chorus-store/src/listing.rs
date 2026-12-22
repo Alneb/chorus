@@ -14,7 +14,7 @@ use crate::browse::{id_list, uid_of};
 use crate::{Result, Store};
 
 /// What a list is ordered and filtered by. Fields a kind lacks are empty.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct ListFacts {
     pub id: i64,
     pub name: String,
@@ -38,6 +38,9 @@ pub struct ListScope {
     pub genres: Option<Vec<i64>>,
     /// Albums only: one edition of each (its default).
     pub front: bool,
+    /// Also what only plays from a stream. A whole library's lists are what is here; a search, what
+    /// somebody loves or played, and an artist's or album's own page show all that plays.
+    pub streams: bool,
 }
 
 /// The library item a public id names, whatever its kind.
@@ -60,7 +63,7 @@ fn list(ids: Option<&Vec<i64>>) -> Result<Option<String>> {
 impl ListScope {
     /// Its sides as the queries take them: albums, artists, album artists, genres.
     fn sides(&self) -> Result<[Option<String>; 4]> {
-        let Self { albums, artists, album_artists, genres, front: _ } = self;
+        let Self { albums, artists, album_artists, genres, front: _, streams: _ } = self;
         Ok([list(albums.as_ref())?, list(artists.as_ref())?, list(album_artists.as_ref())?, list(genres.as_ref())?])
     }
 }
@@ -83,13 +86,12 @@ impl Store {
     /// The songs of `scope` that are here and shown.
     pub async fn song_facts(&self, scope: &ListScope) -> Result<Vec<ListFacts>> {
         let [albums, artists, album_artists, genres] = scope.sides()?;
-        Ok(sqlx::query_as!(
-            ListFacts,
-            r#"SELECT t.id AS "id!: i64", t.title AS "name!: String", ifnull(c.credited_as, '') AS "artist!: String",
-                      ra.text AS "album!: String", m.position AS "disc!: i64", ifnull(t.position, 0) AS "number!: i64",
-                      y.year AS "year?: i64", rec.created_at AS "added!: i64", ifnull(rec.duration_ms, 0) AS "duration_ms!: i64"
+        Ok(sqlx::query_as::<_, ListFacts>(
+            r#"SELECT t.id AS id, t.title AS name, ifnull(c.credited_as, '') AS artist,
+                      ra.text AS album, m.position AS disc, ifnull(t.position, 0) AS number,
+                      y.year AS year, rec.created_at AS added, ifnull(rec.duration_ms, 0) AS duration_ms
                FROM track t
-               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
+               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND (?5 OR rec.owned = 1)
                JOIN release r ON r.id = t.release_id AND r.hidden = 0
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                JOIN medium m ON m.id = t.medium_id
@@ -100,11 +102,12 @@ impl Store {
                  AND (?2 IS NULL OR t.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?2))))
                  AND (?3 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?3))))
                  AND (?4 IS NULL OR t.id IN (SELECT g.track_id FROM track_genre g WHERE g.genre_id IN (SELECT value FROM json_each(?4))))"#,
-            albums,
-            artists,
-            album_artists,
-            genres
         )
+        .bind(albums)
+        .bind(artists)
+        .bind(album_artists)
+        .bind(genres)
+        .bind(scope.streams)
         .fetch_all(self.reader())
         .await?)
     }
@@ -113,55 +116,58 @@ impl Store {
     /// the album or on one of its songs; one of `album_artists` is on the album.
     pub async fn album_facts(&self, scope: &ListScope) -> Result<Vec<ListFacts>> {
         let [albums, artists, album_artists, genres] = scope.sides()?;
-        Ok(sqlx::query_as!(
-            ListFacts,
-            r#"SELECT r.id AS "id!: i64", ra.text AS "name!: String", ifnull(c.credited_as, '') AS "artist!: String",
-                      ra.text AS "album!: String", 0 AS "disc!: i64", 0 AS "number!: i64",
-                      y.year AS "year?: i64", r.created_at AS "added!: i64",
+        Ok(sqlx::query_as::<_, ListFacts>(
+            r#"SELECT r.id AS id, ra.text AS name, ifnull(c.credited_as, '') AS artist,
+                      ra.text AS album, 0 AS disc, 0 AS number,
+                      y.year AS year, r.created_at AS added,
                       ifnull((SELECT sum(rec.duration_ms) FROM track t JOIN recording rec ON rec.id = t.recording_id
-                              WHERE t.release_id = r.id), 0) AS "duration_ms!: i64"
+                              WHERE t.release_id = r.id), 0) AS duration_ms
                FROM release r
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                LEFT JOIN release_year y ON y.release_id = r.id
                LEFT JOIN artist_credit_part c ON c.credit_id = r.credit_id AND c.position = 0
-               WHERE r.hidden = 0 AND r.owned = 1
+               WHERE r.hidden = 0 AND (r.owned = 1 OR (?6 AND EXISTS (SELECT 1 FROM track t JOIN copy k ON k.track_id = t.id
+                              WHERE t.release_id = r.id AND k.playable = 1)))
                  AND (?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)))
                  AND (?2 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?2)))
                       OR r.id IN (SELECT t.release_id FROM track t JOIN artist_credit_part p ON p.credit_id = t.credit_id WHERE p.artist_id IN (SELECT value FROM json_each(?2))))
                  AND (?3 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?3))))
                  AND (?4 IS NULL OR r.id IN (SELECT t.release_id FROM track_genre g JOIN track t ON t.id = g.track_id WHERE g.genre_id IN (SELECT value FROM json_each(?4))))
                  AND (NOT ?5 OR r.id IN (SELECT f.release_id FROM album_front f))"#,
-            albums,
-            artists,
-            album_artists,
-            genres,
-            scope.front
         )
+        .bind(albums)
+        .bind(artists)
+        .bind(album_artists)
+        .bind(genres)
+        .bind(scope.front)
+        .bind(scope.streams)
         .fetch_all(self.reader())
         .await?)
     }
 
-    /// The artists with something here: on an album (`leads`), or on any song or album.
-    pub async fn artist_facts(&self, leads: bool, genres: Option<&Vec<i64>>) -> Result<Vec<ListFacts>> {
-        let genres = list(genres)?;
-        Ok(sqlx::query_as!(
-            ListFacts,
-            r#"SELECT a.id AS "id!: i64", al.text AS "name!: String", al.text AS "artist!: String", '' AS "album!: String",
-                      0 AS "disc!: i64", 0 AS "number!: i64", NULL AS "year?: i64", a.created_at AS "added!: i64", 0 AS "duration_ms!: i64"
+    /// The artists with something here: on an album (`leads`), or on any song or album. Of `scope` only
+    /// the genres and `streams` (every artist chorus knows with something that plays) count.
+    pub async fn artist_facts(&self, leads: bool, scope: &ListScope) -> Result<Vec<ListFacts>> {
+        let genres = list(scope.genres.as_ref())?;
+        Ok(sqlx::query_as::<_, ListFacts>(
+            r#"SELECT a.id AS id, al.text AS name, al.text AS artist, '' AS album,
+                      0 AS disc, 0 AS number, NULL AS year, a.created_at AS added, 0 AS duration_ms
                FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
                WHERE a.hidden = 0
                  AND (EXISTS (SELECT 1 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id
-                              WHERE c.artist_id = a.id AND r.hidden = 0 AND r.owned = 1)
+                              WHERE c.artist_id = a.id AND r.hidden = 0 AND (r.owned = 1 OR (?3 AND EXISTS (SELECT 1 FROM track t JOIN copy k ON k.track_id = t.id
+                                              WHERE t.release_id = r.id AND k.playable = 1))))
                       OR (NOT ?1 AND EXISTS (SELECT 1 FROM artist_credit_part c JOIN track t ON t.credit_id = c.credit_id
                               JOIN recording rec ON rec.id = t.recording_id
-                              WHERE c.artist_id = a.id AND rec.hidden = 0 AND rec.owned = 1)))
+                              WHERE c.artist_id = a.id AND rec.hidden = 0 AND (rec.owned = 1 OR (?3 AND EXISTS (SELECT 1 FROM copy k WHERE k.track_id = t.id AND k.playable = 1))))))
                  AND (?2 IS NULL OR a.id IN (SELECT c.artist_id FROM track_genre g JOIN track t ON t.id = g.track_id
                               JOIN release r ON r.id = t.release_id
                               JOIN artist_credit_part c ON c.credit_id = r.credit_id OR (NOT ?1 AND c.credit_id = t.credit_id)
                               WHERE g.genre_id IN (SELECT value FROM json_each(?2))))"#,
-            leads,
-            genres
         )
+        .bind(leads)
+        .bind(genres)
+        .bind(scope.streams)
         .fetch_all(self.reader())
         .await?)
     }
@@ -232,7 +238,7 @@ mod tests {
         let of_jazz = ListScope { genres: Some(vec![jazz.raw()]), ..ListScope::default() };
         assert_eq!(names(&store.album_facts(&of_jazz).await.unwrap()), ["Blue"]);
         assert_eq!(store.song_facts(&of_jazz).await.unwrap().len(), 1);
-        assert_eq!(store.artist_facts(true, of_jazz.genres.as_ref()).await.unwrap().len(), 1);
+        assert_eq!(store.artist_facts(true, &of_jazz).await.unwrap().len(), 1);
 
         let blue = albums.iter().find(|a| a.name == "Blue").unwrap().id;
         let on_blue = ListScope { albums: Some(vec![blue]), ..ListScope::default() };
