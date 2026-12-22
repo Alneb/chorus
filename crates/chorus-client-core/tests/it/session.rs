@@ -153,6 +153,21 @@ async fn a_session_syncs_browses_searches_and_plays() {
     session.shutdown().await;
 }
 
+/// Until nobody has the database open: only then does it leave its write-ahead log. (That the log's file is gone
+/// says less: two connections closed at once can both leave it there.)
+async fn closed(at: &std::path::Path) {
+    use sqlx::{ConnectOptions, Connection};
+    loop {
+        let mut db = sqlx::sqlite::SqliteConnectOptions::new().filename(at).connect().await.unwrap();
+        let mode: Result<String, _> = sqlx::query_scalar("PRAGMA journal_mode = DELETE").fetch_one(&mut db).await;
+        db.close().await.unwrap();
+        if mode.is_ok_and(|m| m == "delete") {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 /// The server moved from an address in the house to one on the web: what waited for it was left behind, unsent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_server_at_a_new_address_keeps_its_mirror() {
@@ -178,10 +193,7 @@ async fn a_server_at_a_new_address_keeps_its_mirror() {
     first.shutdown().await;
 
     drop(client);
-    let log = old.with_file_name("mirror.db-wal");
-    while log.exists() {
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    tokio::time::timeout(Duration::from_secs(20), closed(&old)).await.expect("the old mirror is let go of");
     account.server = server.url.replace("127.0.0.1", "[::ffff:127.0.0.1]");
     let (session, streams) = session::start(&account, &opts).await.unwrap();
     until(&streams.sync, "the sync there", SyncView::synced).await;

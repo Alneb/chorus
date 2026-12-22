@@ -168,9 +168,7 @@ fn draw(candidates: &[(&MixCandidate, (Pool, f64))], size: usize, seed: Seed) ->
         Entry { id: c.track, artist: by(c), album: c.album, weight }
     };
     let entries: Vec<Entry<i64, i64>> = candidates.iter().map(entry).collect();
-    let picked: HashSet<i64> = shuffle::mix(&entries, size, Algorithm::Weighted, seed).into_iter().collect();
-    let kept: Vec<_> = entries.into_iter().filter(|e| picked.contains(&e.id)).collect();
-    shuffle::mix(&kept, size, Algorithm::Spread, seed)
+    shuffle::mix(&shuffle::pick(&entries, size, seed), size, Algorithm::Spread, seed)
 }
 
 fn sums<K: Eq + Hash>(of: impl Iterator<Item = (K, f64)>) -> HashMap<K, f64> {

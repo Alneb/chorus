@@ -234,6 +234,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.track_waveform(track).await);
     seen.note(&api.library_stats().await);
     seen.note(&api.random_tracks(5, None, Some(1)).await);
+    seen.note(&api.mix_around(&server.tracks[0].0.to_string(), 5).await);
     seen.note(&api.shuffled(None).await);
     seen.note(&api.track_ids("name", 0).await);
     seen.note(&api.genres().await);

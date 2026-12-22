@@ -299,6 +299,14 @@ where
     ids
 }
 
+/// `n` of `entries` by their weights alone, in the order drawn; never a weight-0 one. Unlike the start of
+/// a weighted [`mix`]: there, keeping an artist's songs apart moves one who has most of them to the front.
+pub fn pick<T: Copy, K: Copy>(entries: &[Entry<T, K>], n: usize, seed: Seed) -> Vec<Entry<T, K>> {
+    let mut drawn = race(&mut rng(seed, 0), entries.to_vec());
+    drawn.truncate(n);
+    drawn
+}
+
 /// The hierarchy of [`Algorithm::Spread`]: level 0 groups by artist, level 1 by album, then
 /// uniform. One group at a level falls through to the next (an artist page spreads its albums).
 fn spread<T: Copy, K: Copy + Eq + Hash>(rng: &mut Pcg64Mcg, items: Vec<Entry<T, K>>, level: u8) -> Vec<Entry<T, K>> {

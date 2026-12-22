@@ -2,7 +2,7 @@
 //! journal, what others wrote (read-only), listens and sources.
 
 use chorus_client_core::player::Command;
-use chorus_domain::id::TrackUid;
+use chorus_domain::id::{ReleaseUid, TrackUid};
 use chorus_domain::queue::QueueOp;
 use chorus_domain::rating::TargetKind;
 
