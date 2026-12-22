@@ -2,17 +2,25 @@
 import { api, type Schemas } from "./api/client";
 import { curation } from "./curation.svelte";
 import { must, mustBeDone, type Track } from "./data";
+import { downloading } from "./downloading.svelte";
 import { count } from "./format";
 import { notices } from "./notices.svelte";
 
 type Format = Schemas["DownloadFormat"];
 
-/** Those of these songs somebody could own: streamed, not here as a file. */
-export const ownable = (tracks: readonly Track[]): Track[] => (curation.allowed ? tracks.filter((t) => t.streamed !== null && t.streamed !== undefined) : []);
+const streams = (t: Track): boolean => t.streamed !== null && t.streamed !== undefined;
+
+/** Those of these songs somebody could own: streamed, not here as a file, and not on their way already. */
+export const ownable = (tracks: readonly Track[]): Track[] =>
+  curation.allowed && !downloading.readOnly ? tracks.filter((t) => streams(t) && !downloading.going.has(t.recording)) : [];
+
+/** Whether one of these songs is on its way into the library. */
+export const coming = (tracks: readonly Track[]): boolean => curation.allowed && tracks.some((t) => streams(t) && downloading.going.has(t.recording));
 
 /** Ask for these songs' files, made as `format` (left out: the server's setting). */
 export async function download(tracks: readonly Track[], format?: Format): Promise<void> {
   const { waiting } = must(await api.POST("/api/downloads", { body: { recordings: tracks.map((t) => t.recording), format: format ?? null } }));
+  downloading.read();
   notices.say(waiting === 0 ? "On the way already." : `Downloading ${count(waiting, "song")} into the library. See Downloads.`);
 }
 
@@ -30,6 +38,7 @@ export async function again(rows: readonly Schemas["DownloadDto"][]): Promise<vo
 /** Take one song off the list; a file it already became stays. */
 export async function forget(recording: Schemas["RecordingUid"]): Promise<void> {
   mustBeDone(await api.DELETE("/api/downloads/{id}", { params: { path: { id: recording } } }));
+  downloading.read();
 }
 
 /** Take finished (`done`) or failed downloads off the list. */

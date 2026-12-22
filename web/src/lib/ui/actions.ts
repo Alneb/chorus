@@ -8,7 +8,7 @@ import { changes } from "../changes.svelte";
 import { clip } from "../clip.svelte";
 import { curation } from "../curation.svelte";
 import { album, edition, learn, mixAround, must, playlist, playlists, profile, type Track } from "../data";
-import { download, ownable } from "../downloads";
+import { coming, download, ownable } from "../downloads";
 import { count } from "../format";
 import { api, type Schemas } from "../api/client";
 import { placed } from "../found";
@@ -125,7 +125,7 @@ export function pickDevice(e: MouseEvent): void {
 /** What the model needs to know beyond the subject. */
 export function can(s: Subject): Can {
   const kept = s.kind === "songs" && offline.available ? { kept: s.tracks.every((t) => offline.kept("track", t.id)) } : {};
-  return { ...kept, curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
+  return { ...kept, curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, coming: s.kind === "songs" && coming(s.tracks), link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
 }
 
 /** The thing loves, stars and "keep out" are on; an album's are on all its editions. */
@@ -305,6 +305,9 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "download":
       if (songs !== undefined) attempt(download(ownable(songs.tracks)));
       return;
+    case "coming":
+      go({ page: "downloads" });
+      return;
     case "removeFromPlaylist":
     case "removeFromQueue":
       if (songs !== undefined) takeOut(songs);
@@ -416,6 +419,10 @@ function label(a: Action, s: Subject, of: Target | undefined): string {
   const n = count(s.tracks.length, "song");
   if (a === "play") return `Play ${n}`;
   if (a === "love") return `Love ${n}`;
+  if (a === "download") {
+    const missing = ownable(s.tracks).length;
+    return missing === s.tracks.length ? base : `Download ${count(missing, "missing song")} into the library`;
+  }
   if (a === "copySongs") return `Copy ${n}`;
   if (a === "removeFromPlaylist") return `Remove ${n} from this playlist`;
   return base;

@@ -55,6 +55,8 @@ export interface Can {
   curate: boolean;
   /** Some of the songs could be owned: streamed, not here as a file. */
   ownable: boolean;
+  /** Some of them are on their way into the library, and there is nothing more to ask for. */
+  coming?: boolean;
   /** A link to the page can be copied (the browser knows its address). */
   link: boolean;
   /** Songs copied before can be pasted. */
@@ -94,6 +96,7 @@ export const ACTIONS = {
   keepHere: { label: "Keep on this device", icon: "keep", section: "keep" },
   dropHere: { label: "Stop keeping on this device", icon: "keep", section: "keep" },
   download: { label: "Download into the library", icon: "down", section: "keep" },
+  coming: { label: "Downloading into the library: see how far", icon: "down", section: "keep" },
   goSong: { label: "About this song", icon: "songs", section: "go" },
   goAlbum: { label: "Go to album", icon: "albums", section: "go" },
   goArtist: { label: "Go to artist", icon: "artists", section: "go" },
@@ -148,6 +151,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
   if (place.in === "listen") out.push("deleteListen");
   if (can.kept !== undefined) out.push(can.kept ? "dropHere" : "keepHere");
   if (can.ownable) out.push("download");
+  else if (can.coming === true) out.push("coming");
   if (can.curate) out.push("editTags");
   if (one !== undefined) {
     out.push("mix", "hate", "rate", "hide", "goSong", "goAlbum");
@@ -188,7 +192,7 @@ function playlist(p: Playlist, can: Can): Action[] {
 }
 
 /** What the server refuses a guest, or leads to a page it lacks. Going to the artist is by name. */
-const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["mix", "rate", "hide", "download", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
+const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["mix", "rate", "hide", "download", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
 
 /** Its name over its menu (a phone's menu sheet says what it is about). */
 export function subjectName(s: Subject): string {

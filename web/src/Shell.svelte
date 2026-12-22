@@ -3,6 +3,7 @@
   import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { curation } from "./lib/curation.svelte";
+  import { downloading } from "./lib/downloading.svelte";
   import { forGuest } from "./lib/guest";
   import { marks } from "./lib/marks.svelte";
   import { notices } from "./lib/notices.svelte";
@@ -92,6 +93,7 @@
 
   onMount(() => {
     curation.allowed = me.curate;
+    downloading.read();
     notices.attempt(Promise.all([player.start(), marks.load()]));
   });
 

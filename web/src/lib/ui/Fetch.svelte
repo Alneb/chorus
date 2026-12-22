@@ -2,9 +2,8 @@
   // "Download" on an album's or a playlist's page: what only streams becomes files in the library. One
   // round button that says how far it is, and that it worked (owner, 2026-12-16: "the UI does not give
   // any feedback and I don't know if it worked"). A right click or a long press offers the formats.
-  import { api, type Schemas } from "../api/client";
+  import type { Schemas } from "../api/client";
   import { curation } from "../curation.svelte";
-  import { must } from "../data";
   import { downloading } from "../downloading.svelte";
   import { progress } from "../downloadProgress";
   import { FORMAT_ORDER, forget, formatOf } from "../downloads";
@@ -25,19 +24,8 @@
   }
   const { title, songs, missing, start }: Props = $props();
 
-  let rows: readonly Schemas["DownloadDto"][] = $state.raw([]);
-  let asked = $state(0);
   let asking = $state(false);
-  $effect(() => {
-    void downloading.list;
-    void asked;
-    if (!curation.allowed) return;
-    let current = true;
-    api.GET("/api/downloads").then((got) => { if (current) rows = must(got).items; }).catch(() => undefined);
-    return () => { current = false; };
-  });
-
-  const batch = $derived(batchOf(rows, new Set(songs)));
+  const batch = $derived(batchOf(downloading.rows, new Set(songs)));
   const busy = $derived(asking || batch.going.length > 0);
   const now = $derived(downloading.now !== undefined && songs.includes(downloading.now.recording) ? (progress(downloading.now.bytes, downloading.now.total) ?? 0) / 100 : 0);
   const share = $derived(batch.total === 0 ? 0 : (batch.done + now) / batch.total);
@@ -57,7 +45,6 @@
       await start(format);
     } finally {
       asking = false;
-      asked++;
     }
   }
   function formats(e: MouseEvent): void {
@@ -73,12 +60,12 @@
     }
     menu.open(e, [
       { label: "See the downloads", icon: "list", act: () => { router.go({ page: "downloads" }); } },
-      { label: "Stop", icon: "close", act: () => { notices.attempt(Promise.all(batch.going.map((r) => forget(r))).then(() => { asked++; })); } },
+      { label: "Stop", icon: "close", act: () => { notices.attempt(Promise.all(batch.going.map((r) => forget(r)))); } },
     ]);
   }
 </script>
 
-{#if curation.allowed && (missing > 0 || busy)}
+{#if curation.allowed && (busy || (missing > 0 && !downloading.readOnly))}
   <button type="button" class="round" class:busy aria-label={busy ? `Downloading ${title}: ${said}` : `Download ${title}`}
     title={busy ? "Downloading" : `Download ${count(missing, "song")} into the library. Right click for the formats`} onclick={click} oncontextmenu={formats}>
     {#if busy}
