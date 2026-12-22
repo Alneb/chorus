@@ -71,7 +71,7 @@ struct Progress {
 }
 
 /// A stream's name on disk, without its ending.
-fn name_of(stream: &StreamRef) -> String {
+pub(crate) fn name_of(stream: &StreamRef) -> String {
     blake3::hash(stream.to_string().as_bytes()).to_hex()[..32].to_owned()
 }
 
@@ -103,15 +103,20 @@ impl StreamCache {
 
     /// The song, if it is here whole; counts as playing it.
     pub fn kept(&self, stream: &StreamRef) -> Option<Kept> {
+        let found = self.holds(stream)?;
+        disk_cache::touch(&found.path);
+        Some(found)
+    }
+
+    /// The song, if it is here whole, for work of our own: nobody played it.
+    pub fn holds(&self, stream: &StreamRef) -> Option<Kept> {
         let name = name_of(stream);
-        let found = [&self.inner.pinned, &self.inner.dir].into_iter().find_map(|dir| {
+        [&self.inner.pinned, &self.inner.dir].into_iter().find_map(|dir| {
             KINDS.iter().find_map(|(ending, content_type)| {
                 let path = dir.join(format!("{name}.{ending}"));
                 path.is_file().then_some(Kept { path, content_type })
             })
-        })?;
-        disk_cache::touch(&found.path);
-        Some(found)
+        })
     }
 
     /// How far a song on its way here is: bytes written, of how many.
@@ -315,6 +320,7 @@ mod tests {
         for s in [&loved, &other] {
             std::fs::write(dir.path().join(format!("{}.webm", name_of(s))), [0; 100]).unwrap();
         }
+        assert_eq!(c.holds(&loved), c.kept(&loved), "the same file, played or not");
         assert_eq!(c.pin(std::slice::from_ref(&loved)), Pinned { kept: 1, let_go: 0 });
         c.set_limit(50).await;
         assert_eq!(c.kept(&other), None, "over the limit");

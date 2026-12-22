@@ -357,8 +357,7 @@ async fn serve(
     }
     tracing::info!(warm_ms = store.warm().await?, "store warmed up");
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
-    let measuring = loudness.measuring(store, &ffmpeg);
-    let (transcoder, art) = open_caches(ffmpeg, (&cache, transcode_cache_mib), (&art_dir, art_cache_mib))?;
+    let (transcoder, art) = open_caches(ffmpeg.clone(), (&cache, transcode_cache_mib), (&art_dir, art_cache_mib))?;
     // Builds its first index in the background: serving does not wait for it.
     let search = chorus_services::search::Search::start(store.clone());
     // One scrobble service for every ingress: "now playing" is shared between them.
@@ -368,6 +367,7 @@ async fn serve(
     // Stream providers over the supervised extractor sidecar (DISCOVERY.md §2); off, with the
     // reason logged, when no extractor environment is found.
     let discover = chorus_server::discover::build(&discover, db, store)?;
+    let measuring = loudness.measuring(store, &ffmpeg, &discover);
     let media = (transcoder.clone(), art.clone(), discover.clone());
     // One scan at a time, whoever asks: the native API and Subsonic share the handle.
     let state =

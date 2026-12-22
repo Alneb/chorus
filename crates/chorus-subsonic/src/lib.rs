@@ -482,6 +482,7 @@ async fn dispatch(
         Some(d) if method.lists_media() => app.personal.get(svc, d.user.id).await.map_err(|e| internal(&e))?,
         _ => std::sync::Arc::default(),
     };
+    let pictures = info::Pictures { key: &app.auth.key, device, headers: req.headers() };
     Ok(match method {
         Method::Ping => ok(f, None, None),
         Method::Scrobble => {
@@ -538,9 +539,9 @@ async fn dispatch(
             similar::songs(svc, p, f, "similarSongs2", need_device(device, "a mix needs a user")?, &st).await?
         }
         Method::GetTopSongs => similar::top(svc, p, f, need_device(device, "plays need a user")?, &st).await?,
-        Method::GetArtistInfo => info::artist(svc, p, f, "artistInfo").await?,
-        Method::GetArtistInfo2 => info::artist(svc, p, f, "artistInfo2").await?,
-        Method::GetAlbumInfo => info::album(svc, p, f).await?,
+        Method::GetArtistInfo => info::artist(svc, p, f, "artistInfo", &pictures).await?,
+        Method::GetArtistInfo2 => info::artist(svc, p, f, "artistInfo2", &pictures).await?,
+        Method::GetAlbumInfo => info::album(svc, p, f, &pictures).await?,
         Method::GetRandomSongs => random_songs(app, p, f, need_device(device, "a mix needs a user")?, &st).await?,
         Method::Star | Method::Unstar => {
             star(app, p, need_device(device, "star needs a device")?, method == Method::Star).await?;

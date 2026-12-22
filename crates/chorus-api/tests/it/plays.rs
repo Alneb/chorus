@@ -256,3 +256,47 @@ async fn a_clock_that_is_off_is_put_right() {
     let at = v[0]["at"].as_i64().unwrap();
     assert!((at - (now - 200_000)).abs() < 30_000, "the listen is dated by our clock: {at}, now {now}");
 }
+
+/// What plays now is a song like any other row's: the one the report named, or the one its text is known as.
+#[tokio::test]
+async fn what_plays_now_is_the_song() {
+    let (store, dir) = store().await;
+    let (recording, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let track = store.uid_of(track).await.unwrap().unwrap().to_string();
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let phone = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap();
+    let state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    let scrobbles = state.scrobbles.clone();
+    let app = router(Arc::new(state));
+    let key = phone.api_key.expose();
+    let playing = async || {
+        let (s, b) = common::call(&app, common::req("GET", "/api/listens/now", key, None)).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        serde_json::from_str::<Value>(&b).unwrap()["playing"].clone()
+    };
+    assert_eq!(playing().await, Value::Null);
+
+    let now = chorus_services::scrobble::now();
+    let started = json!({ "events": [{ "play": "0b6b1f4e-2f0e-4d7e-b8f7-2b1f0a4f5c13", "track": &track, "seq": 0,
+        "at": now.0, "event": { "kind": "started", "at": 0 } }] });
+    assert_eq!(common::call(&app, post(key, &started)).await.0, StatusCode::OK);
+    let v = playing().await;
+    assert_eq!((&v["song"]["kind"], &v["song"]["track"]["id"]), (&json!("sure"), &json!(track)), "{v}");
+
+    // Another app says only a text: nobody knows it, until it is linked.
+    let text = chorus_domain::listen::ListenText::new("Someone", "Untold", None).unwrap();
+    let text_key = text.key();
+    let since = chorus_services::scrobble::now();
+    scrobbles.set_now_playing(
+        user,
+        chorus_services::scrobble::NowPlaying { text, device: phone.device.id, since, track: None },
+    );
+    assert_eq!(playing().await["song"], json!({ "kind": "unknown" }));
+    let mut tx = store.write().await.unwrap();
+    let link = chorus_domain::link::Link::new(recording, chorus_domain::link::LinkMethod::Manual, "owner").unwrap();
+    assert!(tx.link_key(user, &text_key, &link).await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(playing().await["song"]["track"]["id"], json!(track));
+}

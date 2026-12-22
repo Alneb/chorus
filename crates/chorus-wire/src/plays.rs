@@ -118,6 +118,9 @@ pub struct PlayingNow {
     pub since: UnixMs,
     /// The device's name.
     pub device: Option<String>,
+    /// The song it is, as every list shows it.
+    #[serde(default)]
+    pub song: SongIs,
 }
 
 /// `playing` is absent when nothing is.

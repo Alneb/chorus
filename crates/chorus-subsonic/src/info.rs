@@ -1,15 +1,44 @@
 //! `getArtistInfo(2)` and `getAlbumInfo(2)` [G-247]: the biography or notes, and the MusicBrainz
-//! id. Image URLs are left out: they'd have to be fetchable without credentials [G-333]; apps ask
-//! `getCoverArt` with the artist's `coverArt` instead. Similar artists need a source of them.
+//! id, and where its picture is [G-333]: an app fetches that address without credentials, so it is one the
+//! native API signs. Similar artists have calls of their own.
 
+use axum::http::{HeaderMap, header};
 use axum::response::Response;
+use chorus_auth::{ServerKey, Signer, picture_expiry, signed_path};
+use chorus_domain::id::Uid;
+use chorus_domain::scope::Scope;
 use chorus_services::Services;
 use chorus_services::info::About;
+use chorus_services::model::DeviceRow;
 use serde_json::{Map, Value, json};
 
 use crate::ids::SubsonicId;
 use crate::response::{Format, SubsonicError, ok};
 use crate::{Params, internal};
+
+/// Makes the addresses of pictures for the app that asks.
+pub(crate) struct Pictures<'a> {
+    pub(crate) key: &'a ServerKey,
+    pub(crate) device: Option<&'a DeviceRow>,
+    pub(crate) headers: &'a HeaderMap,
+}
+
+impl Pictures<'_> {
+    /// `/{kind}/{id}` signed, under the address the app reached this server by. `None` when the app may
+    /// not have pictures, or doesn't say where it asked.
+    fn of<T>(&self, kind: &str, id: Uid<T>) -> Option<String> {
+        let device = self.device.filter(|d| d.carries(Scope::Stream) && !d.user.standing.is_guest())?;
+        let host = self.headers.get(header::HOST)?.to_str().ok()?;
+        // Told to nobody but the app that sent it, so a proxy's word needs no proof.
+        let https = self.headers.get("x-forwarded-proto").is_some_and(|p| p == "https");
+        let exp = picture_expiry(chorus_services::scrobble::now());
+        let path = signed_path(self.key, &format!("{kind}/{id}"), &Signer::device(device), exp);
+        Some(format!("{}://{host}{path}", if https { "https" } else { "http" }))
+    }
+}
+
+/// The three sizes Subsonic names, and the longest side each gets.
+const SIZES: [(&str, u32); 3] = [("smallImageUrl", 128), ("mediumImageUrl", 256), ("largeImageUrl", 1024)];
 
 /// `getArtistInfo` (`artistInfo`) and `getArtistInfo2` (`artistInfo2`): `id` may also be an album's
 /// or song's, which names its main artist.
@@ -18,6 +47,7 @@ pub(crate) async fn artist(
     p: &Params,
     f: Format,
     element: &'static str,
+    pictures: &Pictures<'_>,
 ) -> Result<Response, SubsonicError> {
     let found = SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))?;
     let artist = match found {
@@ -28,11 +58,18 @@ pub(crate) async fn artist(
     };
     let artist = artist.ok_or_else(|| SubsonicError::not_found("artist"))?;
     let about = svc.info().artist(artist).await.map_err(|e| internal(&e))?;
-    Ok(ok(f, Some(element), Some(body(&about, "biography", f))))
+    let row = svc.library().artist(artist).await.map_err(|e| internal(&e))?;
+    let picture = row.filter(|a| a.has_image).and_then(|a| pictures.of("artist-image", a.uid));
+    Ok(ok(f, Some(element), Some(body(&about, "biography", picture.as_deref(), f))))
 }
 
 /// `getAlbumInfo` and `getAlbumInfo2`, both answered as `albumInfo`; a song's id names its album.
-pub(crate) async fn album(svc: Services<'_>, p: &Params, f: Format) -> Result<Response, SubsonicError> {
+pub(crate) async fn album(
+    svc: Services<'_>,
+    p: &Params,
+    f: Format,
+    pictures: &Pictures<'_>,
+) -> Result<Response, SubsonicError> {
     let edition = match SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))? {
         Some(SubsonicId::Album(a)) => Some(a),
         Some(SubsonicId::Track(t)) => svc.library().track(t).await.map_err(|e| internal(&e))?.map(|t| t.album_id),
@@ -40,12 +77,14 @@ pub(crate) async fn album(svc: Services<'_>, p: &Params, f: Format) -> Result<Re
     };
     let edition = edition.ok_or_else(|| SubsonicError::not_found("album"))?;
     let about = svc.info().edition(edition).await.map_err(|e| internal(&e))?;
-    Ok(ok(f, Some("albumInfo"), Some(body(&about, "notes", f))))
+    let row = svc.library().album(edition).await.map_err(|e| internal(&e))?;
+    let picture = row.and_then(|a| pictures.of("cover", a.uid));
+    Ok(ok(f, Some("albumInfo"), Some(body(&about, "notes", picture.as_deref(), f))))
 }
 
 /// Subsonic has no field for a text's page and licence, so the text ends by naming them. Both parts
 /// are text elements in XML (our writer makes those of a list's strings) and plain strings in JSON.
-fn body(about: &About, text_key: &str, f: Format) -> Value {
+fn body(about: &About, text_key: &str, picture: Option<&str>, f: Format) -> Value {
     let element = |text: String| match f {
         Format::Json => Value::String(text),
         Format::Xml => json!([text]),
@@ -58,6 +97,9 @@ fn body(about: &About, text_key: &str, f: Format) -> Value {
     }
     if let Some(mbid) = &about.mbid {
         out.insert("musicBrainzId".to_owned(), element(mbid.clone()));
+    }
+    if let Some(url) = picture {
+        out.extend(SIZES.map(|(name, size)| (name.to_owned(), element(format!("{url}&size={size}")))));
     }
     Value::Object(out)
 }
@@ -83,7 +125,7 @@ mod tests {
             ..About::default()
         };
         let text = "A band.\n\nhttps://en.wikipedia.org/wiki/X · CC BY-SA 4.0";
-        assert_eq!(body(&about, "notes", Format::Json), json!({ "notes": text, "musicBrainzId": "m" }));
-        assert_eq!(body(&about, "notes", Format::Xml), json!({ "notes": [text], "musicBrainzId": ["m"] }));
+        assert_eq!(body(&about, "notes", None, Format::Json), json!({ "notes": text, "musicBrainzId": "m" }));
+        assert_eq!(body(&about, "notes", None, Format::Xml), json!({ "notes": [text], "musicBrainzId": ["m"] }));
     }
 }

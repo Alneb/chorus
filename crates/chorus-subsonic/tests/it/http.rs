@@ -828,3 +828,28 @@ async fn lyrics_by_song_id_are_structured_and_by_name_plain() {
     let unknown = format!("/rest/getLyricsBySongId?{auth}&id=tr-0190f3a4-7b2c-7d3e-8f40-123456789abc");
     assert_eq!(json(&app, &unknown).await["error"]["code"], 70, "an unknown song is not found");
 }
+
+/// G-333: an app fetches the pictures `getAlbumInfo` names without credentials, from where it reached us.
+#[tokio::test]
+async fn album_info_names_pictures_an_app_can_fetch() {
+    let (app, _dir, auth, _) = fixture().await;
+    let (_, album, _) = ids(&app, &auth).await;
+    let uri = format!("/rest/getAlbumInfo2?{auth}&id={album}");
+    let info = json(&app, &uri).await;
+    assert!(info["albumInfo"].get("smallImageUrl").is_none(), "no address without knowing ours: {info}");
+    for (proto, base) in [(None, "http://music.example/cover/"), (Some("https"), "https://music.example/cover/")] {
+        let mut req = Request::get(&uri).header(header::HOST, "music.example");
+        if let Some(p) = proto {
+            req = req.header("x-forwarded-proto", p);
+        }
+        let resp = app.clone().oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+        let body = resp.into_body().collect().await.unwrap().to_bytes();
+        let v: Value = serde_json::from_slice(&body).unwrap();
+        let info = &v["subsonic-response"]["albumInfo"];
+        for (name, size) in [("smallImageUrl", 128), ("mediumImageUrl", 256), ("largeImageUrl", 1024)] {
+            let url = info[name].as_str().unwrap_or_else(|| panic!("{name}: {v}"));
+            assert!(url.starts_with(base) && url.ends_with(&format!("&size={size}")), "{url}");
+            assert!(url.contains("&sig=") && !url.contains("apiKey"), "signed, and no key in it: {url}");
+        }
+    }
+}

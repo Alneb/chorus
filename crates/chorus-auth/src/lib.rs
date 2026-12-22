@@ -289,6 +289,22 @@ pub fn sign(key: &ServerKey, resource: &str, signer: &Signer, exp: UnixMs) -> St
     hex::encode(&mac[..20])
 }
 
+/// Picture URLs expire at the end of the window after the current one: every answer within one
+/// window carries the *same* URL for a picture, so browsers, web views and the apps' caches keep
+/// it (a fresh expiry per answer made every view fetch every cover again). Valid one to two
+/// windows; the response may be kept until it expires (`immutable`).
+pub const PICTURE_WINDOW_MS: i64 = 7 * 24 * 3600 * 1000;
+
+/// When a picture's URL signed `now` expires: the same for every `now` in one window.
+pub const fn picture_expiry(now: UnixMs) -> UnixMs {
+    UnixMs((now.0.div_euclid(PICTURE_WINDOW_MS) + 2) * PICTURE_WINDOW_MS)
+}
+
+/// The path of `resource` with its signature, which needs no other credential.
+pub fn signed_path(key: &ServerKey, resource: &str, signer: &Signer, exp: UnixMs) -> String {
+    format!("/{resource}?s={}&exp={}&sig={}", signer.tag(), exp.0, sign(key, resource, signer, exp))
+}
+
 /// Check a signed URL: unexpired and the signature right. The caller has already rebuilt
 /// `signer` from the store (a revoked device must be refused before this).
 pub fn verify_signature(key: &ServerKey, resource: &str, signer: &Signer, exp: UnixMs, sig: &str, now: UnixMs) -> bool {

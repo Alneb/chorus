@@ -1,4 +1,4 @@
-//! How loud each owned copy is (`copy.loudness`, G-010): measured once by the server's sweep, the
+//! How loud each copy is (`copy.loudness`, G-010, and streams that were played G-361): measured once by the server's sweep, the
 //! album's level written into each of its songs' rows when the last of them is measured. JSON
 //! `null` is a copy that can't be measured (silence, a broken file): asked once, not every pass.
 
@@ -7,6 +7,7 @@ use chorus_domain::entity::Copy;
 use chorus_domain::id::Id;
 use chorus_domain::loudness::{Level, Loudness, album_level};
 use chorus_domain::path::FileLoc;
+use chorus_domain::stream::StreamRef;
 
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -53,6 +54,24 @@ impl Store {
             Some(Unmeasured { copy: Id::from_raw(r.id), release: r.release, at })
         });
         Ok(found.collect())
+    }
+
+    /// Whole streams not measured yet, those behind `after`: which of them are at hand the store can't tell.
+    pub async fn unmeasured_streams(&self, after: i64, limit: u32) -> Result<Vec<(Id<Copy>, StreamRef)>> {
+        let limit = i64::from(limit);
+        let rows = sqlx::query!(
+            r#"SELECT id AS "id!: i64", provider, provider_ref FROM copy
+               WHERE id > ? AND loudness IS NULL AND kind = 'remote' AND status = 'present' AND segment_start_ms IS NULL
+                 AND provider IS NOT NULL AND provider_ref IS NOT NULL
+               ORDER BY id LIMIT ?"#,
+            after,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| Ok((Id::from_raw(r.id), crate::browse::stream_of(r.provider, r.provider_ref)?)))
+            .collect()
     }
 }
 

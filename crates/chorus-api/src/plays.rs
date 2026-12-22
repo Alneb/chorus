@@ -21,7 +21,7 @@ use chorus_domain::listen::{EventSeq, PlayEvent, PlayId, check_listen_time};
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{ListenOrder, ListenRange};
-use chorus_services::scrobble::ScrobbleError;
+use chorus_services::scrobble::{NowPlaying, ScrobbleError};
 use chorus_wire::plays::{ListenDelivery, ListenDto, NowOut, PlayEventsIn, PlayEventsOut, PlayOut, PlayingNow};
 use chorus_wire::song::SongIs;
 use serde::Deserialize;
@@ -29,6 +29,7 @@ use tracing::warn;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::found::{resolve, uid_map};
+use crate::library::track_dto;
 use crate::media::Urls;
 use crate::service_call::service_err;
 use crate::song::Songs;
@@ -174,8 +175,10 @@ pub async fn playing_now(
         return Ok(Json(NowOut::default()));
     };
     let devices = state.svc().accounts().devices_of(user).await.map_err(crate::service_call::service_err)?;
+    let song = song_playing(&state, &auth.principal, &np).await?;
     Ok(Json(NowOut {
         playing: Some(PlayingNow {
+            song,
             artist: np.text.artist().to_owned(),
             title: np.text.title().to_owned(),
             release: np.text.release().map(str::to_owned),
@@ -183,6 +186,28 @@ pub async fn playing_now(
             device: devices.into_iter().find(|d| d.id == np.device).map(|d| d.name),
         }),
     }))
+}
+
+/// Which song a report of what plays is: the track it named, else what its text is known as, as for a listen.
+async fn song_playing(state: &ApiState, caller: &Principal, np: &NowPlaying) -> Result<SongIs, ApiError> {
+    let urls = Urls::for_principal(caller);
+    if let Some(id) = np.track
+        && let Some(t) = state.svc().library().track(id).await.map_err(service_err)?
+    {
+        // A member sees the very edition that plays; a guest, what they may reach of it.
+        if urls.guest().is_none() {
+            return Ok(SongIs::Sure { track: Box::new(track_dto(state, &urls, &t)) });
+        }
+        return Ok(Songs::of(state, &urls, [t.recording]).await?.is(Some(t.recording), None, None));
+    }
+    let (user, key) = (caller.user().id, np.text.key());
+    let keys = [&key];
+    let svc = state.svc();
+    let linked = svc.per_user().text_links(user, &keys).await.map_err(service_err)?.remove(key.as_str());
+    let guess = svc.per_user().text_guesses(user, &keys).await.map_err(service_err)?.remove(key.as_str());
+    let lookup = svc.per_user().text_lookups(user, &keys).await.map_err(service_err)?.remove(key.as_str());
+    let songs = Songs::of(state, &urls, linked.into_iter().chain(guess.as_ref().map(|g| g.recording))).await?;
+    Ok(songs.is(linked, guess.as_ref(), lookup))
 }
 
 /// The user's listens, newest first.

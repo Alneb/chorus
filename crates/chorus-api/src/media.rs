@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
-use chorus_auth::{Signer, SignerTag, sign, verify_signature};
+use chorus_auth::{Signer, SignerTag, picture_expiry, signed_path, verify_signature};
 use chorus_domain::entity::{Playlist, Release};
 use chorus_domain::id::{CopyUid, PlaylistUid, ReleaseUid, TrackUid, Uid, UserId};
 use chorus_domain::scope::{Scope, StreamScope};
@@ -28,12 +28,6 @@ use chorus_services::model::UserRow;
 /// Stream URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
 /// (a shared link, a log) stops working soon.
 pub const URL_TTL_MS: i64 = 6 * 3600 * 1000;
-
-/// Picture URLs expire at the end of the window after the current one: every answer within one
-/// window carries the *same* URL for a picture, so browsers, web views and the apps' caches keep
-/// it (a fresh expiry per answer made every view fetch every cover again). Valid one to two
-/// windows; the response may be kept until it expires (`immutable`).
-pub const PICTURE_WINDOW_MS: i64 = 7 * 24 * 3600 * 1000;
 
 /// What a signed URL gives: its path prefix and its lifetime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,14 +55,11 @@ impl SignedKind {
         format!("{}/{id}", self.prefix())
     }
 
-    /// When a URL signed `now` expires. Streams: exactly [`URL_TTL_MS`] on. Pictures: the end of
-    /// the next [`PICTURE_WINDOW_MS`] window, the same for every `now` in this one.
+    /// When a URL signed `now` expires. Streams: exactly [`URL_TTL_MS`] on. Pictures: [`picture_expiry`].
     pub(crate) const fn expiry(self, now: UnixMs) -> UnixMs {
         match self {
             Self::Stream | Self::CopyStream => UnixMs(now.0 + URL_TTL_MS),
-            Self::Cover | Self::PlaylistCover | Self::ArtistImage => {
-                UnixMs((now.0.div_euclid(PICTURE_WINDOW_MS) + 2) * PICTURE_WINDOW_MS)
-            }
+            Self::Cover | Self::PlaylistCover | Self::ArtistImage => picture_expiry(now),
         }
     }
 }
@@ -102,10 +93,7 @@ impl Urls {
             return None;
         }
         let signer = self.signer.as_ref()?;
-        let resource = kind.resource(id);
-        let exp = kind.expiry(self.now);
-        let sig = sign(&state.key, &resource, signer, exp);
-        Some(format!("/{resource}?s={}&exp={}&sig={sig}", signer.tag(), exp.0))
+        Some(signed_path(&state.key, &kind.resource(id), signer, kind.expiry(self.now)))
     }
 }
 
@@ -379,7 +367,7 @@ mod tests {
     /// clients' caches hit), valid at least one window; streams keep their exact six hours.
     #[test]
     fn picture_urls_repeat_within_a_window_and_streams_do_not() {
-        let w = PICTURE_WINDOW_MS;
+        let w = chorus_auth::PICTURE_WINDOW_MS;
         let start = UnixMs(100 * w);
         for kind in [SignedKind::Cover, SignedKind::PlaylistCover, SignedKind::ArtistImage] {
             let first = kind.expiry(start);

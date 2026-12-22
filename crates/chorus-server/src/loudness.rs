@@ -1,10 +1,11 @@
-//! The loudness sweep [G-010]: new files are measured in the background, one at a time.
+//! The loudness sweep [G-010]: new files, and streams that were played, are measured in the background, one at a time.
 
 use std::path::Path;
 use std::time::Duration;
 
 use chorus_services::background::Job;
-use chorus_services::loudness::{PER_PASS, measure};
+use chorus_services::discover::Discover;
+use chorus_services::loudness::{PER_PASS, measure, measure_streams};
 use chorus_store::Store;
 
 const EVERY: Duration = Duration::from_secs(600);
@@ -19,14 +20,20 @@ pub struct LoudnessArgs {
 
 impl LoudnessArgs {
     /// The sweep, when it is on.
-    pub fn measuring(&self, store: &Store, ffmpeg: &Path) -> Option<Job> {
-        self.loudness.then(|| measuring(store.clone(), ffmpeg.to_owned()))
+    pub fn measuring(&self, store: &Store, ffmpeg: &Path, discover: &Discover) -> Option<Job> {
+        self.loudness.then(|| measuring(store.clone(), ffmpeg.to_owned(), discover.clone()))
     }
 }
 
-fn measuring(store: Store, ffmpeg: std::path::PathBuf) -> Job {
+fn measuring(store: Store, ffmpeg: std::path::PathBuf, discover: Discover) -> Job {
     Job::new("loudness", EVERY, move || {
-        let (store, ffmpeg) = (store.clone(), ffmpeg.clone());
-        async move { Ok(measure(&store, &ffmpeg).await? == PER_PASS) }
+        let (store, ffmpeg, discover) = (store.clone(), ffmpeg.clone(), discover.clone());
+        async move {
+            if measure(&store, &ffmpeg).await? == PER_PASS {
+                return Ok(true);
+            }
+            let Some(kept) = discover.stream_cache() else { return Ok(false) };
+            Ok(measure_streams(&store, &ffmpeg, kept).await? == PER_PASS)
+        }
     })
 }

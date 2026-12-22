@@ -433,7 +433,10 @@ experience"). It is simply not `owned` (below); nothing marks it as hidden.
   every streamed song agreeing in title and length are enough; anything less links nothing, and nobody
   is asked about it.
 
-Not built: how loud a stream is, since the sweep measures files only [G-361]; and an album for a song
+How loud a stream is, the sweep measures from the server's own kept copy [G-361]: a song sounds as its service
+sends it until it was played once. A server that keeps no played songs never measures one.
+
+Not built: an album for a song
 whose service names none, such as a YouTube video [G-362].
 
 ### Reachable, owned, hidden [G-363]

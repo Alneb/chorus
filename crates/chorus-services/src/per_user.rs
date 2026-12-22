@@ -83,6 +83,8 @@ impl PerUser<'_> {
         fn listen_deliveries(listens: &[ListenId]) -> Vec<ListenDelivery>;
         /// How the last stream lookup of each of `user`'s listen texts ended, by text key.
         fn text_lookups(user: UserId, keys: &[&MessyKey]) -> HashMap<String, StreamLookup>;
+        /// The song each of `user`'s listen texts is linked to, by text key.
+        fn text_links(user: UserId, keys: &[&MessyKey]) -> HashMap<String, Id<Recording>>;
         /// The best guesses kept for `user`'s listen texts, by text key.
         fn text_guesses(user: UserId, keys: &[&MessyKey]) -> HashMap<String, KeptGuess>;
         /// The user's listen of this text key in the second `at_s` (ListenBrainz `delete-listen`

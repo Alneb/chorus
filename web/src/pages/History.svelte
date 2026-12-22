@@ -210,7 +210,7 @@
     {#snippet children({ playing })}
       <!-- The player's own song that is paused now isn't playing, whatever was last reported of it. -->
       {#if playing && playing.title !== player.track?.title}
-        {@render nowPlaying(`${playing.device ? `${playing.device}, ` : ""}since ${new Date(playing.since).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`, undefined, playing)}
+        {@render nowPlaying(`${playing.device ? `${playing.device}, ` : ""}since ${new Date(playing.since).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`, trackOf(playing.song), playing)}
       {/if}
     {/snippet}
   </Load>

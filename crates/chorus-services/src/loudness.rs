@@ -1,5 +1,6 @@
 //! Measuring how loud the library's files are (EBU R 128, with ffmpeg) for ReplayGain [G-010].
-//! The files are only read: levels live in the database and players apply them.
+//! The files are only read: levels live in the database and players apply them. A stream is measured from the
+//! server's copy of what was played [G-361]: the first time it sounds as its service sends it.
 
 use std::path::Path;
 use std::process::Stdio;
@@ -10,6 +11,7 @@ use chorus_store::Store;
 use tokio::process::Command;
 use tracing::{info, warn};
 
+use crate::discover::StreamCache;
 use crate::error::Result;
 use crate::hearing::is_there;
 use crate::services::write;
@@ -61,6 +63,44 @@ pub async fn measure(store: &Store, ffmpeg: &Path) -> Result<u32> {
     }
     if asked + away > 0 {
         info!(files = asked, failed, away, "loudness measured");
+    }
+    Ok(asked)
+}
+
+/// Streams looked at in one read of the database.
+const STREAMS: u32 = 500;
+
+/// [`measure`] for the streams that `kept` has whole.
+pub async fn measure_streams(store: &Store, ffmpeg: &Path, kept: &StreamCache) -> Result<u32> {
+    let (mut asked, mut after) = (0, 0);
+    loop {
+        let todo = store.unmeasured_streams(after, STREAMS).await?;
+        let Some((last, _)) = todo.last() else { break };
+        after = last.raw();
+        for (copy, stream) in todo {
+            let Some(song) = kept.holds(&stream) else { continue };
+            let level = match level_of(ffmpeg, &song.path).await {
+                Ok(level) => level,
+                Err(Failed::NoFfmpeg(e)) => {
+                    warn!(error = %e, "loudness isn't measured: ffmpeg doesn't start");
+                    return Ok(0);
+                }
+                // Made room for another song meanwhile: asked again when it is here again.
+                Err(Failed::File(_)) if kept.holds(&stream).is_none() => continue,
+                Err(Failed::File(why)) => {
+                    warn!(copy = copy.raw(), why, "a stream's loudness can't be measured");
+                    None
+                }
+            };
+            write(store, async |tx| tx.set_loudness(copy, level).await).await?;
+            asked += 1;
+            if asked == PER_PASS {
+                return Ok(asked);
+            }
+        }
+    }
+    if asked > 0 {
+        info!(streams = asked, "loudness measured");
     }
     Ok(asked)
 }
@@ -126,6 +166,33 @@ mod tests {
         assert_eq!(measure(&store, fails).await.unwrap(), 0, "remembered");
         bring_back();
         assert_eq!(measure(&store, fails).await.unwrap(), 1, "back, and asked");
+    }
+
+    /// Only a stream whose bytes are here can be measured; one that isn't says nothing yet.
+    #[tokio::test]
+    async fn a_stream_is_measured_once_it_is_kept() {
+        let (store, dir) = chorus_store::testutil::store().await;
+        let stream: chorus_domain::stream::StreamRef = "ytmusic:4IJI6soiQhI".parse().unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.materialise_stream(&chorus_store::NewStream {
+            stream: stream.clone(),
+            title: "Near Dark".into(),
+            artists: vec![chorus_store::testutil::artist("Burial")],
+            album: Some("Untrue".into()),
+            year: None,
+            duration: Some(chorus_domain::time::DurationMs(200_000)),
+            place: chorus_store::TrackPlace::default(),
+        })
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let kept = StreamCache::new(dir.path().join("kept"), 1_000_000).unwrap();
+        let fails = Path::new("false");
+        assert_eq!(measure_streams(&store, fails, &kept).await.unwrap(), 0, "nobody played it");
+        let file = dir.path().join("kept").join(format!("{}.webm", crate::discover::stream_cache::name_of(&stream)));
+        std::fs::write(file, "a song").unwrap();
+        assert_eq!(measure_streams(&store, fails, &kept).await.unwrap(), 1);
+        assert_eq!(measure_streams(&store, fails, &kept).await.unwrap(), 0, "asked once");
     }
 
     #[test]
