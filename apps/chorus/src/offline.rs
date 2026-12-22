@@ -76,7 +76,7 @@ pub struct View {
     downloading: usize,
     problem: Option<String>,
     settings: Settings,
-    /// "the next 5 songs and recent ones, up to 2.0 GB", or "off".
+    /// "the next 5 songs and recent ones, up to 2 GB", or "off".
     smart_label: String,
 }
 

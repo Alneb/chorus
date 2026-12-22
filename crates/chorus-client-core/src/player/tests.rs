@@ -436,7 +436,7 @@ async fn a_repeat_all_wrap_draws_the_next_shuffled_pass() {
 struct Silent;
 
 impl QueueRemote for Silent {
-    fn edit(&self, _: QueueVersion, _: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
+    fn edit(&self, _: Edit) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
         Box::pin(std::future::pending())
     }
 }
@@ -446,9 +446,9 @@ impl QueueRemote for Silent {
 struct OtherOrder(Arc<Mutex<chorus_domain::queue::Queue>>);
 
 impl QueueRemote for OtherOrder {
-    fn edit(&self, _: QueueVersion, op: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
+    fn edit(&self, edit: Edit) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
         let mut q = self.0.lock().unwrap();
-        let op = match op {
+        let op = match edit.op {
             QueueOp::PlayContext { source, mut tracks, start, seed } => {
                 tracks.reverse();
                 QueueOp::PlayContext { source, tracks, start, seed }
@@ -489,7 +489,7 @@ async fn what_plays_is_what_is_shown_when_the_server_shuffles_otherwise() {
 struct Gone(Arc<Mutex<Vec<tokio::time::Instant>>>);
 
 impl QueueRemote for Gone {
-    fn edit(&self, _: QueueVersion, _: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
+    fn edit(&self, _: Edit) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
         self.0.lock().unwrap().push(tokio::time::Instant::now());
         let away = crate::api::Failure::Away(crate::line::Why::NoAnswer);
         Box::pin(async move { Err(QueueEditError::Failed(away)) })

@@ -125,6 +125,7 @@ mod tests {
             volume: Volume::default(),
             error: None,
             pending_edits: 0,
+            picked: None,
         }
     }
 

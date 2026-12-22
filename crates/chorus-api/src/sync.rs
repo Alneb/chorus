@@ -387,7 +387,7 @@ async fn push_loop(
                 // The hub lets go of a connection that fell behind, or that its client replaced:
                 // closed, the client comes back to the whole state instead of missing a part.
                 let out = out.ok_or("fell behind, or replaced")?;
-                send(&mut socket, &Push::Connect(out)).await?;
+                relay(&mut socket, &who, out).await?;
             }
             msg = socket.recv() => {
                 // Anything, a pong included, says the client is still there.
@@ -396,6 +396,14 @@ async fn push_loop(
             }
         }
     }
+}
+
+/// Pass on what the hub says. The queue is read with the `playlists` scope, here as over REST.
+async fn relay(socket: &mut WebSocket, who: &Principal, out: ConnectOut) -> Result<(), Closed> {
+    if matches!(out, ConnectOut::Queue { .. }) && !who.holds(Scope::Playlists) {
+        return Ok(());
+    }
+    send(socket, &Push::Connect(out)).await
 }
 
 /// One frame from the client: a message to act on, or the end of the socket.

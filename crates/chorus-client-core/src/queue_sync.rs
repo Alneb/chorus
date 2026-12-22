@@ -22,8 +22,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use chorus_domain::id::TrackUid;
-use chorus_domain::queue::{Entry, EntryId, Queue, QueueError, QueueOp, QueueVersion};
-use chorus_wire::queue::QueueDto;
+use chorus_domain::queue::{Entry, EntryId, Queue, QueueError, QueueOp};
+use chorus_wire::queue::{Edit, QueueDto};
 
 /// A queue from the server's DTO. The DTO has no id counter; the next id after the largest is
 /// enough for a client (ids it mints are provisional until the server answers).
@@ -54,6 +54,8 @@ struct Intent {
     /// The entries this intent created when last applied, in minting order.
     created: Vec<Entry>,
     late: bool,
+    /// Picked for the device that plays, which is told to play it.
+    play: bool,
 }
 
 /// Whether `op` adds songs and leaves what plays alone.
@@ -119,16 +121,30 @@ impl QueueSync {
 
     /// Apply an edit locally and keep it as an intent. Refused (and forgotten) if it doesn't fit.
     pub fn edit(&mut self, op: QueueOp) -> Result<(), QueueError> {
+        self.intend(op, false)
+    }
+
+    /// An edit that picks what another device plays now.
+    pub fn pick(&mut self, op: QueueOp) -> Result<(), QueueError> {
+        self.intend(op, true)
+    }
+
+    /// Whether such a pick still waits for the server.
+    pub fn picks(&self) -> bool {
+        self.pending.iter().any(|i| i.play)
+    }
+
+    fn intend(&mut self, op: QueueOp, play: bool) -> Result<(), QueueError> {
         let created = apply(&mut self.local, &op)?;
         self.next_seq += 1;
         self.revision += 1;
-        self.pending.push_back(Intent { seq: self.next_seq, op, created, late: false });
+        self.pending.push_back(Intent { seq: self.next_seq, op, created, late: false, play });
         Ok(())
     }
 
-    /// What waits now has waited long.
+    /// What waits now has waited long: another device doesn't start by itself any more.
     pub fn mark_late(&mut self) {
-        self.pending.iter_mut().for_each(|i| i.late = true);
+        self.pending.iter_mut().for_each(|i| (i.late, i.play) = (true, false));
     }
 
     /// Before adopting `server`: if the queue moved on, forget the late intents that don't only
@@ -142,9 +158,9 @@ impl QueueSync {
         before - self.pending.len()
     }
 
-    /// The intent to send next: `(seq, expect, op)`.
-    pub fn next_to_send(&self) -> Option<(u64, QueueVersion, QueueOp)> {
-        self.pending.front().map(|i| (i.seq, self.base.version(), i.op.clone()))
+    /// The intent to send next, and its number.
+    pub fn next_to_send(&self) -> Option<(u64, Edit)> {
+        self.pending.front().map(|i| (i.seq, Edit { expect: self.base.version(), op: i.op.clone(), play: i.play }))
     }
 
     /// No server (offline-only use, or tests): every intent is final at once.
@@ -192,7 +208,7 @@ impl QueueSync {
             match apply(&mut local, &op) {
                 Ok(created) => {
                     pair(&intent.created, &created, &mut ids);
-                    kept.push_back(Intent { seq: intent.seq, op, created, late: intent.late });
+                    kept.push_back(Intent { seq: intent.seq, op, created, late: intent.late, play: intent.play });
                 }
                 Err(e) => dropped.push((op, e)),
             }
@@ -265,7 +281,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use chorus_domain::id::Uid;
-    use chorus_domain::queue::Repeat;
+    use chorus_domain::queue::{QueueVersion, Repeat};
 
     use super::*;
 
@@ -320,8 +336,12 @@ mod tests {
         assert_eq!(tracks(s.local()), [5, 7, 6], "what plays stays; the added song waits in the user's queue");
 
         let mut live = QueueSync::new(base);
-        live.edit(ops[1].clone()).unwrap();
+        live.pick(ops[1].clone()).unwrap();
         assert_eq!(live.forget_late(&moved), 0, "just asked for: it wins, as before");
+        live.adopt(moved).unwrap();
+        assert!(live.next_to_send().unwrap().1.play, "replayed after a conflict, it is still picked");
+        live.mark_late();
+        assert!(!live.picks(), "nothing starts to play hours later");
     }
 
     #[test]
@@ -350,8 +370,8 @@ mod tests {
         s.edit(QueueOp::Append { tracks: t(&[11]) }).unwrap();
         let appended = s.local().entries()[1].id;
         s.edit(QueueOp::Jump { entry: appended }).unwrap();
-        let (_, expect, _) = s.next_to_send().unwrap();
-        assert_eq!(expect, QueueVersion(0));
+        let (_, first) = s.next_to_send().unwrap();
+        assert_eq!(first.expect, QueueVersion(0));
 
         let theirs = server(&[QueueOp::Append { tracks: t(&[1, 2]) }]);
         let remap = s.adopt(theirs.clone()).unwrap();
@@ -362,12 +382,12 @@ mod tests {
         assert_ne!(now_mine, mine);
         assert_eq!((remap.id(mine), remap.id(appended)), (now_mine, now_appended));
         assert_eq!(s.local().current(), Some(now_appended));
-        assert_eq!(s.next_to_send().unwrap().1, theirs.version());
+        assert_eq!(s.next_to_send().unwrap().1.expect, theirs.version());
 
         // The server applies the three intents one by one; its ids are the ones we derived.
         let mut srv = theirs;
         for _ in 0..3 {
-            let (seq, expect, op) = s.next_to_send().unwrap();
+            let (seq, Edit { expect, op, .. }) = s.next_to_send().unwrap();
             assert_eq!(expect, srv.version());
             srv.apply(op).unwrap();
             let r = s.confirmed(seq, srv.clone());
@@ -394,14 +414,14 @@ mod tests {
         s.edit(QueueOp::Append { tracks: t(&[7]) }).unwrap();
         let mine = s.local().entries()[0].id;
         s.edit(QueueOp::Jump { entry: mine }).unwrap();
-        let (seq, _, op) = s.next_to_send().unwrap();
+        let (seq, Edit { op, .. }) = s.next_to_send().unwrap();
         srv.apply(op).unwrap();
         let theirs = srv.entries()[0].id;
         assert_ne!(theirs, mine, "the server minted another id");
         let r = s.confirmed(seq, srv.clone());
         assert_eq!(r.id(mine), theirs);
-        let (_, _, jump) = s.next_to_send().unwrap();
-        assert_eq!(jump, QueueOp::Jump { entry: theirs }, "the pending jump names the server's id");
+        let (_, jump) = s.next_to_send().unwrap();
+        assert_eq!(jump.op, QueueOp::Jump { entry: theirs }, "the pending jump names the server's id");
     }
 
     #[test]
@@ -421,7 +441,7 @@ mod tests {
         assert_eq!(s.pending(), 1);
         // A stale server queue is ignored; a refusal forgets the intent.
         assert_eq!(s.adopt(srv.clone()), None);
-        let (seq, _, _) = s.next_to_send().unwrap();
+        let (seq, _) = s.next_to_send().unwrap();
         s.refused(seq);
         assert_eq!((s.pending(), tracks(s.local())), (0, vec![1, 3]));
     }

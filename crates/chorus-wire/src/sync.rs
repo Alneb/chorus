@@ -145,7 +145,7 @@ pub struct SnapshotPage<T> {
 #[serde(untagged)]
 pub enum Push {
     Sync(SyncPush),
-    /// `welcome`, `devices`, `player`, `command`.
+    /// `welcome`, `devices`, `player`, `command`, `queue`.
     Connect(ConnectOut),
 }
 

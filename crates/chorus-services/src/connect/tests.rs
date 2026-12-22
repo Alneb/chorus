@@ -368,3 +368,32 @@ fn relayed_commands_carry_one_kind() {
     let start = Command::Handoff(Handoff::Start { epoch: Epoch(3), position_ms: 7, play: false });
     assert_eq!(json(start), r#"{"kind":"start","epoch":3,"position_ms":7,"play":false}"#);
 }
+
+/// A song picked on the desk for the phone that is paused: the phone has the queue before it is told to play.
+#[test]
+fn a_song_picked_for_the_player_comes_with_the_queue() {
+    use chorus_domain::queue::{Queue, QueueOp};
+    let hub = Hub::new();
+    let (mut phone, mut desk, epoch) = phone_plays(&hub);
+    phone.report(&hub, epoch, false, 9_000, 2_000);
+    desk.drain();
+    phone.drain();
+    let edited = |songs: u128| {
+        let mut q = Queue::default();
+        let tracks = (1..=songs).map(Uid::from_u128).collect();
+        q.apply(QueueOp::Replace { tracks, start: 0 }).unwrap();
+        let (entries, current) = (q.entries(), q.current());
+        QueueDto { version: q.version(), entries, current, repeat: q.repeat(), position_ms: 0, state: None }
+    };
+    let queue = edited(2);
+    let entry = queue.current.unwrap();
+    hub.edited(U, queue.clone(), true);
+    let told = ConnectOut::Queue { queue: Box::new(queue.clone()) };
+    let order = ConnectOut::Command { from: phone.id, command: Command::Remote(Remote::PlayEntry { entry }) };
+    assert_eq!(phone.drain(), [told.clone(), order.clone()]);
+    assert_eq!(desk.drain(), [told], "the desk shows it and plays nothing");
+    hub.edited(U, queue, false);
+    assert_eq!(phone.commands(), [], "an edit that picks nothing");
+    hub.edited(U, edited(501), true);
+    assert_eq!(phone.drain(), [order], "a long queue is read, not sent");
+}

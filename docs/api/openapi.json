@@ -16132,6 +16132,25 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The queue as an edit just left it, so nobody has to ask for it. A long one isn't sent: who needs it reads\n`GET /api/queue`, told by `changed` as before.",
+            "required": [
+              "queue",
+              "type"
+            ],
+            "properties": {
+              "queue": {
+                "$ref": "#/components/schemas/QueueDto"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "queue"
+                ]
+              }
+            }
           }
         ],
         "description": "Server → client."
@@ -17594,6 +17613,10 @@
           },
           "op": {
             "$ref": "#/components/schemas/QueueOp"
+          },
+          "play": {
+            "type": "boolean",
+            "description": "The song that is current after it was picked here, for the device that plays: that one is told to play it\nat once. With no such device it changes nothing."
           }
         }
       },
@@ -23528,7 +23551,7 @@
           },
           {
             "$ref": "#/components/schemas/ConnectOut",
-            "description": "`welcome`, `devices`, `player`, `command`."
+            "description": "`welcome`, `devices`, `player`, `command`, `queue`."
           }
         ],
         "description": "Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus\nConnect's. Untagged over two `type`-tagged enums, so every message is one flat object with a\n`type` (an untagged *variant* would be mis-described by the OpenAPI derive)."
@@ -24762,7 +24785,7 @@
           },
           {
             "type": "object",
-            "description": "Play this entry of the queue from its start: the sender just made it the current one, and\nthe player reads the queue again instead of waiting to hear of the edit.",
+            "description": "Play this entry of the queue from its start: it was just made the current one. A player whose queue has\nanother one reads the queue again.",
             "required": [
               "entry",
               "kind"

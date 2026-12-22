@@ -45,7 +45,7 @@ use tracing::{debug, info, warn};
 use crate::api::{Api, Failure};
 use crate::audio::Volume;
 use crate::clock::Clock;
-use crate::player::{Command, PlayerError, PlayerHandle, Snapshot, Transport};
+use crate::player::{Command, PlayerError, PlayerHandle, RESTART_AFTER, Snapshot, Transport};
 use hope::Hope;
 use seat::{Act, Event, Seat, Whose};
 use view::{Ask, millis};
@@ -100,6 +100,7 @@ pub fn spawn(parts: ConnectParts) -> (ConnectHandle, watch::Receiver<ConnectView
         heard_wall: UnixMs(0),
         told: (PlayerView::default(), Duration::ZERO),
         hope: None,
+        picked: None,
     };
     let task = tokio::spawn(run(link, asks, fetched));
     (ConnectHandle { tx }, view_rx, task)
@@ -154,6 +155,8 @@ struct Link {
     /// What the server said last of the player, and when; the view may show a [`Hope`] in its place.
     told: (PlayerView, Duration),
     hope: Option<(Hope, Instant)>,
+    /// The pick for the device that plays which is shown already.
+    picked: Option<EntryId>,
 }
 
 enum Ended {
@@ -252,6 +255,7 @@ async fn connected(
             () = sleep_until(deadline) => return Err(if link.probe.take().is_some() { Ended::Dead } else { Ended::Lost("the server went silent".into()) }),
             changed = link.parts.snapshots.changed() => {
                 changed.map_err(|_| Ended::Gone)?;
+                link.look_at_picks();
                 link.look(false).map(|m| frame(&m))
             }
             _ = tick.tick() => link.look(true).map(|m| frame(&m)),
@@ -461,6 +465,7 @@ impl Link {
                 self.problem(message);
             }
             Push::Connect(ConnectOut::Failed { failure }) => self.problem(failure.to_string()),
+            Push::Connect(ConnectOut::Queue { queue }) => self.queue_is(*queue).await?,
             Push::Connect(ConnectOut::Player(p)) => return self.session_is(p).await,
             Push::Connect(ConnectOut::Command { from, command }) => {
                 debug!(?from, ?command, "connect: command");
@@ -500,6 +505,17 @@ impl Link {
         }
     }
 
+    /// A song picked here for the device that plays shows as playing there before the server has the edit, which
+    /// tells that device.
+    fn look_at_picks(&mut self) {
+        let picked = self.parts.snapshots.borrow().picked;
+        if picked != std::mem::replace(&mut self.picked, picked)
+            && let Some(entry) = picked
+        {
+            self.expect(None, Remote::PlayEntry { entry });
+        }
+    }
+
     async fn session_is(&mut self, player: PlayerView) -> Result<Option<Message>, Gone> {
         let heard = self.parts.clock.monotonic();
         let before = self.view.borrow().other_active();
@@ -536,8 +552,13 @@ impl Link {
                 self.sounding = false;
                 Command::Stop
             }
-            Order::Remote(Remote::PlayEntry { .. }) => {
-                self.fetch(Then::Play);
+            Order::Remote(Remote::PlayEntry { entry }) => {
+                // The queue came just before, unless it is a long one.
+                if self.parts.snapshots.borrow().queue.current() == Some(entry) {
+                    self.play_current().await?;
+                } else {
+                    self.fetch(Then::Play);
+                }
                 return Ok(None);
             }
             Order::Remote(Remote::Play) => Command::Play,
@@ -581,10 +602,7 @@ impl Link {
         let at = match queue {
             Ok(q) => {
                 let at = Position(q.position_ms);
-                // Somebody moved the queue on since.
-                self.played &= q.version <= self.parts.snapshots.borrow().queue.version();
-                self.player(Command::Adopt(q)).await?;
-                self.view.send_modify(|v| v.queue = Standing::Current);
+                self.queue_is(q).await?;
                 Some(at)
             }
             Err(e) => {
@@ -601,8 +619,23 @@ impl Link {
             // Taken away again while the queue was on its way: nothing to start any more.
             Then::Start { epoch, .. } if self.seat != Seat::Player(epoch) => Ok(()),
             Then::Start { at, play, .. } => self.player(Command::StartAt { at, play }).await,
-            Then::Play => self.player(Command::Play).await,
+            Then::Play => self.play_current().await,
         }
+    }
+
+    /// Play the queue's current song from its start. The queue's own news may have put it on a moment ago.
+    async fn play_current(&self) -> Result<(), Gone> {
+        let at = self.parts.snapshots.borrow().position_now(self.parts.clock.as_ref());
+        let again = Command::StartAt { at: Position(0), play: true };
+        self.player(if at > RESTART_AFTER { again } else { Command::Play }).await
+    }
+
+    /// The server's queue: somebody may have moved it on since.
+    async fn queue_is(&mut self, queue: QueueDto) -> Result<(), Gone> {
+        self.played &= queue.version <= self.parts.snapshots.borrow().queue.version();
+        self.player(Command::Adopt(queue)).await?;
+        self.view.send_modify(|v| v.queue = Standing::Current);
+        Ok(())
     }
 
     /// A song waits here, paused, at another place than where the user left it on another device.

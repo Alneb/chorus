@@ -180,6 +180,18 @@ async fn two_clients_hand_playback_over() {
     b.connect.command(None, Remote::Play).await;
     until(&a.snaps, "a plays on", |s| playing(s, t1)).await;
 
+    // B picks a song while A is paused: A plays it, and B shows that before the server has answered.
+    b.connect.command(None, Remote::Pause).await;
+    until(&a.snaps, "a paused again", |s| s.transport == Transport::Paused).await;
+    until(&b.view, "b knows", |v| !v.player.playing).await;
+    let entry = a.snaps.borrow().queue.current().unwrap();
+    b.player.send(Command::Edit(QueueOp::Jump { entry })).await.unwrap();
+    let mut view = b.view.clone();
+    let on = view.wait_for(|v| v.player.playing && v.player.entry == Some(entry));
+    assert!(tokio::time::timeout(shown, on).await.is_ok(), "shown at once");
+    until(&a.snaps, "a plays what b picked", |s| playing(s, t1)).await;
+    assert_eq!(b.snaps.borrow().transport, Transport::Idle, "b makes no sound");
+
     // Remote control: B skips; A plays the queued t2 and reports it.
     b.connect.command(None, Remote::Next).await;
     until(&a.snaps, "a plays t2", |s| playing(s, t2)).await;
@@ -207,6 +219,9 @@ async fn two_clients_hand_playback_over() {
         a_events,
         vec![
             PlayEventKind::Started { at: chorus_domain::time::Position(0) },
+            PlayEventKind::Paused { at: chorus_domain::time::Position(0) },
+            PlayEventKind::Resumed { at: chorus_domain::time::Position(0) },
+            // What B picked was this song, at its start already.
             PlayEventKind::Paused { at: chorus_domain::time::Position(0) },
             PlayEventKind::Resumed { at: chorus_domain::time::Position(0) },
             ended(EndReason::Skipped),

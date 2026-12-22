@@ -25,10 +25,10 @@ use std::time::Duration;
 
 use chorus_domain::id::TrackUid;
 use chorus_domain::listen::{EndReason, EventSeq, PlayEventKind, PlayId};
-use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, QueueVersion, Repeat};
+use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, Repeat};
 use chorus_domain::skip::SkipSegment;
 use chorus_domain::time::{Position, UnixMs};
-use chorus_wire::queue::QueueDto;
+use chorus_wire::queue::{Edit, QueueDto};
 use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
@@ -71,13 +71,13 @@ impl EventSink for Outbox {
 
 /// Where queue edits go (the server; nothing in local-only use and most unit tests).
 pub trait QueueRemote: Send + Sync + Debug {
-    fn edit(&self, expect: QueueVersion, op: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>>;
+    fn edit(&self, edit: Edit) -> BoxFuture<'static, Result<QueueDto, QueueEditError>>;
 }
 
 impl QueueRemote for Api {
-    fn edit(&self, expect: QueueVersion, op: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
+    fn edit(&self, edit: Edit) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
         let api = self.clone();
-        Box::pin(async move { api.edit_queue(expect, &op).await })
+        Box::pin(async move { api.send_edit(&edit).await })
     }
 }
 
@@ -107,6 +107,8 @@ pub struct Snapshot {
     pub error: Option<String>,
     /// Queue edits the server hasn't confirmed yet (offline, or in flight): "syncing…".
     pub pending_edits: usize,
+    /// What was picked here for the device that plays, until the server has that edit.
+    pub picked: Option<EntryId>,
 }
 
 /// What a UI (or Connect, or media keys) asks.
@@ -209,6 +211,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         volume: Volume::default(),
         error: None,
         pending_edits: 0,
+        picked: None,
     };
     let (snap_tx, snap_rx) = watch::channel(first);
     let kept = parts.pending.as_ref().map(|store| (store.clone(), pending::writer(store.clone())));
@@ -426,6 +429,7 @@ impl Actor {
             volume: self.volume,
             error: self.error.clone(),
             pending_edits: self.qs.pending(),
+            picked: self.queue.current().filter(|_| self.qs.picks()),
         });
     }
 
@@ -481,7 +485,7 @@ impl Actor {
             return Some(from);
         }
         if self.queue.current() == Some(from)
-            && self.local_edit(QueueOp::Advance { from: Some(from) }).is_ok()
+            && self.local_edit(QueueOp::Advance { from: Some(from) }, false).is_ok()
             && let Some(now) = self.queue.current()
         {
             return Some(now);
@@ -492,7 +496,7 @@ impl Actor {
     /// Make `entry` the queue's current entry (a `Jump`, sent to the server like any edit).
     fn mark_current(&mut self, entry: EntryId) {
         if self.queue.current() != Some(entry)
-            && let Err(e) = self.local_edit(QueueOp::Jump { entry })
+            && let Err(e) = self.local_edit(QueueOp::Jump { entry }, false)
         {
             warn!(error = %e, "player: could not mark the playing entry current");
         }
@@ -870,7 +874,7 @@ impl Actor {
                     self.start_from(e, play, EndReason::Stopped, at).await;
                 }
             }
-            Command::OtherPlayer(other) => self.other_active = other,
+            Command::OtherPlayer(other) => self.other_plays(other).await,
         }
         Ok(())
     }
@@ -932,6 +936,16 @@ impl Actor {
         self.other_active && self.current.as_ref().is_none_or(|c| !c.want_play)
     }
 
+    async fn other_plays(&mut self, other: bool) {
+        let began = other && !self.other_active;
+        self.other_active = other;
+        // What waits here, paused, isn't what is on any more.
+        if began && self.is_remote() && self.current.is_some() {
+            self.halt(EndReason::Stopped).await;
+            self.transport = Transport::Stopped;
+        }
+    }
+
     /// A remote whose queue moved on: a song waiting here, paused, is no longer what is on, and
     /// loading each next one would only make the server fetch streams nobody hears.
     async fn let_go(&mut self) {
@@ -944,10 +958,9 @@ impl Actor {
     async fn edit(&mut self, op: QueueOp) -> Result<(), PlayerError> {
         // A remote (another endpoint plays, nothing here) only edits: the player follows.
         let remote = self.is_remote();
-        let starts =
-            matches!(op, QueueOp::Replace { .. } | QueueOp::PlayContext { .. } | QueueOp::Jump { .. }) && !remote;
+        let starts = op.picks() && !remote;
         let clears = matches!(op, QueueOp::Clear);
-        self.local_edit(op)?;
+        self.local_edit(op, remote)?;
         if clears {
             self.halt(EndReason::Stopped).await;
             self.transport = Transport::Idle;

@@ -337,7 +337,10 @@ class Model(private val context: Context) : Listener {
     said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${if (n == 1) "1 song" else "$n songs"}."
   }
 
-  private fun read() {
+  /** The lists are read and corrected in turn: one read before the core's news must not be put down after it. */
+  private val listing = Any()
+
+  private fun read() = synchronized(listing) {
     _lists.value = Lists(core.albums(order.value), core.artists(), core.playlists(), core.songs(), core.folders(), read = true)
     turn.update { it + 1 }
   }
@@ -359,7 +362,7 @@ class Model(private val context: Context) : Listener {
   override fun news(news: News) {
     when (news) {
       News.Library -> read()
-      is News.Songs -> {
+      is News.Songs -> synchronized(listing) {
         val new = news.songs.associateBy { it.id }
         if (new.isNotEmpty()) _lists.update { l -> l.copy(songs = l.songs.map { new[it.id] ?: it }) }
         if (news.here) _lists.update { it.copy(albums = core.albums(order.value), artists = core.artists(), playlists = core.playlists()) }

@@ -50,7 +50,7 @@ answer, and playing on another device. This is that plan. Asked the same day, th
 - A Downloads screen: each thing kept with its progress and size, what failed and why, free space, the limit for songs kept by themselves.
 - Library: "On this phone" as a filter, chosen by itself while away. Search and Home follow it.
 
-**Step 3: another device plays at once.**
+**Step 3: another device plays at once (the first two built).**
 - One request edits the queue and has the active device play it (`play` on `POST /api/queue`).
 - The socket brings the queue itself instead of "it changed, read it".
 - A transfer counts once the other device has sound, else it comes back with the reason [G-383].

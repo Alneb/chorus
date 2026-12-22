@@ -4021,6 +4021,10 @@ export interface components {
             failure: components["schemas"]["ConnectFailure"];
             /** @enum {string} */
             type: "failed";
+        } | {
+            queue: components["schemas"]["QueueDto"];
+            /** @enum {string} */
+            type: "queue";
         };
         /** @description The context layer (see the module docs). */
         Context: {
@@ -4498,6 +4502,11 @@ export interface components {
             /** @description The version the client last saw. */
             expect: components["schemas"]["QueueVersion"];
             op: components["schemas"]["QueueOp"];
+            /**
+             * @description The song that is current after it was picked here, for the device that plays: that one is told to play it
+             *     at once. With no such device it changes nothing.
+             */
+            play?: boolean;
         };
         /** @description One edition (release) of an album. */
         EditionDto: {

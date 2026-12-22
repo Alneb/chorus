@@ -87,7 +87,12 @@ room and immediately receives `welcome {endpoint}`, `devices {...}` and `player 
 {"type":"transfer","to":7,"play":true,"position_ms":61000}        // the device picker
 ```
 Remote commands: `play`, `pause`, `seek{position_ms}`, `next`, `previous`, `volume{percent}`, and `play_entry{entry}`
-(a remote picked a song: read the queue again and play its current entry).
+(play the queue's current entry from its start; a player whose queue has another one reads it again).
+
+**A song picked for the device that plays** takes one request: `POST /api/queue` with `"play": true` edits the queue, and
+the server sends every device the new queue and the player a `play_entry`. A device that is only a remote sends it so by
+itself (client-core's player does; the page's `#pick`). An edit that waited long for the server loses its `play`: nothing
+starts somewhere hours later.
 
 **Server → client:**
 ```json
@@ -95,6 +100,7 @@ Remote commands: `play`, `pause`, `seek{position_ms}`, `next`, `previous`, `volu
 {"type":"devices","endpoints":[{"id":7,"name":"desk","can_play":true,"presence":"online"}]}
 {"type":"player","active":7,"moving_to":null,"epoch":8,"playing":true,"position_ms":61000,"at":1796…,"entry":4,"volume":70}
 {"type":"command","from":3,"command":{"kind":"start","epoch":9,"position_ms":61000,"play":true}}
+{"type":"queue","queue":{"version":12,…}}   // after every edit, up to 500 entries; needs `playlists`. A longer one is read
 {"type":"failed","failure":{"kind":"no_answer","device":"Phone"}}
 {"type":"error","message":"…"}   // a refused message; the socket stays open
 ```
@@ -130,7 +136,7 @@ Its **seat**: *remote*, *claiming* (play was pressed, the server hasn't confirme
   to stop.
 - A `start` or `stop` sent before the server heard our claim is ignored: the user's press is newer.
 
-- **What was asked shows at once** (`connect/hope.rs`): a pause, a skip, a seek or a volume for the device that plays is
+- **What was asked shows at once** (`connect/hope.rs`): a pause, a skip, a seek, a volume or a picked song for the device that plays is
   shown until that device agrees, says something else, or 3 s have passed.
 
 Tests: `connect/session.rs` and `connect/tests.rs` (racing handoffs, a phone dropping off Wi-Fi, no sockets), and

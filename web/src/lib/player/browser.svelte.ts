@@ -108,6 +108,10 @@ export class BrowserPlayer extends Queued implements Player {
       queueChanged: () => {
         void this.#refresh().catch(() => undefined);
       },
+      queueIs: (queue) => {
+        // After the edits made here: one of them may be what this tells of.
+        this.#do(() => this.#took(queue));
+      },
       command: (order) => {
         this.#obey(order);
       },
@@ -142,8 +146,7 @@ export class BrowserPlayer extends Queued implements Player {
   play(from: Source, tracks: readonly TrackId[], at?: number): void {
     if (tracks.length === 0) return;
     this.#do(async () => {
-      await this.#edit({ op: "play_context", source: from, tracks: [...tracks], start: at ?? null, seed: seed() });
-      await this.#playPicked();
+      await this.#pick({ op: "play_context", source: from, tracks: [...tracks], start: at ?? null, seed: seed() });
     });
   }
 
@@ -151,8 +154,7 @@ export class BrowserPlayer extends Queued implements Player {
     if (tracks.length === 0) return;
     this.#do(async () => {
       if (!this.shuffled) await this.#edit({ op: "set_shuffle", shuffle: this.shuffler, seed: seed() });
-      await this.#edit({ op: "play_context", source: from, tracks: [...tracks], start: null, seed: seed() });
-      await this.#playPicked();
+      await this.#pick({ op: "play_context", source: from, tracks: [...tracks], start: null, seed: seed() });
     });
   }
 
@@ -180,8 +182,7 @@ export class BrowserPlayer extends Queued implements Player {
   jump(entry: EntryId): void {
     this.#do(async () => {
       this.#leave("skipped");
-      await this.#edit({ op: "jump", entry: entry });
-      await this.#playPicked();
+      await this.#pick({ op: "jump", entry: entry });
     });
   }
 
@@ -307,10 +308,10 @@ export class BrowserPlayer extends Queued implements Player {
     notices.attempt(done);
   }
 
-  async #edit(op: Op): Promise<void> {
+  async #edit(op: Op, play = false): Promise<void> {
     for (let tries = 0; tries < 4; tries++) {
       const expect = this.queue?.version ?? (await this.#read()).version;
-      const answer = await api.POST("/api/queue", { body: { expect, op } });
+      const answer = await api.POST("/api/queue", { body: { expect, op, play } });
       if (answer.response.status === 409) {
         // Someone edited first: the same intent on the newer queue.
         this.queue = await this.#read();
@@ -329,8 +330,12 @@ export class BrowserPlayer extends Queued implements Player {
   async #refresh(resume = false): Promise<void> {
     const before = this.queue?.version;
     const queue = await this.#read();
-    // Nothing new, or an edit made here meanwhile is newer.
-    if (queue.version === before || queue.version < (this.queue?.version ?? 0)) return;
+    if (queue.version !== before) await this.#took(queue, resume);
+  }
+
+  /** The server's queue, when it is news: an edit made here meanwhile may be newer. */
+  async #took(queue: Queue, resume = false): Promise<void> {
+    if (queue.version <= (this.queue?.version ?? -1)) return;
     this.queue = queue;
     if (this.#sounding && this.#loaded !== queue.current) await this.#playHere(0);
     else await this.#show(resume || this.#loaded !== queue.current ? queue.position_ms : undefined);
@@ -355,15 +360,12 @@ export class BrowserPlayer extends Queued implements Player {
 
   // --- The sound -------------------------------------------------------------------------------
 
-  /** Play the song just picked where the music is: on the device that plays, else here. */
-  async #playPicked(): Promise<void> {
-    const entry = this.queue?.current;
-    if (!this.elsewhere || entry === null || entry === undefined) {
-      await this.#playHere(0);
-      return;
-    }
-    this.#steer({ kind: "play_entry", entry });
-    await this.#show();
+  /** An edit that picks a song, which plays where the music is: on the device that plays (the server tells it), else here. */
+  async #pick(op: Op): Promise<void> {
+    const there = this.elsewhere;
+    await this.#edit(op, there);
+    if (there) await this.#show();
+    else await this.#playHere(0);
   }
 
   /** Make the sound follow the queue's current entry, from `position` or where it stands. */
@@ -636,7 +638,8 @@ export class BrowserPlayer extends Queued implements Player {
         break;
       case "play_entry":
         this.#do(async () => {
-          this.queue = await this.#read();
+          // The queue came just before, unless it is a long one.
+          if (this.queue?.current !== order.entry) this.queue = await this.#read();
           // The edit's own news may have put the song on already.
           if (this.#sounding && this.#loaded === this.queue.current && this.position < 3000) return;
           await this.#playHere(0, () => this.#seat !== "remote");

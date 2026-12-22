@@ -634,8 +634,12 @@ impl Api {
     /// Edit the server's queue. A stale `expect` is a [`QueueEditError::Conflict`] carrying the
     /// server's queue, to re-apply the intent on (CONNECT.md).
     pub async fn edit_queue(&self, expect: QueueVersion, op: &QueueOp) -> Result<QueueDto, QueueEditError> {
-        let body = Edit { expect, op: op.clone() };
-        let req = self.asking(Method::POST, self.at("api/queue")?).json(&body);
+        self.send_edit(&Edit { expect, op: op.clone(), play: false }).await
+    }
+
+    /// [`Self::edit_queue`], which may also have the device that plays play what was picked.
+    pub async fn send_edit(&self, edit: &Edit) -> Result<QueueDto, QueueEditError> {
+        let req = self.asking(Method::POST, self.at("api/queue")?).json(edit);
         let (status, headers, bytes) = self.request(req).await?;
         if status == StatusCode::CONFLICT {
             let c: QueueConflict = decode("api/queue (409)", &bytes)?;

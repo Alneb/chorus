@@ -27,6 +27,10 @@ pub struct Edit {
     /// The version the client last saw.
     pub expect: QueueVersion,
     pub op: QueueOp,
+    /// The song that is current after it was picked here, for the device that plays: that one is told to play it
+    /// at once. With no such device it changes nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub play: bool,
 }
 
 /// 409: the edit was made against an old version. Nothing changed; re-apply on top of `queue`.

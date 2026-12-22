@@ -6,6 +6,8 @@ use chorus_domain::queue::EntryId;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
+use crate::queue::QueueDto;
+
 /// A connection's id, unique for the server's lifetime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -32,8 +34,8 @@ pub struct InstanceId(pub String);
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Remote {
     Play,
-    /// Play this entry of the queue from its start: the sender just made it the current one, and
-    /// the player reads the queue again instead of waiting to hear of the edit.
+    /// Play this entry of the queue from its start: it was just made the current one. A player whose queue has
+    /// another one reads the queue again.
     PlayEntry {
         entry: EntryId,
     },
@@ -212,5 +214,10 @@ pub enum ConnectOut {
     },
     Failed {
         failure: ConnectFailure,
+    },
+    /// The queue as an edit just left it, so nobody has to ask for it. A long one isn't sent: who needs it reads
+    /// `GET /api/queue`, told by `changed` as before.
+    Queue {
+        queue: Box<QueueDto>,
     },
 }

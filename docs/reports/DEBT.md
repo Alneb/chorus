@@ -16,7 +16,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Integration-test binaries (one per tests/*.rs) | 11 | 11 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Web features the Kotlin app lacks (in full or in part) | 0 | 0 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
-| Files doing several unrelated jobs (cohesion split candidates) | 11 | 11 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
+| Files doing several unrelated jobs (cohesion split candidates) | 10 | 10 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 65 | 65 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 21 | 21 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
@@ -88,7 +88,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/accent.rs:110 clippy::cast_possible_truncation, clippy::cast_sign_loss`
 - `crates/chorus-client-core/src/accent.rs:138 clippy::cast_precision_loss`
 - `crates/chorus-client-core/src/media_keys.rs:151 clippy::cast_possible_truncation, clippy::cast_sign_loss`
-- `crates/chorus-client-core/src/queue_sync.rs:265 clippy::unwrap_used`
+- `crates/chorus-client-core/src/queue_sync.rs:281 clippy::unwrap_used`
 - `crates/chorus-domain/src/matching.rs:212 clippy::cast_precision_loss`
 - `crates/chorus-domain/src/num.rs:5 clippy::cast_precision_loss`
 - `crates/chorus-domain/src/num.rs:11 clippy::cast_possible_truncation`
@@ -324,13 +324,12 @@ None.
 
 None.
 
-### Files doing several unrelated jobs (cohesion split candidates) (11)
+### Files doing several unrelated jobs (cohesion split candidates) (10)
 
 - `crates/chorus-store/src/playlist.rs 1614 lines, 3 big groups, z = 6.4`
 - `crates/chorus-store/src/scrobble.rs 1587 lines, 3 big groups, z = 4.2`
-- `crates/chorus-client-core/src/api.rs 939 lines, 4 big groups, z = 4.4`
+- `crates/chorus-client-core/src/api.rs 943 lines, 4 big groups, z = 3.3`
 - `crates/chorus-client-core/src/audio/engine.rs 759 lines, 3 big groups, z = 9.2`
-- `crates/chorus-client-core/src/connect.rs 730 lines, 4 big groups, z = 4.5`
 - `crates/chorus-providers/src/stream/guard.rs 719 lines, 2 big groups, z = 2.7`
 - `crates/chorus-tui/src/ui/overlay.rs 697 lines, 2 big groups, z = 3.1`
 - `crates/chorus-store/src/journal.rs 677 lines, 2 big groups, z = 6.1`
@@ -485,7 +484,7 @@ None.
 - `sound::equaliser_label crates/chorus-client-core/src/audio/sound.rs:127`
 - `sound::step_crossfade crates/chorus-client-core/src/audio/sound.rs:133`
 - `PlaylistPage::play_from crates/chorus-client-core/src/explore.rs:346`
-- `OfflineSettings::step_smart crates/chorus-client-core/src/offline.rs:162`
+- `OfflineSettings::step_smart crates/chorus-client-core/src/offline.rs:173`
 - `SyncEngine::with_list_page crates/chorus-client-core/src/sync.rs:356`
 - `Uid::new_v7 crates/chorus-domain/src/id.rs:121`
 - `AuthMode::reads_remote_user crates/chorus-domain/src/login.rs:46`
@@ -562,7 +561,7 @@ None.
 - `views::server_setting crates/chorus-tui/src/ui/views.rs:523 (CCN 26)`
 - `sync::sync_change crates/chorus-api/src/sync.rs:166 (CCN 24)`
 - `Transcoder::open crates/chorus-services/src/transcode.rs:290 (CCN 24)`
-- `Actor::command crates/chorus-client-core/src/player.rs:828 (CCN 23)`
+- `Actor::command crates/chorus-client-core/src/player.rs:832 (CCN 23)`
 - `rawtags::read_raw crates/chorus-services/src/rawtags.rs:139 (CCN 23)`
 - `Scanner::value crates/chorus-providers/src/import/json_stream.rs:122 (CCN 21)`
 - `m3u8::read crates/chorus-services/src/playlist_files/m3u8.rs:133 (CCN 21)`
@@ -581,18 +580,18 @@ None.
 - `sink_cmd::run crates/chorus-server/src/sink_cmd.rs:161 (CCN 18)`
 - `run::run crates/chorus-tui/src/run.rs:22 (CCN 18)`
 - `Op::asked crates/chorus-client-core/src/writes/asked.rs:17 (CCN 17)`
-- `Queue::edit crates/chorus-domain/src/queue.rs:502 (CCN 17)`
+- `Queue::edit crates/chorus-domain/src/queue.rs:509 (CCN 17)`
 - `split::cut crates/chorus-domain/src/split.rs:140 (CCN 17)`
 - `Edit::place crates/chorus-store/src/edit.rs:141 (CCN 17)`
 - `payload::content_type crates/chorus-subsonic/src/payload.rs:234 (CCN 17)`
 - `App::overlay_list crates/chorus-tui/src/app.rs:1531 (CCN 17)`
 - `ApiError::into_response crates/chorus-api/src/lib.rs:524 (CCN 16)`
 - `TrackDecoder::next_block crates/chorus-client-core/src/audio/decode.rs:145 (CCN 16)`
-- `Actor::queue_msg crates/chorus-client-core/src/player/edits.rs:49 (CCN 16)`
+- `Actor::queue_msg crates/chorus-client-core/src/player/edits.rs:54 (CCN 16)`
 - `session::sync_loop crates/chorus-client-core/src/session.rs:370 (CCN 16)`
 - `sync::plan crates/chorus-client-core/src/sync.rs:180 (CCN 16)`
 - `SyncEngine::refetch crates/chorus-client-core/src/sync.rs:478 (CCN 16)`
-- `Queue::validate crates/chorus-domain/src/queue.rs:846 (CCN 16)`
+- `Queue::validate crates/chorus-domain/src/queue.rs:853 (CCN 16)`
 - `synth::plan crates/chorus-perf/src/synth.rs:127 (CCN 16)`
 - `queue::plan crates/chorus-subsonic/src/queue.rs:38 (CCN 16)`
 

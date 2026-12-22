@@ -16,6 +16,8 @@ export type Order = Extract<Push, { type: "command" }>["command"];
 interface Player {
   /** The queue was edited, here or elsewhere. */
   queueChanged: () => void;
+  /** The queue as an edit just left it. The app's core sees to its own. */
+  queueIs?: (queue: Schemas["QueueDto"]) => void;
   command: (order: Order) => void;
   shared: (view: Shared) => void;
   /** The socket is open again (or for the first time), and this device announced. */
@@ -153,6 +155,9 @@ class Live {
         break;
       case "devices":
         this.endpoints = push.endpoints;
+        break;
+      case "queue":
+        this.#player?.queueIs?.(push.queue);
         break;
       case "player":
         this.#player?.shared(push);

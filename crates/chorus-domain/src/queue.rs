@@ -244,6 +244,13 @@ pub enum QueueOp {
     },
 }
 
+impl QueueOp {
+    /// Whether it says what plays now.
+    pub const fn picks(&self) -> bool {
+        matches!(self, Self::PlayContext { .. } | Self::Replace { .. } | Self::Jump { .. })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum QueueError {
     #[error("no queue entry {0:?}")]

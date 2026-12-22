@@ -1,9 +1,6 @@
 //! The player's controls and what the screens draw of it. While another device plays and nothing plays
 //! here, the controls are that device's. (The other app's `apps/chorus/src/player.rs`, for Kotlin.)
 
-use std::sync::Arc;
-use std::time::Duration;
-
 use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::{ConnectView, Standing};
 use chorus_client_core::player::{Command, Snapshot, Transport};
@@ -12,14 +9,11 @@ use chorus_client_core::queue_view::{self, Row, Section};
 use chorus_domain::queue::{ContextRef, EntryId, Queue, QueueOp, Repeat};
 use chorus_domain::shuffle::Algorithm;
 use chorus_domain::time::Position;
-use chorus_wire::connect::{EndpointId, Presence, Remote};
+use chorus_wire::connect::{EndpointId, Presence};
 
 use crate::live::Live;
 use crate::views::{Again, Device, Part, Player, Queued};
 
-/// How long an edit made for another device may take to reach the server before that device is told
-/// to play it.
-const EDIT_WITHIN: Duration = Duration::from_secs(10);
 /// Songs already played that the queue's screen still shows.
 const PLAYED_SHOWN: usize = 30;
 
@@ -142,7 +136,7 @@ pub enum Ask {
 pub async fn ask(live: &Live, ask: Ask) {
     let session = &live.session;
     let command = match ask {
-        Ask::Edit(ops) => return edit(live, ops),
+        Ask::Edit(ops) => return ops.into_iter().for_each(|op| session.player(Command::Edit(op))),
         Ask::Awake => return session.sync_now(),
         Ask::Transfer(to) => return transfer(live, to).await,
         Ask::Toggle => Command::Toggle,
@@ -156,19 +150,6 @@ pub async fn ask(live: &Live, ask: Ask) {
     crate::now::control(live, command).await;
 }
 
-/// One that plays something plays it on the device that plays.
-fn edit(live: &Live, ops: Vec<QueueOp>) {
-    let plays = ops.iter().any(|op| matches!(op, QueueOp::PlayContext { .. } | QueueOp::Jump { .. }));
-    let away = elsewhere(&live.snapshots.borrow(), &live.connect.borrow());
-    let before = live.snapshots.borrow().queue.clone();
-    for op in ops {
-        live.session.player(Command::Edit(op));
-    }
-    if away && plays {
-        tokio::spawn(play_there(live.clone(), before));
-    }
-}
-
 async fn transfer(live: &Live, to: EndpointId) {
     let Some(connect) = live.session.connect() else { return };
     let (here, playing_there) = {
@@ -180,22 +161,6 @@ async fn transfer(live: &Live, to: EndpointId) {
     } else {
         let playing = playing_there || live.snapshots.borrow().transport == Transport::Playing;
         connect.transfer(to, playing).await;
-    }
-}
-
-/// A song picked here for the device that plays: once the server has the edit, that device is told to
-/// play it. One that was playing follows the queue by itself; a paused one wouldn't. Until the player has
-/// another queue than `before` it hasn't taken the edit, and nothing is pending either.
-async fn play_there(live: Live, before: Arc<Queue>) {
-    let mut snapshots = live.snapshots.clone();
-    let arrived = snapshots.wait_for(|s| s.pending_edits == 0 && !Arc::ptr_eq(&s.queue, &before));
-    let entry = match tokio::time::timeout(EDIT_WITHIN, arrived).await {
-        Ok(Ok(snapshot)) => snapshot.queue.current(),
-        // Offline: the edit is kept and reaches the queue later, but nobody plays it now.
-        _ => return tracing::info!("the song picked for another device hasn't reached the server"),
-    };
-    if let (Some(entry), Some(connect)) = (entry, live.session.connect()) {
-        connect.command(None, Remote::PlayEntry { entry }).await;
     }
 }
 

@@ -19,9 +19,6 @@ use tauri::ipc::Channel;
 
 use crate::{Core, Shared};
 
-/// How long an edit made for another device may take to reach the server before that device is
-/// told to play it.
-const EDIT_WITHIN: Duration = Duration::from_secs(10);
 
 /// What the page asks.
 #[derive(Debug, Deserialize)]
@@ -220,14 +217,8 @@ pub async fn player(ask: Ask, shared: State<'_, Arc<Shared>>) -> Result<(), Stri
         return Ok(());
     }
     match ask {
-        Ask::Edit { op } => {
-            let plays = matches!(op, QueueOp::Replace { .. } | QueueOp::PlayContext { .. } | QueueOp::Jump { .. });
-            let before = core.snapshots.borrow().queue.clone();
-            session.player(Command::Edit(op));
-            if away && plays {
-                tauri::async_runtime::spawn(play_there(core.clone(), before));
-            }
-        }
+        // Picked while another device plays, it plays there: the core sees to that.
+        Ask::Edit { op } => session.player(Command::Edit(op)),
         Ask::Toggle => session.player(Command::Toggle),
         Ask::Next => session.player(Command::Next),
         Ask::Previous => session.player(Command::Previous),
@@ -245,25 +236,6 @@ pub async fn player(ask: Ask, shared: State<'_, Arc<Shared>>) -> Result<(), Stri
         Ask::Awake => session.sync_now(),
     }
     Ok(())
-}
-
-/// A song picked here for the device that plays: once the server has the edit, that device is
-/// told to play it. One that was playing follows the queue by itself; a paused one wouldn't.
-///
-/// `before` is the queue from before the edit. Until the player has another one it hasn't taken the
-/// edit, and nothing is pending either; the current entry can stay the same (the paused song picked
-/// again).
-async fn play_there(core: Core, before: Arc<Queue>) {
-    let mut snapshots = core.snapshots.clone();
-    let arrived = snapshots.wait_for(|s| s.pending_edits == 0 && !Arc::ptr_eq(&s.queue, &before));
-    let entry = match tokio::time::timeout(EDIT_WITHIN, arrived).await {
-        Ok(Ok(snapshot)) => snapshot.queue.current(),
-        // Offline: the edit is kept and reaches the queue later, but nobody plays it now.
-        _ => return tracing::info!("the song picked for another device hasn't reached the server"),
-    };
-    if let (Some(entry), Some(connect)) = (entry, core.session.connect()) {
-        connect.command(None, Remote::PlayEntry { entry }).await;
-    }
 }
 
 #[cfg(test)]

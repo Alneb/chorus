@@ -21,9 +21,14 @@ const RETRY_MAX: Duration = Duration::from_secs(30);
 const LATE_AFTER: Duration = Duration::from_secs(8);
 
 impl Actor {
-    /// Apply an edit here at once and queue it for the server.
-    pub(super) fn local_edit(&mut self, op: QueueOp) -> Result<(), QueueError> {
-        self.qs.edit(op)?;
+    /// Apply an edit here at once and queue it for the server. `there`: another device plays, so a song it picks is
+    /// that one's to play.
+    pub(super) fn local_edit(&mut self, op: QueueOp, there: bool) -> Result<(), QueueError> {
+        if there && op.picks() {
+            self.qs.pick(op)?;
+        } else {
+            self.qs.edit(op)?;
+        }
         if self.remote.is_none() {
             self.qs.settle_locally();
         }
@@ -37,9 +42,9 @@ impl Actor {
         if self.in_flight.is_some() || self.hold || self.retry {
             return;
         }
-        let (Some(remote), Some((seq, expect, op))) = (&self.remote, self.qs.next_to_send()) else { return };
+        let (Some(remote), Some((seq, edit))) = (&self.remote, self.qs.next_to_send()) else { return };
         self.in_flight = Some(seq);
-        let fut = remote.edit(expect, op);
+        let fut = remote.edit(edit);
         let tx = self.queue_tx.clone();
         tokio::spawn(async move {
             let _ = tx.send(QueueMsg::Answer(seq, fut.await));

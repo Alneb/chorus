@@ -35,6 +35,7 @@ pub use chorus_wire::connect::{
     ClientMsg, Command, ConnectFailure, ConnectOut, EndpointId, EndpointView, Epoch, Handoff, InstanceId, PlayerView,
     Presence, Remote,
 };
+use chorus_wire::queue::QueueDto;
 use thiserror::Error;
 use tokio::sync::mpsc;
 use tracing::{debug, info};
@@ -48,6 +49,8 @@ pub const GRACE_MS: i64 = 15_000;
 /// A player paused this long ago stops being the player: otherwise the phone that was paused
 /// yesterday is "what plays now" today, and every other device's play button starts it.
 pub const PAUSED_FOR_MS: i64 = 10 * 60_000;
+/// A queue longer than this isn't sent around with every edit (some 100 bytes an entry, uncompressed).
+const QUEUE_TOLD: usize = 500;
 /// Names are shown, not parsed; capped so one client can't bloat every `devices` message.
 const NAME_CHARS: usize = 64;
 
@@ -535,6 +538,20 @@ impl Hub {
                 let position_ms = position_ms.unwrap_or(room.heard.position_ms);
                 room.transfer(conn, to, Asked { position_ms, play }, now)
             }
+        }
+    }
+
+    /// An edit left the queue like this: every connection has it at once, and with `play` the device that plays is
+    /// told to play what is current now (a song was picked for it on another device).
+    pub fn edited(&self, user: Id<User>, queue: QueueDto, play: bool) {
+        let mut rooms = self.rooms();
+        let Some(room) = rooms.get_mut(&user) else { return };
+        let entry = queue.current;
+        if queue.entries.len() <= QUEUE_TOLD {
+            room.broadcast(&ConnectOut::Queue { queue: Box::new(queue) });
+        }
+        if let (true, Some(entry), Some(seat)) = (play, entry, room.session.player().or(room.session.moving_to())) {
+            room.order(seat.who, seat.who, Command::Remote(Remote::PlayEntry { entry }));
         }
     }
 

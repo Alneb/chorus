@@ -90,7 +90,9 @@ pub async fn edit(
     let resp = match outcome {
         Ok(stored) => {
             prepare_next(&state, user, &stored.queue, crate::discover::looks_up(&headers));
-            (StatusCode::OK, Json(stored_dto(&stored))).into_response()
+            let queue = stored_dto(&stored);
+            state.connect.edited(user, queue.clone(), edit.play);
+            (StatusCode::OK, Json(queue)).into_response()
         }
         // Nothing was written (the service commits only an edit that applies).
         Err(QueueRefusal::Stale(current)) => {

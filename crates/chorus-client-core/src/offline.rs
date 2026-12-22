@@ -188,10 +188,14 @@ impl OfflineSettings {
     }
 }
 
-/// "812 MB", "4.1 GB".
+/// "812 MB", "4.1 GB", "5 GB".
 pub fn size_label(bytes: u64) -> String {
     let mb = bytes / (1 << 20);
-    if mb < 1024 { format!("{mb} MB") } else { format!("{}.{} GB", mb / 1024, (mb % 1024) * 10 / 1024) }
+    match (mb / 1024, (mb % 1024) * 10 / 1024) {
+        (0, _) => format!("{mb} MB"),
+        (gb, 0) => format!("{gb} GB"),
+        (gb, tenths) => format!("{gb}.{tenths} GB"),
+    }
 }
 
 /// A pin, and how much of it is here.
@@ -430,6 +434,6 @@ mod tests {
         v.here = Arc::new([TrackUid::from_u128(1), TrackUid::from_u128(2)].into());
         v.bytes = 4_400_000_000;
         v.waiting = 3;
-        assert_eq!(v.line(), "2 songs · 4.0 GB · 3 to download");
+        assert_eq!(v.line(), "2 songs · 4 GB · 3 to download");
     }
 }
