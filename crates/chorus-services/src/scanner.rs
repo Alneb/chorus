@@ -11,7 +11,7 @@
 //!    change log gets one row per touched entity per batch, not per file). Embedded lyrics are
 //!    read here too, from the same native tag read. A new file that is a lost one at another path
 //!    takes over its row (`moved`).
-//!    **3b, lyrics**: sidecar `.lrc` (and plain `.txt`) files that are new or changed, or whose song was re-read,
+//!    **3b, lyrics**: sidecar files (`.lrc`, `.elrc`, `.srt`, `.ttml`, plain `.txt`) that are new or changed, or whose song was re-read,
 //!    are read and attached to the songs they name (docs/design/LYRICS.md §5).
 //!    **3c, origins**: every copy's origin (rip, download from Spotify…) is read again from its
 //!    path, so a moved file follows its folder; the owner's own choice stays (`settle_origins`).
@@ -39,6 +39,7 @@ use chorus_domain::id::{Isrc, LibraryDirId, Mbid};
 use chorus_domain::key::NameKey;
 use chorus_domain::library_file::{LibraryFile, Sidecar};
 use chorus_domain::lyrics::{self as lyrics, Language, LyricsKind, LyricsSource, SidecarMatch, Version};
+use chorus_domain::lyrics_file;
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::release::{self, PartialDate};
 use chorus_domain::split;
@@ -378,7 +379,7 @@ impl Scanner {
         for f in sidecars {
             let matched = songs.matches(&f.rel, &bare);
             // Not stored and not touched: a `.txt` stored earlier whose song is gone is swept.
-            if matched.is_empty() && is_plain_text(f.rel.as_path()) {
+            if matched.is_empty() && sidecar_format(f.rel.as_path()) == Some(Sidecar::PlainText) {
                 continue;
             }
             if known.get(&f.key) != Some(&f.fp) || matched.iter().any(|(song, ..)| reread.contains(&path_key(song))) {
@@ -416,6 +417,7 @@ impl Scanner {
                         continue;
                     }
                 };
+                let text = lyrics_file::as_lrc(sidecar_format(f.rel.as_path()).unwrap_or(Sidecar::Lrc), &text);
                 let named = !matched.is_empty();
                 let attach: Vec<SidecarVersion> = matched
                     .into_iter()
@@ -507,9 +509,11 @@ pub fn watched(root: &Path, path: &Path, entry: Entry) -> bool {
     }
 }
 
-/// A `.txt` sidecar ([`Sidecar::PlainText`]).
-fn is_plain_text(path: &Path) -> bool {
-    LibraryFile::of_path(path) == Some(LibraryFile::Lyrics(Sidecar::PlainText))
+fn sidecar_format(path: &Path) -> Option<Sidecar> {
+    match LibraryFile::of_path(path)? {
+        LibraryFile::Lyrics(sidecar) => Some(sidecar),
+        LibraryFile::Audio | LibraryFile::Playlist(_) => None,
+    }
 }
 
 /// A sidecar's folder and stem.

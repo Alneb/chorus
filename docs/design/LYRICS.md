@@ -53,7 +53,7 @@ So: **2,256 of 2,747 files (82 %) get lyrics from the scan alone**, 129 of them 
 | **coldstore** (`backend/src/music/lyrics.rs`, ported from tuna) | owner's | a mandatory origin on every answer ("the UI says which source gave the text"); a header-only sidecar is a **verdict** (`[au: instrumental]` must not send the track to LRCLIB to paste someone's words over an instrumental); `[length: 3:21]` must not become a line; `hh:mm:ss` stamps | untimed lines appended after the timed ones (we keep them in place, see §4) |
 | **LRC format** (de-facto; Wikipedia "LRC (file format)") | — | `[mm:ss.xx]` stamps with 1–3 fractional digits, `[mm:ss]`, several stamps per line, ID tags (`ar`, `ti`, `al`, `au`, `by`, `re`, `ve`, `length`, `#` comments), `[offset:+/-ms]` (positive = lyrics shown **sooner**), the enhanced/"A2" form with word stamps `<mm:ss.xx>` | — |
 | **OpenSubsonic `songLyrics`** (spec) | — | the structured shape: per version `lang` (required; `und`/`xxx` when unknown), `synced`, `offset` (ms, positive = sooner), `line[]` with `start` (ms, omitted for unsynced) and `value`; v2's `kind` (`main`, `translation`, `pronunciation`); classic `getLyrics(artist, title)` → `{artist, title, value}` | the v2 `enhanced` cue lines (word timing with byte ranges) for now [G-093] |
-| **Navidrome** (`LyricsPriority`) | GPL-3.0 | sidecars match the audio file's name with another extension; a configurable list of sources (default `.ttml,.yaml,.yml,.elrc,.lrc,.srt,.txt,embedded`) | only `.lrc` now; `.txt`, `.elrc`, `.ttml`, `.srt` sidecars later [G-094] |
+| **Navidrome** (`LyricsPriority`) | GPL-3.0 | sidecars match the audio file's name with another extension; a configurable list of sources (default `.ttml,.yaml,.yml,.elrc,.lrc,.srt,.txt,embedded`) | `.yaml`/`.yml` sidecars |
 | **Jellyfin** (lyrics providers, LrcParser) | GPL-2.0-only | inspiration only: lyrics as a provider plugin, LRCLIB as one provider | code (licence) |
 | **LRCLIB** (`lrclib.net/docs.txt`) | API (data CC0-ish, see the site) | `/api/get?track_name&artist_name&album_name&duration` (duration in seconds, ±2 s), 404 `TrackNotFound`; `/api/search` (≤ 20 results); fields `instrumental`, `plainLyrics`, `syncedLyrics`; a User-Agent naming the client is **required**; ~90 requests/min per IP for an identified client; honour `Retry-After` on 429 | registration (`Lrclib-Api-Key`): not needed at one user's volume |
 | **lofty 0.26** (already a dependency) | MIT/Apache-2.0 | native tag reads: Vorbis `LYRICS`/`UNSYNCEDLYRICS`, ID3v2 `USLT` (with language and description) and `SYLT` (parsed from its binary frame with `SynchronizedTextFrame::parse`), MP4 `©lyr`, APE `Lyrics` | lofty's generic `ItemKey::Lyrics` alone: it drops `UNSYNCEDLYRICS` in Vorbis and `SYLT` |
@@ -153,7 +153,13 @@ The scanner stays read-only. Lyrics come in two ways, both during the normal sca
    `ScanStage` value, so the wire enum and the web client are unchanged). A sidecar that is not
    UTF-8 is decoded lossily with a log line, never dropped.
 
-**Sidecar matching:** same folder, same stem, extension `.lrc` in any case, and the stem compared
+**Sidecar formats** [G-094]: `.lrc` and `.elrc` (word stamps), plain `.txt`, `SubRip` `.srt` and TTML
+`.ttml`. The last two are turned into LRC when they are read (`chorus_domain::lyrics_file`), so the
+store, the API and the clients know one timed format: each cue or `<p>` is a line, a TTML's timed
+`<span>`s are its words, `xml:lang` its language, and translations or romanisations inside a
+line are left out. The end times are dropped (LRC has none).
+
+**Sidecar matching:** same folder, same stem, one of those extensions in any case, and the stem compared
 case-insensitively (`Song.LRC` beside `song.flac`). `song.<lang>.lrc` (`song.es.lrc`,
 `song.ja-Latn.lrc`) is a version in that language: a **translation** when a bare `song.lrc` also
 exists, else the original; a `Latn` script subtag on a non-Latin language makes it
@@ -282,7 +288,6 @@ none, loading and unreadable stay blank. The lyrics keys (scrub, select, copy: t
 
 - [G-093] songLyrics v2 (`enhanced=true`: kinds, word cues) and choosing/hiding a version or
   adding a user's own.
-- [G-094] other sidecar formats: `.txt`, `.elrc`, `.ttml`, `.srt`.
 - [G-096] the LRCLIB switch on the web settings page (M6).
 - [G-097] Musixmatch and Genius providers (unofficial APIs, last resort, each with its own
   switch), NetEase/QQ word-synced lyrics.
@@ -292,7 +297,7 @@ none, loading and unreadable stay blank. The lyrics keys (scrub, select, copy: t
 ## Owner requests after trying the TUI (2026-12-11)
 - **Plain `.txt` sidecars are read** (built, session 013): YouTube Music downloaders save lyrics as
   `song.txt` (86 in the owner's library, none with an `.lrc` beside it); a `.txt` naming no
-  song is ignored quietly [G-094 partial].
+  song is ignored quietly [G-094].
 - **On-demand lookup** [G-220, built: §8]: the sweep reached a song with exact, synced LRCLIB lyrics only
   after hundreds of others, so the client asks the server to look a song up when it shows one
   without synced lyrics; the server keeps every key and makes every call (owner: "the clients
