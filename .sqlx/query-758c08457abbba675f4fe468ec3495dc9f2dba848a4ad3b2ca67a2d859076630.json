@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT messy_key, recording_id AS \"recording!: i64\" FROM listen_link\n               WHERE user_id = ? AND messy_key IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [
+      {
+        "name": "messy_key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen_link",
+            "name": "messy_key"
+          }
+        }
+      },
+      {
+        "name": "recording!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen_link",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "758c08457abbba675f4fe468ec3495dc9f2dba848a4ad3b2ca67a2d859076630"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT artist_id AS \"artist!: i64\" FROM artist_image WHERE source = 'sidecar'",
+  "describe": {
+    "columns": [
+      {
+        "name": "artist!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_image",
+            "name": "artist_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "43ed24bc81de5e8cde08061905f22993ed97488acc8d663561e081cce01b9396"
+}

@@ -72,7 +72,7 @@ What was missing when this proposal was written, and how it was solved:
 - **Built:** **release_group** = the album; **release** = an edition (the original, a remaster, a deluxe edition, a vinyl, a Japanese edition with a bonus track). Every release belongs to a group.
 - **Built: one album with its editions.** The native API shows release groups with every edition (`/api/library/release-groups`), and a **default edition** chosen as: visible, then owned lossless, then most present copies, then most tracks, then the oldest. The API names the reason, and the owner can pin another edition (`default_pinned`).
 - **Built: grouping without MBIDs** (`judge_groups`): a shared release-group MBID merges and two different ones never do; otherwise the same album artists and the same title core (edition decorations such as "(Deluxe Edition)" or "[Remastered 2011]" stripped by shape, not by a fixed list), then shared recordings or an edition word merges; a lone "(Live)" or two plain equal titles go to review. Fingerprint overlap is not used yet (§2).
-- **Not built:** deciding edition facts per folder by majority vote (the first file still decides; no real case needed it yet). One folder, one album is built for the release itself (`release_in_folder`). [G-020]
+- **Built:** an edition's date, country, barcode, label and types are what most of its files say: each file states them as claims, and the shown value is their consensus ([METADATA](METADATA.md) §5). One folder, one album is built for the release itself (`release_in_folder`). [G-020]
 - **Design only:** "this deluxe has 4 tracks you don't have" as a want-list item (M5/M8).
 
 ## 5. Artists: one entity, many names, and a graph

@@ -77,9 +77,9 @@ pub struct TagFacts {
     pub genres: Vec<String>,
 }
 
-/// What a file's tags say about its release and medium (REFACTOR-base-schema.md §5.5). Read from
-/// the first file that creates a release or medium; later files don't overwrite it (MusicBrainz
-/// fills it in M4).
+/// What a file's tags say about its release and medium (REFACTOR-base-schema.md §5.5). The first
+/// file makes the release with them; from then on the release shows what most of its files say
+/// (`claim.rs`). A medium keeps its first file's.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EditionFacts {
     pub date: Option<PartialDate>,

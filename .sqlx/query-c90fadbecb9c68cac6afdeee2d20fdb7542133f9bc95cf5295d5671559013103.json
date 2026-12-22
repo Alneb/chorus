@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT al.text AS \"name!: String\", a.uuid AS \"uid!: String\",\n                      (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0 AND r.owned = 1) AS \"albums!: i64\",\n                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = ?1) AS \"pictured!: i64\"\n               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0\n               WHERE al.artist_id = ?1 AND al.is_primary = 1",
+  "query": "SELECT al.text AS \"name!: String\", a.uuid AS \"uid!: String\",\n                      (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0 AND r.owned = 1) AS \"albums!: i64\",\n                      (SELECT group_concat(substr(lower(hex(i.image_hash)), 1, 8), '') FROM artist_image i WHERE i.artist_id = ?1) AS \"pictured: String\"\n               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0\n               WHERE al.artist_id = ?1 AND al.is_primary = 1",
   "describe": {
     "columns": [
       {
@@ -32,9 +32,9 @@
         "origin": "Expression"
       },
       {
-        "name": "pictured!: i64",
+        "name": "pictured: String",
         "ordinal": 3,
-        "type_info": "Integer",
+        "type_info": "Null",
         "origin": "Expression"
       }
     ],
@@ -45,8 +45,8 @@
       false,
       false,
       false,
-      false
+      true
     ]
   },
-  "hash": "00dd62a9f53c265fbd769ab1da5786739a7d9938d0267159d5aa0433d9dbba6c"
+  "hash": "c90fadbecb9c68cac6afdeee2d20fdb7542133f9bc95cf5295d5671559013103"
 }
