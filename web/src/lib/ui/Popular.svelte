@@ -9,8 +9,14 @@
   let more = $state(false);
 </script>
 
-<!-- Nobody can tell, or nobody answers: the page is whole without it. -->
+<!-- Its place is kept while somebody is asked, so nothing below it jumps. -->
 <Load extra load={() => artistSongs(at).catch(() => undefined)} last={() => artistSongs.last(at)}>
+  {#snippet meanwhile()}
+    <section aria-busy="true">
+      <h2>Popular</h2>
+      <div class="kept"><p role="status">Looking up the songs they are best known for…</p></div>
+    </section>
+  {/snippet}
   {#snippet children(known)}
     {#if known !== undefined && known.songs.length > 0}
       <section>
@@ -31,6 +37,16 @@
   }
   section :global(ul) {
     padding-bottom: 0;
+  }
+  /* As tall as its first rows and "See more". */
+  .kept {
+    display: grid;
+    place-items: center;
+    height: 324px;
+    margin: 0 28px;
+    border-radius: var(--radius-control);
+    background: var(--hover);
+    color: var(--ink-soft);
   }
   button {
     min-height: 44px;

@@ -2,7 +2,7 @@
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
   import { album, artist, edition, fullAlbum, groupInfo, type Track } from "../lib/data";
-  import { count, span } from "../lib/format";
+  import { count, source, span } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { downloadAlbum, onFile, playListed, saveAlbum, type Listed } from "../lib/found";
   import { player } from "../lib/player";
@@ -47,8 +47,13 @@
   async function fullBefore(): Promise<Full | undefined> {
     const of = id;
     const whole = await fullAlbum.last(`chorus:${of}`);
-    return whole === undefined || listed?.of === of ? undefined : heard({ of, whole });
+    if (whole === undefined || listed?.of === of) return undefined;
+    remembered = of;
+    return heard({ of, whole });
   }
+  /** The album whose full list was known from the start: its missing songs stand in their places. One
+   *  heard of only now gets them below, so no song on screen moves. */
+  let remembered: typeof id | undefined = $state();
   function heard(got: Full): Full {
     listed = { of: got.of, at: got.whole?.at, tracks: got.whole?.tracks ?? [] };
     return got;
@@ -82,15 +87,24 @@
       {#snippet views()}<SortBy view="album" />{/snippet}
     </PageHead>
     {#snippet here()}<SongTable {tracks} numbered={sorts.usual("album")} columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { player.play({ kind: "album", id }, ids, i); }} />{/snippet}
-    <Load on={changes.library} load={full} last={fullBefore} meanwhile={here}>
+    {#snippet asking()}{@render here()}<p class="rest" role="status">Checking whether songs of it are missing here…</p>{/snippet}
+    <Load on={changes.library} load={full} last={fullBefore} meanwhile={asking}>
       {#snippet children(got)}
         {@const w = got.of === id ? got.whole : undefined}
-        {@const missing = w?.tracks.filter((t) => !onFile(t)).length ?? 0}
-        {#if w === undefined || missing === 0}
-          {@render here()}
-        {:else}
-          {#if w.saving === "looking"}<p class="rest" role="status">Looking for the songs that are missing…</p>{/if}
+        {@const missing = w?.tracks.filter((t) => !onFile(t)) ?? []}
+        {#if w !== undefined && missing.length > 0 && remembered === id}
           <ListedSongs source={{ kind: "album", id }} tracks={w.tracks} cover={w.cover_url ?? a.cover_url} />
+        {:else}
+          {@render here()}
+        {/if}
+        <p class="rest" role="status">
+          {#if w === undefined}Nobody could be asked for songs that may be missing here.
+          {:else if w.saving === "looking"}Looking for the songs that are missing…
+          {:else if missing.length > 0}{count(missing.length, "song")} of it {missing.length === 1 ? "isn’t" : "aren’t"} here, by the list of {source(w.list_from)}.
+          {:else if w.list_from !== "ours"}Every song of it is here, by the list of {source(w.list_from)}.{/if}
+        </p>
+        {#if w !== undefined && missing.length > 0 && remembered !== id}
+          <ListedSongs tracks={missing} cover={w.cover_url ?? a.cover_url} />
         {/if}
       {/snippet}
     </Load>
@@ -112,7 +126,8 @@
 
 <style>
   .rest {
-    padding: 0 28px 12px;
+    min-height: 40px;
+    padding: 8px 28px 12px;
     color: var(--ink-soft);
   }
   .soft b {

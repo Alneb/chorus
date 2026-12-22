@@ -6,9 +6,11 @@
   import { live } from "../live.svelte";
   /** `waiting`: said for an answer that takes seconds; a quick one needs no words. `meanwhile`: shown until then.
       `last`: what this device was told the last time, shown until the answer is here.
+      `still`: what was shown from the last time stays for this visit when the answer is another: a page
+      doesn't rearrange itself under a reader. The new one is there the next time.
       `extra`: the page is whole without it, so without the server it is simply left out. */
   // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- `T` is the caller's, not `unknown`
-  const { load, last, on, waiting, meanwhile, extra = false, children }: { load: () => Promise<T>; last?: () => Promise<T | undefined>; on?: unknown; waiting?: string; meanwhile?: Snippet; extra?: boolean; children: Snippet<[T]> } = $props();
+  const { load, last, on, waiting, meanwhile, extra = false, still = false, children }: { load: () => Promise<T>; last?: () => Promise<T | undefined>; on?: unknown; waiting?: string; meanwhile?: Snippet; extra?: boolean; still?: boolean; children: Snippet<[T]> } = $props();
 
   type State = { kind: "waiting" } | { kind: "here"; value: T } | { kind: "failed"; why: string };
   let got: State = $state.raw({ kind: "waiting" });
@@ -47,7 +49,7 @@
         answered = true;
         if (!current) return;
         // Most changes are elsewhere: the same answer again draws nothing.
-        if (got.kind === "here" && same(got.value, value)) return;
+        if (got.kind === "here" && ((still && old && !refresh) || same(got.value, value))) return;
         got = { kind: "here", value };
       },
       (e: unknown) => {

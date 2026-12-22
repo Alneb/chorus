@@ -2,8 +2,9 @@
   import type { Schemas } from "../lib/api/client";
   import { album, artistInfo, fullArtist, learn, profile, relatedArtists } from "../lib/data";
   import { artistCard } from "../lib/found";
+  import { prefs } from "../lib/prefs.svelte";
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
-  import { count } from "../lib/format";
+  import { count, source } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
@@ -24,15 +25,19 @@
 
   const of = $derived({ kind: "artist", id } as const);
 
-  let elsewhere: Elsewhere[] = $state.raw([]);
+  /** Their albums that aren't here. Known from the last visit they stand among the library's from the
+   *  start; heard of only now they come in a place of their own, so nothing on screen moves. */
+  let before: Elsewhere[] | undefined = $state.raw();
+  let now: { albums: Elsewhere[]; from: string } | "asking" | "silent" = $state.raw("asking");
   $effect(() => {
-    const mine = id;
-    elsewhere = [];
-    // Without the services the library's own albums still make the page.
-    let answered = false;
-    const show = (w: Schemas["FullArtistDto"]): void => { if (mine === id) elsewhere = others(w.albums); };
-    void fullArtist.last(`chorus:${mine}`).then((w) => { if (w !== undefined && !answered) show(w); });
-    fullArtist(`chorus:${mine}`).then((w) => { answered = true; show(w); }, () => undefined);
+    const of = id;
+    before = undefined;
+    now = "asking";
+    void fullArtist.last(`chorus:${of}`).then((w) => { if (w !== undefined && of === id && now === "asking") before = others(w.albums); });
+    fullArtist(`chorus:${of}`).then(
+      (w) => { if (of === id) now = { albums: others(w.albums), from: source(w.list_from) }; },
+      () => { if (of === id) now = "silent"; },
+    );
   });
 
   async function play(albums: readonly Mine[], shuffled: boolean): Promise<void> {
@@ -81,7 +86,12 @@
     </Load>
     {#key id}
       <Popular at={`chorus:${id}`} source={of} />
-      <Discography name={a.name} albums={owned} {elsewhere} />
+      <Discography name={a.name} albums={owned} elsewhere={before ?? []} />
+      {#if before === undefined && !(prefs.ownedOnly && owned.length > 0)}
+        {#if now === "asking"}<p class="asking soft" role="status">Looking for their other albums…</p>
+        {:else if now === "silent"}<p class="asking soft">Their other albums can’t be looked up now.</p>
+        {:else if now.albums.length > 0}<Discography name={a.name} albums={[]} elsewhere={now.albums} title={owned.length > 0 ? "Not in your library" : "Discography"} from={now.from} />{/if}
+      {/if}
     {/key}
     {#if a.relations.length > 0}
       <dl>
@@ -90,7 +100,7 @@
         {/each}
       </dl>
     {/if}
-    <Load extra load={() => relatedArtists(id).catch(() => [])} last={() => relatedArtists.last(id)}>
+    <Load extra still load={() => relatedArtists(id).catch(() => [])} last={() => relatedArtists.last(id)}>
       {#snippet children(near)}<FoundCards title="Related artists" cards={near.map((r) => artistCard(r.artist))} row round />{/snippet}
     </Load>
     <Load extra load={() => artistInfo(id)} last={() => artistInfo.last(id)}>{#snippet children(info)}<About {info} />{/snippet}</Load>
@@ -101,6 +111,10 @@
   .soft,
   dt {
     color: var(--ink-soft);
+  }
+  .asking {
+    min-height: 44px;
+    padding: 14px 28px;
   }
   dl {
     display: grid;

@@ -4,7 +4,7 @@
   import { changes } from "../lib/changes.svelte";
   import { fullAlbum } from "../lib/data";
   import { count, source } from "../lib/format";
-  import { downloadAlbum, onFile, playListed, saveAlbum } from "../lib/found";
+  import { downloadAlbum, onFile, playListed, remembered, saveAlbum } from "../lib/found";
   import { notices } from "../lib/notices.svelte";
   import { href, router } from "../lib/router.svelte";
   import { standing } from "../lib/standing.svelte";
@@ -24,7 +24,18 @@
   }
 </script>
 
-<Load on={changes.library} {load} last={() => fullAlbum.last(at)} waiting="Opening the album…">
+{#snippet meanwhile()}
+  {@const card = remembered(at)}
+  {#if card === undefined}<p class="soft wait" role="status">Asking for the album’s songs…</p>
+  {:else}
+    <PageHead title={card.title}>
+      {#snippet picture()}<Cover url={card.cover} name={card.title} size={216} />{/snippet}
+      <p class="soft">{card.note}</p>
+      <p class="soft" role="status">Asking for its songs…</p>
+    </PageHead>
+  {/if}
+{/snippet}
+<Load on={changes.library} {load} last={() => fullAlbum.last(at)} {meanwhile}>
   {#snippet children(a)}
     <PageHead title={a.title}>
       {#snippet picture()}<Cover url={a.cover_url} name={a.title} size={216} />{/snippet}
@@ -46,6 +57,9 @@
 <style>
   .soft {
     color: var(--ink-soft);
+  }
+  .wait {
+    padding: 14px 28px;
   }
   .foot {
     padding: 0 28px 24px;

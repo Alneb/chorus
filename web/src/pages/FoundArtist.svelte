@@ -5,6 +5,7 @@
   import { fullArtist } from "../lib/data";
   import { count } from "../lib/format";
   import { others } from "../lib/discography";
+  import { remembered } from "../lib/found";
   import { parse, router } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Discography from "../lib/ui/Discography.svelte";
@@ -22,7 +23,15 @@
   }
 </script>
 
-<Load on={changes.library} {load} last={() => fullArtist.last(at)} waiting="Opening the artist…">
+{#snippet meanwhile()}
+  {@const card = remembered(at)}
+  {#if card === undefined}<p class="wait" role="status">Asking for their albums…</p>
+  {:else}
+    {#snippet portrait()}<Cover url={card.cover} name={card.title} size={216} round />{/snippet}
+    <PageHead title={card.title} picture={portrait}><p role="status">Asking for their albums…</p></PageHead>
+  {/if}
+{/snippet}
+<Load on={changes.library} {load} last={() => fullArtist.last(at)} {meanwhile}>
   {#snippet children(a)}
     {#snippet portrait()}<Cover url={a.picture_url} name={a.name} size={216} round />{/snippet}
     <PageHead title={a.name} picture={portrait}><p>{count(a.albums.length, "album")}{a.complete ? "" : ", and maybe more"}</p></PageHead>
@@ -34,6 +43,9 @@
 </Load>
 
 <style>
+  .wait {
+    padding: 14px 28px;
+  }
   p {
     color: var(--ink-soft);
   }

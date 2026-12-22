@@ -18,6 +18,14 @@ export interface FoundCard {
   cover: string | null | undefined;
 }
 
+/** What the cards on screen said of albums and artists elsewhere: their page opens with it, while
+ *  a service is asked for the rest. */
+const pictured = new Map<string, FoundCard>();
+export function remember(card: FoundCard): void {
+  if (card.to.page === "found") pictured.set(card.to.at, card);
+}
+export const remembered = (at: string): FoundCard | undefined => pictured.get(at);
+
 /** An artist to try, or one near another: their page here, else wherever they are. */
 export const artistCard = (a: Schemas["DiscoverArtist"], note = ""): FoundCard => ({
   to: a.id === null || a.id === undefined ? { page: "found", what: "artist", at: `musicbrainz:${a.mbid}` } : { page: "artist", id: a.id },

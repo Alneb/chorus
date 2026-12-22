@@ -9,8 +9,9 @@
   import OwnedOnly from "./OwnedOnly.svelte";
   import SortBy from "./SortBy.svelte";
   import { sorts } from "./sorting.svelte";
-  /** `name`: the artist's, left out under their own albums. */
-  const { name, albums, elsewhere }: { name: string; albums: readonly Mine[]; elsewhere: readonly Elsewhere[] } = $props();
+  /** `name`: the artist's, left out under their own albums. `from`: who told of them, said beside `title`. */
+  interface Props { name: string; albums: readonly Mine[]; elsewhere: readonly Elsewhere[]; title?: string; from?: string }
+  const { name, albums, elsewhere, title = "Discography", from = "" }: Props = $props();
   const FIRST = 12;
 
   let picked: Shelf = $state(SHELVES[0]);
@@ -25,7 +26,7 @@
 {#if here !== undefined}
   <section>
     <div class="bar">
-      <h2>Discography</h2>
+      <h2>{title} {#if from !== ""}<small>from {from}</small>{/if}</h2>
       <div class="views">
         {#if albums.length > 0}<OwnedOnly />{/if}
         <SortBy view="artist" />
@@ -56,6 +57,11 @@
     justify-content: space-between;
     gap: 4px 18px;
     padding: 0 28px;
+  }
+  h2 small {
+    margin-inline-start: 8px;
+    color: var(--ink-soft);
+    font-weight: 450;
   }
   .views {
     display: flex;
