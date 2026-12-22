@@ -7771,7 +7771,26 @@ export interface components {
         /** @enum {string} */
         Source: "user" | "file_tag" | "file_path" | "sidecar" | "audio" | "cd" | "musicbrainz" | "discogs" | "wikidata" | "catalogue" | "spotify" | "deezer" | "itunes" | "bandcamp" | "acoustid" | "songrec" | "listenbrainz" | "lastfm" | "scrobble" | "ytmusic" | "youtube" | "soundcloud" | "bandcamp_stream" | "mixcloud" | "soulseek" | "chorus_peer" | "lrclib" | "musixmatch" | "genius" | "netease" | "qq" | "coverart_archive" | "fanart" | "provider" | "inferred" | "auto";
         /** @description `GET /api/admin/sources`: each outside service chorus talked to since it started. */
+        /** @description What a budget was spent on. `waiting_until` beside it holds for what nobody waits for: look-ups, downloads. */
+        AskedDto: {
+            /** Format: int32 */
+            day: number;
+            /**
+             * Format: int32
+             * @description Calls in the last hour and the last day.
+             */
+            hour: number;
+            /**
+             * Format: int32
+             * @description Of the hour's, those nobody waited for, and how many of them an hour may have.
+             */
+            hour_unattended: number;
+            /** Format: int32 */
+            most_unattended: number;
+            plays_until?: components["schemas"]["UnixMs"] | null;
+        };
         SourceHealth: {
+            asked?: components["schemas"]["AskedDto"] | null;
             /** Format: int64 */
             failed_count: number;
             /** @description The last failure, in the service's words (never a URL or a key). */

@@ -26,6 +26,7 @@ use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::settings::ServerSettings;
 use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
+use chorus_providers::stream::StreamError;
 use chorus_store::{
     Actor, Decision, Download, DownloadRow, DownloadState, Filed, FiledAt, LibraryDirRow, MergeKind, PlaySource, Store,
     TrackRow,
@@ -341,9 +342,20 @@ enum Trouble {
     Final(&'static str),
     #[error("{0}")]
     Later(String),
+    /// The provider isn't asked before then: no try of the song's.
+    #[error("{0}")]
+    Paused(String, UnixMs),
     /// Somebody cancelled it.
     #[error("stopped")]
     Stopped,
+}
+
+/// A stream that can't be had now.
+fn unanswered(e: StreamError) -> Trouble {
+    match e {
+        StreamError::CircuitOpen(_, until) => Trouble::Paused(e.to_string(), until),
+        e => later(e),
+    }
 }
 
 fn later(e: impl std::fmt::Display) -> Trouble {
@@ -478,6 +490,13 @@ impl Fetcher {
     }
 
     async fn failed(&self, next: &Download, why: &Trouble, now: UnixMs) -> crate::error::Result<()> {
+        if let Trouble::Paused(reason, until) = why {
+            info!(stage = "download", song = next.recording.raw(), until = until.0, "download put off: {reason}");
+            let mut tx = self.store.write().await?;
+            tx.download_put_off(next.recording, reason, *until).await?;
+            tx.commit().await?;
+            return Ok(());
+        }
         let again = matches!(why, Trouble::Later(_)) && next.attempts + 1 < TRIES;
         warn!(stage = "download", song = next.recording.raw(), again, "download failed: {why}");
         let at = again.then(|| UnixMs(now.0.saturating_add(AGAIN_MS)));
@@ -592,7 +611,7 @@ impl Fetcher {
         let kept = if let Some(k) = self.discover.kept(stream) {
             Some(k)
         } else {
-            let audio = self.discover.audio(stream).await.map_err(later)?;
+            let audio = self.discover.audio(stream).await.map_err(unanswered)?;
             board.step(Step::Fetching, Watch::Stream(stream.clone()));
             audio.keep().await.map_err(later)?
         };
@@ -600,7 +619,7 @@ impl Fetcher {
             return self.make(Source::File(&k.path), kind_of(Some(k.content_type)), folder, name, format).await;
         }
         // Not kept (no stream cache, or a stream in pieces): ffmpeg reads the provider.
-        let audio = self.discover.audio(stream).await.map_err(later)?;
+        let audio = self.discover.audio(stream).await.map_err(unanswered)?;
         audio.wait_available().await;
         let r = audio.resolved();
         let kind = kind_of(r.container.as_deref());

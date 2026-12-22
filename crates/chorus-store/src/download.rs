@@ -210,6 +210,18 @@ impl WriteTx {
         Ok(())
     }
 
+    /// Its provider isn't asked before `until`: it waits, and this was no try.
+    pub async fn download_put_off(&mut self, song: Id<Recording>, reason: &str, until: UnixMs) -> Result<()> {
+        sqlx::query("UPDATE download SET next_at = ?, reason = ? WHERE recording_id = ?")
+            .bind(until.0)
+            .bind(reason)
+            .bind(song.raw())
+            .execute(self.conn())
+            .await?;
+        self.touch_downloads();
+        Ok(())
+    }
+
     /// Take a download off the list. A file in the library stays. A filed one is refused: without
     /// its row, the scan would take its file for another song.
     pub async fn forget_download(&mut self, song: Id<Recording>) -> Result<()> {

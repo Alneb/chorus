@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use chorus_domain::time::UnixMs;
+use chorus_providers::stream::budget::{self, Who};
 use chorus_store::{BackgroundRun, Store};
 use chorus_wire::status::{BackgroundJob, JobState};
 use tokio::sync::{Notify, watch};
@@ -334,7 +335,8 @@ async fn pass(job: &Job, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -
         return Ran::Failed("it broke off: a fault in chorus".to_owned());
     };
     let mut running = JoinSet::new();
-    running.spawn(made);
+    // Nobody waits for it: what it asks of YouTube gives way first (a pass may say it was asked for).
+    running.spawn(budget::asked_by(Who::Itself, made));
     tokio::select! {
         done = running.join_next() => match done {
             Some(Ok(Ok(true))) => Ran::More,

@@ -13,6 +13,11 @@
   function detail(s: Source): string {
     const parts: string[] = [];
     if (s.state === "waiting" && s.waiting_until !== null && s.waiting_until !== undefined) parts.push(`until ${new Date(s.waiting_until).toLocaleTimeString()}`);
+    if (s.asked) {
+      parts.push(`asked ${count(s.asked.hour, "time")} this hour, ${s.asked.day.toLocaleString()} today`);
+      parts.push(`${s.asked.hour_unattended} of at most ${s.asked.most_unattended} an hour while nobody waited`);
+      if (s.state === "waiting") parts.push(s.asked.plays_until ? `new songs from it play again after ${new Date(s.asked.plays_until).toLocaleTimeString()}` : "songs you play are still asked for");
+    }
     if (s.last_ok !== null && s.last_ok !== undefined) parts.push(`last answer ${ago(s.last_ok)}`);
     if (s.ok_count + s.failed_count > 0) parts.push(`${count(s.ok_count, "answer")}, ${count(s.failed_count, "failure")} since the start`);
     if (s.state !== "ok" && s.failure !== null && s.failure !== undefined) parts.push(s.failure);

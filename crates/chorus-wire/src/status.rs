@@ -111,6 +111,23 @@ pub struct SourceHealth {
     pub failed_count: u64,
     /// Asked to wait (rate limited) until then.
     pub waiting_until: Option<UnixMs>,
+    /// How much it was asked, for a service chorus keeps a budget for (YouTube).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<AskedDto>,
+}
+
+/// What a budget was spent on. `waiting_until` beside it holds for what nobody waits for: look-ups, downloads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AskedDto {
+    /// Calls in the last hour and the last day.
+    pub hour: u32,
+    pub day: u32,
+    /// Of the hour's, those nobody waited for, and how many of them an hour may have.
+    pub hour_unattended: u32,
+    pub most_unattended: u32,
+    /// New songs can't be played from it before then either.
+    pub plays_until: Option<UnixMs>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

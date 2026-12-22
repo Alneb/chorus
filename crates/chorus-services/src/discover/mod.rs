@@ -305,6 +305,10 @@ impl Discover {
             return;
         }
         for stream in streams {
+            // Here already: nothing to ask.
+            if self.kept(&stream).is_some() {
+                continue;
+            }
             let Ok(p) = self.provider(stream.provider()).cloned() else { continue };
             tokio::spawn(async move {
                 let t = std::time::Instant::now();

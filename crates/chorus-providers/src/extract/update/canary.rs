@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::extract::launch::Launch;
 use crate::extract::protocol::{Resolve, Search, SearchScope, SidecarProvider};
 use crate::extract::{Answered, Extractor};
+use crate::stream::budget::{self, What, Who};
 
 /// What the canary asks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,10 +114,10 @@ pub async fn run(launch: Launch, probes: &Probes, http: &reqwest::Client) -> Rep
     let mut report = Report::default();
     let mut warnings = Vec::new();
     let t = Instant::now();
-    let (passed, detail) = search_probe(&x, probes, &mut warnings).await;
+    let (passed, detail) = counted(What::Look, search_probe(&x, probes, &mut warnings)).await;
     report.probes.push(probe(SEARCH_PROBE, passed, detail, t.elapsed()));
     let t = Instant::now();
-    let (passed, detail) = resolve_probe(&x, probes, http, &mut warnings).await;
+    let (passed, detail) = counted(What::Play, resolve_probe(&x, probes, http, &mut warnings)).await;
     report.probes.push(probe(RESOLVE_PROBE, passed, detail, t.elapsed()));
     let t = Instant::now();
     let (passed, detail) = soundcloud_probe(&x, probes, &mut warnings).await;
@@ -129,6 +130,19 @@ pub async fn run(launch: Launch, probes: &Probes, http: &reqwest::Client) -> Rep
 
 /// A probe's verdict and what it saw.
 type Verdict = (bool, String);
+
+/// A probe of YouTube, within its budget. The updater starts none while chorus itself may not ask.
+async fn counted(what: What, probe: impl Future<Output = Verdict>) -> Verdict {
+    let Some(b) = budget::shared() else { return probe.await };
+    if b.turn(Who::Person, what).await.is_err() {
+        return (false, "not asked: YouTube refused chorus just before".into());
+    }
+    let (passed, detail) = probe.await;
+    if !passed && budget::refuses(&detail) {
+        b.told_off(what, &detail);
+    }
+    (passed, detail)
+}
 
 /// The known YouTube Music song is found, with its artist, album and length.
 async fn search_probe(x: &Extractor, probes: &Probes, warnings: &mut Vec<String>) -> Verdict {

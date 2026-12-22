@@ -125,8 +125,9 @@ pub fn go_on(state: &Arc<ApiState>, user: chorus_domain::id::UserId) {
     });
 }
 
-/// The playing entry and the two after it (DISCOVERY.md §6).
-const NEXT_RESOLVED: usize = 3;
+/// The playing entry and the one after it (DISCOVERY.md §6): more would ask YouTube for songs that are often
+/// skipped or taken out.
+const NEXT_RESOLVED: usize = 2;
 
 /// `POST /api/queue` with `{"expect": 3, "op": {"op": "append", "tracks": ["0190…", "0190…"]}}`.
 /// 200 + the new queue; 409 + the current queue when stale; 422 when the op doesn't fit.

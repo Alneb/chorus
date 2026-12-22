@@ -41,6 +41,7 @@ use self::pypi::{Channel, Package, PkgVersion, Pypi};
 use self::state::{EnvChange, EnvState, Hold, Stage, State, StateStore, Step};
 use super::launch::Launch;
 use super::{Counters, Extractor};
+use crate::stream::budget::{self, What, Who};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum UpdateError {
@@ -64,6 +65,8 @@ pub enum Outcome {
     Held(Hold),
     /// The newest set failed before; waiting for a newer one.
     KnownBad(EnvName),
+    /// A newer set waits: YouTube refuses chorus, or was asked enough for now, so nothing could say whether it works.
+    NotNow(EnvName),
     CanaryFailed {
         env: EnvName,
         report: Report,
@@ -380,6 +383,10 @@ impl Updater {
         self.log(step(Stage::Check, Some(&name), true, "a newer set exists")).await;
         if !self.cfg.layout.env(&name).is_dir() {
             self.install(&spec, &name, channel).await?;
+        }
+        if budget::shared().is_some_and(|b| b.shut(Who::Itself, What::Play).is_some()) {
+            info!(stage = "check", env = name.as_str(), "YouTube isn't asked now: the newer set is tried later");
+            return Ok(Outcome::NotNow(name));
         }
         let report = self.canary(&name).await;
         if !report.passed() {

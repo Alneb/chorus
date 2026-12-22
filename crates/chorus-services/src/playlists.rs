@@ -284,6 +284,10 @@ impl Playlists<'_> {
             if i > 0 {
                 tokio::time::sleep(pause).await;
             }
+            if !chorus_providers::stream::budget::may_look() {
+                done.more = false;
+                break;
+            }
             match self.find_entry(e.owner, e.playlist, e.entry, with).await {
                 Ok(FoundEntry::Plays { kept: true, .. }) => done.found += 1,
                 Ok(FoundEntry::NotFound(NotFound::NoProvider)) => {

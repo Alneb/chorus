@@ -34,6 +34,7 @@ use chorus_providers::extract::update::state::StateStore;
 use chorus_providers::extract::update::{Config, HoldChange, Outcome, Updater, set_hold};
 use chorus_providers::stream::StreamProvider;
 use chorus_providers::stream::bandcamp::{self, Bandcamp};
+use chorus_providers::stream::budget::{self, Budget, Who};
 use chorus_providers::stream::guard::Guarded;
 use chorus_providers::stream::innertube::{self, Innertube};
 use chorus_providers::stream::skips::SkipSource;
@@ -243,7 +244,12 @@ pub fn launch(args: &DiscoverArgs, env: &Path, source: &Path, data: &Path) -> an
 /// behind its breaker and bucket.
 /// YouTube Music searches natively when `native` (and the client builds); both YouTube providers
 /// ask `skips` about what they resolve.
-pub fn providers(x: &Extractor, native: Switch, skips: Option<&Arc<dyn SkipSource>>) -> Vec<Arc<dyn StreamProvider>> {
+pub fn providers(
+    x: &Extractor,
+    native: Switch,
+    skips: Option<&Arc<dyn SkipSource>>,
+    youtube_budget: &Arc<Budget>,
+) -> Vec<Arc<dyn StreamProvider>> {
     let ytm = match (native == Switch::On).then(|| Innertube::new(innertube::DEFAULT_BASE)) {
         Some(Ok(n)) => {
             let warm = n.clone();
@@ -261,7 +267,7 @@ pub fn providers(x: &Extractor, native: Switch, skips: Option<&Arc<dyn SkipSourc
         None => YtMusic::new(x.clone()),
     };
     let mut out: Vec<Arc<dyn StreamProvider>> = vec![
-        Arc::new(Guarded::new(ytm).with_skips(skips.cloned())),
+        Arc::new(Guarded::new(ytm).with_skips(skips.cloned()).with_budget(youtube_budget.clone())),
         Arc::new(Guarded::new(soundcloud::new(x.clone()))),
     ];
     // Bandcamp is native; yt-dlp answers the pages it can't read.
@@ -269,7 +275,7 @@ pub fn providers(x: &Extractor, native: Switch, skips: Option<&Arc<dyn SkipSourc
         Ok(b) => out.push(Arc::new(Guarded::new(b))),
         Err(e) => warn!(stage = "discover", "the Bandcamp client didn't build ({e}): Bandcamp is off"),
     }
-    out.push(Arc::new(Guarded::new(youtube::new(x.clone())).with_skips(skips.cloned())));
+    out.push(Arc::new(Guarded::new(youtube::new(x.clone())).with_skips(skips.cloned()).with_budget(youtube_budget.clone())));
     out
 }
 
@@ -347,7 +353,9 @@ pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Di
     } else {
         info!(stage = "update", "extractor updates are off");
     }
-    let d = Discover::with_updater(providers(&x, args.ytm_native_search, skip_source(args).as_ref()), Some(x), updater);
+    let budget = budget::share(data.join("youtube-budget.json"));
+    let all = providers(&x, args.ytm_native_search, skip_source(args).as_ref(), &budget);
+    let d = Discover::with_updater(all, Some(x), updater);
     d.set_pre_resolve(args.discover_pre_resolve == Switch::On);
     Ok(d)
 }
@@ -424,6 +432,7 @@ fn outcome_line(o: &Outcome) -> String {
     match o {
         Outcome::UpToDate(n) => format!("up to date: {n}"),
         Outcome::Held(h) => format!("held by {} (`chorusd extract release` lets updates run)", h.by),
+        Outcome::NotNow(n) => format!("a newer set, {n}, is there; YouTube isn't asked now, so it is tried later"),
         Outcome::KnownBad(n) => format!("the newest set {n} failed before: waiting for a newer one"),
         Outcome::CanaryFailed { env, report } => {
             let why: Vec<String> = report.failures().iter().map(|p| format!("{}: {}", p.probe, p.detail)).collect();
@@ -478,7 +487,8 @@ fn downloading(fetcher: Fetcher) -> Job {
     let wake = fetcher.discover.downloads_wake();
     Job::new("downloads", Duration::from_secs(60), move || {
         let fetcher = fetcher.clone();
-        async move { Ok(fetcher.step(chorus_services::scrobble::now()).await?) }
+        // Somebody asked for it, though nobody waits.
+        budget::asked_by(Who::Later, async move { Ok(fetcher.step(chorus_services::scrobble::now()).await?) })
     })
     .woken_by(wake)
 }
@@ -616,10 +626,10 @@ pub fn looking_for_saved(
     Job::new("saved albums", SAVES_EVERY, move || {
         let (store, discover, metadata) = (store.clone(), discover.clone(), metadata.clone());
         let (art, key) = (art.clone(), key.clone());
-        async move {
+        budget::asked_by(Who::Later, async move {
             let whole = Services::new(&store).whole(&discover, Some(&metadata), &art, &key);
             Ok(whole.look_for_saved(chorus_services::scrobble::now()).await?)
-        }
+        })
     })
     .woken_by(wake)
 }
