@@ -35,6 +35,10 @@ use super::{AudioBackend, BackendEvent, LoadId, Source, Volume};
 /// The sample ring holds this much audio: the decode thread's head start.
 const RING_SECONDS: f64 = 0.5;
 
+/// A load or a seek sounds once this much of it is decoded (or all of it, if it is shorter): begun on
+/// its first scrap, it would stop again while the next one is read.
+const HEAD_START_MS: u32 = 100;
+
 /// A pause fades out over this long, so that it doesn't cut the sound off.
 const FADE_OUT_MS: u32 = 150;
 /// Going on after a pause comes back this many times quicker: only the click is taken away.
@@ -48,6 +52,8 @@ struct Shared {
     gain: AtomicU32,
     /// Bumped by load, seek and stop: the renderer drops older audio.
     generation: AtomicU64,
+    /// The newest generation with its head start in the ring: the renderer begins none before.
+    ready: AtomicU64,
     /// The renderer's position (ms in its current load), valid when `pos_generation` is current.
     pos_ms: AtomicU64,
     pos_generation: AtomicU64,
@@ -128,10 +134,12 @@ impl Renderer {
     }
 
     /// Samples ready to play (tests wait on this instead of underrunning). None while a flush is
-    /// pending: what the ring holds then is old.
+    /// pending (what the ring holds then is old) or a start waits for its head start.
     #[cfg(test)]
     pub(crate) fn available(&self) -> usize {
-        if self.shared.generation.load(Ordering::Acquire) == self.generation { self.samples.slots() } else { 0 }
+        let caught_up = self.shared.generation.load(Ordering::Acquire) == self.generation;
+        let begun = self.current.is_some() || self.shared.ready.load(Ordering::Acquire) == self.generation;
+        if caught_up && begun { self.samples.slots() } else { 0 }
     }
 
     /// The length of a whole fade out, in frames.
@@ -213,6 +221,11 @@ impl Renderer {
                 }
                 if !playing {
                     self.level = 0;
+                    return i;
+                }
+                if matches!(m.kind, MarkKind::Start { .. })
+                    && self.shared.ready.load(Ordering::Acquire) != self.generation
+                {
                     return i;
                 }
                 let _ = self.markers.pop();
@@ -363,6 +376,8 @@ struct Worker {
     written: u64,
     /// The newest generation commanded: stamped on markers.
     generation: u64,
+    /// Where the newest start is in the ring, until its head start is there too.
+    starting: Option<u64>,
     /// Converted samples waiting for room in the ring.
     staged: Vec<f32>,
     staged_from: usize,
@@ -398,7 +413,10 @@ impl Worker {
             match cmd {
                 Some(Cmd::Shutdown) => return,
                 Some(c) => self.handle(c),
-                None if busy => self.fill(),
+                None if busy => {
+                    self.fill();
+                    self.let_start();
+                }
                 None => {}
             }
         }
@@ -555,12 +573,27 @@ impl Worker {
         self.staged_from = 0;
         self.chain.clear();
         self.generation = generation;
+        self.starting = None;
+    }
+
+    /// Let the renderer begin what [`Self::mark`] started, once enough of it is in the ring.
+    fn let_start(&mut self) {
+        let Some(at) = self.starting else { return };
+        let head = u64::from(self.spec.rate * HEAD_START_MS / 1_000) * self.spec.channels as u64;
+        let all = self.staged_from == self.staged.len() && self.current.as_ref().is_none_or(|t| t.done);
+        if all || self.written - at >= head {
+            self.starting = None;
+            self.shared.ready.store(self.generation, Ordering::Release);
+        }
     }
 
     /// A marker at the end of what is written and staged.
     fn mark(&mut self, load: LoadId, kind: MarkKind) {
         let pending = (self.staged.len() - self.staged_from) as u64;
         let m = Marker { at: self.written + pending, generation: self.generation, load, kind };
+        if matches!(kind, MarkKind::Start { .. }) {
+            self.starting = Some(m.at);
+        }
         // The marker ring is sized for far more markers than can be pending at once.
         if self.markers.push(m).is_err() {
             tracing::error!("audio marker ring full");
@@ -661,6 +694,7 @@ pub(crate) fn engine(spec: Spec) -> (Engine, Renderer, UnboundedReceiver<Backend
         playing: AtomicBool::new(false),
         gain: AtomicU32::new(1.0f32.to_bits()),
         generation: AtomicU64::new(0),
+        ready: AtomicU64::new(0),
         pos_ms: AtomicU64::new(0),
         pos_generation: AtomicU64::new(0),
         pos_load: AtomicU64::new(u64::MAX),
@@ -684,6 +718,7 @@ pub(crate) fn engine(spec: Spec) -> (Engine, Renderer, UnboundedReceiver<Backend
         notes: notes_rx,
         written: 0,
         generation: 0,
+        starting: None,
         staged: Vec::new(),
         staged_from: 0,
         current: None,

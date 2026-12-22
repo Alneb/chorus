@@ -91,6 +91,36 @@ fn a_track_plays_to_its_end() {
     assert_eq!(rig.engine.underrun_frames(), 0);
 }
 
+/// An output that asks all the time hears nothing until there is enough to go on with: a load and a
+/// seek both wait for their head start, and one shorter than that starts with all it has.
+#[test]
+fn a_start_waits_for_its_head_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let long = test_audio::sine(dir.path(), "long", "opus", 0, 48_000);
+    let short = test_audio::sine(dir.path(), "short", "flac", 0, 2_400);
+    let head = RATE as usize / 10 * 2;
+    let begin = |rig: &mut Rig| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut frame = [0.0; 2];
+        loop {
+            assert!(Instant::now() < deadline, "never began");
+            rig.renderer.render(&mut frame);
+            if rig.renderer.current.is_some() {
+                return rig.renderer.available() + frame.len();
+            }
+            std::hint::spin_loop();
+        }
+    };
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.load(LoadId(1), file(&long), Position(0), true);
+    assert!(begin(&mut rig) >= head);
+    rig.engine.seek(Position(500));
+    assert!(begin(&mut rig) >= head, "after a seek");
+    rig.engine.load(LoadId(2), file(&short), Position(0), true);
+    assert_eq!(begin(&mut rig), 2 * 2_400, "all of it");
+    assert_eq!(rig.engine.underrun_frames(), 0);
+}
+
 /// The point of the engine: two files of one sine, joined at a frame no codec frame size
 /// divides, come out as the one sine: no gap, no overlap, no click at the seam.
 #[test]
