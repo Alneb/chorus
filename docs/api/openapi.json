@@ -2032,7 +2032,7 @@
         "tags": [
           "personal"
         ],
-        "summary": "The caller's alerts: each switched-on scrobble account whose service refused its credential;\nand, for every user (owner, 2026-12-11), the extractor's problems: broken, a failed canary,\na rollback, a hold.",
+        "summary": "The caller's alerts: each switched-on scrobble account whose service refused its credential, or\ntakes no loves without Last.fm Pro; for an administrator, a refused Last.fm API account;\nand, for every user (owner, 2026-12-11), the extractor's problems: broken, a failed canary,\na rollback, a hold.",
         "operationId": "alerts",
         "responses": {
           "200": {
@@ -5147,7 +5147,7 @@
         "tags": [
           "imports"
         ],
-        "summary": "Import a listening history from export files (multipart, each in a part named `file`). Runs\nin the background; poll `GET /api/imports/{id}`. Imported listens are never forwarded, and\nimporting the same files again stores nothing twice. A restart doesn't lose it: the server\ncontinues it when it starts again.",
+        "summary": "Import a listening history from export files (multipart, each in a part named `file`). Runs\nin the background; poll `GET /api/imports/{id}`. Imported listens are forwarded\nonly with `forward=true`, and importing the same files again stores nothing twice. A restart doesn't lose it: the server\ncontinues it when it starts again.",
         "operationId": "import_start",
         "parameters": [
           {
@@ -5157,6 +5157,15 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/ImportFormat"
+            }
+          },
+          {
+            "name": "forward",
+            "in": "query",
+            "description": "Send the listens on to your scrobble accounts too (never to the service they came from).\nLast.fm refuses scrobbles older than about two weeks.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -13102,6 +13111,16 @@
             }
           },
           {
+            "name": "mark",
+            "in": "query",
+            "description": "The `mark` that came with that cursor, if one did.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Default 500, capped at 5000.",
@@ -14965,6 +14984,73 @@
                     "type": "null"
                   }
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The service takes no loves from this server, because the owner of its API key has no Last.fm\nPro [G-234]: loves stay in chorus. Scrobbles are not affected.",
+            "required": [
+              "account",
+              "protocol",
+              "account_name",
+              "kind"
+            ],
+            "properties": {
+              "account": {
+                "$ref": "#/components/schemas/ScrobbleAccountUid"
+              },
+              "account_name": {
+                "type": "string",
+                "description": "The account's name at the service."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "loves_need_pro"
+                ]
+              },
+              "protocol": {
+                "$ref": "#/components/schemas/Sink"
+              },
+              "since": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/UnixMs",
+                    "description": "When it last refused one."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Administrators [G-055]: the service refuses this server's own API account (a wrong or\nsuspended key), so nobody's listens reach it until a new one is entered. No user's account\nis at fault.",
+            "required": [
+              "protocol",
+              "detail",
+              "since",
+              "kind"
+            ],
+            "properties": {
+              "detail": {
+                "type": "string",
+                "description": "What the service said."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "api_account_refused"
+                ]
+              },
+              "protocol": {
+                "$ref": "#/components/schemas/Sink"
+              },
+              "since": {
+                "$ref": "#/components/schemas/UnixMs"
               }
             }
           },
@@ -19502,7 +19588,7 @@
       },
       "IdentifySummary": {
         "type": "object",
-        "description": "What the identify stage of the last scan did (since the server started).",
+        "description": "What the identify stage of a scan did (of all directories scanned together).",
         "required": [
           "recordings_merged",
           "releases_merged",
@@ -19664,7 +19750,7 @@
       },
       "ImportStatus": {
         "type": "object",
-        "description": "A listen import and its progress. Imported listens are never forwarded.",
+        "description": "A listen import and its progress. Imported listens are forwarded only when the\nimport asked for it.",
         "required": [
           "id",
           "format",
@@ -25876,7 +25962,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/IdentifySummary",
-                "description": "Only for a scan this server process ran."
+                "description": "Once it is finished."
               },
               {
                 "type": "null"
@@ -28485,6 +28571,14 @@
             "format": "int64",
             "description": "The newest seq the server has issued."
           },
+          "mark": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Send it back with `cursor`: it tells this server's history from that of a database restored\nfrom a backup, whose log grew past the same number again. Absent when the log can't say."
+          },
           "more": {
             "type": "boolean",
             "description": "More changes are waiting: ask again right away."
@@ -28492,6 +28586,15 @@
           "reset": {
             "type": "boolean",
             "description": "The cursor can't be continued: re-snapshot, then sync from `cursor`."
+          },
+          "shape": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The server's [`MIRROR_SHAPE`]: one a client hasn't seen asks for a fresh snapshot. Absent from\nservers before 0.0.14.",
+            "minimum": 0
           }
         }
       },

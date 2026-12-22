@@ -510,7 +510,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The caller's alerts: each switched-on scrobble account whose service refused its credential;
+         * The caller's alerts: each switched-on scrobble account whose service refused its credential, or
+         *     takes no loves without Last.fm Pro; for an administrator, a refused Last.fm API account;
          *     and, for every user (owner, 2026-12-11), the extractor's problems: broken, a failed canary,
          *     a rollback, a hold.
          */
@@ -1362,8 +1363,8 @@ export interface paths {
         put?: never;
         /**
          * Import a listening history from export files (multipart, each in a part named `file`). Runs
-         *     in the background; poll `GET /api/imports/{id}`. Imported listens are never forwarded, and
-         *     importing the same files again stores nothing twice. A restart doesn't lose it: the server
+         *     in the background; poll `GET /api/imports/{id}`. Imported listens are forwarded
+         *     only with `forward=true`, and importing the same files again stores nothing twice. A restart doesn't lose it: the server
          *     continues it when it starts again.
          */
         post: operations["import_start"];
@@ -3682,6 +3683,21 @@ export interface components {
             protocol: components["schemas"]["Sink"];
             since?: components["schemas"]["UnixMs"] | null;
         } | {
+            account: components["schemas"]["ScrobbleAccountUid"];
+            /** @description The account's name at the service. */
+            account_name: string;
+            /** @enum {string} */
+            kind: "loves_need_pro";
+            protocol: components["schemas"]["Sink"];
+            since?: components["schemas"]["UnixMs"] | null;
+        } | {
+            /** @description What the service said. */
+            detail: string;
+            /** @enum {string} */
+            kind: "api_account_refused";
+            protocol: components["schemas"]["Sink"];
+            since: components["schemas"]["UnixMs"];
+        } | {
             at: components["schemas"]["UnixMs"];
             detail: string;
             env?: string | null;
@@ -5020,7 +5036,7 @@ export interface components {
             plays: number;
             track: components["schemas"]["TrackDto"];
         };
-        /** @description What the identify stage of the last scan did (since the server started). */
+        /** @description What the identify stage of a scan did (of all directories scanned together). */
         IdentifySummary: {
             /** Format: int64 */
             groups_merged: number;
@@ -5102,7 +5118,10 @@ export interface components {
          * @enum {string}
          */
         ImportState: "running" | "done" | "failed";
-        /** @description A listen import and its progress. Imported listens are never forwarded. */
+        /**
+         * @description A listen import and its progress. Imported listens are forwarded only when the
+         *     import asked for it.
+         */
         ImportStatus: {
             /** @description Why it failed (`state: failed`). */
             error?: string | null;
@@ -7764,10 +7783,22 @@ export interface components {
              * @description The newest seq the server has issued.
              */
             latest: number;
+            /**
+             * Format: int64
+             * @description Send it back with `cursor`: it tells this server's history from that of a database restored
+             *     from a backup, whose log grew past the same number again. Absent when the log can't say.
+             */
+            mark?: number | null;
             /** @description More changes are waiting: ask again right away. */
             more: boolean;
             /** @description The cursor can't be continued: re-snapshot, then sync from `cursor`. */
             reset: boolean;
+            /**
+             * Format: int32
+             * @description The server's [`MIRROR_SHAPE`]: one a client hasn't seen asks for a fresh snapshot. Absent from
+             *     servers before 0.0.14.
+             */
+            shape?: number | null;
         };
         /** @description Sync's messages on the event socket. */
         SyncPush: {
@@ -12172,6 +12203,11 @@ export interface operations {
             query: {
                 /** @description The export's format. */
                 format: components["schemas"]["ImportFormat"];
+                /**
+                 * @description Send the listens on to your scrobble accounts too (never to the service they came from).
+                 *     Last.fm refuses scrobbles older than about two weeks.
+                 */
+                forward?: boolean;
             };
             header?: never;
             path?: never;
@@ -17058,6 +17094,8 @@ export interface operations {
             query?: {
                 /** @description The last seq the client applied; 0 (or absent) for a client that has nothing yet. */
                 since?: number;
+                /** @description The `mark` that came with that cursor, if one did. */
+                mark?: number;
                 /** @description Default 500, capped at 5000. */
                 limit?: number;
             };
