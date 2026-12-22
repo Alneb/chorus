@@ -62,8 +62,8 @@ place is known. It reads:
 - **facts:** genres, year, language, length;
 - **company:** the places of the artists it was recorded with.
 
-The audio features cover 99.7 % of the catalogue's songs. They have to be read again from the public data
-(9.6 GB read, a file of 2.6 GB). Songs newer than the catalogue go by facts and company only.
+The audio features are in the catalogue file already (table `feature`, 47.2 million songs). Songs newer
+than the catalogue go by facts and company only.
 
 ### 3. Your groups
 - **Each song you played gets a weight:** `log(1 + plays)`, times an age factor that halves every year but
