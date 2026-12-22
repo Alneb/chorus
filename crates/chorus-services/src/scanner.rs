@@ -79,6 +79,7 @@ pub enum ScanError {
 /// The result of a scan, also written to the `scan` table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScanReport {
+    pub scan: ScanId,
     pub counts: ScanCounts,
     pub identify: IdentifyReport,
     pub millis: u128,
@@ -175,7 +176,7 @@ impl Scanner {
                     millis,
                     "scan finished"
                 );
-                Ok(ScanReport { counts, identify, millis })
+                Ok(ScanReport { scan, counts, identify, millis })
             }
             Err(e) => {
                 // Best effort: what ended the scan is the error to report.

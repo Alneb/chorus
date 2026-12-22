@@ -4,6 +4,7 @@
 
 use chorus_domain::change::Change;
 use chorus_domain::id::{Id, LibraryDirId};
+use serde::{Deserialize, Serialize};
 
 use crate::{Result, Store, WriteTx, now};
 
@@ -36,7 +37,28 @@ fn i(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
 }
 
+/// What a scan made of the files it read, kept with it (`scan.found`) [G-003].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScanFound {
+    pub recordings_merged: u64,
+    pub releases_merged: u64,
+    pub groups_merged: u64,
+    pub reviews_opened: u64,
+    /// Listens linked to a recording after it.
+    pub listens_linked: u64,
+}
+
 impl Store {
+    /// Keep what a finished scan found.
+    pub async fn keep_scan_found(&self, scan: ScanId, found: ScanFound) -> Result<()> {
+        let (id, body) = (scan.0, serde_json::to_string(&found).map_err(|e| sqlx::Error::Encode(Box::new(e)))?);
+        let mut tx = self.write().await?;
+        sqlx::query!("UPDATE scan SET found = ? WHERE id = ?", body, id).execute(tx.conn()).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Open a scan run of one library directory: it sees, adds and marks missing only that
     /// directory's files.
     pub async fn begin_scan(&self, dir: LibraryDirId) -> Result<ScanId> {

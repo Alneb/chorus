@@ -133,7 +133,7 @@ pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
-pub use scan::{ScanCounts, ScanId};
+pub use scan::{ScanCounts, ScanFound, ScanId};
 pub use scrobble::{
     Claimed, DeletedListen, ListenDelivery, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress,
     PlayRefusal, RecordingNames, StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,

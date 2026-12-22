@@ -205,7 +205,7 @@ pub struct ScanProgress {
     pub total: Option<u64>,
 }
 
-/// What the identify stage of the last scan did (since the server started).
+/// What the identify stage of a scan did (of all directories scanned together).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct IdentifySummary {
@@ -232,7 +232,7 @@ pub struct ScanReportDto {
     pub errors: u64,
     /// Why it failed.
     pub note: Option<String>,
-    /// Only for a scan this server process ran.
+    /// Once it is finished.
     pub identify: Option<IdentifySummary>,
 }
 

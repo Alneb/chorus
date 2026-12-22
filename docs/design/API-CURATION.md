@@ -17,7 +17,7 @@ the journal underneath: [IDENTITY.md](IDENTITY.md), [STORE.md](STORE.md).
 | POST | `/api/history/{id}/undo` | `curate` | undo a merge; answers the `split` event that records it |
 | POST | `/api/merges` `{from, into}` | `curate` | merge two recordings, releases or release groups by hand (201 + the event) |
 | POST | `/api/admin/scans` | `curate` | start a scan of the library root in the background (202; 409 while one runs) |
-| GET | `/api/admin/scans` | `curate` | the running scan's progress and the last scan's report (+ this process's last identify summary) |
+| GET | `/api/admin/scans` | `curate` | the running scan's progress and the last scan's report, with what it identified |
 | GET | `/api/library/stats` | `library` | what `chorusd stats` prints: artists, releases, recordings, files, files per codec |
 | GET | `/api/admin/jobs` | `admin` | read-only background jobs: MusicBrainz lookup cache counts, deliveries per account/sink/queue/state, the scan |
 | PUT | `/api/admin/users/{name}/curate` `{curator: bool}` | `admin` | grant or revoke a user's `curate` |
@@ -102,8 +102,8 @@ and a new `Scans` handle wraps it for the server:
   request returns 202 at once;
 - progress through a `tokio::sync::watch` channel: the scanner got an optional progress hook,
   called at each stage and batch (and `scan()` was split to stay under 100 lines);
-- the last identify summary is kept in memory (this process only; the `scan` table has no column
-  for it and adding one wasn't needed yet).
+- what the scans found (merges, questions, linked listens) is stored with the last one
+  (`scan.found`, JSON), so it survives a restart, whoever ran it [G-003].
 
 `ApiState` gained `scans: Scans`. Only one library root exists, so `POST` takes no body; "one
 root or all" arrives with multiple roots.
@@ -227,7 +227,6 @@ lists every account.
   ([REFACTOR-library-dirs.md](../history/REFACTOR-library-dirs.md)); a scan names its directory.
 
 ## Not built
-- **Persisting the identify summary:** in memory only [G-003].
 - **A general jobs table / cancel a scan** [G-004].
 - **An unmounted disk's mount point** is a readable, empty directory. A scan that finds no song
   in a library directory the index has songs for keeps them all and logs a warning (owner,
@@ -238,8 +237,8 @@ lists every account.
    uuids** with the accounts routes (session 008).
 2. ~~Should a user be able to undo their own per-user changes?~~ **Built** with the manual edits
    (session 008): the per-user journal.
-3. The identify summary of the last scan: worth a column on `scan` so it survives a restart?
-   (Default: no, until a screen wants it.)
+3. ~~The identify summary of the last scan: worth a column on `scan` so it survives a restart?~~
+   **Built** (`scan.found`) [G-003].
 
 ## Tests
 - Store (`journal.rs`): the journal names merges by uuid and follows their undo (filters, keyset

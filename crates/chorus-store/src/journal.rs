@@ -17,7 +17,7 @@ use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
 use crate::merge::{Actor, LinkCandidate, link_candidates};
-use crate::{Result, Store, StoreError};
+use crate::{Result, ScanFound, Store, StoreError};
 
 /// Which review items to list.
 #[derive(Debug, Clone, Copy, Default)]
@@ -139,6 +139,8 @@ pub struct ScanRow {
     pub gone: u64,
     pub errors: u64,
     pub note: Option<String>,
+    /// What it made of the files; `None` until it is done, and for one that failed.
+    pub found: Option<ScanFound>,
 }
 
 fn corrupt(table: &'static str, column: &'static str, value: impl Into<String>) -> StoreError {
@@ -504,12 +506,14 @@ impl Store {
     /// The newest scan run, if any.
     pub async fn last_scan(&self) -> Result<Option<ScanRow>> {
         let r = sqlx::query!(
-            r#"SELECT started_at, finished_at, state, files_seen, files_read, files_new, files_gone, errors, note
+            r#"SELECT started_at, finished_at, state, files_seen, files_read, files_new, files_gone, errors, note, found
                FROM scan ORDER BY id DESC LIMIT 1"#
         )
         .fetch_optional(self.reader())
         .await?;
-        Ok(r.map(|r| ScanRow {
+        let Some(r) = r else { return Ok(None) };
+        let found = r.found.map(|f| serde_json::from_str(&f).map_err(|_| corrupt("scan", "found", f))).transpose()?;
+        Ok(Some(ScanRow {
             started_at: UnixMs(r.started_at),
             finished_at: r.finished_at.map(UnixMs),
             state: r.state,
@@ -519,6 +523,7 @@ impl Store {
             gone: count(r.files_gone),
             errors: count(r.errors),
             note: r.note,
+            found,
         }))
     }
 }
