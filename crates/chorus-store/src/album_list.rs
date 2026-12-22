@@ -143,11 +143,12 @@ const SONGS_KEY: &str = "(SELECT COUNT(*) || ':' || ifnull(MAX(k.id), 0) FROM tr
 
 impl Store {
     pub async fn album_list(&self, release: Id<Release>, now: UnixMs) -> Result<Option<AlbumList>> {
+        type Row = (Option<String>, Option<String>, Option<String>, bool);
         let sql = format!(
             "SELECT source, album, songs, asked_with <> {SONGS_KEY} album_list.release_id) AND songs IS NULL
                  OR ifnull(check_again_at <= ?, 0) FROM album_list WHERE release_id = ?"
         );
-        let row: Option<(Option<String>, Option<String>, Option<String>, bool)> =
+        let row: Option<Row> =
             sqlx::query_as(audited(sql)).bind(now.0).bind(release.raw()).fetch_optional(self.reader()).await?;
         Ok(row.map(|(source, album, songs, stale)| AlbumList {
             from: source.zip(album),

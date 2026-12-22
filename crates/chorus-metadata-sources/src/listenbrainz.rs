@@ -69,7 +69,8 @@ struct Tags {
 
 #[derive(Debug, Deserialize)]
 struct Tag {
-    tag: String,
+    #[serde(rename = "tag")]
+    name: String,
     #[serde(default)]
     count: i64,
     /// Only the tags that are genres have one ("seen live" hasn't).
@@ -81,7 +82,7 @@ struct Tag {
 fn shares(tags: &[Tag]) -> Vec<GenreShare> {
     let votes = |t: &Tag| u32::try_from(t.count).ok().filter(|n| *n > 0 && t.genre_mbid.is_some());
     let top = tags.iter().filter_map(votes).max().unwrap_or(1);
-    tags.iter().filter_map(|t| Some((t.tag.clone(), Share::of(votes(t)?, top)))).collect()
+    tags.iter().filter_map(|t| Some((t.name.clone(), Share::of(votes(t)?, top)))).collect()
 }
 
 impl MetadataSource for SimilarArtists {

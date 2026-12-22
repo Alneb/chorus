@@ -689,6 +689,38 @@ async fn tags_are_previewed_before_they_are_written() {
     assert_eq!(w.call("POST", "/api/tag-writes", Some(artist)).await.0, StatusCode::BAD_REQUEST);
 }
 
+/// The moving itself is tested where it is done (chorus-services `library_files`): here the files are
+/// only rows, so none can be moved.
+#[tokio::test]
+async fn moves_are_previewed_before_they_are_done() {
+    let w = World::new().await;
+    let song = w.store.tracks_page(1, 0).await.unwrap().remove(0);
+    let of = json!({"of": [{"kind": "release", "id": song.album_uid}]});
+    assert_eq!(w.call_as(&w.friend, "POST", "/api/moves", Some(of.clone())).await.0, StatusCode::FORBIDDEN);
+
+    let rules = w.ok("GET", "/api/moves/rules", None).await;
+    assert_eq!(rules["rules"], rules["default"], "none saved yet");
+    let checked = w.ok("POST", "/api/moves/rules/check", Some(json!({"rules": rules["default"]}))).await;
+    assert!(checked["problem"].is_null(), "{checked}");
+    let bad = json!({"rules": "{nothing of the kind}"});
+    let checked = w.ok("POST", "/api/moves/rules/check", Some(bad.clone())).await;
+    assert_eq!(checked["line"], 1, "{checked}");
+    assert_eq!(w.call("POST", "/api/moves", Some(bad)).await.0, StatusCode::BAD_REQUEST);
+
+    let (status, plan) = w.call("POST", "/api/moves", Some(of)).await;
+    assert_eq!((status, plan["state"].as_str()), (StatusCode::CREATED, Some("planned")), "{plan}");
+    let uri = format!("/api/moves/{}", plan["id"].as_str().unwrap());
+    assert_eq!(w.ok("GET", &uri, None).await["files"].as_array().unwrap().len(), 2);
+    assert_eq!(w.ok("GET", "/api/moves", None).await, json!([]), "a preview is not a move");
+
+    let hash = json!({"plan_hash": "another"});
+    assert_eq!(w.call("POST", &format!("{uri}/apply"), Some(hash)).await.0, StatusCode::CONFLICT);
+    assert_eq!(w.call("POST", &format!("{uri}/undo"), None).await.0, StatusCode::CONFLICT, "nothing was moved");
+    assert_eq!(w.call("GET", "/api/moves/nothing", None).await.0, StatusCode::NOT_FOUND);
+    let artist = json!({"of": [{"kind": "artist", "id": song.artist_uid}]});
+    assert_eq!(w.call("POST", "/api/moves", Some(artist)).await.0, StatusCode::BAD_REQUEST);
+}
+
 /// A person's picture of an artist: shown before any other, theirs to take back, and a curator's to choose.
 #[tokio::test]
 async fn an_artists_picture_is_chosen_and_taken_back() {

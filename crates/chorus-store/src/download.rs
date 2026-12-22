@@ -310,7 +310,8 @@ impl Store {
 
     /// [`DownloadFacts`] of the downloads on the list.
     pub async fn download_facts(&self) -> Result<HashMap<Id<Recording>, DownloadFacts>> {
-        let rows: Vec<(i64, Option<String>, Option<String>, Option<i64>)> = sqlx::query_as(
+        type Row = (i64, Option<String>, Option<String>, Option<i64>);
+        let rows: Vec<Row> = sqlx::query_as(
             "SELECT d.recording_id,
                     coalesce(d.service, (SELECT c.provider FROM copy c WHERE c.recording_id = d.recording_id
                        AND c.kind = 'remote' AND c.status = 'present' ORDER BY c.pick_rank DESC, c.id LIMIT 1)),

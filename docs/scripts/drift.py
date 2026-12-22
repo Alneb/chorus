@@ -32,15 +32,15 @@ PAGE = ROOT / "docs" / "reports" / "STATUS.md"
 # Tables the schema keeps ready and the code doesn't fill yet, with the gap that will.
 RESERVED_TABLES = {
     "label": "G-057", "release_label": "G-057", "series": "G-057", "release_group_series": "G-057",
-    "work": "G-019", "work_alias": "G-019", "recording_work": "G-019",
-    "artist_relation": "G-018", "release_video": "G-057", "mb_redirect": "G-443",
+    "work": "G-019",
+    "release_video": "G-057", "mb_redirect": "G-443",
 }
 # Tables whose statements take the name from a list or a trigger: in use, though no statement spells them.
 BY_NAME = {"release_image", "release_group_image", "artist_image", "retired_uid"}
 # Columns nothing names, in tables that are used.
 RESERVED_COLUMNS = {
     "copy.stream_index": "G-060", "file.content_hash": "G-443", "library_root.scan_rules": "G-443",
-    "medium.disc_id": "G-443", "credit_role.work_id": "G-019", "external_id.work_id": "G-019",
+    "medium.disc_id": "G-443",
     "external_id.label_id": "G-057", "external_id.series_id": "G-057",
 }
 # Operations the web doesn't call, and why.

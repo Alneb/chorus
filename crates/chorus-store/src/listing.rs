@@ -90,7 +90,7 @@ impl Store {
     pub async fn song_facts(&self, scope: &ListScope) -> Result<Vec<ListFacts>> {
         let [albums, artists, album_artists, genres] = scope.sides()?;
         Ok(sqlx::query_as::<_, ListFacts>(
-            r#"SELECT t.id AS id, t.title AS name, ifnull(c.credited_as, '') AS artist,
+            r"SELECT t.id AS id, t.title AS name, ifnull(c.credited_as, '') AS artist,
                       ra.text AS album, m.position AS disc, ifnull(t.position, 1000000) AS number,
                       y.year AS year, rec.created_at AS added, ifnull(rec.duration_ms, 0) AS duration_ms
                FROM track t
@@ -107,7 +107,7 @@ impl Store {
                  AND (?1 IS NULL OR t.release_id IN (SELECT value FROM json_each(?1)))
                  AND (?2 IS NULL OR t.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?2))))
                  AND (?3 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?3))))
-                 AND (?4 IS NULL OR t.id IN (SELECT g.track_id FROM track_genre g WHERE g.genre_id IN (SELECT value FROM json_each(?4))))"#,
+                 AND (?4 IS NULL OR t.id IN (SELECT g.track_id FROM track_genre g WHERE g.genre_id IN (SELECT value FROM json_each(?4))))",
         )
         .bind(albums)
         .bind(artists)
@@ -124,7 +124,7 @@ impl Store {
     pub async fn album_facts(&self, scope: &ListScope) -> Result<Vec<ListFacts>> {
         let [albums, artists, album_artists, genres] = scope.sides()?;
         Ok(sqlx::query_as::<_, ListFacts>(
-            r#"SELECT r.id AS id, ra.text AS name, ifnull(c.credited_as, '') AS artist,
+            r"SELECT r.id AS id, ra.text AS name, ifnull(c.credited_as, '') AS artist,
                       ra.text AS album, 0 AS disc, 0 AS number,
                       y.year AS year, r.created_at AS added,
                       ifnull((SELECT sum(rec.duration_ms) FROM track t JOIN recording rec ON rec.id = t.recording_id
@@ -141,7 +141,7 @@ impl Store {
                       OR r.id IN (SELECT t.release_id FROM track t JOIN artist_credit_part p ON p.credit_id = t.credit_id WHERE p.artist_id IN (SELECT value FROM json_each(?2))))
                  AND (?3 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?3))))
                  AND (?4 IS NULL OR r.id IN (SELECT t.release_id FROM track_genre g JOIN track t ON t.id = g.track_id WHERE g.genre_id IN (SELECT value FROM json_each(?4))))
-                 AND (NOT ?5 OR r.id IN (SELECT f.release_id FROM album_front f))"#,
+                 AND (NOT ?5 OR r.id IN (SELECT f.release_id FROM album_front f))",
         )
         .bind(albums)
         .bind(artists)
@@ -159,7 +159,7 @@ impl Store {
     pub async fn artist_facts(&self, leads: bool, scope: &ListScope) -> Result<Vec<ListFacts>> {
         let genres = list(scope.genres.as_ref())?;
         Ok(sqlx::query_as::<_, ListFacts>(
-            r#"SELECT a.id AS id, al.text AS name, al.text AS artist, '' AS album,
+            r"SELECT a.id AS id, al.text AS name, al.text AS artist, '' AS album,
                       0 AS disc, 0 AS number, NULL AS year, a.created_at AS added, 0 AS duration_ms
                FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
                WHERE a.hidden = 0
@@ -174,7 +174,7 @@ impl Store {
                  AND (?2 IS NULL OR a.id IN (SELECT c.artist_id FROM track_genre g JOIN track t ON t.id = g.track_id
                               JOIN release r ON r.id = t.release_id
                               JOIN artist_credit_part c ON c.credit_id = r.credit_id OR (NOT ?1 AND c.credit_id = t.credit_id)
-                              WHERE g.genre_id IN (SELECT value FROM json_each(?2))))"#,
+                              WHERE g.genre_id IN (SELECT value FROM json_each(?2))))",
         )
         .bind(leads)
         .bind(genres)
