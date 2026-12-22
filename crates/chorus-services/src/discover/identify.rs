@@ -136,8 +136,8 @@ impl Discover {
 
     /// [`Self::identify`], knowing what else the artists are called.
     pub async fn identify_as(&self, hints: &EntryHints, names: &Aliases) -> Result<Identified> {
-        let named = |t: &Option<String>| t.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
-        let (Some(title), Some(artist)) = (named(&hints.title), named(&hints.artist)) else {
+        let text = |t: &Option<String>| t.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
+        let (Some(title), Some(artist)) = (text(&hints.title), text(&hints.artist)) else {
             return Ok(Identified::NotFound(NotFound::NoName));
         };
         let answer = self.search(&format!("{artist} {title}"), Kinds::TRACKS, ROWS, DEADLINE).await?;
@@ -145,7 +145,7 @@ impl Discover {
         if answered == 0 {
             return Ok(Identified::NotFound(NotFound::NoProvider));
         }
-        let album = named(&hints.album);
+        let album = text(&hints.album);
         let wanted = Wanted {
             title: &title,
             artist: &artist,

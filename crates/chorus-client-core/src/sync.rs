@@ -310,10 +310,9 @@ impl Place {
             (Some(had), Some(has)) if had[0] == has[0] => {
                 Outgrown::Kinds(std::array::from_fn(|i| had[i + 1] != has[i + 1]))
             }
-            (_, Some(_)) => Outgrown::Everything,
             // A server from before it said so.
             (_, None) if now.shape.is_none() || now.shape == self.shape => Outgrown::Nothing,
-            (_, None) => Outgrown::Everything,
+            _ => Outgrown::Everything,
         }
     }
 }

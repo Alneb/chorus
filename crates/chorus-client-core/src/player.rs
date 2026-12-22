@@ -16,7 +16,7 @@
 //! changed under it (a remote tapped a row). Chorus Connect drives the rest through ordinary
 //! commands (see [`crate::connect`]).
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::fmt::Debug;
 use std::future::Future;
 use std::pin::Pin;

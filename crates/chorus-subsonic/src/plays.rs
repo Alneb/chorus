@@ -61,8 +61,7 @@ pub(crate) async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow
                 }
                 Err(e) => return Err(fail(&e)),
             };
-            let since = now();
-            app.scrobbles.set_now_playing(user, NowPlaying { text, device: device.id, since, track: Some(track) });
+            app.scrobbles.set_now_playing(user, NowPlaying { text, device: device.id, since: now, track: Some(track) });
         }
     }
     if unknown { Err(SubsonicError::not_found("song")) } else { Ok(()) }

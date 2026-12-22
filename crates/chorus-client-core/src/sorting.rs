@@ -87,8 +87,7 @@ impl ListKind {
                 Order::Rating,
             ],
             Self::Album => &[Order::Own, Order::Title, Order::Artist, Order::Length, Order::Plays, Order::Rating],
-            Self::History => &[Order::Own, Order::Title, Order::Artist, Order::Album, Order::Length],
-            Self::Discover => &[Order::Own, Order::Title, Order::Artist, Order::Album, Order::Length],
+            Self::History | Self::Discover => &[Order::Own, Order::Title, Order::Artist, Order::Album, Order::Length],
         }
     }
 

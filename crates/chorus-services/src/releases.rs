@@ -216,11 +216,15 @@ mod tests {
     fn only_new_records_of_liked_artists_come_and_each_once() {
         let mut heard_once = ArtistTaste::default();
         heard_once.hear(0, 1);
+        let mut loved = ArtistTaste::default();
+        loved.loved_songs = 1;
+        let mut refused = ArtistTaste::default();
+        (refused.loved_songs, refused.refused) = (9, true);
         let id = |s: &str| Mbid::parse(s).unwrap();
         let taste = HashMap::from([
-            (id(LOVED), ArtistTaste { loved_songs: 1, ..ArtistTaste::default() }),
+            (id(LOVED), loved),
             (id(ONCE), heard_once),
-            (id(NO), ArtistTaste { loved_songs: 9, refused: true, ..ArtistTaste::default() }),
+            (id(NO), refused),
         ]);
         let hits = FreshRelease { second_kind: Some("Compilation".into()), ..release("Hits", "g4", &[LOVED]) };
         let fresh = [

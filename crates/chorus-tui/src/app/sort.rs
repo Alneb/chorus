@@ -81,7 +81,7 @@ impl App {
     /// Enter in the menu. It stays open on a second press of the same order, to turn it round.
     pub(super) fn choose_sort(&mut self) {
         let Some(list) = self.sort_menu.list else { return };
-        let Some(by) = self.sort_menu.rows.selected().and_then(|i| orders(list).get(i)).copied() else { return };
+        let Some(by) = self.sort_menu.rows.selected().and_then(|i| orders(list).get(i).copied()) else { return };
         let before = self.sort_choice(list);
         let choice = before.choose(by);
         self.config.sort.insert(list, choice);
