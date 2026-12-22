@@ -2,7 +2,7 @@
 //!
 //! Stages, each logged by name (the house rule: long jobs narrate themselves):
 //! 1. **walk**: list audio files under the library root with their size and mtime. Unreadable
-//!    entries are logged and counted, never fatal.
+//!    entries are logged and counted, never fatal; what the index knows inside them is kept.
 //! 2. **diff**: compare with the index's fingerprints. Unchanged files (same size and mtime) are
 //!    only marked as seen; their tags are not re-read. This is what makes a rescan of an
 //!    unchanged 100k library cost a directory walk and one indexed UPDATE per file.
@@ -60,6 +60,7 @@ use tracing::{info, warn};
 
 use crate::hearing::Ears;
 use moved::Lost;
+use walk::{Found, Walked};
 
 /// Files per write transaction. Big enough to amortise commits, small enough that progress shows.
 const BATCH: usize = 256;
@@ -81,22 +82,6 @@ pub struct ScanReport {
     pub counts: ScanCounts,
     pub identify: IdentifyReport,
     pub millis: u128,
-}
-
-/// A file found by the walk.
-#[derive(Debug, Clone)]
-struct Found {
-    rel: LibPath,
-    key: String,
-    fp: FileFingerprint,
-}
-
-/// What the walk lists: audio files and sidecar `.lrc` files, apart.
-#[derive(Debug, Default)]
-struct Walked {
-    audio: Vec<Found>,
-    sidecars: Vec<Found>,
-    errors: Vec<String>,
 }
 
 /// One audio file read: what the index keeps, and its embedded lyrics.
@@ -211,26 +196,9 @@ impl Scanner {
     ) -> Result<IdentifyReport, ScanError> {
         let (started_at, root) = (now_ms(), self.root.as_path());
         self.report(started_at, ScanStage::Walk, 0, None);
-        info!(stage = "walk", root = %root.display(), "listing audio files");
-        let (r, stop) = (Arc::clone(&self.root), self.stop.clone());
-        let Walked { audio: found, sidecars, errors: walk_errors } =
-            tokio::task::spawn_blocking(move || walk(&r, &stop))
-                .await
-                .unwrap_or_else(|e| Walked { errors: vec![format!("walk task failed: {e}")], ..Walked::default() });
+        let Walked { audio: found, sidecars, unread, broken_off, .. } = self.walked(counts).await;
         // A walk cut short saw only some files: nothing may be concluded from it.
         self.go_on()?;
-        for e in &walk_errors {
-            warn!(stage = "walk", error = %e, "skipped an entry");
-        }
-        counts.seen = found.len() as u64;
-        counts.errors += walk_errors.len() as u64;
-        info!(
-            stage = "walk",
-            files = counts.seen,
-            sidecars = sidecars.len(),
-            errors = walk_errors.len(),
-            "walk finished"
-        );
         let songs = SongIndex::new(&found);
 
         self.report(started_at, ScanStage::Diff, 0, Some(counts.seen));
@@ -242,8 +210,8 @@ impl Scanner {
         if emptied {
             warn!(stage = "walk", root = %root.display(), kept = known.len(), "the directory has no songs any more: an unmounted disk? Its files are kept");
         }
-        let walk_complete = walk_errors.is_empty() && !emptied;
-        let mut lost = self.lost(dir, &found, &known, walk_complete).await?;
+        let walk_complete = !broken_off && !emptied;
+        let mut lost = self.lost(dir, &found, &known, &unread, walk_complete).await?;
         let (unchanged, to_read) = diff(found, &known);
         let mut reread: HashSet<String> = HashSet::new();
         info!(stage = "diff", unchanged = unchanged.len(), to_read = to_read.len(), "diff finished");
@@ -252,6 +220,7 @@ impl Scanner {
             tx.touch_files(scan, chunk).await?;
             tx.commit().await?;
         }
+        self.keep_unread(scan, &unread).await?;
 
         let total = Some(to_read.len() as u64);
         self.report(started_at, ScanStage::Read, 0, total);
@@ -306,18 +275,21 @@ impl Scanner {
     }
 
     /// The indexed files the walk didn't find, when some found file is new (else nothing can have
-    /// moved). After an incomplete walk they may only be unreadable: none counts as moved.
+    /// moved). After an incomplete walk, and in a place it couldn't look into, they may only be
+    /// unreadable: none counts as moved.
     async fn lost(
         &self,
         dir: LibraryDirId,
         found: &[Found],
         known: &HashMap<String, FileFingerprint>,
+        unread: &[String],
         walk_complete: bool,
     ) -> Result<Lost, ScanError> {
         if !walk_complete || found.iter().all(|f| known.contains_key(&f.key)) {
             return Ok(Lost::default());
         }
-        let there: HashSet<String> = found.iter().map(|f| f.key.clone()).collect();
+        let unseen = known.keys().filter(|k| unread.iter().any(|place| walk::is_in(k, place)));
+        let there: HashSet<String> = found.iter().map(|f| &f.key).chain(unseen).cloned().collect();
         Ok(Lost::new(self.store.vanished_files(dir, &there).await?))
     }
 
@@ -533,69 +505,6 @@ pub fn watched(root: &Path, path: &Path, entry: Entry) -> bool {
         Entry::Dir | Entry::Gone => true,
         Entry::File => LibraryFile::of_path(path).is_some(),
     }
-}
-
-fn mtime_ms(meta: &std::fs::Metadata) -> UnixMs {
-    let ms = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-    UnixMs(ms)
-}
-
-/// Stage 1: list audio files and lyrics sidecars with their fingerprints, and the entries that
-/// could not be read (each one a log line). Cut short once `stop` is cancelled.
-fn walk(root: &LibRoot, stop: &CancellationToken) -> Walked {
-    let mut out = Walked::default();
-    let Walked { audio: found, sidecars, errors } = &mut out;
-    // Hidden entries (".tuna-incoming/", ".stfolder/") are other programs' work in progress:
-    // the first real scan met four half-downloaded `.temp.opus` files there. See `is_hidden` for
-    // why a leading dot alone is not enough. The root itself is exempt (depth 0).
-    let walker = walkdir::WalkDir::new(root.as_path())
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| e.depth() == 0 || !is_hidden(e.file_name()))
-        .take_while(|_| !stop.is_cancelled());
-    for entry in walker {
-        let entry = match entry {
-            Ok(e) => e,
-            Err(e) => {
-                errors.push(e.to_string());
-                continue;
-            }
-        };
-        let into = match LibraryFile::of_path(entry.path()) {
-            Some(LibraryFile::Audio) => &mut *found,
-            Some(LibraryFile::Lyrics(_)) => &mut *sidecars,
-            // Playlist files are imported after the scans.
-            Some(LibraryFile::Playlist(_)) | None => continue,
-        };
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let rel = match root.relativise(entry.path()) {
-            Ok(r) => r,
-            Err(e) => {
-                errors.push(e.to_string());
-                continue;
-            }
-        };
-        if rel.as_path().to_str().is_none() {
-            errors.push(format!("not UTF-8, skipped: {}", entry.path().display()));
-            continue;
-        }
-        match entry.metadata() {
-            Ok(m) => {
-                let key = path_key(&rel);
-                into.push(Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } });
-            }
-            Err(e) => errors.push(format!("{}: {e}", entry.path().display())),
-        }
-    }
-    found.sort_by(|a, b| a.key.cmp(&b.key));
-    sidecars.sort_by(|a, b| a.key.cmp(&b.key));
-    out
 }
 
 /// A `.txt` sidecar ([`Sidecar::PlainText`]).
@@ -881,3 +790,4 @@ mod moved_tests;
 
 #[cfg(test)]
 mod tests;
+mod walk;

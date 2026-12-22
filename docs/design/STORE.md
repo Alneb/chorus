@@ -198,10 +198,10 @@ The rules are pure functions in chorus-domain; the scanner and `library.rs`/`ide
 ## The scanner
 Its stages are logged by name with counts and timings (`chorus-services::scanner`):
 1. **walk:** lists the audio files of one library directory by extension (lofty then identifies the real format from the content). Tools' hidden entries are skipped by their shape: one leading dot, then a letter, no spaces (`.stfolder`, `.Trash-1000`, a downloader's staging folder). A bare leading dot is not enough: "...And Justice For All" and ".38 Special" are real names, and the first version wrongly skipped the Metallica album.
-2. **diff:** compares against the index's size + mtime per file. Unchanged files are only stamped with the new scan generation.
+2. **diff:** compares against the index's size + mtime per file. Unchanged files are only stamped with the new scan generation; one that was missing (its disk was away) is present again.
 3. **read:** lofty in parallel on the blocking pool (one worker per core), cover art not loaded, relaxed parsing; the raw tags through lofty's format-specific readers (the generic view drops unknown keys such as Spotify's `spotifyid`). Written in transactions of 256 files. An unreadable file is logged with its path and counted, never fatal.
 4. **identify:** §Identity above.
-5. **sweep:** only if the walk had no errors: mark missing, then settle (§Hidden, never deleted). A walk that failed part-way changes nothing.
+5. **sweep:** mark missing, then settle (§Hidden, never deleted). A folder or file the walk couldn't look at (a closed `lost+found`, a read error) shields only the files known inside it, which stay as they were; a name that isn't UTF-8 is skipped and counted, since the index never knew it. After a walk that broke off somewhere it can't name, nothing is swept.
 
 The scanner only reads the library: it never writes tags or moves files. `chorusd serve --scan` and the API's scans walk every enabled directory in turn, then relink listens once; `chorusd scan <root>` scans the one directory it names.
 

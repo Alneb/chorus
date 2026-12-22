@@ -112,6 +112,22 @@ impl WriteTx {
         Ok(())
     }
 
+    /// The walk couldn't look into `place` (a folder or a file, as a library path): the files known
+    /// there count as seen, and stay as they are. How many.
+    pub async fn keep_unread(&mut self, scan: ScanId, place: &str) -> Result<u64> {
+        let id = scan.0;
+        Ok(sqlx::query!(
+            "UPDATE file SET seen_scan = ?1
+             WHERE dir_id = (SELECT dir_id FROM scan WHERE id = ?1) AND missing_since IS NULL
+               AND (path = ?2 OR substr(path, 1, length(?2) + 1) = ?2 || '/')",
+            id,
+            place
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected())
+    }
+
     /// A missing file was found again, as it was: it and its copies are present, and its song is
     /// the library's again.
     async fn file_is_back(&mut self, file: i64) -> Result<()> {
