@@ -141,7 +141,7 @@
     {@const ids = tracks.map((t) => t.id)}
     {@const missing = entries.filter((e) => playing(e) === undefined)}
     <PageHead title={p.name}>
-      {#snippet picture()}<Quad {tracks} name={p.name} size={216} />{/snippet}
+      {#snippet picture()}<span class="covers"><Quad {tracks} name={p.name} size={216} /></span>{/snippet}
       <p class="soft">
         {count(entries.length, "song")} · {span(tracks.reduce((s, t) => s + (t.duration_ms ?? 0), 0))}{p.access === "owner" ? "" : ` · by ${p.owner}`}{members.length === 0 ? "" : ` · shared with ${count(members.length, "person", "people")}`}
       </p>
@@ -157,13 +157,13 @@
         <Fetch title={p.name} songs={tracks.map((t) => t.recording)} missing={ownable(tracks).length} start={(format) => download(ownable(tracks), format)} />
         <button type="button" class="round" aria-label="More about {p.name}" onclick={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}><Icon name="more" /></button>
       {/snippet}
+      {#snippet views()}{#if rows.length > 1}<SortBy view={{ playlist: id }} />{/if}{/snippet}
     </PageHead>
     {#if sharing.open === id}<Sharing {id} name={p.name} {members} close={() => { sharing.open = undefined; }} />{/if}
     {#if ruling.open === id && rules !== undefined && rules !== null}<Rules {id} {rules} close={() => { ruling.open = undefined; }} />{/if}
-    {#if rows.length > 1}
+    {#if rows.length >= LONG || finding || (mine && rows.length > 1 && !sorts.usual({ playlist: id }))}
       <div class="order">
         {#if rows.length >= LONG || finding}<FindBox bind:words what="this playlist" />{/if}
-        <SortBy view={{ playlist: id }} />
         {#if mine && !sorts.usual({ playlist: id })}<button type="button" class="quiet" onclick={() => { notices.attempt(save(rows, missing)); }}>Save this order</button>{/if}
       </div>
     {/if}
@@ -200,6 +200,9 @@
 <style>
   .soft {
     color: var(--ink-soft);
+  }
+  .covers {
+    display: contents;
   }
   .order {
     display: flex;

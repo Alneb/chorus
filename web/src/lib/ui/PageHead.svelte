@@ -111,9 +111,12 @@
     .picture {
       --cover-radius: 22px;
     }
-    /* An artist's portrait leaves room for the songs below it; an album's cover is the page. */
+    /* An artist's portrait and a playlist's covers leave room for the songs below; an album's cover is the page. */
     .picture:has(:global(.circle)) {
       width: 46vw;
+    }
+    .picture:has(:global(.covers)) {
+      width: 58vw;
     }
     h1,
     .long {
