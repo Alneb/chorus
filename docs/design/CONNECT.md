@@ -59,6 +59,11 @@ A property test runs random sequences of 40 edits and checks all of these plus a
 - **422:** the op doesn't fit the queue, or names unknown track ids (`{"tracks": [99]}`).
 - **403:** the credential lacks `playlists`.
 
+**The queue goes on by itself** for users who switched on `keep_playing`: an edit that leaves nothing after what plays
+(and nothing that repeats) has the server look for songs like it, in the background, and put 25 the queue hasn't had at the end
+of the context as an edit of its own. If another edit came first, that one asks again. A queue changed offline waits until the
+app is back.
+
 Every edit records `Change::Queue{user, version}`, so other devices learn about it through `/api/sync` and the push.
 
 **Why one JSON row:**

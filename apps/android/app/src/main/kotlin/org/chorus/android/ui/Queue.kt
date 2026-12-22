@@ -37,6 +37,8 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import uniffi.chorus.Part
 import uniffi.chorus.Player
+import uniffi.chorus.Setting
+import uniffi.chorus.Trouble
 
 /** What plays and comes next, or in its place what played before; what comes next is dragged by its handle, or taken out. */
 @Composable
@@ -131,6 +133,18 @@ fun QueueScreen(player: Player, sheet: Sheet) {
           }
         }
       }
+      if (shown == back && !back) item("on") { GoOn() }
     }
+  }
+}
+
+/** The switch at the queue's foot; not there while the server can't be asked. */
+@Composable
+private fun GoOn() {
+  val model = LocalModel.current
+  var on by remember { mutableStateOf<Boolean?>(null) }
+  LaunchedEffect(Unit) { on = try { model.core.settings().goOn } catch (_: Trouble) { null } }
+  Column(Modifier.padding(horizontal = GUTTER, vertical = 8.dp)) {
+    on?.let { Toggle("Go on when the queue ends", "Songs like the last one follow it.", it) { to -> model.attempt { on = model.core.changeSetting(Setting.GoOn(to)).goOn } } }
   }
 }

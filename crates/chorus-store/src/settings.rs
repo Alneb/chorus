@@ -16,6 +16,7 @@ fn fill(settings: &mut UserSettings, key: &str, value: &str) -> Result<()> {
         SettingKey::ShowHidden => settings.show_hidden = parsed.as_bool().ok_or_else(bad)?,
         SettingKey::LbWeeklies => settings.lb_weeklies = parsed.as_bool().ok_or_else(bad)?,
         SettingKey::LikeOwns => settings.like_owns = parsed.as_bool().ok_or_else(bad)?,
+        SettingKey::KeepPlaying => settings.keep_playing = parsed.as_bool().ok_or_else(bad)?,
         SettingKey::StreamQuality => settings.stream_quality = serde_json::from_value(parsed).map_err(|_| bad())?,
         SettingKey::ShuffleAlgorithm => {
             settings.shuffle_algorithm = serde_json::from_value(parsed).map_err(|_| bad())?;
@@ -56,6 +57,7 @@ impl WriteTx {
             (SettingKey::ShowHidden, patch.show_hidden, &mut current.show_hidden),
             (SettingKey::LbWeeklies, patch.lb_weeklies, &mut current.lb_weeklies),
             (SettingKey::LikeOwns, patch.like_owns, &mut current.like_owns),
+            (SettingKey::KeepPlaying, patch.keep_playing, &mut current.keep_playing),
         ] {
             if let Some(v) = wish.filter(|v| v != now) {
                 *now = v;

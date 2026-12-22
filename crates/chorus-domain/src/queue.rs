@@ -490,6 +490,20 @@ impl Queue {
         entries.iter().skip(at).take(n).map(|e| e.track).collect()
     }
 
+    /// What plays is the last there is: nothing comes after it, nor again.
+    pub fn at_the_end(&self) -> bool {
+        self.now.is_some() && self.repeat == Repeat::Off && self.user.is_empty() && self.context_left() == 0
+    }
+
+    /// The edit that has `tracks` follow everything: at the end of the context, or queued when there is none.
+    pub fn follow_with(&self, tracks: Vec<TrackUid>) -> QueueOp {
+        let last = self.context.as_ref().and_then(|c| c.entries.get(*c.play_order().last()?));
+        match last {
+            Some(e) => QueueOp::Insert { after: e.id, tracks },
+            None => QueueOp::Append { tracks },
+        }
+    }
+
     /// Apply an edit with no track facts ([`NoFacts`]): a shuffle treats each track as its own
     /// artist and album. The server uses [`Self::apply_with`].
     pub fn apply(&mut self, op: QueueOp) -> Result<Applied, QueueError> {

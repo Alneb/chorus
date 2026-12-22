@@ -9,6 +9,7 @@
   import { standing } from "../../standing.svelte";
   import { QUALITIES, type Quality } from "../../quality";
   import { SHUFFLERS } from "../actions";
+  import GoOn from "../GoOn.svelte";
   import Load from "../Load.svelte";
   type Settings = Schemas["UserSettingsDto"];
   const NETWORKS = [["wifi", "At home"], ["mobile", "On mobile data"]] as const;
@@ -32,6 +33,10 @@
   {#each SHUFFLERS as [how, label] (how)}
     <label class="choice"><input type="radio" name="shuffler" checked={player.shuffler === how} onchange={() => { player.setShuffler(how); }} />{label}</label>
   {/each}
+</fieldset>
+<fieldset>
+  <legend>Queue</legend>
+  <GoOn />
 </fieldset>
 <Load {load}>
   {#if now !== undefined}

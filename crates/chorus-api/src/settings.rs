@@ -31,6 +31,7 @@ const fn dto(s: UserSettings) -> UserSettingsDto {
         shuffle_algorithm: s.shuffle_algorithm,
         lb_weeklies: s.lb_weeklies,
         like_owns: s.like_owns,
+        keep_playing: s.keep_playing,
     }
 }
 
@@ -63,8 +64,12 @@ pub async fn patch(
         shuffle_algorithm: body.shuffle_algorithm,
         lb_weeklies: body.lb_weeklies,
         like_owns: body.like_owns,
+        keep_playing: body.keep_playing,
     };
     let s = state.svc().settings().set_user_settings(user, patch).await.map_err(service_err)?;
+    if body.keep_playing == Some(true) {
+        crate::queue::go_on(&state, user);
+    }
     Ok(Json(dto(s)))
 }
 

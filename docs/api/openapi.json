@@ -30343,6 +30343,10 @@
           "show_hidden"
         ],
         "properties": {
+          "keep_playing": {
+            "type": "boolean",
+            "description": "When the last song of the queue starts, the server adds more like it."
+          },
           "lb_weeklies": {
             "type": "boolean",
             "description": "Bring the playlists ListenBrainz makes for the user; weekly ones leave the list after 12 weeks."
@@ -30369,6 +30373,12 @@
         "type": "object",
         "description": "A change to some settings: a field left out stays as it is.",
         "properties": {
+          "keep_playing": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "lb_weeklies": {
             "type": [
               "boolean",

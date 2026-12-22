@@ -19,6 +19,8 @@ crate::wire_enum! {
         LbWeeklies = "lb_weeklies",
         /// Loving a streamed song also fetches its file into the library (DISCOVERY.md §7).
         LikeOwns = "like_owns",
+        /// When the last song of the queue starts, more like it follow (CONNECT.md).
+        KeepPlaying = "keep_playing",
     }
 }
 
@@ -33,6 +35,8 @@ pub struct UserSettings {
     pub lb_weeklies: bool,
     /// Only counts for those who may curate: the files are everybody's.
     pub like_owns: bool,
+    /// Similar songs are added when the queue reaches its last one.
+    pub keep_playing: bool,
 }
 
 impl UserSettings {
@@ -50,6 +54,7 @@ pub struct SettingsPatch {
     pub shuffle_algorithm: Option<crate::shuffle::Algorithm>,
     pub lb_weeklies: Option<bool>,
     pub like_owns: Option<bool>,
+    pub keep_playing: Option<bool>,
 }
 
 crate::wire_enum! {

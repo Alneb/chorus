@@ -34,6 +34,8 @@ pub struct Settings {
     pub weeklies: bool,
     /// Loving a streamed song has the server fetch its file.
     pub love_owns: bool,
+    /// Similar songs follow the last one of the queue.
+    pub go_on: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -45,6 +47,7 @@ pub enum Setting {
     ShowHidden { on: bool },
     Weeklies { on: bool },
     LoveOwns { on: bool },
+    GoOn { on: bool },
 }
 
 /// An account listens are sent to.
@@ -237,6 +240,7 @@ async fn settings(live: &Live) -> Result<Settings, Trouble> {
         show_hidden: mine.show_hidden,
         weeklies: mine.lb_weeklies,
         love_owns: mine.like_owns,
+        go_on: mine.keep_playing,
     })
 }
 
@@ -257,6 +261,7 @@ fn patch(now: StreamQuality, to: Setting) -> Result<UserSettingsPatch, Trouble> 
         Setting::ShowHidden { on } => UserSettingsPatch { show_hidden: Some(on), ..none },
         Setting::Weeklies { on } => UserSettingsPatch { lb_weeklies: Some(on), ..none },
         Setting::LoveOwns { on } => UserSettingsPatch { like_owns: Some(on), ..none },
+        Setting::GoOn { on } => UserSettingsPatch { keep_playing: Some(on), ..none },
         Setting::Here { .. } => none,
     })
 }

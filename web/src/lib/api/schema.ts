@@ -8305,6 +8305,8 @@ export interface components {
             name: string;
         };
         UserSettingsDto: {
+            /** @description When the last song of the queue starts, the server adds more like it. */
+            keep_playing?: boolean;
             /** @description Bring the playlists ListenBrainz makes for the user; weekly ones leave the list after 12 weeks. */
             lb_weeklies?: boolean;
             /** @description Loving a streamed song also fetches its file into the library. Only for those who may curate. */
@@ -8322,6 +8324,7 @@ export interface components {
         };
         /** @description A change to some settings: a field left out stays as it is. */
         UserSettingsPatch: {
+            keep_playing?: boolean | null;
             lb_weeklies?: boolean | null;
             like_owns?: boolean | null;
             show_hidden?: boolean | null;

@@ -4,9 +4,15 @@ use chorus_domain::entity::User;
 use chorus_domain::id::Id;
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_store::{QueueRefusal, StoredQueue};
+use std::collections::HashSet;
 
 use crate::error::Result;
+use crate::recommend::Recommend;
 use crate::services::{area, pass, pass_write};
+
+/// Songs added when a queue reaches its last one, and how many are looked at to find new ones.
+const MORE: usize = 25;
+const LOOKED_AT: usize = 100;
 
 area!(
     /// The shared play queue.
@@ -38,5 +44,24 @@ impl Queue<'_> {
             tx.commit().await?;
         }
         Ok(outcome)
+    }
+
+    /// Songs like the last one follow it, when it plays and the user has the queue go on by itself. Never
+    /// one the queue has had. `None`: nothing was added (switched off, not at the end, nothing alike, or
+    /// the queue changed meanwhile, whose own edit asks again).
+    pub async fn go_on(&self, user: Id<User>) -> Result<Option<StoredQueue>> {
+        if !self.store.user_settings(user).await?.keep_playing {
+            return Ok(None);
+        }
+        let queue = self.store.queue(user).await?.queue;
+        let Some(last) = queue.current_track().filter(|_| queue.at_the_end()) else { return Ok(None) };
+        let Some(last) = self.store.named(&[last.uuid()]).await?.remove(&last.uuid()) else { return Ok(None) };
+        let had: HashSet<_> = queue.entries().into_iter().chain(queue.history()).map(|e| e.track).collect();
+        let mix = Recommend { store: self.store }.mix_around(user, last, LOOKED_AT, None).await?;
+        let more: Vec<_> = mix.tracks.iter().map(|t| t.uid).filter(|t| !had.contains(t)).take(MORE).collect();
+        if more.is_empty() {
+            return Ok(None);
+        }
+        Ok(self.edit(user, queue.version(), queue.follow_with(more)).await?.ok())
     }
 }

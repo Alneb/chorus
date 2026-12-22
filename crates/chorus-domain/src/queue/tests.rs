@@ -387,6 +387,34 @@ fn songs_found_while_a_context_plays_go_after_their_entry_and_never_into_the_pas
 }
 
 #[test]
+fn more_songs_follow_the_last_one_in_the_order_played() {
+    let t = |n: u128| Uid::from_u128(n);
+    for shuffle in [None, Some(Algorithm::Pure)] {
+        let mut q = Queue::default();
+        assert!(!q.at_the_end(), "nothing plays");
+        q.apply(QueueOp::SetShuffle { shuffle, seed: 3 }).unwrap();
+        let tracks = (1..=4).map(t).collect();
+        q.apply(QueueOp::PlayContext { source: ContextRef::Library, tracks, start: Some(0), seed: 3 }).unwrap();
+        while !q.at_the_end() {
+            q.apply(QueueOp::Advance { from: q.current() }).unwrap();
+        }
+        assert_eq!(q.upcoming(9).len(), 1);
+        q.apply(q.follow_with(vec![t(10), t(11)])).unwrap();
+        assert_eq!(q.upcoming(9)[1..], [t(10), t(11)], "{shuffle:?}");
+        assert!(!q.at_the_end());
+    }
+    // A queued song alone; and one that is played again has no end.
+    let mut q = Queue::default();
+    q.apply(QueueOp::Append { tracks: vec![t(1)] }).unwrap();
+    assert!(q.at_the_end());
+    q.apply(q.follow_with(vec![t(2)])).unwrap();
+    assert_eq!(q.upcoming(9), [t(1), t(2)]);
+    q.apply(QueueOp::Advance { from: q.current() }).unwrap();
+    q.apply(QueueOp::SetRepeat { repeat: Repeat::One }).unwrap();
+    assert!(!q.at_the_end());
+}
+
+#[test]
 fn an_album_begun_in_the_middle_is_filled_in_around_what_plays_and_repeats_from_its_start() {
     for shuffle in [None, Some(Algorithm::Pure)] {
         let t = |n: u128| Uid::from_u128(n);

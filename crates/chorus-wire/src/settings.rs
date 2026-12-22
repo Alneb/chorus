@@ -26,6 +26,9 @@ pub struct UserSettingsDto {
     /// Loving a streamed song also fetches its file into the library. Only for those who may curate.
     #[serde(default)]
     pub like_owns: bool,
+    /// When the last song of the queue starts, the server adds more like it.
+    #[serde(default)]
+    pub keep_playing: bool,
 }
 
 /// A change to some settings: a field left out stays as it is.
@@ -43,6 +46,8 @@ pub struct UserSettingsPatch {
     pub lb_weeklies: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub like_owns: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_playing: Option<bool>,
 }
 
 /// The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.

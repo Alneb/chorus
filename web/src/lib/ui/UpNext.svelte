@@ -12,6 +12,7 @@
   import { openMenu } from "./actions";
   import { drag, songDrop } from "./drag.svelte";
   import Cover from "./Cover.svelte";
+  import GoOn from "./GoOn.svelte";
   import Icon from "./Icon.svelte";
   import { InSight } from "./inSight.svelte";
   import { land, lineUp, type Row } from "./lineup";
@@ -250,10 +251,15 @@
   <h4>Again from the start<span class="figures">{count(player.again.length, "song")}</span></h4>
   {@render beside(round)}
 {/if}
+{#if !back && round.length === 0}<div class="on"><GoOn /></div>{/if}
 {#if picking || chosen.length > 1}<PickedBar subject={subject(chosen)} all={() => { picked = new Set(entries.map((e) => e.id)); }} close={stop} />{/if}
 </div>
 
 <style>
+  .on {
+    padding-block: 12px;
+    color: var(--ink-soft);
+  }
   .drop {
     min-height: 100%;
     border-radius: var(--radius-control);
