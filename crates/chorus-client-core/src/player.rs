@@ -43,6 +43,7 @@ use crate::queue_sync::QueueSync;
 
 mod edits;
 mod pending;
+mod skips;
 mod source;
 pub use pending::{PendingQueue, PendingStore};
 use source::Skips;
@@ -664,49 +665,11 @@ impl Actor {
         .abort_handle()
     }
 
-    /// Ask what to skip in a streamed track; the answer comes back as a message.
-    fn ask_skips(&self, load: LoadId, track: TrackUid) {
-        let fut = self.source.skips(track);
-        let tx = self.resolved_tx.clone();
-        tokio::spawn(async move {
-            let segments = fut.await;
-            if !segments.is_empty() {
-                let _ = tx.send((load, Found::Skips(segments)));
-            }
-        });
-    }
-
     async fn found(&mut self, load: LoadId, found: Found) {
         match found {
             Found::Source(res) => self.resolved(load, res).await,
             Found::Skips(segments) => self.skips_found(load, segments),
         }
-    }
-
-    fn skips_found(&mut self, load: LoadId, segments: Vec<SkipSegment>) {
-        if let Some(c) = self.current.as_mut().filter(|c| c.load == load) {
-            c.skips.segments = segments;
-        } else if let Some(p) = self.preload.as_mut().filter(|p| p.load == load) {
-            p.skips.segments = segments;
-        }
-    }
-
-    fn may_skip(&self) -> bool {
-        self.transport == Transport::Playing
-            && self.current.as_ref().is_some_and(|c| c.loaded && !c.skips.segments.is_empty())
-    }
-
-    /// Jump over the part being played, if it isn't music.
-    async fn skip(&mut self) {
-        let from = self.backend.position();
-        let Some(to) = self.current.as_mut().and_then(|c| c.skips.take(from)) else { return };
-        self.seek(from, to).await;
-        self.publish();
-    }
-
-    async fn seek(&mut self, from: Position, to: Position) {
-        self.backend.seek(to);
-        self.emit(PlayEventKind::Seeked { from, to }).await;
     }
 
     /// `entry` can't be played ([`Self::error`] is for `why`). Without the server the music goes on with

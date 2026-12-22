@@ -334,15 +334,15 @@ impl RawDelivery {
 }
 
 /// The columns a delivery is stored as.
-struct DeliveryColumns {
-    state: &'static str,
-    attempts: i64,
-    next_at: Option<i64>,
-    last_error: Option<&'static str>,
-    reason: Option<String>,
+pub(crate) struct DeliveryColumns {
+    pub(crate) state: &'static str,
+    pub(crate) attempts: i64,
+    pub(crate) next_at: Option<i64>,
+    pub(crate) last_error: Option<&'static str>,
+    pub(crate) reason: Option<String>,
 }
 
-fn delivery_columns(d: &Delivery) -> DeliveryColumns {
+pub(crate) fn delivery_columns(d: &Delivery) -> DeliveryColumns {
     let (attempts, next_at, last_error, reason) = match d {
         Delivery::Pending { attempts, next_at, last_error } => {
             (*attempts, Some(next_at.0), last_error.map(FailureClass::as_str), None)
@@ -1119,16 +1119,17 @@ impl WriteTx {
         .fetch_all(self.conn())
         .await?;
         let lease = t.saturating_add(lease_ms);
+        let claimed = crate::browse::json_list(&rows.iter().map(|r| (r.id, r.account_id)).collect::<Vec<_>>())?;
+        sqlx::query!(
+            "UPDATE outbox SET next_at = ? WHERE (listen_id, account_id) IN
+               (SELECT value ->> 0, value ->> 1 FROM json_each(?))",
+            lease,
+            claimed
+        )
+        .execute(self.conn())
+        .await?;
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
-            sqlx::query!(
-                "UPDATE outbox SET next_at = ? WHERE listen_id = ? AND account_id = ?",
-                lease,
-                r.id,
-                r.account_id
-            )
-            .execute(self.conn())
-            .await?;
             let delivery = RawDelivery {
                 state: r.state,
                 attempts: r.attempts,

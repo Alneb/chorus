@@ -12,14 +12,13 @@
 //!
 //! [`parse_path`] tells them apart by content (zip magic, `[`, `{`), not by file name.
 
-use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
 use chorus_domain::listen::ImportSource;
 use serde_json::Value;
 
-use super::json_stream::{each_in_array, each_line, peek_first};
+use super::json_stream::{self, each_in_array, each_line, peek_first};
 use super::{
     ExternalListen, ImportError, ImportReport, ListenTime, RowResult, SkipReason, base, require_text, seconds, text,
     uint, unix_seconds_ms,
@@ -27,12 +26,8 @@ use super::{
 
 /// Parse any of the three shapes (see the module docs).
 pub fn parse_path(path: &Path, emit: &mut dyn FnMut(ExternalListen)) -> Result<ImportReport, ImportError> {
-    let mut r = BufReader::new(File::open(path)?);
-    if r.fill_buf()?.starts_with(b"PK\x03\x04") {
-        drop(r);
-        return parse_zip(File::open(path)?, emit);
-    }
-    parse_reader(r, emit)
+    let (r, zipped) = json_stream::open(path)?;
+    if zipped { parse_zip(r, emit) } else { parse_reader(r, emit) }
 }
 
 /// A JSON-lines or JSON-array stream.
@@ -140,6 +135,7 @@ fn strings(v: &Value) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
     use std::io::Write;
 
     use chorus_domain::time::{DurationMs, UnixMs};

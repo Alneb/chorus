@@ -245,6 +245,12 @@
   ],
   "query": "SELECT id AS \"id!: i64\" FROM listen WHERE user_id = ? AND messy_key = ? AND listened_at BETWEEN ? AND ? ORDER BY id LIMIT 1"
  },
+ "370e47d97273": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\", (SELECT value FROM external_id WHERE recording_id = r.id AND namespace = 'mb' ORDER BY id LIMIT 1) AS \"mbid?: String\", (SELECT value FROM external_id WHERE recording_id = r.id AND namespace = 'isrc' ORDER BY id LIMIT 1) AS \"isrc?: String\", -- The file a playlist file names: a `Sync/` one first, deliberately unlike the -- streaming pick (`copy.pick_rank`): devices get the Sync tree, and the playlist -- file must name a file that exists there. (SELECT d.path || '/' || f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id WHERE t.recording_id = r.id AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS \"path?: String\", (SELECT c.provider || ':' || c.provider_ref FROM copy c WHERE c.recording_id = r.id AND c.kind = 'remote' AND c.playable = 1 ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS \"stream?: String\" FROM recording r WHERE r.id IN (SELECT value FROM json_each(?1))"
+ },
  "38a0e7e1a021": {
   "plan": [
    "sort"
@@ -256,6 +262,12 @@
    "unreadable: no such column: g.default_release_id"
   ],
   "query": "SELECT r.id AS \"id!: i64\" FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.position = 0 AND r.hidden = 0 AND r.owned = 1 AND (?3 OR r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id)) ORDER BY c.credited_as COLLATE NOCASE, c.credit_id, r.id LIMIT ?1 OFFSET ?2"
+ },
+ "39724cfdc576": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT place, dir_id, path, playlist_id, format, hash, revision FROM playlist_file ORDER BY playlist_id, path"
  },
  "39f9ca156ce2": {
   "plan": [
@@ -336,6 +348,12 @@
    "scan copy by an index"
   ],
   "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\", min(rtrim(f.path, replace(f.path, '/', ''))) AS \"dir!: String\", min(f.dir_id) AS \"lib!: i64\", COUNT(DISTINCT f.dir_id || ':' || rtrim(f.path, replace(f.path, '/', ''))) AS \"dirs!: i64\" FROM release r JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1 AND a.source = 'inferred' JOIN track t ON t.release_id = r.id JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id GROUP BY r.id ORDER BY r.id"
+ },
+ "51ba49516f00": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT m.recording_mbid FROM mb_lookup m WHERE m.outcome = 'matched' AND m.messy_key IN ( SELECT ?1 UNION SELECT k.messy_key FROM listen_link k WHERE k.user_id = ?2 AND k.recording_id = ?3) ORDER BY m.messy_key = ?1 DESC, m.score DESC, m.messy_key LIMIT 1"
  },
  "53bd6c3bcf19": {
   "plan": [
@@ -900,6 +918,12 @@
    "scan release_group"
   ],
   "query": "DELETE FROM release_group WHERE NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = release_group.id)"
+ },
+ "d18d1ebb4ec4": {
+  "plan": [
+   "sort"
+  ],
+  "query": "WITH keyed AS MATERIALIZED ( SELECT messy_key, count(*) AS plays, max(listened_at) AS last FROM listen WHERE user_id = ?1 AND listened_at >= ?2 GROUP BY messy_key), heard AS MATERIALIZED ( SELECT k.recording_id AS rec, sum(l.plays) AS plays, max(l.last) AS last FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key JOIN recording c ON c.id = k.recording_id AND c.hidden = 0 WHERE ?7 IS NULL OR c.owned = ?7 GROUP BY k.recording_id), placed AS MATERIALIZED ( SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id JOIN release_group g ON g.id = r.release_group_id WHERE t.recording_id = h.rec AND r.hidden = 0 ORDER BY r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, h.plays, h.last FROM heard h) SELECT CASE WHEN ?3 THEN t.release_id ELSE t.id END AS \"id!: i64\", sum(p.plays) AS \"plays!: i64\", max(p.last) AS \"last!: i64\" FROM placed p JOIN track t ON t.id = p.track GROUP BY 1 ORDER BY CASE WHEN ?4 THEN sum(p.plays) END DESC, max(p.last) DESC, 1 LIMIT ?5 OFFSET ?6"
  },
  "d196403eb284": {
   "plan": [

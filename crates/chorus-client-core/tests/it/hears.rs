@@ -342,7 +342,7 @@ async fn likes_beyond_one_answer_are_mirrored_too() {
     for (_, song) in &server.tracks {
         server.call("PUT", &format!("/api/likes/{song}"), Some(json!({"feeling": "love"}))).await;
     }
-    let engine = SyncEngine::new(server.api(), server.mirror(dir.path()).await).with_likes_page(1);
+    let engine = SyncEngine::new(server.api(), server.mirror(dir.path()).await).with_pages(u32::MAX, 1);
     engine.pass().await.unwrap();
     let there = Reads::likes(&server.api(), 10).await.unwrap();
     assert_eq!(there.len(), 2);

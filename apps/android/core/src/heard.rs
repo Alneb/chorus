@@ -37,7 +37,7 @@ impl Chorus {
     /// Ask the server what was played; [`Self::home`] and [`Place::Month`] say it from then on.
     pub async fn read_heard(self: Arc<Self>) -> Result<(), Trouble> {
         let live = self.signed_in()?;
-        self.on_core(async move { live.read_heard().await.map_err(Trouble::of) }).await
+        self.on_core(async move { Box::pin(live.read_heard()).await.map_err(Trouble::of) }).await
     }
 
     /// The songs played before `before_ms` (`None`: up to now), newest first.
@@ -99,7 +99,7 @@ impl Chorus {
         utc_offset_minutes: i32,
     ) -> Result<Statistics, Trouble> {
         let live = self.signed_in()?;
-        self.on_core(async move { statistics(&live, days, utc_offset_minutes).await }).await
+        self.on_core(async move { Box::pin(statistics(&live, days, utc_offset_minutes)).await }).await
     }
 }
 

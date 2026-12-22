@@ -173,7 +173,7 @@ impl Live {
 
     /// What was played, asked of the server and kept for the next start.
     pub async fn read_heard(&self) -> Result<(), Failure> {
-        let heard = heard::read(self.session.client.api(), unix_now()).await?;
+        let heard = Box::pin(heard::read(self.session.client.api(), unix_now())).await?;
         if heard == *self.shelf().heard {
             return Ok(());
         }

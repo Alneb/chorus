@@ -29,3 +29,21 @@ pub fn wav(path: &Path) {
         panic!("writing the test file {}: {e}", path.display());
     }
 }
+
+/// A library of two songs, scanned, whose first file is away (a disk not mounted); the function brings
+/// it back.
+///
+/// # Panics
+/// When the files can't be made or scanned: a broken fixture is a failed test.
+#[cfg(test)]
+pub async fn a_song_away() -> (chorus_store::Store, tempfile::TempDir, impl Fn()) {
+    let (store, dir) = chorus_store::testutil::store_with_lib().await;
+    let (lib, away) = (dir.path().join("lib"), dir.path().join("away.wav"));
+    for song in ["Music/A/1.wav", "Music/A/2.wav"] {
+        wav(&lib.join(song));
+    }
+    let root = chorus_domain::path::LibRoot::new(&lib).unwrap();
+    crate::scanner::Scanner::new(store.clone(), root).scan().await.unwrap();
+    std::fs::rename(lib.join("Music/A/1.wav"), &away).unwrap();
+    (store, dir, move || std::fs::rename(&away, lib.join("Music/A/1.wav")).unwrap())
+}

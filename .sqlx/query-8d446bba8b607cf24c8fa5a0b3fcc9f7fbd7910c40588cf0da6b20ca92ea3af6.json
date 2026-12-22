@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE sink_job SET next_at = ? WHERE id IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "8d446bba8b607cf24c8fa5a0b3fcc9f7fbd7910c40588cf0da6b20ca92ea3af6"
+}

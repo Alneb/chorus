@@ -152,7 +152,7 @@ mod tests {
         let new_m3u = target.path().join("lists/owner/Night.m3u8");
         let text = std::fs::read_to_string(&new_m3u).unwrap();
         for s in ["Sync/1.opus", "Sync/2.opus"] {
-            let rel = super::super::sync::relative_to(new_m3u.parent().unwrap(), &dir.path().join(s));
+            let rel = super::super::location::relative_to(new_m3u.parent().unwrap(), &dir.path().join(s));
             assert!(text.lines().any(|l| Path::new(l) == rel), "{} in {text}", rel.display());
         }
         let entries = store.playlist_entries(owner, p).await.unwrap();

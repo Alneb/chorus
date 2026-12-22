@@ -161,6 +161,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | The extractor's automatic updates: status, history, hold, check now (admin) | web only: administration stays on the web |  |  |
 | The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) | web only: administration stays on the web |  |  |
 | Background jobs and every user's scrobble accounts (admin) | web only: administration stays on the web |  |  |
+| What the server does by itself: each job, how it last went, run it now, stop it (admin) | web only: administration stays on the web |  |  |
 | Server settings, with undo (admin) | web only: administration stays on the web |  |  |
 | Library folders (admin) | web only: administration stays on the web |  |  |
 

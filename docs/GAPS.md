@@ -54,17 +54,17 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 59 | 8 | 3 | 70 |
+| A: base schema + close-out | 60 | 9 | 1 | 70 |
 | B: discovery (M8 stream tier) | 20 | 18 | 23 | 61 |
 | C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
 | D: web (M6) | 23 | 12 | 18 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 11 | 29 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 8 | 33 | 47 |
-| **all** | 170 | 68 | 122 | 360 |
+| **all** | 171 | 69 | 120 | 360 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 35 | 4 | 15 | 54 |
+| M1 | 36 | 5 | 13 | 54 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 42 | 12 | 7 | 61 |
 | M4 | 21 | 8 | 17 | 46 |
@@ -295,8 +295,8 @@ would belong to.
 | G-229 | missing | M5 | E | The organiser AI: the learned confidence scorer (MusicBrainz-dump pairs extracted once on the laptop, synthetic transcodes, review decisions as labels, a hand-labelled holdout) and the local LLM for messy filenames on the homeserver after a benchmark (owner, session 005) | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-230 | missing | M5 | E | slskd/Soulseek as a lossless acquisition source (owner, session 001: "slskd, everything") | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-231 | done | M6 | D | chorusd serves the built web UI, so the `/pair` approval page is reachable without a separate web server (open since session 004) **Built (2026-12-12): `chorusd --web DIR` / `CHORUS_WEB`, in the image by default; strict content security policy** | [AUDIT](history/AUDIT-owner-requests.md) |
-| G-232 | missing | M1 | A | The perf review's open findings (research/16): identify off the writer, a `title_key` column, the TUI window, lazy art sources and blocking probes, the hourly playlist re-match retrying every unresolved entry, single-flight transcodes, perf harness `--mode rescan`/`snapshot` and a wider request mix (the rescan findings closed: the owner says full rescans are rare) | [AUDIT](history/AUDIT-owner-requests.md) |
-| G-233 | missing | M1 | A | Real-client checks before the deploy: Cast plays a signed stream URL; Symfonium and Feishin play with an apiKey (PLAN §11) | [AUDIT](history/AUDIT-owner-requests.md) |
+| G-232 | done | M1 | A | The perf review's open findings (research/16): identify off the writer, a `title_key` column, the TUI window, lazy art sources and blocking probes, the hourly playlist re-match retrying every unresolved entry, single-flight transcodes, perf harness `--mode rescan`/`snapshot` and a wider request mix (the rescan findings closed: the owner says full rescans are rare) **Done (2026-12-22):** a scan compares the library while others write, and holds the writer only for what comes of it; deliveries are claimed in one statement. The rest was already in: a title key per listen, only the rows the terminal shows, covers looked for one source at a time off the async threads, one transcode for several askers, playlist entries retried only when the library changed, first sync and covers in the harness. | [AUDIT](history/AUDIT-owner-requests.md) |
+| G-233 | partial | M1 | A | Real-client checks before the deploy: Cast plays a signed stream URL; Symfonium and Feishin play with an apiKey (PLAN §11) **Checked (2026-12-22):** Feishin 1.17.0 (its web version, in a browser) logs in with the app password, lists, searches, plays, seeks and scrobbles; for that `/rest` and `/jellyfin` now answer pages of other addresses. A signed stream and cover open in a page of another address with no login, seeking too, as a Cast receiver asks for them; a forged one is refused. Left: Symfonium, on a phone | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-234 | done | M2 | A | Last.fm without Pro (since 2026-12-01 read methods and `track.love`/`unlove` answer error 33 "Pro Required"; `track.scrobble`, `updateNowPlaying` and `auth.*` stay free; measured with the owner's key 2026-12-11): classify error 33 as its own `ProRequired`, stop queueing loves/unloves to a key without Pro, one alert instead of a failed job per love, the `user.getRecentTracks` backfill refused with a clear message (import the export file instead), Last.fm similar artists off for discovery **Built (2026-12-22):** error 33 stops loves for that account for a week, with one alert | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-235 | partial | M4 | E | MusicBrainz matching of the owned library: releases, recordings and artists looked up (by the MBIDs and ISRCs the files carry, then by search with the confidence rules), MBIDs stored as evidence with their source, results proposed in the review inbox (tag writes stay manual); feeds relations, works, genres and the Cover Art Archive (found missing 2026-12-11: only listens are looked up today) **Built (session 017):** MD1.5–MD1.6: the MusicBrainz source in `chorus-metadata-sources`, `rules::release`, the matching sweep (off with MusicBrainz off) and `chorusd metadata match`; sure links, doubtful ones as `match_mb` review items. Left: a real run, the measures, relations/works/genres. | [IDENTITY](design/IDENTITY.md) |
 | G-236 | done | — | A | Cohesion per file: function groups (shared calls, `self` fields, file types, SQL tables), LCOM4 components plus Louvain communities tested against a shuffled null model; split candidates ratcheted in debt.py (`split_candidates`) and listed with their cut lines in docs/reports/COHESION.md (owner, 2026-12-11: scripts for cohesion, debt and gaps). **Built (session 015):** docs/scripts/cohesion.py on the shared scanner rustscan.py | [DEBT](reports/DEBT.md), [COHESION](reports/COHESION.md) |

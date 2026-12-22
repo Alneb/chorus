@@ -49,10 +49,6 @@ fn device_name() -> String {
     if cfg!(target_os = "android") { "chorus on a phone".into() } else { login::default_device_name("app") }
 }
 
-fn gate_of(gate: Option<String>) -> Result<Option<Gate>, String> {
-    gate.as_deref().map(str::trim).filter(|g| !g.is_empty()).map(Gate::parse).transpose().map_err(|e| e.to_string())
-}
-
 /// What the connect screen offers for one server: its ways in and the name this device gets.
 #[derive(Debug, Serialize)]
 pub struct Connect {
@@ -84,7 +80,7 @@ impl From<LoginError> for Trouble {
 
 #[tauri::command]
 pub async fn server_offers(server: String, gate: Option<String>) -> Result<Connect, Trouble> {
-    let gate = gate_of(gate).map_err(|message| Trouble::Failed { message })?;
+    let gate = Gate::typed(gate.as_deref()).map_err(|e| Trouble::Failed { message: e.to_string() })?;
     let offers = Server::gated(&server, gate)?.offers().await?;
     Ok(Connect { offers, device_name: device_name() })
 }
@@ -120,7 +116,7 @@ pub async fn log_in(
     prompts: Channel<Shown>,
     shared: State<'_, Arc<Shared>>,
 ) -> Result<(), String> {
-    let gate = gate_of(gate)?;
+    let gate = Gate::typed(gate.as_deref()).map_err(|e| e.to_string())?;
     let name = name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).unwrap_or_else(device_name);
     let path = shared.credentials();
     let fresh = path.with_extension("new.json");

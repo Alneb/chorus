@@ -100,7 +100,7 @@ clap = { version = "4", features = ["derive", "env"] }
 anyhow = "1"
 axum = "0.8"
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.7", features = ["fs", "trace", "compression-gzip"] }
+tower-http = { version = "0.7", features = ["fs", "trace", "compression-gzip", "cors"] }
 md-5 = "0.11"
 hex = "0.4"
 tokio-stream = "0.1"

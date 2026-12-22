@@ -52,6 +52,11 @@ impl Gate {
         Self::new(name, value)
     }
 
+    /// [`Self::parse`] for a field that may be left empty.
+    pub fn typed(field: Option<&str>) -> Result<Option<Self>, GateError> {
+        field.map(str::trim).filter(|line| !line.is_empty()).map(Self::parse).transpose()
+    }
+
     pub fn name(&self) -> &str {
         self.name.as_str()
     }

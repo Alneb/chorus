@@ -110,12 +110,8 @@ fn parse(said: &str) -> Result<Option<Level>, Failed> {
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::path::LibRoot;
-    use chorus_store::testutil::store_with_lib;
-
     use super::*;
-    use crate::scanner::Scanner;
-    use crate::testutil::wav;
+    use crate::testutil::a_song_away;
 
     const SAID: &str = "[Parsed_ebur128_0 @ 0x5] Summary:\n\n  Integrated loudness:\n    I:          -9.8 LUFS\n    Threshold: -20.0 LUFS\n\n  Loudness range:\n    LRA:         5.1 LU\n\n  True peak:\n    Peak:        0.4 dBFS\n";
 
@@ -123,18 +119,12 @@ mod tests {
     /// is remembered as such, and the ones behind it in the queue still get their turn.
     #[tokio::test]
     async fn a_file_that_is_away_is_asked_again() {
-        let (store, dir) = store_with_lib().await;
-        let lib = dir.path().join("lib");
-        for song in ["Music/A/1.wav", "Music/A/2.wav"] {
-            wav(&lib.join(song));
-        }
-        Scanner::new(store.clone(), LibRoot::new(&lib).unwrap()).scan().await.unwrap();
-        std::fs::rename(lib.join("Music/A/1.wav"), dir.path().join("away.wav")).unwrap();
+        let (store, _dir, bring_back) = a_song_away().await;
         // A program that fails on every file.
         let fails = Path::new("false");
         assert_eq!(measure(&store, fails).await.unwrap(), 1, "the one that is there");
         assert_eq!(measure(&store, fails).await.unwrap(), 0, "remembered");
-        std::fs::rename(dir.path().join("away.wav"), lib.join("Music/A/1.wav")).unwrap();
+        bring_back();
         assert_eq!(measure(&store, fails).await.unwrap(), 1, "back, and asked");
     }
 

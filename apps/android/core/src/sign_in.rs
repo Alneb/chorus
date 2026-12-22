@@ -27,10 +27,6 @@ pub fn address(typed: &str) -> String {
     }
 }
 
-fn gate_of(gate: Option<String>) -> Result<Option<Gate>, Trouble> {
-    gate.as_deref().map(str::trim).filter(|g| !g.is_empty()).map(Gate::parse).transpose().map_err(Trouble::of)
-}
-
 impl From<LoginError> for Trouble {
     fn from(e: LoginError) -> Self {
         match e {
@@ -41,7 +37,7 @@ impl From<LoginError> for Trouble {
 }
 
 pub async fn ways(server: &str, gate: Option<String>) -> Result<Ways, Trouble> {
-    let offers = Server::gated(&address(server), gate_of(gate)?)?.offers().await?;
+    let offers = Server::gated(&address(server), Gate::typed(gate.as_deref()).map_err(Trouble::of)?)?.offers().await?;
     Ok(Ways { password: offers.password, pairing: offers.pairing, idp: offers.idp })
 }
 
@@ -71,9 +67,17 @@ pub async fn log_in(
             expires_in: p.expires_in.as_secs(),
         });
     };
-    let done = login::log_in_with(&fresh, &address(&server), gate_of(gate)?, way, &device, false, show)
-        .await
-        .map_err(Trouble::of)?;
+    let done = login::log_in_with(
+        &fresh,
+        &address(&server),
+        Gate::typed(gate.as_deref()).map_err(Trouble::of)?,
+        way,
+        &device,
+        false,
+        show,
+    )
+    .await
+    .map_err(Trouble::of)?;
     tracing::info!(device = %done.device, "signed in");
     let stored = credentials::load(&fresh).map_err(Trouble::of)?.remove(&done.server);
     let stored = stored.ok_or_else(|| Trouble::of("the login wasn't stored"))?;

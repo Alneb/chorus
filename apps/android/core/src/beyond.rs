@@ -52,6 +52,7 @@ pub struct Card {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[expect(clippy::struct_field_names, reason = "a shelf of cards is its cards")]
 pub struct Cards {
     pub title: String,
     pub cards: Vec<Card>,

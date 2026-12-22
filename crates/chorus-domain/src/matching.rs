@@ -123,10 +123,9 @@ pub struct Score {
     pub value: f64,
     /// `None`: the names are too far apart, or the lengths veto it.
     pub quality: Option<MatchQuality>,
-    /// Both lengths known and within [`LENGTH_GRACE_MS`].
-    pub length_agrees: bool,
-    /// The title is equal, nothing cut, and so is the name of an album it is on.
-    pub album_agrees: bool,
+    /// Something besides the names says it is the song: both lengths known and within
+    /// [`LENGTH_GRACE_MS`], or the title equal, nothing cut, and the name of an album it is on too.
+    pub confirmed: bool,
     /// The same song in another take: the lengths veto it, or one is a concert and the other isn't.
     pub another_version: bool,
     /// The same song beyond doubt, so nobody is asked: the title equal, the artist equal up to its
@@ -141,7 +140,7 @@ impl Score {
     pub fn accepted(&self) -> bool {
         self.value >= ACCEPT
             && match self.quality {
-                Some(MatchQuality::Low) => self.length_agrees || self.album_agrees,
+                Some(MatchQuality::Low) => self.confirmed,
                 Some(q) => q.rank() >= MatchQuality::Medium.rank(),
                 None => false,
             }
@@ -338,7 +337,7 @@ pub fn score(text: &ListenText, c: &Candidate) -> Score {
     let clear =
         !another_take && t_edits == 0 && !t_det && a_edits == 0 && length.is_none_or(|(_, _, d)| d <= CLEAR_LENGTH_MS);
     let another_version = vetoed || another_take;
-    Score { value, quality, length_agrees, album_agrees, another_version, clear, why: why.join(", ") }
+    Score { value, quality, confirmed: length_agrees || album_agrees, another_version, clear, why: why.join(", ") }
 }
 
 /// MusicBrainz hits that are good enough, best first. Ties keep MusicBrainz's own order (its
@@ -465,7 +464,7 @@ mod tests {
         assert!(!s.accepted());
         assert!(s.why.contains("89 s apart (another version)"), "{}", s.why);
         let s = score(&text("Pink Floyd", "Echoes", None, Some(1420)), &studio);
-        assert!(s.accepted() && !s.length_agrees, "9 s apart: still accepted on the names, {s:?}");
+        assert!(s.accepted() && !s.confirmed, "9 s apart: still accepted on the names, {s:?}");
     }
 
     #[test]

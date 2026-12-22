@@ -323,9 +323,7 @@ impl Scanner {
     ) -> Result<IdentifyReport, ScanError> {
         self.report(started_at, ScanStage::Identify, 0, None);
         info!(stage = "identify", "merging recordings that are one, grouping editions");
-        let mut tx = self.store.write().await?;
-        let found = tx.identify().await?;
-        tx.commit().await?;
+        let found = self.store.identify().await?;
         info!(
             stage = "identify",
             recordings_merged = found.recordings_merged,

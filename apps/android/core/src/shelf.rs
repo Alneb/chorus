@@ -116,7 +116,7 @@ impl Shelf {
             title: t.title.clone(),
             artist: t.artist.clone(),
             album: t.album.clone(),
-            album_id: self.library.by_edition.get(&t.album_id).map(|a| a.to_string()),
+            album_id: self.library.by_edition.get(&t.album_id).map(ToString::to_string),
             cover: Some(t.album_id.to_string()),
             number: None,
             disc: None,
@@ -583,7 +583,7 @@ pub mod tests {
         now.here = Arc::new(HashSet::from([n(2)]));
         let titles = |songs: Vec<Song>| songs.into_iter().map(|s| s.title).collect::<Vec<_>>();
         assert_eq!(titles(now.changed(&before)), ["apple"]);
-        assert!(now.changed(&now).is_empty());
+        assert_eq!(now.changed(&now), []);
         let here: Vec<_> = now.albums(&by("title")).into_iter().map(|a| (a.here, a.songs)).collect();
         assert_eq!(here, [(1, 2), (0, 1)]);
         assert_eq!(now.artists(&Sorting::default())[0].here, 1);

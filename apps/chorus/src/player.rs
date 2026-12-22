@@ -55,6 +55,7 @@ pub enum Freshness {
 
 /// What the page draws.
 #[derive(Debug, Serialize)]
+#[expect(clippy::struct_excessive_bools, reason = "what the page draws, each by itself")]
 pub struct View {
     /// Only when it isn't the one sent last: it can be thousands of songs, and a view goes out
     /// every second.

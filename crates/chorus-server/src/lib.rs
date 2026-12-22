@@ -37,6 +37,19 @@ use chorus_services::hearing::Ears;
 use chorus_services::scanner::Scanner;
 use chorus_store::Store;
 use tokio_util::sync::CancellationToken;
+use tower_http::cors::{AllowHeaders, Any, CorsLayer};
+
+/// Lets a player that is a web page of another address (Feishin, a Cast receiver) read what it asks the
+/// Subsonic and Jellyfin doors for. Nothing is given away: those take a key in the request and never a
+/// cookie, so a page can only do what whoever wrote the key into it could.
+pub fn from_any_page() -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(Any)
+        .allow_headers(AllowHeaders::mirror_request())
+        .expose_headers(Any)
+        .max_age(std::time::Duration::from_secs(24 * 60 * 60))
+}
 
 /// Read a secret from a file: the first line, trimmed. The value is never logged.
 pub fn read_secret(path: &Path) -> anyhow::Result<String> {

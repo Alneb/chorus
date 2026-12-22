@@ -288,7 +288,7 @@ async fn a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy() {
     }
     let dir = tempfile::tempdir().unwrap();
     let mirror = server.mirror(dir.path()).await;
-    let r = SyncEngine::new(server.api(), mirror.clone()).with_list_page(2).pass().await.unwrap();
+    let r = SyncEngine::new(server.api(), mirror.clone()).with_pages(2, u32::MAX).pass().await.unwrap();
     assert!(r.snapshot && fired.load(Ordering::SeqCst), "{r:?}");
 
     let on_server = server.api().snapshot_recordings(0, 200).await.unwrap().items;

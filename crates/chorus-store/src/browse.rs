@@ -168,7 +168,12 @@ fn year_of(v: Option<i64>) -> Option<i32> {
 /// Ids as a JSON array, for `IN (SELECT value FROM json_each(?))`: one bound parameter however
 /// many ids, so the hydrating queries stay static (and compile-time checked).
 pub(crate) fn id_list(ids: &[i64]) -> Result<String> {
-    serde_json::to_string(ids).map_err(|e| StoreError::Db(sqlx::Error::Encode(Box::new(e))))
+    json_list(ids)
+}
+
+/// [`id_list`] for rows of several columns: `value ->> 0`, `value ->> 1`.
+pub(crate) fn json_list<T: serde::Serialize>(rows: &[T]) -> Result<String> {
+    serde_json::to_string(rows).map_err(|e| StoreError::Db(sqlx::Error::Encode(Box::new(e))))
 }
 
 /// Put hydrated rows back in the order their ids were selected in (SQL `IN` has no order).

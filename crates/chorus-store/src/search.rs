@@ -249,16 +249,7 @@ impl Store {
     /// is rebuilt when this moves: it catches writes from other processes too (`chorusd scan`
     /// run beside a server), which the in-process change notifier cannot see.
     pub async fn library_generation(&self) -> Result<i64> {
-        // The partial index `change_library` holds only these entities (the WHERE must stay the
-        // index's, word for word, for SQLite to use it): one index entry, however many listens
-        // and likes came after the last library change (research/16 finding 5).
-        Ok(sqlx::query_scalar!(
-            r#"SELECT seq AS "seq!: i64" FROM change WHERE entity IN ('artist', 'release', 'recording', 'assets')
-               ORDER BY seq DESC LIMIT 1"#
-        )
-        .fetch_optional(self.reader())
-        .await?
-        .unwrap_or(0))
+        generation(&mut *self.reader().acquire().await?).await
     }
 
     /// When the shared library last changed: the time of [`Self::library_generation`]'s entry.
@@ -272,4 +263,18 @@ impl Store {
         .await?;
         Ok(at.map(UnixMs))
     }
+}
+
+/// [`Store::library_generation`], on this connection.
+pub(crate) async fn generation(conn: &mut sqlx::sqlite::SqliteConnection) -> Result<i64> {
+    // The partial index `change_library` holds only these entities (the WHERE must stay the
+    // index's, word for word, for SQLite to use it): one index entry, however many listens
+    // and likes came after the last library change (research/16 finding 5).
+    Ok(sqlx::query_scalar!(
+        r#"SELECT seq AS "seq!: i64" FROM change WHERE entity IN ('artist', 'release', 'recording', 'assets')
+               ORDER BY seq DESC LIMIT 1"#
+    )
+    .fetch_optional(conn)
+    .await?
+    .unwrap_or(0))
 }

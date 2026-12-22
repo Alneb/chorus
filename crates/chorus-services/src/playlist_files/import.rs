@@ -39,8 +39,9 @@ use chorus_domain::time::UnixMs;
 use chorus_store::{NewEntry, Place, Store, StoreError};
 
 use super::links::{links_of, play_links};
+use super::location::{FileAt, stored_hints};
 use super::places::Places;
-use super::sync::{FileAt, SyncError, match_entry, read_edit, stored_hints};
+use super::sync::{SyncError, match_entry, read_edit};
 use super::{Doc, Format};
 use crate::scrobble::resolve::FindCache;
 

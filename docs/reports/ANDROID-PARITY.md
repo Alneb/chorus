@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 52 done, 0 partial, 0 missing, of 52; and 25 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 52 done, 0 partial, 0 missing, of 52; and 26 left to the web on purpose.
 
 ## Missing (0)
 
@@ -66,7 +66,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
-## Left to the web (25)
+## Left to the web (26)
 
 - Download folder, name pattern preview and format (administration stays on the web)
 - Where each value came from: every source's claims and the links (sources explorer) (curating the library stays on the web)
@@ -91,5 +91,6 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - The extractor's automatic updates: status, history, hold, check now (admin) (administration stays on the web)
 - The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) (administration stays on the web)
 - Background jobs and every user's scrobble accounts (admin) (administration stays on the web)
+- What the server does by itself: each job, how it last went, run it now, stop it (admin) (administration stays on the web)
 - Server settings, with undo (admin) (administration stays on the web)
 - Library folders (admin) (administration stays on the web)

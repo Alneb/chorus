@@ -257,7 +257,8 @@ mod tests {
     fn without_the_server_only_what_is_here_is_offered() {
         let mut shelf = crate::shelf::tests::shelf();
         assert!(rows(&shelf, "home", true).is_empty(), "nothing is here");
-        shelf.here = Arc::new(shelf.library.albums.values().flat_map(|a| a.tracks.first().copied()).take(1).collect());
+        shelf.here =
+            Arc::new(shelf.library.albums.values().filter_map(|a| a.tracks.first().copied()).take(1).collect());
         assert_eq!(rows(&shelf, "home", true).len(), 2);
         assert_eq!(rows(&shelf, "albums", true).len(), 1);
     }

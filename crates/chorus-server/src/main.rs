@@ -299,7 +299,8 @@ async fn check_read_only(
 fn every_door(subsonic: Arc<SubsonicState>, api: Arc<ApiState>) -> axum::Router {
     let lb = Arc::new(chorus_lb::LbState { scrobbles: api.scrobbles.clone() });
     let jellyfin = chorus_server::jellyfin::router(&api);
-    chorus_subsonic::router(subsonic).merge(jellyfin).merge(chorus_api::router(api)).merge(chorus_lb::router(lb))
+    let players = chorus_subsonic::router(subsonic).merge(jellyfin).layer(chorus_server::from_any_page());
+    players.merge(chorus_api::router(api)).merge(chorus_lb::router(lb))
 }
 
 /// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.

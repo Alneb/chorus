@@ -310,18 +310,12 @@ impl SyncEngine {
         self.progress.subscribe()
     }
 
-    /// Smaller snapshot pages (tests that interleave server edits with a full copy; very slow
-    /// links). Clamped to 1..=[`LIST_PAGE`].
+    /// Smaller pages of the library's lists and of the likes, for tests of edits in the middle of a copy
+    /// and of lists longer than one answer.
     #[must_use]
-    pub fn with_list_page(mut self, n: u32) -> Self {
-        self.list_page = n.clamp(1, LIST_PAGE);
-        self
-    }
-
-    /// Fewer likes at a time (tests of a list longer than one answer).
-    #[must_use]
-    pub fn with_likes_page(mut self, n: u32) -> Self {
-        self.likes_page = n.clamp(1, MAX_LIKES);
+    pub fn with_pages(mut self, lists: u32, likes: u32) -> Self {
+        self.list_page = lists.clamp(1, LIST_PAGE);
+        self.likes_page = likes.clamp(1, MAX_LIKES);
         self
     }
 

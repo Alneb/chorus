@@ -152,16 +152,12 @@ impl Op {
 
     /// The documents it changes in the mirror.
     fn changes(&self) -> Vec<DocKey> {
-        match self {
-            Self::Like { .. } => vec![DocKey::Likes],
-            Self::Star { .. } => vec![DocKey::Stars],
-            Self::Rate { .. } => vec![DocKey::Ratings],
-            Self::Exclude { .. } => vec![DocKey::Exclusions],
-            Self::AddEntries { playlist, .. }
-            | Self::RemoveEntries { playlist, .. }
-            | Self::CreatePlaylist { playlist, .. }
-            | Self::RenamePlaylist { playlist, .. }
-            | Self::MoveEntries { playlist, .. } => vec![DocKey::Playlist(*playlist), DocKey::Playlists],
+        match self.subject() {
+            Subject::Like(_) => vec![DocKey::Likes],
+            Subject::Star(_) => vec![DocKey::Stars],
+            Subject::Rating(_) => vec![DocKey::Ratings],
+            Subject::Exclusion(_) => vec![DocKey::Exclusions],
+            Subject::Playlist(playlist) => vec![DocKey::Playlist(playlist), DocKey::Playlists],
         }
     }
 

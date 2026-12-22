@@ -15,7 +15,6 @@
 //!   [`super::spotify::MIN_PLAYED_MS`] was skipped, and is no listen. A longer gap that a song may outlast
 //!   is passed on as `played`, for the core to judge.
 
-use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek};
 use std::path::Path;
 
@@ -23,7 +22,7 @@ use chorus_domain::listen::ImportSource;
 use chorus_domain::time::{DurationMs, UnixMs};
 use serde_json::Value;
 
-use super::json_stream::{each_in_array, peek_first};
+use super::json_stream::{self, each_in_array, peek_first};
 use super::spotify::MIN_PLAYED_MS;
 use super::{ExternalListen, ImportError, ImportReport, ListenTime, RowResult, SkipReason, base, require_text, text};
 
@@ -35,12 +34,8 @@ const LONG_ENOUGH_MS: u64 = 4 * 60 * 1000;
 
 /// The download itself (`takeout-….zip`), or the history file out of it.
 pub fn parse_path(path: &Path, emit: &mut dyn FnMut(ExternalListen)) -> Result<ImportReport, ImportError> {
-    let mut r = BufReader::new(File::open(path)?);
-    if r.fill_buf()?.starts_with(b"PK\x03\x04") {
-        drop(r);
-        return parse_zip(File::open(path)?, emit);
-    }
-    parse_reader(r, emit)
+    let (r, zipped) = json_stream::open(path)?;
+    if zipped { parse_zip(r, emit) } else { parse_reader(r, emit) }
 }
 
 /// One history file.

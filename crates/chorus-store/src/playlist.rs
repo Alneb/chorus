@@ -790,10 +790,18 @@ impl WriteTx {
         let (f, name) = (folder.raw(), name_ok(name)?);
         let r = sqlx::query!("UPDATE playlist_folder SET name = ? WHERE id = ? AND name <> ?", name, f, name)
             .execute(self.conn())
-            .await
-            .map_err(StoreError::from)
-            .map_err(taken)?;
-        if r.rows_affected() > 0 {
+            .await;
+        self.folder_edited(owner, folder, r).await
+    }
+
+    /// Tell what changed with a folder, when its name was free and it wasn't so already.
+    async fn folder_edited(
+        &mut self,
+        owner: UserId,
+        folder: PlaylistFolderId,
+        edit: Result<sqlx::sqlite::SqliteQueryResult, sqlx::Error>,
+    ) -> Result<()> {
+        if edit.map_err(StoreError::from).map_err(taken)?.rows_affected() > 0 {
             self.folders_changed(owner);
             self.touch_folder_tree(folder).await?;
         }
@@ -826,14 +834,8 @@ impl WriteTx {
         }
         let r = sqlx::query!("UPDATE playlist_folder SET parent_id = ? WHERE id = ? AND parent_id IS NOT ?", to, f, to)
             .execute(self.conn())
-            .await
-            .map_err(StoreError::from)
-            .map_err(taken)?;
-        if r.rows_affected() > 0 {
-            self.folders_changed(owner);
-            self.touch_folder_tree(folder).await?;
-        }
-        Ok(())
+            .await;
+        self.folder_edited(owner, folder, r).await
     }
 
     /// Delete one of `owner`'s folders. With [`FolderContents::Keep`] nothing in it is lost: its

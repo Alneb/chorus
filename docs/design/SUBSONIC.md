@@ -74,6 +74,11 @@ DB=~/.local/share/chorus/chorus.db
 ```
 Point Symfonium or Feishin at `http://<host>:4533`, user `owner`, the device's app password (or its API key).
 
+Players that are web pages (Feishin's web version) may be served from any address: `/rest` and `/jellyfin`
+allow it (CORS), since they take a key in the request and never the browser's session. `/api`, `/auth` and
+`/1` don't. Checked with Feishin 1.17.0 on 2026-12-22: login, lists, search, playing, seeking, scrobbles.
+[G-233]
+
 ## Measured on the real library (loopback, release build, 2026-12-08)
 - `getArtists`: 454 artists in 32 index letters, **2.3 ms**.
 - `search3` with an empty query (the whole library: 825 albums, 454 artists, 2,731 songs): **48–68 ms**.

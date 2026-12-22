@@ -27,6 +27,7 @@ use crate::views::{
 use crate::words;
 
 #[derive(uniffi::Object)]
+#[expect(missing_debug_implementations, reason = "it holds a login and a foreign listener")]
 pub struct Chorus {
     runtime: Runtime,
     /// The app's own folder: the login, the mirror, covers, music kept offline.

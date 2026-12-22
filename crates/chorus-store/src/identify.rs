@@ -13,6 +13,9 @@
 //!    when the facts turn doubtful again; a pair nobody judged (a bucket too large) stays open.
 //! 5. Never again: a pair whose merge was undone, or whose review was rejected, is skipped.
 //!
+//! [`Store::identify`] does 1 to 3's reading and judging on a read connection: on a large library that
+//! takes seconds, and whoever writes meanwhile (a play, a love) doesn't wait for it.
+//!
 //! Idempotent: a second run over an unchanged library merges nothing and opens nothing.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -25,9 +28,11 @@ use chorus_metadata::rules::{
 };
 use serde::Deserialize;
 use serde_json::Value;
+use sqlx::sqlite::SqliteConnection;
 
 use crate::merge::{Actor, Decision, MergeKind};
-use crate::{Result, WriteTx};
+use crate::search::generation;
+use crate::{Result, Store, WriteTx};
 
 /// A bucket larger than this is not judged pair by pair (a title like "Intro" by one artist
 /// across 300 albums); its pairs would be noise. Logged by the caller through the report.
@@ -197,7 +202,6 @@ fn judge_buckets<F>(
     cands: &[Candidate<F>],
     buckets: impl IntoIterator<Item = Vec<usize>>,
     judge: impl Fn(&F, &F) -> (Verdict, Vec<Evidence>),
-    report: &mut IdentifyReport,
 ) -> Judging {
     let mut out = Judging::default();
     for bucket in buckets {
@@ -205,7 +209,6 @@ fn judge_buckets<F>(
             continue;
         }
         if bucket.len() > MAX_BUCKET {
-            report.buckets_skipped += 1;
             out.skipped.push(bucket.into_iter().collect());
             continue;
         }
@@ -225,12 +228,163 @@ fn judge_buckets<F>(
     out
 }
 
+/// What the index knows about these recordings (a JSON id list; `None`: every one), by id.
+async fn recording_candidates(
+    conn: &mut SqliteConnection,
+    only: Option<String>,
+) -> Result<Vec<Candidate<RecordingFacts>>> {
+    let rows = sqlx::query!(
+            r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String", r.duration_ms,
+                      (SELECT text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1) AS "title?: String",
+                      (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = r.credit_id) AS "artists!: String",
+                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'isrc') AS "isrcs!: String",
+                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'mb') AS "mbids!: String",
+                      (SELECT json_group_array(json_object('release', t.release_id, 'disc', m.position, 'number', t.position,
+                                'title', (SELECT a.text FROM release_alias a WHERE a.release_id = t.release_id AND a.is_primary = 1),
+                                'kind', g.primary_type, 'types', json(g.secondary_types),
+                                'others', NOT EXISTS (SELECT 1 FROM artist_credit_part mine JOIN artist_credit_part theirs
+                                  ON theirs.artist_id = mine.artist_id
+                                  WHERE mine.credit_id = r.credit_id AND theirs.credit_id IN (rel.credit_id, g.credit_id))))
+                         FROM track t JOIN medium m ON m.id = t.medium_id JOIN release rel ON rel.id = t.release_id
+                         JOIN release_group g ON g.id = rel.release_group_id
+                        WHERE t.recording_id = r.id) AS "albums!: String",
+                      (SELECT group_concat(a.text, ' | ') FROM track t JOIN release_alias a ON a.release_id = t.release_id
+                        WHERE t.recording_id = r.id) AS "release_titles?: String"
+               FROM recording r WHERE ?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)) ORDER BY r.id"#,
+            only
+        )
+        .fetch_all(conn)
+        .await?;
+    rows.into_iter()
+        .map(|r| {
+            let albums = on_albums(&r.albums)?;
+            let title = r.title.as_deref().unwrap_or_default();
+            let says: Vec<AlbumSays> = albums.iter().map(|a| a.says(title)).collect();
+            let facts = RecordingFacts {
+                mbids: texts(&r.mbids),
+                isrcs: texts(&r.isrcs),
+                artists: ids(&r.artists),
+                title: Title::parse(title),
+                duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
+                releases: albums
+                    .iter()
+                    .map(|a| Placement { release: a.release, at: a.number.map(|n| (a.disc, n)) })
+                    .collect(),
+                heard_on: HeardOn::of(&says),
+                albums: albums.iter().filter_map(|a| a.title.as_deref()).map(album_key).collect(),
+                remastered: [r.title.as_deref(), r.release_titles.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(mentions_remaster),
+            };
+            Ok(Candidate { id: r.id, uuid: r.uuid, facts })
+        })
+        .collect()
+}
+
+/// Every recording, judged against those it may be one with.
+async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Read<RecordingFacts>> {
+    let cands = recording_candidates(conn, None).await?;
+    let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, c) in cands.iter().enumerate() {
+        let f = &c.facts;
+        for v in &f.isrcs {
+            buckets.entry(format!("isrc\u{1f}{v}")).or_default().push(i);
+        }
+        for v in &f.mbids {
+            buckets.entry(format!("mb\u{1f}{v}")).or_default().push(i);
+        }
+        let core = f.title.core_key();
+        if !core.is_empty() {
+            let key = format!("text\u{1f}{:?}\u{1f}{}", f.artists, core.as_str());
+            buckets.entry(key).or_default().push(i);
+        }
+    }
+    let judging = judge_buckets(&cands, buckets.into_values(), identity::judge_recordings);
+    Ok(Read { cands, judging })
+}
+
+/// Every album, judged against those it may be an edition of.
+async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<GroupFacts>> {
+    let rows = sqlx::query!(
+            r#"SELECT g.id AS "id!: i64", g.uuid AS "uuid!: String", g.mbid,
+                      (SELECT a.text FROM release r JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1
+                        WHERE r.release_group_id = g.id ORDER BY r.id = g.default_release_id DESC, r.id LIMIT 1) AS "title?: String",
+                      (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = g.credit_id) AS "artists!: String",
+                      (SELECT json_group_array(t.recording_id) FROM release r JOIN track t ON t.release_id = r.id
+                        WHERE r.release_group_id = g.id) AS "recordings!: String"
+               FROM release_group g ORDER BY g.id"#
+        )
+        .fetch_all(conn)
+        .await?;
+    let cands: Vec<Candidate<GroupFacts>> = rows
+        .into_iter()
+        .map(|r| Candidate {
+            id: r.id,
+            uuid: r.uuid,
+            facts: GroupFacts {
+                mbid: r.mbid,
+                artists: ids(&r.artists),
+                title: Title::parse(r.title.as_deref().unwrap_or_default()),
+                recordings: ids(&r.recordings),
+            },
+        })
+        .collect();
+    let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, c) in cands.iter().enumerate() {
+        if let Some(m) = &c.facts.mbid {
+            buckets.entry(format!("mb\u{1f}{m}")).or_default().push(i);
+        }
+        let core = c.facts.title.core_key();
+        if !core.is_empty() {
+            buckets.entry(format!("text\u{1f}{:?}\u{1f}{}", c.facts.artists, core.as_str())).or_default().push(i);
+        }
+    }
+    let judging = judge_buckets(&cands, buckets.into_values(), identity::judge_groups);
+    Ok(Read { cands, judging })
+}
+
+/// Everything of one kind read and judged, for [`WriteTx::apply`].
+struct Read<F> {
+    cands: Vec<Candidate<F>>,
+    judging: Judging,
+}
+
+impl Store {
+    /// [`WriteTx::identify`], holding the writer only for what comes of it. What was judged is judged
+    /// again under the writer when the library changed meanwhile.
+    pub async fn identify(&self) -> Result<IdentifyReport> {
+        let mut report = IdentifyReport::default();
+        let (at, songs) = {
+            let mut conn = self.reader().acquire().await?;
+            (generation(&mut conn).await?, recordings_judged(&mut conn).await?)
+        };
+        let mut tx = self.write().await?;
+        let songs = if generation(tx.conn()).await? == at { songs } else { recordings_judged(tx.conn()).await? };
+        tx.apply_recordings(songs, &mut report).await?;
+        tx.commit().await?;
+
+        let (at, groups) = {
+            let mut conn = self.reader().acquire().await?;
+            (generation(&mut conn).await?, groups_judged(&mut conn).await?)
+        };
+        let mut tx = self.write().await?;
+        let groups = if generation(tx.conn()).await? == at { groups } else { groups_judged(tx.conn()).await? };
+        tx.apply_groups(groups, &mut report).await?;
+        tx.identify_tagless(&mut report).await?;
+        tx.commit().await?;
+        Ok(report)
+    }
+}
+
 impl WriteTx {
     /// Run both passes: recordings first (shared recordings are what groups editions).
     pub async fn identify(&mut self) -> Result<IdentifyReport> {
         let mut report = IdentifyReport::default();
-        self.identify_recordings(&mut report).await?;
-        self.identify_groups(&mut report).await?;
+        let songs = recordings_judged(self.conn()).await?;
+        self.apply_recordings(songs, &mut report).await?;
+        let groups = groups_judged(self.conn()).await?;
+        self.apply_groups(groups, &mut report).await?;
         self.identify_tagless(&mut report).await?;
         Ok(report)
     }
@@ -317,63 +471,11 @@ impl WriteTx {
         Ok(rows.into_iter().collect())
     }
 
-    /// What the index knows about these recordings (a JSON id list; `None`: every one), by id.
-    async fn recording_candidates(&mut self, only: Option<String>) -> Result<Vec<Candidate<RecordingFacts>>> {
-        let rows = sqlx::query!(
-            r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String", r.duration_ms,
-                      (SELECT text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1) AS "title?: String",
-                      (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = r.credit_id) AS "artists!: String",
-                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'isrc') AS "isrcs!: String",
-                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'mb') AS "mbids!: String",
-                      (SELECT json_group_array(json_object('release', t.release_id, 'disc', m.position, 'number', t.position,
-                                'title', (SELECT a.text FROM release_alias a WHERE a.release_id = t.release_id AND a.is_primary = 1),
-                                'kind', g.primary_type, 'types', json(g.secondary_types),
-                                'others', NOT EXISTS (SELECT 1 FROM artist_credit_part mine JOIN artist_credit_part theirs
-                                  ON theirs.artist_id = mine.artist_id
-                                  WHERE mine.credit_id = r.credit_id AND theirs.credit_id IN (rel.credit_id, g.credit_id))))
-                         FROM track t JOIN medium m ON m.id = t.medium_id JOIN release rel ON rel.id = t.release_id
-                         JOIN release_group g ON g.id = rel.release_group_id
-                        WHERE t.recording_id = r.id) AS "albums!: String",
-                      (SELECT group_concat(a.text, ' | ') FROM track t JOIN release_alias a ON a.release_id = t.release_id
-                        WHERE t.recording_id = r.id) AS "release_titles?: String"
-               FROM recording r WHERE ?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)) ORDER BY r.id"#,
-            only
-        )
-        .fetch_all(self.conn())
-        .await?;
-        rows.into_iter()
-            .map(|r| {
-                let albums = on_albums(&r.albums)?;
-                let title = r.title.as_deref().unwrap_or_default();
-                let says: Vec<AlbumSays> = albums.iter().map(|a| a.says(title)).collect();
-                let facts = RecordingFacts {
-                    mbids: texts(&r.mbids),
-                    isrcs: texts(&r.isrcs),
-                    artists: ids(&r.artists),
-                    title: Title::parse(title),
-                    duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
-                    releases: albums
-                        .iter()
-                        .map(|a| Placement { release: a.release, at: a.number.map(|n| (a.disc, n)) })
-                        .collect(),
-                    heard_on: HeardOn::of(&says),
-                    albums: albums.iter().filter_map(|a| a.title.as_deref()).map(album_key).collect(),
-                    remastered: [r.title.as_deref(), r.release_titles.as_deref()]
-                        .into_iter()
-                        .flatten()
-                        .any(mentions_remaster),
-                };
-                Ok(Candidate { id: r.id, uuid: r.uuid, facts })
-            })
-            .collect()
-    }
-
     /// The recordings among `ids` that are (or may be) the one `facts` describe, by the rules the
     /// scan's merges use: what a stream about to be added is judged against (`remote.rs`).
     pub(crate) async fn judge_against(&mut self, ids: &[i64], facts: &RecordingFacts) -> Result<Vec<JudgedRecording>> {
         let list = crate::browse::id_list(ids)?;
-        Ok(self
-            .recording_candidates(Some(list))
+        Ok(recording_candidates(self.conn(), Some(list))
             .await?
             .into_iter()
             .map(|c| {
@@ -384,30 +486,15 @@ impl WriteTx {
             .collect())
     }
 
-    async fn identify_recordings(&mut self, report: &mut IdentifyReport) -> Result<()> {
-        let cands = self.recording_candidates(None).await?;
-        let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
-        for (i, c) in cands.iter().enumerate() {
-            let f = &c.facts;
-            for v in &f.isrcs {
-                buckets.entry(format!("isrc\u{1f}{v}")).or_default().push(i);
-            }
-            for v in &f.mbids {
-                buckets.entry(format!("mb\u{1f}{v}")).or_default().push(i);
-            }
-            let core = f.title.core_key();
-            if !core.is_empty() {
-                let key = format!("text\u{1f}{:?}\u{1f}{}", f.artists, core.as_str());
-                buckets.entry(key).or_default().push(i);
-            }
-        }
-        let judged = judge_buckets(&cands, buckets.into_values(), identity::judge_recordings, report);
+    async fn apply_recordings(&mut self, read: Read<RecordingFacts>, report: &mut IdentifyReport) -> Result<()> {
+        let Read { cands, judging } = read;
+        report.buckets_skipped += judging.skipped.len() as u64;
         let has_mbid = |c: &Candidate<RecordingFacts>| !c.facts.mbids.is_empty();
         let conflict = |a: &RecordingFacts, b: &RecordingFacts| {
             !a.mbids.is_empty() && !b.mbids.is_empty() && !a.mbids.iter().any(|m| b.mbids.contains(m))
         };
         let done = self
-            .apply(MergeKind::Recording, ReviewKind::MergeRecordings, &cands, judged, has_mbid, |a, b| {
+            .apply(MergeKind::Recording, ReviewKind::MergeRecordings, &cands, judging, has_mbid, |a, b| {
                 conflict(&a.facts, &b.facts)
             })
             .await?;
@@ -417,46 +504,13 @@ impl WriteTx {
         Ok(())
     }
 
-    async fn identify_groups(&mut self, report: &mut IdentifyReport) -> Result<()> {
-        let rows = sqlx::query!(
-            r#"SELECT g.id AS "id!: i64", g.uuid AS "uuid!: String", g.mbid,
-                      (SELECT a.text FROM release r JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1
-                        WHERE r.release_group_id = g.id ORDER BY r.id = g.default_release_id DESC, r.id LIMIT 1) AS "title?: String",
-                      (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = g.credit_id) AS "artists!: String",
-                      (SELECT json_group_array(t.recording_id) FROM release r JOIN track t ON t.release_id = r.id
-                        WHERE r.release_group_id = g.id) AS "recordings!: String"
-               FROM release_group g ORDER BY g.id"#
-        )
-        .fetch_all(self.conn())
-        .await?;
-        let cands: Vec<Candidate<GroupFacts>> = rows
-            .into_iter()
-            .map(|r| Candidate {
-                id: r.id,
-                uuid: r.uuid,
-                facts: GroupFacts {
-                    mbid: r.mbid,
-                    artists: ids(&r.artists),
-                    title: Title::parse(r.title.as_deref().unwrap_or_default()),
-                    recordings: ids(&r.recordings),
-                },
-            })
-            .collect();
-        let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
-        for (i, c) in cands.iter().enumerate() {
-            if let Some(m) = &c.facts.mbid {
-                buckets.entry(format!("mb\u{1f}{m}")).or_default().push(i);
-            }
-            let core = c.facts.title.core_key();
-            if !core.is_empty() {
-                buckets.entry(format!("text\u{1f}{:?}\u{1f}{}", c.facts.artists, core.as_str())).or_default().push(i);
-            }
-        }
-        let judged = judge_buckets(&cands, buckets.into_values(), identity::judge_groups, report);
+    async fn apply_groups(&mut self, read: Read<GroupFacts>, report: &mut IdentifyReport) -> Result<()> {
+        let Read { cands, judging } = read;
+        report.buckets_skipped += judging.skipped.len() as u64;
         let has_mbid = |c: &Candidate<GroupFacts>| c.facts.mbid.is_some();
         let conflict = |a: &Candidate<GroupFacts>, b: &Candidate<GroupFacts>| matches!((&a.facts.mbid, &b.facts.mbid), (Some(x), Some(y)) if x != y);
         let done =
-            self.apply(MergeKind::ReleaseGroup, ReviewKind::GroupEditions, &cands, judged, has_mbid, conflict).await?;
+            self.apply(MergeKind::ReleaseGroup, ReviewKind::GroupEditions, &cands, judging, has_mbid, conflict).await?;
         report.groups_merged += done.merged;
         report.reviews_opened += done.opened;
         report.reviews_settled += done.settled;
@@ -618,10 +672,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) async fn identify(store: &Store) -> IdentifyReport {
-        let mut tx = store.write().await.unwrap();
-        let r = tx.identify().await.unwrap();
-        tx.commit().await.unwrap();
-        r
+        store.identify().await.unwrap()
     }
 
     pub(crate) async fn count(store: &Store, sql: &str) -> i64 {

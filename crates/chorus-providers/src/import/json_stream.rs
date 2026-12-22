@@ -3,13 +3,20 @@
 //! raw JSON text. Memory stays at one item however long the file is, and an item is held only up
 //! to [`MAX_ITEM`] (a line up to [`MAX_LINE`]): anything bigger is read past and reported.
 
-use std::io::{BufRead, Read};
-
-use std::io::BufReader;
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
 
 use serde_json::value::RawValue;
 
 use super::{ImportError, SkipReason};
+
+/// A file opened for reading, and whether it is a zip archive.
+pub fn open(path: &Path) -> std::io::Result<(BufReader<File>, bool)> {
+    let mut r = BufReader::new(File::open(path)?);
+    let zipped = r.fill_buf()?.starts_with(b"PK\x03\x04");
+    Ok((r, zipped))
+}
 
 /// The first non-whitespace byte (after a UTF-8 BOM), without consuming it.
 pub fn peek_first<R: BufRead>(r: &mut R) -> std::io::Result<Option<u8>> {

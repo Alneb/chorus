@@ -572,3 +572,35 @@ async fn unlinked_listens_are_linked_by_musicbrainz_and_by_hand() {
     assert!(Command::new("kill").args(["-TERM", &pid]).status().unwrap().success());
     assert!(server.0.wait().unwrap().success());
 }
+
+#[tokio::test]
+async fn a_player_in_a_web_page_may_ask_the_players_doors_and_no_other() {
+    let (lb, lfm) = (Mock::start(|_| ok("{}")).await, Mock::start(|_| ok("{}")).await);
+    let env = Env { dir: tempfile::tempdir().unwrap(), lb, lfm };
+    std::fs::write(env.dir.path().join("lastfm.secret"), "test-shared-secret\n").unwrap();
+    let library = env.dir.path().join("library");
+    std::fs::create_dir(&library).unwrap();
+    let (_server, base) = env.serve(&library).await;
+    let http = reqwest::Client::new();
+    let page = "https://player.example.invalid";
+    let allowed = |r: &reqwest::Response| r.headers().get("access-control-allow-origin").is_some();
+    for door in ["rest/ping.view", "jellyfin/System/Info/Public"] {
+        let r = http.get(format!("{base}/{door}")).header("Origin", page).send().await.unwrap();
+        assert!(allowed(&r), "{door}");
+        assert!(r.headers().get("access-control-allow-credentials").is_none(), "{door}: never with cookies");
+        let asked = http
+            .request(reqwest::Method::OPTIONS, format!("{base}/{door}"))
+            .header("Origin", page)
+            .header("Access-Control-Request-Method", "POST")
+            .header("Access-Control-Request-Headers", "authorization,x-emby-authorization")
+            .send()
+            .await
+            .unwrap();
+        assert!(asked.status().is_success() && allowed(&asked), "{door}: {asked:?}");
+        assert_eq!(asked.headers()["access-control-allow-headers"], "authorization,x-emby-authorization");
+    }
+    for door in ["api/me", "auth/login", "1/validate-token"] {
+        let r = http.get(format!("{base}/{door}")).header("Origin", page).send().await.unwrap();
+        assert!(!allowed(&r), "{door} takes the browser's session");
+    }
+}

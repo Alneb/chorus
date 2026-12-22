@@ -34,6 +34,7 @@ use tokio::sync::{RwLock, watch};
 
 /// A running core: one login's session and what its UI follows.
 #[derive(Clone)]
+#[expect(missing_debug_implementations, reason = "it holds a login")]
 pub struct Core {
     pub session: Session,
     pub snapshots: watch::Receiver<Snapshot>,
@@ -50,6 +51,7 @@ impl Core {
 }
 
 /// What every command shares.
+#[expect(missing_debug_implementations, reason = "it holds a login")]
 pub struct Shared {
     /// The app's own folder: the credentials, the mirror, covers, music kept offline, the log.
     /// Set before `launched`.
@@ -140,13 +142,11 @@ impl Shared {
         if self.core.read().await.is_some() {
             return Ok(());
         }
-        match sign_in::stored(&self.credentials()).context("the stored login can't be read")? {
-            Some(account) => self.start(account).await.context("the app could not start"),
-            None => {
-                tracing::info!("no login yet: the page asks for one");
-                Ok(())
-            }
-        }
+        let Some(account) = sign_in::stored(&self.credentials()).context("the stored login can't be read")? else {
+            tracing::info!("no login yet: the page asks for one");
+            return Ok(());
+        };
+        self.start(account).await.context("the app could not start")
     }
 }
 

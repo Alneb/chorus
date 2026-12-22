@@ -229,7 +229,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 
 | Id | Status | M | What |
 |---|---|---|---|
-| G-232 | missing | M1 | The perf review's open findings (research/16): identify off the writer, a `title_key` column, the TUI window, lazy art sources and blocking… |
+| G-232 | done | M1 | The perf review's open findings (research/16): identify off the writer, a `title_key` column, the TUI window, lazy art sources and blocking… |
 | G-223 | done | M1 | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups;… |
 | G-110 | partial | — | Debt measured: a generated `docs/reports/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing… |
 | G-111 | partial | — | Debt paid down after it is measured (G-110) (owner, 2026-12-11: "pay it before continuing"); session 013 paid part: clippy allows 99 → 55, test… |
@@ -312,7 +312,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-234 | missing | M2 | Last.fm without Pro (since 2026-12-01 read methods and `track.love`/`unlove` answer error 33 "Pro Required"; `track.scrobble`, `updateNowPlaying`… |
 | G-055 | missing | M2 | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin |
 | G-080 | missing | M2 | Q3: forwarding imported listens is opt-in per import |
-| G-081 | missing | M2 | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI |
+| G-081 | done | M2 | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI |
 | G-082 | done | M2 | Q20: a MusicBrainz match for a song not owned feeds LB loves and a "listened but not owned" list |
 | G-083 | missing | M2 | Q27: the normalised-title index for the resolver's text step |
 | G-084 | partial | M2 | Q28: a later listen's MBID upgrades an earlier text link (built session 012; the real-data run the owner asked for is still to do) |
@@ -333,7 +333,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 
 | Id | Status | M | What |
 |---|---|---|---|
-| G-233 | missing | M1 | Real-client checks before the deploy: Cast plays a signed stream URL; Symfonium and Feishin play with an apiKey (PLAN §11) |
+| G-233 | partial | M1 | Real-client checks before the deploy: Cast plays a signed stream URL; Symfonium and Feishin play with an apiKey (PLAN §11) |
 | G-013 | missing | M1 | A bootstrap config file (`chorusd.toml`: database path, listen address, secrets) with flags overriding it (owner, sessions 005 and 007) |
 | G-008 | missing | M1 | The Authelia client for the device grant, untested against Authelia (deploy session) |
 | G-029 | partial | M1 | The 100k-track perf run on the final schema (A7): run in session 013, every budget met except peak PSS 282 MiB (budget 256); search p99 is the… |

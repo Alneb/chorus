@@ -10,7 +10,7 @@
 use chorus_domain::id::{Id, ScrobbleAccountId, UserId};
 use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, JobKind, Sink};
 
-use crate::scrobble::OutgoingListen;
+use crate::scrobble::{DeliveryColumns, OutgoingListen, delivery_columns};
 use crate::sink::{AccountRef, generation};
 use chorus_domain::time::UnixMs;
 
@@ -227,9 +227,12 @@ impl WriteTx {
         .fetch_all(self.conn())
         .await?;
         let lease = t.saturating_add(lease_ms);
+        let claimed = crate::browse::id_list(&rows.iter().map(|r| r.id).collect::<Vec<_>>())?;
+        sqlx::query!("UPDATE sink_job SET next_at = ? WHERE id IN (SELECT value FROM json_each(?))", lease, claimed)
+            .execute(self.conn())
+            .await?;
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
-            sqlx::query!("UPDATE sink_job SET next_at = ? WHERE id = ?", lease, r.id).execute(self.conn()).await?;
             out.push(ClaimedJob {
                 id: r.id,
                 account: Id::from_raw(r.account_id),
@@ -247,15 +250,7 @@ impl WriteTx {
     /// go). Returns whether the outcome was stored.
     pub async fn settle_job(&mut self, id: i64, version: i64, d: &Delivery) -> Result<bool> {
         let now = self.now().0;
-        let (attempts, next_at, last_error, reason) = match d {
-            Delivery::Pending { attempts, next_at, last_error } => {
-                (*attempts, Some(next_at.0), last_error.map(FailureClass::as_str), None)
-            }
-            Delivery::Sent { .. } => (0, None, None, None),
-            Delivery::Failed { attempts, reason } => (*attempts, None, None, Some(reason.clone())),
-            Delivery::Held { attempts } => (*attempts, None, Some(FailureClass::Auth.as_str()), None),
-        };
-        let (state, attempts) = (d.state().as_str(), i64::from(attempts));
+        let DeliveryColumns { state, attempts, next_at, last_error, reason } = delivery_columns(d);
         let done = sqlx::query!(
             r#"UPDATE sink_job SET state = ?, attempts = ?, next_at = ?, last_error = ?, reason = ?, updated_at = ?
                WHERE id = ? AND version = ? AND state <> 'sent'"#,
