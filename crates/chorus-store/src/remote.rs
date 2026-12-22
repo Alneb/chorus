@@ -129,12 +129,13 @@ impl WriteTx {
         }
         if let Some(known) = self.stream_copy(&s.stream).await? {
             let track = self.onto_listed(s, known.track, false).await?;
-            self.number_track(s, track).await?;
+            self.number_stream(s, track).await?;
             return Ok(Materialised { track, ..known });
         }
         let (recording, track, placed) = self.place_stream(s, None).await?;
         let copy = self.insert_stream_copy(s, recording, track).await?;
         self.record(Change::Assets { recording });
+        self.number_stream(s, Id::from_raw(track)).await?;
         Ok(Materialised { recording, track: Id::from_raw(track), copy, placed })
     }
 
@@ -176,7 +177,18 @@ impl WriteTx {
             self.number_track(s, track).await?;
             track.raw()
         } else {
-            let release = self.resolve_release(&facts, None).await?;
+            let mut facts = facts;
+            let mut release = self.resolve_release(&facts, None).await?;
+            // The album has this song already, recorded or cut another way (a video, a single's cut):
+            // this one is its version, on a single of its own, and no second song of the album.
+            if s.album.is_some()
+                && let Some(artist) = artists.first()
+                && let Some(song) = self.has_song_titled(release, &facts.title, artist.raw(), recording).await?
+            {
+                facts = NewStream { album: None, place: TrackPlace::default(), ..s.clone() }.facts();
+                release = self.resolve_release(&facts, None).await?;
+                self.relate_other(recording, song).await?;
+            }
             let credit = self.credit_for(&facts.artists, &artists).await?;
             self.place_track(&facts, s.duration, release, recording, credit).await?
         };
@@ -270,6 +282,18 @@ impl WriteTx {
         if release == stands_on {
             return Ok(track);
         }
+        let artist: Option<i64> =
+            sqlx::query_scalar("SELECT artist_id FROM artist_credit_part WHERE credit_id = ? AND position = 0")
+                .bind(t.credit)
+                .fetch_optional(self.conn())
+                .await?;
+        // The album has another recording of it in that place.
+        if let Some(artist) = artist
+            && let Some(song) = self.has_song_titled(release, &t.title, artist, Id::from_raw(t.recording)).await?
+        {
+            self.relate_other(Id::from_raw(t.recording), song).await?;
+            return Ok(track);
+        }
         let there = self.place_track(&facts, s.duration, release, Id::from_raw(t.recording), t.credit).await?;
         // YouTube and YouTube Music know one video by one id.
         let key = s.stream.key();
@@ -286,6 +310,16 @@ impl WriteTx {
         self.record(Change::Release { id: stands_on, op: Op::Upsert });
         self.record(Change::Assets { recording: Id::from_raw(t.recording) });
         Ok(Id::from_raw(there))
+    }
+
+    /// The number of a stream's song: the one its row came with, else the one the album's kept list says.
+    async fn number_stream(&mut self, s: &NewStream, track: Id<Track>) -> Result<()> {
+        self.number_track(s, track).await?;
+        if s.album.is_some() {
+            let (release, _) = self.release_of_track(track).await?;
+            self.number_from_list(release).await?;
+        }
+        Ok(())
     }
 
     /// A song heard before its album's list was known has no number; give it the list's.

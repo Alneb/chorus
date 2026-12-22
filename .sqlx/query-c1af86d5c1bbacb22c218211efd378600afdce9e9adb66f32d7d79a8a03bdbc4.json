@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN medium m ON m.id = t.medium_id\n               JOIN recording rec ON rec.id = t.recording_id\n               WHERE t.release_id = ? AND rec.hidden = 0\n                 AND NOT EXISTS (SELECT 1 FROM recording_relation x JOIN track o ON o.recording_id = x.to_recording AND o.release_id = t.release_id\n                                 WHERE x.from_recording = t.recording_id AND x.kind = 'medley_of')\n               ORDER BY m.position, t.position IS NULL, t.position, rtrim(t.number, '0123456789'),\n                        length(t.number), t.number, t.title, t.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c1af86d5c1bbacb22c218211efd378600afdce9e9adb66f32d7d79a8a03bdbc4"
+}

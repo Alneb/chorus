@@ -269,6 +269,18 @@ pub fn matching(metadata: Metadata, every: Duration) -> Job {
     .when_due()
 }
 
+/// Number the songs whose place on their album isn't known, from the albums' lists.
+pub fn numbering(metadata: Metadata, every: Duration) -> Job {
+    Job::new("song numbers", every, move || {
+        let metadata = metadata.clone();
+        async move {
+            let r = metadata.number_pass(PER_PASS).await?;
+            Ok(r.stopped.is_none() && r.albums > 0)
+        }
+    })
+    .when_due()
+}
+
 /// `art_dir`: where the art cache is unless the command says otherwise.
 pub async fn run(
     store: &Store,

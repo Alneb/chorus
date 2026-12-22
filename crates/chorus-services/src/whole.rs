@@ -31,15 +31,16 @@ use chorus_domain::entity::{Recording, Release};
 use chorus_domain::id::{ArtistUid, Id, Isrc, RecordingId, ReleaseUid, UserId};
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::release::PartialDate;
-use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef};
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef, TrackKind};
 use chorus_domain::stream_match::{self, SongOrigin};
 use chorus_domain::time::UnixMs;
+use chorus_domain::title::Title;
 use chorus_metadata::lookup::{Query, Record, Related};
 use chorus_metadata::model::{Facts, FieldId, RecordKind, RecordRef, ReleaseField, ReleaseGroupField, Source};
 use chorus_metadata::normal::{Length, NameKey};
 use chorus_metadata::rules::release::align;
 use chorus_providers::stream::{Kinds, RemoteAlbum, RemoteHit, StreamError};
-use chorus_store::{ReleaseFacts, RowSource, Store, TrackRow};
+use chorus_store::{AlbumList, ListedSong, ReleaseFacts, RowSource, Store, TrackRow};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
@@ -214,6 +215,8 @@ struct Listed {
     tracks: Vec<(Facts, Option<RemoteHit>)>,
     total: Option<u32>,
     from: ListFrom,
+    /// The album's id at the provider it comes from.
+    page: Option<String>,
 }
 
 /// A listed song without a known stream, as its signed id says it.
@@ -334,19 +337,26 @@ impl Whole<'_> {
     async fn album_of_ours(&self, uid: ReleaseUid, now: UnixMs) -> Result<FullAlbum> {
         let id = self.store.resolve_uid(uid).await?.id().ok_or(ServiceError::NotFound("album"))?;
         let ours = self.store.release_facts(id.raw()).await?.ok_or(ServiceError::NotFound("album"))?;
+        // `Some(None)`: the sources were asked and don't know it.
         let found = match self.metadata {
             Some(m) => {
                 let (m, ours) = (m.clone(), ours.clone());
-                in_time(async move { m.whole_album(&ours).await }).await?.flatten().map(Listed::record)
+                in_time(async move { m.list_of(&ours).await }).await?.map(|r| r.map(Listed::record))
             }
-            None => None,
+            None => Some(None),
         };
         let listed = match found {
-            Some(l) => l,
-            None => match tokio::time::timeout(SEARCH_WAIT, self.provider_album(&ours.query)).await {
-                Ok(Some(l)) => l,
-                Ok(None) | Err(_) => Listed::ours(&ours.query.facts),
-            },
+            Some(Some(l)) => l,
+            Some(None) => self.kept_or_asked(id, &ours.query, now).await?,
+            // Still looking: a provider isn't asked for what a source may know in a moment.
+            None => Listed::ours(&ours.query.facts),
+        };
+        let numbered = ours.query.tracks.iter().all(|t| t.track_position.is_some());
+        let ours = if numbered || listed.from == ListFrom::Ours {
+            ours
+        } else {
+            let done = crate::services::write(self.store, async |tx| tx.number_from_list(id).await).await?;
+            if done.numbered + done.moved > 0 { self.store.release_facts(id.raw()).await?.unwrap_or(ours) } else { ours }
         };
         let ours = self.ours(id, ours).await?;
         self.joined(AlbumAt::Ours(uid), listed, Some(ours), now).await
@@ -381,6 +391,29 @@ impl Whole<'_> {
             }
         }
         self.joined(at, listed, ours, now).await
+    }
+
+    /// The list a provider gave once, else the one it gives now; a provider is asked once, and again
+    /// weeks later when it knew nothing.
+    async fn kept_or_asked(&self, id: Id<Release>, ours: &Query, now: UnixMs) -> Result<Listed> {
+        let kept = self.store.album_list(id, now).await?;
+        if let Some(listed) = kept.as_ref().and_then(|k| Listed::kept(k, &ours.facts)) {
+            return Ok(listed);
+        }
+        if self.discover.nobody_lists(id) {
+            return Ok(Listed::ours(&ours.facts));
+        }
+        let Ok(Some(listed)) = tokio::time::timeout(SEARCH_WAIT, self.provider_album(ours)).await else {
+            self.discover.note_nobody_lists(id);
+            return Ok(Listed::ours(&ours.facts));
+        };
+        if let Some((from, album, songs)) = listed.to_keep() {
+            crate::services::write(self.store, async |tx| {
+                tx.put_album_list(id, Some((from, &album, &songs))).await
+            })
+            .await?;
+        }
+        Ok(listed)
     }
 
     /// A provider's album of this title and artist that has our songs.
@@ -607,6 +640,7 @@ impl Listed {
             tracks: tracks.collect(),
             total: None,
             from: ListFrom::Provider(a.target.provider()),
+            page: Some(a.target.key().to_owned()),
         }
     }
 
@@ -625,9 +659,68 @@ impl Listed {
             thumbnail: record_picture(&r.reference),
             total: r.facts.track_count,
             from: ListFrom::Source(r.reference.source),
+            page: None,
             title: r.facts.title.unwrap_or_default(),
             tracks: r.tracks.into_iter().map(|t| (t, None)).collect(),
         }
+    }
+
+    /// A provider's list as it was kept, and what is needed to play from it.
+    fn kept(list: &AlbumList, ours: &Facts) -> Option<Self> {
+        let (from, album) = list.from.as_ref()?;
+        let provider = ProviderId::parse(from)?;
+        AlbumRef::parse(provider, album).ok()?;
+        let tracks: Vec<(Facts, Option<RemoteHit>)> = list
+            .songs
+            .iter()
+            .map(|s| {
+                let stream = s.stream.as_deref().and_then(|s| s.parse().ok());
+                let hit = stream.map(|stream| RemoteHit {
+                    target: RemoteRef::Track { stream, kind: TrackKind::Song },
+                    title: s.title.clone(),
+                    version: Title::parse(&s.title).version(),
+                    artists: s.artists.clone(),
+                    album: ours.title.clone(),
+                    duration_ms: s.ms,
+                    year: ours.date.map(PartialDate::year),
+                    thumbnail: None,
+                    explicit: false,
+                    album_type: None,
+                    plays: None,
+                });
+                let facts = Facts {
+                    title: Some(s.title.clone()),
+                    artists: s.artists.clone(),
+                    length: s.ms.map(Length::millis),
+                    disc: s.disc,
+                    track_position: s.number,
+                    ..Facts::default()
+                };
+                (facts, hit)
+            })
+            .collect();
+        (!tracks.is_empty()).then(|| Self { tracks, from: ListFrom::Provider(provider), ..Self::ours(ours) })
+    }
+
+    /// A provider's list as it is kept.
+    fn to_keep(&self) -> Option<(&'static str, String, Vec<ListedSong>)> {
+        let ListFrom::Provider(provider) = self.from else { return None };
+        let songs = self.tracks.iter().filter_map(|(f, hit)| {
+            let stream = hit.as_ref().and_then(|h| match &h.target {
+                RemoteRef::Track { stream, .. } => Some(stream.to_string()),
+                RemoteRef::Album(_) | RemoteRef::Artist(_) => None,
+            });
+            Some(ListedSong {
+                disc: f.disc,
+                number: f.track_position,
+                title: f.title.clone()?,
+                artists: f.artists.clone(),
+                ms: f.length.map(|l| l.ms),
+                stream,
+                ..ListedSong::default()
+            })
+        });
+        Some((provider.as_str(), self.page.clone()?, songs.collect()))
     }
 
     /// An album nobody else knows: its songs are all ours.
@@ -642,6 +735,7 @@ impl Listed {
             tracks: Vec::new(),
             total: None,
             from: ListFrom::Ours,
+            page: None,
         }
     }
 }

@@ -42,6 +42,7 @@ use crate::art::{self, ArtCache};
 use crate::discover::{Discover, StreamCache};
 use crate::disk_cache::Part;
 use crate::library_writes::{LibraryWrite, permit};
+use crate::metadata::Metadata;
 use crate::scans::Scans;
 use crate::transcode::{Source, Transcoder};
 
@@ -52,6 +53,8 @@ const AGAIN_MS: i64 = 10 * 60 * 1000;
 const LISTED: u32 = 500;
 /// Files of one name in a folder before a download is refused there.
 const SAME_NAME: u8 = 99;
+/// A download waits this long for a song's number on its album.
+const NUMBER_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 /// A file may be this much shorter or longer than the song is said to be.
 const NEAR_MS: u64 = 5_000;
 
@@ -380,6 +383,8 @@ pub struct Fetcher {
     pub transcoder: Transcoder,
     pub art: ArtCache,
     pub scans: Scans,
+    /// Knows the number of a song that came without one.
+    metadata: Option<Metadata>,
     /// Files were written since the last scan began.
     unscanned: Arc<AtomicBool>,
 }
@@ -387,7 +392,29 @@ pub struct Fetcher {
 impl Fetcher {
     pub fn new(store: Store, discover: Discover, transcoder: Transcoder, art: ArtCache, scans: Scans) -> Self {
         // A stopped server may have left files no scan has seen.
-        Self { store, discover, transcoder, art, scans, unscanned: Arc::new(AtomicBool::new(true)) }
+        Self { store, discover, transcoder, art, scans, metadata: None, unscanned: Arc::new(AtomicBool::new(true)) }
+    }
+
+    /// Songs without a number get it from their album's list before their file is named and tagged.
+    #[must_use]
+    pub fn numbered_by(self, metadata: Option<Metadata>) -> Self {
+        Self { metadata, ..self }
+    }
+
+    /// The song as its file will say it, with its number where one can be known.
+    async fn numbered(&self, track: TrackRow) -> TrackRow {
+        let (None, Some(metadata)) = (track.number, &self.metadata) else { return track };
+        match tokio::time::timeout(NUMBER_WAIT, metadata.number_album(track.album_id)).await {
+            Ok(Ok(n)) if n.numbered + n.moved > 0 => {
+                let again = self.store.playable_tracks(&[track.recording]).await;
+                again.ok().and_then(|mut rows| rows.remove(&track.recording)).unwrap_or(track)
+            }
+            Ok(Ok(_)) | Err(_) => track,
+            Ok(Err(e)) => {
+                info!(stage = "download", "its number can't be looked up now: {e}");
+                track
+            }
+        }
     }
 
     /// Fetch the next song, or have the fetched ones indexed. `true`: call again at once.
@@ -502,7 +529,7 @@ impl Fetcher {
     async fn fetch(&self, next: &Download, _: &LibraryWrite, settings: &ServerSettings) -> Result<Ready, Trouble> {
         let song = next.recording;
         let track = self.store.playable_tracks(&[song]).await.map_err(later)?.remove(&song);
-        let track = track.ok_or(Trouble::Final("nothing plays this song any more"))?;
+        let track = self.numbered(track.ok_or(Trouble::Final("nothing plays this song any more"))?).await;
         let source = self.store.best_source(track.id, None, chorus_domain::copy_rule::Network::Any).await;
         let stream = match source.map_err(later)? {
             Some(PlaySource::Stream(s)) => s.stream,

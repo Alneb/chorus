@@ -272,7 +272,7 @@ impl Store {
                       (SELECT json_group_array(json_array(p.artist_id, p.credited_as, p.join_phrase) ORDER BY p.position)
                          FROM artist_credit_part p WHERE p.credit_id = t.credit_id) AS "credit!: String"
                FROM track t JOIN medium m ON m.id = t.medium_id JOIN recording rec ON rec.id = t.recording_id
-               WHERE t.release_id = ? ORDER BY m.position, t.position, t.id"#,
+               WHERE t.release_id = ? ORDER BY m.position, t.position IS NULL, t.position, t.id"#,
             release
         )
         .fetch_all(self.reader())

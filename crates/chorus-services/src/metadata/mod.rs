@@ -6,6 +6,7 @@
 //! * [`matching`]: which release of a source ours is; the background sweep.
 //! * [`catalogue`]: which catalogue track a song is.
 //! * [`albums`]: a whole album and an artist's albums, from the first source that has them.
+//! * [`numbers`]: which place each song has on its album.
 //! * [`identify`]: which recording a file sounds like.
 //! * [`pictures`]: articles, covers and portraits.
 //!
@@ -29,6 +30,7 @@ mod matching_tests;
 pub mod neighbours;
 #[cfg(test)]
 mod neighbours_tests;
+pub mod numbers;
 pub mod pictures;
 #[cfg(test)]
 mod pictures_tests;

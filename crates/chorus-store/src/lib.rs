@@ -16,6 +16,7 @@
 //!   [`StoreError::Corrupt`], never a silent default.
 
 mod album_from;
+mod album_list;
 mod album_order;
 mod album_save;
 mod artist_find;
@@ -89,6 +90,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use thiserror::Error;
 use tokio::sync::watch;
 
+pub use album_list::{AlbumList, ListedSong, Numbered};
 pub use album_order::{AlbumOrder, Editions, YearRow};
 pub use album_save::{AlbumSave, SaveState};
 pub use artist_find::ArtistToFind;

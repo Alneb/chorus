@@ -383,6 +383,21 @@ impl WriteTx {
                 .await?;
             self.record(Change::Release { id: Id::from_raw(at.release), op: Op::Upsert });
         }
+        // The number too, unless a person moved the song by hand.
+        if let Some(number) = f.tags.track {
+            let done = sqlx::query(
+                "UPDATE track SET position = ?1, number = ?2 WHERE id = ?3 AND position IS NOT ?1
+                   AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'track' AND o.id = track.id)",
+            )
+            .bind(i64::from(number))
+            .bind(f.tags.edition.number.clone().unwrap_or_else(|| number.to_string()))
+            .bind(at.track)
+            .execute(self.conn())
+            .await?;
+            if done.rows_affected() > 0 {
+                self.record(Change::Release { id: Id::from_raw(at.release), op: Op::Upsert });
+            }
+        }
         Ok(Some(Placed { release: Some(at.release), recording: at.recording, track: at.track }))
     }
 }

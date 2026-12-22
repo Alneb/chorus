@@ -219,7 +219,7 @@ impl Store {
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                WHERE t.id IN (SELECT value FROM json_each(?1))
                  AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)
-               ORDER BY t.release_id, m.position, COALESCE(t.position, 0), t.id LIMIT ?2 OFFSET ?3"#,
+               ORDER BY t.release_id, m.position, t.position IS NULL, t.position, t.id LIMIT ?2 OFFSET ?3"#,
             tracks,
             limit,
             offset

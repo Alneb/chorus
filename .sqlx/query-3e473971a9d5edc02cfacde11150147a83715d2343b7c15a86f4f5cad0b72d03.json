@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO track (uuid, release_id, medium_id, recording_id, position, number, title, credit_id, duration_ms)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)\n             ON CONFLICT (release_id, recording_id) DO UPDATE SET number = excluded.number, position = excluded.position, medium_id = excluded.medium_id\n                WHERE track.position IS NULL AND track.number IS NULL AND excluded.number IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "3e473971a9d5edc02cfacde11150147a83715d2343b7c15a86f4f5cad0b72d03"
+}

@@ -88,7 +88,7 @@ impl Store {
         let [albums, artists, album_artists, genres] = scope.sides()?;
         Ok(sqlx::query_as::<_, ListFacts>(
             r#"SELECT t.id AS id, t.title AS name, ifnull(c.credited_as, '') AS artist,
-                      ra.text AS album, m.position AS disc, ifnull(t.position, 0) AS number,
+                      ra.text AS album, m.position AS disc, ifnull(t.position, 1000000) AS number,
                       y.year AS year, rec.created_at AS added, ifnull(rec.duration_ms, 0) AS duration_ms
                FROM track t
                JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND (?5 OR rec.owned = 1)

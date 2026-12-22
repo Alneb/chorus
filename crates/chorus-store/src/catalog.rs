@@ -660,7 +660,7 @@ impl Store {
                WHERE t.release_id IN (SELECT value FROM json_each(?1)) AND (?2 OR rec.hidden = 0)
                  AND NOT EXISTS (SELECT 1 FROM recording_relation x JOIN track o ON o.recording_id = x.to_recording AND o.release_id = t.release_id
                                  WHERE x.from_recording = t.recording_id AND x.kind = 'medley_of')
-               ORDER BY t.release_id, m.position, COALESCE(t.position, 0), rtrim(t.number, '0123456789'),
+               ORDER BY t.release_id, m.position, t.position IS NULL, t.position, rtrim(t.number, '0123456789'),
                         length(t.number), t.number, t.title, t.id"#,
             list,
             all

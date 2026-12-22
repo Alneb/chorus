@@ -387,6 +387,8 @@ class Model(private val context: Context) : Listener {
     said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${if (n == 1) "1 song" else "$n songs"}."
   }
 
+  fun ownAlbum(id: String) = attempt { said.value = core.ownAlbum(id) }
+
   /** The lists are read and corrected in turn: one read before the core's news must not be put down after it. */
   private val listing = Any()
 

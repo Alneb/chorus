@@ -109,7 +109,8 @@
           {#if w === undefined}Nobody could be asked for songs that may be missing here.
           {:else if w.saving === "looking"}Looking for the songs that are missing…
           {:else if missing.length > 0}{count(missing.length, "song")} of it {missing.length === 1 ? "isn’t" : "aren’t"} here, by the list of {source(w.list_from)}.
-          {:else if w.list_from !== "ours"}Every song of it is here, by the list of {source(w.list_from)}.{/if}
+          {:else if w.list_from === "ours"}Nobody could say for sure which songs this album has: these are the ones here.
+          {:else}Every song of it is here, by the list of {source(w.list_from)}.{/if}
         </p>
         {#if w !== undefined && missing.length > 0 && remembered !== id}
           <ListedSongs source={{ kind: "album", id }} tracks={sorts.arrange("album", w.tracks, listedKeys)} only={(t) => !onFile(t)} cover={w.cover_url ?? a.cover_url} />

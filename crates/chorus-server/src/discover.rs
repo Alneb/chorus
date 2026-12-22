@@ -470,7 +470,7 @@ pub fn keeping(api: &ApiState, db: &Path) -> std::io::Result<[Job; 2]> {
     let (store, discover) = (api.store.clone(), api.discover.clone());
     let cache = keeping_streams(store.clone(), &discover, db, api.server_settings.subscribe())?;
     let (transcoder, art, scans) = (api.transcoder.clone(), api.art.clone(), api.scans.clone());
-    Ok([cache, downloading(Fetcher::new(store, discover, transcoder, art, scans))])
+    Ok([cache, downloading(Fetcher::new(store, discover, transcoder, art, scans).numbered_by(api.metadata.clone()))])
 }
 
 /// Fetch the streamed songs people asked to own [G-168].

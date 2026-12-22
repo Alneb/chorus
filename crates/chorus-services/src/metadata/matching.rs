@@ -151,7 +151,7 @@ impl Metadata {
     }
 
     /// Records a person said this release or its album is not.
-    async fn refused(&self, ours: &ReleaseFacts, source: Source) -> Result<Vec<RecordRef>, MetadataError> {
+    pub(super) async fn refused(&self, ours: &ReleaseFacts, source: Source) -> Result<Vec<RecordRef>, MetadataError> {
         let mut out = Vec::new();
         for (kind, id) in [(EntityKind::Release, ours.release), (EntityKind::ReleaseGroup, ours.group)] {
             let links = self.store.source_links(kind, id).await?;
@@ -245,6 +245,10 @@ impl Metadata {
             match metadata.match_now(Source::MusicBrainz, release).await {
                 Ok(_) | Err(MetadataError::Off(_)) => {}
                 Err(e) => info!(error = %e, "a streamed song's album can't be looked up now; the sweep asks again"),
+            }
+            // Now that the album may be known, so may the song's number on it.
+            if let Err(e) = metadata.number_album(release).await {
+                info!(error = %e, "a streamed song's number can't be looked up now; the sweep asks again");
             }
         });
     }

@@ -69,6 +69,7 @@ impl Whole<'_> {
             tracks: songs.into_iter().map(|s| (s.facts, s.hit)).collect(),
             total: None,
             from,
+            page: None,
         };
         let named = match artist {
             Some(id) => self.named_here(id, &listed).await?,
