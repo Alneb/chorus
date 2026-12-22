@@ -80,6 +80,12 @@ export function day(at: number, now = Date.now()): string {
   return d.toLocaleDateString("en", { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
+/** A release's own date as text: "20 Dec", or what it says when it names no day. */
+export function released(date: string | null | undefined): string | undefined {
+  if (date === null || date === undefined || !/^\d{4}-\d\d-\d\d$/.test(date)) return date ?? undefined;
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
 /** "today", "yesterday", "5 days ago", "8 months ago". */
 export function ago(at: number, now = Date.now()): string {
   const days = Math.floor((now - at) / 86_400_000);

@@ -553,14 +553,12 @@ fn suggested(live: &Live, shelf: Offered) -> Option<Suggested> {
             };
             things("Artists for you", artists.into_iter().map(card).collect(), true)
         }
+        Offered::NewReleases { albums } => {
+            let card = |a| album_to_try(a, |d| day_and_month(d).unwrap_or_else(|| d.to_owned()));
+            things("New releases", albums.into_iter().map(card).collect(), false)
+        }
         Offered::AlbumsForYou { albums } => {
-            let card = |a: chorus_wire::discover::SuggestedAlbumDto| Card {
-                to: To::Album { at: a.at },
-                note: year(a.date.as_deref()).map_or(a.artist.clone(), |y| format!("{} · {y}", a.artist)),
-                title: a.title,
-                cover: a.cover_url,
-                suggested: None,
-            };
+            let card = |a| album_to_try(a, |d| year(Some(d)).unwrap_or(d).to_owned());
             things("Albums you don’t have", albums.into_iter().map(card).collect(), false)
         }
         Offered::SongsForYou { songs: all } => {
@@ -578,6 +576,24 @@ fn suggested(live: &Live, shelf: Offered) -> Option<Suggested> {
         Suggested::Songs { songs, .. } => songs.is_empty(),
     };
     (!empty).then_some(shelf)
+}
+
+fn album_to_try(a: chorus_wire::discover::SuggestedAlbumDto, when: impl Fn(&str) -> String) -> Card {
+    Card {
+        to: To::Album { at: a.at },
+        note: a.date.as_deref().map_or_else(|| a.artist.clone(), |d| format!("{} · {}", a.artist, when(d))),
+        title: a.title,
+        cover: a.cover_url,
+        suggested: None,
+    }
+}
+
+/// `2026-12-20` as "20 Dec"; nothing for a date without a day.
+fn day_and_month(date: &str) -> Option<String> {
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let mut parts = date.split('-').skip(1).map(|p| p.parse::<usize>().ok());
+    let (month, day) = (parts.next()??, parts.next()??);
+    Some(format!("{day} {}", MONTHS.get(month.checked_sub(1)?)?))
 }
 
 /// A song with its place here.
@@ -744,6 +760,13 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_new_release_says_its_day() {
+        assert_eq!(day_and_month("2026-12-20").as_deref(), Some("20 Dec"));
+        assert_eq!(day_and_month("2026-12"), None);
+        assert_eq!(day_and_month("2026-13-01"), None);
+    }
 
     #[test]
     fn a_listed_song_is_handed_back_as_text() {

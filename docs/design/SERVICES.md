@@ -11,7 +11,7 @@ their browser). Everything here is optional: without a service, its part is miss
 | [MusicBrainz](https://musicbrainz.org) | which song a play is; albums, artists, credits | artists, titles, ISRCs, its own ids | yes (`--musicbrainz`) | none; a contact in the User-Agent | 1 a second | yes, CC0 |
 | [LRCLIB](https://lrclib.net) | words of songs whose files have none | artist, title, album, length | yes (`--lrclib`) | none | 1 a second | yes |
 | [Wikidata, Wikipedia, Commons](https://www.wikidata.org) | texts about artists and albums, portraits | item ids; the name and up to three albums of an artist MusicBrainz doesn't have | yes (`--wikidata`) | none | 4 a second | yes, with author and licence |
-| [ListenBrainz data](https://labs.api.listenbrainz.org) | similar artists | MusicBrainz artist ids | yes (`--similar-artists`) | none | 1 a second | yes, CC0 |
+| [ListenBrainz data](https://labs.api.listenbrainz.org) | similar artists; the list of new releases, once a day | MusicBrainz artist ids; nothing for the list | yes (`--similar-artists`) | none | 1 a second | yes, CC0 |
 | [Cover Art Archive](https://coverartarchive.org) | covers of albums without one | MusicBrainz album ids | no (`--cover-art-archive`) | none | 4 a second | yes |
 | [fanart.tv](https://fanart.tv) | portraits of artists | MusicBrainz artist ids | with a key | `--fanart-key-file` | 4 a second | yes |
 | [AcoustID](https://acoustid.org) | which recording a song sounds like, when a person asks | the fingerprint and the length | with a key and `fpcalc` | `--acoustid-key-file`; from 2027-01-01 also `--acoustid-user-key-file` | 3 a second | the link |

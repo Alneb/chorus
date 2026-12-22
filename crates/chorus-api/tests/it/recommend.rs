@@ -116,12 +116,15 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
     let song = json!({"mbid": "y", "title": "Samurai", "artist": "Kode9", "duration_ms": 240_000});
     tx.put_suggestions(user, SuggestionKind::Album, 20_000, &[kept("musicbrainz:x", album)]).await.unwrap();
     tx.put_suggestions(user, SuggestionKind::Song, 20_000, &[kept("y", song)]).await.unwrap();
+    let new = json!({"at": "musicbrainz:z", "title": "Escapology", "artist": "Kode9", "date": "2026-12-20"});
+    tx.put_suggestions(user, SuggestionKind::Release, 20_000, &[kept("musicbrainz:z", new)]).await.unwrap();
     tx.commit().await.unwrap();
     let home = get(key, "/api/discover/home").await;
     let kinds: Vec<_> = home["shelves"].as_array().unwrap().iter().map(|s| s["kind"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["artists_for_you", "albums_for_you", "songs_for_you", "rediscover"]);
-    assert_eq!(home["shelves"][1]["albums"][0]["at"], "musicbrainz:x");
-    assert_eq!(home["shelves"][2]["songs"][0]["play"]["kind"], "find");
+    assert_eq!(kinds, ["new_releases", "artists_for_you", "albums_for_you", "songs_for_you", "rediscover"]);
+    assert_eq!(home["shelves"][0]["albums"][0]["date"], "2026-12-20");
+    assert_eq!(home["shelves"][2]["albums"][0]["at"], "musicbrainz:x");
+    assert_eq!(home["shelves"][3]["songs"][0]["play"]["kind"], "find");
     assert_eq!(dismiss(no(true)).await, StatusCode::NO_CONTENT);
     assert_eq!(get(key, "/api/discover/home").await["shelves"].as_array().unwrap().len(), 2, "theirs left with them");
 

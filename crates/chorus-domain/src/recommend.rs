@@ -50,6 +50,11 @@ impl ArtistTaste {
         self.listens >= KNOWN_AFTER || self.loved_songs > 0 || self.starred || self.stars.is_some()
     }
 
+    /// Whether the user would want to hear of their new records: known and liked, not heard once.
+    pub fn is_followed(&self) -> bool {
+        self.is_known() && self.weight() > 0.0
+    }
+
     /// How much the user likes them, 0 and up. Logarithms, so that a favourite of a thousand
     /// listens weighs a few times one of ten, not a hundred times; what a person said on purpose
     /// counts like many listens.

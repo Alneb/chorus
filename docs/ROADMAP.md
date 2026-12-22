@@ -21,14 +21,13 @@ The web app (which is also the desktop app) and the Kotlin Android app.
 Two lines of work that can run side by side; they start once step 1 is done.
 
 **Discovery**
-1. **Radar:** new releases from the artists you like, as a shelf and a playlist [G-182].
-2. **One search:** library, catalogue and streaming services in one list, each song once [G-169, G-187].
-3. **A model of your taste** [G-183], planned in [TASTE-MODEL](design/TASTE-MODEL.md). It learns from what you play, skip, love and keep, starting from
+1. **One search:** library, catalogue and streaming services in one list, each song once [G-169, G-187].
+2. **A model of your taste** [G-183], planned in [TASTE-MODEL](design/TASTE-MODEL.md). It learns from what you play, skip, love and keep, starting from
    patterns in public listening data. It proposes; one ranker mixes it with the other sources, says
    why, and has a dial from familiar to adventurous. First a design with a measured baseline: it
    ships only if it beats today's suggestions on listens held back from it. Streaming popularity is
    not used.
-4. **Picks from people:** listeners with similar taste, Bandcamp, blogs, radio stations [G-184].
+3. **Picks from people:** listeners with similar taste, Bandcamp, blogs, radio stations [G-184].
 
 **Library**
 1. **Better matching:** more songs linked to MusicBrainz, clean titles, fewer questions, and

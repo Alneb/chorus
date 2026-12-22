@@ -14,13 +14,15 @@ chorus_domain::wire_enum! {
     pub enum SuggestionKind {
         Album = "album",
         Song = "song",
+        /// A new release of an artist the user likes.
+        Release = "release",
     }
 }
 
 /// A thing suggested.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Suggestion {
-    /// An album's page address; a song's MusicBrainz recording.
+    /// An album's or a new release's page address; a song's MusicBrainz recording.
     pub item: String,
     pub artist: Option<Mbid<Artist>>,
     /// What a shelf shows of it, as JSON.

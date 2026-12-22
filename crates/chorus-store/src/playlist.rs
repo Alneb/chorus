@@ -382,6 +382,24 @@ impl Store {
         Ok(false)
     }
 
+    /// The playlist chorus makes for `owner` with this generator, when there is one.
+    pub async fn generated_playlist(&self, owner: UserId, generator: Generator) -> Result<Option<PlaylistId>> {
+        let (o, g) = (owner.raw(), generator.as_str());
+        let id = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM playlist WHERE owner_id = ? AND generator = ? ORDER BY id LIMIT 1"#,
+            o,
+            g
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(id.map(Id::from_raw))
+    }
+
+    /// Whether `owner` deleted the playlist chorus made with this generator: it isn't made again.
+    pub async fn generated_deleted(&self, owner: UserId, generator: Generator) -> Result<bool> {
+        self.import_deleted(owner, &[&format!("chorus:{}", generator.as_str())]).await
+    }
+
     /// The user's own folders.
     pub async fn playlist_folders(&self, user: UserId) -> Result<Vec<FolderRow>> {
         let u = user.raw();
@@ -889,7 +907,8 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Delete a playlist (owner only). An imported one leaves a tombstone per source (its
+    /// Delete a playlist (owner only). One that chorus makes leaves `chorus:<generator>`, so it isn't
+    /// made again; an imported one leaves a tombstone per source (its
     /// files outside the playlist folder, in the portable form `chorus-dir:<dir uuid>/<path>` or
     /// absolute, and its `source_uri`), so importing again skips it. The portable form names the
     /// directory by its public uuid: tombstones are listed over the API.
@@ -905,7 +924,8 @@ impl WriteTx {
                                                   ELSE f.path END AS source
                FROM playlist_file f LEFT JOIN library_dir d ON d.id = f.dir_id
                WHERE f.playlist_id = ? AND f.place <> 'playlist_dir'
-               UNION SELECT id, source_uri FROM playlist WHERE id = ? AND source_uri IS NOT NULL
+               UNION SELECT id, coalesce(source_uri, 'chorus:' || generator) FROM playlist
+                     WHERE id = ? AND coalesce(source_uri, generator) IS NOT NULL
              ) s ON s.playlist_id = p.id",
             now,
             p,
@@ -1496,6 +1516,16 @@ mod tests {
             w.store.playlist_entries(w.friend, copy).await.unwrap().iter().map(|e| e.matched.recording()).collect();
         assert_eq!(recs, [Some(w.recs[3]), Some(w.recs[1])]);
         assert_eq!(order(&w, radar).await, [Some(w.recs[3])], "the original is untouched");
+
+        // Deleted by its owner, it is remembered: chorus doesn't make it again.
+        let made = async || w.store.generated_playlist(w.owner, Generator::ReleaseRadar).await.unwrap();
+        assert_eq!(made().await, Some(radar));
+        assert!(!w.store.generated_deleted(w.owner, Generator::ReleaseRadar).await.unwrap());
+        let mut tx = w.store.write().await.unwrap();
+        tx.delete_playlist(w.owner, radar).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(made().await, None);
+        assert!(w.store.generated_deleted(w.owner, Generator::ReleaseRadar).await.unwrap());
     }
 
     fn entry(r: RecordingId) -> NewEntry {

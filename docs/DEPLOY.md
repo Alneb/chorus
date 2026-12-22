@@ -180,7 +180,7 @@ name the project's public address as their contact, as MusicBrainz and ListenBra
 ListenBrainz (`labs.api.listenbrainz.org`) which artists are similar. Each request carries one MusicBrainz
 artist id: of an artist in the library, or of one that people on this server have played at least five
 times. No user names, listens, counts, times or tokens are sent, but ListenBrainz can see that this
-server asks about these artists. `--similar-artists false` (`CHORUS_SIMILAR_ARTISTS=false`) turns it off.
+server asks about these artists. Once a day it also asks for the list of everything that came out, which says nothing about anybody. `--similar-artists false` (`CHORUS_SIMILAR_ARTISTS=false`) turns it off.
 
 **Artists' photos and texts are on by default**, from Wikimedia (Wikidata, Wikipedia, Commons). It is
 sent the ids of the Wikidata items MusicBrainz names; for an artist MusicBrainz doesn't name yet, the

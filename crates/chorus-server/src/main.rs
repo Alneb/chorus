@@ -405,7 +405,8 @@ async fn serve(
         background: chorus_services::background::Background::new(store.clone()),
     });
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
-    let discovering = chorus_server::discover::background(&api, db, metadata.clone(), &key_file)?;
+    let discovering =
+        chorus_server::discover::background(&api, db, metadata.clone(), &key_file, sources.similar_artists)?;
     let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources);
     sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
     let beside = Beside::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watching.watch);

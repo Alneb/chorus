@@ -146,6 +146,10 @@ pub async fn home(
     let (user, now) = (auth.principal.user().id, UnixMs(crate::now_ms()));
     let svc = state.svc().recommend();
     let mut shelves = Vec::new();
+    let albums = svc.new_releases(user, SHELF).await.map_err(service_err)?;
+    if !albums.is_empty() {
+        shelves.push(Shelf::NewReleases { albums: albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect() });
+    }
     let artists = svc.artists_for(user, now, SHELF).await.map_err(service_err)?;
     if !artists.is_empty() {
         let shown = Shown { state: &state, urls: Urls::for_principal(&auth.principal) };

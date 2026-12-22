@@ -14,6 +14,7 @@
 //!   behind a circuit breaker and a rate bucket (DISCOVERY.md §2, §4).
 
 pub mod extract;
+pub mod fresh;
 pub mod health;
 pub mod http;
 pub mod import;

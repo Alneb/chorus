@@ -1,0 +1,239 @@
+//! New releases of the artists a user likes [G-182] (DISCOVERY.md §ReleaseRadar): a shelf of the
+//! Discover home and a playlist, "Release Radar". The list of everything that came out is one
+//! question a day for the whole server (`chorus_providers::fresh`); who likes whom is compared here
+//! and leaves no trace outside.
+//!
+//! * **Whose:** artists the user loved a song of, starred, or played often enough to know them;
+//!   never one they refused.
+//! * **What:** albums, EPs and singles, one row whatever their editions, the newest first, at most
+//!   [`EACH`] of one artist. What is in the library already is no news.
+//! * **The playlist** has the first songs of each and changes only when the list does. Deleted, it
+//!   stays away until it is restored like any deleted import.
+
+use std::collections::{HashMap, HashSet};
+
+use chorus_domain::entity::Artist;
+use chorus_domain::id::{Mbid, UserId};
+use chorus_domain::key::NameKey;
+use chorus_domain::playlist::{EntryHints, Generator};
+use chorus_domain::recommend::ArtistTaste;
+use chorus_domain::time::UnixMs;
+use chorus_metadata::model::{RecordKind, RecordRef, Source};
+use chorus_providers::fresh::FreshRelease;
+use chorus_store::{Suggestion, SuggestionKind};
+use tracing::{debug, info, warn};
+
+use crate::discover::cover::Picture;
+use crate::error::Result;
+use crate::metadata::albums::album_key;
+use crate::playlist_files::made;
+use crate::playlist_files::sync::SyncError;
+use crate::recommend::Recommend;
+use crate::suggestions::AlbumToTry;
+use crate::whole::{AlbumAt, Whole};
+
+/// Releases kept for the shelf.
+const MOST: usize = 30;
+/// Releases of one artist: some put out one a week.
+const EACH: usize = 3;
+/// Songs of a release in the playlist: a single's song, an album's first ones.
+const SONGS_EACH: usize = 2;
+pub const PLAYLIST: &str = "Release Radar";
+/// Second kinds that are old music again, or no music.
+const NOT_NEW: [&str; 6] = ["compilation", "dj-mix", "interview", "audiobook", "audio drama", "spokenword"];
+
+/// The releases of artists the user likes, in the order given, one per release group. With each, the
+/// artist it is there for.
+fn of_liked<'a>(
+    fresh: &'a [FreshRelease],
+    taste: &HashMap<Mbid<Artist>, ArtistTaste>,
+) -> Vec<(Mbid<Artist>, &'a FreshRelease)> {
+    let mut there = HashSet::new();
+    let mut found = Vec::new();
+    for r in fresh {
+        let again = r.second_kind.as_deref().is_some_and(|k| NOT_NEW.iter().any(|n| k.eq_ignore_ascii_case(n)));
+        let Some(group) = r.release_group_mbid.as_deref().filter(|_| !again) else { continue };
+        let ids: Vec<Mbid<Artist>> = r.artist_mbids.iter().filter_map(|m| Mbid::parse(m).ok()).collect();
+        // Somebody refused on a favourite's record is still a no.
+        if ids.iter().any(|a| taste.get(a).is_some_and(ArtistTaste::is_no)) {
+            continue;
+        }
+        let liked = ids.into_iter().filter_map(|a| Some((a, taste.get(&a).filter(|t| t.is_followed())?.weight())));
+        let Some((artist, _)) = liked.max_by(|a, b| a.1.total_cmp(&b.1)) else { continue };
+        if there.insert(group) {
+            found.push((artist, r));
+        }
+    }
+    found
+}
+
+/// The songs of a release that stand for it.
+fn stands_for(kind: Option<&str>) -> usize {
+    if kind.is_some_and(|k| k.eq_ignore_ascii_case("single")) { 1 } else { SONGS_EACH }
+}
+
+impl Recommend<'_> {
+    /// Find the new releases for the user among all of these days', and refresh their playlist when
+    /// there is something else. How many there are.
+    pub async fn prepare_releases(
+        &self,
+        whole: &Whole<'_>,
+        user: UserId,
+        now: UnixMs,
+        fresh: &[FreshRelease],
+    ) -> Result<usize> {
+        let taste = self.artist_taste(user, now).await?;
+        let (mut list, mut of_one) = (Vec::new(), HashMap::<Mbid<Artist>, usize>::new());
+        for (artist, r) in of_liked(fresh, &taste) {
+            if list.len() == MOST {
+                break;
+            }
+            let n = of_one.entry(artist).or_default();
+            if *n == EACH || self.has_album(artist, r).await? {
+                continue;
+            }
+            let group = r.release_group_mbid.as_deref().unwrap_or_default();
+            let Ok(record) = RecordRef::new(Source::MusicBrainz, RecordKind::ReleaseGroup, group) else { continue };
+            *n += 1;
+            let picture = Picture::of_record(&record);
+            let thumbnail = if whole.pictured(picture.as_ref()).await {
+                picture
+            } else {
+                whole.provider_picture(&r.artist, &r.title).await
+            };
+            let album = AlbumToTry {
+                at: AlbumAt::Record(record).to_string(),
+                title: r.title.clone(),
+                artist: r.artist.clone(),
+                date: r.release_date.clone(),
+                tracks: None,
+                thumbnail,
+            };
+            let shown = serde_json::to_string(&album).unwrap_or_default();
+            let sources = vec![Source::ListenBrainz.as_str().to_owned()];
+            list.push((Suggestion { item: album.at, artist: Some(artist), shown, sources }, r));
+        }
+        let before: Vec<String> = self.releases_shown(user).await?;
+        let same = before.iter().eq(list.iter().map(|(s, _)| &s.item));
+        let kept: Vec<Suggestion> = list.iter().map(|(s, _)| s.clone()).collect();
+        // The playlist first: were it to fail, the next pass finds the day not prepared and tries again.
+        if !list.is_empty() && (!same || self.store.generated_playlist(user, Generator::ReleaseRadar).await?.is_none())
+        {
+            self.refresh_radar(whole, user, now, &list).await?;
+        }
+        let n = self.keep(user, SuggestionKind::Release, now, &kept).await?;
+        info!(user = user.raw(), releases = n, "new releases of artists they like");
+        Ok(n)
+    }
+
+    async fn releases_shown(&self, user: UserId) -> Result<Vec<String>> {
+        Ok(self.store.suggestions(user, SuggestionKind::Release).await?.into_iter().map(|s| s.item).collect())
+    }
+
+    /// Whether the library has a release of this name by the artist, under the credit's name or their own.
+    async fn has_album(&self, artist: Mbid<Artist>, r: &FreshRelease) -> Result<bool> {
+        let title = album_key(&r.title);
+        let own = self.store.known_artists(&[artist]).await?.remove(&artist).map(|k| k.name);
+        for name in std::iter::once(&r.artist).chain(&own) {
+            let named = self.store.releases_of_name(&NameKey::artist(name)).await?;
+            if named.iter().any(|n| !n.hidden && album_key(&n.title) == title) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Put the first songs of each release into the user's playlist.
+    async fn refresh_radar(
+        &self,
+        whole: &Whole<'_>,
+        user: UserId,
+        now: UnixMs,
+        list: &[(Suggestion, &FreshRelease)],
+    ) -> Result<()> {
+        if self.store.generated_deleted(user, Generator::ReleaseRadar).await? {
+            return Ok(());
+        }
+        let mut songs = Vec::new();
+        for (s, r) in list {
+            let Ok(at) = s.item.parse::<AlbumAt>() else { continue };
+            // One release nobody has the songs of yet leaves the others.
+            let album = match whole.album(&at, now).await {
+                Ok(album) => album,
+                Err(e) => {
+                    debug!(at = s.item, error = %e, "no songs of a new release yet");
+                    continue;
+                }
+            };
+            songs.extend(album.tracks.into_iter().take(stands_for(r.kind.as_deref())).map(|t| EntryHints {
+                title: Some(t.title),
+                artist: Some(if t.artists.is_empty() { r.artist.clone() } else { t.artists.join(", ") }),
+                album: Some(r.title.clone()),
+                duration_ms: t.duration_ms,
+                ..EntryHints::default()
+            }));
+        }
+        if songs.is_empty() {
+            return Ok(());
+        }
+        match made::refresh(self.store, user, Generator::ReleaseRadar, PLAYLIST, songs).await {
+            Err(SyncError::Store(e)) => Err(e.into()),
+            Err(e) => {
+                warn!(user = user.raw(), error = %e, "the new releases' playlist could not be made");
+                Ok(())
+            }
+            Ok(()) => Ok(()),
+        }
+    }
+
+    /// The new releases last found for the user, the first `most`.
+    pub async fn new_releases(&self, user: UserId, most: usize) -> Result<Vec<AlbumToTry>> {
+        self.kept(user, SuggestionKind::Release, most).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOVED: &str = "11111111-1111-4111-8111-111111111111";
+    const ONCE: &str = "22222222-2222-4222-8222-222222222222";
+    const NO: &str = "33333333-3333-4333-8333-333333333333";
+
+    fn release(title: &str, group: &str, artists: &[&str]) -> FreshRelease {
+        FreshRelease {
+            title: title.into(),
+            artist: "Somebody".into(),
+            artist_mbids: artists.iter().map(|a| (*a).to_owned()).collect(),
+            release_date: Some("2026-12-21".into()),
+            release_group_mbid: Some(group.into()),
+            kind: Some("Album".into()),
+            second_kind: None,
+        }
+    }
+
+    #[test]
+    fn only_new_records_of_liked_artists_come_and_each_once() {
+        let mut heard_once = ArtistTaste::default();
+        heard_once.hear(0, 1);
+        let id = |s: &str| Mbid::parse(s).unwrap();
+        let taste = HashMap::from([
+            (id(LOVED), ArtistTaste { loved_songs: 1, ..ArtistTaste::default() }),
+            (id(ONCE), heard_once),
+            (id(NO), ArtistTaste { loved_songs: 9, refused: true, ..ArtistTaste::default() }),
+        ]);
+        let hits = FreshRelease { second_kind: Some("Compilation".into()), ..release("Hits", "g4", &[LOVED]) };
+        let fresh = [
+            release("New", "g1", &[ONCE, LOVED]),
+            release("New (Deluxe)", "g1", &[LOVED]),
+            release("Of one heard once", "g2", &[ONCE]),
+            release("With one refused", "g3", &[LOVED, NO]),
+            hits,
+            FreshRelease { release_group_mbid: None, ..release("Nowhere", "", &[LOVED]) },
+            release("Newer still", "g5", &[LOVED]),
+        ];
+        let found: Vec<_> = of_liked(&fresh, &taste).into_iter().map(|(a, r)| (a, r.title.as_str())).collect();
+        assert_eq!(found, [(id(LOVED), "New"), (id(LOVED), "Newer still")]);
+        assert_eq!((stands_for(Some("Single")), stands_for(Some("EP")), stands_for(None)), (1, 2, 2));
+    }
+}

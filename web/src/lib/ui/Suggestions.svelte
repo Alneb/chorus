@@ -1,10 +1,10 @@
 <script lang="ts">
-  // What to hear next, under an empty search: artists near the ones the user plays, albums they don't
+  // What to hear next, under an empty search: what came out by artists the user likes, artists near the ones the user plays, albums they don't
   // have, songs they left behind.
   import { api, type Schemas } from "../api/client";
   import { changes } from "../changes.svelte";
   import { albumShelf, learn, must, mustBeDone } from "../data";
-  import { ago } from "../format";
+  import { ago, released } from "../format";
   import { notices } from "../notices.svelte";
   import { player } from "../player";
   import { artistCard, type FoundCard } from "../found";
@@ -26,12 +26,13 @@
   const card = ({ artist, because }: Suggested): FoundCard =>
     artistCard(artist, because.length === 0 ? "" : `because you play ${because.map((b) => b.name).join(", ")}`);
 
-  const albumCard = (a: Schemas["SuggestedAlbumDto"]): FoundCard => ({
+  const albumCard = (a: Schemas["SuggestedAlbumDto"], when = a.date?.slice(0, 4)): FoundCard => ({
     to: { page: "found", what: "album", at: a.at },
     title: a.title,
-    note: [a.artist, a.date?.slice(0, 4) ?? ""].filter((x) => x !== "").join(" · "),
+    note: [a.artist, when ?? ""].filter((x) => x !== "").join(" · "),
     cover: a.cover_url,
   });
+  const newCard = (a: Schemas["SuggestedAlbumDto"]): FoundCard => albumCard(a, released(a.date));
 
   async function dismiss(a: Suggested["artist"], on: boolean): Promise<void> {
     mustBeDone(await api.POST("/api/discover/dismiss", { body: { mbid: a.mbid, dismissed: on } }));
@@ -52,8 +53,10 @@
           {/if}
         {/snippet}
       </FoundCards>
+    {:else if s.kind === "new_releases"}
+      <FoundCards title="New releases" note="the last month, by artists you like" cards={s.albums.map(newCard)} row />
     {:else if s.kind === "albums_for_you"}
-      <FoundCards title="Albums you don’t have" note="by artists you play" cards={s.albums.map(albumCard)} row />
+      <FoundCards title="Albums you don’t have" note="by artists you play" cards={s.albums.map((a) => albumCard(a))} row />
     {:else if s.kind === "songs_for_you"}
       <h2>Songs to try <small>you never played these</small></h2>
       <ListedSongs tracks={s.songs} cover={undefined} loose />

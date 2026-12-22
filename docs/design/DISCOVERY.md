@@ -837,15 +837,25 @@ one household, so CF comes from ListenBrainz and the *personal* part is ours.
 | `LbPlaylist` | Weekly Exploration / Weekly Jams / Daily Jams entries (§12) | `createdfor` | LB account |
 | `LbSimilarUsers` | loves and recent top recordings of the N most similar LB users, minus known ones | `similar-users`, feedback, statistics | LB account |
 | `ArtistGraph` | top songs of artists one hop from liked/most-played artists; side projects and members (MB); producers/remixers you like | MB relationships, LB similar artists, YouTube Music related, Last.fm similar (optional), catalogue co-credit and genre overlap | — |
-| `ReleaseRadar` | new releases (≤ 90 days, upcoming flagged) of followed artists | LB fresh releases, MB release-group browse, YouTube Music artist pages | — |
+| `ReleaseRadar` | new releases (30 days) of artists the user likes ([as built](#radar)) | LB fresh releases; later MB release-group browse, YouTube Music artist pages | — |
 | `Curation` | entries of subscribed feeds: Bandcamp tags and fan collections, Bandcamp Daily, blogs (RSS), radio station plays | `discover_feed` | the user's subscriptions |
 | `Radio` | a seed's radio: LB Radio prompt, YouTube Music watch playlist, our graph walk | seed song/artist/tag | — (G-036) |
 | `Rediscover` | loved/high-rated songs not played in a long time; albums rated highly, untouched | own listens | — |
 | `Completion` | the rest of albums you love 3+ songs of; the discography of artists you own most of | library + catalogue + providers | — |
 | `SoundsLike` | nearest neighbours in audio features among owned and cached audio | bliss-rs features (optional) | G-036's analysis |
 
-**"Followed artists"**, the radar's input: artists the user loved a song of, starred, or played
-more than N times in 90 days, plus manual follows. An "unfollow" removes one, and is remembered.
+<a id="radar"></a>
+**The radar as built** [G-182] (`chorus-services` `releases.rs`, `chorus-providers` `fresh.rs`): once a
+day the server asks ListenBrainz for everything that came out in the last 30 days (one request for
+everybody, without an account and without a word about anyone here; `--similar-artists false` turns it
+off with the rest). For each person it keeps the albums, EPs and singles of the artists they like:
+loved a song of, starred, rated above three, or played ten times. Artists they refused never come, nor
+compilations, mixes and spoken word, nor what the library has; three of one artist at most, thirty in
+all, the newest first. They are the first shelf of the Discover home (`new_releases`) and the
+playlist "Release Radar": the first two songs of each (a single's one), looked up like any song from
+outside, refilled only when the list changes. Deleting the playlist keeps it away; the web's
+Playlists page brings it back like any deleted import. Not built: MusicBrainz' and YouTube Music's
+own lists (for artists ListenBrainz misses), upcoming releases, following by hand.
 
 ### The personal ranker
 A linear score over named features, the same style as SEARCH.md and the weighted shuffle, with

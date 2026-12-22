@@ -84,7 +84,8 @@ pub struct SourceArgs {
         value_parser = clap::builder::BoolishValueParser::new()
     )]
     pub wikidata: bool,
-    /// Ask ListenBrainz which artists are similar, for related artists and suggestions. On by default
+    /// Ask ListenBrainz which artists are similar, for related artists and suggestions, and once a day for
+    /// the list of everything that came out, for the new releases of artists people here like. On by default
     /// (owner, 2026-12-13); `--similar-artists false` turns it off. It sends ListenBrainz the MusicBrainz
     /// ids of the library's artists and of artists played here at least five times, one id a request: no
     /// user names, listens, counts, times or tokens.

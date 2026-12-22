@@ -1,6 +1,7 @@
 //! The day's albums and songs to try, found in the background for each person
 //! (docs/REFACTOR-discovery-unified.md §5a). Songs come from ListenBrainz, which tells them only to
-//! somebody with an account: each person's own is used, and who has none gets no songs.
+//! somebody with an account: each person's own is used, and who has none gets no songs. New releases
+//! need none: the list of all of them is asked for once a day, for everybody.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -11,8 +12,9 @@ use chorus_auth::seal::Sealer;
 use chorus_domain::id::{Mbid, UserId};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
+use chorus_providers::fresh::{self, FreshRelease};
 use chorus_providers::http::ProviderError;
-use chorus_providers::listenbrainz::{ListenBrainz, TopRecording};
+use chorus_providers::listenbrainz::{DEFAULT_BASE_URL, ListenBrainz, TopRecording};
 use chorus_services::background::Job;
 use chorus_services::suggestions::{SongToTry, SongVoice};
 use chorus_store::SuggestionKind;
@@ -29,10 +31,55 @@ const SONGS_EACH: usize = 5;
 /// failed pass is noted quietly and made up for by the next (LB has short outages).
 const GRACE_MS: i64 = 12 * 3600 * 1000;
 
-/// What is brought to each person from their accounts and their taste.
-pub fn for_people(api: &Arc<ApiState>, sealer: Sealer) -> [Job; 2] {
+const DAY_MS: i64 = 24 * 3600 * 1000;
+
+/// What is brought to each person from their accounts and their taste. `outside`: ListenBrainz may
+/// be asked what came out (`--similar-artists`).
+pub fn for_people(api: &Arc<ApiState>, sealer: Sealer, outside: bool) -> Vec<Job> {
     let sealer = Arc::new(sealer);
-    [weeklies::bringing(api.store.clone(), sealer.clone()), suggesting(api.clone(), sealer)]
+    let mut jobs = vec![weeklies::bringing(api.store.clone(), sealer.clone()), suggesting(api.clone(), sealer)];
+    if outside {
+        jobs.push(releasing(api.clone()));
+    }
+    jobs
+}
+
+/// The new releases of the artists each person likes [G-182].
+fn releasing(api: Arc<ApiState>) -> Job {
+    // The day's list, so a person without anything new doesn't have it asked for again.
+    let day = Arc::new(tokio::sync::Mutex::new(None));
+    Job::new("new releases", EVERY, move || {
+        let (api, day) = (api.clone(), day.clone());
+        async move {
+            releases(&api, &day).await?;
+            Ok(false)
+        }
+    })
+    .when_due()
+}
+
+async fn releases(api: &ApiState, kept: &tokio::sync::Mutex<Option<(i64, Vec<FreshRelease>)>>) -> anyhow::Result<()> {
+    let now = chorus_services::scrobble::now();
+    let (recommend, day) = (api.svc().recommend(), now.0.div_euclid(DAY_MS));
+    let mut kept = kept.lock().await;
+    for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
+        if recommend.is_prepared(u.user.id, SuggestionKind::Release, now).await? {
+            continue;
+        }
+        let fresh = match &mut *kept {
+            Some((of, list)) if *of == day => &*list,
+            stale => match fresh::fresh_releases(DEFAULT_BASE_URL).await {
+                Ok(list) => &stale.insert((day, list)).1,
+                Err(e) => {
+                    info!(error = %e, "no list of new releases yet; trying again later");
+                    return Ok(());
+                }
+            },
+        };
+        let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
+        recommend.prepare_releases(&whole, u.user.id, now, fresh).await?;
+    }
+    Ok(())
 }
 
 fn suggesting(api: Arc<ApiState>, sealer: Arc<Sealer>) -> Job {

@@ -13,7 +13,7 @@ use chorus_domain::stream::{ProviderId, RemoteKind};
 use chorus_domain::title::RecordingVersion;
 use chorus_wire::discover::{
     DiscoverArtist, DiscoverHome, DiscoverSearch, ProviderSearchStatus, ProviderStateKind, ProvidersStatus,
-    RemoteHitDto, SearchOutcome, Shelf,
+    RemoteHitDto, SearchOutcome, Shelf, SuggestedAlbumDto,
 };
 use chorus_wire::library::TrackDto;
 use chorus_wire::whole::PlayWithDto;
@@ -151,17 +151,13 @@ pub fn home_rows(home: DiscoverHome) -> Vec<HomeRow> {
                     id: s.artist.id,
                 }));
             }
+            Shelf::NewReleases { albums } => {
+                rows.push(HomeRow::Shelf("New releases"));
+                rows.extend(albums.into_iter().map(|a| album_row(a, 10)));
+            }
             Shelf::AlbumsForYou { albums } => {
                 rows.push(HomeRow::Shelf("Albums you don't have"));
-                rows.extend(albums.into_iter().map(|a| {
-                    let year = a.date.as_deref().and_then(|d| d.get(..4)).map(|y| format!(" · {y}"));
-                    HomeRow::Listed(FullRow {
-                        title: a.title,
-                        more: format!("{}{}", a.artist, year.unwrap_or_default()),
-                        here: false,
-                        does: Does::Open(Place::Album(a.at)),
-                    })
-                }));
+                rows.extend(albums.into_iter().map(|a| album_row(a, 4)));
             }
             Shelf::SongsForYou { songs } => {
                 rows.push(HomeRow::Shelf("Songs to try"));
@@ -185,6 +181,17 @@ pub fn home_rows(home: DiscoverHome) -> Vec<HomeRow> {
         }
     }
     rows
+}
+
+/// An album from outside with as much of its date as `date` characters say: 4 for the year, 10 for the day.
+fn album_row(a: SuggestedAlbumDto, date: usize) -> HomeRow {
+    let when = a.date.as_deref().map(|d| format!(" · {}", d.get(..date).unwrap_or(d)));
+    HomeRow::Listed(FullRow {
+        title: a.title,
+        more: format!("{}{}", a.artist, when.unwrap_or_default()),
+        here: false,
+        does: Does::Open(Place::Album(a.at)),
+    })
 }
 
 /// "because you listen to Burial, Four Tet and Kode9".
@@ -270,6 +277,9 @@ mod tests {
     #[test]
     fn albums_open_and_songs_from_outside_are_looked_for() {
         let home: DiscoverHome = serde_json::from_value(serde_json::json!({ "shelves": [
+            { "kind": "new_releases", "albums": [{
+                "at": "musicbrainz:2", "title": "Dreamfear", "artist": "Burial", "date": "2026-12-20", "tracks": null, "cover_url": null,
+            }] },
             { "kind": "albums_for_you", "albums": [{
                 "at": "musicbrainz:1", "title": "Untrue", "artist": "Burial", "date": "2007-11-05", "tracks": 13, "cover_url": null,
             }] },
@@ -280,13 +290,14 @@ mod tests {
         ] }))
         .unwrap();
         let rows = home_rows(home);
+        assert!(matches!(&rows[1], HomeRow::Listed(r) if r.more == "Burial · 2026-12-20"), "{rows:?}");
         assert!(
-            matches!(&rows[1], HomeRow::Listed(r) if r.more == "Burial · 2007"
+            matches!(&rows[3], HomeRow::Listed(r) if r.more == "Burial · 2007"
                 && r.does == Does::Open(Place::Album("musicbrainz:1".into()))),
             "{rows:?}"
         );
         assert!(
-            matches!(&rows[3], HomeRow::Listed(r) if r.does == Does::Play(PlayWithDto::Find { id: "signed".into() })),
+            matches!(&rows[5], HomeRow::Listed(r) if r.does == Does::Play(PlayWithDto::Find { id: "signed".into() })),
             "{rows:?}"
         );
     }

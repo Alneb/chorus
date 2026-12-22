@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
-| B: discovery (M8 stream tier) | 21 | 18 | 22 | 61 |
+| B: discovery (M8 stream tier) | 23 | 17 | 21 | 61 |
 | C: TUI (rest of M3) | 44 | 9 | 16 | 69 |
 | D: web (M6) | 35 | 11 | 7 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 12 | 28 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 9 | 33 | 48 |
-| **all** | 188 | 68 | 106 | 362 |
+| **all** | 190 | 67 | 105 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,9 +71,9 @@ would belong to.
 | M5 | 2 | 4 | 14 | 20 |
 | M6 | 30 | 10 | 8 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 19 | 17 | 23 | 59 |
+| M8 | 20 | 16 | 23 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
-| M10 | 0 | 0 | 2 | 2 |
+| M10 | 1 | 0 | 1 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
 | M12 | 3 | 2 | 5 | 10 |
 | M14 | 2 | 0 | 8 | 10 |
@@ -258,7 +258,7 @@ would belong to.
 | G-179 | missing | M8 | B | Subsonic `search3` remote results, opt-in per device (owner, 2026-12-11) (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-180 | partial | M8 | B | ListenBrainz personalised playlists (Weekly Exploration, Weekly Jams…) imported as external playlists, tuna's F8 ported (owner, 2026-12-11) (B10) **Built (session 017):** `lb_weeklies`, retired after 12 weeks. **Missing:** a sync on demand, feeding the ranker. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | partial | M9 | B | The artist graph: MB relationships, LB similar artists, YouTube Music related, Last.fm similar, catalogue genres/co-credits; `artist_similarity` (B10) **Built (2026-12-13):** `artist_edge`, filled from the kept MusicBrainz records (bands, members) and ListenBrainz' similar artists (`--similar-artists`, on by default), `GET /api/discover/artists/{id}/related`. Left: YouTube Music related, catalogue co-credits, Last.fm | [REFACTOR](history/REFACTOR-discovery-unified.md), [DISCOVERY](design/DISCOVERY.md) |
-| G-182 | missing | M10 | B | Release radar from followed artists: LB fresh releases, MB release-group browse, YouTube Music artist pages; the `release_radar` playlist (B10) | [DISCOVERY](design/DISCOVERY.md) |
+| G-182 | done | M10 | B | Release radar from followed artists: LB fresh releases, MB release-group browse, YouTube Music artist pages; the `release_radar` playlist (B10) **Done (2026-12-22):** a shelf on the Discover home and the playlist "Release Radar", from ListenBrainz' list of the last 30 days, for the artists each person likes (DISCOVERY.md, The radar as built). Not built: MusicBrainz' and YouTube Music's own lists, upcoming releases, following by hand | [DISCOVERY](design/DISCOVERY.md) |
 | G-183 | partial | M9 | B | Our own recommender (owner: no charts, real discovery): candidate generators, personal ranker with source priors learned from outcomes, diversity and exploration, `discover_item`, then a logistic-regression ranker (B11) **Built (2026-12-13):** the artist taste and artist suggestions with reasons (`recommend.rs`), "not interested"; **(session 017)** several sources blended by rank, albums and songs to try prepared daily (`suggestion`). Left: the catalogue's neighbours, source weights learned from outcomes, the dial, exploration; models of our own trained on public listening data, such as ListenBrainz's dumps, in samples and never the whole (owner, 2026-12-17) | [REFACTOR](history/REFACTOR-discovery-unified.md), [DISCOVERY](design/DISCOVERY.md) |
 | G-184 | missing | M9 | B | Human curation feeds: LB similar users, Bandcamp tags and fan collections, Bandcamp Daily, blog RSS, radio station plays (B11) | [DISCOVERY](design/DISCOVERY.md) |
 | G-185 | missing | M7 | B | Atlas captures: `POST /api/captures` (URLs per provider, Spotify via the catalogue, `♪ a – t`), the Captured playlist, `♪!` requests (B12) | [DISCOVERY](design/DISCOVERY.md) |
@@ -359,7 +359,7 @@ would belong to.
 | G-386 | missing | M6 | C | Discover's "didn't answer" lines: one per provider at the top of the page; the owner wants one quiet line or an indicator (the web UI work; the data is `providers[].outcome`) | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-387 | missing | M8 | B | Later (owner, 2026-12-14): song recommendations from the catalogue's audio features, and a stronger catalogue voice in artist suggestions | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-388 | missing | M8 | C | An artist page from MusicBrainz asks for up to ~30 pictures at once on its first view, paced one source request at a time (`Web` interval): the first view fills in over seconds; a background prefetch of the suggested artists' and albums' pictures would hide it | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
-| G-314 | partial | M8 | B | Discover is a home, not just a search bar (owner, 2026-12-12): shelves (ListenBrainz weeklies, release radar, recommendations, related artists) with search as one part of it; the layout half of G-186, filled by G-180–G-184 **Built (2026-12-13):** `GET /api/discover/home` with artists for you, albums you don't have, songs to try and rediscover, in the TUI and the web. Left: the radar | [TUI](design/TUI.md) |
+| G-314 | done | M8 | B | Discover is a home, not just a search bar (owner, 2026-12-12): shelves (ListenBrainz weeklies, release radar, recommendations, related artists) with search as one part of it; the layout half of G-186, filled by G-180–G-184 **Built (2026-12-13):** `GET /api/discover/home` with artists for you, albums you don't have, songs to try and rediscover, in the TUI and the web. Left: the radar **Done (2026-12-22):** the radar is there too (G-182) | [TUI](design/TUI.md) |
 | G-315 | partial | M8 | B | The demo (`docs/scripts/tui-demo.sh`) runs with every stream source on: YouTube Music, YouTube, SoundCloud, Bandcamp (owner, 2026-12-12); today it starts `chorusd` without setting up the extractor **Written, not yet run (2026-12-12):** the script builds the extractor's environment with uv from the lock and turns every source on; `--no-streams` leaves them off | [TUI](design/TUI.md) |
 | G-316 | done | M3 | C | A search box never takes the keyboard by itself: opening Search or Discover leaves the keys to navigation, and only `/` (or a click) starts typing (owner, 2026-12-12) **Built (2026-12-12):** `App::show` no longer turns typing on | [TUI](design/TUI.md) |
 | G-317 | done | M8 | B | YouTube links in imported playlists don't play (owner, 2026-12-12): an entry whose location is a new stream's URL stayed unmatched. **Built (2026-12-12):** `playlist_files/links.rs` gives such an entry its stream on every import, for the standard formats only (M3U8, XSPF, JSPF). The owner's own export format stays out of chorus (owner, 2026-12-12): a one-time script outside it writes the links as JSPF locations | [TUI](design/TUI.md) |

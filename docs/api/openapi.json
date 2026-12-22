@@ -27501,6 +27501,28 @@
           },
           {
             "type": "object",
+            "description": "What came out in the last month by artists the user likes, the newest first. The same songs\nare in the playlist \"Release Radar\".",
+            "required": [
+              "albums",
+              "kind"
+            ],
+            "properties": {
+              "albums": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SuggestedAlbumDto"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "new_releases"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Albums the library doesn't have, by artists the user plays; others every day.",
             "required": [
               "albums",

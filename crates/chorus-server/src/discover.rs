@@ -528,8 +528,14 @@ async fn pin_kept(store: &Store, cache: &StreamCache) -> anyhow::Result<()> {
 }
 
 /// Discover's background work: saved albums looked for, the stream cache and downloads, and each
-/// person's suggestions and weekly lists.
-pub fn background(api: &Arc<ApiState>, db: &Path, metadata: Metadata, key_file: &Path) -> anyhow::Result<Vec<Job>> {
+/// person's suggestions, new releases and weekly lists. `outside`: ListenBrainz may be asked what came out.
+pub fn background(
+    api: &Arc<ApiState>,
+    db: &Path,
+    metadata: Metadata,
+    key_file: &Path,
+    outside: bool,
+) -> anyhow::Result<Vec<Job>> {
     let key = Arc::new(ServerKey::load_or_create(key_file)?);
     let (store, discover, art) = (api.store.clone(), api.discover.clone(), api.art.clone());
     let mut sweeps = vec![
@@ -540,7 +546,7 @@ pub fn background(api: &Arc<ApiState>, db: &Path, metadata: Metadata, key_file: 
     ];
     sweeps.extend(keeping(api, db).context("preparing the stream cache")?);
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(key_file)?);
-    sweeps.extend(crate::suggesting::for_people(api, sealer));
+    sweeps.extend(crate::suggesting::for_people(api, sealer, outside));
     Ok(sweeps)
 }
 

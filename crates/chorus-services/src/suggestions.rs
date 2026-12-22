@@ -120,7 +120,13 @@ impl Recommend<'_> {
         Ok(self.store.suggested_day(user, kind).await?.is_some_and(|d| d >= day_of(now)))
     }
 
-    async fn keep(&self, user: UserId, kind: SuggestionKind, now: UnixMs, list: &[Suggestion]) -> Result<usize> {
+    pub(crate) async fn keep(
+        &self,
+        user: UserId,
+        kind: SuggestionKind,
+        now: UnixMs,
+        list: &[Suggestion],
+    ) -> Result<usize> {
         // An empty day would hide the last good one.
         if !list.is_empty() {
             write(self.store, async |tx| tx.put_suggestions(user, kind, day_of(now), list).await).await?;
@@ -251,7 +257,7 @@ impl Recommend<'_> {
     }
 
     /// Those kept by an older version that don't read any more are left out until the next day's.
-    async fn kept<T: for<'de> Deserialize<'de>>(
+    pub(crate) async fn kept<T: for<'de> Deserialize<'de>>(
         &self,
         user: UserId,
         kind: SuggestionKind,

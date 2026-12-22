@@ -7417,6 +7417,10 @@ export interface components {
         } | {
             albums: components["schemas"]["SuggestedAlbumDto"][];
             /** @enum {string} */
+            kind: "new_releases";
+        } | {
+            albums: components["schemas"]["SuggestedAlbumDto"][];
+            /** @enum {string} */
             kind: "albums_for_you";
         } | {
             /** @enum {string} */
