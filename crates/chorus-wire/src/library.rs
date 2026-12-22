@@ -148,6 +148,15 @@ pub struct RandomTracks {
     pub items: Vec<TrackDto>,
 }
 
+/// A mix around one item (`GET /api/library/mix-around`) [G-248], and the seed that repeats it while the
+/// library is unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MixAround {
+    pub seed: Seed,
+    pub items: Vec<TrackDto>,
+}
+
 /// The whole library shuffled (`GET /api/library/shuffled`): like [`RandomTracks`], but only which
 /// songs, so that a queue can hold all of them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -16,6 +16,9 @@ Either way the app becomes a device of kind `jellyfin_app` with an API key. It i
 them; signing out in the app revokes it too. Its scopes are a Subsonic app's: read, stream, own playlists and loves,
 scrobble. Nobody is an administrator over this API.
 
+Checked with Feishin 1.17.0's web version on 2026-12-22 (it only knows name and password): login, lists, search,
+pictures, playing, seeking, plays reported.
+
 A login gate in front of chorus must let `/jellyfin/` through, as it does `/rest/` ([DEPLOY](../DEPLOY.md)).
 
 ## Why under `/jellyfin`
@@ -29,6 +32,7 @@ crate has one route and matches lower-cased paths itself.
 | Server | `System/Info[/Public]`, `System/Ping`, `Branding/Configuration`, `DisplayPreferences` (fixed) |
 | Person | `Users/Me`, `Users/{id}` (the caller only), `UserViews` (one library, "Music") |
 | Lists | `Items` for songs, albums, artists, playlists and genres, with filters (album, artist, genre, year, loved, played, first letter, search) and every sort Finamp offers; `Artists`, `Artists/AlbumArtists`, `Genres`, `Items/Latest` |
+| Narrowing | `Items/Filters`: the genres and years there are |
 | Suggestions | `{kind}/{id}/InstantMix` (the person's shuffler over the item's genre), `…/Similar` |
 | Audio | `Items/{id}/File` and `/Download` (the original), `Audio/{id}/stream[.ext]`, `/universal`, `/main.m3u8`, `Items/{id}/PlaybackInfo`, `Audio/{id}/Lyrics` |
 | Pictures | `Items/{id}/Images/Primary`, without a credential as in Jellyfin |

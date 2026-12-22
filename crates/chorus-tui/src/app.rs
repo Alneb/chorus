@@ -6,6 +6,8 @@ mod full;
 mod home;
 mod lookup;
 mod mouse;
+mod playlists;
+mod popups;
 mod search;
 mod selection;
 mod settings;
@@ -39,7 +41,6 @@ use chorus_domain::id::{PlaylistEntryUid, RecordingUid, ReleaseGroupUid, Release
 use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
 use chorus_domain::queue::{EntryId, QueueOp, Repeat};
-use chorus_domain::rating::TargetKind;
 use chorus_domain::time::Position;
 use chorus_wire::library::TrackDto;
 use chorus_wire::settings::UserSettingsDto;
@@ -50,7 +51,7 @@ use ratatui::widgets::ListState;
 
 pub use self::lookup::Lookup;
 pub use self::sort::SortMenu;
-use crate::accounts::{AccountRow, Accounts, Removal};
+use crate::accounts::{Accounts, Removal};
 use crate::action::{Action, Key, Keymap, Resolved, Scope};
 use crate::art::{Art, Detection, Request};
 use crate::config::Config;
@@ -58,14 +59,14 @@ use crate::deleted::Deleted;
 use crate::event::{Event, HitUse};
 use crate::hit::HitMap;
 use crate::imports::{ImportRow, Imports};
-use crate::journal::{About as JournalAbout, Book, Journal};
-use crate::listens::{Item as ListenItem, Listens, Shelf};
+use crate::journal::{Book, Journal};
+use crate::listens::{Listens, Shelf};
 use crate::marks::{self, Mark, Marks};
 use crate::page::{self, Page};
-use crate::playlist_edit::{AddTo, Choice, Edits, History, Matching, Naming, ShareRow, Sharing, Songs};
-use crate::reading::{Reading, Topic};
+use crate::playlist_edit::{AddTo, Edits, History, Matching, Naming, Sharing};
+use crate::reading::Reading;
 use crate::services::Services;
-use crate::sources::{About, Line as SourceLine, Sources};
+use crate::sources::Sources;
 use crate::tree::{Row, Tree};
 
 const SEEK_STEP: u64 = 5_000;
@@ -972,6 +973,7 @@ impl App {
             Action::Shuffle => self.toggle_shuffle(),
             Action::ShuffleAll => self.shuffle_all(),
             Action::PlayMix => self.ask_mix(),
+            Action::MixAround => self.ask_mix_around(),
             Action::Genres => self.open_genres(crate::genres::Kind::Genres),
             Action::Composers => self.open_genres(crate::genres::Kind::Composers),
             Action::Info => self.open_info(),
@@ -1013,56 +1015,6 @@ impl App {
         if self.discover.answer.is_none() && self.sync.status != SyncStatus::Offline {
             self.services.discover_providers();
             self.services.discover_home();
-        }
-    }
-
-    fn open_accounts(&mut self) {
-        self.overlay = Some(Overlay::Accounts);
-        self.accounts.confirm = None;
-        self.services.load_sinks();
-    }
-
-    /// Enter in the accounts popup: switch an account on/off, or start connecting one.
-    fn activate_account(&mut self) {
-        let Some(row) = self.accounts.selected() else { return };
-        match row {
-            AccountRow::Account(_) => {
-                let Some(s) = self.accounts.selected_account() else { return };
-                self.services.set_sink_enabled(s.id, !s.enabled);
-            }
-            AccountRow::ConnectListenBrainz => self.accounts.token = Some(String::new()),
-            AccountRow::LinkLastFm => self.services.start_lastfm(),
-            AccountRow::FinishLastFm => {
-                if let Some(l) = &self.accounts.lastfm {
-                    self.services.finish_lastfm(l.token.clone());
-                }
-            }
-        }
-    }
-
-    fn open_imports(&mut self) {
-        self.overlay = Some(Overlay::Imports);
-        self.services.watch_imports();
-    }
-
-    /// Enter in the imports popup: on the start row, ask for the path; on an import, re-read.
-    fn activate_import(&mut self) {
-        match self.imports.selected() {
-            Some(ImportRow::Start) => self.imports.path = Some(String::new()),
-            Some(ImportRow::Import(_)) => self.services.watch_imports(),
-            None => {}
-        }
-    }
-
-    fn open_deleted(&mut self) {
-        self.overlay = Some(Overlay::Deleted);
-        self.services.load_deleted();
-    }
-
-    /// Enter in the deleted-imports popup: let the selected playlist come back.
-    fn restore_deleted(&mut self) {
-        if let Some(d) = self.deleted.selected() {
-            self.services.restore_import(d.source.clone(), d.name.clone());
         }
     }
 
@@ -1258,44 +1210,6 @@ impl App {
             return self.say(format!("{said}: none match"));
         }
         self.say(said);
-    }
-
-    /// `g m`: ask the server for a mix; it plays when it arrives ([`Self::play_mix`]).
-    fn ask_mix(&mut self) {
-        if self.sync.status == SyncStatus::Offline {
-            let key = self.keymap.first(Scope::Global, Action::ShuffleAll).unwrap_or_else(|| "shuffle all".into());
-            return self.say(format!("a mix needs the server (offline); {key} shuffles this device's library"));
-        }
-        let genre = self.genres.at().filter(|_| self.overlay == Some(Overlay::Genres));
-        let genre = genre.and_then(|(of, name)| match of {
-            crate::genres::Of::Genre(id) => Some((id, format!(" of {name}"))),
-            crate::genres::Of::Composer(_) => None,
-        });
-        let (id, of) = genre.unzip();
-        self.say(format!("asking the server for a mix{}…", of.unwrap_or_default()));
-        self.services.mix(id);
-    }
-
-    /// A mix arrived: play it as the context, in its order (songs this device's library doesn't
-    /// hold yet are left out: there is nothing to show them with).
-    fn play_mix(&mut self, mix: Result<chorus_wire::library::RandomTracks, String>) {
-        let mix = match mix {
-            Ok(m) => m,
-            Err(e) => return self.say(format!("no mix: {e}")),
-        };
-        let tracks: Vec<TrackUid> =
-            mix.items.iter().map(|t| t.id).filter(|t| self.library.tracks.contains_key(t)).collect();
-        if tracks.is_empty() {
-            return self.say("the mix came back empty: nothing in the library to pick from yet".into());
-        }
-        let n = tracks.len();
-        for op in chorus_client_core::playing::play_mix(tracks, mix.seed.0) {
-            self.services.player(Command::Edit(op));
-        }
-        self.say(format!(
-            "playing a mix of {n} songs ({}; shuffle off: the mix is its own order)",
-            mix.algorithm.name()
-        ));
     }
 
     /// Repeat: off → all → one → off.
@@ -1798,372 +1712,6 @@ impl App {
         }
     }
 
-    // ---- the Journal popup [G-132] ----
-
-    fn open_journal(&mut self, book: Book) {
-        self.journal.open(book);
-        self.overlay = Some(Overlay::Journal);
-        self.services.load_journal(book);
-    }
-
-    /// Enter (`verdict` None): undo the selected change or event; `y`/`n`: decide the selected
-    /// review item. A line that can't be acted on says why.
-    fn journal_act(&mut self, verdict: Option<chorus_domain::curation::Verdict>) {
-        let Some(entry) = self.journal.selected() else { return };
-        let about = entry.about;
-        let refusal = match (about, verdict) {
-            (JournalAbout::Mark(_, false) | JournalAbout::Event(_, false), None) => {
-                Some("that can't be undone (already undone, or nothing to undo)")
-            }
-            (JournalAbout::Review(_, false), _) => Some("that question can't be decided any more"),
-            (JournalAbout::Mark(..) | JournalAbout::Event(..), Some(_)) => Some("y and n decide review items"),
-            _ => None,
-        };
-        if let Some(why) = refusal {
-            return self.say(why.into());
-        }
-        self.services.journal_act(self.journal.book, about, verdict);
-    }
-
-    // ---- playlist editing [G-133] ----
-
-    /// The open page's playlist, when the page view shows one.
-    pub fn playlist_page(&self) -> Option<&chorus_client_core::explore::PlaylistPage> {
-        match &self.page().filter(|_| self.view == View::Page)?.kind {
-            page::Kind::Playlist(p) => Some(p),
-            page::Kind::Artist(_) | page::Kind::Album(_) | page::Kind::Song(_) => None,
-        }
-    }
-
-    /// The playlist page's selected entry, when the person may change the playlist.
-    fn editable_entry(&mut self) -> Option<(chorus_domain::id::PlaylistUid, usize)> {
-        let p = self.playlist_page()?;
-        let (id, editable, name) = (p.id, p.editable, p.name.clone());
-        let Some(page::Row::Entry(i)) = self.page().and_then(Page::selected) else { return None };
-        if !editable {
-            self.say(format!("only the owner and editors of {name} can change it"));
-            return None;
-        }
-        Some((id, i))
-    }
-
-    fn remove_from_playlist(&mut self) {
-        let Some((id, at)) = self.editable_entry() else { return };
-        let marked: Vec<usize> = marks::listed(self)
-            .into_iter()
-            .filter_map(|m| if let Mark::Page(page::Row::Entry(i)) = m { Some(i) } else { None })
-            .collect();
-        let at = if marked.is_empty() { vec![at] } else { marked };
-        let Some(p) = self.playlist_page() else { return };
-        let entries: Vec<_> = at.iter().filter_map(|i| p.entries.get(*i)).map(|e| e.entry).collect();
-        if !entries.is_empty() {
-            self.marks.clear();
-            self.services.remove_entries(id, entries, at[0]);
-        }
-    }
-
-    fn move_in_playlist(&mut self, down: bool) {
-        if self.page().is_some_and(|p| !p.own_order) {
-            return self.say("songs move in the playlist's own order: choose it with O first".into());
-        }
-        let Some((id, at)) = self.editable_entry() else { return };
-        if let Some((entry, before, to)) = self.playlist_page().and_then(|p| p.one_place(at, down)) {
-            self.services.move_entry(id, entry, before, to);
-        }
-    }
-
-    /// An edited playlist read again: it replaces the open page only if that page is still it.
-    fn playlist_again(&mut self, page: Page) {
-        let page::Kind::Playlist(new) = &page.kind else { return };
-        if let Some(top) = self.pages.last_mut()
-            && matches!(&top.kind, page::Kind::Playlist(old) if old.id == new.id)
-        {
-            *top = page;
-            self.marks.clear();
-            self.sort_open_page();
-        }
-    }
-
-    fn open_playlist_history(&mut self) {
-        let Some((id, name)) = self.playlist_page().map(|p| (p.id, p.name.clone())) else { return };
-        self.playlist_history.open(id, name);
-        self.overlay = Some(Overlay::History);
-        self.services.playlist_history(id);
-    }
-
-    /// Enter in the history: take the selected edit back.
-    fn undo_playlist_edit(&mut self) {
-        let Some((id, _)) = self.playlist_history.playlist else { return };
-        match self.playlist_history.selected() {
-            Some(e) if e.undoable => {
-                let edit = e.id;
-                self.say("taking it back…".into());
-                self.services.undo_playlist_edit(id, edit);
-            }
-            Some(_) => self.say("that edit was already taken back, or is itself an undo".into()),
-            None => {}
-        }
-    }
-
-    fn open_sharing(&mut self) {
-        let Some(p) = self.playlist_page() else { return };
-        let (id, name, members, owned) = (p.id, p.name.clone(), p.members.clone(), p.owned);
-        self.sharing.open(id, name, members, owned);
-        self.overlay = Some(Overlay::Sharing);
-    }
-
-    /// The owner's change to the selected member, or `None` (said why) when there is none.
-    fn member_to_change(&mut self) -> Option<(chorus_domain::id::PlaylistUid, chorus_wire::playlists::MemberDto)> {
-        let (id, owner) = self.sharing.playlist.clone()?;
-        if !self.sharing.owned {
-            self.say(format!("only the owner of {owner} shares it"));
-            return None;
-        }
-        let row = self.sharing.selected()?;
-        Some((id, self.sharing.member(row)?.clone()))
-    }
-
-    /// Enter: a member switches between listening and editing; "Invite someone…" opens the box.
-    fn activate_member(&mut self) {
-        use chorus_domain::playlist::Role;
-        if self.sharing.selected() == Some(ShareRow::Invite) {
-            self.sharing.name = Some(String::new());
-            return;
-        }
-        let Some((id, m)) = self.member_to_change() else { return };
-        let role = if m.role == Role::Viewer { Role::Editor } else { Role::Viewer };
-        self.services.set_member(id, m.user, Some(role));
-    }
-
-    fn remove_member(&mut self) {
-        let Some((id, m)) = self.member_to_change() else { return };
-        self.services.set_member(id, m.user, None);
-    }
-
-    /// `T` twice: the selected member becomes the owner (the person stays on as an editor).
-    fn hand_over(&mut self) {
-        let Some((id, m)) = self.member_to_change() else { return };
-        if self.sharing.confirm.as_deref() == Some(m.user.as_str()) {
-            self.sharing.confirm = None;
-            self.overlay = None;
-            self.say(format!("handing it to {}…", m.user));
-            return self.services.transfer_playlist(id, m.user);
-        }
-        let key = self.keymap.first(Scope::Sharing, Action::MemberOwner).unwrap_or_else(|| "T".into());
-        self.say(format!("{key} again makes {} the owner (you stay on as an editor)", m.user));
-        self.sharing.confirm = Some(m.user);
-    }
-
-    /// The Playlists view's selected playlist.
-    fn listed_playlist(&self) -> Option<&chorus_client_core::library::Playlist> {
-        self.library.playlists.get(self.playlist_list.selected()?)
-    }
-
-    /// `E` / `Y`: a name box for the selected playlist's new name, or its copy's.
-    fn name_playlist(&mut self, naming: fn(chorus_domain::id::PlaylistUid) -> Naming) {
-        let Some(p) = self.listed_playlist() else { return };
-        let (naming, start) = match naming(p.id) {
-            n @ Naming::Rename(_) => (n, p.name.clone()),
-            n @ Naming::Copy(_) => (n, format!("{} (copy)", p.name)),
-        };
-        self.playlist_edits.naming = Some((naming, start));
-        self.overlay = Some(Overlay::Name);
-    }
-
-    /// `x`: the first press asks, the second deletes.
-    fn delete_playlist(&mut self) {
-        let Some((id, name)) = self.listed_playlist().map(|p| (p.id, p.name.clone())) else { return };
-        if self.playlist_edits.confirm == Some(id) {
-            self.playlist_edits.confirm = None;
-            self.say(format!("deleting {name}…"));
-            return self.services.delete_playlist(id, name);
-        }
-        self.playlist_edits.confirm = Some(id);
-        let key = self.keymap.first(Scope::Playlists, Action::PlaylistDelete).unwrap_or_else(|| "x".into());
-        self.say(format!("{key} again deletes {name} (for everyone it is shared with)"));
-    }
-
-    fn open_add_to(&mut self) {
-        // The marks go once the songs are added: leaving the picker keeps them.
-        let songs = if marks::listed(self).is_empty() {
-            let Some(track) = self.mark_target("add to a playlist") else { return };
-            Songs::of(self.library.track(track))
-        } else {
-            Songs::of(marks::tracks(self).iter().filter_map(|t| self.library.track(*t)))
-        };
-        let Some(songs) = songs else { return };
-        self.add_to.open(songs);
-        self.overlay = Some(Overlay::AddTo);
-    }
-
-    /// Enter in the picker: add to the chosen playlist, or start typing a new one's name.
-    fn choose_playlist(&mut self) {
-        let Some(i) = self.add_to.rows.selected() else { return };
-        match AddTo::choices(&self.library).get(i).cloned() {
-            Some(Choice::Playlist(id, name)) => {
-                let Some(songs) = self.add_to.songs.take() else { return };
-                self.marks.clear();
-                self.overlay = None;
-                self.services.add_to_playlist(id, name, songs);
-            }
-            Some(Choice::New) => self.add_to.name = Some(String::new()),
-            None => {}
-        }
-    }
-
-    // ---- read-only lines [G-304] ----
-
-    /// The read-only popup, from Settings (Esc closes it).
-    fn open_reading(&mut self, topic: Topic, title: String) {
-        if topic == Topic::Sources {
-            self.services.load_source_statuses();
-        }
-        self.reading.open(topic, title, None);
-        self.overlay = Some(Overlay::Reading);
-    }
-
-    /// `o` in the Sources popup: the selected link's record (read from the source's copy), or a
-    /// candidate's (already here). Esc comes back to Sources.
-    fn open_source_record(&mut self) {
-        if let Some(c) = self.sources.selected_candidate() {
-            let (r, lines) = (c.record.record.clone(), chorus_client_core::sources::record_lines(&c.record));
-            let title = format!("{} record (a candidate)", r.source.as_str());
-            self.reading.open(Topic::Record(r.clone()), title, Some(Overlay::Sources));
-            self.reading.arrived(&Topic::Record(r), Ok(lines));
-        } else if let Some(l) = self.sources.selected_link() {
-            let r = l.record.clone();
-            let title = format!("{} {} record", r.source.as_str(), r.kind.replace('_', " "));
-            self.reading.open(Topic::Record(r.clone()), title, Some(Overlay::Sources));
-            self.services.load_record(r);
-        } else {
-            return self.say("o opens a link's or a candidate's record: select one".into());
-        }
-        self.overlay = Some(Overlay::Reading);
-    }
-
-    // ---- the Listens popup [G-086] ----
-
-    fn open_listens(&mut self, which: Shelf) {
-        self.listens.open(which);
-        self.overlay = Some(Overlay::Listens);
-        self.services.load_listens(which);
-    }
-
-    /// Enter: on an unlinked text, list the library's candidates; on a candidate, link it.
-    fn activate_listen(&mut self) {
-        let Some(line) = self.listens.selected() else { return };
-        match line.item.clone() {
-            ListenItem::Text { key, artist, title } => {
-                self.say(format!("searching the library for {artist} \u{2014} {title}…"));
-                self.services.find_candidates(key, artist, title);
-            }
-            ListenItem::Heard(song) => self.play_heard(song),
-            item @ ListenItem::Candidate { .. } => self.services.listens_act(self.listens.shelf, Some(item)),
-            ListenItem::Listen(_) | ListenItem::Suspect { .. } => {
-                let key = self.keymap.first(Scope::Listens, Action::ListenRemove).unwrap_or_else(|| "x".into());
-                self.say(format!("{key} deletes a listen (twice) or unlinks a doubtful link"));
-            }
-        }
-    }
-
-    /// The most played songs from this one on (those this device's library holds).
-    fn play_heard(&mut self, song: TrackUid) {
-        let tracks: Vec<TrackUid> = self.listens.heard().filter(|t| self.library.tracks.contains_key(t)).collect();
-        let Some(start) = tracks.iter().position(|t| *t == song) else {
-            return self.say("this song isn't in the library here yet".into());
-        };
-        self.services.player(Command::Edit(QueueOp::Replace { tracks, start }));
-    }
-
-    /// `x`: a listen is deleted on the second press; a doubtful link is unlinked for good.
-    fn remove_listen(&mut self) {
-        let Some(line) = self.listens.selected() else { return };
-        match line.item.clone() {
-            ListenItem::Listen(id) if self.listens.confirm != Some(id) => {
-                self.listens.confirm = Some(id);
-                let key = self.keymap.first(Scope::Listens, Action::ListenRemove).unwrap_or_else(|| "x".into());
-                self.say(format!("{key} again deletes this listen (and where it was scrobbled, when allowed)"));
-            }
-            item @ (ListenItem::Listen(_) | ListenItem::Suspect { .. }) => {
-                self.listens.confirm = None;
-                self.services.listens_act(self.listens.shelf, Some(item));
-            }
-            ListenItem::Heard(_) | ListenItem::Text { .. } | ListenItem::Candidate { .. } => {}
-        }
-    }
-
-    // ---- the Sources popup [G-304] ----
-
-    /// `M`: the open page's sources (song, album edition, artist), else the selected or playing song's.
-    fn open_sources(&mut self) {
-        let about = match (self.view, self.page().map(|p| &p.kind)) {
-            (View::Page, Some(crate::page::Kind::Song(s))) => {
-                Some(about(TargetKind::Recording, s.id.to_string(), &s.title, None))
-            }
-            // The shown edition: its date, country, barcode, and what a MusicBrainz release links to.
-            (View::Page, Some(crate::page::Kind::Album(a))) => Some(match a.shown {
-                Some(e) => about(TargetKind::Release, e.to_string(), &a.title, Some(e)),
-                None => about(TargetKind::ReleaseGroup, a.id.to_string(), &a.title, None),
-            }),
-            (View::Page, Some(crate::page::Kind::Artist(a))) => {
-                Some(about(TargetKind::Artist, a.id.to_string(), &a.name, None))
-            }
-            _ => self
-                .mark_target("show the sources of")
-                .and_then(|t| self.track(t))
-                .map(|t| about(TargetKind::Recording, t.recording.to_string(), &t.title, None)),
-        };
-        let Some(about) = about else { return };
-        self.sources.open(about.clone());
-        self.overlay = Some(Overlay::Sources);
-        self.services.load_sources(about);
-    }
-
-    /// `x` on a link: "this match is wrong".
-    fn unlink_source(&mut self) {
-        let (Some(about), Some(link)) = (self.sources.about.clone(), self.sources.selected_link()) else {
-            return self.say("select a link to unlink".into());
-        };
-        let target = (about.kind, about.id.clone());
-        self.services.relink(about, target, Err(link.record.source));
-    }
-
-    /// `m` on an album: ask MusicBrainz about its shown edition; on a song: ask AcoustID.
-    fn lookup_edition(&mut self) {
-        let Some(about) = self.sources.about.clone() else { return };
-        let Some(edition) = about.edition else {
-            let Some(song) = about.song() else {
-                return self.say("asking works for a song or an album's page".into());
-            };
-            self.say("asking AcoustID what it sounds like…".into());
-            return self.services.lookup_sound(about, song);
-        };
-        self.say("asking MusicBrainz (one request a second)…".into());
-        self.services.lookup_edition(about, edition);
-    }
-
-    /// Enter on a claim: use its value; on a candidate: link the album's edition to it.
-    fn link_candidate(&mut self) {
-        if let (Some(about), Some((field, claim))) = (self.sources.about.clone(), self.sources.selected_claim()) {
-            let ask = chorus_wire::metadata::UseClaimIn { source: claim.source, value: claim.value.clone() };
-            return self.services.use_claim(about, field.to_owned(), ask);
-        }
-        let (Some(about), Some(c)) = (self.sources.about.clone(), self.sources.selected_candidate()) else {
-            if matches!(self.sources.selected(), Some(SourceLine::Link(_))) {
-                let key = self.keymap.first(Scope::Sources, Action::SourceUnlink).unwrap_or_else(|| "x".into());
-                self.say(format!("{key} unlinks; Enter links a candidate"));
-            }
-            return;
-        };
-        let record = c.record.record.clone();
-        let target = match (about.edition, about.song()) {
-            (Some(edition), _) => (TargetKind::Release, edition.to_string()),
-            (None, Some(song)) => (TargetKind::Recording, song.to_string()),
-            (None, None) => return,
-        };
-        self.services.relink(about, target, Ok(record));
-    }
-
     /// `I`: the song page of the selected track, else the playing one.
     fn open_song_page(&mut self) {
         let Some(track) = self.mark_target("show") else { return };
@@ -2300,9 +1848,4 @@ fn clamp(state: &mut ListState, len: usize) {
 /// "★★★☆☆".
 fn stars_line(n: u8) -> String {
     (1..=5).map(|i| if i <= n { '★' } else { '☆' }).collect()
-}
-
-/// What the Sources popup is about.
-fn about(kind: TargetKind, id: String, name: &str, edition: Option<ReleaseUid>) -> About {
-    About { kind, id, name: name.to_owned(), edition }
 }

@@ -14,7 +14,7 @@
 //! recording, albums their release group) with a `userRating` on everything listed; playlists
 //! (A6: `getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist`,
 //! [`playlists`]); lyrics (`getLyricsBySongId` with the `songLyrics` extension, `getLyrics`;
-//! [`lyrics`]). Later: `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
+//! [`lyrics`]), `getSimilarSongs(2)` and `getTopSongs` ([`similar`]). Later: the `chorus` extension (tiers, why, requests).
 //!
 //! One route, `/rest/{method}` (with or without `.view`), dispatches on a [`Method`] enum: an
 //! unknown method is a clear error, and adding one means adding a variant and its match arm.
@@ -32,6 +32,7 @@ mod playlists;
 mod queue;
 pub mod response;
 mod scans;
+mod similar;
 mod user;
 
 use std::sync::Arc;
@@ -126,6 +127,9 @@ enum Method {
     GetRandomSongs,
     GetGenres,
     GetSongsByGenre,
+    GetSimilarSongs,
+    GetSimilarSongs2,
+    GetTopSongs,
     GetArtistInfo,
     GetArtistInfo2,
     GetAlbumInfo,
@@ -180,6 +184,9 @@ impl Method {
             "getRandomSongs" => Self::GetRandomSongs,
             "getGenres" => Self::GetGenres,
             "getSongsByGenre" => Self::GetSongsByGenre,
+            "getSimilarSongs" => Self::GetSimilarSongs,
+            "getSimilarSongs2" => Self::GetSimilarSongs2,
+            "getTopSongs" => Self::GetTopSongs,
             "getArtistInfo" => Self::GetArtistInfo,
             "getArtistInfo2" => Self::GetArtistInfo2,
             "getAlbumInfo" | "getAlbumInfo2" => Self::GetAlbumInfo,
@@ -227,6 +234,9 @@ impl Method {
             | Self::List(_)
             | Self::GetRandomSongs
             | Self::GetSongsByGenre
+            | Self::GetSimilarSongs
+            | Self::GetSimilarSongs2
+            | Self::GetTopSongs
             | Self::GetStarred
             | Self::GetStarred2 => Kind::Browse,
             Self::GetMusicFolders
@@ -495,6 +505,13 @@ async fn dispatch(
         Method::List(list) => lists(app, list, p, f, &st, device.map(|d| d.user.id)).await?,
         Method::GetGenres => genres::list(svc, f).await?,
         Method::GetSongsByGenre => genres::songs(svc, p, f, &st).await?,
+        Method::GetSimilarSongs => {
+            similar::songs(svc, p, f, "similarSongs", need_device(device, "a mix needs a user")?, &st).await?
+        }
+        Method::GetSimilarSongs2 => {
+            similar::songs(svc, p, f, "similarSongs2", need_device(device, "a mix needs a user")?, &st).await?
+        }
+        Method::GetTopSongs => similar::top(svc, p, f, need_device(device, "plays need a user")?, &st).await?,
         Method::GetArtistInfo => info::artist(svc, p, f, "artistInfo").await?,
         Method::GetArtistInfo2 => info::artist(svc, p, f, "artistInfo2").await?,
         Method::GetAlbumInfo => info::album(svc, p, f).await?,

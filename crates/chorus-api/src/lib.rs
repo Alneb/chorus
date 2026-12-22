@@ -247,6 +247,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::track_look_up))
         .routes(routes!(library::track_waveform))
         .routes(routes!(mixes::random_tracks))
+        .routes(routes!(mixes::mix_around))
         .routes(routes!(mixes::shuffled))
         .routes(routes!(mixes::track_ids))
         .routes(routes!(genres::genres))

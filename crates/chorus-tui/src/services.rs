@@ -37,6 +37,7 @@ use crate::art::{self, Request};
 use crate::config::{Config, Files};
 use crate::event::{Encoded, Event, HitUse};
 use crate::genres::{Kind as GroupKind, Of};
+use crate::mix::Mix;
 use crate::page::{Kind, Page};
 
 mod playlists;
@@ -675,7 +676,25 @@ impl Services {
     pub fn mix(&self, genre: Option<chorus_domain::id::GenreUid>) {
         let client = self.session.client.clone();
         self.spawn(async move {
-            Event::Mix(client.api().random_tracks(MIX_SIZE, genre, None).await.map_err(|e| e.to_string()))
+            let mix = client.api().random_tracks(MIX_SIZE, genre, None).await;
+            Event::Mix(mix.map_err(|e| e.to_string()).map(|m| Mix {
+                how: m.algorithm.name().into(),
+                seed: m.seed.0,
+                tracks: m.items.iter().map(|t| t.id).collect(),
+            }))
+        });
+    }
+
+    /// A mix around the song, album or artist `item`, called `name` [G-248].
+    pub fn mix_around(&self, item: String, name: String) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let mix = client.api().mix_around(&item, MIX_SIZE).await;
+            Event::Mix(mix.map_err(|e| e.to_string()).map(|m| Mix {
+                how: format!("like {name}"),
+                seed: m.seed.0,
+                tracks: m.items.iter().map(|t| t.id).collect(),
+            }))
         });
     }
 

@@ -96,9 +96,7 @@ fn index_letter(name: &str) -> String {
 pub fn artist_index(artists: &[ArtistRow], st: &Personal) -> ArtistsId3 {
     let mut index: Vec<IndexId3> = Vec::new();
     let mut sorted: Vec<(String, &ArtistRow)> = artists.iter().map(|a| (index_letter(&a.name), a)).collect();
-    sorted.sort_by(|(l1, a1), (l2, a2)| {
-        l1.cmp(l2).then_with(|| sort_name(&a1.name).to_lowercase().cmp(&sort_name(&a2.name).to_lowercase()))
-    });
+    sorted.sort_by_cached_key(|(letter, a)| (letter.clone(), sort_name(&a.name).to_lowercase()));
     for (letter, a) in sorted {
         match index.last_mut() {
             Some(last) if last.name == letter => last.artist.push(artist(a, st)),

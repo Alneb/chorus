@@ -59,8 +59,8 @@ would belong to.
 | C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
 | D: web (M6) | 23 | 12 | 18 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 11 | 29 | 60 |
-| F: later milestones (M7, M9–M14) | 6 | 8 | 33 | 47 |
-| **all** | 171 | 69 | 120 | 360 |
+| F: later milestones (M7, M9–M14) | 6 | 9 | 32 | 47 |
+| **all** | 171 | 70 | 119 | 360 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -72,7 +72,7 @@ would belong to.
 | M6 | 18 | 11 | 19 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 18 | 17 | 24 | 59 |
-| M9 | 0 | 2 | 4 | 6 |
+| M9 | 0 | 3 | 3 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
 | M12 | 3 | 2 | 5 | 10 |
@@ -311,7 +311,7 @@ would belong to.
 | G-245 | done | M4 | E | Genre browsing: a native genre list and songs by genre, Subsonic `getGenres`/`getSongsByGenre` (needs the genres of G-057) (owner's inventory request, 2026-12-11) **Built (session 017):** `crates/chorus-store/src/genre.rs`, `/api/genres*`, Subsonic `getGenres`/`getSongsByGenre`/`byGenre` and the `getRandomSongs` genre, client-core `genres.rs`, TUI `g e`; tests `genres_list_their_songs_and_albums`, `a_genre_lists_its_songs_and_albums` | [18-inventory](research/18-feature-inventory.md) |
 | G-246 | done | M1 | A | Random songs: Subsonic `getRandomSongs` (size, genre, year, folder filters) and its native operation, over the shuffle functions of G-150 (owner's inventory request, 2026-12-11) **Built (session 016):** `chorus_domain::shuffle::mix`, `Store::mix_candidates`, `Library::mix` (the user's shuffler; owner: genre is a clear error until G-057), `getRandomSongs` and `GET /api/library/random-tracks`; client-core/TUI/web are G-259/G-200 | [18-inventory](research/18-feature-inventory.md) |
 | G-247 | partial | M4 | E | Artist and album info: biography, images, MusicBrainz/Wikidata links, similar artists; native API, Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)`, TUI and web pages (owner's inventory request, 2026-12-11) Written in session 017, not compiled yet: texts, links, portraits, native API, Subsonic, client-core and TUI (tests `an_item_leads_to_its_article_and_portrait`, `artist_and_album_info_answer_for_any_id`). Left: similar artists (with G-181) and the web pages (G-200) | [18-inventory](research/18-feature-inventory.md) |
-| G-248 | missing | M9 | F | Top and similar songs: `getTopSongs` (from listens and ListenBrainz popularity), `getSimilarSongs(2)` and a native radio from a song or artist (instant mix), over the artist graph of G-181 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-248 | partial | M9 | F | Top and similar songs: `getTopSongs` (from listens and ListenBrainz popularity), `getSimilarSongs(2)` and a native radio from a song or artist (instant mix), over the artist graph of G-181 (owner's inventory request, 2026-12-11) **Built (2026-12-22):** `chorus-services` `around.rs` (a mix around a song, album, artist or genre: own artist, related artists, genre), `GET /api/library/mix-around`, Subsonic `getSimilarSongs(2)` and `getTopSongs` (the user's own plays), Jellyfin `InstantMix`; "Start a mix" in the web and Android menus; tests `similar_and_top_songs_answer`, `a_mix_draws_from_every_pool_and_fills_up_from_what_is_left`. The terminal app's `g M`. Left: ListenBrainz popularity for an artist never played | [18-inventory](research/18-feature-inventory.md) |
 | G-249 | missing | M1 | F | Now playing: Subsonic `getNowPlaying` and `reportPlayback` (the Playback Report extension) mapped onto the devices' play reports; one user today, so low (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-250 | partial | M1 | A | Subsonic user calls: `getUser` (clients read their roles on start), then `getUsers`/`createUser`/`updateUser`/`deleteUser`/`changePassword` mapped onto the admin and account API (owner's inventory request, 2026-12-11) **Built (session 015):** `getUser` for the caller's own user, roles = the device's scopes (`crates/chorus-subsonic/src/user.rs`); left: other users and the admin calls | [18-inventory](research/18-feature-inventory.md) |
 | G-251 | missing | M1 | F | OpenSubsonic Transcoding extension: `getTranscodeDecision`/`getTranscodeStream` over the device stream quality; the Transcode Offset extension (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |

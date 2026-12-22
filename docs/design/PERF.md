@@ -526,6 +526,17 @@ and peak anonymous memory are still printed next to it, so a change in either st
 which brings RSS down at some cost to read speed, or to keep budgeting raw RSS and treat 200 MiB
 as unreachable at 100k with mmap on. The decision is recorded here and in session-002.
 
+## Idle, with many playlist files (2026-12-22)
+
+A real library's database (14,405 songs, 109 playlists with 8,678 entries, 218 playlist files), nothing being asked of it:
+
+| | processor |
+|---|---:|
+| 0.0.13, in use: each pass read every playlist's entries again | about 17 % of a core |
+| the version after it, on a copy, all processes of the container | 23 ms in 40 s, 0.06 % of a core |
+
+The two weren't measured side by side: the first is a live server, which also had its clients.
+
 ## A phone's connection
 
 Measured 2026-12-17 [G-449]: the requests each page of the phone's layout makes (recorded in a browser),

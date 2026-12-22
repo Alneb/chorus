@@ -337,6 +337,13 @@ async fn a_random_mix_names_its_shuffler_and_seed(app: &axum::Router, key: &str)
     let again = mix(&format!("?seed={seed}")).await;
     assert_eq!((again["seed"].as_u64(), ids(&again)), (Some(seed), ids(&first)), "the same seed, the same mix");
     assert_eq!(mix("?from_year=3000").await["items"], serde_json::json!([]));
+    // A mix around the song starts with it; an id of nothing has none.
+    let item = first["items"][0]["id"].as_str().unwrap();
+    let (st, body) = get(app, &format!("/api/library/mix-around?item={item}"), Some(key), None).await;
+    let around: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!((st, &ids(&around)[0], around["seed"].is_u64()), (StatusCode::OK, &ids(&first)[0], true));
+    let nobody = "/api/library/mix-around?item=0190f3a4-7b2c-7d3e-8f40-123456789abc";
+    assert_eq!(get(app, nobody, Some(key), None).await.0, StatusCode::NOT_FOUND);
     // The whole library for a queue: the same order for the same seed, as ids.
     let (st, body) = get(app, &format!("/api/library/shuffled?seed={seed}"), Some(key), None).await;
     let all: Value = serde_json::from_slice(&body).unwrap();

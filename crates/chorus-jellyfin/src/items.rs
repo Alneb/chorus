@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use axum::Json;
 use axum::response::{IntoResponse, Response};
 use chorus_domain::entity::Genre;
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, PlaylistId};
 use chorus_domain::key::{KeyKind, sort_key};
 use chorus_services::listing::{ListKind, ListSort, ListWish, Marks, NameRange};
 use chorus_services::model::{DeviceRow, GenreRow, ListScope, Named, PlaylistRow, TrackRow, Years};
@@ -28,7 +28,9 @@ enum Place {
     Song(i64),
     Album(i64),
     Artist(i64),
-    /// Already described (playlists and genres are read whole: there are few).
+    /// Its length is read with its songs, so only for the page shown.
+    Playlist(PlaylistId),
+    /// Already described (genres are read whole: there are few).
     Ready(Value),
 }
 
@@ -41,6 +43,7 @@ pub(crate) async fn answer(
     let body = match *path {
         ["items"] => list(app, call, device).await?,
         ["items", "latest"] => latest(app, call, device).await?,
+        ["items", "filters" | "filters2"] => filters(app).await?,
         ["items", "root"] => dto::library(&app.server_id),
         ["artists"] => of_kind(app, call, device, ListKind::Artists { leads: false }).await?,
         ["artists", "albumartists"] => of_kind(app, call, device, ListKind::Artists { leads: true }).await?,
@@ -317,7 +320,15 @@ async fn own_playlists(app: &JellyfinState, call: &Call, device: &DeviceRow) -> 
     if turned(call) {
         all.reverse();
     }
-    Ok(all.iter().map(|p| Place::Ready(dto::playlist(&app.server_id, p, None))).collect())
+    Ok(all.iter().map(|p| Place::Playlist(p.id)).collect())
+}
+
+/// What a list of songs or albums can be narrowed to.
+async fn filters(app: &JellyfinState) -> Result<Value, Refused> {
+    let genres = app.svc().genres().genres().await?;
+    let names: Vec<_> = genres.iter().map(|g| &g.name).collect();
+    let years: Vec<_> = app.svc().library().album_years().await?.iter().map(|y| y.year).collect();
+    Ok(json!({ "Genres": names, "Years": years, "Tags": [], "OfficialRatings": [] }))
 }
 
 async fn genres(app: &JellyfinState, call: &Call) -> Result<Vec<Place>, Refused> {
@@ -348,11 +359,15 @@ async fn described(
     places: Vec<Place>,
 ) -> Result<Vec<Value>, Refused> {
     let (mut songs, mut albums, mut artists) = (Vec::new(), Vec::new(), Vec::new());
+    let mut lists = HashMap::new();
     for p in &places {
         match p {
             Place::Song(id) => songs.push(*id),
             Place::Album(id) => albums.push(*id),
             Place::Artist(id) => artists.push(*id),
+            Place::Playlist(id) => {
+                lists.insert(*id, playlists::one(app, device, *id).await?);
+            }
             Place::Ready(_) => {}
         }
     }
@@ -369,6 +384,7 @@ async fn described(
             Place::Song(id) => song_rows.get(&id).map(|t| look.song(t)),
             Place::Album(id) => album_rows.get(&id).map(|a| look.album(a)),
             Place::Artist(id) => artist_rows.get(&id).map(|a| look.artist(a)),
+            Place::Playlist(id) => lists.remove(&id),
             Place::Ready(v) => Some(v),
         })
         .collect())
@@ -377,7 +393,7 @@ async fn described(
 /// What items are described with, read once for a page.
 pub(crate) struct Looks {
     marks: std::sync::Arc<Marks>,
-    genres: HashMap<String, chorus_domain::id::Uid<Genre>>,
+    genres: HashMap<String, chorus_domain::id::Uid<chorus_domain::entity::Genre>>,
     albums: HashMap<i64, chorus_services::model::AlbumRow>,
 }
 
@@ -434,33 +450,17 @@ async fn latest(app: &JellyfinState, call: &Call, device: &DeviceRow) -> Result<
     Ok(Value::Array(described(app, call, device, ids.iter().take(most).map(place).collect()).await?))
 }
 
-/// The genre that says most about an item, if it has one.
-async fn genre_of(app: &JellyfinState, item: Named) -> Result<Option<Id<Genre>>, Refused> {
-    let library = app.svc().library();
-    let names = match item {
-        Named::Genre(g) => return Ok(Some(g)),
-        Named::Track(t) => library.track(t).await?.map(|t| t.genres),
-        Named::Album(a) => library.album(a).await?.map(|a| a.genres),
-        Named::Artist(a) => {
-            let albums = library.albums_by_artist(a, chorus_services::model::Editions::Front).await?;
-            albums.into_iter().map(|a| a.genres).find(|g| !g.is_empty())
-        }
-        Named::Playlist(_) => None,
-    };
-    match names.unwrap_or_default().first() {
-        Some(name) => Ok(app.svc().genres().genre_named(name).await?),
-        None => Ok(None),
-    }
-}
-
-/// `…/{id}/InstantMix`: the user's shuffler over the item's genre, the song itself first.
+/// `…/{id}/InstantMix`: the user's mix around the item, a song itself first; for a playlist, over the
+/// whole library.
 async fn mix(app: &JellyfinState, call: &Call, device: &DeviceRow, item: Named) -> Result<Value, Refused> {
     let size = call.number("limit").map_or(MIX, |n| n as usize).min(FOUND as usize);
-    let genre = genre_of(app, item).await?;
-    let mixed = app.svc().library().mix(device.user.id, (Years::default(), genre), size, None).await?;
-    let first = if let Named::Track(t) = item { Some(t.raw()) } else { None };
-    let rest = mixed.tracks.iter().map(|t| t.id.raw()).filter(|id| Some(*id) != first);
-    let places: Vec<Place> = first.into_iter().chain(rest).take(size).map(Place::Song).collect();
+    let (svc, user) = (app.svc(), device.user.id);
+    let tracks = if let Named::Playlist(_) = item {
+        svc.library().mix(user, (Years::default(), None), size, None).await?.tracks
+    } else {
+        svc.recommend().mix_around(user, item, size, None).await?.tracks
+    };
+    let places: Vec<Place> = tracks.iter().map(|t| Place::Song(t.id.raw())).collect();
     let total = places.len();
     Ok(dto::page(described(app, call, device, places).await?, total, 0))
 }
@@ -474,7 +474,7 @@ async fn similar(app: &JellyfinState, call: &Call, device: &DeviceRow, item: Nam
         let rows = app.svc().ids().named(&here).await?;
         let row = |id| if let Some(Named::Artist(a)) = rows.get(id) { Some(Place::Artist(a.raw())) } else { None };
         here.iter().filter_map(row).collect()
-    } else if let Some(genre) = genre_of(app, item).await? {
+    } else if let Some(genre) = app.svc().recommend().genre_of(item).await? {
         let without = if let Named::Album(a) = item { vec![a.raw()] } else { Vec::new() };
         let scope = ListScope { genres: Some(vec![genre.raw()]), ..ListScope::default() };
         let wish = ListWish { scope, without, sorts: vec![(ListSort::Random, false)], ..ListWish::default() };

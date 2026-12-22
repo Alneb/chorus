@@ -293,6 +293,7 @@ fun Menus(content: @Composable () -> Unit) {
       val place = Place.Song(song.id)
       listOfNotNull(
         Choice(Glyph.HEART, if (song.loved) "No longer loved" else "Love", fill = song.loved) { model.love(song) },
+        Choice(Glyph.MIX, "Start a mix") { model.mix(place) },
         Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) },
         Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) },
         Choice(Glyph.PLUS, "Add to a playlist") { question = Question.Which(song.title, place) },

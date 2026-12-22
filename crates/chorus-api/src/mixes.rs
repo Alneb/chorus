@@ -8,8 +8,8 @@ use chorus_domain::entity::Genre;
 use chorus_domain::id::{GenreUid, Id};
 use chorus_domain::scope::LibraryScope;
 use chorus_domain::shuffle::Seed;
-use chorus_services::model::Years;
-use chorus_wire::library::{RandomTracks, Shuffled, TrackIds};
+use chorus_services::model::{Named, Years};
+use chorus_wire::library::{MixAround, RandomTracks, Shuffled, TrackIds};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -67,6 +67,46 @@ pub async fn random_tracks(
         seed: mix.seed,
         items: mix.tracks.iter().map(|t| track_dto(&state, &urls, t)).collect(),
     }))
+}
+
+/// What a mix goes around.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct AroundQuery {
+    /// The id of a song, album, artist or genre.
+    #[param(value_type = String)]
+    pub item: uuid::Uuid,
+    /// How many tracks; default 50, capped at 500.
+    pub size: Option<u32>,
+    /// Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn.
+    pub seed: Option<u64>,
+}
+
+/// A mix around a song, album, artist or genre for the caller [G-248]: its artist, the artists related to
+/// them and its genre, what the caller likes likelier. A song comes first in its own mix. Never a song
+/// they hid from shuffle or hate.
+#[utoipa::path(get, path = "/api/library/mix-around", tag = "library", operation_id = "mix_around", params(AroundQuery),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = MixAround), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn mix_around(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(q): Query<AroundQuery>,
+) -> Result<Json<MixAround>, ApiError> {
+    let named = state.svc().ids().named(&[q.item]).await.map_err(|e| store_err(&e))?;
+    let item = match named.get(&q.item) {
+        Some(Named::Playlist(_)) => {
+            return Err(ApiError::BadRequest("a mix goes around a song, album, artist or genre"));
+        }
+        Some(item) => *item,
+        None => return Err(ApiError::NotFound("item")),
+    };
+    let size = q.size.unwrap_or(50).min(500) as usize;
+    let user = auth.principal.user().id;
+    let mix =
+        state.svc().recommend().mix_around(user, item, size, q.seed.map(Seed)).await.map_err(|e| store_err(&e))?;
+    let urls = Urls::for_principal(&auth.principal);
+    Ok(Json(MixAround { seed: mix.seed, items: mix.tracks.iter().map(|t| track_dto(&state, &urls, t)).collect() }))
 }
 
 /// The whole library shuffled for the caller, as ids: the mix of `random-tracks` without its limit

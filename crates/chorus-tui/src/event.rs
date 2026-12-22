@@ -144,5 +144,5 @@ pub enum Event {
     /// The songs of one.
     GenreSongs(crate::genres::Of, Result<Vec<TrackDto>, String>),
     /// A random mix the server picked [G-259] (online only).
-    Mix(Result<chorus_wire::library::RandomTracks, String>),
+    Mix(Result<crate::mix::Mix, String>),
 }

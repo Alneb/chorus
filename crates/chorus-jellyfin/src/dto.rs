@@ -170,20 +170,16 @@ pub(crate) fn genre(server: &str, g: &GenreRow) -> Value {
     })
 }
 
-pub(crate) fn playlist(server: &str, p: &PlaylistRow, duration_ms: Option<u64>) -> Value {
+pub(crate) fn playlist(server: &str, p: &PlaylistRow, duration_ms: u64) -> Value {
     let id = guid(p.uid.uuid());
     let songs = p.entries.saturating_sub(p.unresolved);
-    let mut out = json!({
+    json!({
         "Name": p.name, "ServerId": server, "Id": id, "Type": "Playlist", "MediaType": "Audio", "IsFolder": true,
         "SortName": sort_key(&p.name, KeyKind::Text), "DateCreated": p.created_at.iso8601(), "ParentId": guid(LIBRARY),
         "DateLastMediaAdded": p.last_added_at.unwrap_or(p.created_at).iso8601(),
-        "ChildCount": songs, "CanDelete": p.access == chorus_domain::playlist::Access::Owner,
+        "ChildCount": songs, "RunTimeTicks": ticks(duration_ms), "CanDelete": p.access == chorus_domain::playlist::Access::Owner,
         "ImageTags": {}, "BackdropImageTags": [], "UserData": user_data(&id, false, None, None),
-    });
-    if let Some(ms) = duration_ms {
-        out["RunTimeTicks"] = json!(ticks(ms));
-    }
-    out
+    })
 }
 
 /// The file's container by its extension, or a stream's codec.

@@ -967,7 +967,7 @@ report (both from data we already have). Holes never write anything by themselve
 Built from what was there: every unlinked text is looked for at the stream providers and, when sure,
 linked to a song with a page (SCROBBLES.md §Texts not in the library). So the list is one filter,
 `GET /api/listens/songs?by=most&owned=false`, shown in the web's Statistics. A row plays like any
-song, its stream looked up then; its page has "Download to the library". Texts nobody could place
+song, its stream looked up then; its page has "Download into the library". Texts nobody could place
 are on the web's Links page.
 
 ### Spotify CSV → playlist [G-174]

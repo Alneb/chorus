@@ -180,6 +180,8 @@ async fn quick_connect_is_a_pairing_somebody_approves() {
 async fn lists_filter_sort_page_and_search() {
     let w = world().await;
     let (auth, me) = w.sign_in().await;
+    let narrow = w.get("/Items/Filters?IncludeItemTypes=Audio", &auth).await;
+    assert!(narrow["Genres"].is_array() && narrow["Years"].is_array(), "{narrow}");
     let albums =
         w.get(&format!("/Users/{me}/Items?IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=SortName"), &auth).await;
     assert_eq!(names(&albums), ["Andorra", "Swim"]);
@@ -248,6 +250,8 @@ async fn a_playlist_is_made_changed_and_deleted() {
     w.json("POST", &road, &auth, Some(json!({ "Name": "Trip" }))).await;
     let list = w.get("/Items?IncludeItemTypes=Playlist", &auth).await;
     assert_eq!((names(&list), &list["Items"][0]["ChildCount"]), (vec!["Trip"], &json!(2)));
+    let long = |s: &Value| s["RunTimeTicks"].as_u64().unwrap();
+    assert_eq!(long(&list["Items"][0]), long(&eli) + long(&sun));
     let bad = json!({ "Name": "Bad", "Ids": ["0190f3a47b2c7d3e8f40123456789abc"] });
     let (status, _) = w.send("POST", "/Playlists", &auth, Some(bad)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

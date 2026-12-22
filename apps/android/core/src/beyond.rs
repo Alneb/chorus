@@ -299,6 +299,21 @@ impl Chorus {
         .await
     }
 
+    /// Play a mix around a song, an album or an artist; `false`: nothing in the library is like it.
+    pub async fn mix(self: Arc<Self>, place: Place) -> Result<bool, Trouble> {
+        let live = self.signed_in()?;
+        let (Place::Song { id } | Place::Album { id } | Place::Artist { id }) = place else { return Ok(false) };
+        let around = self
+            .on_core(async move { live.session.client.api().mix_around(&id, 100).await.map_err(Trouble::of) })
+            .await?;
+        let ids: Vec<String> = around.items.iter().map(|t| t.id.to_string()).collect();
+        if ids.is_empty() {
+            return Ok(false);
+        }
+        self.play(Place::Picked { ids }, None, false);
+        Ok(true)
+    }
+
     /// Own the songs of `place` that only stream: the server fetches their files. How many it will.
     pub async fn own(self: Arc<Self>, place: Place) -> Result<u32, Trouble> {
         let live = self.signed_in()?;

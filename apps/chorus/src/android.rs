@@ -46,6 +46,7 @@ pub fn reopened(app: &AppHandle, activity: i32) {
     }
 }
 
+#[expect(unsafe_code, reason = "Java finds it by this name")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_chorus_app_Native_ready<'l>(env: JNIEnv<'l>, class: JClass<'l>) {
     let (Ok(vm), Ok(native)) = (env.get_java_vm(), env.new_global_ref(class)) else {
@@ -57,6 +58,7 @@ pub extern "system" fn Java_org_chorus_app_Native_ready<'l>(env: JNIEnv<'l>, cla
 
 /// A media-session button: `play`, `pause`, `next`, `previous`, `seek` (to `value` ms), `stop`, or the volume
 /// buttons while another device plays (`volume`, to `value` percent). Also `network`: the phone's has changed.
+#[expect(unsafe_code, reason = "Java finds it by this name")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_org_chorus_app_Native_control<'l>(
     mut env: JNIEnv<'l>,

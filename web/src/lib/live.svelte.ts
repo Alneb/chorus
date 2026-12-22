@@ -244,8 +244,9 @@ class Live {
     const any = (...names: string[]): boolean => all || names.some((n) => entities.has(n));
     if (any("queue")) this.#player?.queueChanged(all);
     const theirs: readonly [Mark, boolean][] = [["like", any("like")], ["rating", any("rating")], ["star", any("album_star", "artist_star")], ["exclusion", any("exclusion")]];
-    const which = theirs.flatMap(([mark, changed]) => (changed ? [mark] : []));
-    if (which.length > 0) this.#seen("marks", () => { void marks.load(which).catch(() => undefined); });
+    for (const [mark, changed] of theirs) {
+      if (changed) this.#seen(mark, () => { void marks.load([mark]).catch(() => undefined); });
+    }
     if (any("listen")) this.#seen("history", () => { changes.heard("history"); });
     if (any("playlist")) this.#seen("playlists", () => { changes.heard("playlists"); });
   }

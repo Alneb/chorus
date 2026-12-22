@@ -744,6 +744,22 @@ instead of `ORDER BY random()` (owner, 2026-12-11: "your shuffler"):
 - **Genre:** the candidates are only the songs of that genre, by the fallback of [GENRES](GENRES.md). A genre the library lacks answers no songs.
 
 
+## A mix around something (G-248)
+
+`Recommend::mix_around` (`chorus-services` `around.rs`) makes the mix behind `GET /api/library/mix-around`, Subsonic's
+`getSimilarSongs(2)` and Jellyfin's `InstantMix`. It is drawn from the candidates of a random mix, in three pools:
+
+| Pool | Share |
+|---|---|
+| the item's own artist | a quarter |
+| artists related to them that are in the library, the nearer the likelier ([DISCOVERY](DISCOVERY.md)) | half |
+| other songs of the item's main genre | a quarter |
+
+A pool that runs out leaves its place to the others; a genre's mix has only the last. Within a pool a song weighs what it
+weighs in a weighted shuffle, divided by the square root of its artist's songs, so an artist with thirty albums doesn't
+crowd out one with a single. The drawn songs are then spread out by artist. A song is the first of its own mix. The same
+seed gives the same mix while the library and the user's marks are unchanged.
+
 ## The Queue view's sections, as built (session 017) [G-154]
 client-core `queue_view::rows(&Queue)` cuts the flat view (`Queue::entries`) into sections in
 its own order: **Played** (this pass's context tracks before the current one, dimmed), **Now

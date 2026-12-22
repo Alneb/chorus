@@ -226,6 +226,10 @@ export const composers = (): Promise<Schemas["ComposerDto"][]> => composerLists(
 export const everything = async (genre?: Schemas["GenreUid"]): Promise<Schemas["TrackUid"][]> =>
   must(await api.GET("/api/library/shuffled", { params: { query: genre === undefined ? {} : { genre } } })).tracks;
 
+/** A mix around a song, album or artist: theirs, related artists', the genre's. */
+export const mixAround = async (item: string): Promise<Schemas["TrackUid"][]> =>
+  must(await api.GET("/api/library/mix-around", { params: { query: { item, size: 100 } } })).items.map((t) => t.id);
+
 /** The library's songs in this order, and where `song` is among them: a queue that goes on past the
     rows read so far. `from`: how many rows come before it. */
 export async function around(song: Schemas["TrackUid"], from: number, order: Exclude<Order, "random">): Promise<{ tracks: Schemas["TrackUid"][]; at: number } | undefined> {

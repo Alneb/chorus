@@ -31,7 +31,7 @@ const songs = (tracks: Track[], place: Place = { in: "list" }): Subject => ({ ki
 
 void test("one song has the full song menu, in sections", () => {
   const got = actionsFor(songs([song(1)]), anybody);
-  assert.deepEqual(got, ["play", "playNext", "enqueue", "addToPlaylist", "love", "hate", "rate", "hide", "goSong", "goAlbum", "goArtist", "copySongs", "copyLink"]);
+  assert.deepEqual(got, ["play", "mix", "playNext", "enqueue", "addToPlaylist", "love", "hate", "rate", "hide", "goSong", "goAlbum", "goArtist", "copySongs", "copyLink"]);
   assert.equal(startsSection(got, got.indexOf("addToPlaylist")), true);
   assert.equal(startsSection(got, got.indexOf("playNext")), false);
 });
@@ -46,7 +46,7 @@ void test("a guest's menus have nothing the server would refuse", () => {
 void test("many songs: no per-song actions, but shuffle", () => {
   const got = actionsFor(songs([song(1), song(2)]), anybody);
   assert.ok(got.includes("shuffle"));
-  for (const one of ["hate", "rate", "goSong", "goAlbum", "goArtist", "copyLink", "correct"] as const) assert.ok(!got.includes(one), one);
+  for (const one of ["mix", "hate", "rate", "goSong", "goAlbum", "goArtist", "copyLink", "correct"] as const) assert.ok(!got.includes(one), one);
 });
 
 void test("no songs, no menu", () => {
@@ -101,7 +101,7 @@ void test("a listen is a song with one more action", () => {
 
 void test("albums and artists have the play actions and their marks", () => {
   const a = actionsFor({ kind: "album", album: { id: id("a1"), name: "A", artist: "B", artist_id: id("p1") } }, anybody);
-  for (const x of ["play", "shuffle", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "goArtist", "copyLink"] as const) assert.ok(a.includes(x), x);
+  for (const x of ["play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "goArtist", "copyLink"] as const) assert.ok(a.includes(x), x);
   assert.ok(!a.includes("hate"));
   const p = actionsFor({ kind: "artist", artist: { id: id("p1"), name: "B" } }, anybody);
   assert.ok(!p.includes("goArtist"));

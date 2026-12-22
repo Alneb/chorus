@@ -47,9 +47,9 @@ as missing.
 | browsing | `getArtistInfo2` | built (session 017, G-247) |
 | browsing | `getAlbumInfo` | built (session 017, G-247) |
 | browsing | `getAlbumInfo2` | built (session 017, G-247) |
-| browsing | `getSimilarSongs` | missing [G-248] |
-| browsing | `getSimilarSongs2` | missing [G-248] |
-| browsing | `getTopSongs` | missing [G-248] |
+| browsing | `getSimilarSongs` | built (2026-12-22, G-248) |
+| browsing | `getSimilarSongs2` | built (2026-12-22, G-248) |
+| browsing | `getTopSongs` | built (2026-12-22, G-248) |
 | browsing | `getSonicSimilarTracks` | missing [G-036] |
 | browsing | `findSonicPath` | missing [G-036] |
 | chat | `getChatMessages` | won't (owner, 2026-12-11): deprecated in practice; no client in research/07 uses it |

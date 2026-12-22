@@ -6218,6 +6218,87 @@
         ]
       }
     },
+    "/api/library/mix-around": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "A mix around a song, album, artist or genre for the caller [G-248]: its artist, the artists related to\nthem and its genre, what the caller likes likelier. A song comes first in its own mix. Never a song\nthey hid from shuffle or hate.",
+        "operationId": "mix_around",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "query",
+            "description": "The id of a song, album, artist or genre.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "How many tracks; default 50, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "description": "Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MixAround"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/random-tracks": {
       "get": {
         "tags": [
@@ -21873,6 +21954,25 @@
           },
           "into": {
             "$ref": "#/components/schemas/LibraryRef"
+          }
+        }
+      },
+      "MixAround": {
+        "type": "object",
+        "description": "A mix around one item (`GET /api/library/mix-around`) [G-248], and the seed that repeats it while the\nlibrary is unchanged.",
+        "required": [
+          "seed",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackDto"
+            }
+          },
+          "seed": {
+            "$ref": "#/components/schemas/Seed"
           }
         }
       },

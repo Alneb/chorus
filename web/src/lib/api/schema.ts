@@ -1590,6 +1590,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/mix-around": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A mix around a song, album, artist or genre for the caller [G-248]: its artist, the artists related to
+         *     them and its genre, what the caller likes likelier. A song comes first in its own mix. Never a song
+         *     they hid from shuffle or hate.
+         */
+        get: operations["mix_around"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/random-tracks": {
         parameters: {
             query?: never;
@@ -5763,6 +5784,14 @@ export interface components {
             from: components["schemas"]["LibraryRef"];
             into: components["schemas"]["LibraryRef"];
         };
+        /**
+         * @description A mix around one item (`GET /api/library/mix-around`) [G-248], and the seed that repeats it while the
+         *     library is unchanged.
+         */
+        MixAround: {
+            items: components["schemas"]["TrackDto"][];
+            seed: components["schemas"]["Seed"];
+        };
         MoveEntry: {
             before?: components["schemas"]["PlaylistEntryUid"] | null;
             entry: components["schemas"]["PlaylistEntryUid"];
@@ -8531,6 +8560,7 @@ export type SchemaMeets = components['schemas']['Meets'];
 export type SchemaMemberDto = components['schemas']['MemberDto'];
 export type SchemaMembers = components['schemas']['Members'];
 export type SchemaMergeRequest = components['schemas']['MergeRequest'];
+export type SchemaMixAround = components['schemas']['MixAround'];
 export type SchemaMoveEntry = components['schemas']['MoveEntry'];
 export type SchemaMusicBrainzDto = components['schemas']['MusicBrainzDto'];
 export type SchemaNetwork = components['schemas']['Network'];
@@ -12952,6 +12982,48 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    mix_around: {
+        parameters: {
+            query: {
+                /** @description The id of a song, album, artist or genre. */
+                item: string;
+                /** @description How many tracks; default 50, capped at 500. */
+                size?: number;
+                /** @description Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn. */
+                seed?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MixAround"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

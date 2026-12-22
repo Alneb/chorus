@@ -154,6 +154,35 @@ void test("a song's menu puts it next", () =>
     await queueIs(page, ["> Gust", "Tape", "Calm"]);
   }));
 
+void test("a mix around a song starts with it", () =>
+  flow("mix", DESK, async (page) => {
+    await openAlbum(page, "Lo fi");
+    await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
+    await page.getByRole("menuitem", { name: "Start a mix" }).click();
+    await sounds(page);
+    const q = await ask<Queue>(page, "/api/queue");
+    const first = await ask<Track>(page, `/api/library/tracks/${q.entries[0]?.track ?? ""}`);
+    assert.equal(first.title, "Tape");
+    assert.equal(q.entries[0]?.id, q.current);
+    assert.equal(new Set(q.entries.map((e) => e.track)).size, q.entries.length, "no song twice");
+  }));
+
+void test("a song put on a playlist is taken back", () =>
+  flow("undo", DESK, async (page) => {
+    const made = await page.context().request.post("/api/playlists", { data: { name: "Undone" }, headers: { Origin: URL } });
+    assert.equal(made.status(), 201);
+    await openAlbum(page, "Lo fi");
+    await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
+    await page.getByRole("menuitem", { name: "Add to a playlist…" }).click();
+    await page.getByRole("menuitem", { name: "Undone" }).click();
+    const held = async (): Promise<number> => (await ask<{ name: string; entries: number }[]>(page, "/api/playlists")).find((p) => p.name === "Undone")?.entries ?? -1;
+    await page.getByText("Added 1 song to Undone").waitFor();
+    assert.equal(await held(), 1);
+    await page.getByRole("button", { name: "Undo" }).click();
+    for (let i = 0; i < 20 && (await held()) !== 0; i++) await page.waitForTimeout(200);
+    assert.equal(await held(), 0);
+  }));
+
 void test("rules fill a smart playlist, and change", () =>
   flow("smart playlist", DESK, async (page) => {
     await page.goto("/playlists");

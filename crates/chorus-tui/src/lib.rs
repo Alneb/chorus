@@ -29,6 +29,7 @@ pub mod journal;
 pub mod listens;
 pub mod login;
 pub mod marks;
+pub mod mix;
 pub mod page;
 pub mod playlist_edit;
 pub mod reading;

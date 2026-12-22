@@ -6,7 +6,7 @@ import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wis
 import { changes } from "../changes.svelte";
 import { clip } from "../clip.svelte";
 import { curation } from "../curation.svelte";
-import { album, edition, learn, must, playlist, playlists, profile, type Track } from "../data";
+import { album, edition, learn, mixAround, must, playlist, playlists, profile, type Track } from "../data";
 import { download, ownable } from "../downloads";
 import { count } from "../format";
 import { api, type Schemas } from "../api/client";
@@ -251,6 +251,14 @@ async function playAll(s: Subject, how: "play" | "shuffle" | "playNext" | "enque
   else player.enqueue(ids);
 }
 
+async function playMix(s: Subject): Promise<void> {
+  const item = s.kind === "album" ? s.album.id : s.kind === "artist" ? s.artist.id : s.kind === "songs" ? s.tracks[0]?.id : undefined;
+  if (item === undefined) return;
+  const ids = await mixAround(item);
+  if (ids.length === 0) notices.say("Nothing like it is in your library.");
+  else player.play({ kind: "mix" }, ids, 0);
+}
+
 /** Do it. `e` is the click that chose it: a menu that leads to another opens where the first was. */
 export function run(action: Action, s: Subject, e: MouseEvent, of: Target | undefined): void {
   const songs = s.kind === "songs" ? s : undefined;
@@ -264,6 +272,9 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "playNext":
     case "enqueue":
       attempt(playAll(s, action));
+      return;
+    case "mix":
+      attempt(playMix(s));
       return;
     case "addToPlaylist":
       attempt(tracksOf(s).then((t) => choosePlaylist(e, t)));

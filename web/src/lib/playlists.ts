@@ -4,6 +4,7 @@ import { changes } from "./changes.svelte";
 import { must, mustBeDone, Refused, type Playlist, type Track } from "./data";
 import { count, day } from "./format";
 import { notices } from "./notices.svelte";
+import { standing } from "./standing.svelte";
 import type { Rules } from "./smart";
 
 type Uid = Schemas["PlaylistUid"];
@@ -62,13 +63,13 @@ export async function add(to: Playlist, tracks: readonly Track[], before: EntryI
   const recordings = tracks.map((t) => t.recording);
   must(await api.POST("/api/playlists/{id}/entries", { params: at(to.id), body: { recordings, before, ids: [] } }));
   changes.saw("playlists");
-  notices.say(`Added ${count(tracks.length, "song")} to ${to.name}`, { label: "Undo", act: () => undoLast(to.id) });
+  notices.say(`Added ${count(tracks.length, "song")} to ${to.name}`, { label: "Undo", act: () => undoMine(to.id, "added", tracks.length) });
 }
 
 export async function remove(id: Uid, entries: EntryId[]): Promise<void> {
   must(await api.POST("/api/playlists/{id}/entries/remove", { params: at(id), body: { entries } }));
   changes.saw("playlists");
-  notices.say(`Removed ${count(entries.length, "song")}`, { label: "Undo", act: () => undoLast(id) });
+  notices.say(`Removed ${count(entries.length, "song")}`, { label: "Undo", act: () => undoMine(id, "removed", entries.length) });
 }
 
 /** Put entries just before another one, or at the end, in the order given. */
@@ -98,9 +99,11 @@ export async function undo(id: Uid, edit: Edit["id"]): Promise<void> {
   changes.saw("playlists");
 }
 
-async function undoLast(id: Uid): Promise<void> {
-  const last = (await edits(id))[0];
-  if (last !== undefined) await undo(id, last.id);
+/** Take back what was just done here: others may have changed a shared list since. */
+async function undoMine(id: Uid, op: Edit["op"], entries: number): Promise<void> {
+  const mine = (await edits(id)).find((e) => e.by === standing.user && e.op === op && e.entries === entries);
+  if (mine === undefined) throw new Refused("There is nothing left to take back.", 404);
+  await undo(id, mine.id);
 }
 
 export type Role = Schemas["Role"];
@@ -166,7 +169,7 @@ export async function eraseFolder(id: Folder["id"]): Promise<void> {
 export async function match(id: Uid, entry: EntryId, recording: Schemas["RecordingUid"]): Promise<void> {
   must(await api.POST("/api/playlists/{id}/entries/match", { params: at(id), body: { entry, recording } }));
   changes.saw("playlists");
-  notices.say("Matched", { label: "Undo", act: () => undoLast(id) });
+  notices.say("Matched", { label: "Undo", act: () => undoMine(id, "matched", 1) });
 }
 
 /** Look an entry up at the stream sources; a sure find is kept at once. */

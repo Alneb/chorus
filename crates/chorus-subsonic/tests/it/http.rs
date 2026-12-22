@@ -389,6 +389,32 @@ async fn random_songs_come_from_the_library_within_the_years_asked() {
     assert_eq!(json(&app, &format!("/rest/getRandomSongs?{pano}")).await["error"]["code"], 50);
 }
 
+/// G-248: songs around an item, and what the user played most of an artist.
+#[tokio::test]
+async fn similar_and_top_songs_answer() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let (song, album, artist) = ids(&app, &auth).await;
+    for (method, element) in [("getSimilarSongs", "similarSongs"), ("getSimilarSongs2", "similarSongs2")] {
+        for id in [&artist, &album] {
+            let mix = json(&app, &format!("/rest/{method}?{auth}&id={id}")).await;
+            assert_eq!(mix[element]["song"][0]["id"], song.as_str(), "{mix}");
+        }
+        let own = json(&app, &format!("/rest/{method}?{auth}&id={song}")).await;
+        let none = own[element]["song"].as_array().is_none_or(Vec::is_empty);
+        assert!(own["status"] == "ok" && none, "a song is not similar to itself: {own}");
+        assert_eq!(json(&app, &format!("/rest/{method}?{auth}&id=ar-nobody")).await["error"]["code"], 70);
+        assert_eq!(json(&app, &format!("/rest/{method}?{pano}&id={artist}")).await["error"]["code"], 50);
+    }
+    let top = async |name: &str| json(&app, &format!("/rest/getTopSongs?{auth}&artist={name}")).await;
+    for name in ["caribou", "nobody"] {
+        let none = top(name).await;
+        assert!(none["status"] == "ok" && none["topSongs"]["song"].as_array().is_none_or(Vec::is_empty), "{none}");
+    }
+    json(&app, &format!("/rest/scrobble?{auth}&id={song}")).await;
+    let played = top("Caribou").await;
+    assert_eq!(played["topSongs"]["song"][0]["id"], song.as_str(), "{played}");
+}
+
 /// G-247: an artist and album no source spoke about still answer, in both encodings.
 #[tokio::test]
 async fn artist_and_album_info_answer_for_any_id() {

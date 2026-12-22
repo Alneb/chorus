@@ -2,6 +2,7 @@
 import { SvelteMap } from "svelte/reactivity";
 import { api, type Schemas } from "./api/client";
 import { must, mustBeDone, type Answer } from "./data";
+import { InTurn } from "./inTurn";
 import { notices } from "./notices.svelte";
 import { standing } from "./standing.svelte";
 
@@ -34,6 +35,7 @@ class Marks {
   #ratings = new SvelteMap<string, Stars>();
   #starred = new SvelteMap<string, true>();
   #hidden = new SvelteMap<string, true>();
+  readonly #turns = new InTurn();
 
   /** Read these kinds from the server (all of them at the start). A guest has loves only. */
   async load(which: readonly Mark[] = MARKS): Promise<void> {
@@ -112,10 +114,11 @@ class Marks {
     const was = map.get(key);
     put(map, key, value);
     notices.attempt(
-      send()
+      this.#turns.run(key, send)
         .then(mustBeDone)
         .catch((e: unknown) => {
-          put(map, key, was);
+          // Unless it was changed again since.
+          if (map.get(key) === value) put(map, key, was);
           throw e;
         }),
     );

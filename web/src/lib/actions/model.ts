@@ -78,6 +78,7 @@ interface Spec {
 export const ACTIONS = {
   play: { label: "Play", icon: "play", section: "play" },
   shuffle: { label: "Shuffle", icon: "shuffle", section: "play" },
+  mix: { label: "Start a mix", icon: "mix", section: "play" },
   playNext: { label: "Play next", icon: "queue", section: "play" },
   enqueue: { label: "Add to queue", icon: "list", section: "play" },
   moveIntoQueue: { label: "Move into your queue", icon: "queue", section: "here" },
@@ -147,7 +148,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
   if (can.kept !== undefined) out.push(can.kept ? "dropHere" : "keepHere");
   if (can.ownable) out.push("download");
   if (one !== undefined) {
-    out.push("hate", "rate", "hide", "goSong", "goAlbum");
+    out.push("mix", "hate", "rate", "hide", "goSong", "goAlbum");
     if (can.guest === true || (one.artist_id !== null && one.artist_id !== undefined)) out.push("goArtist");
     if (can.link) out.push("copyLink");
     if (can.curate) out.push("correct");
@@ -158,7 +159,7 @@ function songs(tracks: readonly Track[], place: Place, can: Can, pick: boolean):
 const listen = (): Action[] => ["play", "identify", "deleteListen"];
 
 function album(a: AlbumRef, can: Can): Action[] {
-  const out: Action[] = ["play", "shuffle", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
+  const out: Action[] = ["play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
   if (a.artist_id !== null && a.artist_id !== undefined) out.push("goArtist");
   if (can.link) out.push("copyLink");
   if (can.curate) out.push("correct");
@@ -166,7 +167,7 @@ function album(a: AlbumRef, can: Can): Action[] {
 }
 
 function artist(can: Can): Action[] {
-  const out: Action[] = ["play", "shuffle", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
+  const out: Action[] = ["play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
   if (can.link) out.push("copyLink");
   if (can.curate) out.push("correct");
   return out;
@@ -185,7 +186,7 @@ function playlist(p: Playlist, can: Can): Action[] {
 }
 
 /** What the server refuses a guest, or leads to a page it lacks. Going to the artist is by name. */
-const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["rate", "hide", "download", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "identify"]);
+const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["mix", "rate", "hide", "download", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "identify"]);
 
 /** Its name over its menu (a phone's menu sheet says what it is about). */
 export function subjectName(s: Subject): string {

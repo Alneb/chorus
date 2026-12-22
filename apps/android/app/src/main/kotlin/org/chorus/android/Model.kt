@@ -363,6 +363,9 @@ class Model(private val context: Context) : Listener {
     withContext(Dispatchers.Main) { then() }
   }
 
+  /** Play a mix around this song, album or artist. */
+  fun mix(place: Place) = attempt { if (!core.mix(place)) said.value = "Nothing like it is in your library." }
+
   /** Have the server fetch the files of what only streams. */
   fun own(place: Place) = attempt {
     val n = core.own(place).toInt()

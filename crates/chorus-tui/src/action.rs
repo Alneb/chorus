@@ -227,6 +227,7 @@ actions! {
     Shuffle = "shuffle", "shuffle on / off";
     ShuffleAll = "shuffle-all", "shuffle all the library";
     PlayMix = "play-mix", "play a mix: random songs by your shuffler (needs the server)";
+    MixAround = "mix-around", "play music like the selected song, album or artist (needs the server)";
     Genres = "genres", "genres: browse them, play one or a mix of it (needs the server)";
     Download = "download", "own the streamed song: fetch its file into the library (needs the server)";
     Composers = "composers", "composers: who wrote your songs, and play them (needs the server)";
@@ -253,6 +254,7 @@ const fn group_of(a: Action) -> Group {
         | A::Shuffle
         | A::ShuffleAll
         | A::PlayMix
+        | A::MixAround
         | A::SleepTimer
         | A::Devices => Group::Playback,
         A::ShowNow
@@ -552,6 +554,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::ShuffleAll, &[&[c('g'), c('r')]]),
     // `g m`: "go mix" [G-259], next to `g r`.
     b(G, A::PlayMix, &[&[c('g'), c('m')]]),
+    // `g M`: a mix around the selection [G-248].
+    b(G, A::MixAround, &[&[c('g'), c('M')]]),
     // `g e`: "gEnres" [G-245] (`g g` is the top of a list).
     b(G, A::Genres, &[&[c('g'), c('e')]]),
     // `g c`: "composers" [G-119].

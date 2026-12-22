@@ -407,6 +407,7 @@ private fun albumMenu(album: Album): () -> Unit {
       album.title, album.artist, album.cover,
       listOf(
         Choice(Glyph.PLAY, "Play", fill = true) { model.core.play(place, null, false) },
+        Choice(Glyph.MIX, "Start a mix") { model.mix(place) },
         Choice(Glyph.NEXT, "Play next") { model.core.enqueue(place, true) },
         Choice(Glyph.QUEUE, "Add to queue") { model.core.enqueue(place, false) },
         Choice(Glyph.PLUS, "Add to a playlist") { menus.ask(Question.Which(album.title, place)) },

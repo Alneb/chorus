@@ -263,6 +263,8 @@ On the Library, **`v`** cycles the filter: all → with a loved song → rated (
 
 **`g m`** ("go mix", beside `g r`) asks the server for 60 songs picked by the user's shuffler (`GET /api/library/random-tracks`, SHUFFLE.md §Random mixes) and plays them as the context, in the server's order: client-core's `play_mix` turns shuffle off first (the queue would otherwise reshuffle the mix) and starts a `ContextRef::Mix` context with the mix's seed. Songs this device's mirror doesn't hold yet are left out. Offline it says that a mix needs the server and that `g r` shuffles this device's library.
 
+**`g M`** (`mix.rs`) [G-248] plays music like the open page's or the selected song, album or artist, the same way (`GET /api/library/mix-around`).
+
 ### Library upkeep (session 017) [G-216, G-217]
 Two Settings rows, wording from client-core's `upkeep`:
 - **Library scan:** the last scan's report ("Enter scans now · last scan

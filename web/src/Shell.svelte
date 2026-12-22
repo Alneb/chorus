@@ -56,7 +56,7 @@
   const middling = new MediaQuery("max-width: 1020px");
   const phone = $derived(small.current);
   // Before any page is made: a guest's pages ask for nothing of the library (guest.ts).
-  $effect.pre(() => { standing.guest = me.standing === "guest"; });
+  $effect.pre(() => { standing.guest = me.standing === "guest"; standing.user = me.user; });
   const route = $derived(me.standing === "guest" ? forGuest(router.route, offline.away) : router.route);
   $effect(() => { if (route !== router.route && router.route.page !== "home") router.instead(route); });
   /** Nothing is loaded and there is nothing to say: no room is taken for it. */

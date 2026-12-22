@@ -559,8 +559,8 @@ pub struct Tried {
 
 #[cfg(test)]
 mod tests {
-    use crate::playlist_files::location::relative_to;
     use super::*;
+    use crate::playlist_files::location::relative_to;
 
     use chorus_domain::audio::Codec;
     use chorus_domain::id::{RecordingId, UserId};

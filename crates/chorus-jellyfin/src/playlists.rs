@@ -102,7 +102,7 @@ pub(crate) async fn one(app: &JellyfinState, device: &DeviceRow, id: PlaylistId)
     let playlists = app.svc().playlists();
     let row = playlists.playlist(device.user.id, id).await?;
     let songs = playlists.playable_entries(device.user.id, id).await?;
-    Ok(dto::playlist(&app.server_id, &row, Some(songs.iter().filter_map(|(_, t)| t.duration_ms).sum())))
+    Ok(dto::playlist(&app.server_id, &row, songs.iter().filter_map(|(_, t)| t.duration_ms).sum()))
 }
 
 /// A page of a playlist's songs, in its order.

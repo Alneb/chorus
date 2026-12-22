@@ -251,7 +251,7 @@ pub struct Mix {
 }
 
 /// 64 random bits: std's per-process random hash keys (no RNG dependency for one seed).
-fn fresh_seed() -> Seed {
+pub(crate) fn fresh_seed() -> Seed {
     use std::hash::{BuildHasher, Hasher};
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
     h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
