@@ -1,9 +1,9 @@
-//! What the small web sources (Cover Art Archive, fanart.tv, Wikidata) share: one client, one
+//! What the small web sources (Cover Art Archive, fanart.tv, Wikidata, Discogs) share: one client, one
 //! request at a time with a pause between them, and one reading of failures.
 //!
 //! Unlike the shared client, this one **follows redirects** (at most five): the Cover Art Archive
-//! answers every picture with one. Nothing here sends a credential in a header, so none can leak
-//! to the host a redirect names.
+//! answers every picture with one. A credential in a header (Discogs') is dropped by the client when
+//! a redirect names another host.
 
 use std::time::Duration;
 

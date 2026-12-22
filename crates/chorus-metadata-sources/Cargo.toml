@@ -1,6 +1,6 @@
 [package]
 name = "chorus-metadata-sources"
-description = "Adapters of the metadata brain's sources (MusicBrainz, the Spotify catalogue file, the Cover Art Archive, fanart.tv, Wikidata), one feature each"
+description = "Adapters of the metadata brain's sources (MusicBrainz, the Spotify catalogue file, the Cover Art Archive, Discogs, fanart.tv, Wikidata), one feature each"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -29,6 +29,7 @@ musicbrainz = ["dep:chorus-providers", "dep:reqwest", "dep:tokio"]
 web = ["dep:chorus-providers", "dep:reqwest", "dep:tokio"]
 acoustid = ["web"]
 coverart = ["web"]
+discogs = ["web"]
 fanart = ["web"]
 # Similar artists.
 listenbrainz = ["web"]
@@ -42,7 +43,7 @@ tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"
 
 [[test]]
 name = "it"
-required-features = ["musicbrainz", "catalogue", "acoustid", "coverart", "fanart", "listenbrainz", "wikidata"]
+required-features = ["musicbrainz", "catalogue", "acoustid", "coverart", "discogs", "fanart", "listenbrainz", "wikidata"]
 
 [lints]
 workspace = true

@@ -300,7 +300,7 @@ fn record_view(r: &Record) -> RecordDto {
                 credited_as: x.credited_as.clone(),
             })
             .collect(),
-        url: url_of(&r.reference),
+        url: r.reference.web_url(),
     }
 }
 
@@ -318,27 +318,6 @@ fn facts_view(f: &Facts) -> FactsDto {
         disc: f.disc,
         track_position: f.track_position,
         track_count: f.track_count,
-    }
-}
-
-/// The record on the source's own site.
-fn url_of(r: &RecordRef) -> Option<String> {
-    let id = r.external_id();
-    match (r.source, r.kind) {
-        (Source::MusicBrainz, kind) => {
-            Some(format!("https://musicbrainz.org/{}/{id}", kind.as_str().replace('_', "-")))
-        }
-        (Source::Wikidata, _) => Some(format!("https://www.wikidata.org/wiki/{id}")),
-        (Source::Catalogue | Source::Spotify, RecordKind::Release | RecordKind::Album) => {
-            Some(format!("https://open.spotify.com/album/{id}"))
-        }
-        (Source::Catalogue | Source::Spotify, RecordKind::Recording | RecordKind::Track) => {
-            Some(format!("https://open.spotify.com/track/{id}"))
-        }
-        (Source::Catalogue | Source::Spotify, RecordKind::Artist) => {
-            Some(format!("https://open.spotify.com/artist/{id}"))
-        }
-        _ => None,
     }
 }
 

@@ -7,6 +7,7 @@
   import { notices } from "../../notices.svelte";
   import { source, words, type Ref } from "../../tidy";
   import Load from "../Load.svelte";
+  import Discogs from "./Discogs.svelte";
   import Lookup from "./Lookup.svelte";
   const { of, start }: { of: Ref; start: { title: string; artist: string } } = $props();
   const path = $derived({ kind: of.kind, id: of.id });
@@ -48,7 +49,7 @@
         </li>
       {:else}<li><small>No source said anything yet.</small></li>{/each}
       {#each it.links as l (l.record.source + l.record.external_id)}
-        <li><span class="what"><span>Linked to {source(l.record.source)}</span><small class="cut">{l.record.external_id}{l.blocked ? " · refused" : ""}</small></span>
+        <li><span class="what"><span>Linked to {source(l.record.source)}</span><small class="cut">{l.record.external_id}{l.blocked ? " · refused" : ""}</small>{#if l.record.source === "discogs" && !l.blocked}<Discogs record={l.record} />{/if}</span>
           <button type="button" class="quiet small" onclick={() => { notices.attempt(unlink(l.record.source)); }}>Not this one</button></li>
       {/each}
     </ul>

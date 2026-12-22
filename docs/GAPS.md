@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 17 | 19 | 25 | 61 |
 | C: TUI (rest of M3) | 35 | 14 | 20 | 69 |
 | D: web (M6) | 21 | 11 | 21 | 53 |
-| E: clean and complete (M4 + M5) | 12 | 12 | 36 | 60 |
+| E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
 | F: later milestones (M7, M9–M14) | 4 | 8 | 31 | 43 |
-| **all** | 123 | 71 | 151 | 345 |
+| **all** | 124 | 71 | 150 | 345 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 15 | 4 | 25 | 44 |
 | M2 | 11 | 1 | 12 | 24 |
 | M3 | 36 | 15 | 10 | 61 |
-| M4 | 14 | 9 | 23 | 46 |
+| M4 | 15 | 9 | 22 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
 | M6 | 16 | 11 | 21 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -430,7 +430,7 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-444 | done | M6 | D | The browser's player doesn't skip the parts of a video that aren't music; the apps' player does (`track_skips`) **Built (2026-12-16):** `player/skips.ts`, by the apps' rules. | [STATUS](reports/STATUS.md) |
 | G-445 | done | M4 | E | Changing an album's artist: there is no edit for it, so an old tag can't be corrected in chorus (owner, 2026-12-16). Writing it to the files is G-190 to G-199, also wanted (owner, 2026-12-16) **Built (2026-12-16):** `artists` on the album's edit, undoable. | [ROADMAP](ROADMAP.md) |
 | G-446 | done | M6 | D | The artist page as the owner asked (2026-12-16): popular songs with their plays, the discography with filters and "Show all", sort and filters as plain text; related artists **Built (2026-12-16):** Popular (`GET /api/discover/artist/songs`: the catalogue file's most popular, else a provider's page), then one Discography with a chip for each kind, Show all, its filter and sort as plain words; an artist who isn't here has the same page. | [ROADMAP](ROADMAP.md) |
-| G-447 | missing | M4 | E | Discogs as a source, under its terms: a token per server in a file, credited and linked, pictures shown only live, nothing kept long (owner, 2026-12-15) | [ROADMAP](ROADMAP.md) |
+| G-447 | done | M4 | E | Discogs as a source, under its terms: a token per server in a file, credited and linked, pictures shown only live, nothing kept long (owner, 2026-12-15) **Built (2026-12-22):** `discogs.rs`, `--discogs-token-file`, looked up by hand, credited and linked; its pictures are left out. Tested on made-up answers only: no token was at hand. | [ROADMAP](ROADMAP.md) |
 | G-448 | partial | M11 | F | The native Android app in Kotlin over client-core (owner, 2026-12-15) **Now:** a first version in `apps/android`, beside the other app: sign-in, library, search, player, queue, media session. Left: the steps 2 to 4 of its design, a release, an hour on a real phone. | [ANDROID](design/ANDROID.md) |
 | G-449 | partial | M11 | F | The phone app's speed: pages and covers slow to appear, flicker, late updates from other devices (owner, 2026-12-15). Every write from the app arrived empty until 0.0.4, which also broke its bundled reads. **0.0.6 (2026-12-16):** the app opens without a connection, pages open with the last answers kept on the device, a woken or moved phone reconnects at once. **2026-12-17:** one HTTP/2 connection, gzipped JSON, the loved songs read without their songs, covers no longer swapped for themselves: pages show their first answers in under half the time ([PERF](design/PERF.md#a-phones-connection)). Left: a check on a real phone | [ROADMAP](ROADMAP.md) |
 | G-450 | partial | M8 | F | YouTube look-ups made by the client instead of the server (owner, 2026-12-15) **Built (2026-12-17):** the apps ask YouTube for a stream's address and bytes by themselves, the way the server's yt-dlp says, and fall back to the server. **Left:** hearing it work on a phone; search stays on the server by decision. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |

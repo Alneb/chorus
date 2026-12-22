@@ -589,7 +589,13 @@ It identifies commercial recordings AcoustID lacks. Opt-in, rate-limited, on dem
 - **Last.fm:** tags and corrections; read methods need Pro since 2026-12-01 (G-234), so off unless
   the key works.
 - **Wikidata:** artist and work links, biographies via Wikipedia (G-247), images.
-- **Discogs** (60 requests a minute with a token; data dumps CC0), **Deezer** (public catalogue,
+- **Discogs** (`discogs.rs`, off without the owner's token): releases, masters and artists, asked for
+  only when a person looks something up. Its terms forbid showing an answer more than six hours older
+  than its site and keeping one longer than needed, so its records carry no payload (which keeps them
+  out of `source_record`), no sweep asks it and nothing it says becomes a claim: only a link a person
+  makes stays. The words its terms ask for stand beside it. Its pictures aren't shown. Anything to
+  keep has to come from its data dumps (CC0) [G-134].
+- **Deezer** (public catalogue,
   carries ISRC), **iTunes Search** (no key, ~20 a minute), **Bandcamp** (labels, tags, credits from
   album pages): the multi-source consensus of G-134.
 

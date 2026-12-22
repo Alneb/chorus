@@ -79,9 +79,12 @@ impl RecordRef {
             (Source::MusicBrainz, RecordKind::Artist) => Some(mb("artist")),
             (Source::MusicBrainz, RecordKind::Work) => Some(mb("work")),
             (Source::Wikidata, _) => Some(format!("https://www.wikidata.org/wiki/{id}")),
-            (Source::Catalogue | Source::Spotify, RecordKind::Track) => Some(spotify("track")),
-            (Source::Catalogue | Source::Spotify, RecordKind::Album) => Some(spotify("album")),
+            (Source::Catalogue | Source::Spotify, RecordKind::Track | RecordKind::Recording) => Some(spotify("track")),
+            (Source::Catalogue | Source::Spotify, RecordKind::Album | RecordKind::Release) => Some(spotify("album")),
             (Source::Catalogue | Source::Spotify, RecordKind::Artist) => Some(spotify("artist")),
+            (Source::Discogs, RecordKind::Release) => Some(format!("https://www.discogs.com/release/{id}")),
+            (Source::Discogs, RecordKind::ReleaseGroup) => Some(format!("https://www.discogs.com/master/{id}")),
+            (Source::Discogs, RecordKind::Artist) => Some(format!("https://www.discogs.com/artist/{id}")),
             _ => None,
         }
     }

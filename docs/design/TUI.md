@@ -307,7 +307,7 @@ Settings → "Prefer copies" shows the user's general copy rule: the one over ev
 network (COPY-RULES.md). Enter/→ and ← step through automatic (the server's pick, lossless first),
 lossless, the smallest, Opus, FLAC, MP3 and CD rips; automatic removes the rule. Rules for an
 album, an artist, an edition or one network are counted beside it ("· 2 narrower rules") and are
-made in the web (G-203). client-core `copy_rules::{step, rules_line, set_general}`.
+made in the web (G-203). client-core `copy_rules::{step, rules_line, set}`.
 
 ### The Queue view in sections (session 017) [G-154]
 The Queue view (`2`) shows headings from client-core's `queue_view`: "Played (n)" (dimmed),

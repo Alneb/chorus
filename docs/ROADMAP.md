@@ -107,7 +107,7 @@ The numbers are generated, so they aren't repeated here: [GAPS.md](GAPS.md) (wha
 | M0 foundations, M1 server | In daily use since the first deploy. Left: an account without the library (G-442), real-log findings (G-451). |
 | M2 scrobbles | In use: ListenBrainz, Last.fm, imports, history. Left: better matching of old listens. |
 | M3 client-core + TUI | In use. The TUI lacks screens for downloads, offline and sound settings. |
-| M4 metadata, M5 tags and renaming | MusicBrainz and the catalogue fill the library. Left: more sources (G-447), an album's artist (G-445), and all of the tag writer and renamer (G-190 to G-199). |
+| M4 metadata, M5 tags and renaming | MusicBrainz and the catalogue fill the library. Left: all of the tag writer and renamer (G-190 to G-199). |
 | M6 web | In use: library, player, queue, playlists, history, server pages. Left: the artist page (G-446). |
 | M8 discovery and streams | In use. Left: the radar, requests, merging search results. |
 | M9, M10 recommendations, radar | A first recommender; no radar. |

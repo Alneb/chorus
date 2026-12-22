@@ -10,6 +10,7 @@ use chorus_metadata::model::Source;
 use chorus_metadata_sources::acoustid::{self, AcoustId};
 use chorus_metadata_sources::catalogue::{Catalogue, CataloguePictures};
 use chorus_metadata_sources::coverart::{self, CoverArtArchive};
+use chorus_metadata_sources::discogs::{self, Discogs};
 use chorus_metadata_sources::fanart::{self, Fanart};
 use chorus_metadata_sources::listenbrainz::{self, SimilarArtists};
 use chorus_metadata_sources::musicbrainz::MusicBrainz;
@@ -106,6 +107,10 @@ pub struct SourceArgs {
     /// Wikidata's. Off without it.
     #[arg(long, global = true, env = "CHORUS_FANART_KEY_FILE")]
     pub fanart_key_file: Option<PathBuf>,
+    /// File holding the Discogs token of the server's owner: a person can then look albums and
+    /// artists up there. Shown as it is asked for; only the link is kept. Off without it.
+    #[arg(long, global = true, env = "CHORUS_DISCOGS_TOKEN_FILE")]
+    pub discogs_token_file: Option<PathBuf>,
     /// File holding an AcoustID application key: a person can then ask which recording a song
     /// sounds like (needs `--fpcalc`). Off without it.
     #[arg(long, global = true, env = "CHORUS_ACOUSTID_KEY_FILE")]
@@ -207,6 +212,10 @@ pub async fn sources(
     }
     if args.similar_artists {
         on.push(Arc::new(SimilarArtists::new(listenbrainz::DEFAULT_BASE_URL, agent, listenbrainz::INTERVAL)?));
+    }
+    if let Some(path) = &args.discogs_token_file {
+        let token = crate::read_secret(path)?;
+        on.push(Arc::new(Discogs::new(discogs::DEFAULT_BASE_URL, &token, agent, discogs::INTERVAL)?));
     }
     let metadata = Metadata::new(store.clone(), on);
     Ok(match art {

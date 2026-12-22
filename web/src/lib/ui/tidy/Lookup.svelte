@@ -7,6 +7,7 @@
   import { notices } from "../../notices.svelte";
   import { source, type Ref } from "../../tidy";
   import Load from "../Load.svelte";
+  import Discogs from "./Discogs.svelte";
   type Source = Schemas["Source"];
   const { of, start, take }: { of: Ref; start: { title: string; artist: string }; take: (r: Schemas["RecordRefDto"]) => void } = $props();
   const CAN: Source[] = ["musicbrainz", "discogs", "itunes", "deezer", "acoustid"];
@@ -19,7 +20,7 @@
 
   const load = async (): Promise<Source[]> => {
     const on = must(await api.GET("/api/metadata/sources")).filter((s) => s.on).map((s) => s.source);
-    const list = CAN.filter((s) => on.includes(s) && (s !== "acoustid" || of.kind === "recording"));
+    const list = CAN.filter((s) => on.includes(s) && (s !== "acoustid" || of.kind === "recording") && (s !== "discogs" || of.kind !== "recording"));
     from = list[0];
     return list;
   };
@@ -61,6 +62,7 @@
               <button type="button" class="quiet small" onclick={() => { take(c.record.record); }}>This one</button></li>
           {:else}<li><small>{source(found.source)} knows nothing like it.</small></li>{/each}
         </ul>
+        {#if found.source === "discogs"}<Discogs />{/if}
       {/if}
     {/if}
   {/snippet}

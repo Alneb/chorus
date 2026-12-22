@@ -120,7 +120,7 @@ own, and never replaces a file's.
   terms forbid keeping copies and using artists' images); **TheAudioDB** (its public key is for
   development projects, apps in a store need a subscription, and third-party pictures need their owner's
   permission); **Openverse** (free pictures by word search, with nothing to tell the artist by);
-  **Discogs** (its terms page refused the request, so it wasn't judged).
+  **Discogs** (its pictures may only be shown live and for personal use, never kept).
 - **"None" is remembered** in `lookup_cache` (a week, then longer each time). A source that is down
   is left alone until the next pass, and the others go on.
 - **The bytes** live in the art cache's `fetched/`, named by their hash and outside the byte budget:

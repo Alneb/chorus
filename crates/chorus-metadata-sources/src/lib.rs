@@ -8,6 +8,8 @@ pub mod acoustid;
 pub mod catalogue;
 #[cfg(feature = "coverart")]
 pub mod coverart;
+#[cfg(feature = "discogs")]
+pub mod discogs;
 #[cfg(feature = "fanart")]
 pub mod fanart;
 #[cfg(feature = "listenbrainz")]
