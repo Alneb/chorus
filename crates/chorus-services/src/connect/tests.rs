@@ -201,6 +201,54 @@ fn a_device_that_does_not_answer_leaves_playback_where_it_was() {
 }
 
 #[test]
+fn music_goes_back_when_the_new_device_can_not_play_it() {
+    let hub = Hub::new();
+    let (mut phone, mut desk, _) = phone_plays(&hub);
+    phone.pick(&hub, &desk, 4_000);
+    let there = desk.started();
+    desk.say(&hub, ClientMsg::Ack { epoch: there }, 4_001);
+    phone.drain();
+    let why = || "no such file".to_owned();
+    desk.report(&hub, there, false, 0, 5_000);
+    desk.say(&hub, ClientMsg::CouldNotPlay { epoch: there, why: why() }, 5_000);
+    let told = phone.drain();
+    let failure = ConnectFailure::CouldNotPlay { device: "desk".into(), why: why(), back: Some("phone".into()) };
+    assert!(told.contains(&ConnectOut::Failed { failure }), "{told:?}");
+    let start = told.iter().find_map(|m| match m {
+        ConnectOut::Command { command: Command::Handoff(Handoff::Start { epoch, position_ms, play }), .. } => {
+            Some((*epoch, *position_ms, *play))
+        }
+        _ => None,
+    });
+    let Some((here, 3_000, true)) = start else { panic!("from where it was handed over: {told:?}") };
+    phone.say(&hub, ClientMsg::Ack { epoch: here }, 5_001);
+    assert_eq!(view(&hub, 5_001).active, Some(phone.id));
+    // The phone can't either: it stays there, silent, and is not passed to and fro.
+    phone.say(&hub, ClientMsg::CouldNotPlay { epoch: here, why: why() }, 5_002);
+    let p = view(&hub, 5_003);
+    assert_eq!((p.active, p.moving_to, p.playing), (Some(phone.id), None, false));
+}
+
+#[test]
+fn a_song_that_fails_later_stays_where_it_is() {
+    let hub = Hub::new();
+    let (mut phone, mut desk, stale) = phone_plays(&hub);
+    phone.pick(&hub, &desk, 2_000);
+    let epoch = desk.started();
+    desk.say(&hub, ClientMsg::Ack { epoch }, 2_001);
+    desk.report(&hub, epoch, true, 1_000, 2_500);
+    phone.drain();
+    let failed = |epoch| ClientMsg::CouldNotPlay { epoch, why: "decoder error".into() };
+    phone.say(&hub, failed(stale), 2_600);
+    assert!(view(&hub, 2_600).playing, "not the phone's turn");
+    desk.say(&hub, failed(epoch), 9_000);
+    let p = view(&hub, 9_000);
+    assert_eq!((p.active, p.moving_to, p.playing), (Some(desk.id), None, false));
+    let failure = ConnectFailure::CouldNotPlay { device: "desk".into(), why: "decoder error".into(), back: None };
+    assert!(phone.drain().contains(&ConnectOut::Failed { failure }));
+}
+
+#[test]
 fn picking_the_player_again_calls_a_handoff_off_without_a_gap() {
     let hub = Hub::new();
     let (mut phone, mut desk, _) = phone_plays(&hub);

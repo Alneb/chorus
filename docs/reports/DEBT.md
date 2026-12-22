@@ -8,7 +8,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 |---|---:|---:|---|
 | Clippy/rustc allows in code | 58 | 58 | each `#[allow(...)]` / `#![allow(...)]` silences a lint the workspace turned on; most hide a smell (too many lines, casts, unwraps). Test files count too. |
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
-| Ignored tests | 7 | 7 | `#[ignore]` tests never run in the gate |
+| Ignored tests | 8 | 8 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
 | Functions over 80 lines (production code) | 25 | 25 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 7 | 7 | big files collect unrelated code; split by responsibility |
@@ -146,13 +146,14 @@ drift (the gate's rustfmt stage already fails on any).
 
 None.
 
-### Ignored tests (7)
+### Ignored tests (8)
 
 - `crates/chorus-client-core/src/audio/output.rs:314`
 - `crates/chorus-domain/src/lyrics.rs:852`
 - `crates/chorus-services/src/rawtags.rs:495`
 - `crates/chorus-services/src/rawtags.rs:529`
 - `crates/chorus-client-core/tests/it/lookup.rs:193`
+- `crates/chorus-metadata-sources/tests/it/discogs.rs:115`
 - `crates/chorus-services/src/art/tests.rs:321`
 - `crates/chorus-services/src/scanner/tests.rs:112`
 
@@ -561,7 +562,7 @@ None.
 - `views::server_setting crates/chorus-tui/src/ui/views.rs:523 (CCN 26)`
 - `sync::sync_change crates/chorus-api/src/sync.rs:166 (CCN 24)`
 - `Transcoder::open crates/chorus-services/src/transcode.rs:290 (CCN 24)`
-- `Actor::command crates/chorus-client-core/src/player.rs:832 (CCN 23)`
+- `Actor::command crates/chorus-client-core/src/player.rs:839 (CCN 23)`
 - `rawtags::read_raw crates/chorus-services/src/rawtags.rs:139 (CCN 23)`
 - `Scanner::value crates/chorus-providers/src/import/json_stream.rs:122 (CCN 21)`
 - `m3u8::read crates/chorus-services/src/playlist_files/m3u8.rs:133 (CCN 21)`

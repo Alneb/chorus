@@ -3945,6 +3945,11 @@ export interface components {
             /** @enum {string} */
             type: "ack";
         } | {
+            epoch: components["schemas"]["Epoch"];
+            /** @enum {string} */
+            type: "could_not_play";
+            why: string;
+        } | {
             command: components["schemas"]["Remote"];
             target?: components["schemas"]["EndpointId"] | null;
             /** @enum {string} */
@@ -3999,6 +4004,12 @@ export interface components {
             device: string;
             /** @enum {string} */
             kind: "player_lost";
+        } | {
+            back?: string | null;
+            device: string;
+            /** @enum {string} */
+            kind: "could_not_play";
+            why: string;
         };
         /** @description Server → client. */
         ConnectOut: {

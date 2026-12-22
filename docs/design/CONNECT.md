@@ -83,6 +83,7 @@ room and immediately receives `welcome {endpoint}`, `devices {...}` and `player 
 {"type":"claim","position_ms":0,"entry":4}                        // the user pressed play here
 {"type":"ack","epoch":8}                                          // the answer to a `start`
 {"type":"state","epoch":8,"playing":true,"position_ms":61000,"entry":4,"volume":70}
+{"type":"could_not_play","epoch":8,"why":"no such file"}            // our turn, and nothing sounds
 {"type":"command","target":null,"command":{"kind":"pause"}}       // null = the active player
 {"type":"transfer","to":7,"play":true,"position_ms":61000}        // the device picker
 ```
@@ -116,6 +117,10 @@ Idle ──claim──► Active{who, epoch} ──transfer──► Handing{fro
 - **Claim ("play here")** takes effect at once: the user is at that device. The old player gets `stop`.
 - **Transfer** asks first. The old player plays on until the new one answers. Without an answer within 5 s nothing moves, and the
   user's devices are told (`failed`).
+- **A new player without sound gives the music back.** Until its first report with `playing`, the hub remembers where the
+  music came from; `could_not_play` hands it back there, from where it left, once (never to and fro). Any `could_not_play`
+  is told to the user's other devices (`failed`), also one in the middle of a queue. A page the browser won't let sound says
+  so too.
 - **A device is its `instance`**, an id its client makes when it starts, not its socket. When a connection *breaks*, the
   device shows as `reconnecting` and stays the player for 15 s; back in time, it has its old endpoint id again. A client
   that closes its socket has left, except with code 4000, which means that a new connection takes its place.

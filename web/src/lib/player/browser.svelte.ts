@@ -2,7 +2,7 @@
 // it, and what plays follows the answer. One device plays at a time (CONNECT.md): starting a song
 // here takes over; the plain controls steer whichever device is playing.
 import { api, type Schemas } from "../api/client";
-import { must, Refused, track as fetchTrack, type Track } from "../data";
+import { messageOf, must, Refused, track as fetchTrack, type Track } from "../data";
 import { live, type Order, type Shared } from "../live.svelte";
 import { notices } from "../notices.svelte";
 import { prefs } from "../prefs.svelte";
@@ -484,6 +484,7 @@ export class BrowserPlayer extends Queued implements Player {
     }
     const why = await failureReason(track.id);
     notices.say(why === undefined ? `“${track.title}” could not be played.` : `“${track.title}” could not be played: ${why}`);
+    this.#cannot(why ?? "the song can't be played");
     this.#leave("error");
     this.#sounding = false;
     this.waiting = waitsAfter("silent");
@@ -589,6 +590,23 @@ export class BrowserPlayer extends Queued implements Player {
     });
   }
 
+  /** Nothing sounds in our turn: music that was just handed here goes back, and the other devices hear why. */
+  #cannot(why: string): void {
+    if (typeof this.#seat === "object") live.send({ type: "could_not_play", epoch: this.#seat.player, why });
+  }
+
+  /** Do what another device asked for; that it failed is told there. */
+  #ordered(what: () => Promise<unknown>): void {
+    this.#do(async () => {
+      try {
+        await what();
+      } catch (e) {
+        this.#cannot(messageOf(e));
+        throw e;
+      }
+    });
+  }
+
   #share(view: Shared): void {
     const before = this.elsewhere;
     if (view.entry !== this.#shared?.entry) this.#head.reset();
@@ -630,14 +648,14 @@ export class BrowserPlayer extends Queued implements Player {
       case "start":
         // Answered at once; the song may take seconds to load.
         if (this.#on({ start: order.epoch ?? 0 }) !== null) {
-          this.#do(() => this.#begin(order.epoch ?? 0, order.position_ms, order.play));
+          this.#ordered(() => this.#begin(order.epoch ?? 0, order.position_ms, order.play));
         }
         break;
       case "stop":
         this.#on({ stop: order.epoch ?? Infinity });
         break;
       case "play_entry":
-        this.#do(async () => {
+        this.#ordered(async () => {
           // The queue came just before, unless it is a long one.
           if (this.queue?.current !== order.entry) this.queue = await this.#read();
           // The edit's own news may have put the song on already.
@@ -649,7 +667,7 @@ export class BrowserPlayer extends Queued implements Player {
         this.#deck.pause();
         break;
       case "play":
-        if (!this.#sounding) this.#do(() => this.#playHere());
+        if (!this.#sounding) this.#ordered(() => this.#playHere());
         break;
       case "seek":
         this.seek(order.position_ms);

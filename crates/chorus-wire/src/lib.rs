@@ -77,6 +77,11 @@ mod tests {
             round_trip(&Push::Connect(ConnectOut::Command { from: EndpointId(1), command }));
         }
         round_trip(&Push::Connect(ConnectOut::Failed { failure: ConnectFailure::NoAnswer { device: "phone".into() } }));
+        let (device, why) = ("phone".to_owned(), "no such file".to_owned());
+        let failure = ConnectFailure::CouldNotPlay { device, why: why.clone(), back: Some("desk".into()) };
+        assert_eq!(failure.to_string(), "phone couldn't play this: no such file. The music is back on desk.");
+        round_trip(&Push::Connect(ConnectOut::Failed { failure }));
+        round_trip(&ClientMsg::CouldNotPlay { epoch: Epoch(2), why });
         round_trip(&ClientMsg::Command { target: None, command: Remote::Pause });
         // The exact bytes are pinned on the server side (chorus-api's tests); spot-check one.
         let stop: Command = serde_json::from_str(r#"{"kind":"stop"}"#).unwrap();
