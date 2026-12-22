@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: i64\" FROM listen WHERE user_id = ?1 AND listened_at > ?2 AND listened_at < ?3\n               ORDER BY listened_at DESC, id DESC LIMIT ?4",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d7914c96258656ba8ccc65db2bbad890cf574d8d6cd9c66dc29e4988cd06dd60"
+}

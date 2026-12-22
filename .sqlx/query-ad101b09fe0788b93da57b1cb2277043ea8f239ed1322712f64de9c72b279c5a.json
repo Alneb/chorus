@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT a.text AS \"title!: String\" FROM artist_alias n\n           JOIN artist_credit_part p ON p.artist_id = n.artist_id JOIN recording r ON r.credit_id = p.credit_id\n           JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1 WHERE n.key = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "title!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording_alias",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ad101b09fe0788b93da57b1cb2277043ea8f239ed1322712f64de9c72b279c5a"
+}

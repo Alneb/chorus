@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM past_queue WHERE user_id = ?1 AND id NOT IN\n               (SELECT id FROM past_queue WHERE user_id = ?1 ORDER BY left_at DESC, id DESC LIMIT ?2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "4ffe59cc9197c43eb7fdf8577cd42dd8594b69ed7a90260b3fe6d87fbc2ace00"
+}

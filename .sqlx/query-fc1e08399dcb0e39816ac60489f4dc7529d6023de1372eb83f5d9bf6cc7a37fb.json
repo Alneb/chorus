@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT al.artist_id AS \"id!: i64\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\",\n                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0 AND r.owned = 1) AS \"albums!: i64\",\n                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = al.artist_id) AS \"pictured!: i64\"\n               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0\n               WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))",
+  "query": "SELECT al.artist_id AS \"id!: i64\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\",\n                      (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0 AND r.owned = 1) AS \"albums!: i64\",\n                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = al.artist_id) AS \"pictured!: i64\"\n               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0\n               WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       false
     ]
   },
-  "hash": "e8fe0b45f33ccbcc39b196df5a36793a48806fd0f4e1a309e6727c779eb35390"
+  "hash": "fc1e08399dcb0e39816ac60489f4dc7529d6023de1372eb83f5d9bf6cc7a37fb"
 }

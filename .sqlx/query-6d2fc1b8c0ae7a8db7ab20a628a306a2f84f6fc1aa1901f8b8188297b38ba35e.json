@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM past_queue WHERE user_id = ?1 AND source = ?2 AND (?3 OR tracks = ?4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "6d2fc1b8c0ae7a8db7ab20a628a306a2f84f6fc1aa1901f8b8188297b38ba35e"
+}

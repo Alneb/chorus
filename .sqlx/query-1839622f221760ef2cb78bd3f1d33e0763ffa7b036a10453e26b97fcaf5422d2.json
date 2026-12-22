@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.provider, c.provider_ref FROM play p JOIN copy c ON c.id = p.copy_id\n               WHERE p.id = ? AND c.kind = 'remote'",
+  "describe": {
+    "columns": [
+      {
+        "name": "provider",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "provider_ref",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider_ref"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "1839622f221760ef2cb78bd3f1d33e0763ffa7b036a10453e26b97fcaf5422d2"
+}

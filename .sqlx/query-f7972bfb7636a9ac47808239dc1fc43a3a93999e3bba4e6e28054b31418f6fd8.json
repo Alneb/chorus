@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT b.text FROM artist_alias b\n               WHERE b.artist_id IN (SELECT a.artist_id FROM artist_alias a WHERE a.key = ?1) AND b.kind <> 'search_hint'\n                 AND (SELECT COUNT(DISTINCT a.artist_id) FROM artist_alias a WHERE a.key = ?1) = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "text",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f7972bfb7636a9ac47808239dc1fc43a3a93999e3bba4e6e28054b31418f6fd8"
+}

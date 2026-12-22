@@ -1,0 +1,100 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\", r.release_group_id AS \"group!: i64\", a.text AS \"title!: String\",\n                      r.mbid IS NOT NULL AS \"known!: bool\", r.owned AS \"owned!: bool\", r.barcode,\n                      (r.mbid IS NULL AND r.disambiguation IS NULL AND NOT (g.default_pinned = 1 AND g.default_release_id = r.id)) AS \"loose!: bool\"\n               FROM release r JOIN release_group g ON g.id = r.release_group_id\n               JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1\n               WHERE r.hidden = 0 AND EXISTS (SELECT 1 FROM release o WHERE o.release_group_id = g.id AND o.id <> r.id AND o.hidden = 0)\n               ORDER BY g.id, r.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "group!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "release_group_id"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "known!: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "owned!: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "owned"
+          }
+        }
+      },
+      {
+        "name": "barcode",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "barcode"
+          }
+        }
+      },
+      {
+        "name": "loose!: bool",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "477b30a0e654ffc892864c6c6707e89f8ead5603ef9426e070fc4556703ed208"
+}

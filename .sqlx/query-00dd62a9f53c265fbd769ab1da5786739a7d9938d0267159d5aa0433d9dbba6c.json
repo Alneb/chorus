@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT al.text AS \"name!: String\", a.uuid AS \"uid!: String\",\n                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0 AND r.owned = 1) AS \"albums!: i64\",\n                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = ?1) AS \"pictured!: i64\"\n               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0\n               WHERE al.artist_id = ?1 AND al.is_primary = 1",
+  "query": "SELECT al.text AS \"name!: String\", a.uuid AS \"uid!: String\",\n                      (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0 AND r.owned = 1) AS \"albums!: i64\",\n                      EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = ?1) AS \"pictured!: i64\"\n               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0\n               WHERE al.artist_id = ?1 AND al.is_primary = 1",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       false
     ]
   },
-  "hash": "b260f156ce5fee98ea51f7592a4bf02263f021f22a416738e5e45bd2d2b26bc1"
+  "hash": "00dd62a9f53c265fbd769ab1da5786739a7d9938d0267159d5aa0433d9dbba6c"
 }

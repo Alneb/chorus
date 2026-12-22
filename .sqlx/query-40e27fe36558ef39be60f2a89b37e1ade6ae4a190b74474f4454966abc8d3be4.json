@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT r.id AS \"id!: i64\", a.text AS \"title!: String\" FROM recording r\n               JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1\n               WHERE r.credit_id IN (SELECT credit_id FROM artist_credit_part WHERE artist_id = ?)",
+  "query": "SELECT r.id AS \"id!: i64\", a.text AS \"title!: String\" FROM recording r\n           JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1\n           WHERE r.credit_id IN (SELECT credit_id FROM artist_credit_part WHERE artist_id = ?)",
   "describe": {
     "columns": [
       {
@@ -34,5 +34,5 @@
       false
     ]
   },
-  "hash": "89a4f9ffb84775f8523b402de51832d735b9f162f34cfc55f41c84ddbd4380ed"
+  "hash": "40e27fe36558ef39be60f2a89b37e1ade6ae4a190b74474f4454966abc8d3be4"
 }

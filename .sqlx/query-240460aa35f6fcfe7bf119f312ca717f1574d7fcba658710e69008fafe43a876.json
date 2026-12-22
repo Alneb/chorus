@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH keyed AS MATERIALIZED (\n                   SELECT l.id, l.listened_at AS at,\n                          CASE ?2 WHEN 'title' THEN l.title WHEN 'artist' THEN l.artist WHEN 'album' THEN l.release\n                                  WHEN 'length' THEN ifnull(l.duration_ms, c.duration_ms) ELSE -l.listened_at END AS k\n                   FROM listen l\n                   LEFT JOIN listen_link n ON n.user_id = l.user_id AND n.messy_key = l.messy_key\n                   LEFT JOIN recording c ON c.id = n.recording_id\n                   WHERE l.user_id = ?1)\n               SELECT id AS \"id!: i64\" FROM keyed\n               ORDER BY k IS NULL, CASE WHEN NOT ?3 THEN k END COLLATE NOCASE, CASE WHEN ?3 THEN k END COLLATE NOCASE DESC,\n                        at DESC, id DESC LIMIT ?4 OFFSET ?5",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "240460aa35f6fcfe7bf119f312ca717f1574d7fcba658710e69008fafe43a876"
+}

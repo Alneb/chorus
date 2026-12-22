@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO recording_relation (from_recording, to_recording, kind, source, confidence)\n                 VALUES (?, ?, 'medley_of', 'auto', ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "7458e8eedc3b79cd6ba3a973cb436d1df9372300c5c1c3040f6a1178b7aeef56"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT from_recording AS \"id!: i64\" FROM recording_relation\n               WHERE kind = 'version_of' AND to_recording IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording_relation",
+            "name": "from_recording"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "07c44e3d6781357980c51b73a17f48d7506825300cf882933ad3416c0314e9fd"
+}

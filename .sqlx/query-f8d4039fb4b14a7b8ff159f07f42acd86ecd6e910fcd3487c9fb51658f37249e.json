@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE mb_lookup SET hit = ?, looked_up_at = ? WHERE messy_key = ? AND outcome = 'matched'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "f8d4039fb4b14a7b8ff159f07f42acd86ecd6e910fcd3487c9fb51658f37249e"
+}

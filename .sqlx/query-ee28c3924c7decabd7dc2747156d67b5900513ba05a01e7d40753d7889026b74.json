@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO past_queue (user_id, left_at, source, tracks, at) VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "ee28c3924c7decabd7dc2747156d67b5900513ba05a01e7d40753d7889026b74"
+}

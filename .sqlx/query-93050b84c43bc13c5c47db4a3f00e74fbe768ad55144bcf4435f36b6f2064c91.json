@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT l.id AS \"id!: i64\", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,\n                      l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client,\n                      l.origin, l.device_id, l.import_source, k.recording_id\n               FROM listen l\n               LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               WHERE l.user_id = ?1 AND l.listened_at > ?2 AND l.listened_at < ?3\n               ORDER BY l.listened_at DESC, l.id DESC LIMIT ?4",
+  "query": "SELECT l.id AS \"id!: i64\", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,\n                      l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client,\n                      l.origin, l.device_id, l.import_source, l.page, l.service, k.recording_id,\n                      d.name AS \"device?: String\", p.ended AS \"ended?: String\", p.heard_ms AS \"heard_ms?: i64\"\n               FROM json_each(?1) j JOIN listen l ON l.id = j.value\n               LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               LEFT JOIN device d ON d.id = l.device_id\n               LEFT JOIN play p ON p.id = l.play_id\n               ORDER BY j.key",
   "describe": {
     "columns": [
       {
@@ -213,8 +213,30 @@
         }
       },
       {
-        "name": "recording_id",
+        "name": "page",
         "ordinal": 19,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "page"
+          }
+        }
+      },
+      {
+        "name": "service",
+        "ordinal": 20,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "service"
+          }
+        }
+      },
+      {
+        "name": "recording_id",
+        "ordinal": 21,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -222,10 +244,43 @@
             "name": "recording_id"
           }
         }
+      },
+      {
+        "name": "device?: String",
+        "ordinal": 22,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "ended?: String",
+        "ordinal": 23,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "play",
+            "name": "ended"
+          }
+        }
+      },
+      {
+        "name": "heard_ms?: i64",
+        "ordinal": 24,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play",
+            "name": "heard_ms"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 4
+      "Right": 1
     },
     "nullable": [
       false,
@@ -247,8 +302,13 @@
       false,
       true,
       true,
+      true,
+      true,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "5228783d23a3ea2803653ddf6772a2a70422b7457299dd31b758dc3a1fa26116"
+  "hash": "93050b84c43bc13c5c47db4a3f00e74fbe768ad55144bcf4435f36b6f2064c91"
 }

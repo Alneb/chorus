@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE track SET position = NULL, number = NULL WHERE recording_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "3ee5f35de0bbc5010766e5e24682b60abc0d9e2266af77447698f5e152ecd10f"
+}

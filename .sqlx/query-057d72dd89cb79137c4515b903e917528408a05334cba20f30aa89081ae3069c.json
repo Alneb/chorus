@@ -1,0 +1,145 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT rec.uuid AS \"uuid!: String\", a.text AS \"title!: String\", rec.duration_ms,\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)\n                         FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS \"artist?: String\",\n                      (SELECT MIN(rel.date_year) FROM track t JOIN release rel ON rel.id = t.release_id\n                         WHERE t.recording_id = rec.id) AS \"year?: i64\",\n                      (SELECT json_group_array(title) FROM (SELECT DISTINCT ra.text AS title FROM track t\n                         JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1\n                         WHERE t.recording_id = rec.id ORDER BY ra.text LIMIT ?2)) AS \"albums!: String\",\n                      (SELECT COUNT(*) FROM copy WHERE copy.recording_id = rec.id) AS \"files!: i64\",\n                      rec.version AS \"version?: String\", rec.isrc AS \"isrc?: String\", rec.mbid AS \"mbid?: String\",\n                      (SELECT json_group_array(codec) FROM (SELECT codec FROM copy WHERE copy.recording_id = rec.id\n                         AND copy.status = 'present' GROUP BY codec ORDER BY MAX(pick_rank) DESC)) AS \"codecs!: String\",\n                      (SELECT f.path FROM copy JOIN file f ON f.id = copy.file_id WHERE copy.recording_id = rec.id\n                         AND copy.status = 'present' ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS \"path?: String\",\n                      (SELECT copy.provider FROM copy WHERE copy.recording_id = rec.id AND copy.status = 'present'\n                         ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS \"provider?: String\"\n               FROM recording rec JOIN recording_alias a ON a.recording_id = rec.id AND a.is_primary = 1\n               WHERE rec.id = ?1",
+  "describe": {
+    "columns": [
+      {
+        "name": "uuid!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "artist?: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "year?: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "albums!: String",
+        "ordinal": 5,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "files!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "version?: String",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "name": "isrc?: String",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "isrc"
+          }
+        }
+      },
+      {
+        "name": "mbid?: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "codecs!: String",
+        "ordinal": 10,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "path?: String",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "provider?: String",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "057d72dd89cb79137c4515b903e917528408a05334cba20f30aa89081ae3069c"
+}

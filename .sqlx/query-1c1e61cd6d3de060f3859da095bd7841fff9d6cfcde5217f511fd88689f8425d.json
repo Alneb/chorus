@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO listen (id, uuid, user_id, listened_at, messy_key, artist, title, release, release_artist,\n                                   track_number, duration_ms, recording_mbid, release_mbid, artist_mbids, isrc, client,\n                                   origin, device_id, import_source, play_id, created_at, page, service)\n               VALUES (1 + max(ifnull((SELECT max(id) FROM listen), 0),\n                               ifnull((SELECT max(id) FROM retired_uid WHERE entity = 'listen'), 0)),\n                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 22
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1c1e61cd6d3de060f3859da095bd7841fff9d6cfcde5217f511fd88689f8425d"
+}

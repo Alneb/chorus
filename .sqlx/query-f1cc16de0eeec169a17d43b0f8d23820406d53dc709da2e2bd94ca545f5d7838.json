@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT r.id AS \"id!: i64\", ra.text AS \"name!: String\", ifnull(c.credited_as, '') AS \"artist!: String\",\n                      ra.text AS \"album!: String\", 0 AS \"disc!: i64\", 0 AS \"number!: i64\",\n                      y.year AS \"year?: i64\", r.created_at AS \"added!: i64\", 0 AS \"duration_ms!: i64\"\n               FROM release r\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               LEFT JOIN release_year y ON y.release_id = r.id\n               LEFT JOIN artist_credit_part c ON c.credit_id = r.credit_id AND c.position = 0\n               WHERE r.hidden = 0 AND r.owned = 1\n                 AND (?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)))\n                 AND (?2 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?2)))\n                      OR r.id IN (SELECT t.release_id FROM track t JOIN artist_credit_part p ON p.credit_id = t.credit_id WHERE p.artist_id IN (SELECT value FROM json_each(?2))))\n                 AND (?3 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?3))))\n                 AND (?4 IS NULL OR r.id IN (SELECT t.release_id FROM track_genre g JOIN track t ON t.id = g.track_id WHERE g.genre_id IN (SELECT value FROM json_each(?4))))",
+  "query": "SELECT r.id AS \"id!: i64\", ra.text AS \"name!: String\", ifnull(c.credited_as, '') AS \"artist!: String\",\n                      ra.text AS \"album!: String\", 0 AS \"disc!: i64\", 0 AS \"number!: i64\",\n                      y.year AS \"year?: i64\", r.created_at AS \"added!: i64\",\n                      ifnull((SELECT sum(rec.duration_ms) FROM track t JOIN recording rec ON rec.id = t.recording_id\n                              WHERE t.release_id = r.id), 0) AS \"duration_ms!: i64\"\n               FROM release r\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               LEFT JOIN release_year y ON y.release_id = r.id\n               LEFT JOIN artist_credit_part c ON c.credit_id = r.credit_id AND c.position = 0\n               WHERE r.hidden = 0 AND r.owned = 1\n                 AND (?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)))\n                 AND (?2 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?2)))\n                      OR r.id IN (SELECT t.release_id FROM track t JOIN artist_credit_part p ON p.credit_id = t.credit_id WHERE p.artist_id IN (SELECT value FROM json_each(?2))))\n                 AND (?3 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?3))))\n                 AND (?4 IS NULL OR r.id IN (SELECT t.release_id FROM track_genre g JOIN track t ON t.id = g.track_id WHERE g.genre_id IN (SELECT value FROM json_each(?4))))\n                 AND (NOT ?5 OR r.id IN (SELECT f.release_id FROM album_front f))",
   "describe": {
     "columns": [
       {
@@ -79,7 +79,7 @@
       }
     ],
     "parameters": {
-      "Right": 4
+      "Right": 5
     },
     "nullable": [
       false,
@@ -93,5 +93,5 @@
       false
     ]
   },
-  "hash": "d9486d6c5b30c54139370bbd3c471ee648fdc9c5d239f042ce87747712b8fc80"
+  "hash": "f1cc16de0eeec169a17d43b0f8d23820406d53dc709da2e2bd94ca545f5d7838"
 }
