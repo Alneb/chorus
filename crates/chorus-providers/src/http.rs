@@ -380,10 +380,7 @@ pub fn unreadable(service: &str, e: &serde_json::Error) -> ProviderError {
 
 /// The wall clock as [`UnixMs`].
 pub fn now() -> UnixMs {
-    let ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-    UnixMs(ms)
+    UnixMs::from(std::time::SystemTime::now())
 }
 
 /// `Retry-After` as an instant: delta-seconds or an HTTP date (RFC 9110 §10.2.3).

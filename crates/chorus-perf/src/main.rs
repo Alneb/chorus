@@ -591,6 +591,17 @@ impl Percentiles {
         };
         Self { kind: kind.to_owned(), n: d.len(), p50_ms: at(500), p95_ms: at(950), p99_ms: at(990), max_ms: at(1000) }
     }
+
+    /// The table of a report.
+    fn print(all: &[Self]) {
+        println!("\n| endpoint | n | p50 ms | p95 ms | p99 ms | max ms |\n|---|---:|---:|---:|---:|---:|");
+        for e in all {
+            println!(
+                "| {} | {} | {:.1} | {:.1} | {:.1} | {:.1} |",
+                e.kind, e.n, e.p50_ms, e.p95_ms, e.p99_ms, e.max_ms
+            );
+        }
+    }
 }
 
 /// A budget and how this run did against it.
@@ -658,13 +669,7 @@ impl Report {
     }
 
     fn print(&self) {
-        println!("\n| endpoint | n | p50 ms | p95 ms | p99 ms | max ms |\n|---|---:|---:|---:|---:|---:|");
-        for e in &self.endpoints {
-            println!(
-                "| {} | {} | {:.1} | {:.1} | {:.1} | {:.1} |",
-                e.kind, e.n, e.p50_ms, e.p95_ms, e.p99_ms, e.max_ms
-            );
-        }
+        Percentiles::print(&self.endpoints);
         println!("\n| budget | limit | measured | |\n|---|---:|---:|---|");
         for b in &self.budgets {
             println!("| {} | {} | {} | {} |", b.name, b.limit, b.measured, if b.met { "ok" } else { "**MISSED**" });

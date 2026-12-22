@@ -155,9 +155,7 @@ impl Outbox {
 
     /// Move every pending event of `play` aside, with the server's reason.
     async fn set_aside(&self, play: &str, reason: &str) -> Result<u64, OutboxError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        let now = crate::writes::now().0;
         let turn = self.mirror.writing().await;
         let mut tx = turn.begin().await?;
         sqlx::query(

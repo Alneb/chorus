@@ -133,6 +133,40 @@ impl Prior {
     }
 }
 
+/// The postings, by word: where each word's begin, and the documents. Count, prefix-sum, fill. A word repeated
+/// within a document is posted once (documents are visited in order, so "already posted" is "last posted doc ==
+/// this one").
+fn postings(occ_off: &[u32], occ: &[Occ], words: usize) -> (Vec<u32>, Vec<u32>) {
+    let mut last = vec![u32::MAX; words];
+    let mut counts = vec![0u32; words + 1];
+    for d in 0..occ_off.len().saturating_sub(1) {
+        for o in &occ[occ_off[d] as usize..occ_off[d + 1] as usize] {
+            if last[o.token as usize] != u32_of(d) {
+                last[o.token as usize] = u32_of(d);
+                counts[o.token as usize + 1] += 1;
+            }
+        }
+    }
+    for i in 1..counts.len() {
+        counts[i] += counts[i - 1];
+    }
+    let post_off = counts.clone();
+    let mut fill = counts;
+    let mut post = vec![0u32; post_off.last().copied().unwrap_or(0) as usize];
+    last.fill(u32::MAX);
+    for d in 0..occ_off.len().saturating_sub(1) {
+        for o in &occ[occ_off[d] as usize..occ_off[d + 1] as usize] {
+            let t = o.token as usize;
+            if last[t] != u32_of(d) {
+                last[t] = u32_of(d);
+                post[fill[t] as usize] = u32_of(d);
+                fill[t] += 1;
+            }
+        }
+    }
+    (post_off, post)
+}
+
 impl Index {
     /// Build the index. Documents keep their given order as the final tie-break, so callers pass
     /// them in a stable order (by id).
@@ -176,35 +210,7 @@ impl Index {
             order.iter().map(|p| slots[*p as usize].take().unwrap_or_default().into_boxed_str()).collect();
         let vocab_chars = vocab.iter().map(|w| u16::try_from(w.chars().count()).unwrap_or(u16::MAX)).collect();
 
-        // Postings: count, prefix-sum, fill. A word repeated within a document is posted once
-        // (documents are visited in order, so "already posted" is "last posted doc == this one").
-        let mut last = vec![u32::MAX; vocab.len()];
-        let mut counts = vec![0u32; vocab.len() + 1];
-        for d in 0..docs.len() {
-            for o in &occ[occ_off[d] as usize..occ_off[d + 1] as usize] {
-                if last[o.token as usize] != u32_of(d) {
-                    last[o.token as usize] = u32_of(d);
-                    counts[o.token as usize + 1] += 1;
-                }
-            }
-        }
-        for i in 1..counts.len() {
-            counts[i] += counts[i - 1];
-        }
-        let post_off = counts.clone();
-        let mut fill = counts;
-        let mut post = vec![0u32; post_off.last().copied().unwrap_or(0) as usize];
-        last.fill(u32::MAX);
-        for d in 0..docs.len() {
-            for o in &occ[occ_off[d] as usize..occ_off[d + 1] as usize] {
-                let t = o.token as usize;
-                if last[t] != u32_of(d) {
-                    last[t] = u32_of(d);
-                    post[fill[t] as usize] = u32_of(d);
-                    fill[t] += 1;
-                }
-            }
-        }
+        let (post_off, post) = postings(&occ_off, &occ, vocab.len());
 
         let p = Prior::new(docs);
         let prior = docs.iter().map(|d| p.score(d.signals, &weights)).collect();

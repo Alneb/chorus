@@ -355,6 +355,12 @@ struct ListensQuery {
     max_ts: Option<String>,
 }
 
+/// The query parameter `name` as a whole number.
+fn number(value: Option<&str>, name: &str) -> Result<Option<i64>, LbError> {
+    let parsed = value.map(|s| s.trim().parse()).transpose();
+    parsed.map_err(|_| LbError::bad(format!("{name} must be an integer")))
+}
+
 /// `GET /1/user/{user}/listens`: newest first; `max_ts`/`min_ts` exclusive, not both.
 async fn listens(
     State(state): State<Arc<LbState>>,
@@ -363,14 +369,9 @@ async fn listens(
     headers: HeaderMap,
 ) -> Result<Response, LbError> {
     let d = own_user(&state, &headers, &user).await?;
-    let num = |v: &Option<String>, name: &str| -> Result<Option<i64>, LbError> {
-        v.as_deref()
-            .map(|s| s.trim().parse::<i64>().map_err(|_| LbError::bad(format!("{name} must be an integer"))))
-            .transpose()
-    };
-    let count =
-        num(&q.count, "count")?.map_or(DEFAULT_COUNT, |c| u32::try_from(c.max(0)).unwrap_or(MAX_COUNT).min(MAX_COUNT));
-    let range = match (num(&q.max_ts, "max_ts")?, num(&q.min_ts, "min_ts")?) {
+    let count = number(q.count.as_deref(), "count")?
+        .map_or(DEFAULT_COUNT, |c| u32::try_from(c.max(0)).unwrap_or(MAX_COUNT).min(MAX_COUNT));
+    let range = match (number(q.max_ts.as_deref(), "max_ts")?, number(q.min_ts.as_deref(), "min_ts")?) {
         (Some(_), Some(_)) => return Err(LbError::bad("You may only specify max_ts or min_ts, not both.")),
         (Some(max), None) => ListenRange::Before(from_secs(max)),
         // Exclusive in whole seconds: a listen at 10.5 s is not "after 10".
@@ -535,19 +536,15 @@ async fn get_feedback(
     headers: HeaderMap,
 ) -> Result<Response, LbError> {
     let d = own_user(&state, &headers, &user).await?;
-    let num = |v: &Option<String>, name: &str| -> Result<Option<i64>, LbError> {
-        v.as_deref()
-            .map(|s| s.trim().parse::<i64>().map_err(|_| LbError::bad(format!("{name} must be an integer"))))
-            .transpose()
-    };
-    let only = num(&q.score, "score")?
+    let only = number(q.score.as_deref(), "score")?
         .map(|s| Feeling::from_lb_score(s).map_err(|e| LbError::bad(e.to_string())))
         .transpose()?
         .flatten();
-    let count =
-        usize::try_from(num(&q.count, "count")?.unwrap_or(i64::from(DEFAULT_COUNT)).clamp(0, i64::from(MAX_COUNT)))
-            .unwrap_or(0);
-    let offset = usize::try_from(num(&q.offset, "offset")?.unwrap_or(0).max(0)).unwrap_or(0);
+    let count = usize::try_from(
+        number(q.count.as_deref(), "count")?.unwrap_or(i64::from(DEFAULT_COUNT)).clamp(0, i64::from(MAX_COUNT)),
+    )
+    .unwrap_or(0);
+    let offset = usize::try_from(number(q.offset.as_deref(), "offset")?.unwrap_or(0).max(0)).unwrap_or(0);
     let likes = state.svc().per_user().likes(d.user.id, 100_000).await.map_err(|e| {
         warn!(error = %e, "reading likes failed");
         LbError::internal()

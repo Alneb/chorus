@@ -411,10 +411,7 @@ pub fn estimated_start(reported: UnixMs, duration: Option<DurationMs>) -> UnixMs
 
 /// The current wall-clock time.
 pub fn now() -> UnixMs {
-    let ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-    UnixMs(ms)
+    UnixMs::from(std::time::SystemTime::now())
 }
 
 #[cfg(test)]

@@ -7,11 +7,12 @@ use chorus_domain::id::{Id, Mbid, RecordingId, UserId};
 use chorus_domain::link::TextState;
 use chorus_domain::listen::MessyKey;
 use chorus_services::scrobble::Scrobbles;
-use chorus_services::scrobble::links::SUSPICIOUS_BELOW;
+use chorus_services::scrobble::links::{SUSPICIOUS_BELOW, Suspect};
 use chorus_services::scrobble::musicbrainz::sweep_user;
 use chorus_store::{MbCached, Store};
 
 use crate::musicbrainz::MusicBrainzArgs;
+use crate::sink_cmd::user_id;
 
 #[derive(Debug, clap::Subcommand)]
 pub enum ListensCmd {
@@ -64,10 +65,6 @@ pub enum ListensCmd {
     },
 }
 
-async fn user_id(store: &Store, name: &str) -> anyhow::Result<UserId> {
-    Ok(store.user_by_name(name).await?.with_context(|| format!("no user `{name}`"))?.id)
-}
-
 fn parse_key(s: &str) -> anyhow::Result<MessyKey> {
     MessyKey::from_stored(&s.trim().to_ascii_lowercase())
         .with_context(|| format!("`{s}` is not a text key (32 hex digits)"))
@@ -110,6 +107,56 @@ fn print_unlinked(g: &chorus_store::UnlinkedGroup) {
     println!("    {}", notes.join(" · "));
 }
 
+fn print_suspicious(s: &Suspect) {
+    let r = &s.recording.names;
+    println!(
+        "{:.2}  ({}) {} – {}  →  #{} {} – {}",
+        s.score.value,
+        s.link.listens,
+        s.link.text.artist(),
+        s.link.text.title(),
+        r.id.raw(),
+        r.artist,
+        r.titles.first().map_or("", String::as_str)
+    );
+    println!(
+        "      key {} · {} {:.2} · {} · {}",
+        s.link.key.as_str(),
+        s.link.method,
+        s.link.confidence,
+        s.score.why,
+        s.link.why
+    );
+}
+
+/// The library resolver, then MusicBrainz for what is left.
+async fn resolve(
+    store: &Store,
+    mb: &MusicBrainzArgs,
+    scrobbles: &Scrobbles,
+    id: UserId,
+    max_lookups: u32,
+) -> anyhow::Result<()> {
+    let r = scrobbles.resolve_now(id).await?;
+    println!("library resolver: {} linked", r.linked);
+    match mb.client()? {
+        Some(client) => {
+            let lookup = crate::musicbrainz::MbLookup(client);
+            println!("asking MusicBrainz about up to {max_lookups} texts (one a second)…");
+            let r = sweep_user(store, &lookup, id, max_lookups).await?;
+            println!(
+                "MusicBrainz: {} asked, {} matched, {} without a match, {} linked",
+                r.looked_up, r.matched, r.no_match, r.linked
+            );
+            if let Some(why) = r.stopped {
+                println!("stopped early: {why} (run again later)");
+            }
+        }
+        None => println!("MusicBrainz lookups are off (--musicbrainz false); drop it to turn them on"),
+    }
+    Ok(())
+}
+
 /// Run one `chorusd listens` command.
 pub async fn run(store: &Store, mb: &MusicBrainzArgs, cmd: ListensCmd) -> anyhow::Result<()> {
     let scrobbles = Scrobbles::new(store.clone());
@@ -124,27 +171,7 @@ pub async fn run(store: &Store, mb: &MusicBrainzArgs, cmd: ListensCmd) -> anyhow
         }
         ListensCmd::Suspicious { user, below, limit } => {
             let list = scrobbles.suspicious(user_id(store, &user).await?, below, limit).await?;
-            for s in &list {
-                let r = &s.recording.names;
-                println!(
-                    "{:.2}  ({}) {} – {}  →  #{} {} – {}",
-                    s.score.value,
-                    s.link.listens,
-                    s.link.text.artist(),
-                    s.link.text.title(),
-                    r.id.raw(),
-                    r.artist,
-                    r.titles.first().map_or("", String::as_str)
-                );
-                println!(
-                    "      key {} · {} {:.2} · {} · {}",
-                    s.link.key.as_str(),
-                    s.link.method,
-                    s.link.confidence,
-                    s.score.why,
-                    s.link.why
-                );
-            }
+            list.iter().for_each(print_suspicious);
             println!("{} possibly wrong links (score below {below})", list.len());
         }
         ListensCmd::Link { key, recording, user } => {
@@ -173,24 +200,7 @@ pub async fn run(store: &Store, mb: &MusicBrainzArgs, cmd: ListensCmd) -> anyhow
             println!("key {} unlinked ({rule}): {} listens, {} likes", key.as_str(), done.listens, done.likes);
         }
         ListensCmd::Resolve { user, max_lookups } => {
-            let id = user_id(store, &user).await?;
-            let r = scrobbles.resolve_now(id).await?;
-            println!("library resolver: {} linked", r.linked);
-            match mb.client()? {
-                Some(client) => {
-                    let lookup = crate::musicbrainz::MbLookup(client);
-                    println!("asking MusicBrainz about up to {max_lookups} texts (one a second)…");
-                    let r = sweep_user(store, &lookup, id, max_lookups).await?;
-                    println!(
-                        "MusicBrainz: {} asked, {} matched, {} without a match, {} linked",
-                        r.looked_up, r.matched, r.no_match, r.linked
-                    );
-                    if let Some(why) = r.stopped {
-                        println!("stopped early: {why} (run again later)");
-                    }
-                }
-                None => println!("MusicBrainz lookups are off (--musicbrainz false); drop it to turn them on"),
-            }
+            resolve(store, mb, &scrobbles, user_id(store, &user).await?, max_lookups).await?;
         }
     }
     Ok(())

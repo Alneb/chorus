@@ -3,7 +3,7 @@
 
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
 
 use chorus_domain::time::UnixMs;
 
@@ -38,8 +38,7 @@ impl Clock for SystemClock {
     }
 
     fn wall(&self) -> UnixMs {
-        let ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
-        UnixMs(i64::try_from(ms).unwrap_or(i64::MAX))
+        UnixMs::from(SystemTime::now())
     }
 }
 

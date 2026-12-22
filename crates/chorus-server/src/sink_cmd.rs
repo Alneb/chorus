@@ -135,7 +135,7 @@ impl std::str::FromStr for SinkName {
     }
 }
 
-async fn user_id(store: &Store, name: &str) -> anyhow::Result<UserId> {
+pub(crate) async fn user_id(store: &Store, name: &str) -> anyhow::Result<UserId> {
     Ok(store.user_by_name(name).await?.with_context(|| format!("no user `{name}`"))?.id)
 }
 
@@ -171,44 +171,8 @@ pub async fn run(store: &Store, key: &ServerKey, config: &SinkConfig, cmd: SinkC
                 println!("{}", summary_line(s));
             }
         }
-        SinkCmd::Lb { cmd: LbCmd::Set { user, token_stdin, at, backfill } } => {
-            let id = user_id(store, &user).await?;
-            let url = base_url(config, Sink::ListenBrainz, &at)?;
-            let token = read_token(token_stdin)?;
-            let lb = ListenBrainz::new(url.as_str(), Secret::new(token.expose().clone()))?;
-            let name = match lb.validate_token().await.context("checking the token with the server")? {
-                TokenStatus::Valid { user_name } => user_name,
-                TokenStatus::Invalid => anyhow::bail!("{url} says this token is not valid; nothing saved"),
-            };
-            save(store, key, id, Sink::ListenBrainz, &url, &name, &token, backfill.since()).await?;
-            println!("{user}: ListenBrainz account `{name}` at {url} connected; {}", forwarded(&backfill));
-        }
-        SinkCmd::Lastfm { cmd: LastFmCmd::Link { user, at, backfill, poll_secs, timeout_secs } } => {
-            let id = user_id(store, &user).await?;
-            let app = config.lastfm.get().context(
-                "Last.fm needs the installation's API account: Settings on the web, or --lastfm-api-key and --lastfm-secret-file (docs/DEPLOY.md)",
-            )?;
-            let url = base_url(config, Sink::LastFm, &at)?;
-            let lfm = LastFm::new(&lastfm_endpoint(&url), &app.auth_url_for(&url), app.account(), None)?;
-            let token = lfm.get_token().await.context("asking Last.fm for a request token")?;
-            println!("Open this page, log in to Last.fm as the account to connect, and allow chorus:");
-            println!("  {}", lfm.auth_url(&token));
-            println!("Waiting for the approval (up to {timeout_secs} s)…");
-            let deadline = Instant::now() + Duration::from_secs(timeout_secs);
-            let session = loop {
-                match lfm.poll_session(&token).await {
-                    Ok(Some(s)) => break s,
-                    Ok(None) => {}
-                    // A hiccup while waiting is not a refusal.
-                    Err(e) if e.class.retryable() => tracing::debug!(error = %e, "still waiting"),
-                    Err(e) => anyhow::bail!("Last.fm refused: {e}; nothing saved"),
-                }
-                anyhow::ensure!(Instant::now() < deadline, "no approval within {timeout_secs} s; nothing saved");
-                tokio::time::sleep(Duration::from_secs(poll_secs)).await;
-            };
-            save(store, key, id, Sink::LastFm, &url, &session.name, &session.key, backfill.since()).await?;
-            println!("{user}: Last.fm account `{}` at {url} connected; {}", session.name, forwarded(&backfill));
-        }
+        SinkCmd::Lb { cmd } => connect_listenbrainz(store, key, config, cmd).await?,
+        SinkCmd::Lastfm { cmd } => connect_lastfm(store, key, config, cmd).await?,
         SinkCmd::Disable(which) => {
             let id = account(store, config, &which).await?;
             let mut tx = store.write().await?;
@@ -247,6 +211,54 @@ pub async fn run(store: &Store, key: &ServerKey, config: &SinkConfig, cmd: SinkC
     Ok(())
 }
 
+async fn connect_listenbrainz(store: &Store, key: &ServerKey, config: &SinkConfig, cmd: LbCmd) -> anyhow::Result<()> {
+    let LbCmd::Set { user, token_stdin, at, backfill } = cmd;
+
+    let id = user_id(store, &user).await?;
+    let url = base_url(config, Sink::ListenBrainz, &at)?;
+    let token = read_token(token_stdin)?;
+    let lb = ListenBrainz::new(url.as_str(), Secret::new(token.expose().clone()))?;
+    let name = match lb.validate_token().await.context("checking the token with the server")? {
+        TokenStatus::Valid { user_name } => user_name,
+        TokenStatus::Invalid => anyhow::bail!("{url} says this token is not valid; nothing saved"),
+    };
+    let new = Checked { user: id, protocol: Sink::ListenBrainz, url: &url, name: &name, secret: &token };
+    save(store, key, &new, backfill.since()).await?;
+    println!("{user}: ListenBrainz account `{name}` at {url} connected; {}", forwarded(&backfill));
+    Ok(())
+}
+
+async fn connect_lastfm(store: &Store, key: &ServerKey, config: &SinkConfig, cmd: LastFmCmd) -> anyhow::Result<()> {
+    let LastFmCmd::Link { user, at, backfill, poll_secs, timeout_secs } = cmd;
+
+    let id = user_id(store, &user).await?;
+    let app = config.lastfm.get().context(
+        "Last.fm needs the installation's API account: Settings on the web, or --lastfm-api-key and --lastfm-secret-file (docs/DEPLOY.md)",
+    )?;
+    let url = base_url(config, Sink::LastFm, &at)?;
+    let lfm = LastFm::new(&lastfm_endpoint(&url), &app.auth_url_for(&url), app.account(), None)?;
+    let token = lfm.get_token().await.context("asking Last.fm for a request token")?;
+    println!("Open this page, log in to Last.fm as the account to connect, and allow chorus:");
+    println!("  {}", lfm.auth_url(&token));
+    println!("Waiting for the approval (up to {timeout_secs} s)…");
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    let session = loop {
+        match lfm.poll_session(&token).await {
+            Ok(Some(s)) => break s,
+            Ok(None) => {}
+            // A hiccup while waiting is not a refusal.
+            Err(e) if e.class.retryable() => tracing::debug!(error = %e, "still waiting"),
+            Err(e) => anyhow::bail!("Last.fm refused: {e}; nothing saved"),
+        }
+        anyhow::ensure!(Instant::now() < deadline, "no approval within {timeout_secs} s; nothing saved");
+        tokio::time::sleep(Duration::from_secs(poll_secs)).await;
+    };
+    let new = Checked { user: id, protocol: Sink::LastFm, url: &url, name: &session.name, secret: &session.key };
+    save(store, key, &new, backfill.since()).await?;
+    println!("{user}: Last.fm account `{}` at {url} connected; {}", session.name, forwarded(&backfill));
+    Ok(())
+}
+
 fn forwarded(backfill: &Backfill) -> String {
     match backfill.backfill_since {
         Some(d) => format!("listens since {d} are queued, and new ones forwarded"),
@@ -254,21 +266,21 @@ fn forwarded(backfill: &Backfill) -> String {
     }
 }
 
-/// Seal and store a checked credential.
-#[allow(clippy::too_many_arguments)] // one call per protocol; a struct would only rename them
-async fn save(
-    store: &Store,
-    key: &ServerKey,
+/// An account the service itself just named, and its credential.
+struct Checked<'a> {
     user: UserId,
     protocol: Sink,
-    base_url: &BaseUrl,
-    account_name: &str,
-    secret: &Secret<String>,
-    backfill_since: Option<UnixMs>,
-) -> anyhow::Result<()> {
+    url: &'a BaseUrl,
+    name: &'a str,
+    secret: &'a Secret<String>,
+}
+
+/// Seal and store a checked credential.
+async fn save(store: &Store, key: &ServerKey, new: &Checked<'_>, since: Option<UnixMs>) -> anyhow::Result<()> {
+    let &Checked { user, protocol, url: base_url, name: account_name, secret } = new;
     let sealed = Sealer::for_sinks(key).seal_sink(user, protocol, base_url, secret)?;
     let mut tx = store.write().await?;
-    let new = NewAccount { user, protocol, base_url, account_name, sealed: &sealed, backfill_since };
+    let new = NewAccount { user, protocol, base_url, account_name, sealed: &sealed, backfill_since: since };
     tx.put_sink_account(&new).await?;
     tx.commit().await?;
     Ok(())

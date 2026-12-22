@@ -181,7 +181,7 @@ impl Covers {
     pub async fn sized(&self, edition: ReleaseUid, edge: u32) -> Result<Option<PathBuf>, CoverError> {
         let Some(shown) = self.shown(edition, edge) else { return self.bring_sized(edition, edge).await };
         let this = self.clone();
-        Ok(Some(renewed(shown, async move { this.bring_sized(edition, edge).await })))
+        Ok(Some(renewed(&shown, async move { this.bring_sized(edition, edge).await })))
     }
 
     async fn bring_sized(&self, edition: ReleaseUid, edge: u32) -> Result<Option<PathBuf>, CoverError> {
@@ -205,7 +205,7 @@ impl Covers {
         let address = format!("{address}{joint}size={edge}");
         let Some(shown) = self.shown_picture(&address) else { return self.bring_picture(&address).await };
         let this = self.clone();
-        Ok(Some(renewed(shown, async move { this.bring_picture(&address).await })))
+        Ok(Some(renewed(&shown, async move { this.bring_picture(&address).await })))
     }
 
     async fn bring_picture(&self, address: &str) -> Result<Option<PathBuf>, CoverError> {
@@ -316,7 +316,10 @@ impl Covers {
 
 /// The picture `shown`, which `bring` replaces when it is stale. Counted as asked for from the start, so that a
 /// page full of the same cover asks once; without an answer the next one asks again.
-fn renewed(shown: Shown, bring: impl Future<Output = Result<Option<PathBuf>, CoverError>> + Send + 'static) -> PathBuf {
+fn renewed(
+    shown: &Shown,
+    bring: impl Future<Output = Result<Option<PathBuf>, CoverError>> + Send + 'static,
+) -> PathBuf {
     let path = shown.path.clone();
     if shown.stale
         && let Ok(file) = std::fs::File::options().write(true).open(&path)
@@ -405,10 +408,10 @@ fn recently(path: &Path) -> bool {
 /// Write to a temp file beside `path`, then rename: a reader never sees half a cover. Two that write the same
 /// one at once each have their own: the second found its file gone, and a row stayed without its cover.
 pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    static WRITES: AtomicU64 = AtomicU64::new(0);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    static WRITES: AtomicU64 = AtomicU64::new(0);
     let tmp = path.with_extension(format!("tmp{}-{}", std::process::id(), WRITES.fetch_add(1, Ordering::Relaxed)));
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)

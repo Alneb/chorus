@@ -115,18 +115,15 @@ impl Condition {
             Self::Secondary(s) => more.map(|m| m.secondary.contains(s)),
             Self::MultiDisc => more.map(|m| m.discs.is_some_and(|n| n > 1)),
             Self::Not(c) => c.holds(by, more).map(|b| !b),
-            Self::And(a, b) => match (a.holds(by, more), b.holds(by, more)) {
-                (Some(false), _) | (_, Some(false)) => Some(false),
-                (Some(true), Some(true)) => Some(true),
-                _ => None,
-            },
-            Self::Or(a, b) => match (a.holds(by, more), b.holds(by, more)) {
-                (Some(true), _) | (_, Some(true)) => Some(true),
-                (Some(false), Some(false)) => Some(false),
-                _ => None,
-            },
+            Self::And(a, b) => decided(false, a.holds(by, more), b.holds(by, more)),
+            Self::Or(a, b) => decided(true, a.holds(by, more), b.holds(by, more)),
         }
     }
+}
+
+/// Two conditions as one, which either of them decides alone by being `by_one` ("and": false, "or": true).
+fn decided(by_one: bool, a: Option<bool>, b: Option<bool>) -> Option<bool> {
+    if a == Some(by_one) || b == Some(by_one) { Some(by_one) } else { a.and(b) }
 }
 
 /// What a rule does with a file.
@@ -349,21 +346,26 @@ impl Words {
             "compilation" => Ok(Condition::Secondary(SecondaryType::Compilation)),
             "multi_disc" => Ok(Condition::MultiDisc),
             "root" if self.is_word("is") => Ok(Condition::Root(vec![self.text()?])),
-            "root" if self.is_word("in") => self.list().map(Condition::Root),
-            "root" => Err(RuleTrouble::Expected("in")),
-            "path" if self.is_word("has") => self.text().map(Condition::PathHas),
-            "path" => Err(RuleTrouble::Expected("has")),
-            "codec" if self.is_word("is") => self.value().map(Condition::Codec),
-            "type" if self.is_word("is") => {
-                let kind = self.value()?.to_lowercase();
-                PrimaryType::parse(&kind)
-                    .map(Condition::Primary)
-                    .or_else(|| SecondaryType::parse(&kind).map(Condition::Secondary))
-                    .ok_or(RuleTrouble::UnknownType(kind))
-            }
-            "codec" | "type" => Err(RuleTrouble::Expected("is")),
+            "root" => self.after("in")?.list().map(Condition::Root),
+            "path" => self.after("has")?.text().map(Condition::PathHas),
+            "codec" => self.after("is")?.value().map(Condition::Codec),
+            "type" => self.after("is")?.kind(),
             _ => Err(RuleTrouble::UnknownCondition(name)),
         }
+    }
+
+    /// What follows `word`, which must come now.
+    fn after(&mut self, word: &'static str) -> Result<&mut Self, RuleTrouble> {
+        if self.is_word(word) { Ok(self) } else { Err(RuleTrouble::Expected(word)) }
+    }
+
+    /// What an album is: `album`, `live`…
+    fn kind(&mut self) -> Result<Condition, RuleTrouble> {
+        let kind = self.value()?.to_lowercase();
+        PrimaryType::parse(&kind)
+            .map(Condition::Primary)
+            .or_else(|| SecondaryType::parse(&kind).map(Condition::Secondary))
+            .ok_or(RuleTrouble::UnknownType(kind))
     }
 
     fn list(&mut self) -> Result<Vec<String>, RuleTrouble> {
