@@ -152,3 +152,42 @@ async fn a_session_syncs_browses_searches_and_plays() {
     assert_eq!(s.up_next(3), Vec::new());
     session.shutdown().await;
 }
+
+/// The server moved from an address in the house to one on the web: what waited for it was left behind, unsent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_at_a_new_address_keeps_its_mirror() {
+    use chorus_client_core::client::Client;
+    use chorus_client_core::mirror::Mirror;
+    use chorus_client_core::session::mirror_path;
+    let server = support::start().await;
+    let data = tempfile::tempdir().unwrap();
+    let (mut account, opts) = setting(&server, data.path());
+    let old = mirror_path(data.path(), &server.url, "owner");
+    let mirror = Mirror::open(&old, &server.url, "owner").await.unwrap();
+    let client = Client::new(server.api(), mirror);
+    client.sync().await.unwrap();
+    let (night, make) = Op::create_playlist("Night".to_owned());
+    client.writes().queue(make).await.unwrap();
+    std::fs::create_dir(old.with_file_name("files")).unwrap();
+    std::fs::write(old.with_file_name("files").join("song.audio"), "kept").unwrap();
+
+    // Still open somewhere: it stays there.
+    account.server = server.url.replace("127.0.0.1", "localhost");
+    let (first, _streams) = session::start(&account, &opts).await.unwrap();
+    assert!(old.exists() && first.mirror_path != old);
+    first.shutdown().await;
+
+    drop(client);
+    let log = old.with_file_name("mirror.db-wal");
+    while log.exists() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    account.server = server.url.replace("127.0.0.1", "[::ffff:127.0.0.1]");
+    let (session, streams) = session::start(&account, &opts).await.unwrap();
+    until(&streams.sync, "the sync there", SyncView::synced).await;
+    assert!(!old.exists());
+    assert_eq!(std::fs::read(session.mirror_path.with_file_name("files").join("song.audio")).unwrap(), b"kept");
+    let lists = server.api().playlists().await.unwrap().playlists;
+    assert_eq!(lists.iter().map(|p| p.id).collect::<Vec<_>>(), [night]);
+    session.shutdown().await;
+}

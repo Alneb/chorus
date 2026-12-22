@@ -38,6 +38,7 @@ use crate::credentials::Stored;
 use crate::line::{Reach, Watch};
 use crate::lookup::LookUps;
 use crate::lyrics::LyricsStore;
+use crate::mirror::moved::take_over;
 use crate::mirror::{Mirror, MirrorError};
 use crate::offline::{self, LocalFirst, Offline};
 use crate::outbox::Outbox;
@@ -199,6 +200,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let user = account.stored.user.as_str();
     let api = Api::gated(&account.server, account.stored.api_key.clone(), account.stored.gate.clone())?;
     let path = mirror_path(&opts.data_dir, &account.server, user);
+    take_over(&path, &api, &account.server).await;
     let mirror = Mirror::open(&path, &account.server, user)
         .await
         .map_err(|source| SessionError::Mirror { path: path.clone(), source })?;

@@ -9,7 +9,7 @@ use axum::http::HeaderMap;
 use chorus_api::ApiState;
 use chorus_auth::pairing::{Pairings, Started};
 use chorus_auth::password::PasswordLogins;
-use chorus_auth::{AuthError, hash_api_key, sign_token};
+use chorus_auth::AuthError;
 use chorus_domain::device::DeviceKind;
 use chorus_jellyfin::{Door, JellyfinState};
 use chorus_services::listing::Lists;
@@ -40,8 +40,6 @@ impl Door for NativeDoor {
 
 /// The `/jellyfin` routes over the native API's state.
 pub fn router(api: &Arc<ApiState>) -> Router {
-    // From the server key: the same after every start, another for every server.
-    let id = hash_api_key(&sign_token(&api.key, "jellyfin-server-id", b"1"));
     let state = JellyfinState {
         store: api.store.clone(),
         search: api.search.clone(),
@@ -50,7 +48,7 @@ pub fn router(api: &Arc<ApiState>) -> Router {
         discover: api.discover.clone(),
         scrobbles: api.scrobbles.clone(),
         door: Arc::new(NativeDoor(api.clone())),
-        server_id: hex::encode(&id[..16]),
+        server_id: api.server_id(),
         lists: Lists::default(),
         plays: chorus_jellyfin::plays::Reports::default(),
     };

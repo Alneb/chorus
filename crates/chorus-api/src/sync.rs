@@ -116,6 +116,7 @@ pub async fn changes(
             cursor: window.latest,
             mark: mark_of(&state, window.latest).await.map_err(|e| read_failed(&e))?,
             shape: Some(shape_for(p)),
+            server: Some(state.server_id()),
             latest: window.latest,
             more: false,
         }));
@@ -133,6 +134,7 @@ pub async fn changes(
         cursor,
         mark,
         shape: Some(shape_for(p)),
+        server: Some(state.server_id()),
         latest: window.latest.max(last),
         more,
     }))

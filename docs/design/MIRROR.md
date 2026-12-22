@@ -80,7 +80,11 @@ Fetches are de-duplicated per page with at most 8 in flight. The writes and the 
 - **Sent in order** by a flusher like the plays outbox. After the server answers, the next sync's refetch replaces the local guess with the truth.
 - **Refused ops** go to `write_outbox_refused` with the reason, never silently dropped, and the affected rows are refetched. An op this version can't read (written by a newer one) goes there too.
 - **One sender at a time:** a sync and a write of the same moment take turns, so each op is sent once and in order.
-- **Not done:** likes past the newest 10,000 [G-470]; deleting a playlist before it was sent [G-471]; a server that moved to another address [G-472]; a write the server always fails at [G-473].
+- **A server at a new address** [G-472] keeps its mirror: every page of changes says the server's own id (`SyncPage::server`), the mirror
+  remembers it, and the first start at an address without a mirror looks for one of the same user and id, one with something
+  unsent first, and moves its folder there (`mirror/moved.rs`). One that is open elsewhere stays. A mirror that hasn't synced
+  since the server said its id (0.0.14) isn't found.
+- **Not done:** likes past the newest 10,000 [G-470]; deleting a playlist before it was sent [G-471]; a write the server always fails at [G-473].
 - **Online-only writes** (members, deletes, curation) go straight to `Api`. They fail fast offline with a typed `Offline` error the UI shows.
 - **Playlist entry ops** name entries by uuid. An add made offline gets a client-made uuid, kept by the server (the API accepts client-supplied entry uuids: a small server change); so does a playlist made offline (`NewPlaylist.id`).
 

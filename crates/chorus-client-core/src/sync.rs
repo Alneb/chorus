@@ -443,8 +443,10 @@ impl SyncEngine {
     pub async fn pass(&self) -> Result<PassReport, SyncError> {
         let mut report = PassReport::default();
         let mut at = self.begin(&mut report).await?;
+        let mut server = None;
         loop {
-            let page = retrying(|| self.api.sync_from(at.cursor, at.mark, PAGE)).await?;
+            let mut page = retrying(|| self.api.sync_from(at.cursor, at.mark, PAGE)).await?;
+            server = page.server.take().or(server);
             report.pages += 1;
             let behind = page.latest.saturating_sub(at.cursor);
             let far_behind = page.more && behind > RESNAPSHOT_OVER && !self.copied_lately();
@@ -499,6 +501,7 @@ impl SyncEngine {
         report.cursor = at.cursor;
         let mut tx = self.mirror.write().await?;
         tx.set_synced_at(crate::writes::now().0).await?;
+        tx.set_server_id(server.as_deref()).await?;
         tx.commit().await?;
         Ok(report)
     }

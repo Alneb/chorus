@@ -139,6 +139,12 @@ pub fn origin_of(url: &str) -> Option<String> {
 }
 
 impl ApiState {
+    /// The server's own id, from its key: the same after every start and at every address, another for every server.
+    pub fn server_id(&self) -> String {
+        let id = hash_api_key(&chorus_auth::sign_token(&self.key, "jellyfin-server-id", b"1"));
+        hex::encode(&id[..16])
+    }
+
     const fn cookie_name(&self) -> &'static str {
         if self.secure_cookies { COOKIE_SECURE } else { COOKIE_PLAIN }
     }

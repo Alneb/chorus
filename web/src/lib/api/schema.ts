@@ -7794,6 +7794,11 @@ export interface components {
             /** @description The cursor can't be continued: re-snapshot, then sync from `cursor`. */
             reset: boolean;
             /**
+             * @description The server's own id, the same at every address it has: a client knows a server that moved by it.
+             *     Absent from servers before 0.0.14.
+             */
+            server?: string | null;
+            /**
              * Format: int32
              * @description The server's [`MIRROR_SHAPE`]: one a client hasn't seen asks for a fresh snapshot. Absent from
              *     servers before 0.0.14.

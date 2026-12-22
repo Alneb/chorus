@@ -203,7 +203,8 @@ def several_songs(p: Phone) -> None:
     p.tap("More about Harbour")
     p.scroll_tap("Pick several")
     p.see("1 song picked")
-    p.tap("Lantern")
+    # The bar for the picked songs takes the lower rows' place.
+    p.scroll_tap("Lantern")
     p.see("2 songs picked")
     look(p, "picked")
     p.tap("More about the picked songs")

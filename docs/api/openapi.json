@@ -28587,6 +28587,13 @@
             "type": "boolean",
             "description": "The cursor can't be continued: re-snapshot, then sync from `cursor`."
           },
+          "server": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server's own id, the same at every address it has: a client knows a server that moved by it.\nAbsent from servers before 0.0.14."
+          },
           "shape": {
             "type": [
               "integer",

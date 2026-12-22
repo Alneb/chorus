@@ -104,7 +104,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Search the library | `search` |  |  |
 | Search the stream providers (YouTube Music, YouTube) through the server | `search_streams` |  |  |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |
-| Discover, under Search while nothing is typed: artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | `discover`, `dismiss` |  |  |
+| Discover home: artists for you, albums you don't have, songs to try, songs to rediscover; "not interested" | `discover`, `dismiss` |  |  |
 | Open an album or artist in full (every track, missing albums too), find a song's stream, save an album | `far_album`, `far_artist`, `whole_album`, `save_far` |  |  |
 | Own a streamed song: its file comes into the library | `own` |  |  |
 | Download folder, name pattern preview and format | web only: administration stays on the web |  |  |
@@ -182,5 +182,5 @@ In this order, each shipped by itself:
 | 6 | A mix from a song, an album, an artist or a genre, and music that goes on when the queue ends | Finamp ("radio", "instant mix") | needs the server's part first |
 | 7 | Queues played before, to go back to | Finamp | the queue is replaced for good |
 | 8 | A home page whose shelves can be chosen and ordered | Finamp | fixed |
-| 9 | Speed; a short fade on pause | Finamp | the fade is **built**, for every app with the shared player: 150 ms down on a pause, 30 ms up on going on (`engine.rs`). Speed: not yet |
+| 9 | Speed; a short fade on pause [G-255] | Finamp | the fade is **built**, for every app with the shared player: 150 ms down on a pause, 30 ms up on going on (`engine.rs`). Speed: not yet |
 | 10 | A widget; a black theme | Auxio, Finamp | the theme Mono, dark, is black; no widget |

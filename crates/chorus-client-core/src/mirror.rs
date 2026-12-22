@@ -34,6 +34,7 @@ use sqlx::{Row, Sqlite, Transaction};
 use thiserror::Error;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
+pub(crate) mod moved;
 mod offline;
 mod pending;
 mod search;
@@ -713,6 +714,15 @@ impl MirrorTx {
     /// A sync pass completed at `at` (Unix ms).
     pub async fn set_synced_at(&mut self, at: i64) -> Result<()> {
         sqlx::query("UPDATE sync_state SET synced_at = ? WHERE id = 1").bind(at).execute(&mut *self.tx).await?;
+        Ok(())
+    }
+
+    /// The id the server goes by; one that says none leaves what is known.
+    pub async fn set_server_id(&mut self, id: Option<&str>) -> Result<()> {
+        sqlx::query("UPDATE sync_state SET server_id = coalesce(?, server_id) WHERE id = 1")
+            .bind(id)
+            .execute(&mut *self.tx)
+            .await?;
         Ok(())
     }
 

@@ -129,6 +129,10 @@ pub struct SyncPage {
     /// servers before 0.0.14.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<u32>,
+    /// The server's own id, the same at every address it has: a client knows a server that moved by it.
+    /// Absent from servers before 0.0.14.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
     /// The newest seq the server has issued.
     pub latest: i64,
     /// More changes are waiting: ask again right away.
