@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -168,35 +169,48 @@ fun MiniPlayer(heard: Heard, sheets: PlayerSheets) {
   val shift = remember { Animatable(0f) }
   val length = song.durationMs.toLong()
   val at = position(heard)
+  val menus = LocalMenus.current
+  val lines = LocalLooks.current.frame == Frame.LINES
   Column(
     Modifier
       .fillMaxWidth()
-      .padding(horizontal = 8.dp)
-      .clip(RoundedCornerShape(12.dp))
-      .background(colours.hover)
       .pulls(sheets.player)
       .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open the player") { sheets.player.go(true) },
   ) {
-    Row(Modifier.padding(start = 8.dp, top = 7.dp, bottom = 7.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    if (lines) Gone(at, length)
+    Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
       Row(
         Modifier.weight(1f).skips(shift, core::next, core::previous).graphicsLayer { translationX = shift.value * 0.6f; alpha = 1f - (abs(shift.value) / size.width).coerceIn(0f, 0.7f) },
-        Arrangement.spacedBy(10.dp),
+        Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
       ) {
-        Cover(song.cover, song.album, 44.dp)
+        Cover(song.cover, song.album, 46.dp)
         Column {
           Text(song.title, style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
           Text(under(p, song), style = Type.small, color = if (p.on != null) colours.accent else colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
+      Press(Glyph.DEVICE, "Choose a device", { menus.devices(p, song, core) }, size = 22.dp, tint = if (p.on != null) colours.accent else colours.ink)
       PlayButton(p, core::toggle, 24)
       Press(Glyph.NEXT, "Next", core::next, fill = true, size = 22.dp)
     }
-    Box(Modifier.fillMaxWidth().height(2.dp).background(colours.line)) {
-      if (length > 0) Box(Modifier.fillMaxWidth(at.toFloat() / length).height(2.dp).background(colours.accent))
-    }
+    if (!lines) Gone(at, length, Modifier.padding(horizontal = 12.dp).clip(CircleShape))
   }
 }
+
+/** How much of the song is over. */
+@Composable
+private fun Gone(at: Long, length: Long, modifier: Modifier = Modifier) {
+  val colours = LocalColours.current
+  Box(modifier.fillMaxWidth().height(3.dp).background(colours.line)) {
+    if (length > 0) Box(Modifier.fillMaxWidth(at.toFloat() / length).height(3.dp).background(colours.accent))
+  }
+}
+
+private fun MenuHost.devices(p: Player, song: Song, core: Chorus) = open(
+  "Play on", song.title, song.cover,
+  p.devices.map { d -> Choice(if (d.chosen) Glyph.CHECK else Glyph.DEVICE, if (d.reconnecting) "${d.name} (reconnecting…)" else d.name) { core.playOn(d.id) } },
+)
 
 @Composable
 private fun PlayButton(p: Player, toggle: () -> Unit, size: Int) {
@@ -251,7 +265,7 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
   ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.DOWN, "Close the player", { sheets.player.go(false) })
-      Text("Playing from ${p.from}", Modifier.weight(1f).basicMarquee(), style = Type.small, color = colours.soft, maxLines = 1)
+      Text("Playing from ${p.from}", Modifier.weight(1f).basicMarquee(), style = Type.small, color = colours.soft, textAlign = TextAlign.Center, maxLines = 1)
       Press(Glyph.MORE, "More about ${song.title}", {
         val rest = core.resting()
         menus.song(song, listOf(Choice(Glyph.HISTORY, if (rest == null) "Sleep timer" else "Sleep timer: $rest") { menus.sleepTimer(core) }))
@@ -287,21 +301,14 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
       Mode(Glyph.SHUFFLE, "Shuffle", p.shuffled, if (p.shuffled) "on" else "off", core::shuffle)
       Press(Glyph.PREVIOUS, "Previous", core::previous, fill = true, size = 30.dp)
-      Box(Modifier.size(72.dp).clip(CircleShape).background(colours.fill).clickable(role = Role.Button, onClick = core::toggle), Alignment.Center) {
-        val plays = p.playing || p.waiting
-        Drawn(if (plays) Glyph.PAUSE else Glyph.PLAY, if (plays) "Pause" else "Play", fill = true, size = 30.dp, tint = colours.onFill)
-        if (p.waiting) CircularProgressIndicator(Modifier.size(66.dp), colours.onFill, 2.dp)
-      }
+      RoundPlay(72.dp, p.playing || p.waiting, core::toggle, waits = p.waiting)
       Press(Glyph.NEXT, "Next", core::next, fill = true, size = 30.dp)
       Mode(Glyph.REPEAT, "Repeat", p.again != Again.OFF, when (p.again) { Again.OFF -> "off"; Again.ALL -> "all"; Again.ONE -> "this song" }, core::again, if (p.again == Again.ONE) "1" else "")
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
       Row(
         Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Choose a device", role = Role.Button) {
-          menus.open(
-            "Play on", song.title, song.cover,
-            p.devices.map { d -> Choice(if (d.chosen) Glyph.CHECK else Glyph.DEVICE, if (d.reconnecting) "${d.name} (reconnecting…)" else d.name) { core.playOn(d.id) } },
-          )
+          menus.devices(p, song, core)
         }.padding(vertical = 10.dp),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,

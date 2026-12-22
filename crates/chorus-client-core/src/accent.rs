@@ -164,34 +164,35 @@ fn readable_on(colour: Rgb, bg: Rgb) -> Rgb {
     out
 }
 
-/// A screen in a cover's colours: solid ones (STYLE.md), made of the theme's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Tint {
-    pub panel: Rgb,
-    /// Reads on `panel`, and `panel` on it.
-    pub accent: Rgb,
-}
-
-/// How much of the cover's colour goes into the panel at most.
-const TINT: f64 = 0.3;
-/// The text on a tinted panel keeps this contrast (WCAG AAA): it is read in bed and in the sun.
+/// How much of a cover goes into a ground at most (owner, 2026-12-22: "but make them subtler").
+const SHARE: f64 = 0.16;
+const LESS: f64 = 0.02;
+/// The text on a tinted ground keeps this contrast (WCAG AAA): it is read in bed and in the sun.
 const TEXT_CONTRAST: f64 = 7.0;
+/// How much of the ink is in the quieter text.
+const SOFT: f64 = 0.7;
 
-/// The theme's `panel`, on which `ink` is written, with some of the cover's `pick` in it.
-pub fn tint(pick: Rgb, panel: Rgb, ink: Rgb) -> Tint {
+/// `ground` with some of the cover's `pick` in it: less of it where the words (`ink`) or the
+/// `accent` would get hard to read, and none where even a little would. The web has the same rule
+/// (`web/src/lib/tint.ts`).
+pub fn tint(pick: Rgb, ground: Rgb, ink: Rgb, accent: Rgb) -> Rgb {
     let (h, s, l) = pick.to_hsl();
     let pick = Rgb::from_hsl(h, s.min(MAX_SATURATION), l);
-    let mix = |a: u8, b: u8, share: f64| channel((f64::from(a) * (1.0 - share) + f64::from(b) * share) / 255.0);
-    let mut share = TINT;
-    let mut out = panel;
-    while share > 0.0 {
-        out = Rgb(mix(panel.0, pick.0, share), mix(panel.1, pick.1, share), mix(panel.2, pick.2, share));
-        if out.contrast(ink) >= TEXT_CONTRAST {
-            break;
+    let mut share = SHARE;
+    while share > LESS / 2.0 {
+        let out = mix(ground, pick, share);
+        let reads = |c: Rgb, least: f64| c.contrast(out) >= least;
+        if reads(ink, TEXT_CONTRAST) && reads(mix(out, ink, SOFT), MIN_CONTRAST) && reads(accent, MIN_CONTRAST) {
+            return out;
         }
-        (share, out) = (share - 0.05, panel);
+        share -= LESS;
     }
-    Tint { panel: out, accent: readable_on(pick, out) }
+    ground
+}
+
+fn mix(a: Rgb, b: Rgb, share: f64) -> Rgb {
+    let one = |a: u8, b: u8| channel((f64::from(a) * (1.0 - share) + f64::from(b) * share) / 255.0);
+    Rgb(one(a.0, b.0), one(a.1, b.1), one(a.2, b.2))
 }
 
 /// What a client shows: the cover's readable accent, if it has one.
@@ -217,16 +218,21 @@ mod tests {
     }
 
     #[test]
-    fn a_tinted_screen_is_read_as_well_whatever_the_cover() {
-        let themes = [(Rgb(26, 16, 10), Rgb(246, 233, 216)), (Rgb(255, 243, 191), Rgb(36, 31, 8))];
-        for (panel, ink) in themes {
+    fn a_tinted_ground_is_read_as_well_whatever_the_cover() {
+        let themes = [
+            (Rgb(17, 10, 5), Rgb(255, 248, 241), Rgb(255, 157, 61)),
+            (Rgb(255, 210, 26), Rgb(31, 25, 0), Rgb(31, 25, 0)),
+            (Rgb(163, 34, 10), Rgb(251, 246, 245), Rgb(255, 197, 61)),
+        ];
+        for (ground, ink, accent) in themes {
             for pick in [Rgb(200, 30, 30), Rgb(20, 30, 90), Rgb(250, 240, 60), Rgb(90, 220, 140)] {
-                let t = tint(pick, panel, ink);
-                assert!(t.panel.contrast(ink) >= TEXT_CONTRAST, "{pick:?} on {panel:?}: {t:?}");
-                assert!(t.accent.contrast(t.panel) >= MIN_CONTRAST, "{pick:?} on {panel:?}: {t:?}");
+                let out = tint(pick, ground, ink, accent);
+                let reads = out.contrast(ink) >= TEXT_CONTRAST && out.contrast(accent) >= MIN_CONTRAST;
+                assert!(out == ground || reads, "{pick:?} on {ground:?}: {out:?}");
             }
         }
-        assert_ne!(tint(Rgb(200, 30, 30), themes[0].0, themes[0].1).panel, themes[0].0);
+        let (ground, ink, accent) = themes[0];
+        assert_ne!(tint(Rgb(200, 30, 30), ground, ink, accent), ground);
     }
 
     #[test]

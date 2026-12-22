@@ -25,58 +25,66 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.chorus.android.R
 
-/** One theme's colours by day or by night (docs/design/STYLE.md §3; web/src/styles/tokens.css). */
+/**
+ * One theme's colours by day or by night (docs/design/STYLE.md §3). The page is a `panel`; the player and
+ * the tabs lie on the `wall` around it, which has an ink and an accent of its own.
+ */
 @Immutable
-data class Colours(val wall: Color, val panel: Color, val ink: Color, val accent: Color, val onFill: Color, val fill: Color = accent) {
-  val soft: Color = lerp(panel, ink, 0.7f)
+data class Colours(
+  val wall: Color, val wallInk: Color, val wallAccent: Color, val wallOn: Color,
+  val panel: Color, val ink: Color, val accent: Color, val onFill: Color, val fill: Color,
+  private val softness: Float = 0.7f,
+) {
+  val soft: Color = lerp(panel, ink, softness)
   val line: Color = ink.copy(alpha = 0.13f)
   val hover: Color = ink.copy(alpha = 0.08f)
+  /** The chosen one of several. */
+  val chosen: Color = ink.copy(alpha = 0.16f)
   val rest: Color = ink.copy(alpha = 0.34f)
+
+  /** For what lies on the wall: its colours under the page's names, so a part is written once. */
+  fun ground(): Colours = copy(panel = wall, ink = wallInk, accent = wallAccent, onFill = wallOn, fill = wallAccent, softness = 0.78f)
 }
 
-enum class Theme(val says: String, val day: Colours, val night: Colours) {
-  LAMPLIGHT(
-    "Lamplight",
-    Colours(Color(0xFFCFAE89), Color(0xFFF3E3CC), Color(0xFF33231A), Color(0xFF8F3A12), Color(0xFFFFF3E2)),
-    Colours(Color(0xFF0C0704), Color(0xFF1A100A), Color(0xFFF6E9D8), Color(0xFFFF9D4D), Color(0xFF241003)),
-  ),
-  ROSEWOOD(
-    "Rosewood",
-    Colours(Color(0xFFC99A98), Color(0xFFF4DFDB), Color(0xFF3A161C), Color(0xFF861A35), Color(0xFFFFF1EF)),
-    Colours(Color(0xFF0D0406), Color(0xFF1D0B0F), Color(0xFFFAE6E4), Color(0xFFFF7F90), Color(0xFF330A14)),
-  ),
-  MOSS(
-    "Moss",
-    Colours(Color(0xFFA9B897), Color(0xFFE8EEDA), Color(0xFF1D2C1C), Color(0xFF335A22), Color(0xFFF6FBE9)),
-    Colours(Color(0xFF050A06), Color(0xFF0D170F), Color(0xFFEBF3E0), Color(0xFFB6E07F), Color(0xFF142008)),
-  ),
-  CITRUS(
-    "Citrus",
-    Colours(Color(0xFFF2C500), Color(0xFFFFF3BF), Color(0xFF241F08), Color(0xFF7A5C00), Color(0xFF1D1802), fill = Color(0xFFFFD91A)),
-    Colours(Color(0xFF0A0903), Color(0xFF16130A), Color(0xFFFDF6D8), Color(0xFFFFD91A), Color(0xFF1D1802)),
-  ),
-  INK(
-    "Ink",
-    Colours(Color(0xFFB9B9B7), Color(0xFFEFEFED), Color(0xFF1A1A1B), Color(0xFF1A1A1B), Color(0xFFFFFFFF)),
-    Colours(Color(0xFF040405), Color(0xFF101012), Color(0xFFF2F1EE), Color(0xFFF2F1EE), Color(0xFF161616)),
-  );
+internal fun solid(rgb: Long): Color = Color(0xFF000000 or rgb)
 
+enum class Hours(val says: String) { SYSTEM("Like the system"), DARK("Dark"), LIGHT("Light") }
+
+/** Sheet: the page has round corners. Lines: thin lines between the parts, and none round. */
+enum class Frame(val says: String) { SHEET("Sheet: a rounded page"), LINES("Lines: thin lines between the parts") }
+
+/** How the app looks on this phone. */
+@Immutable
+data class Looks(val theme: Theme = Theme.LAMPLIGHT, val hours: Hours = Hours.SYSTEM, val frame: Frame = Frame.SHEET, val coverColour: Boolean = true) {
   companion object {
     private const val STORE = "look"
-    private const val KEY = "theme"
-    val chosen = MutableStateFlow(LAMPLIGHT)
+    val chosen = MutableStateFlow(Looks())
 
     fun read(context: Context) {
-      val name = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(KEY, null)
-      chosen.value = entries.firstOrNull { it.name == name } ?: LAMPLIGHT
+      val kept = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+      // Ink became Mono.
+      val theme = kept.getString("theme", null).let { if (it == "INK") "MONO" else it }
+      chosen.value = Looks(
+        Theme.entries.find { it.name == theme } ?: Theme.LAMPLIGHT,
+        Hours.entries.find { it.name == kept.getString("hours", null) } ?: Hours.SYSTEM,
+        Frame.entries.find { it.name == kept.getString("frame", null) } ?: Frame.SHEET,
+        kept.getBoolean("coverColour", true),
+      )
     }
 
-    fun choose(context: Context, theme: Theme) {
-      chosen.value = theme
-      context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit { putString(KEY, theme.name) }
+    fun choose(context: Context, looks: Looks) {
+      chosen.value = looks
+      context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit {
+        putString("theme", looks.theme.name)
+        putString("hours", looks.hours.name)
+        putString("frame", looks.frame.name)
+        putBoolean("coverColour", looks.coverColour)
+      }
     }
   }
 }
+
+val LocalLooks = staticCompositionLocalOf { Looks() }
 
 val LocalColours = staticCompositionLocalOf { Theme.LAMPLIGHT.night }
 
@@ -102,9 +110,9 @@ object Type {
 }
 
 @Composable
-fun Look(theme: Theme, content: @Composable () -> Unit) {
-  val dark = isSystemInDarkTheme()
-  val colours = if (dark) theme.night else theme.day
+fun Look(looks: Looks, content: @Composable () -> Unit) {
+  val dark = when (looks.hours) { Hours.SYSTEM -> isSystemInDarkTheme(); Hours.DARK -> true; Hours.LIGHT -> false }
+  val colours = if (dark) looks.theme.night else looks.theme.day
   // Material's parts (sheets, ripples, fields) in our colours; its own look isn't used (STYLE.md §2).
   val base: ColorScheme = if (dark) darkColorScheme() else lightColorScheme()
   val scheme = base.copy(
@@ -116,6 +124,7 @@ fun Look(theme: Theme, content: @Composable () -> Unit) {
   )
   MaterialTheme(colorScheme = scheme) {
     CompositionLocalProvider(
+      LocalLooks provides looks,
       LocalColours provides colours,
       LocalTheme provides colours,
       LocalContentColor provides colours.ink,

@@ -137,6 +137,7 @@ fun SignIn() {
     Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
       val shown = approve
       val offered = ways
+      Mark(76.dp)
       when {
         shown != null -> Approve(shown) { model.core.logInCancel() }
         offered == null -> {

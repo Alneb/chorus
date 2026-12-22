@@ -14,10 +14,14 @@ use crate::app::Chorus;
 use crate::browse::Sorting;
 use crate::live::{Live, unix_now};
 use crate::shelf::{self, Shelf};
-use crate::views::{Album, Counted, Day, Home, Listen, Place, Ranked, Since, Sounding, Statistics, Trouble, Week};
+use crate::views::{
+    Album, Counted, Day, Home, Listen, Often, Place, Ranked, Since, Sounding, Statistics, Trouble, Week,
+};
 
 /// Albums on one shelf.
 const SHELF: usize = 24;
+/// Of the month's songs, on the home screen.
+const FEW: usize = 5;
 /// Listens on one page of the history.
 const PAGE: u32 = 100;
 /// The most played, of each kind.
@@ -125,6 +129,7 @@ fn home(shelf: &Shelf, seed: u64, now: UnixMs, utc_offset_minutes: i32) -> Home 
             mostly: w.mostly,
             more: w.more,
         }),
+        songs: heard.songs.iter().take(FEW).map(|h| Often { song: shelf.named(&h.track), plays: h.plays }).collect(),
         month: counted(&heard.month),
         missed: counted(&heard.missed),
         newest,

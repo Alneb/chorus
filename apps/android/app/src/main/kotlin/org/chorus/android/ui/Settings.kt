@@ -27,7 +27,7 @@ fun SettingsScreen() {
   val context = LocalContext.current
   val soft = LocalColours.current.soft
   val status by model.status.collectAsStateWithLifecycle()
-  val theme by Theme.chosen.collectAsStateWithLifecycle()
+  val looks = LocalLooks.current
   val nav = LocalNav.current
   val pages = LocalUriHandler.current
   val account = remember { model.core.account() }
@@ -39,8 +39,8 @@ fun SettingsScreen() {
     }
     Column(Modifier.padding(horizontal = GUTTER)) {
       Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
-      Choose("Theme", Theme.entries.map { it.says }, theme.ordinal) { Theme.choose(context, Theme.entries[it]) }
     }
+    LookSettings(looks) { Looks.choose(context, it) }
     SoundSettings()
     ServerSettings()
     Column(Modifier.padding(horizontal = GUTTER)) {
@@ -58,6 +58,19 @@ fun SettingsScreen() {
       Facts(asked<List<Told>>(Unit, emptyList()) { model.core.totals() }, 0.dp)
       Text("chorus ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 18.dp), style = Type.small, color = soft)
     }
+  }
+}
+
+@Composable
+private fun LookSettings(looks: Looks, choose: (Looks) -> Unit) {
+  val menus = LocalMenus.current
+  val dark = LocalTheme.current == looks.theme.night
+  Column(Modifier.padding(horizontal = GUTTER)) {
+    Text("Look", Modifier.padding(top = 18.dp), style = Type.heading)
+    Goes("Theme", looks.theme.says) { menus.themes(looks.theme, dark) { choose(looks.copy(theme = it)) } }
+    Choose("Light or dark", Hours.entries.map { it.says }, looks.hours.ordinal) { choose(looks.copy(hours = Hours.entries[it])) }
+    Choose("Layout", Frame.entries.map { it.says }, looks.frame.ordinal) { choose(looks.copy(frame = Frame.entries[it])) }
+    Toggle("Colours from covers", "The player and an album’s page take a little of the cover’s colour", looks.coverColour) { choose(looks.copy(coverColour = it)) }
   }
 }
 

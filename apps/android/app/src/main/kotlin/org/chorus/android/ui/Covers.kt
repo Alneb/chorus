@@ -55,13 +55,15 @@ private val EDGES = listOf(64, 128, 256, 512, 1024)
 
 fun edge(pixels: Int): Int = EDGES.firstOrNull { it >= pixels } ?: EDGES.last()
 
+private fun corners(size: Dp) = RoundedCornerShape(if (size < 64.dp) 7.dp else if (size < 200.dp) 8.dp else 16.dp)
+
 /** A cover, or the first letter of what it stands for until (or unless) there is one. */
 @Composable
 fun Cover(name: String?, of: String, size: Dp, modifier: Modifier = Modifier, round: Boolean = false) {
   val colours = LocalColours.current
   val pixels = with(LocalDensity.current) { size.roundToPx() }
   val ref = remember(name, pixels) { name?.let { CoverRef(it, edge(pixels)) } }
-  val shape = if (round) CircleShape else RoundedCornerShape(if (size < 64.dp) 6.dp else 8.dp)
+  val shape = if (round) CircleShape else corners(size)
   Box(modifier.size(size).clip(shape).background(colours.hover), Alignment.Center) {
     Text(of.take(1).uppercase(), style = Type.heading, color = colours.rest)
     if (ref != null) AsyncImage(ref, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -72,7 +74,7 @@ fun Cover(name: String?, of: String, size: Dp, modifier: Modifier = Modifier, ro
 @Composable
 fun Covers(names: List<String>, of: String, size: Dp, modifier: Modifier = Modifier) {
   if (names.size < 4) return Cover(names.firstOrNull(), of, size, modifier)
-  Column(modifier.size(size).clip(RoundedCornerShape(if (size < 64.dp) 6.dp else 8.dp))) {
+  Column(modifier.size(size).clip(corners(size))) {
     for (pair in names.take(4).chunked(2)) {
       Row {
         for (name in pair) {

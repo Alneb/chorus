@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -81,6 +83,8 @@ fun SearchScreen() {
     asking = false
   }
   Column(Modifier.fillMaxSize()) {
+    Text("Search", Modifier.padding(GUTTER, 14.dp, GUTTER, 0.dp), style = Type.title)
+    val colours = LocalColours.current
     OutlinedTextField(
       words, { words = it },
       Modifier.fillMaxWidth().padding(GUTTER, 12.dp),
@@ -88,11 +92,13 @@ fun SearchScreen() {
       leadingIcon = { Drawn(Glyph.SEARCH, null, size = 20.dp) },
       trailingIcon = if (words == "") null else ({ Press(Glyph.CLOSE, "Clear", { words = "" }, size = 18.dp) }),
       singleLine = true,
+      colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colours.hover, unfocusedContainerColor = colours.hover, unfocusedBorderColor = Color.Transparent),
       shape = RoundedCornerShape(10.dp),
       keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
       keyboardActions = KeyboardActions { focus.clearFocus() },
     )
     problem?.let { Text(it, Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+    if (words.isBlank()) return Suggestions()
     val f = found ?: return
     val none = f.artists.isEmpty() && f.albums.isEmpty() && f.playlists.isEmpty() && f.songs.isEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {

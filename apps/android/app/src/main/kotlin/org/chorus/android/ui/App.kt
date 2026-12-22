@@ -35,15 +35,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import org.chorus.android.Entry
+import org.chorus.android.Heard
 import org.chorus.android.Model
 import uniffi.chorus.Copying
 import uniffi.chorus.Reached
@@ -55,11 +59,12 @@ val LocalAway = staticCompositionLocalOf { false }
 
 @Composable
 fun App(model: Model) {
-  val theme by Theme.chosen.collectAsStateWithLifecycle()
-  Look(theme) {
+  val looks by Looks.chosen.collectAsStateWithLifecycle()
+  Look(looks) {
     CompositionLocalProvider(LocalModel provides model) {
       Box(Modifier.fillMaxSize().background(LocalColours.current.panel)) {
         val entry by model.entry.collectAsStateWithLifecycle()
+        if (entry !is Entry.In) LocalColours.current.panel.let { SystemBars(it, it) }
         when (val e = entry) {
           // A moment at most; a word only when it takes longer.
           Entry.Starting -> Starting()
@@ -112,21 +117,40 @@ private fun Shell() {
     BackHandler(picking.on) { picking.clear() }
     Menus {
       Box(Modifier.fillMaxSize()) {
-        Tinted(cover.value) {
-          Column(Modifier.fillMaxSize().unread(sheet.player)) {
-            Column(Modifier.weight(1f).statusBarsPadding()) {
-              Word(status)
-              Pages(nav)
-            }
-            PickedBar()
-            MiniPlayer(heard, sheet)
-            Tabs(nav)
-          }
-        }
+        Parts(cover.value, heard, sheet, status, nav)
         PlayerSheet(heard, sheet)
         Said(Modifier.align(Alignment.BottomCenter))
       }
     }
+  }
+}
+
+/** The page, and under it the player and the tabs, on the ground (docs/design/STYLE.md §7). */
+@Composable
+private fun Parts(cover: String?, heard: Heard, sheets: PlayerSheets, status: Status, nav: Nav) {
+  val theme = LocalTheme.current
+  val lines = LocalLooks.current.frame == Frame.LINES
+  val playing = heard.player.song?.cover
+  val top = coloursOf(cover, theme)
+  val low = coloursOf(playing, theme.ground())
+  val tabs = if (lines) theme.ground() else low
+  val (above, below) = fading(top.panel) to fading(low.panel)
+  // Under the full player, its colours.
+  if (sheets.player.open) coloursOf(playing, theme).panel.let { SystemBars(it, it) } else SystemBars(top.panel, tabs.panel)
+  Column(Modifier.fillMaxSize().ground(below).unread(sheets.player)) {
+    val shape = if (lines) RectangleShape else RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+    Column(Modifier.weight(1f).clip(shape).background(theme.panel)) {
+      Box(Modifier.fillMaxWidth().ground(above).statusBarsPadding())
+      CompositionLocalProvider(LocalTop provides above) {
+        Word(status)
+        Pages(nav)
+      }
+    }
+    In(low) {
+      PickedBar()
+      MiniPlayer(heard, sheets)
+    }
+    In(tabs) { Tabs(nav, if (lines) Modifier.background(tabs.panel) else Modifier) }
   }
 }
 
@@ -180,7 +204,6 @@ private fun Pages(nav: Nav) {
         Screen.Search -> SearchScreen()
         Screen.Settings -> SettingsScreen()
         Screen.History -> HistoryScreen()
-        Screen.Discover -> DiscoverScreen()
         is Screen.Far -> FarScreen(here)
         is Screen.Open -> PageScreen(here.place)
         is Screen.Aside -> when (here.what) {
@@ -202,16 +225,16 @@ private fun Pages(nav: Nav) {
 
 private val TABS = listOf(
   Triple(Screen.Home, Glyph.HOME, "Home"),
-  Triple(Screen.Discover, Glyph.STAR, "Discover"),
-  Triple(Screen.Library, Glyph.ALBUMS, "Library"),
   Triple(Screen.Search, Glyph.SEARCH, "Search"),
+  Triple(Screen.Library, Glyph.ALBUMS, "Library"),
+  Triple(Screen.History, Glyph.HISTORY, "History"),
 )
 
 @Composable
-private fun Tabs(nav: Nav) {
+private fun Tabs(nav: Nav, modifier: Modifier) {
   val colours = LocalColours.current
   Row(
-    Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp).selectableGroup(),
+    modifier.fillMaxWidth().navigationBarsPadding().padding(top = 4.dp, bottom = 6.dp).selectableGroup(),
     Arrangement.SpaceEvenly,
   ) {
     for ((tab, glyph, says) in TABS) {
@@ -223,8 +246,9 @@ private fun Tabs(nav: Nav) {
           .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        Drawn(glyph, null, tint = if (on) colours.accent else colours.soft)
-        Text(says, style = Type.small.copy(fontWeight = if (on) Type.strong.fontWeight else null), color = if (on) colours.ink else colours.soft)
+        // Marked quietly: the accent is for what plays.
+        Drawn(glyph, null, tint = if (on) colours.ink else colours.soft, bold = on)
+        Text(says, style = Type.small.copy(fontWeight = if (on) FontWeight.Bold else null), color = if (on) colours.ink else colours.soft)
       }
     }
   }

@@ -90,13 +90,6 @@ pub struct Playlist {
     pub letter: String,
 }
 
-/// A screen's colours, taken from a cover: `0xRRGGBB`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct Tint {
-    pub panel: u32,
-    pub accent: u32,
-}
-
 /// Something with songs, opened.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Page {
@@ -176,12 +169,20 @@ pub struct Home {
     /// The last albums played.
     pub recent: Vec<Album>,
     pub week: Option<Week>,
-    /// Most played in the last 30 days.
+    /// Most played in the last 30 days: the first songs of [`Place::Month`], and the albums.
+    pub songs: Vec<Often>,
     pub month: Vec<Counted>,
     /// Favourites not played for half a year.
     pub missed: Vec<Counted>,
     pub newest: Vec<Album>,
     pub random: Vec<Album>,
+}
+
+/// A song and how often it was played.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Often {
+    pub song: Song,
+    pub plays: u32,
 }
 
 /// An album and how often, or how long ago, it was played.

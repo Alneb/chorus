@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -39,7 +38,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import uniffi.chorus.Part
 import uniffi.chorus.Player
 
-/** What played, plays and comes next; what comes next is dragged by its handle, or taken out. */
+/** What plays and comes next, or in its place what played before; what comes next is dragged by its handle, or taken out. */
 @Composable
 fun QueueScreen(player: Player, sheet: Sheet) {
   val model = LocalModel.current
@@ -48,18 +47,23 @@ fun QueueScreen(player: Player, sheet: Sheet) {
   val colours = LocalColours.current
   val haptics = LocalHapticFeedback.current
   val turn by model.queueTurn.collectAsStateWithLifecycle()
-  var lines by remember { mutableStateOf(queueLines(core.queue())) }
+  var back by remember { mutableStateOf(false) }
+  // The last one played first, and one played again at once only once.
+  fun now() = core.queue().partition { it.part == Part.PLAYED }.let { (played, rest) -> queueLines(if (back) played.asReversed().filterIndexed { i, q -> i == 0 || q.song.id != played.asReversed()[i - 1].song.id } else rest) }
+  var lines by remember { mutableStateOf(now()) }
   // A row under the finger stays: news waits until it is let go.
   var dragged by remember { mutableStateOf<String?>(null) }
   var read by remember { mutableIntStateOf(-1) }
-  LaunchedEffect(turn, dragged == null) {
+  var shown by remember { mutableStateOf(false) }
+  LaunchedEffect(turn, dragged == null, back) {
     if (dragged != null) return@LaunchedEffect
     // Just dropped: the core's word on it comes in a moment. If none does, its queue is the one that counts.
-    if (read == turn) delay(1_500)
-    lines = withContext(Dispatchers.Default) { queueLines(core.queue()) }
+    if (read == turn && shown == back) delay(1_500)
+    lines = withContext(Dispatchers.Default) { now() }
+    shown = back
     read = turn
   }
-  val list = rememberLazyListState(lines.indexOfFirst { it is QueueLine.Head && it.part == Part.NOW }.coerceAtLeast(0))
+  val list = rememberLazyListState()
   val order = rememberReorderableLazyListState(list) { from, to ->
     val place = to.index.coerceAtLeast(firstPlace(lines))
     if (place < lines.size) {
@@ -70,17 +74,19 @@ fun QueueScreen(player: Player, sheet: Sheet) {
   Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
     Row(Modifier.pulls(sheet).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.DOWN, "Close the queue", { sheet.go(false) })
-      Text("Queue", Modifier.weight(1f), style = Type.heading)
+      Text(if (back) "Played before" else "Queue", Modifier.weight(1f), style = Type.heading)
+      Press(if (back) Glyph.QUEUE else Glyph.HISTORY, if (back) "Next songs" else "Played before", { back = !back })
       Press(Glyph.SHUFFLE, "Shuffle", core::shuffle, tint = if (player.shuffled) colours.accent else colours.ink, state = if (player.shuffled) "on" else "off")
       Press(if (player.playing) Glyph.PAUSE else Glyph.PLAY, if (player.playing) "Pause" else "Play", core::toggle, fill = true)
     }
+    if (shown && lines.isEmpty()) Text("Nothing played before this song.", Modifier.padding(GUTTER), color = colours.soft)
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 24.dp)) {
       items(lines, { it.key }) { line ->
         when (line) {
-          is QueueLine.Head -> ReorderableItem(order, line.key, enabled = false) {
+          is QueueLine.Head -> if (!shown) ReorderableItem(order, line.key, enabled = false) {
             Text(
               when (line.part) {
-                Part.PLAYED -> "Played"
+                Part.PLAYED -> ""
                 Part.NOW -> "Now playing"
                 Part.NEXT -> "Next in the queue"
                 Part.FROM -> "Next from ${player.from}"
@@ -96,7 +102,6 @@ fun QueueScreen(player: Player, sheet: Sheet) {
               Surface(color = colours.panel, contentColor = colours.ink, shadowElevation = rise) {
                 Line(
                   q.song.title, q.song.artist, { core.jump(q.entry) },
-                  Modifier.alpha(if (q.part == Part.PLAYED) 0.6f else 1f),
                   strong = if (q.part == Part.NOW) colours.accent else null,
                   onHold = {
                     menus.song(q.song, if (line.toCome()) listOf(Choice(Glyph.TRASH, "Take out of the queue") { core.unqueue(q.entry) }) else emptyList())

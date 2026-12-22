@@ -90,9 +90,10 @@
 
   // --- Rows --------------------------------------------------------------------------------------
   let known: ReadonlyMap<string, Track> = $state.raw(new Map());
-  /** What played before this song, shown when asked for. */
+  /** What played before this song, the last one first and one played again at once only once: shown in
+   *  place of what is next when asked for. */
   let back = $state(false);
-  const before = $derived(back ? player.played : []);
+  const before = $derived(back ? player.played.filter((e, i, all) => e.track !== all[i + 1]?.track).toReversed() : []);
   /** With repeat on, the list begins again after its end; its first songs are shown. */
   const AGAIN = 50;
   const round = $derived(player.again.slice(0, AGAIN));
@@ -178,8 +179,11 @@
   <small class="figures">{clock(t?.duration_ms)}</small>
 {/snippet}
 
-{#snippet earlier()}
-  <button type="button" class="back" aria-expanded={back} onclick={() => (back = !back)}><Icon name="history" size={18} /><b>{back ? "Hide what played" : "Played before"}</b><span class="figures">{count(player.played.length, "song")}</span></button>
+<!-- The way to what played and back, at the end of the first heading. -->
+{#snippet turn()}
+  {#if player.played.length > 0 || back}
+    <button type="button" class="small turn" onclick={() => { stop(); back = !back; }}><Icon name={back ? "queue" : "history"} size={16} />{back ? "Next songs" : "Played before"}</button>
+  {/if}
 {/snippet}
 
 <!-- Songs of the list that aren't next: a tap plays one. -->
@@ -197,15 +201,13 @@
 
 <!-- Songs dragged from any list join the queue here. -->
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
-{#if player.played.length > 0}
-  {@render earlier()}
-  {#if back}
-    {@render beside(before)}
-  {/if}
-{/if}
-{#if entries.length === 0 && round.length === 0}
-  <p><small>Nothing after this song. Songs you queue come here.</small></p>
-{:else if entries.length > 0}
+{#if back}
+  <h3 class="alone">Played before<span class="figures">{count(before.length, "song")}</span>{@render turn()}</h3>
+  {@render beside(before)}
+{:else if entries.length === 0}
+  <h3 class="alone">Next{@render turn()}</h3>
+  {#if round.length === 0}<p><small>Nothing after this song. Songs you queue come here.</small></p>{/if}
+{:else}
   <div
     class="rows" class:list-moving={order.from !== undefined} bind:this={list} role="listbox" aria-label="Next songs" aria-multiselectable="true" tabindex="-1"
     style:height="{rows.length * ROW}px" ondragover={aim} ondrop={drop} onkeydown={keys}
@@ -213,9 +215,10 @@
     {#if gap !== undefined}<i class="here" style:top="{gap * ROW}px"></i>{/if}
     {#each drawn as { row, i } ("entry" in row ? row.entry.id : row.head)}
       {#if "head" in row}
-        <h3 style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
+        <h3 class="over" class:first={i === 0} style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
           {row.head === "queued" ? "In your queue" : "Next"}<span class="figures">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}</span>
-          {#if row.head === "queued"}<button type="button" class="clear" onclick={player.clearQueued}>Clear</button>{/if}
+          {#if row.head === "queued"}<button type="button" class="small" onclick={player.clearQueued}>Clear</button>{/if}
+          {#if i === 0}{@render turn()}{/if}
         </h3>
       {:else}
         {@const e = row.entry}
@@ -241,7 +244,7 @@
     {/each}
   </div>
 {/if}
-{#if round.length > 0}
+{#if round.length > 0 && !back}
   <h4>Again from the start<span class="figures">{count(player.again.length, "song")}</span></h4>
   {@render beside(round)}
 {/if}
@@ -258,23 +261,32 @@
   }
   .rows {
     position: relative;
-    margin: 0 -8px;
+    margin: -12px -8px 0;
     outline: none;
   }
   h3 {
-    position: absolute;
-    inset-inline: 8px;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     height: 56px;
-    padding-bottom: 12px;
-    font-size: var(--size-small);
+    margin: -12px 0 0;
+    font-size: var(--size-text);
     font-weight: 700;
     color: var(--ink);
   }
+  .over {
+    position: absolute;
+    inset-inline: 8px;
+    margin: 0;
+    padding-top: 12px;
+  }
+  /* A row like any other in the list's sums, but it needs less: the list begins higher. */
+  .first {
+    padding-top: 0;
+  }
   h3 span {
     color: var(--ink-soft);
-    margin-inline-start: 8px;
+    margin-inline: 8px auto;
+    font-size: var(--size-small);
     font-weight: 500;
   }
   h4 {
@@ -287,29 +299,32 @@
     color: var(--ink-soft);
     font-weight: 500;
   }
-  .clear {
-    margin-inline-start: auto;
-    padding: 4px 8px;
-    margin-block-end: -4px;
+  .small {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 10px;
     border-radius: var(--radius-control);
+    color: var(--ink-soft);
+    font-size: var(--size-small);
     font-weight: 600;
   }
-  .clear:hover {
+  .small:hover {
     background: var(--hover);
     color: var(--ink);
   }
-  .back {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    min-height: 40px;
-    margin-bottom: -10px;
-    color: var(--ink-soft);
-    font-size: var(--size-small);
+  .turn {
+    margin-inline: auto -8px;
   }
-  .back:hover {
-    color: var(--ink);
+  h3 span + .turn,
+  .small + .turn {
+    margin-inline-start: 0;
+  }
+  @media (pointer: coarse) {
+    .small {
+      min-height: 44px;
+    }
   }
   .row {
     display: grid;
@@ -326,7 +341,6 @@
   .earlier {
     margin: 0 -8px;
     padding-inline-end: 8px;
-    opacity: 0.72;
   }
   .place {
     position: absolute;

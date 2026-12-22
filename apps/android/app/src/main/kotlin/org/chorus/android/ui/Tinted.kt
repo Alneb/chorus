@@ -1,14 +1,19 @@
 package org.chorus.android.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,56 +22,62 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import uniffi.chorus.Tint
+import androidx.core.view.WindowCompat
 
-private data class Tinting(val cover: String, val panel: Int, val ink: Int)
+private data class Tinting(val cover: String, val ground: Int, val ink: Int, val accent: Int)
 
 /** The colours of the covers seen, so that a page opened again has them with its first frame. */
-private val seen = object : LinkedHashMap<Tinting, Tint?>(64, 0.75f, true) {
-  override fun removeEldestEntry(eldest: Map.Entry<Tinting, Tint?>): Boolean = size > 200
+private val seen = object : LinkedHashMap<Tinting, UInt?>(64, 0.75f, true) {
+  override fun removeEldestEntry(eldest: Map.Entry<Tinting, UInt?>): Boolean = size > 200
 }
 
-private fun Colours.with(tint: Tint?): Colours {
-  if (tint == null) return this
-  val panel = Color(0xFF000000 or tint.panel.toLong())
-  // The panel's own colour reads on the accent as well as the accent on it.
-  return Colours(wall, panel, ink, Color(0xFF000000 or tint.accent.toLong()), onFill = panel)
-}
+private fun Color.rgb(): UInt = (toArgb() and 0xFFFFFF).toUInt()
 
-/** The theme's colours with some of `cover`'s in them; the theme's own for a grey cover, or none. */
+/** `base` with a little of `cover`'s colour in its panel; as it is for a grey cover, or none. */
 @Composable
-private fun coloursOf(cover: String?): Colours {
-  val base = LocalTheme.current
-  if (cover == null) return base
+fun coloursOf(cover: String?, base: Colours): Colours {
+  if (cover == null || !LocalLooks.current.coverColour) return base
   val core = LocalModel.current.core
-  val key = Tinting(cover, base.panel.toArgb(), base.ink.toArgb())
-  var tint by remember(key) { mutableStateOf(seen[key]) }
+  val key = Tinting(cover, base.panel.toArgb(), base.ink.toArgb(), base.accent.toArgb())
+  var panel by remember(key) { mutableStateOf(seen[key]) }
   LaunchedEffect(key) {
     if (key !in seen) {
-      tint = core.tint(cover, (key.panel and 0xFFFFFF).toUInt(), (key.ink and 0xFFFFFF).toUInt())
+      panel = core.tint(cover, base.panel.rgb(), base.ink.rgb(), base.accent.rgb())
       // One that couldn't be had now is asked for again.
-      tint?.let { seen[key] = it }
+      panel?.let { seen[key] = it }
     }
   }
-  return base.with(tint)
+  return panel?.let { base.copy(panel = solid(it.toLong())) } ?: base
 }
+
+/** Read while drawing: the fade draws again and composes nothing. */
+@Composable
+fun fading(colour: Color): State<Color> = animateColorAsState(colour, tween(260), label = "ground")
+
+fun Modifier.ground(colour: State<Color>): Modifier = drawBehind { drawRect(colour.value) }
 
 /** `content` in the colours of `cover`, on a panel that fades into them. */
 @Composable
-fun Tinted(cover: String?, content: @Composable () -> Unit) {
-  val colours = coloursOf(cover)
-  val panel = animateColorAsState(colours.panel, tween(260), label = "panel")
-  CompositionLocalProvider(LocalColours provides colours) {
-    // Read while drawing: the fade draws again and composes nothing.
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(panel.value) }) { content() }
-  }
+fun Tinted(cover: String?, modifier: Modifier = Modifier.fillMaxSize(), content: @Composable BoxScope.() -> Unit) {
+  val colours = coloursOf(cover, LocalTheme.current)
+  val panel = fading(colours.panel)
+  In(colours) { Box(modifier.ground(panel)) { content() } }
 }
 
-/** The cover the whole screen takes its colours from. */
+/** `content` written in these colours. */
+@Composable
+fun In(colours: Colours, content: @Composable () -> Unit) =
+  CompositionLocalProvider(LocalColours provides colours, LocalContentColor provides colours.ink, content = content)
+
+/** The cover whose colour the top of the page has. */
 val LocalPageCover = staticCompositionLocalOf<MutableState<String?>> { error("no page cover") }
 
-/** While it is shown, the page gives the screen the colours of `cover`. */
+/** The colour of the top of the page, behind the status bar too. */
+val LocalTop = staticCompositionLocalOf<State<Color>> { error("no top") }
+
+/** While it is shown, the page gives its top the colour of `cover`. */
 @Composable
 fun PageColours(cover: String?) {
   val shown = LocalPageCover.current
@@ -74,5 +85,17 @@ fun PageColours(cover: String?) {
     shown.value = cover
     // The next page may have set its own already.
     onDispose { if (shown.value == cover) shown.value = null }
+  }
+}
+
+/** The system's own signs, dark or light as what lies under them asks. */
+@Composable
+fun SystemBars(top: Color, bottom: Color) {
+  val window = LocalActivity.current?.window ?: return
+  SideEffect {
+    WindowCompat.getInsetsController(window, window.decorView).run {
+      isAppearanceLightStatusBars = top.luminance() > 0.4f
+      isAppearanceLightNavigationBars = bottom.luminance() > 0.4f
+    }
   }
 }

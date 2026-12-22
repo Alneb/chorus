@@ -3,17 +3,21 @@ package org.chorus.android.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +46,9 @@ import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.chorus.Album
+import uniffi.chorus.At
 import uniffi.chorus.Home
+import uniffi.chorus.Often
 import uniffi.chorus.Place
 import uniffi.chorus.Week
 
@@ -73,6 +79,7 @@ fun ago(ms: Long): String {
 
 /** The library lists the rest. */
 private const val HERE_SHOWN = 20
+private const val AGAIN = 6
 
 private fun plays(n: UInt): String = if (n == 1u) "1 play" else "$n plays"
 
@@ -105,6 +112,7 @@ fun HomeScreen() {
 /** Of what the home page shows, what plays without the server. */
 private fun Home.here() = copy(
   recent = recent.filter { it.here > 0u },
+  songs = songs.filter { it.song.here },
   month = month.filter { it.album.here > 0u },
   missed = missed.filter { it.album.here > 0u },
   newest = emptyList(),
@@ -118,20 +126,20 @@ private fun Shelves(home: Home, albums: List<Album>) {
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
-      item("head") { Greeting() }
+      item("head") { Bar() }
       if (away) item("here") {
         Section("On this phone")
         if (here.isEmpty()) Text("No album yet. With a connection, open one and tap the arrow: it then plays anywhere.", Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft)
         else Shelf(here, tile)
       }
-      if (home.recent.isNotEmpty()) item("recent") {
-        Section("Back to these")
-        Again(home.recent)
+      if (home.recent.isNotEmpty()) item("recent") { Again(home.recent.take(AGAIN)) }
+      if (home.songs.isNotEmpty()) {
+        item("often") { MonthHead() }
+        itemsIndexed(home.songs, { _, s -> "often ${s.song.id}" }) { i, s -> OftenLine(s, i) }
       }
       home.week?.let { week -> item("week") { YourWeek(week) } }
       if (home.month.isNotEmpty()) item("month") {
-        Section("Most played this month")
-        if (!away) MonthActs(home)
+        Section("This month’s albums")
         val plays = home.month.associate { it.album.id to plays(it.plays) }
         Shelf(home.month.map { it.album }, tile) { plays[it.id].orEmpty() }
       }
@@ -153,43 +161,61 @@ private fun Shelves(home: Home, albums: List<Album>) {
   }
 }
 
+/** The day, and everything shuffled one tap away. */
 @Composable
 private fun Bar() {
   val nav = LocalNav.current
-  Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(remember { greeting(LocalDateTime.now()) }, Modifier.weight(1f), color = LocalColours.current.soft)
-    Press(Glyph.HISTORY, "What you played", { nav.go(Screen.History) })
+  val model = LocalModel.current
+  val lists by model.lists.collectAsStateWithLifecycle()
+  // Without the server: what can be heard.
+  val away = LocalAway.current
+  Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(remember { greeting(LocalDateTime.now()) }, Modifier.weight(1f), style = Type.title)
+    Press(
+      Glyph.SHUFFLE, if (away) "Shuffle what is here" else "Shuffle everything",
+      { model.core.play(if (away) Place.Here else Place.Songs, null, true) },
+      enabled = lists.songs.any { !away || it.here },
+    )
     Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
   }
 }
 
-/** What played last, to go on with, or everything, shuffled. */
+/** A section's name, and what can be done with it. */
 @Composable
-private fun Greeting() {
-  val model = LocalModel.current
-  val lists by model.lists.collectAsStateWithLifecycle()
-  val heard by model.player.collectAsStateWithLifecycle()
-  val song = heard.player.song
-  Column {
-    Bar()
-    Column(Modifier.padding(horizontal = GUTTER), Arrangement.spacedBy(4.dp)) {
-      Text(song?.title ?: "What shall we play?", style = Type.title, maxLines = 3, overflow = TextOverflow.Ellipsis)
-      if (song != null) Text(listOf(song.artist, song.album).filter { it != "" }.joinToString(" · "), color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        // Without the server: what can be heard.
-        val away = LocalAway.current
-        val says = if (away) "Shuffle what is here" else "Shuffle everything"
-        val everything = { model.core.play(if (away) Place.Here else Place.Songs, null, true) }
-        if (song == null) {
-          Fill(says, glyph = Glyph.SHUFFLE, enabled = lists.songs.any { !away || it.here }, onClick = everything)
-        } else {
-          val playing = heard.player.playing
-          Fill(if (playing) "Pause" else "Carry on", glyph = if (playing) Glyph.PAUSE else Glyph.PLAY) { model.core.toggle() }
-          Quiet(says, onClick = everything)
-        }
-      }
-    }
+private fun Headed(says: String, acts: @Composable RowScope.() -> Unit) =
+  Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(says, Modifier.weight(1f), style = Type.heading)
+    acts()
   }
+
+@Composable
+private fun Link(says: String, onClick: () -> Unit) =
+  Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp), Alignment.Center) {
+    Text(says, style = Type.small.copy(fontWeight = Type.strong.fontWeight), color = LocalColours.current.accent)
+  }
+
+@Composable
+private fun MonthHead() {
+  val model = LocalModel.current
+  val nav = LocalNav.current
+  Headed("Most played this month") {
+    Link("All") { nav.open(Place.Month) }
+    Link("Play these") { model.core.play(Place.Month, null, false) }
+  }
+}
+
+@Composable
+private fun OftenLine(often: Often, at: Int) {
+  val model = LocalModel.current
+  val menus = LocalMenus.current
+  val song = often.song
+  val playing = playingSong() == song.id
+  Line(
+    song.title, song.artist, { model.core.play(Place.Month, At(at.toUInt(), song.id), false) },
+    strong = if (playing) LocalColours.current.accent else null,
+    onHold = { menus.song(song) },
+    lead = { Cover(song.cover, song.album, 46.dp) },
+  ) { Text(plays(often.plays), Modifier.padding(end = 12.dp), style = Type.number, color = LocalColours.current.soft) }
 }
 
 @Composable
@@ -217,11 +243,8 @@ private fun Again(albums: List<Album>) {
             Arrangement.spacedBy(8.dp),
             Alignment.CenterVertically,
           ) {
-            Cover(album.cover, album.title, 52.dp)
-            Column(Modifier.padding(end = 8.dp)) {
-              Text(album.title, style = Type.small.copy(fontWeight = Type.strong.fontWeight), maxLines = 1, overflow = TextOverflow.Ellipsis)
-              Text(album.artist, style = Type.small, color = colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Cover(album.cover, album.title, 56.dp)
+            Text(album.title, Modifier.padding(end = 8.dp), style = Type.small.copy(fontWeight = Type.strong.fontWeight), maxLines = 2, overflow = TextOverflow.Ellipsis)
           }
         }
         if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -232,21 +255,16 @@ private fun Again(albums: List<Album>) {
 
 @Composable
 private fun YourWeek(week: Week) {
-  Section("Your week")
+  val nav = LocalNav.current
+  Headed("Your week") {
+    Link("Statistics") {
+      nav.past = 1
+      nav.tab(Screen.History)
+    }
+  }
   Column(Modifier.padding(horizontal = GUTTER)) {
     val mostly = week.mostly?.let { ", mostly $it" }.orEmpty()
     Text("${if (week.more) "More than " else ""}${songs(week.songs.toInt())}$mostly.", Modifier.padding(bottom = 10.dp))
     Bars(week.days.map { Stave(it.name, it.name, it.songs.toInt()) }, 72.dp, "song")
-  }
-}
-
-@Composable
-private fun MonthActs(home: Home) {
-  val model = LocalModel.current
-  val nav = LocalNav.current
-  if (home.month.isEmpty()) return
-  Row(Modifier.padding(start = GUTTER, end = GUTTER, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-    Quiet("Play these songs") { model.core.play(Place.Month, null, false) }
-    Quiet("See them") { nav.open(Place.Month) }
   }
 }

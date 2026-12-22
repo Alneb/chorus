@@ -142,7 +142,6 @@
   {@const t = trackOf(l.song)}
   {@const guess = l.song}
   <li oncontextmenu={(e) => { notices.attempt(choose(e, l)); }}>
-    {@render when(l)}
     <button type="button" class="pic" tabindex="-1" aria-label="Play {l.title}" onclick={() => { if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); else notices.attempt(find(l, "play")); }}>
       <Cover url={t?.cover_url} name={t?.album ?? l.release ?? l.title} size={40} />
     </button>
@@ -158,6 +157,7 @@
     <span class="from">{#if t !== undefined}<Source streamed={t.streamed} />{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>
     <small class="figures soft length">{clock(t?.duration_ms)}</small>
     {#if undelivered(l) !== undefined}<span class="late" title={undelivered(l)} aria-label={undelivered(l)} role="img">!</span>{:else}<span></span>{/if}
+    {@render when(l)}
     <button type="button" class="round" aria-label="More about {l.title}" onclick={(e) => { notices.attempt(choose(e, l)); }}><Icon name="more" /></button>
   </li>
 {/snippet}
@@ -170,12 +170,10 @@
     {#if playing}
       {@const t = player.track !== undefined && player.track.title === playing.title ? player.track : undefined}
       <section class="playing" aria-label="Playing now">
-        <h2>Playing now {#if playing.device}<small>on {playing.device}</small>{/if}</h2>
         <div class="now">
-          <Beat />
           <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? playing.release ?? playing.title} size={56} /></a>
           {#if t !== undefined}<SongNames {t} />{:else}<span class="names"><b class="cut">{playing.title}</b><small class="cut soft">{[playing.artist, playing.release ?? ""].filter((x) => x !== "").join(" · ")}</small></span>{/if}
-          <small class="soft">{#if t !== undefined}<Source streamed={t.streamed} named />&nbsp;·&nbsp;{/if}since {new Date(playing.since).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small>
+          <small class="soft told"><b><Beat />Playing now</b><br />{playing.device ? `${playing.device}, ` : ""}since {new Date(playing.since).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small>
         </div>
       </section>
     {/if}
@@ -209,18 +207,31 @@
 <style>
   section,
   p {
-    padding: 8px 28px 18px;
+    padding: 0 28px 26px;
+  }
+  /* The day stays in sight while its songs go by. */
+  h2 {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 0 -10px 4px;
+    padding: 10px;
+    background: var(--panel);
   }
   h2 small {
+    font-size: var(--size-small);
     color: var(--ink-soft);
     font-weight: 500;
   }
   li {
     display: grid;
-    grid-template-columns: 52px 40px minmax(0, 2fr) minmax(0, 1.4fr) 28px 44px 18px 40px;
+    grid-template-columns: 44px minmax(0, 2fr) minmax(0, 1.4fr) 28px 44px 18px 48px 40px;
     gap: 14px;
     align-items: center;
-    min-height: 52px;
+    min-height: 56px;
     margin: 0 -10px;
     padding: 0 10px;
     border-radius: var(--radius-control);
@@ -257,20 +268,32 @@
     display: none;
   }
   .playing {
-    padding-bottom: 6px;
+    padding-block: 6px 20px;
   }
   .now {
     display: grid;
-    grid-template-columns: 20px 56px minmax(0, 1fr) auto;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
     gap: 14px;
     align-items: center;
-    padding: 10px 12px;
-    margin: 0 -12px;
-    border-radius: var(--radius-control);
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
+    padding: 12px 16px 12px 12px;
+    border-radius: var(--radius-panel);
+    background: var(--hover);
   }
   .now .pic {
     --cover-radius: 8px;
+  }
+  .told {
+    text-align: end;
+  }
+  .told b {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--accent);
+  }
+  time {
+    font-size: var(--size-small);
+    text-align: end;
   }
   .late {
     font-weight: 700;
@@ -296,22 +319,41 @@
       padding-inline: 18px;
     }
     li {
-      grid-template-columns: 40px 40px minmax(0, 1fr) 20px 14px 40px;
-      gap: 10px;
-      min-height: 56px;
+      grid-template-columns: 46px minmax(0, 1fr);
+      grid-auto-flow: column;
+      grid-auto-columns: auto;
+      gap: 12px;
+      min-height: 60px;
+      padding-inline-end: 0;
+    }
+    h2 {
+      margin-inline: -18px;
+      padding-inline: 18px;
     }
     .album,
-    .length {
+    .length,
+    .from,
+    li > span:empty {
       display: none;
     }
     .phone-only {
       display: inline;
     }
     .now {
-      grid-template-columns: 14px 48px minmax(0, 1fr);
+      grid-template-columns: 56px minmax(0, 1fr);
+      gap: 4px 14px;
     }
-    .now > small {
-      grid-column: 3;
+    .now .pic {
+      grid-row: 1 / 3;
+    }
+    .told {
+      text-align: start;
+    }
+    .told br {
+      display: none;
+    }
+    .told b {
+      margin-inline-end: 6px;
     }
   }
 </style>

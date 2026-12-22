@@ -1,6 +1,5 @@
 package org.chorus.android.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,7 +50,7 @@ fun PickedBar() {
     picking.clear()
   }
   Row(
-    Modifier.fillMaxWidth().background(LocalColours.current.panel).padding(horizontal = 6.dp, vertical = 2.dp),
+    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
     Arrangement.spacedBy(2.dp),
     Alignment.CenterVertically,
   ) {

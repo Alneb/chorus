@@ -56,17 +56,18 @@ enum class Glyph(private val path: String) {
   SERVER("M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01");
 
   private val lines by lazy { drawn(fill = false) }
+  private val thick by lazy { drawn(fill = false, stroke = 2.6f) }
   private val solid by lazy { drawn(fill = true) }
 
-  fun vector(fill: Boolean): ImageVector = if (fill) solid else lines
+  fun vector(fill: Boolean, bold: Boolean = false): ImageVector = if (fill) solid else if (bold) thick else lines
 
-  private fun drawn(fill: Boolean): ImageVector =
+  private fun drawn(fill: Boolean, stroke: Float = 1.8f): ImageVector =
     ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
       .addPath(
         pathData = PathParser().parsePathString(path).toNodes(),
         fill = if (fill) SolidColor(Color.Black) else null,
         stroke = SolidColor(Color.Black),
-        strokeLineWidth = 1.8f,
+        strokeLineWidth = stroke,
         strokeLineCap = StrokeCap.Round,
         strokeLineJoin = StrokeJoin.Round,
       )
@@ -75,6 +76,6 @@ enum class Glyph(private val path: String) {
 
 /** `says`: what it does, for a screen reader; nothing where words beside it say so. */
 @Composable
-fun Drawn(glyph: Glyph, says: String?, modifier: Modifier = Modifier, fill: Boolean = false, size: Dp = 24.dp, tint: Color = LocalContentColor.current) {
-  Icon(remember(glyph, fill) { glyph.vector(fill) }, says, modifier.size(size), tint)
+fun Drawn(glyph: Glyph, says: String?, modifier: Modifier = Modifier, fill: Boolean = false, size: Dp = 24.dp, tint: Color = LocalContentColor.current, bold: Boolean = false) {
+  Icon(remember(glyph, fill, bold) { glyph.vector(fill, bold) }, says, modifier.size(size), tint)
 }

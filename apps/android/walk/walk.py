@@ -344,7 +344,7 @@ def search(p: Phone) -> None:
 
 @step
 def history_and_statistics(p: Phone) -> None:
-    p.tap("What you played")
+    p.tap("History", last=True)
     p.see("Statistics")
     look(p, "history")
     p.tap("Statistics")
@@ -353,10 +353,11 @@ def history_and_statistics(p: Phone) -> None:
 
 
 @step
-def discover(p: Phone) -> None:
-    p.tap("Discover", last=True)
+def suggestions(p: Phone) -> None:
+    """Before anything is typed, the search page offers something."""
+    p.tap("Search", last=True)
     time.sleep(5)
-    look(p, "discover")
+    look(p, "suggestions")
 
 
 @step

@@ -2,22 +2,24 @@ package org.chorus.android.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,8 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -64,19 +67,22 @@ fun PageScreen(place: Place) {
   LaunchedEffect(place, turn) {
     if (first) first = false else page = withContext(Dispatchers.Default) { model.core.page(place) }
   }
+  val list = rememberLazyListState()
+  val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
   // A playlist's four covers have no colour in common.
-  PageColours(page?.covers?.singleOrNull())
+  val cover = page?.covers?.singleOrNull()
+  PageColours(if (atTop) cover else null)
   Column(Modifier.fillMaxSize()) {
-    if (!arranging) Row(Modifier.padding(start = 4.dp)) { Press(Glyph.BACK, "Back", LocalNav.current::back) }
+    if (!arranging) Row(Modifier.fillMaxWidth().ground(LocalTop.current).padding(start = 4.dp)) { Press(Glyph.BACK, "Back", LocalNav.current::back) }
     when (val p = page) {
       null -> if (asks && why == null) Text("Opening it…", Modifier.padding(GUTTER), color = LocalColours.current.soft) else Message(why ?: "No longer in the library", if (why == null) "It may have been moved or removed." else "Go back and try again.", null) {}
-      else -> if (arranging && place is Place.Playlist) Arranging(place.id, p) { arranging = false } else Opened(place, p) { arranging = true }
+      else -> if (arranging && place is Place.Playlist) Arranging(place.id, p) { arranging = false } else Opened(place, p, list) { arranging = true }
     }
   }
 }
 
 @Composable
-private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
+private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () -> Unit) {
   val model = LocalModel.current
   val playing = playingSong()
   val album = place is Place.Album || place is Place.Edition
@@ -93,7 +99,7 @@ private fun Opened(place: Place, page: Page, arrange: () -> Unit) {
   val wrote = asked<Heap?>(place, null) { artist?.let { core.wrote(it) } }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 20.dp)) {
       item("head") { Head(place, page, arrange) { shuffle -> if (whole.isEmpty()) core.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
       if (editions.isNotEmpty()) item("editions") {
         LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -198,30 +204,37 @@ private fun Head(place: Place, page: Page, arrange: () -> Unit, play: (shuffle: 
   val model = LocalModel.current
   val nav = LocalNav.current
   val menus = LocalMenus.current
-  val colours = LocalColours.current
-  Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-    if (place is Place.Artist) Cover(page.covers.firstOrNull(), page.title, 180.dp, round = true) else Covers(page.covers, page.title, 230.dp)
-    Text(withLatin(page.title), Modifier.padding(top = 10.dp), style = Type.title, textAlign = TextAlign.Center)
-    if (page.by != "") {
-      val to = page.byId
-      val link = if (to == null) Modifier else Modifier.clickable(role = Role.Button) { nav.open(Place.Artist(to)) }
-      Box(link.padding(horizontal = 12.dp, vertical = 4.dp)) { Text(withLatin(page.by), style = Type.strong, color = if (to == null) colours.soft else colours.accent, textAlign = TextAlign.Center) }
+  Tinted(page.covers.singleOrNull(), Modifier.fillMaxWidth()) {
+    val colours = LocalColours.current
+    Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
+      if (place is Place.Artist) Cover(page.covers.firstOrNull(), page.title, 170.dp, round = true)
+      else BoxWithConstraints { Covers(page.covers, page.title, if (place is Place.Album || place is Place.Edition) min(maxWidth, 400.dp) else 210.dp) }
+      Text(withLatin(page.title), Modifier.padding(top = 10.dp), style = Type.title)
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        val to = page.byId
+        if (page.by != "") Text(
+          withLatin(page.by),
+          Modifier.weight(1f, fill = false).then(if (to == null) Modifier else Modifier.clickable(role = Role.Button) { nav.open(Place.Artist(to)) }).padding(vertical = 8.dp),
+          style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Text(if (page.by == "") page.facts else " · ${page.facts}", style = Type.text, color = colours.soft)
+      }
+      val all = page.songs.size
+      if (page.kept && page.here.toInt() < all) Text(if (LocalAway.current) "${page.here} of $all are here; the rest wait for your server" else "Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
+      Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).offset(x = (-12).dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        if (place is Place.Album || place is Place.Artist || place is Place.Playlist || place == Place.Loved) Press(
+          if (page.kept) Glyph.GOT else Glyph.KEEP,
+          if (page.kept) "On this phone; tap to remove" else "Keep on this phone",
+          { model.keep(place, !page.kept) },
+          tint = if (page.kept) colours.accent else colours.ink,
+          enabled = page.songs.isNotEmpty() || page.kept,
+        )
+        Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus, arrange)) })
+      }
     }
-    Text(page.facts, style = Type.small, color = colours.soft)
-    val all = page.songs.size
-    if (page.kept && page.here.toInt() < all) Text(if (LocalAway.current) "${page.here} of $all are here; the rest wait for your server" else "Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-      if (place is Place.Album || place is Place.Artist || place is Place.Playlist || place == Place.Loved) Press(
-        if (page.kept) Glyph.GOT else Glyph.KEEP,
-        if (page.kept) "On this phone; tap to remove" else "Keep on this phone",
-        { model.keep(place, !page.kept) },
-        tint = if (page.kept) colours.accent else colours.ink,
-        enabled = page.songs.isNotEmpty() || page.kept,
-      )
-      Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus, arrange)) })
-      Spacer(Modifier.weight(1f))
+    Row(Modifier.align(Alignment.BottomEnd).padding(end = GUTTER, bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
       Press(Glyph.SHUFFLE, "Shuffle", { play(true) }, enabled = page.songs.isNotEmpty())
-      Fill("Play", glyph = Glyph.PLAY, enabled = page.songs.isNotEmpty()) { play(false) }
+      RoundPlay(54.dp, false, { play(false) }, enabled = page.songs.isNotEmpty())
     }
   }
 }

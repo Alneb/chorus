@@ -41,6 +41,8 @@ if [[ "$only" == all || "$only" == docs ]]; then
     'python3 "$here/drift.py" --check'
   check "the Kotlin app beside the web: ANDROID.md §10 is whole and true (docs/reports/ANDROID-PARITY.md)" \
     'python3 "$here/android_parity.py" --check'
+  check "the Kotlin app's themes are the web's (docs/design/STYLE.md §3)" \
+    'python3 "$here/themes.py" --check'
   check "the stream helper's own tests (extract/, no network)" \
     'PYTHONPATH=extract/src python3 -m unittest discover -s extract/tests'
   check "normaliser: the Python ports agree with the Rust rules (METADATA.md §6.1)" \

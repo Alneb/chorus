@@ -15,11 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,14 +56,12 @@ fun dayName(day: LocalDate, today: LocalDate): String = when {
 /** What was played, and what it adds up to. */
 @Composable
 fun HistoryScreen() {
-  var view by rememberSaveable { mutableIntStateOf(0) }
+  val nav = LocalNav.current
+  val view = nav.past
   Column(Modifier.fillMaxSize()) {
-    Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      Press(Glyph.BACK, "Back", LocalNav.current::back)
-      Text("History", style = Type.title)
-    }
+    Text("History", Modifier.padding(GUTTER, 14.dp, GUTTER, 4.dp), style = Type.title)
     Row(Modifier.padding(horizontal = GUTTER, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-      VIEWS.forEachIndexed { i, says -> Quiet(says, on = i == view) { view = i } }
+      VIEWS.forEachIndexed { i, says -> Quiet(says, on = i == view) { nav.past = i } }
     }
     if (view == 0) Played() else StatisticsView()
   }

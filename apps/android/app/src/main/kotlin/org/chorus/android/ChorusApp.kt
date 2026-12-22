@@ -10,14 +10,14 @@ import coil3.memory.MemoryCache
 import coil3.request.crossfade
 import org.chorus.android.ui.CoverFetcher
 import org.chorus.android.ui.CoverKeyer
-import org.chorus.android.ui.Theme
+import org.chorus.android.ui.Looks
 
 /** The process: the core and what the screens follow live as long as it does. */
 class ChorusApp : Application(), SingletonImageLoader.Factory {
   override fun onCreate() {
     super.onCreate()
     Vm.ready(this)
-    Theme.read(this)
+    Looks.read(this)
     model = Model(this)
   }
 

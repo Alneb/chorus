@@ -22,8 +22,7 @@ use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
-    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Tint, Trouble, Way, Ways,
-    Words,
+    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Trouble, Way, Ways, Words,
 };
 use crate::words;
 
@@ -198,16 +197,15 @@ impl Chorus {
         path.await.ok()??.to_str().map(str::to_owned)
     }
 
-    /// The theme's `panel`, on which `ink` is written, in the colours of a cover ([`Self::cover`]'s names);
-    /// `None` for a grey one, or none. Colours are `0xRRGGBB`.
-    pub async fn tint(self: Arc<Self>, cover: String, panel: u32, ink: u32) -> Option<Tint> {
+    /// `ground`, on which `ink` and `accent` are written, with a little of a cover's colour in it
+    /// ([`Self::cover`]'s names); `None` for a grey one, or none. Colours are `0xRRGGBB`.
+    pub async fn tint(self: Arc<Self>, cover: String, ground: u32, ink: u32, accent: u32) -> Option<u32> {
         let path = self.clone().cover(cover, TINT_EDGE).await?;
         let work = self.runtime.spawn_blocking(move || {
             let (_, pick) = chorus_client_core::cover::decode(&std::fs::read(path).ok()?).ok()?;
-            Some(accent::tint(pick?, rgb(panel), rgb(ink)))
+            Some(number(accent::tint(pick?, rgb(ground), rgb(ink), rgb(accent))))
         });
-        let tint = work.await.ok()??;
-        Some(Tint { panel: number(tint.panel), accent: number(tint.accent) })
+        work.await.ok()?
     }
 
     // ---- what a person does with songs ----

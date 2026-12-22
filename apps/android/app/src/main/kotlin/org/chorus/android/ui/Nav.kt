@@ -3,6 +3,7 @@ package org.chorus.android.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,7 +18,6 @@ sealed interface Screen {
   data object Search : Screen
   data object Settings : Screen
   data object History : Screen
-  data object Discover : Screen
   /** An album or an artist the library may not have, by the name the server gives it. */
   data class Far(val album: Boolean, val at: String) : Screen
   data class Open(val place: Place) : Screen
@@ -33,7 +33,6 @@ internal fun Screen.text(): String = when (this) {
   Screen.Search -> "search"
   Screen.Settings -> "settings"
   Screen.History -> "history"
-  Screen.Discover -> "discover"
   is Screen.Far -> "${if (album) "far-album" else "far-artist"} $at"
   is Screen.Aside -> "$what $id"
   is Screen.Open -> when (val p = place) {
@@ -61,7 +60,6 @@ internal fun screen(text: String): Screen {
     "search" -> Screen.Search
     "settings" -> Screen.Settings
     "history" -> Screen.History
-    "discover" -> Screen.Discover
     "far-album" -> Screen.Far(true, id)
     "far-artist" -> Screen.Far(false, id)
     "album" -> Screen.Open(Place.Album(id))
@@ -86,6 +84,8 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
   var tab by mutableStateOf(tab)
     private set
   private var stacks by mutableStateOf(stacks)
+  /** The part of the history that is shown; 1: the statistics. */
+  var past by mutableIntStateOf(0)
 
   val stack: List<Screen> get() = stacks[tab] ?: listOf(tab)
   val here: Screen get() = stack.last()
@@ -112,7 +112,7 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
   }
 
   companion object {
-    val TABS = listOf(Screen.Home, Screen.Discover, Screen.Library, Screen.Search)
+    val TABS = listOf(Screen.Home, Screen.Search, Screen.Library, Screen.History)
     val SAVER = Saver<Nav, List<String>>(
       save = { nav -> listOf(nav.tab.text()) + TABS.map { t -> (nav.stacks[t] ?: listOf(t)).joinToString("\n") { it.text() } } },
       restore = { kept ->

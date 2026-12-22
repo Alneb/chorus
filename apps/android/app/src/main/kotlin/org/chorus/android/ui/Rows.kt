@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.CircularProgressIndicator
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.launch
@@ -84,6 +85,26 @@ fun Press(glyph: Glyph, says: String, onClick: () -> Unit, modifier: Modifier = 
       .semantics { if (state != null) stateDescription = state },
     Alignment.Center,
   ) { Drawn(glyph, says, fill = fill, size = size, tint = if (enabled) tint else LocalColours.current.rest) }
+}
+
+/** Play, wherever it is what a screen is for. */
+@Composable
+fun RoundPlay(size: Dp, plays: Boolean, onClick: () -> Unit, waits: Boolean = false, enabled: Boolean = true) {
+  val colours = LocalColours.current
+  Box(Modifier.size(size).clip(CircleShape).background(if (enabled) colours.fill else colours.hover).clickable(enabled, role = Role.Button, onClick = onClick), Alignment.Center) {
+    Drawn(if (plays) Glyph.PAUSE else Glyph.PLAY, if (plays) "Pause" else "Play", fill = true, size = size * 0.42f, tint = if (enabled) colours.onFill else colours.soft)
+    if (waits) CircularProgressIndicator(Modifier.size(size - 6.dp), colours.onFill, 2.dp)
+  }
+}
+
+/** A theme, small: its wall, its page and its accent. */
+@Composable
+private fun Swatch(of: Colours) {
+  Box(Modifier.size(38.dp).clip(CircleShape).background(of.wall), Alignment.Center) {
+    Box(Modifier.size(22.dp).clip(CircleShape).background(of.panel), Alignment.Center) {
+      Box(Modifier.size(11.dp).clip(CircleShape).background(of.fill))
+    }
+  }
 }
 
 /** The main button of a screen. */
@@ -113,13 +134,14 @@ fun Quiet(says: String, modifier: Modifier = Modifier, on: Boolean = false, glyp
     modifier
       .heightIn(min = 40.dp)
       .clip(RoundedCornerShape(20.dp))
-      .background(if (on) colours.fill else colours.hover)
+      .background(if (on) colours.chosen else colours.hover)
       .clickable(role = Role.Button, onClick = onClick)
+      .semantics { if (on) selected = true }
       .padding(horizontal = 16.dp),
     Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     Alignment.CenterVertically,
   ) {
-    val ink = if (on) colours.onFill else colours.ink
+    val ink = if (on) colours.ink else colours.soft
     if (glyph != null) Drawn(glyph, null, size = 16.dp, tint = ink)
     Text(says, style = Type.strong, color = ink, maxLines = 1)
   }
@@ -242,7 +264,7 @@ private fun Swiped(on: Boolean, next: () -> Unit, last: () -> Unit, row: @Compos
 
 // ---- menus from the bottom ----
 
-data class Choice(val glyph: Glyph, val says: String, val fill: Boolean = false, val act: () -> Unit)
+data class Choice(val glyph: Glyph, val says: String, val fill: Boolean = false, val swatch: Colours? = null, val act: () -> Unit)
 
 private data class Menu(val title: String, val under: String, val cover: String?, val choices: List<Choice>)
 
@@ -251,6 +273,8 @@ class MenuHost(val ask: (Question) -> Unit, private val show: (title: String, un
   /** One of several: the chosen one is marked. */
   fun pick(title: String, all: List<String>, now: Int, choose: (Int) -> Unit, under: String = "") =
     show(title, under, null, all.mapIndexed { i, says -> Choice(if (i == now) Glyph.GOT else Glyph.RING, says) { if (i != now) choose(i) } })
+  fun themes(now: Theme, dark: Boolean, choose: (Theme) -> Unit) =
+    show("Theme", "", null, Theme.entries.map { t -> Choice(Glyph.CHECK, t.says, fill = t == now, swatch = if (dark) t.night else t.day) { choose(t) } })
   fun song(song: Song, before: List<Choice> = emptyList()) = show(song.title, song.artist, song.cover, before + choicesOf(song))
 }
 
@@ -310,8 +334,14 @@ fun Menus(content: @Composable () -> Unit) {
             Arrangement.spacedBy(18.dp),
             Alignment.CenterVertically,
           ) {
-            Drawn(choice.glyph, null, fill = choice.fill, size = 22.dp)
-            Text(choice.says)
+            if (choice.swatch == null) {
+              Drawn(choice.glyph, null, fill = choice.fill, size = 22.dp)
+              Text(choice.says)
+            } else {
+              Swatch(choice.swatch)
+              Text(choice.says, Modifier.weight(1f))
+              if (choice.fill) Drawn(choice.glyph, "In use", size = 20.dp)
+            }
           }
         }
       }

@@ -24,9 +24,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uniffi.chorus.Cards
 import uniffi.chorus.Suggested
 
-/** What to hear next, from what this person plays. */
+/** What to hear next, from what this person plays: the search page before anything is typed. */
 @Composable
-fun DiscoverScreen() {
+fun Suggestions() {
   val model = LocalModel.current
   val offer by model.offer.collectAsStateWithLifecycle()
   val playing = playingSong()
@@ -42,7 +42,6 @@ fun DiscoverScreen() {
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
-      item("head") { Text("Discover", Modifier.padding(GUTTER, 16.dp, GUTTER, 0.dp), style = Type.title) }
       for (shelf in offer.shelves) when (shelf) {
         is Suggested.Things -> item(shelf.cards.title) { Things(shelf.cards, tile, offer.gone) }
         is Suggested.Songs -> {
