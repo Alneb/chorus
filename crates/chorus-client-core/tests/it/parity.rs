@@ -27,7 +27,7 @@ use chorus_wire::per_user::{CopyRuleIn, PreferDto, RuleTargetDto, TargetRef};
 use chorus_wire::settings::UserSettingsPatch;
 use chorus_wire::sync::SyncChange;
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// GET operations a mirror answers (by OpenAPI operation id). Each is compared below.
 const MIRRORED: &[&str] = &[
@@ -78,6 +78,9 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("scan_status", "curation: live server state"),
     ("tag_writes", "curation: what the server did to its own files"),
     ("tag_write", "curation: what the server does to its own files"),
+    ("moves", "curation: what the server did to its own files"),
+    ("file_move", "curation: what the server does to its own files"),
+    ("move_rules", "curation: what the server does to its own files"),
     ("methods", "login, before any mirror exists"),
     ("me", "the account, read at login"),
     ("my_devices", "devices come live from Chorus Connect"),
@@ -172,7 +175,11 @@ async fn flat_pages_agree(api: &Api, mirror: &Mirror) -> Vec<String> {
     let mut d = Vec::new();
     for path in paths {
         let server = api.raw(reqwest::Method::GET, &path, None, Vec::new()).await.unwrap();
-        let server = unsigned(serde_json::from_slice(&server.body).unwrap());
+        let mut server = unsigned(serde_json::from_slice(&server.body).unwrap());
+        // How many songs of an album are files: the server's alone to say in this list.
+        for album in server.get_mut("items").and_then(Value::as_array_mut).into_iter().flatten() {
+            album.as_object_mut().unwrap().remove("files");
+        }
         let local = match chorus_client_core::flat::answer(mirror, &path).await {
             None => json!("not routed"),
             Some(Ok(body)) => unsigned(serde_json::from_slice(&body).unwrap()),

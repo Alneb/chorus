@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id AS \"id!: i64\" FROM track t\n               JOIN medium m ON m.id = t.medium_id\n               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1\n               JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1\n               WHERE t.id IN (SELECT value FROM json_each(?1))\n                 AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)\n               ORDER BY t.release_id, m.position, t.position IS NULL, t.position, t.id LIMIT ?2 OFFSET ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "36144aa693a733260b4e5def7ab57af3cd0a892bfcda5f13b5c7c679835bed94"
+}

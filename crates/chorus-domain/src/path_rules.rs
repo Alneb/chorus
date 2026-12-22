@@ -1,0 +1,394 @@
+//! Where the library's files belong (docs/design/TAGS-AND-RENAMER.md §Path templates): rules a person
+//! writes, read from the top, where the first that fits a file says what becomes of it.
+//!
+//! ```text
+//! # Downloads by artist and album; everything else stays where it is.
+//! when root in ["Spotify", "YTMusic"]:
+//!   path {root}/Tracks/{filed_under}/[\[{year}\] ]{album}/{album} - [{track:02} - ]{title}
+//! when always:
+//!   keep
+//! ```
+//!
+//! A path is a [`NamePattern`], the one language for file names. A condition is `always`,
+//! `root in ["A", "B"]`, `type is album`, `codec is flac`, `path has "text"`, `compilation` or
+//! `multi_disc`, with `not`, `and` and `or` (`and` binds closer). A file no rule fits stays.
+
+use std::fmt;
+
+use unicode_normalization::UnicodeNormalization as _;
+
+use crate::naming::{Facts, Field, NamePattern, PatternError, Placed};
+use crate::release::{PrimaryType, SecondaryType};
+
+/// The longest rules accepted, in characters.
+const MOST_CHARS: usize = 8_000;
+
+/// The rules until the person writes their own: only the downloads are put in order.
+pub const DEFAULT_RULES: &str = r#"# The first rule that fits a file says where it goes. A file no rule fits stays.
+when root in ["Spotify", "YTMusic"]:
+  path {root}/Tracks/{filed_under}/[\[{year}\] ]{album}/{album} - {filed_under} - [{track} - ]{title}
+when always:
+  keep
+"#;
+
+/// Why rules are refused, and at which line (from 1).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("line {line}: {what}")]
+pub struct RuleError {
+    pub line: u32,
+    pub what: RuleTrouble,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RuleTrouble {
+    #[error("the rules are longer than {MOST_CHARS} characters")]
+    TooLong,
+    #[error("there is no rule: start one with `when`")]
+    Empty,
+    #[error("a rule starts with `when`, a condition and `:`")]
+    NotARule,
+    #[error("after `when …:` comes `keep`, or `path` and where the file goes")]
+    NoAction,
+    #[error("this rule has its action already")]
+    TwoActions,
+    #[error("no rule after `when always:` is ever read")]
+    NeverRead,
+    #[error("`{0}` is no condition; use always, root, type, codec, path, compilation or multi_disc")]
+    UnknownCondition(String),
+    #[error("a condition is missing here")]
+    MissingCondition,
+    #[error("expected `{0}`")]
+    Expected(&'static str),
+    #[error("a text goes between `\"` and `\"`")]
+    NotAText,
+    #[error("`{0}` is no type; use album, single, ep, broadcast, other, or live, soundtrack and the like")]
+    UnknownType(String),
+    #[error("{0}")]
+    Pattern(PatternError),
+}
+
+/// What the rules ask about a file besides its names.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Traits<'a> {
+    /// In its library directory, `/` between the folders.
+    pub path: &'a str,
+    pub primary: Option<PrimaryType>,
+    pub secondary: &'a [SecondaryType],
+    pub discs: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Condition {
+    Always,
+    Root(Vec<String>),
+    Codec(String),
+    PathHas(String),
+    Primary(PrimaryType),
+    Secondary(SecondaryType),
+    MultiDisc,
+    Not(Box<Condition>),
+    And(Box<Condition>, Box<Condition>),
+    Or(Box<Condition>, Box<Condition>),
+}
+
+/// What a file's path alone says of it: enough for most rules, without reading the library.
+#[derive(Debug, Clone, Copy)]
+struct ByPath<'a> {
+    root: Option<&'a str>,
+    codec: Option<&'a str>,
+    path: &'a str,
+}
+
+fn alike(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
+impl Condition {
+    /// `None`: `more` is needed to tell.
+    fn holds(&self, by: ByPath<'_>, more: Option<&Traits<'_>>) -> Option<bool> {
+        match self {
+            Self::Always => Some(true),
+            Self::Root(names) => Some(by.root.is_some_and(|r| names.iter().any(|n| alike(n, r)))),
+            Self::Codec(c) => Some(by.codec.is_some_and(|x| alike(x, c))),
+            Self::PathHas(t) => Some(by.path.to_lowercase().contains(&t.to_lowercase())),
+            Self::Primary(p) => more.map(|m| m.primary == Some(*p)),
+            Self::Secondary(s) => more.map(|m| m.secondary.contains(s)),
+            Self::MultiDisc => more.map(|m| m.discs.is_some_and(|n| n > 1)),
+            Self::Not(c) => c.holds(by, more).map(|b| !b),
+            Self::And(a, b) => match (a.holds(by, more), b.holds(by, more)) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(true), Some(true)) => Some(true),
+                _ => None,
+            },
+            Self::Or(a, b) => match (a.holds(by, more), b.holds(by, more)) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            },
+        }
+    }
+}
+
+/// What a rule does with a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Action {
+    Keep,
+    Path(NamePattern),
+}
+
+/// What becomes of a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    Stay,
+    /// Its folders and its name, without the ending.
+    Go(Placed),
+    /// The rule needs this fact, and the library has none.
+    Missing(Field),
+}
+
+/// Checked rules. Made only by [`PathRules::parse`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathRules {
+    text: String,
+    rules: Vec<(Condition, Action)>,
+}
+
+impl Default for PathRules {
+    fn default() -> Self {
+        Self::parse(DEFAULT_RULES).unwrap_or_else(|e| unreachable!("the default rules are checked by a test: {e}"))
+    }
+}
+
+impl fmt::Display for PathRules {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl PathRules {
+    /// Check and take rules.
+    ///
+    /// # Errors
+    /// What is wrong, and at which line.
+    pub fn parse(text: &str) -> Result<Self, RuleError> {
+        if text.chars().count() > MOST_CHARS {
+            return Err(RuleError { line: 1, what: RuleTrouble::TooLong });
+        }
+        let mut rules: Vec<(Condition, Action)> = Vec::new();
+        // A `when` whose action is still to come, and where it stands.
+        let mut open: Option<(u32, Condition)> = None;
+        for (line, raw) in (1_u32..).zip(text.lines()) {
+            let at = |what| RuleError { line, what };
+            let said = raw.trim();
+            if said.is_empty() || said.starts_with('#') {
+                continue;
+            }
+            let action = if let Some(rest) = word(said, "when") {
+                if let Some((line, _)) = open {
+                    return Err(RuleError { line, what: RuleTrouble::NoAction });
+                }
+                if rules.last().is_some_and(|(c, _)| *c == Condition::Always) {
+                    return Err(at(RuleTrouble::NeverRead));
+                }
+                let mut words = Words::read(rest).map_err(at)?;
+                let condition = words.any().map_err(at)?;
+                let after = words.end().map_err(at)?;
+                open = Some((line, condition));
+                after
+            } else {
+                said.to_owned()
+            };
+            if action.is_empty() {
+                continue;
+            }
+            let does = if action == "keep" {
+                Action::Keep
+            } else if let Some(pattern) = word(&action, "path") {
+                Action::Path(NamePattern::parse(pattern).map_err(|e| at(RuleTrouble::Pattern(e)))?)
+            } else {
+                return Err(at(if open.is_some() { RuleTrouble::NoAction } else { RuleTrouble::NotARule }));
+            };
+            let trouble = if rules.is_empty() { RuleTrouble::NotARule } else { RuleTrouble::TwoActions };
+            let (_, condition) = open.take().ok_or_else(|| at(trouble))?;
+            rules.push((condition, does));
+        }
+        if let Some((line, _)) = open {
+            return Err(RuleError { line, what: RuleTrouble::NoAction });
+        }
+        if rules.is_empty() {
+            return Err(RuleError { line: 1, what: RuleTrouble::Empty });
+        }
+        Ok(Self { text: text.to_owned(), rules })
+    }
+
+    /// As written.
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// Whether the path alone says that the file stays, so nothing else of it has to be read.
+    pub fn stays_by_path(&self, root: Option<&str>, codec: Option<&str>, path: &str) -> bool {
+        let by = ByPath { root, codec, path };
+        for (condition, action) in &self.rules {
+            match condition.holds(by, None) {
+                Some(true) => return *action == Action::Keep,
+                Some(false) => {}
+                None => return false,
+            }
+        }
+        true
+    }
+
+    /// What becomes of a file with these facts.
+    pub fn verdict(&self, facts: &Facts<'_>, traits: &Traits<'_>) -> Verdict {
+        let by = ByPath { root: facts.root, codec: facts.codec, path: traits.path };
+        let first = self.rules.iter().find(|(c, _)| c.holds(by, Some(traits)) == Some(true));
+        match first {
+            None | Some((_, Action::Keep)) => Verdict::Stay,
+            Some((_, Action::Path(p))) => p.place_known(facts).map_or_else(Verdict::Missing, Verdict::Go),
+        }
+    }
+}
+
+/// A path as a phone's or a Mac's disk compares it, which tells no `a` from `A`.
+pub fn folded(path: &str) -> String {
+    path.nfc().collect::<String>().to_lowercase().nfc().collect()
+}
+
+/// What follows `word` at the start of `text`.
+fn word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let rest = text.strip_prefix(word)?;
+    rest.starts_with(char::is_whitespace).then(|| rest.trim_start())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Token {
+    Word(String),
+    Text(String),
+    Mark(char),
+}
+
+/// A condition being read, and what follows its `:`.
+struct Words {
+    tokens: std::iter::Peekable<std::vec::IntoIter<Token>>,
+    after: String,
+}
+
+impl Words {
+    fn read(text: &str) -> Result<Self, RuleTrouble> {
+        let mut tokens = Vec::new();
+        let mut chars = text.char_indices().peekable();
+        while let Some((at, c)) = chars.next() {
+            match c {
+                ':' => {
+                    let after = text[at + 1..].trim().to_owned();
+                    return Ok(Self { tokens: tokens.into_iter().peekable(), after });
+                }
+                '"' => {
+                    let mut inside = String::new();
+                    loop {
+                        match chars.next() {
+                            Some((_, '"')) => break,
+                            Some((_, c)) => inside.push(c),
+                            None => return Err(RuleTrouble::NotAText),
+                        }
+                    }
+                    tokens.push(Token::Text(inside));
+                }
+                '[' | ']' | ',' | '(' | ')' => tokens.push(Token::Mark(c)),
+                c if c.is_whitespace() => {}
+                c => {
+                    let mut said = c.to_string();
+                    while let Some((_, c)) = chars.next_if(|(_, c)| c.is_alphanumeric() || matches!(c, '_' | '-')) {
+                        said.push(c);
+                    }
+                    tokens.push(Token::Word(said));
+                }
+            }
+        }
+        Err(RuleTrouble::Expected(":"))
+    }
+
+    fn end(mut self) -> Result<String, RuleTrouble> {
+        if self.tokens.next().is_some() { Err(RuleTrouble::Expected(":")) } else { Ok(self.after) }
+    }
+
+    fn is_word(&mut self, word: &str) -> bool {
+        self.tokens.next_if(|t| matches!(t, Token::Word(w) if w == word)).is_some()
+    }
+
+    fn mark(&mut self, mark: char) -> bool {
+        self.tokens.next_if_eq(&Token::Mark(mark)).is_some()
+    }
+
+    fn any(&mut self) -> Result<Condition, RuleTrouble> {
+        let mut c = self.all()?;
+        while self.is_word("or") {
+            c = Condition::Or(Box::new(c), Box::new(self.all()?));
+        }
+        Ok(c)
+    }
+
+    fn all(&mut self) -> Result<Condition, RuleTrouble> {
+        let mut c = self.one()?;
+        while self.is_word("and") {
+            c = Condition::And(Box::new(c), Box::new(self.one()?));
+        }
+        Ok(c)
+    }
+
+    fn one(&mut self) -> Result<Condition, RuleTrouble> {
+        if self.mark('(') {
+            let c = self.any()?;
+            return if self.mark(')') { Ok(c) } else { Err(RuleTrouble::Expected(")")) };
+        }
+        let Some(Token::Word(name)) = self.tokens.next() else { return Err(RuleTrouble::MissingCondition) };
+        match name.as_str() {
+            "not" => Ok(Condition::Not(Box::new(self.one()?))),
+            "always" => Ok(Condition::Always),
+            "compilation" => Ok(Condition::Secondary(SecondaryType::Compilation)),
+            "multi_disc" => Ok(Condition::MultiDisc),
+            "root" if self.is_word("is") => Ok(Condition::Root(vec![self.text()?])),
+            "root" if self.is_word("in") => self.list().map(Condition::Root),
+            "root" => Err(RuleTrouble::Expected("in")),
+            "path" if self.is_word("has") => self.text().map(Condition::PathHas),
+            "path" => Err(RuleTrouble::Expected("has")),
+            "codec" if self.is_word("is") => self.value().map(Condition::Codec),
+            "type" if self.is_word("is") => {
+                let kind = self.value()?.to_lowercase();
+                PrimaryType::parse(&kind)
+                    .map(Condition::Primary)
+                    .or_else(|| SecondaryType::parse(&kind).map(Condition::Secondary))
+                    .ok_or(RuleTrouble::UnknownType(kind))
+            }
+            "codec" | "type" => Err(RuleTrouble::Expected("is")),
+            _ => Err(RuleTrouble::UnknownCondition(name)),
+        }
+    }
+
+    fn list(&mut self) -> Result<Vec<String>, RuleTrouble> {
+        if !self.mark('[') {
+            return Err(RuleTrouble::Expected("["));
+        }
+        let mut out = vec![self.text()?];
+        while self.mark(',') {
+            out.push(self.text()?);
+        }
+        if self.mark(']') { Ok(out) } else { Err(RuleTrouble::Expected("]")) }
+    }
+
+    fn text(&mut self) -> Result<String, RuleTrouble> {
+        match self.tokens.next() {
+            Some(Token::Text(t)) => Ok(t),
+            _ => Err(RuleTrouble::NotAText),
+        }
+    }
+
+    /// A text, with or without its `"`.
+    fn value(&mut self) -> Result<String, RuleTrouble> {
+        match self.tokens.next() {
+            Some(Token::Text(t) | Token::Word(t)) => Ok(t),
+            _ => Err(RuleTrouble::NotAText),
+        }
+    }
+}

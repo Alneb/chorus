@@ -229,11 +229,24 @@ fn judge_buckets<F>(
     out
 }
 
+/// What was found to be which MusicBrainz record of its own kind (`recording` or `release_group`), by more than its name.
+async fn linked_mbids(conn: &mut SqliteConnection, kind: &'static str) -> Result<Vec<(i64, String)>> {
+    let sql = format!(
+        "SELECT {kind}_id, external_id FROM source_link WHERE {kind}_id IS NOT NULL AND source = 'musicbrainz'
+           AND kind = '{kind}' AND state = 'linked' AND method <> 'text' ORDER BY id"
+    );
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(conn).await?)
+}
+
 /// What the index knows about these recordings (a JSON id list; `None`: every one), by id.
 pub(crate) async fn recording_candidates(
     conn: &mut SqliteConnection,
     only: Option<String>,
 ) -> Result<Vec<Candidate<RecordingFacts>>> {
+    let mut linked: HashMap<i64, Vec<String>> = HashMap::new();
+    for (id, mbid) in linked_mbids(&mut *conn, "recording").await? {
+        linked.entry(id).or_default().push(mbid);
+    }
     let rows = sqlx::query!(
             r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String", r.duration_ms,
                       (SELECT text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1) AS "title?: String",
@@ -254,7 +267,7 @@ pub(crate) async fn recording_candidates(
                FROM recording r WHERE ?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)) ORDER BY r.id"#,
             only
         )
-        .fetch_all(conn)
+        .fetch_all(&mut *conn)
         .await?;
     rows.into_iter()
         .map(|r| {
@@ -263,6 +276,7 @@ pub(crate) async fn recording_candidates(
             let says: Vec<AlbumSays> = albums.iter().map(|a| a.says(title)).collect();
             let facts = RecordingFacts {
                 mbids: texts(&r.mbids),
+                linked: linked.remove(&r.id).unwrap_or_default(),
                 isrcs: texts(&r.isrcs),
                 artists: ids(&r.artists),
                 title: Title::parse(title),
@@ -292,7 +306,7 @@ async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Read<Recording
         for v in &f.isrcs {
             buckets.entry(format!("isrc\u{1f}{v}")).or_default().push(i);
         }
-        for v in &f.mbids {
+        for v in f.mbids.iter().chain(&f.linked) {
             buckets.entry(format!("mb\u{1f}{v}")).or_default().push(i);
         }
         let core = f.title.core_key();
@@ -307,6 +321,8 @@ async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Read<Recording
 
 /// Every album, judged against those it may be an edition of.
 async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<GroupFacts>> {
+    // An album found to be one another row already stands for has no id of its own, only the link.
+    let linked: HashMap<i64, String> = linked_mbids(&mut *conn, "release_group").await?.into_iter().collect();
     let rows = sqlx::query!(
             r#"SELECT g.id AS "id!: i64", g.uuid AS "uuid!: String", g.mbid,
                       (SELECT a.text FROM release r JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1
@@ -324,7 +340,7 @@ async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<GroupFacts>> 
             id: r.id,
             uuid: r.uuid,
             facts: GroupFacts {
-                mbid: r.mbid,
+                mbid: r.mbid.or_else(|| linked.get(&r.id).cloned()),
                 artists: ids(&r.artists),
                 title: Title::parse(r.title.as_deref().unwrap_or_default()),
                 recordings: ids(&r.recordings),

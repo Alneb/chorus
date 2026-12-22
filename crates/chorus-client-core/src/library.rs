@@ -87,6 +87,8 @@ pub struct Playlist {
     pub tracks: Vec<TrackUid>,
     /// Each of `tracks`' entry, in the same order: what taking one out names.
     pub places: Vec<PlaylistEntryUid>,
+    /// When each of `tracks` was added to it.
+    pub added: Vec<chorus_domain::time::UnixMs>,
     pub entries: u32,
     /// The person may add to it (owner or editor).
     pub editable: bool,
@@ -496,9 +498,9 @@ async fn playlists(
     let (list, mut folders) = or_empty(mirror.playlists().await.map(|l| (l.playlists, l.folders)))?;
     let mut out = Vec::with_capacity(list.len());
     for p in list {
-        let (tracks, places) = match mirror.playlist(p.id).await {
-            Ok(d) => d.entries.iter().filter_map(|e| Some((playable(e, known)?, e.id))).unzip(),
-            Err(ReadError::NotFound | ReadError::Api(_)) => (Vec::new(), Vec::new()),
+        let (tracks, (places, added)) = match mirror.playlist(p.id).await {
+            Ok(d) => d.entries.iter().filter_map(|e| Some((playable(e, known)?, (e.id, e.added_at)))).unzip(),
+            Err(ReadError::NotFound | ReadError::Api(_)) => Default::default(),
             Err(ReadError::Mirror(e)) => return Err(e),
         };
         let editable = p.kind.by_hand() && p.access != chorus_domain::playlist::Access::Viewer;
@@ -508,6 +510,7 @@ async fn playlists(
             owner: p.owner,
             tracks,
             places,
+            added,
             entries: p.entries,
             editable,
             smart: p.kind == chorus_domain::playlist::PlaylistKind::Smart,

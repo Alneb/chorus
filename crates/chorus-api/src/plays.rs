@@ -174,6 +174,11 @@ pub async fn playing_now(
     let Some(np) = state.scrobbles.now_playing(user, chorus_services::scrobble::now()) else {
         return Ok(Json(NowOut::default()));
     };
+    // An app that says it is paused, or stopped, plays nothing now, whatever it last started.
+    let apps = state.scrobbles.apps(user);
+    if apps.iter().any(|a| a.device == np.device && a.paused && Some(a.track) == np.track) {
+        return Ok(Json(NowOut::default()));
+    }
     let devices = state.svc().accounts().devices_of(user).await.map_err(crate::service_call::service_err)?;
     let song = song_playing(&state, &auth.principal, &np).await?;
     Ok(Json(NowOut {

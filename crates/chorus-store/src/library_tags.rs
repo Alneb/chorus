@@ -21,6 +21,16 @@ pub enum FileScope {
     Release(Id<Release>),
     /// Every copy of a song.
     Recording(Id<Recording>),
+    /// The whole library.
+    Everything,
+}
+
+/// A path the index holds, present or not.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct KnownPath {
+    pub file: i64,
+    pub dir: i64,
+    pub path: String,
 }
 
 /// A present audio file, as the index knows it.
@@ -99,12 +109,35 @@ fn number(n: Option<i64>) -> Option<u32> {
 }
 
 impl Store {
+    /// Every path the index holds, files gone missing included: their names are taken.
+    pub async fn known_paths(&self) -> Result<Vec<KnownPath>> {
+        Ok(sqlx::query_as("SELECT id AS file, dir_id AS dir, path FROM file").fetch_all(self.reader()).await?)
+    }
+
+    /// Where a file is now, in its directory.
+    pub async fn path_of_file(&self, file: i64) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar("SELECT path FROM file WHERE id = ?").bind(file).fetch_optional(self.reader()).await?)
+    }
+
+    /// The first composer of a file's song.
+    pub async fn first_composer(&self, file: i64) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT al.text FROM copy c JOIN credit_role cr ON cr.recording_id = c.recording_id AND cr.role = 'composer'
+             JOIN artist_alias al ON al.artist_id = cr.artist_id AND al.is_primary = 1
+             WHERE c.file_id = ? ORDER BY cr.rowid LIMIT 1",
+        )
+        .bind(file)
+        .fetch_optional(self.reader())
+        .await?)
+    }
+
     /// The present audio files of `scope`, by directory and path.
     pub async fn files_in(&self, scope: FileScope) -> Result<Vec<IndexedFile>> {
         let (group, release, recording) = match scope {
             FileScope::Group(g) => (Some(g.raw()), None, None),
             FileScope::Release(r) => (None, Some(r.raw()), None),
             FileScope::Recording(r) => (None, None, Some(r.raw())),
+            FileScope::Everything => (None, None, None),
         };
         let rows = sqlx::query!(
             r#"SELECT f.id AS "file!: i64", f.dir_id AS "dir!: i64", d.path AS "dir_path!: String", f.path AS "path!: String",

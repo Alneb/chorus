@@ -16,6 +16,7 @@
 //!   [`StoreError::Corrupt`], never a silent default.
 
 mod album_from;
+mod album_list;
 mod album_order;
 mod album_save;
 mod artist_find;
@@ -65,6 +66,7 @@ mod playlist_mirror;
 mod queue;
 mod rating;
 mod recap;
+mod relations;
 mod release_facts;
 mod remote;
 mod review;
@@ -92,6 +94,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use thiserror::Error;
 use tokio::sync::watch;
 
+pub use album_list::{AlbumList, ListedSong, Numbered};
 pub use album_order::{AlbumOrder, Editions, YearRow};
 pub use album_save::{AlbumSave, SaveState};
 pub use artist_find::ArtistToFind;
@@ -111,9 +114,9 @@ pub use claim::{ClaimCount, NewClaim};
 pub use composer::ComposerRow;
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
-pub use download::{Download, DownloadRow, DownloadState, Filed, FiledAt};
+pub use download::{Download, DownloadFacts, DownloadRow, DownloadState, Filed, FiledAt};
 pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
-pub use genre::GenreRow;
+pub use genre::{GenreRow, genre_key};
 pub use guess::KeptGuess;
 pub use guest::{GuestSong, GuestTrack};
 pub use heard::{Forgotten, Heard, HeardOrder, HeardQuery};
@@ -126,7 +129,7 @@ pub use library::{
 };
 pub use library_dir::{LibraryDirRow, Removed};
 pub use library_op::{FileSeen, NewItem, OpCounts, OpItem, OpRow, Outcome};
-pub use library_tags::{CreditName, FileScope, IndexedFile, LibraryTags, printed};
+pub use library_tags::{CreditName, FileScope, IndexedFile, KnownPath, LibraryTags, printed};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, TextProgress, UnlinkedGroup};
 pub use listen_lookup::{RetryBefore, TextToLookUp};

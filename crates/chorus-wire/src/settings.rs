@@ -96,6 +96,10 @@ pub struct ServerSettingsDto {
     /// and length are sent).
     #[serde(default = "crate::catalog::yes")]
     pub lyrics_lookup: bool,
+    /// Where the library's files belong, for the reorganiser (TAGS-AND-RENAMER.md §Path templates);
+    /// `null` is the rules chorus comes with (`GET /api/moves/rules`).
+    #[serde(default)]
+    pub path_rules: Option<String>,
     /// Settings a start flag holds: a change away from their value answers 409 until the
     /// server restarts without the flag. Show them disabled, naming the flag.
     #[serde(default)]
@@ -149,6 +153,9 @@ pub struct ServerSettingsPatch {
     pub download_format: Option<chorus_domain::download::DownloadFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lyrics_lookup: Option<bool>,
+    /// Checked (400 with the line and the reason); `null` goes back to the ones chorus comes with.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub path_rules: Option<Option<String>>,
 }
 
 /// One change to the server settings.

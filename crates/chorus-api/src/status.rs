@@ -10,12 +10,13 @@ use axum::extract::{Path as UrlPath, Query, State};
 use chorus_domain::scope::AdminScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::background::Asked;
+use chorus_services::budget;
 use chorus_services::disk_cache::Budget;
 use chorus_services::health::{self, Health};
 use chorus_services::scrobble::now;
 use chorus_wire::status::{
-    BackgroundJob, CacheName, CacheUse, DiskSpace, JobName, LibrarySize, LogLevel, LogLine, Problem, ServerOverview,
-    ServerTab, SourceHealth, SourceState, Storage,
+    AskedDto, BackgroundJob, CacheName, CacheUse, DiskSpace, JobName, LibrarySize, LogLevel, LogLine, Problem,
+    ServerOverview, ServerTab, SourceHealth, SourceState, Storage,
 };
 use serde::Deserialize;
 
@@ -115,6 +116,12 @@ fn one_per_disk(places: &[(String, PathBuf)]) -> Vec<DiskSpace> {
         entry.label.push_str(label);
     }
     by_fs.into_values().collect()
+}
+
+/// The bytes free where `path` is.
+pub(crate) async fn free_at(path: PathBuf) -> Option<u64> {
+    let of = move || rustix::fs::statvfs(&path).ok().map(|st| st.f_bavail.saturating_mul(st.f_frsize));
+    tokio::task::spawn_blocking(of).await.ok().flatten()
 }
 
 fn disk_problems(disks: &[DiskSpace]) -> Vec<Problem> {
@@ -241,10 +248,40 @@ fn sources_of(state: &ApiState) -> Vec<SourceHealth> {
                 ok_count: 0,
                 failed_count: 0,
                 waiting_until: None,
+                asked: None,
             },
         );
     }
+    out.extend(budget::shared().map(|b| youtube(b.spent())));
     out
+}
+
+/// YouTube, YouTube Music included: how much it was asked, and what waits.
+fn youtube(s: budget::Spent) -> SourceHealth {
+    let state = if s.paused_until.or(s.plays_until).is_some() {
+        SourceState::Waiting
+    } else if s.day == 0 {
+        SourceState::Unused
+    } else {
+        SourceState::Ok
+    };
+    SourceHealth {
+        name: "YouTube".to_owned(),
+        state,
+        last_ok: None,
+        last_failure: None,
+        failure: s.why,
+        ok_count: 0,
+        failed_count: 0,
+        waiting_until: s.paused_until,
+        asked: Some(AskedDto {
+            hour: s.hour,
+            day: s.day,
+            hour_unattended: s.hour_unattended,
+            most_unattended: budget::UNATTENDED,
+            plays_until: s.plays_until,
+        }),
+    }
 }
 
 fn source(name: String, h: &Health, now: UnixMs) -> SourceHealth {
@@ -266,6 +303,7 @@ fn source(name: String, h: &Health, now: UnixMs) -> SourceHealth {
         ok_count: h.ok_count,
         failed_count: h.failed_count,
         waiting_until: h.waiting_until.filter(|w| *w > now),
+        asked: None,
     }
 }
 

@@ -1,6 +1,6 @@
 //! One login's running session, the library in memory beside it, and the tasks that tell Kotlin of news.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -16,16 +16,19 @@ use chorus_client_core::offline::OfflineView;
 use chorus_client_core::player::Snapshot;
 use chorus_client_core::reads::Reads;
 use chorus_client_core::session::{self, Account, Audio, Options, Session, Streams, SyncStatus, SyncView};
+use chorus_client_core::sorting::Order;
 use chorus_client_core::sound_choice;
 use chorus_client_core::sync::SnapshotKind;
-use chorus_domain::id::TrackUid;
+use chorus_domain::id::{RecordingUid, TrackUid};
 use chorus_domain::time::UnixMs;
+use chorus_wire::downloads::{DownloadDto, DownloadStateDto};
 use chorus_wire::library::TrackDto;
 use chorus_wire::sync::{Push, SyncPush};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 
+use crate::orders::{self, Orders};
 use crate::rest::{self, Rest};
 use crate::shelf::{Group, Shelf, count};
 use crate::steer::{self, Ask};
@@ -38,6 +41,8 @@ const READ_EVERY: Duration = Duration::from_secs(2);
 const DRAW_EVERY: Duration = Duration::from_secs(1);
 /// Songs of the queue the library doesn't hold are asked for this many at a time.
 const STRANGERS: usize = 30;
+/// A download that ended this lately may not be in the copy of the library yet.
+const JUST_CAME_MS: i64 = 10 * 60_000;
 
 #[derive(Clone)]
 pub struct Live {
@@ -54,6 +59,8 @@ pub struct Live {
     tasks: Arc<Mutex<Vec<AbortHandle>>>,
     /// Moves when a list is started: an older one still being looked for stops.
     pub started: Arc<AtomicU64>,
+    /// What the server downloads now, and how far it is in percent when that is known.
+    pub arriving: Arc<Mutex<Option<(RecordingUid, Option<u8>)>>>,
     /// The sleep timer.
     pub rest: Rest,
     /// Where the app's files are.
@@ -83,6 +90,7 @@ impl Live {
             asks,
             tasks: Arc::default(),
             started: Arc::default(),
+            arriving: Arc::default(),
             rest: Rest::default(),
             files,
         };
@@ -90,6 +98,7 @@ impl Live {
         // Before anything is drawn: the library is there with the first frame, with or without the server.
         live.read_library().await;
         live.put_heard(Heard::kept(&live.session.mirror_path));
+        live.change(|s| s.sorts = Arc::new(orders::kept(&live.files)));
         live.follow(async move {
             while let Some(p) = problems.recv().await {
                 tracing::warn!(problem = %p, "the player refused a command");
@@ -97,10 +106,21 @@ impl Live {
             }
         });
         let (here, mut pushes) = (live.clone(), live.session.pushes());
+        let (fetched, fetches) = watch::channel(());
+        live.follow(owning(live.clone(), fetches));
         live.follow(async move {
             loop {
                 match pushes.recv().await {
-                    Ok(Push::Sync(SyncPush::Downloads { .. })) | Err(RecvError::Lagged(_)) => {
+                    Ok(Push::Sync(SyncPush::Downloads { changed, now })) => {
+                        *here.arriving.lock().unwrap_or_else(PoisonError::into_inner) =
+                            now.as_ref().map(|n| (n.recording, crate::fetched::part(n)));
+                        if changed {
+                            fetched.send_replace(());
+                        }
+                        here.listener.news(News::Fetches);
+                    }
+                    Err(RecvError::Lagged(_)) => {
+                        fetched.send_replace(());
                         here.listener.news(News::Fetches);
                     }
                     Ok(_) => {}
@@ -155,7 +175,7 @@ impl Live {
     }
 
     /// Change marks, and tell which rows are drawn differently.
-    fn mark(&self, how: impl FnOnce(&mut Shelf)) {
+    pub fn mark(&self, how: impl FnOnce(&mut Shelf)) {
         let before = self.shelf();
         self.change(how);
         let now = self.shelf();
@@ -175,9 +195,13 @@ impl Live {
                     // These may have changed while it was read.
                     shelf.here = now.here.clone();
                     shelf.pins = now.pins.clone();
+                    shelf.coming = now.coming.clone();
                     shelf.strangers = now.strangers.clone();
                     shelf.heard = now.heard.clone();
                     shelf.groups = now.groups.clone();
+                    shelf.sorts = now.sorts.clone();
+                    shelf.plays = now.plays.clone();
+                    shelf.cover_pins();
                     *now = shelf;
                 });
             }
@@ -195,6 +219,10 @@ impl Live {
             tracing::warn!(error = %e, "what was played couldn't be kept");
         }
         self.put_heard(heard);
+        // Only where a list is sorted by it.
+        if self.shelf().sorts.values().any(|c| c.by == Order::Plays) {
+            self.read_plays().await?;
+        }
         Ok(())
     }
 
@@ -215,6 +243,20 @@ impl Live {
             all.extend(new);
             s.strangers = Arc::new(all);
         });
+    }
+
+    /// Change the orders playlists are looked at in; their pages are read again.
+    pub fn sort(&self, how: impl FnOnce(&mut Orders)) {
+        self.change(|s| how(Arc::make_mut(&mut s.sorts)));
+        self.listener.news(News::Songs { songs: Vec::new(), here: false });
+    }
+
+    /// How often each song was played, for sorting by it.
+    pub async fn read_plays(&self) -> Result<(), Failure> {
+        let counts = self.session.client.api().play_counts().await?;
+        let plays = counts.into_iter().map(|c| (c.recording, i64::from(c.plays))).collect();
+        self.change(|s| s.plays = Arc::new(plays));
+        Ok(())
     }
 
     pub fn put_group(&self, place: Place, group: Group) {
@@ -250,6 +292,33 @@ impl Live {
                 self.mark(|s| s.love(&likes));
             }
             Err(e) => tracing::warn!(error = %e, "the loved songs couldn't be read"),
+        }
+    }
+
+    /// What the server downloads, and whether this person can have it download at all.
+    pub async fn read_coming(&self) {
+        let coming = match self.session.client.api().downloads().await {
+            // Its music folders can't be written: nothing would come of asking.
+            Ok(all) if all.read_only => None,
+            Ok(all) => {
+                // Its file is there, and the copy of the library here doesn't say so yet.
+                let just = |at: Option<UnixMs>| at.is_some_and(|at| unix_now().0 - at.0 < JUST_CAME_MS);
+                let on = |d: &&DownloadDto| match d.state {
+                    DownloadStateDto::Waiting | DownloadStateDto::Filed => true,
+                    DownloadStateDto::Done => just(d.finished_at),
+                    DownloadStateDto::Failed => false,
+                };
+                Some(all.items.iter().filter(on).map(|d| d.recording).collect::<HashSet<_>>())
+            }
+            // A guest, or somebody who may not add files.
+            Err(Failure::Status { status, .. }) if status.as_u16() == 403 => None,
+            Err(e) => {
+                tracing::debug!(error = %e, "what the server downloads couldn't be read");
+                return;
+            }
+        };
+        if self.shelf().coming.as_deref() != coming.as_ref() {
+            self.mark(|s| s.coming = coming.map(Arc::new));
         }
     }
 
@@ -370,6 +439,24 @@ fn status(view: SyncView, reach: Reach, offline: &OfflineView) -> Status {
     }
 }
 
+/// What the server downloads: read when it can be reached again, and when its list changed.
+async fn owning(live: Live, mut fetches: watch::Receiver<()>) {
+    let mut reach = live.session.client.api().line().reach();
+    loop {
+        let away = matches!(*reach.borrow_and_update(), Reach::Away(_));
+        fetches.mark_unchanged();
+        if !away {
+            live.read_coming().await;
+            // An album's songs come one after another: the list is read once for several.
+            tokio::time::sleep(READ_EVERY).await;
+        }
+        tokio::select! {
+            r = fetches.changed() => if r.is_err() { return },
+            r = reach.changed() => if r.is_err() { return },
+        }
+    }
+}
+
 /// What is on this phone.
 async fn kept(live: Live) {
     let mut view = live.session.offline.view();
@@ -383,6 +470,7 @@ async fn kept(live: Live) {
             live.mark(|s| {
                 s.here = here;
                 s.pins = Arc::new(pins);
+                s.cover_pins();
             });
             // Songs arrive one after another: a list is drawn again once for several.
             tokio::time::sleep(DRAW_EVERY).await;

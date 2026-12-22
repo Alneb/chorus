@@ -10,12 +10,13 @@ use std::collections::{BTreeMap, HashMap};
 use chorus_domain::entity::Genre;
 use chorus_domain::genre::{GenreKey, TagSource};
 use chorus_domain::id::{Id, Uid};
-use chorus_metadata::model::FieldId;
+use chorus_domain::time::UnixMs;
+use chorus_metadata::model::{EntityKind, FieldId, RecordKind, RecordRef, Share, Source};
 use sqlx::Row;
 
 use crate::browse::u32_of;
 use crate::browse::{AlbumRow, TrackRow, uid_of};
-use crate::claim::{read_claims, target};
+use crate::claim::{NewClaim, Origin, read_claims, target};
 use crate::{Result, Store, StoreError, WriteTx};
 
 /// A genre as listed, with how much of the library has it.
@@ -41,6 +42,46 @@ fn by_id(rows: impl IntoIterator<Item = (i64, String)>) -> HashMap<i64, Vec<Stri
         }
     }
     out
+}
+
+/// How the question for one entity's genres is remembered (`lookup_cache.query_key`), and its answer named.
+pub fn genre_key(mbid: &str) -> String {
+    format!("genres:{mbid}")
+}
+
+impl Store {
+    /// The MusicBrainz ids of the library's artists, albums or songs whose genres `source` was never asked for, or
+    /// not since `stale`. Nothing for another kind.
+    pub async fn mbids_to_ask_genres(
+        &self,
+        source: Source,
+        kind: RecordKind,
+        now: UnixMs,
+        stale: UnixMs,
+        limit: u32,
+    ) -> Result<Vec<String>> {
+        let from = match kind {
+            RecordKind::Artist => "artist e WHERE e.hidden = 0 AND e.owned = 1",
+            RecordKind::ReleaseGroup => {
+                "release_group e WHERE EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = e.id)"
+            }
+            RecordKind::Recording => "recording e WHERE e.hidden = 0",
+            _ => return Ok(Vec::new()),
+        };
+        let sql = format!(
+            "SELECT e.mbid FROM {from} AND e.mbid IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM lookup_cache c WHERE c.source = ?1 AND c.query_key = 'genres:' || e.mbid
+                               AND c.looked_up_at >= ?2 AND coalesce(c.check_again_at, ?3 + 1) > ?3)
+             ORDER BY e.id LIMIT ?4"
+        );
+        Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(source.as_str())
+            .bind(stale.0)
+            .bind(now.0)
+            .bind(i64::from(limit))
+            .fetch_all(self.reader())
+            .await?)
+    }
 }
 
 impl WriteTx {
@@ -91,6 +132,35 @@ impl WriteTx {
                 .await?;
         }
         Ok(())
+    }
+
+    /// Keep what `reference.source` says are the genres of the entity with this MusicBrainz id, in place of what it
+    /// said before. `reference` names the answer, `field` the genre of an artist, an album or a song.
+    pub async fn put_genres(
+        &mut self,
+        reference: &RecordRef,
+        field: FieldId,
+        mbid: &str,
+        genres: &[(String, Share)],
+    ) -> Result<()> {
+        let table = match field.entity() {
+            EntityKind::Artist => "artist",
+            EntityKind::ReleaseGroup => "release_group",
+            EntityKind::Recording => "recording",
+            other => return Err(StoreError::Refused(format!("genres aren't kept for a {}", other.as_str()))),
+        };
+        let sql = format!("SELECT id FROM {table} WHERE mbid = ?");
+        let id: Option<i64> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(mbid).fetch_optional(self.conn()).await?;
+        let said: Vec<(&str, f64)> = genres.iter().map(|(name, share)| (name.as_str(), share.get())).collect();
+        let row = self.put_payload(reference, &serde_json::json!(said).to_string()).await?;
+        let claims: Vec<NewClaim> = genres
+            .iter()
+            .filter_map(|(value, share)| {
+                Some(NewClaim { field, entity: id?, value: value.clone(), source: reference.source, share: *share })
+            })
+            .collect();
+        self.put_claims(Origin::Record(row), &claims).await
     }
 
     /// The tag with this key, made (with its genre) the first time anyone says it. MusicBrainz's
@@ -219,7 +289,7 @@ impl Store {
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                WHERE t.id IN (SELECT value FROM json_each(?1))
                  AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)
-               ORDER BY t.release_id, m.position, COALESCE(t.position, 0), t.id LIMIT ?2 OFFSET ?3"#,
+               ORDER BY t.release_id, m.position, t.position IS NULL, t.position, t.id LIMIT ?2 OFFSET ?3"#,
             tracks,
             limit,
             offset

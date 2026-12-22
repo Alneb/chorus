@@ -70,6 +70,7 @@ pub mod num;
 pub mod openapi;
 pub mod outbox;
 pub mod path;
+pub mod path_rules;
 pub mod picture;
 pub mod pipeline;
 pub mod playlist;

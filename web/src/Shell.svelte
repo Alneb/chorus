@@ -3,6 +3,7 @@
   import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { curation } from "./lib/curation.svelte";
+  import { downloading } from "./lib/downloading.svelte";
   import { forGuest } from "./lib/guest";
   import { marks } from "./lib/marks.svelte";
   import { notices } from "./lib/notices.svelte";
@@ -14,6 +15,7 @@
   import { standing } from "./lib/standing.svelte";
   import Icon from "./lib/ui/Icon.svelte";
   import type { IconName } from "./lib/ui/icons";
+  import AppsHost from "./lib/ui/AppsHost.svelte";
   import AskHost from "./lib/ui/AskHost.svelte";
   import { ask } from "./lib/ui/ask.svelte";
   import { whereabouts } from "./lib/ui/devices";
@@ -78,7 +80,7 @@
     offline.away
       ? [["/", "On this device", "keep"], ["/now", "Playing", "songs"], ["/settings", "Settings", "settings"]]
       : me.standing === "guest"
-        ? [["/search", "Search", "search"], ["/playlists", "Playlists", "list"], ["/loved", "Loved", "heart"], ["/history", "History", "history"], ["/settings", "Settings", "settings"]]
+        ? [["/search", "Search", "search"], ["/playlists", "Playlists", "playlists"], ["/loved", "Loved", "heart"], ["/history", "History", "history"], ["/settings", "Settings", "settings"]]
         : [["/", "Home", "home"], ["/search", "Search", "search"], ["/albums", "Library", "albums"], ["/history", "History", "history"]],
   );
   const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder", "genres", "genre", "composers", "composer"]);
@@ -92,6 +94,7 @@
 
   onMount(() => {
     curation.allowed = me.curate;
+    downloading.read();
     notices.attempt(Promise.all([player.start(), marks.load()]));
   });
 
@@ -167,7 +170,7 @@
     {:else if route.page === "recap"}<Recap />
     {:else if route.page === "server" && me.manage}<Server user={me.user} tab={"tab" in route ? route.tab : "library"} />
     {:else if route.page === "edit" && me.curate}{#key route.of.id}<Edit of={route.of} />{/key}
-    {:else if route.page === "tidy" && me.curate}<Tidy tab={"tab" in route ? route.tab : "todo"} />
+    {:else if route.page === "tidy" && me.curate}<Tidy admin={me.admin} tab={"tab" in route ? route.tab : "todo"} />
     {:else if route.page === "downloads" && me.curate}<Downloads />
     {:else if route.page === "genres" || route.page === "composers"}{#key route.page}<Genres what={route.page} />{/key}
     {:else if route.page === "genre" || route.page === "composer"}{#key route.id}<Genre of={route} />{/key}
@@ -191,6 +194,7 @@
 <MenuHost />
 <CommandPalette />
 <AskHost />
+<AppsHost />
 <Press />
 <div class="notice" role="status">{#if notices.text !== ""}<p>{notices.text}{#if notices.offer !== undefined}<button type="button" onclick={notices.accept}>{notices.offer.label}</button>{/if}</p>{/if}</div>
 

@@ -17,7 +17,7 @@ use chorus_domain::id::Mbid;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::SourceError;
-use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, Source};
+use chorus_metadata::model::{RecordKind, RecordRef, Source};
 use chorus_metadata::neighbours::SharedSongs;
 use chorus_metadata::weblink::WebLink;
 use tracing::{info, warn};
@@ -109,12 +109,7 @@ impl Metadata {
         artist: Mbid<Artist>,
     ) -> Result<SharedSongs, MetadataError> {
         let none = SharedSongs::default();
-        let Ok(ours) = RecordRef::new(Source::MusicBrainz, RecordKind::Artist, artist.to_string()) else {
-            return Ok(none);
-        };
-        let Some(record) = self.record(&ours).await? else { return Ok(none) };
-        let pages = record.values(FieldId::Artist(ArtistField::Link)).filter_map(WebLink::parse);
-        let Some(spotify) = pages.filter_map(|p| p.spotify_artist().map(str::to_owned)).min() else { return Ok(none) };
+        let Some(spotify) = self.spotify_page(artist).await? else { return Ok(none) };
         let Ok(theirs) = RecordRef::new(Source::Catalogue, RecordKind::Artist, spotify) else { return Ok(none) };
         let Some(counted) = catalogue.fetch(&theirs).await? else { return Ok(none) };
         let mut found = SharedSongs::read(&counted.payload).map_err(|e| SourceError {

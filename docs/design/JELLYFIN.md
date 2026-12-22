@@ -43,7 +43,16 @@ crate has one route and matches lower-cased paths itself.
 Older spellings (`/Users/{id}/Items/…`) are read as the newer ones. Anything else is a 404.
 
 **Lists** are kept as ids in order (`chorus-services`' `listing`), per person, until their marks or the library change;
-a page then reads only its own rows.
+a page then reads only its own rows. A **random** order is the exception: a device gets a shuffled deck for each such
+list. Finamp asks for every page of one from its start, so there a request for the first page takes the next cards, the
+last page comes short, and the one after is a new shuffle. A single request for a few random ones gets its full number:
+at the deck's end only pages within two minutes of each other count as scrolling, and one that asks for fewer than the
+request before starts anew. A deck is forgotten after ten quiet minutes. OpenSubsonic's random album list uses it too.
+
+**Streamed songs and albums** show where somebody looks for something: in a search, among loves and what was played, and
+on an artist's or album's own page (and in playlists). The full lists of songs, albums and artists hold what is here. A
+stream's `Container` is what its service sends (`webm`, `m4a`, `mp3`), its `Size` is missing, and it isn't `IsRemote`,
+since it comes through chorus like a file.
 
 **Streams.** The original is sent when the app lists its format and the bitrate fits, or asks for it. Otherwise chorus
 makes Opus or MP3, whichever is nearer to what was named; a request for AAC gets MP3. HLS is one segment, the whole song
@@ -53,6 +62,14 @@ as MP3.
 seeked, ended. One more is written when enough was heard for a listen, so an app that dies later still gets it. The
 listen rule stays chorus's own ([SCROBBLES](SCROBBLES.md)): a claimed position is not time heard.
 
+**Remote control.** An app that plays is shown in Chorus Connect ([CONNECT](CONNECT.md#apps-of-other-apis-2026-12-22-g-461)). One that posts
+`Sessions/Capabilities[/Full]` with `SupportsMediaControl` and opens `/socket` gets buttons there: they arrive as
+`Playstate` messages (`Unpause`, `Pause`, `NextTrack`, `PreviousTrack`, `Seek`), the volume as `GeneralCommand`
+`SetVolume` when it lists that command. Written after Finamp's own PlayOn code; not tried with the app yet.
+
+**A service that is paused** after failures answers 503 with `Retry-After`, here and over Subsonic, and "no other service
+has this song" is remembered for 15 minutes, so an app's retries don't search again.
+
 ## Not answered on purpose
 - Deleting songs or changing the library: chorus's own clients do that.
 - "Mark as played": a listen is something that was heard.
@@ -60,5 +77,5 @@ listen rule stays chorus's own ([SCROBBLES](SCROBBLES.md)): a claimed position i
 
 ## Left
 - HLS in short pieces, so a jump in a transcoded song needn't wait for the whole file [G-460].
-- Controlling these apps from chorus and chorus from them: `/socket` is kept open, but Chorus Connect doesn't use it yet [G-461].
+- Moving the queue between one of these apps and a chorus device, and controlling chorus from them [G-461].
 - Being found on the network without typing the address (Jellyfin answers a UDP broadcast) [G-462].

@@ -1,5 +1,39 @@
 // How a download's progress reads (the Downloads page). Pure, so `npm test` covers it.
+import type { Schemas } from "./api/client";
 import { size } from "./format.ts";
+
+type Row = Schemas["DownloadDto"];
+
+/** Songs of one album that stand together in a list. */
+export interface Group { key: string; rows: Row[]; /** Of the album's songs on the whole list, those that came. */ came: number; asked: number }
+
+const albumOf = (d: Row): string | undefined => d.track?.album_id;
+
+/** `rows` with an album's songs together, at the place of its first; `all`: the whole list, to say "7 of 10". */
+export function grouped(rows: readonly Row[], all: readonly Row[]): Group[] {
+  const groups = new Map<string, Group>();
+  for (const d of rows) {
+    const key = albumOf(d) ?? d.recording;
+    const group = groups.get(key) ?? { key, rows: [], came: 0, asked: 0 };
+    group.rows.push(d);
+    groups.set(key, group);
+  }
+  for (const d of all) {
+    const group = groups.get(albumOf(d) ?? d.recording);
+    if (group === undefined) continue;
+    group.asked++;
+    if (d.state === "done" || d.state === "filed") group.came++;
+  }
+  return [...groups.values()];
+}
+
+/** "about 12 min" for `waiting` songs of `each` ms, or nothing when it can't be said honestly. */
+export function left(waiting: number, each: number | null | undefined, held: boolean): string | undefined {
+  if (held || waiting === 0 || each === null || each === undefined || each <= 0) return undefined;
+  const minutes = Math.ceil((waiting * each) / 60_000);
+  if (minutes < 60) return `about ${String(minutes)} min`;
+  return `about ${String(Math.round(minutes / 60))} h`;
+}
 
 /** 0–100 when the whole is known, else `undefined` (an indeterminate bar). */
 export function progress(bytes: number, total: number | null | undefined): number | undefined {

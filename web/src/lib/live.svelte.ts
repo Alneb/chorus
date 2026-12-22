@@ -1,6 +1,7 @@
 // The one socket to the server: what changed (sync) and the shared player (Connect, CONNECT.md).
 import { api, type ClientMsg, type Push, type Schemas } from "./api/client";
 import { inApp, onPush } from "./app";
+import { apps } from "./apps.svelte";
 import { changes } from "./changes.svelte";
 import { curation } from "./curation.svelte";
 import { must, type Changed } from "./data";
@@ -169,6 +170,7 @@ class Live {
         // Anything moving now is told next; an empty board is not.
         downloading.connected();
         streaming.heard([]);
+        apps.heard([]);
         break;
       case "alive":
         break; // heard already
@@ -205,6 +207,9 @@ class Live {
         break;
       case "downloads":
         downloading.heard(push);
+        break;
+      case "apps":
+        apps.heard(push.apps);
         break;
       case "streams":
         streaming.heard(push.items);

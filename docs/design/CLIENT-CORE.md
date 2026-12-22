@@ -496,6 +496,14 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `suspicious` | `GET /api/listens/suspicious` | online | `suspicious` |
 | `tag_write` | `GET /api/tag-writes/{id}` | online | `tag_write` |
 | `tag_writes` | `GET /api/tag-writes` | online | `tag_writes` |
+| `moves` | `GET /api/moves` | online | — (browser only, or a person's own account action) |
+| `file_move` | `GET /api/moves/{id}` | online | — (browser only, or a person's own account action) |
+| `move_rules` | `GET /api/moves/rules` | online | — (browser only, or a person's own account action) |
+| `check_move_rules` | `POST /api/moves/rules/check` | online | — (browser only, or a person's own account action) |
+| `preview_move` | `POST /api/moves` | online | — (browser only, or a person's own account action) |
+| `apply_move` | `POST /api/moves/{id}/apply` | online | — (browser only, or a person's own account action) |
+| `undo_move` | `POST /api/moves/{id}/undo` | online | — (browser only, or a person's own account action) |
+| `steer_app` | `POST /api/apps/{device}/command` | online | `steer_app` |
 | `token` | `POST /api/auth/token` | online | `password_token` |
 | `track` | `GET /api/library/tracks/{id}` | online | `track` |
 | `track_ids` | `GET /api/library/track-ids` | online | `track_ids` |

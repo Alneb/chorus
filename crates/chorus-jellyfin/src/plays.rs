@@ -37,7 +37,9 @@ pub(crate) async fn answer(
     let at = field(&body, "PositionTicks").map(|t| from_ticks(Some(t)));
     let speed =
         field(&body, "PlaybackRate").and_then(serde_json::Value::as_f64).map_or_else(Speed::default, Speed::of_rate);
-    let r = Report { track, length, at, paused, speed, kind };
+    let volume = field(&body, "VolumeLevel").and_then(serde_json::Value::as_u64);
+    let volume = volume.map(|v| u8::try_from(v.min(100)).unwrap_or(100));
+    let r = Report { track, length, at, paused, speed, volume, kind };
     app.scrobbles.report(device.user.id, device.id, r, true).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

@@ -41,7 +41,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use chorus_domain::id::UserId;
 use chorus_domain::rating::{Stars, Target};
@@ -76,11 +76,14 @@ pub struct SubsonicState {
     pub scrobbles: chorus_services::scrobble::Scrobbles,
     /// Each user's stars, loves and ratings, cached until one of them (or the library) changes.
     pub personal: chorus_services::per_user::PersonalCache,
+    /// The shuffled lists apps page through.
+    pub lists: Lists,
     /// The server's one scan handle, shared with the native API.
     pub scans: chorus_services::scans::Scans,
 }
 
 use chorus_services::discover::Discover;
+use chorus_services::listing::{FirstPage, ListKind, ListSort, ListWish, Lists};
 use chorus_services::playback::Media;
 
 impl SubsonicState {
@@ -95,7 +98,7 @@ impl SubsonicState {
     ) -> Self {
         let (transcoder, art, discover) = media;
         let personal = chorus_services::per_user::PersonalCache::default();
-        Self { store, search, auth, transcoder, discover, art, scrobbles, personal, scans }
+        Self { store, search, auth, transcoder, discover, art, scrobbles, personal, lists: Lists::default(), scans }
     }
 
     /// The use cases. Every read and write goes through here: this is the only place in the
@@ -436,11 +439,12 @@ fn year(p: &Params, name: &'static str) -> Result<i32, SubsonicError> {
 /// The albums `getAlbumList2` and `getAlbumList` list: one page in the order `type` names
 /// (`starred` is the user's starred albums).
 async fn album_page(
-    svc: Services<'_>,
+    app: &SubsonicState,
     p: &Params,
     st: &Personal,
-    user: Option<UserId>,
+    device: Option<&DeviceRow>,
 ) -> Result<Vec<AlbumRow>, SubsonicError> {
+    let (svc, user) = (app.svc(), device.map(|d| d.user.id));
     let (offset, size) = (p.number("offset", 0, u32::MAX), p.number("size", 10, 500));
     let order = match p.require("type")? {
         "starred" => return starred_albums(svc, st, offset, size).await,
@@ -449,7 +453,7 @@ async fn album_page(
         "newest" => AlbumOrder::Newest,
         "alphabeticalByName" => AlbumOrder::AlphabeticalByName,
         "alphabeticalByArtist" => AlbumOrder::AlphabeticalByArtist,
-        "random" => AlbumOrder::Random,
+        "random" => return shuffled_albums(app, need_device(device, "a shuffle is a device's")?, offset, size).await,
         "byGenre" => return genres::albums(svc, p, offset, size).await,
         "byYear" => {
             let years = (year(p, "fromYear")?, year(p, "toYear")?);
@@ -466,6 +470,20 @@ async fn album_page(
         }
     };
     svc.library().albums(order, Editions::Every, offset, size).await.map_err(|e| internal(&e))
+}
+
+/// A page of the albums in a random order, which later pages go on with.
+async fn shuffled_albums(
+    app: &SubsonicState,
+    device: &DeviceRow,
+    offset: u32,
+    size: u32,
+) -> Result<Vec<AlbumRow>, SubsonicError> {
+    let wish = ListWish { sorts: vec![(ListSort::Random, false)], ..ListWish::default() };
+    let (who, page) = ((device.user.id, device.id), (offset as usize, size as usize));
+    let dealt = app.lists.deal(app.svc(), who, ListKind::Albums, wish, page, FirstPage::ShufflesAnew).await;
+    let ids = dealt.map_err(|e| internal(&e))?.ids;
+    app.svc().library().album_rows(&ids).await.map_err(|e| internal(&e))
 }
 
 async fn dispatch(
@@ -520,7 +538,7 @@ async fn dispatch(
                 .await
                 .map_err(|e| internal(&e))?
                 .ok_or_else(|| SubsonicError::not_found("artist"))?;
-            let albums = svc.library().albums_by_artist(id, Editions::Every).await.map_err(|e| internal(&e))?;
+            let albums = svc.library().albums_that_play(id).await.map_err(|e| internal(&e))?;
             // These players list every edition as an album of its own.
             artist.album_count = u32::try_from(albums.len()).unwrap_or(u32::MAX);
             ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, &st))?))
@@ -529,7 +547,7 @@ async fn dispatch(
         Method::GetMusicDirectory => folders::directory(svc, p, f, &st).await?,
         Method::GetAlbum => album(svc, p, f, &st).await?,
         Method::GetSong => song(svc, p, f, &st).await?,
-        Method::List(list) => lists(app, list, p, f, &st, device.map(|d| d.user.id)).await?,
+        Method::List(list) => lists(app, list, p, f, &st, device).await?,
         Method::GetGenres => genres::list(svc, f).await?,
         Method::GetSongsByGenre => genres::songs(svc, p, f, &st).await?,
         Method::GetSimilarSongs => {
@@ -603,16 +621,15 @@ async fn lists(
     p: &Params,
     f: Format,
     st: &Personal,
-    user: Option<UserId>,
+    device: Option<&DeviceRow>,
 ) -> Result<Response, SubsonicError> {
-    let svc = app.svc();
     Ok(match list {
         Listing::AlbumList2 => {
-            let albums = payload::albums(&album_page(svc, p, st, user).await?, st);
+            let albums = payload::albums(&album_page(app, p, st, device).await?, st);
             ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&albums)? })))
         }
         Listing::AlbumList => {
-            let albums = payload::album_dirs(&album_page(svc, p, st, user).await?, st);
+            let albums = payload::album_dirs(&album_page(app, p, st, device).await?, st);
             ok(f, Some("albumList"), Some(serde_json::json!({ "album": to_value(&albums)? })))
         }
         Listing::Search3 => {
@@ -820,6 +837,12 @@ async fn stream(
         Err(PlaybackError::NotFound) => Err(SubsonicError::not_found("file")),
         Err(e) => {
             warn!(error = %e, "stream failed");
+            if let Some(wait) = e.again_after() {
+                // An audio player reads the status, not a Subsonic error in a 200.
+                let wait = [(axum::http::header::RETRY_AFTER, wait.as_secs().max(1).to_string())];
+                let why = "the service this song streams from can't give it now";
+                return Ok((StatusCode::SERVICE_UNAVAILABLE, wait, why).into_response());
+            }
             Err(SubsonicError::new(ErrorCode::Generic, "streaming failed; see the server log"))
         }
     }

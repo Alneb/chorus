@@ -86,7 +86,8 @@ impl Browsed {
     }
 }
 
-fn name(order: Order) -> String {
+/// What an order is remembered by.
+pub fn name(order: Order) -> String {
     format!("{order:?}").to_lowercase()
 }
 

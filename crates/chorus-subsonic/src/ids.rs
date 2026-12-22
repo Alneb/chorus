@@ -33,7 +33,8 @@ fn parse(s: &str) -> Option<Parsed> {
         "ar" => Uid::parse(rest).ok().map(Parsed::Artist),
         "al" => Uid::parse(rest).ok().map(Parsed::Album),
         "tr" => Uid::parse(rest).ok().map(Parsed::Track),
-        "pl" => Uid::parse(rest).ok().map(Parsed::Playlist),
+        // A cover's id also says which state of the playlist it shows ([`playlist_cover`]).
+        "pl" => Uid::parse(rest.split_once('_').map_or(rest, |(id, _)| id)).ok().map(Parsed::Playlist),
         _ => None,
     }
 }
@@ -65,6 +66,10 @@ pub fn track(id: Uid<Track>) -> String {
 }
 pub fn playlist(id: Uid<Playlist>) -> String {
     format!("pl-{id}")
+}
+/// The `coverArt` of a playlist: another one after every change of it, since apps keep a picture by its id.
+pub fn playlist_cover(id: Uid<Playlist>, revision: u64) -> String {
+    format!("pl-{id}_{revision}")
 }
 
 #[cfg(test)]

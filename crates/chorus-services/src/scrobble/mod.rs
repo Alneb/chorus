@@ -9,6 +9,7 @@
 //!   new track is also handed to [`Scrobbles::forward_now_playing`]'s receiver (best effort, never
 //!   queued: a full channel drops the report).
 //! * [`reports`]: apps that report their position (Jellyfin's, OpenSubsonic's), turned into events.
+//! * [`apps`]: what such apps play now, and telling them what to do.
 //! * [`outbox`]: delivery to ListenBrainz/Last.fm through the [`outbox::ScrobbleSink`] seam.
 //!   [`Scrobbles::outbox_wake`] is notified whenever a forwarded listen is stored, so the
 //!   delivery task doesn't have to wait for its timer.
@@ -18,6 +19,7 @@
 //! * [`musicbrainz`]: the resolver's MusicBrainz step, a background sweep, off by default;
 //!   [`Scrobbles::musicbrainz_wake`] asks it for a pass now.
 
+pub mod apps;
 pub mod likes;
 pub mod links;
 pub mod musicbrainz;
@@ -107,6 +109,7 @@ pub struct Scrobbles {
     outbox_wake: Arc<Notify>,
     now_playing_out: Arc<OnceLock<mpsc::Sender<NowPlayingReport>>>,
     reports: Arc<reports::Reports>,
+    apps: Arc<apps::Apps>,
     musicbrainz_on: Arc<AtomicBool>,
     musicbrainz_wake: Arc<Notify>,
 }
@@ -119,6 +122,7 @@ impl Scrobbles {
             outbox_wake: Arc::default(),
             now_playing_out: Arc::default(),
             reports: Arc::default(),
+            apps: Arc::default(),
             musicbrainz_on: Arc::default(),
             musicbrainz_wake: Arc::default(),
         }
@@ -351,6 +355,24 @@ impl Scrobbles {
                 debug!("now-playing report not forwarded (busy or stopped)");
             }
         }
+    }
+
+    /// The song an app only names, without saying where it is in it (Subsonic's `scrobble` with
+    /// `submission=false`): playing from now on.
+    pub async fn app_names(&self, user: UserId, device: DeviceId, track: TrackId) -> Result<(), ScrobbleError> {
+        let facts = self.facts_for(user, track).await?;
+        let r = reports::Report {
+            track,
+            length: facts.text.duration,
+            at: None,
+            paused: false,
+            speed: chorus_domain::time::Speed::default(),
+            volume: None,
+            kind: reports::ReportKind::Start,
+        };
+        self.app_said(user, device, r, (facts.recording, facts.text.clone()));
+        self.set_now_playing(user, NowPlaying { text: facts.text, device, since: now(), track: Some(track) });
+        Ok(())
     }
 
     /// What `user` is playing at `now`, if still current.

@@ -10,6 +10,7 @@
 //! it is, and stops it when it is cancelled. Who shows any of it is told when it changes
 //! ([`Downloads::changes`], [`Board::subscribe`]; docs/REFACTOR-downloads-live.md).
 
+use std::collections::VecDeque;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -26,9 +27,10 @@ use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::settings::ServerSettings;
 use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
+use chorus_providers::stream::StreamError;
 use chorus_store::{
-    Actor, Decision, Download, DownloadRow, DownloadState, Filed, FiledAt, LibraryDirRow, MergeKind, PlaySource, Store,
-    TrackRow,
+    Actor, Decision, Download, DownloadFacts, DownloadRow, DownloadState, Filed, FiledAt, LibraryDirRow, MergeKind,
+    PlaySource, Store, TrackRow,
 };
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
@@ -42,16 +44,19 @@ use crate::art::{self, ArtCache};
 use crate::discover::{Discover, StreamCache};
 use crate::disk_cache::Part;
 use crate::library_writes::{LibraryWrite, permit};
+use crate::metadata::Metadata;
 use crate::scans::Scans;
 use crate::transcode::{Source, Transcoder};
 
 /// Tries before a download is given up, and the wait between them.
-const TRIES: u32 = 4;
+pub const TRIES: u32 = 4;
 const AGAIN_MS: i64 = 10 * 60 * 1000;
 /// Downloads listed.
 const LISTED: u32 = 500;
 /// Files of one name in a folder before a download is refused there.
 const SAME_NAME: u8 = 99;
+/// A download waits this long for a song's number on its album.
+const NUMBER_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 /// A file may be this much shorter or longer than the song is said to be.
 const NEAR_MS: u64 = 5_000;
 
@@ -71,6 +76,11 @@ impl Downloads<'_> {
         fn forget_download(song: Id<Recording>) -> ();
         /// Take every download in this state off the list. How many went.
         fn clear_downloads(state: DownloadState) -> u32;
+    }
+
+    /// Where each on the list comes from, who asked, how big its file is.
+    pub async fn facts(&self) -> crate::error::Result<std::collections::HashMap<Id<Recording>, DownloadFacts>> {
+        Ok(self.store.download_facts().await?)
     }
 
     /// The downloads: those waiting in their turn's order, then the rest, the last ended first.
@@ -198,6 +208,7 @@ pub fn facts<'a>(t: &'a TrackRow, album_artist: &'a str, provider: ProviderId, d
         discs,
         track: t.number,
         genre: t.genres.first().map(String::as_str),
+        ..Facts::default()
     }
 }
 
@@ -255,11 +266,17 @@ pub struct Board {
     wake: Arc<Notify>,
     now: Mutex<Option<Now>>,
     steps: watch::Sender<u64>,
+    /// How long the last songs that came took.
+    took: Mutex<VecDeque<u64>>,
 }
+
+/// How many songs' times tell how long the next ones take, and how few tell nothing.
+const TIMED: usize = 20;
+const TOO_FEW: usize = 3;
 
 impl Default for Board {
     fn default() -> Self {
-        Self { wake: Arc::default(), now: Mutex::default(), steps: watch::Sender::new(0) }
+        Self { wake: Arc::default(), now: Mutex::default(), steps: watch::Sender::new(0), took: Mutex::default() }
     }
 }
 
@@ -303,8 +320,22 @@ impl Board {
         });
     }
 
-    fn end(&self) {
-        self.change(|now| *now = None);
+    fn end(&self, came: bool) {
+        let mut took = None;
+        self.change(|now| took = now.take().map(|n| n.began.elapsed()));
+        if let Some(took) = took.filter(|_| came) {
+            let mut last = self.took.lock().unwrap_or_else(PoisonError::into_inner);
+            last.push_back(u64::try_from(took.as_millis()).unwrap_or(u64::MAX));
+            if last.len() > TIMED {
+                last.pop_front();
+            }
+        }
+    }
+
+    /// How long a song takes, by the last ones that came; `None` until there were a few.
+    pub fn each_ms(&self) -> Option<u64> {
+        let last = self.took.lock().unwrap_or_else(PoisonError::into_inner);
+        (last.len() >= TOO_FEW).then(|| last.iter().sum::<u64>() / last.len() as u64)
     }
 
     /// Stop `song` if it is being fetched now; whether it was. What it wrote goes; once it is
@@ -329,6 +360,55 @@ impl Board {
     }
 }
 
+/// Why a download failed in plain words, and what one can do; from the reason written down with it.
+pub fn plainly(reason: &str) -> (&'static str, &'static str) {
+    let r = reason.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| r.contains(w));
+    if crate::budget::refuses(reason) {
+        ("The service refuses this server for now: it was asked too often.", "It is tried again later. Nothing to do.")
+    } else if has(&["paused for a while"]) {
+        ("The service isn't asked for now.", "It goes on by itself.")
+    } else if has(&["confirm your age", "age-restricted", "age restricted"]) {
+        ("The service only plays this song to people who are signed in.", "Look for another version of it.")
+    } else if has(&["not available in your country", "geo", "in your location"]) {
+        ("The song can't be played in this country.", "Look for another version of it.")
+    } else if r == "not found" || has(&["video unavailable", "private video", "removed", "nothing plays this song"]) {
+        ("The service doesn't have this song any more.", "Look for another version of it.")
+    } else if has(&["it is here already"]) {
+        ("The library has this song already.", "Remove it from this list.")
+    } else if has(&["s long instead of"]) {
+        (
+            "What came isn't as long as the song: it broke off, or is another recording.",
+            "Try again, or look for another version.",
+        )
+    } else if has(&["no space left", "disk full", "quota exceeded"]) {
+        ("The music disk is full.", "Make room, then try again.")
+    } else if has(&["permission denied", "read-only file system"]) {
+        ("chorus may not write to the music folder.", "An admin has to change that on the server.")
+    } else if has(&["link out of the music folder", "too many files of that name"]) {
+        ("Its place in the music folder can't be used.", "Change the folder pattern in the server's settings.")
+    } else if has(&["moved or deleted before a scan"]) {
+        ("Its file was moved or deleted before the library knew it.", "Try again.")
+    } else if has(&[
+        "took too long",
+        "timed out",
+        "timeout",
+        "connection",
+        "dns",
+        "unavailable",
+        "waiting for the extractor",
+    ]) {
+        ("The service didn't answer.", "Try again later.")
+    } else if has(&["extractor is failing"]) {
+        (
+            "The service changed something, and chorus can't read it now.",
+            "An update usually mends it in a day or two; try again then.",
+        )
+    } else {
+        ("It didn't work.", "Try again, or look for another version.")
+    }
+}
+
 /// Why a song isn't a file yet.
 #[derive(Debug, thiserror::Error)]
 enum Trouble {
@@ -337,9 +417,20 @@ enum Trouble {
     Final(&'static str),
     #[error("{0}")]
     Later(String),
+    /// The provider isn't asked before then: no try of the song's.
+    #[error("{0}")]
+    Paused(String, UnixMs),
     /// Somebody cancelled it.
     #[error("stopped")]
     Stopped,
+}
+
+/// A stream that can't be had now.
+fn unanswered(e: StreamError) -> Trouble {
+    match e {
+        StreamError::CircuitOpen(_, until) => Trouble::Paused(e.to_string(), until),
+        e => later(e),
+    }
 }
 
 fn later(e: impl std::fmt::Display) -> Trouble {
@@ -379,6 +470,8 @@ pub struct Fetcher {
     pub transcoder: Transcoder,
     pub art: ArtCache,
     pub scans: Scans,
+    /// Knows the number of a song that came without one.
+    metadata: Option<Metadata>,
     /// Files were written since the last scan began.
     unscanned: Arc<AtomicBool>,
 }
@@ -386,7 +479,29 @@ pub struct Fetcher {
 impl Fetcher {
     pub fn new(store: Store, discover: Discover, transcoder: Transcoder, art: ArtCache, scans: Scans) -> Self {
         // A stopped server may have left files no scan has seen.
-        Self { store, discover, transcoder, art, scans, unscanned: Arc::new(AtomicBool::new(true)) }
+        Self { store, discover, transcoder, art, scans, metadata: None, unscanned: Arc::new(AtomicBool::new(true)) }
+    }
+
+    /// Songs without a number get it from their album's list before their file is named and tagged.
+    #[must_use]
+    pub fn numbered_by(self, metadata: Option<Metadata>) -> Self {
+        Self { metadata, ..self }
+    }
+
+    /// The song as its file will say it, with its number where one can be known.
+    async fn numbered(&self, track: TrackRow) -> TrackRow {
+        let (None, Some(metadata)) = (track.number, &self.metadata) else { return track };
+        match tokio::time::timeout(NUMBER_WAIT, metadata.number_album(track.album_id)).await {
+            Ok(Ok(n)) if n.numbered + n.moved > 0 => {
+                let again = self.store.playable_tracks(&[track.recording]).await;
+                again.ok().and_then(|mut rows| rows.remove(&track.recording)).unwrap_or(track)
+            }
+            Ok(Ok(_)) | Err(_) => track,
+            Ok(Err(e)) => {
+                info!(stage = "download", "its number can't be looked up now: {e}");
+                track
+            }
+        }
     }
 
     /// Fetch the next song, or have the fetched ones indexed. `true`: call again at once.
@@ -412,6 +527,7 @@ impl Fetcher {
             Ok(ready) => self.file(ready).await,
             Err(e) => Err(e),
         };
+        let came = outcome.is_ok();
         let recorded = match outcome {
             Ok((file, at)) => self.keep(next.recording, &file, &at).await,
             // Its row went with the cancel.
@@ -421,7 +537,7 @@ impl Fetcher {
             }
             Err(e) => self.failed(&next, &e, now).await,
         };
-        board.end();
+        board.end(came);
         recorded.map(|()| true)
     }
 
@@ -450,6 +566,13 @@ impl Fetcher {
     }
 
     async fn failed(&self, next: &Download, why: &Trouble, now: UnixMs) -> crate::error::Result<()> {
+        if let Trouble::Paused(reason, until) = why {
+            info!(stage = "download", song = next.recording.raw(), until = until.0, "download put off: {reason}");
+            let mut tx = self.store.write().await?;
+            tx.download_put_off(next.recording, reason, *until).await?;
+            tx.commit().await?;
+            return Ok(());
+        }
         let again = matches!(why, Trouble::Later(_)) && next.attempts + 1 < TRIES;
         warn!(stage = "download", song = next.recording.raw(), again, "download failed: {why}");
         let at = again.then(|| UnixMs(now.0.saturating_add(AGAIN_MS)));
@@ -501,7 +624,7 @@ impl Fetcher {
     async fn fetch(&self, next: &Download, _: &LibraryWrite, settings: &ServerSettings) -> Result<Ready, Trouble> {
         let song = next.recording;
         let track = self.store.playable_tracks(&[song]).await.map_err(later)?.remove(&song);
-        let track = track.ok_or(Trouble::Final("nothing plays this song any more"))?;
+        let track = self.numbered(track.ok_or(Trouble::Final("nothing plays this song any more"))?).await;
         let source = self.store.best_source(track.id, None, chorus_domain::copy_rule::Network::Any).await;
         let stream = match source.map_err(later)? {
             Some(PlaySource::Stream(s)) => s.stream,
@@ -564,7 +687,7 @@ impl Fetcher {
         let kept = if let Some(k) = self.discover.kept(stream) {
             Some(k)
         } else {
-            let audio = self.discover.audio(stream).await.map_err(later)?;
+            let audio = self.discover.audio(stream).await.map_err(unanswered)?;
             board.step(Step::Fetching, Watch::Stream(stream.clone()));
             audio.keep().await.map_err(later)?
         };
@@ -572,7 +695,7 @@ impl Fetcher {
             return self.make(Source::File(&k.path), kind_of(Some(k.content_type)), folder, name, format).await;
         }
         // Not kept (no stream cache, or a stream in pieces): ffmpeg reads the provider.
-        let audio = self.discover.audio(stream).await.map_err(later)?;
+        let audio = self.discover.audio(stream).await.map_err(unanswered)?;
         audio.wait_available().await;
         let r = audio.resolved();
         let kind = kind_of(r.container.as_deref());
@@ -803,7 +926,7 @@ mod tests {
         assert!(waited.is_ok());
         drop(Part(part.clone()));
         assert!(!part.exists(), "a part is removed when dropped");
-        board.end();
+        board.end(true);
         assert!(board.progress(None).is_none());
     }
 }

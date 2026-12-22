@@ -42,5 +42,23 @@ crate::wire_enum! {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ItemChange {
-    Tags { changes: Vec<TagChange> },
+    Tags {
+        changes: Vec<TagChange>,
+    },
+    /// To another place in the same library directory.
+    Move {
+        to: String,
+        /// What goes with it: its lyrics, and the folder's pictures and logs with the last song of
+        /// the folder.
+        #[serde(default)]
+        beside: Vec<Beside>,
+    },
+}
+
+/// A file that goes with a song. Both paths are in the library directory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Beside {
+    pub from: String,
+    pub to: String,
 }

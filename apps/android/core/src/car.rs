@@ -10,7 +10,7 @@ use crate::app::Chorus;
 use crate::browse::Sorting;
 use crate::shelf::Shelf;
 use crate::steer::{self, Ask};
-use crate::views::{Album, At, Found, Part, Place, Song, Trouble};
+use crate::views::{Album, At, Found, Part, Place, Song, Trouble, Where};
 
 /// The first page's key; its rows are the tabs, of which a car shows four.
 const TOP: &str = "top";
@@ -147,7 +147,8 @@ fn started(key: &str) -> Option<(Place, bool)> {
 fn rows(shelf: &Shelf, key: &str, away: bool) -> Vec<CarRow> {
     let there = |here: u32| !away || here > 0;
     let by_name = Sorting { by: "title".to_owned(), reversed: false };
-    let albums = |how: &Sorting| shelf.albums(how).into_iter().filter(|a| there(a.here)).collect::<Vec<_>>();
+    let albums =
+        |how: &Sorting| shelf.albums(how, Where::All).into_iter().filter(|a| there(a.here)).collect::<Vec<_>>();
     let (list, letter) = key.split_once('/').map_or((key, None), |(l, rest)| (l, Some(rest)));
     match list {
         TOP => vec![
@@ -158,13 +159,13 @@ fn rows(shelf: &Shelf, key: &str, away: bool) -> Vec<CarRow> {
         ],
         "home" => home(shelf, away, albums(&Sorting::default())),
         "playlists" => {
-            let all = shelf.playlists(&by_name).into_iter().filter(|p| there(p.here));
+            let all = shelf.playlists(&by_name, Where::All).into_iter().filter(|p| there(p.here));
             all.map(|p| plays(format!("playlist/{}", p.id), p.name, songs(p.songs), p.covers.into_iter().next()))
                 .collect()
         }
         "albums" => split(list, letter, albums(&by_name).into_iter().map(|a| (a.letter.clone(), album(a))).collect()),
         "artists" => {
-            let all = shelf.artists(&by_name).into_iter().filter(|a| there(a.here));
+            let all = shelf.artists(&by_name, Where::All).into_iter().filter(|a| there(a.here));
             let rows = all.map(|a| {
                 let row = CarRow { cover: a.cover, ..opens(format!("artist/{}", a.id), a.name) };
                 (a.letter, row)

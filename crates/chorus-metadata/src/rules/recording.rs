@@ -54,6 +54,7 @@ fn agreed_artists(ours: &Facts, theirs: &Facts, book: &AliasBook) -> Vec<NameKey
 fn facts(f: &Facts, artists: Vec<NameKey>) -> RecordingFacts<NameKey> {
     let title = f.title.as_deref().unwrap_or_default();
     RecordingFacts {
+        linked: Vec::new(),
         // Another source's ids: never the MusicBrainz ones this rule compares.
         mbids: Vec::new(),
         isrcs: f.isrcs.clone(),

@@ -300,7 +300,7 @@
             {#if now}
               <span class="sign"><Beat /></span>
             {:else}
-              <span class="n figures">{numbered ? (t.number ?? i + 1) : i + 1}</span>
+              <span class="n figures">{numbered ? (t.number ?? "–") : i + 1}</span>
             {/if}
             <span class="p"><Icon name="play" fill size={15} /></span>
           </button>

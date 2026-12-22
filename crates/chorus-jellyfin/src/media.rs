@@ -164,7 +164,7 @@ pub(crate) async fn stream(
         Err(PlaybackError::NotFound) => Err(Refused::NotFound("file")),
         Err(e) => {
             warn!(error = %e, "a stream for a Jellyfin app failed");
-            Err(Refused::Internal)
+            Err(e.again_after().map_or(Refused::Internal, Refused::NotNow))
         }
     }
 }

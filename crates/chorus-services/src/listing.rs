@@ -5,14 +5,16 @@
 //! library changes, so an app that scrolls ten thousand songs a page at a time costs one sort and
 //! then only its pages' rows. The key is the one [`PersonalCache`](crate::per_user::PersonalCache)
 //! uses: the user's newest change and the library generation, two single-row index reads.
-//! A random order is never kept: each request for one gets its own.
+//! A random order isn't kept there: each request for one gets its own, unless it is a page of a list
+//! somebody goes through. For that a device has a shuffled deck ([`Lists::deal`]).
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
-use chorus_domain::id::{ArtistId, Id, ReleaseId, TrackId, UserId};
+use chorus_domain::id::{ArtistId, DeviceId, Id, ReleaseId, TrackId, UserId};
 use chorus_domain::key::{KeyKind, sort_key};
 use chorus_store::{ListFacts, ListScope, Personal, PlayCounts};
 
@@ -118,6 +120,70 @@ const KEPT: usize = 64;
 pub struct Lists {
     marks: Kept<UserId, Marks>,
     orders: Kept<(UserId, ListKind, ListWish), Vec<i64>>,
+    decks: Mutex<HashMap<(DeviceId, ListKind, ListWish), Deck>>,
+}
+
+/// A deck nobody drew from for this long is forgotten.
+const DECK_QUIET: Duration = Duration::from_secs(10 * 60);
+/// Pages asked for this close together are one list being scrolled.
+const SCROLLING: Duration = Duration::from_secs(2 * 60);
+
+/// A shuffled list, as one device goes through it.
+#[derive(Debug)]
+struct Deck {
+    ids: Arc<Vec<i64>>,
+    /// The first card not dealt yet.
+    next: usize,
+    /// How many were asked for last.
+    limit: usize,
+    /// The app names its pages by where they start.
+    by_index: bool,
+    touched: Instant,
+}
+
+/// What an app means by asking for the first page of a shuffled list again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirstPage {
+    /// A new shuffle: its later pages say where they start (Subsonic).
+    ShufflesAnew,
+    /// The next cards: some of its apps send every page of a random list as the first (Finamp).
+    GoesOn,
+}
+
+/// A page of a shuffled list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dealt {
+    pub ids: Vec<i64>,
+    /// The whole list's length.
+    pub total: usize,
+}
+
+impl Deck {
+    fn new(ids: Arc<Vec<i64>>) -> Self {
+        Self { ids, next: 0, limit: 0, by_index: false, touched: Instant::now() }
+    }
+
+    /// Where a request's page starts here, or `None` when it wants a new shuffle. A request for the first
+    /// page goes on from the last one, and at the end gets what is left, so that a list ends; but one that
+    /// comes long after, or asks for less than the one before, isn't scrolling, and gets its full number.
+    fn from(&self, start: usize, limit: usize, first: FirstPage) -> Option<usize> {
+        if start > 0 {
+            return Some(start);
+        }
+        let short = self.ids.len().saturating_sub(self.next) < limit;
+        let anew = first == FirstPage::ShufflesAnew
+            || self.by_index
+            || limit < self.limit
+            || (short && self.touched.elapsed() > SCROLLING);
+        (!anew).then_some(self.next)
+    }
+
+    fn deal(&mut self, from: usize, limit: usize, by_index: bool) -> Dealt {
+        let ids: Vec<i64> = self.ids.iter().skip(from).take(limit).copied().collect();
+        (self.next, self.limit, self.by_index, self.touched) =
+            ((from + ids.len()).min(self.ids.len()), limit, by_index, Instant::now());
+        Dealt { ids, total: self.ids.len() }
+    }
 }
 
 fn kept<K: std::hash::Hash + Eq, V>(cache: &Kept<K, V>, key: &K, stamp: Stamp) -> Option<Arc<V>> {
@@ -166,13 +232,59 @@ impl Lists {
         let facts = match kind {
             ListKind::Songs => svc.store.song_facts(&wish.scope).await?,
             ListKind::Albums => svc.store.album_facts(&wish.scope).await?,
-            ListKind::Artists { leads } => svc.store.artist_facts(leads, wish.scope.genres.as_ref()).await?,
+            ListKind::Artists { leads } => svc.store.artist_facts(leads, &wish.scope).await?,
         };
         let ids = Arc::new(ordered(facts, kind, wish, &marks));
         if !wish.sorts.iter().any(|(s, _)| *s == ListSort::Random) {
             keep(&self.orders, key, at, &ids);
         }
         Ok(ids)
+    }
+
+    /// `limit` rows of a shuffled list from `start`, without repeats while a device goes through it.
+    pub async fn deal(
+        &self,
+        svc: Services<'_>,
+        (user, device): (UserId, DeviceId),
+        kind: ListKind,
+        wish: ListWish,
+        (start, limit): (usize, usize),
+        first: FirstPage,
+    ) -> Result<Dealt> {
+        let key = (device, kind, wish);
+        if let Some(dealt) = self.dealt(&key, (start, limit), first) {
+            return Ok(dealt);
+        }
+        let ids = self.ids(svc, user, kind, key.2.clone()).await?;
+        let mut deck = Deck::new(ids);
+        let dealt = deck.deal(start, limit, start > 0);
+        if start > 0 || dealt.ids.len() == limit {
+            let mut decks = self.decks.lock().unwrap_or_else(PoisonError::into_inner);
+            if decks.len() >= KEPT {
+                decks.clear();
+            }
+            decks.insert(key, deck);
+        }
+        Ok(dealt)
+    }
+
+    /// The page from the device's deck, if it has one that goes on.
+    fn dealt(
+        &self,
+        key: &(DeviceId, ListKind, ListWish),
+        (start, limit): (usize, usize),
+        first: FirstPage,
+    ) -> Option<Dealt> {
+        let mut decks = self.decks.lock().unwrap_or_else(PoisonError::into_inner);
+        decks.retain(|_, d| d.touched.elapsed() < DECK_QUIET);
+        let deck = decks.get_mut(key)?;
+        let from = deck.from(start, limit, first)?;
+        let dealt = deck.deal(from, limit, start > 0);
+        if start == 0 && dealt.ids.len() < limit {
+            // The short page that ends the list; the next one is another shuffle.
+            decks.remove(key);
+        }
+        Some(dealt)
     }
 }
 

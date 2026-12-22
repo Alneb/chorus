@@ -48,6 +48,9 @@ pub struct MatchReport {
     pub reviews: u32,
     pub none: u32,
     pub artists: u32,
+    /// Songs asked about by themselves, and those of them found.
+    pub songs_asked: u32,
+    pub songs: u32,
     /// Release groups' own records (the pages about them).
     pub albums: u32,
     /// Old records read again.
@@ -159,7 +162,7 @@ impl Metadata {
     }
 
     /// Records a person said this release or its album is not.
-    async fn refused(&self, ours: &ReleaseFacts, source: Source) -> Result<Vec<RecordRef>, MetadataError> {
+    pub(super) async fn refused(&self, ours: &ReleaseFacts, source: Source) -> Result<Vec<RecordRef>, MetadataError> {
         let mut out = Vec::new();
         for (kind, id) in [(EntityKind::Release, ours.release), (EntityKind::ReleaseGroup, ours.group)] {
             let links = self.store.source_links(kind, id).await?;
@@ -254,6 +257,10 @@ impl Metadata {
                 Ok(_) | Err(MetadataError::Off(_)) => {}
                 Err(e) => info!(error = %e, "a streamed song's album can't be looked up now; the sweep asks again"),
             }
+            // Now that the album may be known, so may the song's number on it.
+            if let Err(e) = metadata.number_album(release).await {
+                info!(error = %e, "a streamed song's number can't be looked up now; the sweep asks again");
+            }
         });
     }
 
@@ -286,6 +293,10 @@ impl Metadata {
                 }
             }
         }
+        // Songs by themselves once no album is waiting: an album's list names a dozen with one question.
+        if report.stopped.is_none() && due.is_empty() {
+            self.match_songs(source, limit, &mut report).await?;
+        }
         if report.stopped.is_none() {
             for kind in [RecordKind::Artist, RecordKind::ReleaseGroup] {
                 self.fetch_linked((source, kind), limit, &mut report).await?;
@@ -298,10 +309,10 @@ impl Metadata {
         if report.refreshed > 0 {
             info!(%source, records = report.refreshed, "kept records read again");
         }
-        if report.asked > 0 || report.artists + report.albums > 0 || report.stopped.is_some() {
+        if report.asked + report.songs_asked > 0 || report.artists + report.albums > 0 || report.stopped.is_some() {
             info!(
                 %source, asked = report.asked, linked = report.linked, editions = report.editions, reviews = report.reviews,
-                none = report.none, artists = report.artists, albums = report.albums, stopped = report.stopped.as_deref().unwrap_or(""), "release matching"
+                none = report.none, artists = report.artists, songs_asked = report.songs_asked, songs = report.songs, albums = report.albums, stopped = report.stopped.as_deref().unwrap_or(""), "release matching"
             );
         }
         Ok(report)
@@ -414,15 +425,8 @@ fn plan(ours: &ReleaseFacts, found: &Looked, sure: &SureMatch) -> (Vec<SourceLin
             links.push(link(EntityKind::Recording, ours.recordings[r.ours], reference, method));
         }
     }
-    // An artist is linked when the credit prints our name for them (or MusicBrainz's own).
-    let key = |s: &str| fold(NameKey::artist(s).as_str());
-    for (id, name) in &ours.artists {
-        let theirs = record
-            .related(Related::CreditedArtist)
-            .find(|a| key(&a.name) == key(name) || a.credited_as.as_deref().is_some_and(|c| key(c) == key(name)));
-        if let Some(a) = theirs {
-            links.push(link(EntityKind::Artist, *id, a.reference.clone(), method));
-        }
+    for (id, theirs) in credited(record, &ours.artists) {
+        links.push(link(EntityKind::Artist, id, theirs, method));
     }
     let why = Reason {
         actor: Actor::Auto,
@@ -432,6 +436,17 @@ fn plan(ours: &ReleaseFacts, found: &Looked, sure: &SureMatch) -> (Vec<SourceLin
         features: serde_json::to_value(&judged.judgement.features).ok(),
     };
     (links, why)
+}
+
+/// Which of the record's artists ours are: the credit prints our name for them, or the source's own.
+pub(super) fn credited(record: &Record, ours: &[(i64, String)]) -> Vec<(i64, RecordRef)> {
+    let key = |s: &str| fold(NameKey::artist(s).as_str());
+    let named = |name: &String| {
+        record
+            .related(Related::CreditedArtist)
+            .find(|a| key(&a.name) == key(name) || a.credited_as.as_deref().is_some_and(|c| key(c) == key(name)))
+    };
+    ours.iter().filter_map(|(id, name)| Some((*id, named(name)?.reference.clone()))).collect()
 }
 
 /// The strongest reason behind an album's link.

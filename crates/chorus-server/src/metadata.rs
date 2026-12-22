@@ -249,6 +249,24 @@ pub fn relating(metadata: Metadata, every: Duration) -> Job {
     .when_due()
 }
 
+/// Read band members, covers, remixes and works from MusicBrainz in the background [G-018] [G-019].
+pub fn relations(metadata: Metadata, every: Duration) -> Job {
+    Job::new("relations", every, move || {
+        let metadata = metadata.clone();
+        async move { Ok(metadata.relations_pass(PER_PASS).await?) }
+    })
+    .when_due()
+}
+
+/// Ask the sources beside MusicBrainz for genres in the background [G-330].
+pub fn genres(metadata: Metadata, every: Duration) -> Job {
+    Job::new("genres", every, move || {
+        let metadata = metadata.clone();
+        async move { Ok(metadata.genres_pass(PER_PASS).await?) }
+    })
+    .when_due()
+}
+
 /// Link songs to the catalogue file in the background (local reads, whole library in one pass).
 pub fn linking(metadata: Metadata, every: Duration) -> Job {
     Job::new("catalogue links", every, move || {
@@ -264,6 +282,18 @@ pub fn matching(metadata: Metadata, every: Duration) -> Job {
         async move {
             let r = metadata.match_pass(Source::MusicBrainz, PER_PASS).await?;
             Ok(r.stopped.is_none() && r.asked + r.artists + r.albums > 0)
+        }
+    })
+    .when_due()
+}
+
+/// Number the songs whose place on their album isn't known, from the albums' lists.
+pub fn numbering(metadata: Metadata, every: Duration) -> Job {
+    Job::new("song numbers", every, move || {
+        let metadata = metadata.clone();
+        async move {
+            let r = metadata.number_pass(PER_PASS).await?;
+            Ok(r.stopped.is_none() && r.albums > 0)
         }
     })
     .when_due()

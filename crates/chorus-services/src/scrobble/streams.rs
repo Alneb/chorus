@@ -170,6 +170,10 @@ impl Scrobbles {
             if i > 0 {
                 tokio::time::sleep(pause).await;
             }
+            if !chorus_providers::stream::budget::may_look() {
+                done.more = false;
+                break;
+            }
             match self.look_up(t.user, &t.key, &t.text, with).await {
                 Ok(FoundEntry::Plays { .. }) => done.found += 1,
                 // No source answers: the next pass tries again.

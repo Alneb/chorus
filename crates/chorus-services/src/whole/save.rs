@@ -72,6 +72,9 @@ impl Whole<'_> {
     /// Look for one saved album's missing songs; `false` when no album waits. The providers are
     /// asked one song at a time.
     pub async fn look_for_saved(&self, now: UnixMs) -> Result<bool> {
+        if !chorus_providers::stream::budget::may_look() {
+            return Ok(false);
+        }
         let Some(save) = self.store.next_album_save(now).await? else { return Ok(false) };
         let found = match self.look_for(&save, now).await {
             Ok(found) => found,

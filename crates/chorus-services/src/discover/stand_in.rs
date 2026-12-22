@@ -15,6 +15,9 @@ use super::identify::{Identified, judge};
 
 /// Longer than any one song plays with a few pauses.
 const KEEPS_FOR: Duration = Duration::from_secs(3 * 3600);
+/// Nobody else had it a moment ago: a player that tries again every few seconds isn't answered by
+/// another search each time.
+const NOBODY_FOR: Duration = Duration::from_secs(15 * 60);
 /// Somebody waits for the song.
 const DEADLINE: Duration = Duration::from_secs(5);
 const ROWS: u8 = 10;
@@ -28,17 +31,32 @@ pub struct Song<'a> {
 }
 
 #[derive(Debug, Default)]
-pub(super) struct StandIns(Mutex<HashMap<StreamRef, (StreamRef, Instant)>>);
+pub(super) struct StandIns {
+    found: Mutex<HashMap<StreamRef, (StreamRef, Instant)>>,
+    /// The refused streams no other service had the song of, and when that was found out.
+    nobody: Mutex<HashMap<(StreamRef, u64), Instant>>,
+}
 
 impl StandIns {
     fn get(&self, of: &StreamRef) -> Option<StreamRef> {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.found.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|_, (_, since)| since.elapsed() < KEEPS_FOR);
         all.get(of).map(|(s, _)| s.clone())
     }
 
     fn put(&self, of: StreamRef, by: StreamRef) {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).insert(of, (by, Instant::now()));
+        self.found.lock().unwrap_or_else(PoisonError::into_inner).insert(of, (by, Instant::now()));
+    }
+
+    /// `of`, by the refused stream and the length of the song that was looked for.
+    fn nobody_has(&self, of: &(StreamRef, u64)) -> bool {
+        let mut all = self.nobody.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|_, since| since.elapsed() < NOBODY_FOR);
+        all.contains_key(of)
+    }
+
+    fn put_nobody(&self, of: (StreamRef, u64)) {
+        self.nobody.lock().unwrap_or_else(PoisonError::into_inner).insert(of, Instant::now());
     }
 }
 
@@ -71,12 +89,16 @@ impl Discover {
             origin: SongOrigin::Release,
         };
         // Without its length another recording of it can't be told apart.
-        wanted.duration_ms?;
+        let asked = (stream.clone(), wanted.duration_ms?);
+        if self.inner.stand_ins.nobody_has(&asked) {
+            return None;
+        }
         let words = format!("{} {}", song.artist, song.title);
         let answer = self.search(&words, Kinds::TRACKS, ROWS, DEADLINE).await.ok()?;
         let others: Vec<RemoteHit> =
             answer.hits.into_iter().filter(|h| house(h.target.provider()) != house(stream.provider())).collect();
         let Identified::Sure(hit) = judge(&wanted, &chorus_domain::stream_match::Aliases::default(), &others) else {
+            self.inner.stand_ins.put_nobody(asked);
             return None;
         };
         let RemoteRef::Track { stream: by, .. } = hit.target else { return None };

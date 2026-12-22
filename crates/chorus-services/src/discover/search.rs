@@ -12,8 +12,9 @@
 
 use std::time::{Duration, Instant};
 
-use chorus_domain::stream::{ProviderId, RemoteRef, StreamRef, TrackKind};
+use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
+use chorus_providers::stream::budget;
 use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery, StreamError};
 use tokio::sync::oneshot;
 use tracing::{debug, info};
@@ -68,43 +69,10 @@ enum Started {
     Running(Pending),
 }
 
-/// The first song row: the one a listener plays most often, worth resolving ahead. Only the top
-/// one: each resolve costs YouTube three requests and a JS challenge.
-fn top_song(hits: &[RemoteHit]) -> Option<StreamRef> {
-    hits.iter().find_map(|h| match &h.target {
-        RemoteRef::Track { stream, kind: TrackKind::Song } => Some(stream.clone()),
-        _ => None,
-    })
-}
-
 impl Discover {
     /// Search every provider for `text`, waiting at most `deadline` (clamped to
     /// [`MAX_DEADLINE`]). `limit` rows per provider and kind.
     pub async fn search(&self, text: &str, kinds: Kinds, limit: u8, deadline: Duration) -> Result<SearchAnswer> {
-        self.search_for(text, kinds, limit, deadline, false).await
-    }
-
-    /// [`Self::search`] for a person who may play what it finds: the top song is resolved ahead.
-    /// chorus's own look-ups never are: each resolve counts against the server's address, and
-    /// hundreds a day nobody played brought YouTube's bot check on the plays too.
-    pub async fn search_to_play(
-        &self,
-        text: &str,
-        kinds: Kinds,
-        limit: u8,
-        deadline: Duration,
-    ) -> Result<SearchAnswer> {
-        self.search_for(text, kinds, limit, deadline, true).await
-    }
-
-    async fn search_for(
-        &self,
-        text: &str,
-        kinds: Kinds,
-        limit: u8,
-        deadline: Duration,
-        to_play: bool,
-    ) -> Result<SearchAnswer> {
         let q = SearchQuery::new(text, limit).ok_or_else(|| ServiceError::Refused("the query is empty".into()))?;
         let until = Instant::now() + deadline.min(MAX_DEADLINE);
         // Start everything first, so the providers run in parallel.
@@ -118,14 +86,12 @@ impl Discover {
             let (tx, rx) = oneshot::channel();
             let id = p.id();
             let (p, q, me) = (p.clone(), q.clone(), self.clone());
+            let who = budget::who();
             tokio::spawn(async move {
                 let t = Instant::now();
-                let out = p.search(&q, kinds).await;
+                let out = budget::asked_by(who, p.search(&q, kinds)).await;
                 if let Ok(hits) = &out {
                     me.inner.cache.put(key, hits.clone());
-                    if to_play {
-                        me.prepare(top_song(hits).into_iter().collect(), super::Ahead::Guess);
-                    }
                 }
                 let took = t.elapsed();
                 debug!(provider = %p.id(), took_ms = took.as_millis(), ok = out.is_ok(), "provider search answered");
@@ -141,7 +107,7 @@ impl Discover {
                 Started::Running(rx) => match tokio::time::timeout_at(until.into(), rx).await {
                     Ok(Ok((Ok(rows), took))) => (SearchStatus::Ok { took, cached: false }, rows),
                     Ok(Ok((Err(StreamError::CircuitOpen(_, until)), _))) => {
-                        (SearchStatus::Paused { until, reason: "paused after repeated failures".into() }, Vec::new())
+                        (SearchStatus::Paused { until, reason: "paused for a while".into() }, Vec::new())
                     }
                     Ok(Ok((Err(e), _))) => (SearchStatus::Failed { reason: e.to_string() }, Vec::new()),
                     Ok(Err(_)) => (SearchStatus::Failed { reason: "the search task ended".into() }, Vec::new()),
@@ -165,7 +131,7 @@ impl Discover {
 mod tests {
     use std::sync::Arc;
 
-    use chorus_domain::stream::{AlbumRef, ArtistRef, VideoId};
+    use chorus_domain::stream::{AlbumRef, ArtistRef, RemoteRef, StreamRef, TrackKind, VideoId};
     use chorus_domain::title::RecordingVersion;
     use chorus_providers::stream::guard::Priority;
     use chorus_providers::stream::{
@@ -276,7 +242,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_top_song_is_pre_resolved_when_asked() {
+    async fn what_plays_next_is_resolved_ahead_and_a_search_resolves_nothing() {
         let ms = Duration::from_millis;
         let fake = Arc::new(Fake {
             id: ProviderId::YtMusic,
@@ -285,20 +251,16 @@ mod tests {
             resolved: std::sync::Mutex::default(),
         });
         let d = Discover::new(vec![fake.clone()], None);
-        d.search_to_play("karma police", Kinds::ALL, 5, ms(200)).await.unwrap();
-        tokio::time::sleep(ms(20)).await;
-        assert_eq!(*fake.resolved.lock().unwrap(), [], "off by default");
         d.set_pre_resolve(true);
-        d.search("angel", Kinds::ALL, 5, ms(200)).await.unwrap();
+        d.search("teardrop", Kinds::ALL, 5, ms(200)).await.unwrap();
         tokio::time::sleep(ms(20)).await;
-        assert_eq!(*fake.resolved.lock().unwrap(), [], "nobody is about to play a look-up's rows");
-        d.search_to_play("teardrop", Kinds::ALL, 5, ms(200)).await.unwrap();
-        tokio::time::sleep(ms(20)).await;
-        // A guess: shed when no worker is spare. What is about to play never is (review B2).
-        assert_eq!(*fake.resolved.lock().unwrap(), [Priority::Background]);
+        assert_eq!(*fake.resolved.lock().unwrap(), [], "each resolve is three requests");
         let video = VideoId::parse("4IJI6soiQhI").unwrap();
+        d.prepare(vec![StreamRef::YtMusic(video.clone())], crate::discover::Ahead::Guess);
+        tokio::time::sleep(ms(20)).await;
         d.prepare(vec![StreamRef::YtMusic(video)], crate::discover::Ahead::Playing);
         tokio::time::sleep(ms(20)).await;
+        // A guess is shed when no worker is spare. What is about to play never is (review B2).
         assert_eq!(*fake.resolved.lock().unwrap(), [Priority::Background, Priority::Interactive]);
     }
 

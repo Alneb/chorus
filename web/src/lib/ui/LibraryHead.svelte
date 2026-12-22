@@ -15,7 +15,7 @@
 </header>
 <!-- A guest has both places below; the way to the device's own music is here. -->
 {#if !standing.guest || offline.available}<nav aria-label="Library" {@attach openInSight}>
-  {#if offline.available}<a href="/device">On this device</a>{/if}
+  {#if offline.available && standing.guest}<a href="/device">On this device</a>{/if}
   {#each shown as [id, label] (id)}
     <a href="/{id}" aria-current={id === page ? "page" : undefined}>{label}</a>
   {/each}

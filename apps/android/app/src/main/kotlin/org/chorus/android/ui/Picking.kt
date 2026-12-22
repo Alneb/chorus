@@ -14,39 +14,53 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import org.chorus.android.Model
 import uniffi.chorus.Place
 import uniffi.chorus.Song
 
-/** The songs picked to do one thing with all of them. They stay picked from page to page. */
+/** From here on, downloading is asked about first. */
+private const val MANY = 40
+
+/** The songs, albums, artists and playlists picked to do one thing with all of them. They stay picked from page to page. */
 class Picking {
-  private val songs = mutableStateListOf<Song>()
-  val on get() = songs.isNotEmpty()
-  val count get() = songs.size
-  val place get() = Place.Picked(songs.map { it.id })
-  val ids get() = songs.map { it.id }
+  private val picked = mutableStateListOf<Place>()
+  val on get() = picked.isNotEmpty()
+  val places: List<Place> get() = picked.toList()
 
-  fun has(song: Song): Boolean = songs.any { it.id == song.id }
+  /** "3 albums", "2 songs", "2 albums, 1 song". */
+  val says: String
+    get() = listOf<Pair<(Place) -> Boolean, String>>(
+      { p: Place -> p is Place.Artist } to "artist",
+      { p: Place -> p is Place.Album } to "album",
+      { p: Place -> p is Place.Playlist } to "playlist",
+      { p: Place -> p is Place.Song } to "song",
+    ).mapNotNull { (of, name) -> picked.count(of).takeIf { it > 0 }?.let { "$it $name" + if (it == 1) "" else "s" } }.joinToString(", ")
 
-  fun toggle(song: Song) {
-    if (!songs.removeAll { it.id == song.id }) songs.add(song)
+  fun has(place: Place): Boolean = place in picked
+
+  fun toggle(place: Place) {
+    if (!picked.remove(place)) picked.add(place)
   }
 
-  fun clear() = songs.clear()
+  fun toggle(song: Song) = toggle(Place.Song(song.id))
+
+  fun clear() = picked.clear()
 }
 
 val LocalPicking = staticCompositionLocalOf<Picking> { error("no Picking") }
 
-/** What can be done with the picked songs, above the player. */
+/** What can be done with everything picked, above the player. */
 @Composable
 fun PickedBar() {
   val picking = LocalPicking.current
   if (!picking.on) return
   val model = LocalModel.current
   val menus = LocalMenus.current
-  val count = songs(picking.count)
+  val says = picking.says
   // Read when pressed: what is picked may change while a menu is open.
+  fun songs(): Place = Place.Picked(model.core.songsOf(picking.places))
   fun done(act: (Place) -> Unit): () -> Unit = {
-    act(picking.place)
+    act(songs())
     picking.clear()
   }
   Row(
@@ -55,20 +69,49 @@ fun PickedBar() {
     Alignment.CenterVertically,
   ) {
     Press(Glyph.CLOSE, "Pick none", { picking.clear() })
-    Text("$count picked", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = Type.strong, maxLines = 1)
-    Press(Glyph.PLAY, "Play the picked songs", done { model.core.play(it, null, false) }, fill = true)
-    Press(Glyph.PLUS, "Add the picked songs to a playlist", { menus.ask(Question.Which(count, picking.place)) })
-    Press(Glyph.MORE, "More about the picked songs", {
-      val ids = picking.ids
+    Text("$says picked", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = Type.strong, maxLines = 2)
+    Press(Glyph.PLAY, "Play what is picked", done { model.core.play(it, null, false) }, fill = true)
+    Press(Glyph.KEEP, "Download what is picked", { menus.downloads(model, picking) })
+    val one = picking.places.singleOrNull()?.takeIf { it !is Place.Song }
+    if (one != null) MoreOf(one, says) else Press(Glyph.MORE, "More about what is picked", {
       menus.open(
-        count, "", null,
+        says, "", null,
         listOf(
-          Choice(Glyph.NEXT, "Play next", act = done { model.core.enqueue(it, true) }),
-          Choice(Glyph.QUEUE, "Add to queue", act = done { model.core.enqueue(it, false) }),
-          Choice(Glyph.HEART, "Love them", act = done { model.loveAll(ids) }),
-          Choice(Glyph.DISC, "Download to the server", act = done { model.own(it) }),
+          Choice(Glyph.NEXT, "Play next", group = Group.QUICK, act = done { model.enqueue(it, true, says) }),
+          Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK, act = done { model.enqueue(it, false, says) }),
+          Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { menus.ask(Question.Which(says, songs())) },
+          Choice(Glyph.SHUFFLE, "Shuffle", group = Group.PLAY, act = done { model.core.play(it, null, true) }),
+          Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) {
+            model.loveAll(model.core.songsOf(picking.places))
+            picking.clear()
+          },
         ),
       )
     })
   }
+}
+
+/** Where to, and how many songs that really is; a large one is asked about once more. */
+private fun MenuHost.downloads(model: Model, picking: Picking) {
+  val places = picking.places
+  val all = model.core.weigh(places)
+  val albums = places.count { it is Place.Album }
+  fun go(n: Int, to: String, note: String, act: () -> Unit) {
+    val start = { act(); picking.clear() }
+    if (n < MANY && albums < 5) start()
+    else ask(Question.Sure("Download ${songs(n)} to $to?", note, "Download", start))
+  }
+  val server = all.toServer.toInt()
+  val phone = all.toPhone.toInt()
+  open(
+    "Download ${picking.says}", songs(all.songs.toInt()), null,
+    listOfNotNull(
+      if (server > 0 || albums > 0) Choice(Glyph.GET, if (server == 0) "To the server: the songs still missing" else "To the server: ${songs(server)}") {
+        go(server, "the server", if (albums > 0) "The server also looks for the songs of these albums that nobody has played yet. It downloads one after another, so this can take a while." else "It downloads one after another, so this can take a while.") { model.ownAll(places) }
+      } else Choice(Glyph.DISC, "All of them are on the server", on = false) {},
+      if (phone > 0) Choice(Glyph.KEEP, "To this phone: ${songs(phone)}") {
+        go(phone, "this phone", "They are downloaded on any network, also mobile data.") { model.keepAll(places) }
+      } else Choice(Glyph.KEEP, "All of them are on this phone: keep them here") { model.keepAll(places); picking.clear() },
+    ),
+  )
 }

@@ -2,9 +2,11 @@
   // The three moving bars of the song that plays: in a song list's number column, on History's
   // "Playing now". They stand still while it is paused.
   import { player } from "../player";
+  /** `on`: of a song that plays in another app, whether it does. */
+  const { on }: { on?: boolean } = $props();
 </script>
 
-<span class="beat" class:still={!player.playing} aria-hidden="true"><i></i><i></i><i></i></span>
+<span class="beat" class:still={!(on ?? player.playing)} aria-hidden="true"><i></i><i></i><i></i></span>
 
 <style>
   .beat {

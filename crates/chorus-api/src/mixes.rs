@@ -136,6 +136,9 @@ pub struct IdsQuery {
     pub order: Option<AlbumSort>,
     #[serde(default)]
     pub offset: u32,
+    /// As for `/api/library/tracks`.
+    #[serde(default)]
+    pub all: bool,
 }
 
 /// The songs of the library in one order, as ids, from `offset` on: for a queue that goes on past
@@ -150,6 +153,6 @@ pub async fn track_ids(
 ) -> Result<Json<TrackIds>, ApiError> {
     let most = u32::try_from(chorus_domain::queue::MAX_ENTRIES).unwrap_or(u32::MAX);
     let (user, sort) = (auth.principal.user().id, q.order.unwrap_or(AlbumSort::Name));
-    let rows = ordered_tracks(&state, user, sort, (q.offset, most)).await?;
+    let rows = ordered_tracks(&state, user, sort, q.all, (q.offset, most)).await?;
     Ok(Json(TrackIds { tracks: rows.iter().map(|t| t.uid).collect() }))
 }

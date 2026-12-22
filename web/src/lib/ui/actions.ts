@@ -1,13 +1,14 @@
 // Doing what lib/actions/model.ts offers: the one place menu actions touch the player, the server and
 // the router. `openMenu` is what the "…" button, a right click, a long press and the menu key call.
-import { ACTIONS, actionsFor, specOf, startsSection, subjectName, type Action, type Can, type Subject } from "../actions/model";
+import { ACTIONS, actionsFor, SECTION_NAMES, sectionOf, specOf, startsSection, subjectName, type Action, type Can, type Subject } from "../actions/model";
 import { inApp } from "../app";
+import { apps } from "../apps.svelte";
 import { drop, ruleFor, rules, WISHES, wish, type Target as RuleTarget, type Wish } from "../copyRules";
 import { changes } from "../changes.svelte";
 import { clip } from "../clip.svelte";
 import { curation } from "../curation.svelte";
 import { album, edition, learn, mixAround, must, playlist, playlists, profile, type Track } from "../data";
-import { download, ownable } from "../downloads";
+import { coming, download, ownable } from "../downloads";
 import { count } from "../format";
 import { api, type Schemas } from "../api/client";
 import { placed } from "../found";
@@ -25,6 +26,7 @@ import { menu, type Item, type Place } from "./menu.svelte";
 import { askCopy, askErase, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
 import { ruling, sharing } from "./sharing.svelte";
 import { standing } from "../standing.svelte";
+import { tagging } from "../tagging.svelte";
 
 export type { Subject } from "../actions/model";
 import { deviceLabel, deviceOrder } from "./devices";
@@ -113,13 +115,17 @@ export function pickDevice(e: MouseEvent): void {
   if (all.every((d) => d.here)) {
     items.push({ label: "Open chorus on another phone or computer to play there", split: true, act: () => undefined });
   }
+  // They play their own queue: nowhere to send the music to, so they open what they play.
+  for (const [i, a] of apps.list.entries()) {
+    items.push({ label: `${a.name}: ${a.title}${a.playing ? "" : " (paused)"}`, icon: "info", split: i === 0, act: () => { apps.open = true; } });
+  }
   menu.open(e, items, "Play on");
 }
 
 /** What the model needs to know beyond the subject. */
 export function can(s: Subject): Can {
   const kept = s.kind === "songs" && offline.available ? { kept: s.tracks.every((t) => offline.kept("track", t.id)) } : {};
-  return { ...kept, curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
+  return { ...kept, curate: curation.allowed, ownable: s.kind === "songs" && ownable(s.tracks).length > 0, coming: s.kind === "songs" && coming(s.tracks), link: !inApp, paste: clip.tracks.length > 0, guest: standing.guest };
 }
 
 /** The thing loves, stars and "keep out" are on; an album's are on all its editions. */
@@ -206,9 +212,9 @@ function loveAll(tracks: readonly Track[]): void {
 
 /** Keep these songs on this device, or no longer (those of a kept album or playlist stay). */
 async function keep(tracks: readonly Track[], on: boolean): Promise<void> {
-  for (const t of tracks) await offline.keep("track", t.id, on);
   const what = tracks.length === 1 ? (tracks[0]?.title ?? "") : count(tracks.length, "song");
-  notices.say(on ? `${what}: kept on this device` : `${what}: no longer kept by itself`);
+  notices.say(on ? `Downloading to this device: ${what}` : `Removed from this device: ${what}`);
+  await Promise.all(tracks.map((t) => offline.keep("track", t.id, on)));
 }
 
 /** Take songs out of a queue or playlist, with an undo. */
@@ -299,6 +305,9 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "download":
       if (songs !== undefined) attempt(download(ownable(songs.tracks)));
       return;
+    case "coming":
+      go({ page: "downloads" });
+      return;
     case "removeFromPlaylist":
     case "removeFromQueue":
       if (songs !== undefined) takeOut(songs);
@@ -347,6 +356,12 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "whichFiles":
       if (of?.kind === "release_group") attempt(chooseCopies(e, { level: "album", album: of.id }));
       if (s.kind === "artist") attempt(chooseCopies(e, { level: "artist", artist: s.artist.id }));
+      return;
+    case "editTags":
+      if (songs !== undefined) {
+        tagging.songs = songs.tracks;
+        router.go({ page: "tidy", tab: "files" });
+      }
       return;
     case "correct":
       if (of !== undefined) router.go({ page: "edit", of });
@@ -404,6 +419,10 @@ function label(a: Action, s: Subject, of: Target | undefined): string {
   const n = count(s.tracks.length, "song");
   if (a === "play") return `Play ${n}`;
   if (a === "love") return `Love ${n}`;
+  if (a === "download") {
+    const missing = ownable(s.tracks).length;
+    return missing === s.tracks.length ? base : `Download ${count(missing, "missing song")} to the server`;
+  }
   if (a === "copySongs") return `Copy ${n}`;
   if (a === "removeFromPlaylist") return `Remove ${n} from this playlist`;
   return base;
@@ -420,7 +439,7 @@ export function itemsFor(s: Subject, e: MouseEvent, of: Target | undefined): Ite
       label: label(a, s, of),
       ...(spec.icon === undefined ? {} : { icon: spec.icon }),
       ...(on === undefined ? {} : { checked: on }),
-      ...(startsSection(list, i) ? { split: true } : {}),
+      ...(sectionOf(a, s.kind) === "quick" ? { quick: true } : startsSection(list, i, s.kind) ? { split: true, group: SECTION_NAMES[sectionOf(a, s.kind)] } : {}),
       act: () => { run(a, s, e, of); },
     };
   }).concat(more);

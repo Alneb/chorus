@@ -164,6 +164,22 @@ Its **seat**: *remote*, *claiming* (play was pressed, the server hasn't confirme
 Tests: `connect/session.rs` and `connect/tests.rs` (racing handoffs, a phone dropping off Wi-Fi, no sockets), and
 `crates/chorus-api/tests/it/connect.rs` and `crates/chorus-client-core/tests/it/connect.rs` (real sockets).
 
+## Apps of other APIs (2026-12-22) [G-461]
+Finamp over the Jellyfin API, or a Subsonic app, plays its own queue. It is therefore **not** an endpoint of the hub: it
+never becomes the player, takes playback from nobody, and isn't a place to move the music to. What it reports is kept by
+`chorus_services::scrobble::apps`, in memory:
+- **Shown** as `{"type": "apps"}` on the event socket, all of the user's apps each time one says something: name, song,
+  playing or paused, position. It goes when the app stops, 90 s after its song should have ended, or after 10 minutes of
+  silence when paused or of unknown length. A Subsonic app names its song only (`scrobble` with `submission=false`), so
+  it has no position.
+- **Controlled** with `POST /api/apps/{device}/command`, the same orders as between devices (`play_entry` excepted), if
+  the app said it takes them and holds its socket open ([JELLYFIN](JELLYFIN.md)). `steers` and `loud` say which; clients draw no buttons for the
+  others. The app's next report says what came of it.
+- Clients list them under the devices in "Play on", and on the History page. `GET /api/listens/now` stays for older
+  clients and says the song as every list does.
+
+Left: moving the queue between such an app and a chorus device [G-461].
+
 ## Known limits, accepted
 - A position saved before the user's first queue edit has no row to land in (`UPDATE` matches nothing). There is
   nothing to resume in that case anyway, and the test documents it.

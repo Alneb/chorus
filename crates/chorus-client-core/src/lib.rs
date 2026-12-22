@@ -79,5 +79,6 @@ pub mod sound_choice;
 pub mod sources;
 pub mod sync;
 pub mod upkeep;
+pub mod where_is;
 pub mod whole;
 pub mod writes;

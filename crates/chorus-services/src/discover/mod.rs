@@ -85,7 +85,12 @@ struct Inner {
     streams: crate::stream_status::Board,
     /// Other services' rows that play for refused ones.
     stand_ins: stand_in::StandIns,
+    /// Albums no provider had a list of, and since when: their page is opened again and again.
+    unlisted: std::sync::Mutex<std::collections::HashMap<i64, std::time::Instant>>,
 }
+
+/// A provider that knew no such album isn't asked again for this long.
+const UNLISTED_FOR: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
 /// A provider's stream, kept on the way when this server keeps them.
 #[derive(Debug)]
@@ -182,8 +187,21 @@ impl Discover {
                 downloads: crate::downloads::Board::default(),
                 streams: crate::stream_status::Board::default(),
                 stand_ins: stand_in::StandIns::default(),
+                unlisted: std::sync::Mutex::default(),
             }),
         }
+    }
+
+    /// Whether the providers were asked for this album's list lately and had none.
+    pub(crate) fn nobody_lists(&self, album: chorus_domain::id::Id<chorus_domain::entity::Release>) -> bool {
+        let mut all = self.inner.unlisted.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        all.retain(|_, since| since.elapsed() < UNLISTED_FOR);
+        all.contains_key(&album.raw())
+    }
+
+    pub(crate) fn note_nobody_lists(&self, album: chorus_domain::id::Id<chorus_domain::entity::Release>) {
+        let mut all = self.inner.unlisted.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        all.insert(album.raw(), std::time::Instant::now());
     }
 
     /// Keep played songs in `cache` from now on (once, at the server's start).
@@ -287,6 +305,10 @@ impl Discover {
             return;
         }
         for stream in streams {
+            // Here already: nothing to ask.
+            if self.kept(&stream).is_some() {
+                continue;
+            }
             let Ok(p) = self.provider(stream.provider()).cloned() else { continue };
             tokio::spawn(async move {
                 let t = std::time::Instant::now();

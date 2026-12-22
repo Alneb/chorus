@@ -58,6 +58,8 @@ pub struct Report {
     pub at: Option<u64>,
     pub paused: bool,
     pub speed: Speed,
+    /// 0–100, when the app says.
+    pub volume: Option<u8>,
     pub kind: ReportKind,
 }
 
@@ -215,8 +217,10 @@ impl Scrobbles {
     pub async fn report(&self, user: UserId, device: DeviceId, r: Report, counts: bool) -> Result<(), ScrobbleError> {
         let now = now();
         let batches = self.reports.take(device, r, now);
+        let facts = self.facts_for(user, r.track).await?;
+        self.app_said(user, device, r, (facts.recording, facts.text.clone()));
         if !counts {
-            let text = self.track_text(r.track).await?;
+            let text = facts.text;
             if r.kind == ReportKind::Stop {
                 self.clear_now_playing_if(user, &text);
             } else {
@@ -252,6 +256,7 @@ mod tests {
             at: Some(secs * 1_000),
             paused: false,
             speed: Speed::default(),
+            volume: None,
             kind,
         }
     }

@@ -9,7 +9,7 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `getOpenSubsonicExtensions` | no auth needed (spec). Advertises `apiKeyAuthentication` v1 |
 | `getArtists`, `getArtist` | ID3 model. Indexed by letter, ignoring articles (The/El/La/Los/Las/Le/Les/Il/Die); non-letters under `#` |
 | `getIndexes`, `getMusicDirectory` | G-243, for clients that browse folders only (DSub, Ultrasonic): the library as folders, artists by letter → an artist's albums → an album's songs, with the ID3 calls' ids; never the disk's directories (below). `lastModified` is the time of the last library change; with `ifModifiedSince` at or after it, no letters are sent |
-| `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`, `recent` and `frequent` (the last and the most played, G-116), `alphabeticalByName`, `alphabeticalByArtist`, `random`, `starred`, `byGenre`. Other types return a clear error (they need listens and ratings: M2+) |
+| `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`, `recent` and `frequent` (the last and the most played, G-116), `alphabeticalByName`, `alphabeticalByArtist`, `random` (a new shuffle at `offset` 0; later pages go on with it, for ten minutes), `starred`, `byGenre`. Other types return a clear error (they need listens and ratings: M2+) |
 | `search3` | FTS5 (see STORE.md §Search): every word must match as a prefix, accents ignored. **An empty query returns everything**, paged, which is how Symfonium syncs |
 | `getRandomSongs` | G-246, session 016: `size` (default 10, at most 500) songs picked by the user's shuffler (Settings) over the library, within `fromYear`/`toYear` (bounds leave out undated releases); songs hidden from shuffle never appear, and weighted never picks a hated one. `musicFolderId` changes nothing (one folder). `genre` (any spelling) keeps to its songs; one the library lacks answers none. The native `GET /api/library/random-tracks` is the same service call |
 | `getGenres`, `getSongsByGenre` | G-245, session 017: every genre with its counts; a genre's songs (`count` default 10, at most 500; `offset`). Songs and albums carry `genre` and `genres` ([GENRES](GENRES.md)) |
@@ -31,6 +31,11 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `starred` field | an ISO date on every song, album and artist listed anywhere, when starred (how Symfonium and Feishin show hearts) |
 
 Unknown methods answer **HTTP 404** with a Subsonic error saying "`<name>` is not implemented by chorus yet".
+
+**Streamed songs and albums** are in searches, among starred things, in `recent` and `frequent`, and on an artist's or
+album's own page. The full lists (`getArtists`, `getAlbumList2`, `getRandomSongs`, `search3` without words) hold what is
+here. A stream's `suffix` and `contentType` are what its service sends, and its `size` is 0: nobody knows it before it is
+fetched. A playlist's `coverArt` changes with the playlist, because apps keep a picture by its id.
 
 ## Design
 - **One route,** `/rest/{method}` (with or without `.view`), dispatching on a `Method` enum. Adding a method means adding a variant and its arm.

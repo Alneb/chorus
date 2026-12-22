@@ -22,7 +22,7 @@ use crate::app::{Chorus, recording};
 use crate::live::Live;
 use crate::shelf::Shelf;
 use crate::steer::{self, Ask};
-use crate::views::{Place, Song, Trouble};
+use crate::views::{Own, Place, Song, Trouble};
 
 /// Where a card leads.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -72,6 +72,20 @@ pub struct Listed {
     pub song: Option<Song>,
     /// What plays it, for [`Chorus::play_listed`] and [`Chorus::place_listed`].
     pub play: String,
+}
+
+/// An album of the library as a whole, whatever part of it is here.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WholeAlbum {
+    /// Every song in its order, when some never played here; empty when the library's own list is the whole.
+    pub songs: Vec<Listed>,
+    /// Songs the server has as files, of all.
+    pub here: u32,
+    pub all: u32,
+    /// `false`: nobody could say for sure which songs the album has.
+    pub known: bool,
+    /// Those that aren't there can be asked for: this person may, and the folders can be written.
+    pub can_own: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -190,14 +204,56 @@ impl Chorus {
         self.on_core(async move { far_artist(&live, &at).await.map_err(Trouble::of) }).await
     }
 
-    /// Every song of an album of the library in its order, when some of them aren't here; else nothing.
-    pub async fn whole_album(self: Arc<Self>, id: String) -> Result<Vec<Listed>, Trouble> {
+    /// What is known of an album of the library as a whole; nothing when its list can't be asked for.
+    pub async fn whole_album(self: Arc<Self>, id: String) -> Result<Option<WholeAlbum>, Trouble> {
         let live = self.signed_in()?;
         let id = id.parse().map_err(Trouble::of)?;
         self.on_core(async move {
-            let Some(edition) = live.shelf().library.album(id).and_then(|a| a.edition) else { return Ok(Vec::new()) };
-            let far = far_album(&live, &format!("chorus:{edition}")).await.map_err(Trouble::of)?;
-            Ok(if far.songs.iter().any(|s| s.song.is_none()) { far.songs } else { Vec::new() })
+            let Some(edition) = live.shelf().library.album(id).and_then(|a| a.edition) else { return Ok(None) };
+            let a = live.session.client.api().full_album(&format!("chorus:{edition}")).await.map_err(Trouble::of)?;
+            let file = |t: &&FullTrackDto| matches!(&t.play, PlayWithDto::Ours { track } if track.streamed.is_none());
+            let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+            let (here, all, known) =
+                (count(a.tracks.iter().filter(file).count()), count(a.tracks.len()), a.list_from != "ours");
+            let songs: Vec<Listed> = a.tracks.into_iter().map(|t| listed(&live, t)).collect();
+            let missing = songs.iter().any(|s| s.song.is_none());
+            Ok(Some(WholeAlbum {
+                songs: if missing { songs } else { Vec::new() },
+                here,
+                all,
+                known,
+                can_own: live.shelf().coming.is_some(),
+            }))
+        })
+        .await
+    }
+
+    /// Have the server download every song of an album that isn't there as a file, those never heard of
+    /// too. What to tell the person.
+    pub async fn own_album(self: Arc<Self>, id: String) -> Result<String, Trouble> {
+        let live = self.signed_in()?;
+        let id = id.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let edition = live.shelf().library.album(id).and_then(|a| a.edition);
+            let edition = edition.ok_or_else(|| Trouble::of("This album is no longer in the library."))?;
+            let api = live.session.client.api();
+            let saved = api.save_album(&format!("chorus:{edition}")).await.map_err(Trouble::of)?;
+            let page = api.album(saved.album.unwrap_or(edition)).await.map_err(Trouble::of)?;
+            let songs: Vec<_> = page.tracks.iter().filter(|t| t.streamed.is_some()).map(|t| t.recording).collect();
+            let asked = if songs.is_empty() { 0 } else { api.ask_downloads(songs, None).await.map_err(Trouble::of)? };
+            live.read_coming().await;
+            let going = if asked == 0 {
+                "There is nothing to download now.".to_owned()
+            } else {
+                format!("The server is downloading {}.", plural(usize::try_from(asked).unwrap_or(usize::MAX), "song"))
+            };
+            Ok(match saved.left {
+                0 => going,
+                n => format!(
+                    "{going} It still looks for {} of it.",
+                    plural(usize::try_from(n).unwrap_or(usize::MAX), "song")
+                ),
+            })
         })
         .await
     }
@@ -318,9 +374,25 @@ impl Chorus {
     pub async fn own(self: Arc<Self>, place: Place) -> Result<u32, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
-            let tracks = live.shelf().playing(&place).map(|p| p.tracks).unwrap_or_default();
-            let songs = tracks.into_iter().filter_map(|t| recording(&live, t)).collect();
-            live.session.client.api().ask_downloads(songs, None).await.map_err(Trouble::of)
+            let shelf = live.shelf();
+            let tracks = shelf.playing(&place).map(|p| p.tracks).unwrap_or_default();
+            let missing = tracks.into_iter().filter(|t| shelf.song(*t).is_some_and(|s| s.own == Own::Can));
+            let songs: Vec<_> = missing.filter_map(|t| recording(&live, t)).collect();
+            if songs.is_empty() {
+                return Ok(0);
+            }
+            // Shown with the press.
+            live.mark(|s| s.ask_for(&songs, true));
+            match live.session.client.api().ask_downloads(songs.clone(), None).await {
+                Ok(asked) => {
+                    live.read_coming().await;
+                    Ok(asked)
+                }
+                Err(e) => {
+                    live.mark(|s| s.ask_for(&songs, false));
+                    Err(Trouble::of(e))
+                }
+            }
         })
         .await
     }

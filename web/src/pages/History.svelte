@@ -1,6 +1,8 @@
 <script lang="ts">
   import { api, type Schemas } from "../lib/api/client";
   import { learn, must, playingNow, recentListens, recording, track, type Track } from "../lib/data";
+  import { apps } from "../lib/apps.svelte";
+  import AppPlays from "../lib/ui/AppPlays.svelte";
   import { menuAt } from "../lib/ui/actions";
   import { clock, count, day } from "../lib/format";
   import { placed } from "../lib/found";
@@ -204,7 +206,10 @@
 {/snippet}
 {#if player.playing && player.track !== undefined}
   {@render nowPlaying(playingOn(player.devices, player.elsewhere), player.track, undefined)}
-{:else}
+{/if}
+<!-- Apps of other APIs say themselves what they play, live: the same words as in "Play on". -->
+{#each apps.list as app (app.device)}<section class="playing"><AppPlays {app} /></section>{/each}
+{#if !(player.playing && player.track !== undefined) && apps.list.length === 0}
   <Load on={`${changes.history} ${turn}`} load={playingNow} extra>
     {#snippet meanwhile()}{/snippet}
     {#snippet children({ playing })}

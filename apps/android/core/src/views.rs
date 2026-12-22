@@ -1,6 +1,9 @@
 //! What the screens draw. Ids are the server's, as text: Kotlin only hands them back.
 
 use chorus_client_core::now;
+use chorus_wire::connect::Remote;
+
+use crate::browse::Sorting;
 
 /// A song in a list.
 #[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
@@ -22,6 +25,12 @@ pub struct Song {
     pub here: bool,
     /// The service it streams from ("YouTube Music"); `None` when the server has a file of it.
     pub streams: Option<String>,
+    /// Whether the server may be asked for its file.
+    pub own: Own,
+    /// It is kept on this phone by itself, not with an album or a playlist.
+    pub pinned: bool,
+    /// What it is kept on this phone with: the name of an album, an artist or a playlist.
+    pub kept_with: Option<String>,
     pub hated: bool,
     /// Given by the person, 0 for none.
     pub stars: u8,
@@ -29,6 +38,48 @@ pub struct Song {
     pub hidden: bool,
     /// As [`Album::letter`].
     pub letter: String,
+}
+
+/// Which part of the library a list shows (chorus-client-core `where_is`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum Where {
+    #[default]
+    All,
+    /// The server has a file of it.
+    Server,
+    /// It plays on this phone without the server.
+    Phone,
+}
+
+impl From<Where> for chorus_client_core::where_is::Where {
+    fn from(at: Where) -> Self {
+        match at {
+            Where::All => Self::All,
+            Where::Server => Self::Server,
+            Where::Phone => Self::Device,
+        }
+    }
+}
+
+/// A streamed song's way into the library's files on the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Enum)]
+pub enum Own {
+    /// Nothing to ask for: a file is there already, or this person may not download there.
+    #[default]
+    No,
+    Can,
+    /// Its download waits or runs.
+    Coming,
+}
+
+/// What downloading some places would come to, before anybody is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, uniffi::Record)]
+pub struct Weight {
+    pub songs: u32,
+    /// Songs the server would download.
+    pub to_server: u32,
+    /// Songs this phone would download.
+    pub to_phone: u32,
 }
 
 /// What a song says.
@@ -70,6 +121,8 @@ pub struct Album {
     pub year: Option<i32>,
     pub cover: Option<String>,
     pub songs: u32,
+    /// How many of them the server has as files.
+    pub files: u32,
     /// How many of them play without the server.
     pub here: u32,
     pub loved: bool,
@@ -102,6 +155,8 @@ pub struct Playlist {
     pub editable: bool,
     /// The person's own folder it is in.
     pub folder: Option<String>,
+    /// How many of its songs the server has as files.
+    pub files: u32,
     /// How many of its songs play without the server.
     pub here: u32,
     /// As [`Album::letter`].
@@ -127,6 +182,8 @@ pub struct Page {
     pub here: u32,
     /// A playlist's: each song's entry, for taking it out; empty where that isn't allowed.
     pub entries: Vec<String>,
+    /// A playlist's: the order it is shown and played in ([`crate::app::Chorus::playlist_ways`]).
+    pub order: Option<Sorting>,
     /// A playlist of the person's own, to rename or delete.
     pub mine: bool,
     /// A playlist that rules fill.
@@ -264,6 +321,8 @@ pub struct Sounding {
     pub title: String,
     pub artist: String,
     pub on: Option<String>,
+    /// The song as the lists show it, when it is known.
+    pub song: Option<Song>,
     pub since_ms: i64,
 }
 
@@ -360,6 +419,50 @@ impl From<now::Device> for Device {
     }
 }
 
+/// An app of another API (Finamp, a Subsonic app) that plays now. It plays its own queue: nowhere to move the
+/// music to.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Beside {
+    pub device: String,
+    /// "Finamp (Pixel 8a)".
+    pub name: String,
+    pub title: String,
+    pub artist: String,
+    /// The song as the lists show it, when it is known.
+    pub song: Option<Song>,
+    pub playing: bool,
+    /// Where it was as this was made; `None` when it doesn't say.
+    pub position_ms: Option<u64>,
+    /// It takes play, pause, next, previous and seek.
+    pub steers: bool,
+    /// 0–100, when it takes a volume too.
+    pub volume: Option<u8>,
+}
+
+/// A button of a [`Beside`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Button {
+    Play,
+    Pause,
+    Next,
+    Previous,
+    Seek { ms: u64 },
+    Volume { percent: u8 },
+}
+
+impl From<Button> for Remote {
+    fn from(b: Button) -> Self {
+        match b {
+            Button::Play => Self::Play,
+            Button::Pause => Self::Pause,
+            Button::Next => Self::Next,
+            Button::Previous => Self::Previous,
+            Button::Seek { ms } => Self::Seek { position_ms: ms, entry: None },
+            Button::Volume { percent } => Self::Volume { percent },
+        }
+    }
+}
+
 /// The player, whichever device it is on.
 #[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
 pub struct Player {
@@ -376,6 +479,7 @@ pub struct Player {
     pub shuffled: bool,
     pub again: Again,
     pub devices: Vec<Device>,
+    pub beside: Vec<Beside>,
     /// The device that plays, when it is another one.
     pub on: Option<String>,
     /// The device playback is on its way to.

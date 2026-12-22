@@ -10,7 +10,8 @@
   const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
   const list = $derived(listOf(view));
   const choice = $derived(sorts.of(view));
-  const line = $derived(choiceLine(list, choice));
+  /** Said in its usual order too: a button that says only "Sort" is one among many. */
+  const line = $derived(choiceLine(list, choice) ?? `by ${orderName(list, choice.by)}`);
 
   function open(e: MouseEvent): void {
     menu.open(
@@ -21,13 +22,24 @@
   }
 </script>
 
-<button type="button" class="quiet sort" aria-haspopup="menu" title="Sort" onclick={open}>
-  <Icon name="list" /><span class="cut">{line === undefined ? "Sort" : capital(line)}</span>
+<button type="button" class="sort" aria-haspopup="menu" aria-label="Sort: {line}" title="Sort" onclick={open}>
+  <Icon name="sort" /><span class="cut">{capital(line)}</span>
 </button>
 
 <style>
   .sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     max-width: 100%;
     min-width: 0;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    font-weight: 600;
+  }
+  .sort:hover {
+    background: var(--hover);
   }
 </style>

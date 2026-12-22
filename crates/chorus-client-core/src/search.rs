@@ -105,6 +105,7 @@ mod tests {
             owner: "owner".into(),
             tracks: vec![],
             places: vec![],
+            added: vec![],
             entries: 0,
             editable: true,
             smart: false,
@@ -181,6 +182,7 @@ mod tests {
             track_count: 1,
             duration_ms: 0,
             cover_url: None,
+            files: None,
         };
         let track = |t: TrackUid| TrackDto {
             id: t,

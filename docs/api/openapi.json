@@ -2268,6 +2268,78 @@
         ]
       }
     },
+    "/api/apps/{device}/command": {
+      "post": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "Steer an app of another API that plays now (a Jellyfin app that is connected): `steers` and `loud` of the\nevent socket's `apps` say what it takes. What came of it is told there, as the app reports it.",
+        "operationId": "steer_app",
+        "parameters": [
+          {
+            "name": "device",
+            "in": "path",
+            "description": "the app's device",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DeviceUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Remote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not one of the user's devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "it plays nothing now, or can't be controlled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/auth/device/approve": {
       "post": {
         "tags": [
@@ -3966,7 +4038,7 @@
         "tags": [
           "discover"
         ],
-        "summary": "Who is near an artist of the library: bands and members first, then the library's artists that share\npeople with them (`through`), then the artists the same people play. Most aren't in the library. Empty for an artist without a MusicBrainz id, or not asked\nabout yet.",
+        "summary": "Who is near an artist of the library: bands and members first, then the artists the same people\nplay. Most aren't in the library. Empty for an artist without a MusicBrainz id, or not asked\nabout yet.",
         "operationId": "discover_related_artists",
         "parameters": [
           {
@@ -5510,7 +5582,7 @@
         "tags": [
           "library"
         ],
-        "summary": "List albums: one edition of each (its album's default), the others on its page. With `after`,\nevery edition, for full copies. With `saved`, the loved albums that have no file here.",
+        "summary": "List albums: one edition of each (its album's default), the others on its page. With `after`,\nevery edition, for full copies. With `saved`, the loved albums that have no file here; with\n`all`, those and what is here.",
         "operationId": "albums",
         "parameters": [
           {
@@ -5590,6 +5662,15 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "description": "The caller's whole library: with what is here as files, the streamed albums they saved (and their songs) and\nthe streamed songs they love. Excludes `after` and `saved`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -5763,6 +5844,15 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "description": "The caller's whole library: with what is here as files, the streamed albums they saved (and their songs) and\nthe streamed songs they love. Excludes `after` and `saved`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -5982,125 +6072,6 @@
           {
             "device_key": [
               "library"
-            ]
-          },
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/api/library/artists/{id}/picture": {
-      "put": {
-        "tags": [
-          "curation"
-        ],
-        "summary": "Choose an artist's picture: the body is the image. It is shown before any other.",
-        "operationId": "choose_artist_picture",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ArtistUid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/octet-stream": {
-              "schema": {
-                "type": "string"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {},
-          "400": {
-            "description": "no picture, or a larger one than 20 MB",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "device_key": [
-              "curate"
-            ]
-          },
-          {
-            "session": []
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "curation"
-        ],
-        "summary": "Take a chosen picture back: the one from their folder or a source is shown again.",
-        "operationId": "unchoose_artist_picture",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/ArtistUid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {},
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "none was chosen",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "device_key": [
-              "curate"
             ]
           },
           {
@@ -6778,92 +6749,6 @@
             "session": []
           }
         ]
-      },
-      "put": {
-        "tags": [
-          "personal"
-        ],
-        "summary": "Move the lines of one version for the caller (positive: sooner), and show it before the others or\nwhere it belongs; answers the versions as they stand then. Only the caller's own words change\nplace: nothing of the text or the files does.",
-        "operationId": "say_recording_lyrics",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/RecordingUid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LyricsSayIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LyricsList"
-                }
-              }
-            }
-          },
-          "308": {
-            "description": "merged: `Location` names the survivor",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "moved by more than a minute",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "device_key": [
-              "playlists"
-            ]
-          },
-          {
-            "session": []
-          }
-        ]
       }
     },
     "/api/library/recordings/{id}/lyrics/fetch": {
@@ -7147,6 +7032,15 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "description": "The caller's whole library: with what is here as files, the streamed albums they saved (and their songs) and\nthe streamed songs they love. Excludes `after` and `saved`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -7850,6 +7744,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "description": "As for `/api/library/tracks`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -7969,6 +7872,15 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "description": "The caller's whole library: with what is here as files, the streamed albums they saved (and their songs) and\nthe streamed songs they love. Excludes `after` and `saved`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -9229,91 +9141,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NowOut"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "device_key": [
-              "scrobble"
-            ]
-          },
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/api/listens/recap": {
-      "get": {
-        "tags": [
-          "scrobbles"
-        ],
-        "summary": "A year or a month of the user's listening told back: what it adds up to, what they played most,\nthe artists they met, the busiest day and the longest run of days with music.",
-        "operationId": "listen_recap",
-        "parameters": [
-          {
-            "name": "year",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "maximum": 9999,
-              "minimum": 1970
-            }
-          },
-          {
-            "name": "month",
-            "in": "query",
-            "description": "Only this month of it (1 to 12).",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "maximum": 12,
-              "minimum": 1
-            }
-          },
-          {
-            "name": "utc_offset_minutes",
-            "in": "query",
-            "description": "How far the caller's clock is ahead of UTC (default 0).",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "maximum": 840,
-              "minimum": -840
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListenRecap"
-                }
-              }
-            }
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -10795,6 +10622,437 @@
           {
             "device_key": [
               "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/moves": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "The newest moves, previews left out.",
+        "operationId": "moves",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MoveDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "See where the rules put these files. Nothing is moved; a preview not applied is forgotten after a\nday. The whole library takes a while.",
+        "operationId": "preview_move",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "rules that can't be read, or an artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no files here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/moves/rules": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "The rules that say where files belong, and the ones chorus comes with.",
+        "operationId": "move_rules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveRules"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/moves/rules/check": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Whether rules can be read, and at which line they can't. For an editor, as they are typed.",
+        "operationId": "check_move_rules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveRulesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveRulesChecked"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/moves/{id}": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "One move (or preview): how far it is, and its files, from where to where.",
+        "operationId": "file_move",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only the files in this state.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ItemState"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The last page's `next`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/moves/{id}/apply": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Do a preview, in the background. A file changed since, or whose new place was taken, stays.",
+        "operationId": "apply_move",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "a running scan, a read-only library, or not the preview that was seen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/moves/{id}/undo": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Put back what a move moved, in the background: all its files, or none when one was changed since.",
+        "operationId": "undo_move",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "the move that takes it back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "changed since, taken back already, a running scan, or a read-only library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
             ]
           },
           {
@@ -14405,7 +14663,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "See what writing what the library says into these files would change. Nothing is written; a preview\nnot applied is forgotten after a day.",
+        "summary": "See what writing what the library says, or values typed for all of them (`set`), into these files\nwould change. Nothing is written; a preview\nnot applied is forgotten after a day.",
         "operationId": "preview_tag_write",
         "requestBody": {
           "content": {
@@ -15794,6 +16052,15 @@
             "format": "int64",
             "minimum": 0
           },
+          "files": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many of its songs the server has as files; only the library's list of albums says so.",
+            "minimum": 0
+          },
           "id": {
             "$ref": "#/components/schemas/ReleaseUid"
           },
@@ -16135,6 +16402,77 @@
           }
         }
       },
+      "AppPlaying": {
+        "type": "object",
+        "description": "An app of another API (Jellyfin's, Subsonic's) that plays now. It plays its own queue, so it is no device to\nmove the music to.",
+        "required": [
+          "device",
+          "name",
+          "title",
+          "artist",
+          "playing"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "device": {
+            "$ref": "#/components/schemas/DeviceUid"
+          },
+          "loud": {
+            "type": "boolean",
+            "description": "It takes a volume too."
+          },
+          "name": {
+            "type": "string",
+            "description": "\"Finamp (Pixel 8a)\"."
+          },
+          "playing": {
+            "type": "boolean",
+            "description": "Not paused."
+          },
+          "position_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Where it was as this was sent; absent when the app only names its song.",
+            "minimum": 0
+          },
+          "song": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrackDto",
+                "description": "The song as every list shows it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "speed": {
+            "$ref": "#/components/schemas/Speed",
+            "description": "In percent: how fast the position moves on while playing."
+          },
+          "steers": {
+            "type": "boolean",
+            "description": "It takes play, pause, next, previous and seek now (`POST /api/apps/{device}/command`)."
+          },
+          "title": {
+            "type": "string"
+          },
+          "volume": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "0–100, when it says.",
+            "minimum": 0
+          }
+        }
+      },
       "AppearanceDto": {
         "type": "object",
         "description": "Where a recording appears.",
@@ -16428,6 +16766,51 @@
         },
         "additionalProperties": false
       },
+      "AskedDto": {
+        "type": "object",
+        "description": "What a budget was spent on. `waiting_until` beside it holds for what nobody waits for: look-ups, downloads.",
+        "required": [
+          "hour",
+          "day",
+          "hour_unattended",
+          "most_unattended"
+        ],
+        "properties": {
+          "day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "hour": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls in the last hour and the last day.",
+            "minimum": 0
+          },
+          "hour_unattended": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of the hour's, those nobody waited for, and how many of them an hour may have.",
+            "minimum": 0
+          },
+          "most_unattended": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "plays_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "New songs can't be played from it before then either."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "AuthMethods": {
         "type": "object",
         "description": "What this server offers for signing in, so a client can pick without guessing.",
@@ -16612,6 +16995,22 @@
           },
           "verdict": {
             "$ref": "#/components/schemas/Verdict"
+          }
+        }
+      },
+      "Beside": {
+        "type": "object",
+        "description": "A file that goes with a song. Both paths are in the library directory.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
           }
         }
       },
@@ -18620,6 +19019,13 @@
             "format": "int32",
             "minimum": 0
           },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who asked for it, when several people use the server."
+          },
           "finished_at": {
             "type": [
               "integer",
@@ -18633,6 +19039,17 @@
               {
                 "$ref": "#/components/schemas/DownloadFormat",
                 "description": "What it is made as; `None`: the server's setting."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderId",
+                "description": "Where its audio comes from."
               },
               {
                 "type": "null"
@@ -18664,6 +19081,15 @@
           "recording": {
             "$ref": "#/components/schemas/RecordingUid"
           },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The file's bytes, once the library has it.",
+            "minimum": 0
+          },
           "state": {
             "$ref": "#/components/schemas/DownloadStateDto"
           },
@@ -18672,6 +19098,17 @@
               {
                 "$ref": "#/components/schemas/TrackDto",
                 "description": "`None`: nothing plays this song any more."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trouble": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadTroubleDto",
+                "description": "`reason` in plain words."
               },
               {
                 "type": "null"
@@ -18732,6 +19169,24 @@
           }
         }
       },
+      "DownloadPauseDto": {
+        "type": "object",
+        "description": "The service most downloads come from isn't asked now.",
+        "required": [
+          "until",
+          "says"
+        ],
+        "properties": {
+          "says": {
+            "type": "string",
+            "description": "Why, in a sentence."
+          },
+          "until": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DownloadStateDto": {
         "type": "string",
         "enum": [
@@ -18750,6 +19205,23 @@
           "converting",
           "filing"
         ]
+      },
+      "DownloadTroubleDto": {
+        "type": "object",
+        "description": "Why a try failed, for people.",
+        "required": [
+          "says",
+          "help"
+        ],
+        "properties": {
+          "help": {
+            "type": "string",
+            "description": "What one can do."
+          },
+          "says": {
+            "type": "string"
+          }
+        }
       },
       "DownloadsAsked": {
         "type": "object",
@@ -18772,9 +19244,27 @@
           "items"
         ],
         "properties": {
+          "each_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long a song takes, by the last that came; left out until there were a few.",
+            "minimum": 0
+          },
           "format": {
             "$ref": "#/components/schemas/DownloadFormat",
             "description": "What a download is made as when it doesn't say."
+          },
+          "free_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Free where the files go.",
+            "minimum": 0
           },
           "items": {
             "type": "array",
@@ -18783,11 +19273,28 @@
             },
             "description": "Those waiting in their turn's order, then the rest, the last ended first."
           },
+          "most_tries": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often a song is tried before it counts as failed.",
+            "minimum": 0
+          },
           "now": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DownloadNowDto",
                 "description": "The one being fetched at this moment."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pause": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadPauseDto",
+                "description": "Songs from YouTube wait, whatever their turn."
               },
               {
                 "type": "null"
@@ -21723,92 +22230,6 @@
           }
         }
       },
-      "ListenRecap": {
-        "type": "object",
-        "description": "`GET /api/listens/recap`: a year or a month of listening told back.",
-        "required": [
-          "stats",
-          "before",
-          "songs",
-          "albums",
-          "artists",
-          "met",
-          "met_in_all"
-        ],
-        "properties": {
-          "albums": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HeardAlbum"
-            }
-          },
-          "artists": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HeardArtist"
-            }
-          },
-          "before": {
-            "type": "integer",
-            "format": "int32",
-            "description": "The listens of the year or month before it.",
-            "minimum": 0
-          },
-          "busiest": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/StatsPoint",
-                "description": "The day with the most listens."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "first_year": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The year of the user's first listen: the years there are to tell begin with it.",
-            "minimum": 0
-          },
-          "met": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HeardArtist"
-            },
-            "description": "Artists heard for the first time, the most played first, and how many there were in all."
-          },
-          "met_in_all": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "songs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HeardSong"
-            },
-            "description": "The most played first, five at most of each."
-          },
-          "stats": {
-            "$ref": "#/components/schemas/ListenStats"
-          },
-          "streak": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ListenStreak",
-                "description": "The longest run of days with a listen on each."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
       "ListenStats": {
         "type": "object",
         "description": "What the user's listens add up to over a time. Every listen counts, linked to a song or not.",
@@ -21866,24 +22287,6 @@
           },
           "step": {
             "$ref": "#/components/schemas/StatsStep"
-          }
-        }
-      },
-      "ListenStreak": {
-        "type": "object",
-        "required": [
-          "days",
-          "start"
-        ],
-        "properties": {
-          "days": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "start": {
-            "type": "string",
-            "description": "Its first day, `YYYY-MM-DD` on the caller's clock."
           }
         }
       },
@@ -22207,10 +22610,6 @@
           "content": {
             "$ref": "#/components/schemas/LyricsContent"
           },
-          "first": {
-            "type": "boolean",
-            "description": "The caller chose it: it stands first, whatever its kind and source."
-          },
           "id": {
             "type": "string",
             "description": "The version's public id (a uuid)."
@@ -22318,29 +22717,6 @@
             }
           }
         }
-      },
-      "LyricsSayIn": {
-        "type": "object",
-        "description": "What a person says about one version of a song's words.",
-        "required": [
-          "version"
-        ],
-        "properties": {
-          "first": {
-            "type": "boolean",
-            "description": "Show it before the others."
-          },
-          "offset_ms": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Milliseconds the lines come sooner (negative: later), a minute at most; 0 as they are."
-          },
-          "version": {
-            "type": "string",
-            "description": "The version's id."
-          }
-        },
-        "additionalProperties": false
       },
       "LyricsSource": {
         "type": "string",
@@ -22887,6 +23263,108 @@
           }
         }
       },
+      "MoveApply": {
+        "type": "object",
+        "description": "`POST /api/moves/{id}/apply`.",
+        "required": [
+          "plan_hash"
+        ],
+        "properties": {
+          "plan_hash": {
+            "type": "string",
+            "description": "The preview's, so nothing but what was seen is moved."
+          }
+        }
+      },
+      "MoveDto": {
+        "type": "object",
+        "description": "One move of files: a preview (`planned`), under way, or done.",
+        "required": [
+          "id",
+          "state",
+          "plan_hash",
+          "created_at",
+          "planned",
+          "unchanged",
+          "refused",
+          "done",
+          "failed"
+        ],
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files that were to be moved and weren't.",
+            "minimum": 0
+          },
+          "finished_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where its first file was."
+          },
+          "id": {
+            "type": "string"
+          },
+          "plan_hash": {
+            "type": "string"
+          },
+          "planned": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files still to move.",
+            "minimum": 0
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files that can't be moved; each says why.",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/OpState"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files that are where they belong.",
+            "minimum": 0
+          },
+          "undoes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The move this one takes back."
+          },
+          "undone_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The move that took this one back."
+          }
+        }
+      },
       "MoveEntry": {
         "type": "object",
         "required": [
@@ -22913,6 +23391,140 @@
               "$ref": "#/components/schemas/PlaylistEntryUid"
             },
             "description": "More entries that go along, right after it in this order."
+          }
+        }
+      },
+      "MoveFileDto": {
+        "type": "object",
+        "description": "One file of a move. Paths are in its library directory.",
+        "required": [
+          "from",
+          "to",
+          "state",
+          "beside"
+        ],
+        "properties": {
+          "beside": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Beside"
+            },
+            "description": "Lyrics, and with an album's last song its pictures."
+          },
+          "from": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was refused, or failed."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ItemState"
+          },
+          "to": {
+            "type": "string",
+            "description": "The same as `from` when it stays."
+          }
+        }
+      },
+      "MoveIn": {
+        "type": "object",
+        "description": "`POST /api/moves`: what to look at.",
+        "properties": {
+          "of": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryRef"
+            },
+            "description": "Songs, editions or albums; none: the whole library."
+          },
+          "rules": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Rules to try; without them the saved ones."
+          }
+        }
+      },
+      "MovePage": {
+        "type": "object",
+        "description": "A move and some of its files.",
+        "required": [
+          "move",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoveFileDto"
+            }
+          },
+          "move": {
+            "$ref": "#/components/schemas/MoveDto"
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`after` for the next page.",
+            "minimum": 0
+          }
+        }
+      },
+      "MoveRules": {
+        "type": "object",
+        "description": "The rules in force.",
+        "required": [
+          "rules",
+          "default"
+        ],
+        "properties": {
+          "default": {
+            "type": "string",
+            "description": "The ones chorus comes with."
+          },
+          "rules": {
+            "type": "string"
+          }
+        }
+      },
+      "MoveRulesChecked": {
+        "type": "object",
+        "description": "What is wrong with some rules; nothing: they can be used.",
+        "properties": {
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The line, from 1.",
+            "minimum": 0
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MoveRulesIn": {
+        "type": "object",
+        "description": "`POST /api/moves/rules/check`.",
+        "required": [
+          "rules"
+        ],
+        "properties": {
+          "rules": {
+            "type": "string"
           }
         }
       },
@@ -23382,6 +23994,15 @@
                 "duration_ms": {
                   "type": "integer",
                   "format": "int64",
+                  "minimum": 0
+                },
+                "files": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "description": "How many of its songs the server has as files; only the library's list of albums says so.",
                   "minimum": 0
                 },
                 "id": {
@@ -24361,7 +24982,7 @@
           },
           "song": {
             "$ref": "#/components/schemas/SongIs",
-            "description": "The song it is, as every list shows it."
+            "description": "The song it is, as every list shows it; not known yet when the app gave words only."
           },
           "title": {
             "type": "string"
@@ -26111,14 +26732,7 @@
             "items": {
               "$ref": "#/components/schemas/RelatedBy"
             },
-            "description": "Every statement, a band or member before \"similar\". Empty for one known by `through` alone."
-          },
-          "through": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The people both bands have had, or the bands both were in, by name. Absent from servers before 0.0.15."
+            "description": "Every statement, a band or member before \"similar\"."
           }
         }
       },
@@ -27711,7 +28325,8 @@
           "download_dir",
           "download_pattern",
           "download_format",
-          "lyrics_lookup"
+          "lyrics_lookup",
+          "path_rules"
         ]
       },
       "ServerSettingsDto": {
@@ -27766,6 +28381,13 @@
             "format": "int32",
             "description": "Seconds between outbox passes (1–3600); a new listen also starts a pass at once.",
             "minimum": 0
+          },
+          "path_rules": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the library's files belong, for the reorganiser (TAGS-AND-RENAMER.md §Path templates);\n`null` is the rules chorus comes with (`GET /api/moves/rules`)."
           },
           "playlist_dir": {
             "type": [
@@ -27864,6 +28486,13 @@
             ],
             "format": "int32",
             "minimum": 0
+          },
+          "path_rules": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Checked (400 with the line and the reason); `null` goes back to the ones chorus comes with."
           },
           "playlist_dir": {
             "type": [
@@ -29218,6 +29847,17 @@
           "failed_count"
         ],
         "properties": {
+          "asked": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AskedDto",
+                "description": "How much it was asked, for a service chorus keeps a budget for (YouTube)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "failed_count": {
             "type": "integer",
             "format": "int64",
@@ -30441,6 +31081,28 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The user's apps of other APIs that play now (Jellyfin's, Subsonic's), whenever one says something: all of\nthem each time. Apps from before 0.0.15 skip it.",
+            "required": [
+              "apps",
+              "type"
+            ],
+            "properties": {
+              "apps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AppPlaying"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "apps"
+                ]
+              }
+            }
           }
         ],
         "description": "Sync's messages on the event socket."
@@ -30525,6 +31187,26 @@
           "work_mbids",
           "chorus_recording"
         ]
+      },
+      "TagSet": {
+        "type": "object",
+        "description": "A value typed for a field, to be written into many files at once.",
+        "required": [
+          "field",
+          "values"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/TagField"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Empty: the field goes."
+          }
+        }
       },
       "TagWriteApply": {
         "type": "object",
@@ -30666,6 +31348,13 @@
           "of"
         ],
         "properties": {
+          "also": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryRef"
+            },
+            "description": "More of them, written in the same go."
+          },
           "fields": {
             "type": [
               "array",
@@ -30679,6 +31368,16 @@
           "of": {
             "$ref": "#/components/schemas/LibraryRef",
             "description": "A song (all its files), an edition or an album."
+          },
+          "set": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TagSet"
+            },
+            "description": "Values typed by the person, the same for every file, instead of what the library says."
           }
         }
       },

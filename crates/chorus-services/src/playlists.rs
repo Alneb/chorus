@@ -284,6 +284,10 @@ impl Playlists<'_> {
             if i > 0 {
                 tokio::time::sleep(pause).await;
             }
+            if !chorus_providers::stream::budget::may_look() {
+                done.more = false;
+                break;
+            }
             match self.find_entry(e.owner, e.playlist, e.entry, with).await {
                 Ok(FoundEntry::Plays { kept: true, .. }) => done.found += 1,
                 Ok(FoundEntry::NotFound(NotFound::NoProvider)) => {
@@ -357,14 +361,7 @@ impl Playlists<'_> {
         entries: &[PlaylistEntryId],
         place: Place,
     ) -> Result<()> {
-        write(self.store, async |tx| {
-            // Each goes right before the same one (or last), so they end up as given.
-            for entry in entries {
-                tx.move_playlist_entry(user, playlist, *entry, place).await?;
-            }
-            Ok(())
-        })
-        .await
+        write(self.store, async |tx| tx.move_playlist_entries(user, playlist, entries, place).await).await
     }
 
     /// Replace the entries `old` by `new` (renaming when `name` is given), in one transaction:

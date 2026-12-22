@@ -10,7 +10,7 @@ use axum::response::Response;
 use chorus_domain::id::{ArtistId, ReleaseId};
 use chorus_domain::time::UnixMs;
 use chorus_services::Services;
-use chorus_services::model::{Editions, Personal};
+use chorus_services::model::Personal;
 use serde::Serialize;
 
 use crate::ids::{self, SubsonicId};
@@ -74,7 +74,7 @@ pub async fn directory(svc: Services<'_>, p: &Params, f: Format, st: &Personal) 
 async fn artist(svc: Services<'_>, id: ArtistId, st: &Personal) -> Result<Directory, SubsonicError> {
     let row = svc.library().artist(id).await.map_err(|e| internal(&e))?;
     let row = row.ok_or_else(|| SubsonicError::not_found("directory"))?;
-    let albums = svc.library().albums_by_artist(id, Editions::Every).await.map_err(|e| internal(&e))?;
+    let albums = svc.library().albums_that_play(id).await.map_err(|e| internal(&e))?;
     Ok(Directory {
         id: ids::artist(row.uid),
         parent: None,

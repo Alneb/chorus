@@ -8,6 +8,9 @@ export type Theme = (typeof THEMES)[number];
 export type Mode = (typeof MODES)[number];
 export type Layout = (typeof LAYOUTS)[number];
 export type Frame = (typeof FRAMES)[number];
+/** Which part of the library its lists show (ui/Where.svelte). */
+export const WHERES = ["all", "server", "device"] as const;
+export type Where = (typeof WHERES)[number];
 export type Panel = "next" | "lyrics" | "about";
 
 export const THEME_NAMES: Record<Theme, string> = {
@@ -46,6 +49,7 @@ class Prefs {
   playlistFolders = $state(true);
   /** Artist and search pages leave out what isn't in the library. */
   ownedOnly = $state(false);
+  where: Where = $state("all");
 
   constructor() {
     const s = stored();
@@ -65,6 +69,7 @@ class Prefs {
     this.speed = typeof s["speed"] === "number" ? Math.min(200, Math.max(50, s["speed"])) : 100;
     this.playlistFolders = s["playlistFolders"] !== false;
     this.ownedOnly = s["ownedOnly"] === true;
+    this.where = one(WHERES, s["where"], "all");
   }
 
   /** Call once inside a component: keeps <html> and the storage in step. */
@@ -74,8 +79,8 @@ class Prefs {
       root["themeName"] = this.theme;
       if (this.mode === "system") delete root["theme"];
       else root["theme"] = this.mode;
-      const { theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, playlistFolders, ownedOnly } = this;
-      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, playlistFolders, ownedOnly }));
+      const { theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, playlistFolders, ownedOnly, where } = this;
+      localStorage.setItem(KEY, JSON.stringify({ theme, mode, layout, frame, coverColour, panel, beside, besideCover, volume, levelling, crossfade, equaliser, speed, playlistFolders, ownedOnly, where }));
     });
   }
 }

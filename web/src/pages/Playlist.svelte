@@ -7,7 +7,7 @@
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
-  import { add, editable, find, match, move } from "../lib/playlists";
+  import { add, arrange, editable, find, match, move } from "../lib/playlists";
   import { openMenu } from "../lib/ui/actions";
   import { download, ownable } from "../lib/downloads";
   import Fetch from "../lib/ui/Fetch.svelte";
@@ -25,6 +25,7 @@
   import SongTable from "../lib/ui/SongTable.svelte";
   import { songKeys, sorts } from "../lib/ui/sorting.svelte";
   import { standing } from "../lib/standing.svelte";
+  import { OWN } from "../lib/view";
   import { chooseGuess, guessed, trackOf, unasked } from "../lib/song";
   const { id }: { id: Schemas["PlaylistUid"] } = $props();
 
@@ -97,6 +98,12 @@
     }));
   }
 
+  /** What isn't found yet goes last; then the list is looked at in its own order, which is this one. */
+  async function save(rows: readonly Row[], missing: readonly Entry[]): Promise<void> {
+    await arrange(id, [...rows.map((r) => r.entry), ...missing].map((e) => e.id));
+    sorts.set({ playlist: id }, OWN);
+  }
+
   /** Ctrl+V anywhere on the page adds the songs copied before at the end. */
   const pasting = (p: Playlist) => (): (() => void) => {
     const key = (e: KeyboardEvent): void => {
@@ -145,10 +152,15 @@
         <Fetch title={p.name} songs={tracks.map((t) => t.recording)} missing={ownable(tracks).length} start={(format) => download(ownable(tracks), format)} />
         <button type="button" class="round" aria-label="More about {p.name}" onclick={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}><Icon name="more" /></button>
       {/snippet}
-      {#snippet views()}<SortBy view={{ playlist: id }} />{/snippet}
     </PageHead>
     {#if sharing.open === id}<Sharing {id} name={p.name} {members} close={() => { sharing.open = undefined; }} />{/if}
     {#if ruling.open === id && rules !== undefined && rules !== null}<Rules {id} {rules} close={() => { ruling.open = undefined; }} />{/if}
+    {#if rows.length > 1}
+      <div class="order">
+        <SortBy view={{ playlist: id }} />
+        {#if mine && !ordered}<button type="button" class="quiet" onclick={() => { notices.attempt(save(rows, missing)); }}>Save this order</button>{/if}
+      </div>
+    {/if}
     <div {@attach songDrop((t) => { notices.attempt(add(p, t)); }, mine)} {@attach mine ? pasting(p) : undefined}>
     {#if entries.length === 0}
       <p class="soft empty">{#if p.kind === "smart"}No song meets its rules now.{:else}Nothing in it yet. Add songs from their menu (“Add to a playlist…”), or drag them onto this list in the side bar.{/if}</p>
@@ -180,6 +192,17 @@
 <style>
   .soft {
     color: var(--ink-soft);
+  }
+  .order {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 0 28px 12px;
+  }
+  @media (max-width: 720px) {
+    .order {
+      padding: 0 18px 10px;
+    }
   }
   .empty {
     padding: 8px 28px;

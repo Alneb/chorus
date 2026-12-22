@@ -25,7 +25,13 @@ Every genre is a **claim** like any other fact (METADATA.md §6), on a recording
   A bare number (an untranslated ID3v1 code) is dropped.
 - **MusicBrainz:** the genres of a matched release's recordings and group, and of artists. Votes become
   shares of the most voted genre, kept as the claim's confidence. Genres voted down are left out.
-- Any later source (the catalogue, ListenBrainz, Last.fm, Discogs, Bandcamp) only has to state `genre` claims [G-330].
+- **ListenBrainz** (with `--similar-artists`, since it is the same service) [G-330]: the genres people voted for an
+  artist, an album or a song with a MusicBrainz id, 25 ids a question (`/1/metadata/…?inc=tag`), each entity again after
+  half a year. Only tags that are genres (`genre_mbid`): "seen live" isn't one. It reaches what no matched MusicBrainz
+  release speaks for.
+- **The catalogue** [G-330]: an artist's genres, by the Spotify page MusicBrainz names. No votes, so all count alike.
+- **Discogs** is never a claim: its API's answers may not be kept (METADATA.md); its CC0 dumps could be.
+- Last.fm and Bandcamp would only have to state `genre` claims [G-330].
 
 The field policy is `Union`: every value is kept, each with its sources. There is no winner.
 

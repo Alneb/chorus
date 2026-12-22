@@ -6,7 +6,8 @@
 //!
 //! **Recordings**, in order:
 //! 1. both carry MusicBrainz ids and share none → distinct (MusicBrainz already split them);
-//! 2. a shared MBID → merge;
+//! 2. a shared MBID → merge, and so when both were found to be one MusicBrainz recording (by an album's
+//!    track list or an ISRC, never by name alone);
 //! 3. a shared ISRC → merge (one-way key, research/09 A4: the same ISRC is the same recording,
 //!    a different ISRC proves nothing);
 //! 4. different artists, cores or versions → distinct; on one release together at two places →
@@ -208,6 +209,9 @@ impl HeardOn {
 pub struct RecordingFacts<A = i64> {
     /// MusicBrainz recording ids (several after a MusicBrainz merge).
     pub mbids: Vec<String>,
+    /// The MusicBrainz recordings it was found to be, by its album's track list or its ISRC. They join two rows,
+    /// and never keep two apart: MusicBrainz lists many a song twice.
+    pub linked: Vec<String>,
     pub isrcs: Vec<String>,
     /// The credited artists, sorted: the same people whatever the join phrases.
     pub artists: Vec<A>,
@@ -318,6 +322,9 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
     }
     if !a.mbids.is_empty() && !b.mbids.is_empty() {
         return (Verdict::Distinct, Vec::new());
+    }
+    if let Some(m) = shared(&a.linked, &b.linked) {
+        return (Verdict::Merge { confidence: 0.97 }, vec![Evidence::Mbid { value: m.clone() }]);
     }
     if let Some(i) = shared(&a.isrcs, &b.isrcs) {
         return (Verdict::Merge { confidence: 0.99 }, vec![Evidence::Isrc { value: i.clone() }]);
@@ -484,6 +491,7 @@ mod tests {
     fn rec(title: &str, ms: Option<u64>) -> RecordingFacts {
         RecordingFacts {
             mbids: vec![],
+            linked: Vec::new(),
             isrcs: vec![],
             artists: vec![1],
             title: Title::parse(title),
@@ -602,6 +610,7 @@ mod tests {
         assert!(best_match(&song, &[other]).is_none());
         // Name keys work as the artist identity too (the catalogue's artists are not chorus ids).
         let keyed = |title: &str, artist: &str| RecordingFacts {
+            linked: Vec::new(),
             mbids: vec![],
             isrcs: vec![],
             artists: vec![crate::key::NameKey::artist(artist)],

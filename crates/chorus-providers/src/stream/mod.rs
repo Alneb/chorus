@@ -10,6 +10,7 @@
 //! `Arc<dyn StreamProvider>` and tests plug in fakes.
 
 pub mod bandcamp;
+pub mod budget;
 pub mod canned;
 pub mod cover;
 pub mod fetch;
@@ -169,8 +170,9 @@ pub enum StreamError {
     Unavailable(ProviderId, String),
     #[error("{0} took too long")]
     Timeout(ProviderId),
-    /// The breaker is open after repeated failures; calls resume (half-open) at `until`.
-    #[error("{0} is paused after repeated failures")]
+    /// The breaker is open after repeated failures, or the budget ([`budget`]) has no call left for this; calls
+    /// resume at `until`.
+    #[error("{0} is paused for a while")]
     CircuitOpen(ProviderId, UnixMs),
     /// The provider's extractor is failing in a way that looks like breakage.
     #[error("{0}'s extractor is failing: {1}")]

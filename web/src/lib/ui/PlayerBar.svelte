@@ -8,6 +8,7 @@
   import Latin from "./Latin.svelte";
   import Glide from "./Glide.svelte";
   import Heart from "./Heart.svelte";
+  import ServerGet from "./ServerGet.svelte";
   import Icon from "./Icon.svelte";
   import { openMenu, pickDevice } from "./actions";
   import { whereabouts } from "./devices";
@@ -70,7 +71,7 @@
           {#if said !== undefined && !player.elsewhere}<small class="cut away" role="status">{said}</small>
           {:else}<small class="cut faint"><StreamNotice><Source streamed={t.streamed} track={t.id} /> {formatFrom(t)}</StreamNotice></small>{/if}
         </span>
-        <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
+        <ServerGet {t} /><Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
       {:else}
         <small role="status">{said ?? "Nothing playing"}</small>
       {/if}

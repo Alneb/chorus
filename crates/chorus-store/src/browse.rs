@@ -429,7 +429,7 @@ impl Store {
                WHERE t.release_id = ? AND rec.hidden = 0
                  AND NOT EXISTS (SELECT 1 FROM recording_relation x JOIN track o ON o.recording_id = x.to_recording AND o.release_id = t.release_id
                                  WHERE x.from_recording = t.recording_id AND x.kind = 'medley_of')
-               ORDER BY m.position, COALESCE(t.position, 0), rtrim(t.number, '0123456789'),
+               ORDER BY m.position, t.position IS NULL, t.position, rtrim(t.number, '0123456789'),
                         length(t.number), t.number, t.title, t.id"#,
             raw
         )
@@ -551,7 +551,7 @@ impl Store {
                JOIN file f ON f.id = c.file_id
                JOIN library_dir d ON d.id = f.dir_id
                WHERE t.release_id = ?
-               ORDER BY m.position, t.position, c.pick_rank DESC, f.id"#,
+               ORDER BY m.position, t.position IS NULL, t.position, c.pick_rank DESC, f.id"#,
             raw
         )
         .fetch_all(self.reader())

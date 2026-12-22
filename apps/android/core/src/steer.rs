@@ -2,7 +2,7 @@
 //! here, the controls are that device's. (The other app's `apps/chorus/src/player.rs`, for Kotlin.)
 
 use chorus_client_core::audio::Volume;
-use chorus_client_core::connect::Standing;
+use chorus_client_core::connect::{ConnectView, Standing};
 use chorus_client_core::now;
 use chorus_client_core::player::Command;
 use chorus_client_core::playing::{new_seed, toggle_shuffle};
@@ -11,9 +11,11 @@ use chorus_domain::queue::{ContextRef, EntryId, Queue, QueueOp, Repeat};
 use chorus_domain::shuffle::Algorithm;
 use chorus_domain::time::Position;
 use chorus_wire::connect::EndpointId;
+use chorus_wire::plays::AppPlaying;
 
 use crate::live::Live;
-use crate::views::{Again, Device, Part, Player, Queued};
+use crate::shelf::Shelf;
+use crate::views::{Again, Beside, Device, Part, Player, Queued};
 
 /// Songs already played that the queue's screen still shows.
 const PLAYED_SHOWN: usize = 30;
@@ -50,11 +52,27 @@ pub fn view(live: &Live) -> Player {
             Repeat::One => Again::One,
         },
         devices: controls.devices.into_iter().map(Device::from).collect(),
+        beside: connect.apps.iter().map(|a| beside(a, &connect, live, &shelf)).collect(),
         on: on.map(|d| d.name.clone()),
         moving_to: controls.moving_to,
         connected: connect.connected,
         from: queue_view::context_label(queue.source(), &shelf.library),
         problems: [connect.error, snapshot.error, live.problem.borrow().clone()].into_iter().flatten().collect(),
+    }
+}
+
+/// An app of another API, as it stands now.
+fn beside(app: &AppPlaying, connect: &ConnectView, live: &Live, shelf: &Shelf) -> Beside {
+    Beside {
+        device: app.device.to_string(),
+        name: app.name.clone(),
+        title: app.title.clone(),
+        artist: app.artist.clone(),
+        song: app.song.as_deref().map(|t| shelf.named(t)),
+        playing: app.playing,
+        position_ms: connect.position_of(app, live.session.clock.as_ref()),
+        steers: app.steers,
+        volume: app.loud.then(|| app.volume.unwrap_or(100)),
     }
 }
 

@@ -80,6 +80,12 @@ export async function move(id: Uid, entries: readonly EntryId[], before: EntryId
   changes.saw("playlists");
 }
 
+/** Make `entries` the list's own order: every entry of it, as one edit. */
+export async function arrange(id: Uid, entries: readonly EntryId[]): Promise<void> {
+  await move(id, entries, null);
+  notices.say("Saved as the playlist’s own order", { label: "Undo", act: () => undoMine(id, "moved", entries.length) });
+}
+
 /** The newest edits, each still to be taken back. */
 export async function edits(id: Uid): Promise<Edit[]> {
   const page = must(await api.GET("/api/playlists/{id}/history", { params: at(id) }));

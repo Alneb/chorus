@@ -28,6 +28,8 @@ pub enum EntryEdit {
     Removed { entries: Vec<Map<String, Value>> },
     /// One entry moved from `before` to `after` (sort keys).
     Moved { entry: i64, before: String, after: String },
+    /// Several entries moved at once, each with its place before and after.
+    Arranged { entries: Vec<(i64, String, String)> },
     /// One entry was matched by hand: its recording and resolution before and after.
     Matched { entry: i64, before: (Option<i64>, String), after: (Option<i64>, String) },
 }
@@ -41,6 +43,9 @@ impl EntryEdit {
             Self::Moved { entry, before, after } => {
                 Self::Moved { entry: *entry, before: after.clone(), after: before.clone() }
             }
+            Self::Arranged { entries } => {
+                Self::Arranged { entries: entries.iter().map(|(e, b, a)| (*e, a.clone(), b.clone())).collect() }
+            }
             Self::Matched { entry, before, after } => {
                 Self::Matched { entry: *entry, before: after.clone(), after: before.clone() }
             }
@@ -52,7 +57,7 @@ impl EntryEdit {
         match self {
             Self::Added { .. } => "added",
             Self::Removed { .. } => "removed",
-            Self::Moved { .. } => "moved",
+            Self::Moved { .. } | Self::Arranged { .. } => "moved",
             Self::Matched { .. } => "matched",
         }
     }
@@ -61,6 +66,7 @@ impl EntryEdit {
     pub fn count(&self) -> usize {
         match self {
             Self::Added { entries } | Self::Removed { entries } => entries.len(),
+            Self::Arranged { entries } => entries.len(),
             Self::Moved { .. } | Self::Matched { .. } => 1,
         }
     }
@@ -195,6 +201,23 @@ impl WriteTx {
                 .rows_affected();
                 if done == 0 {
                     return Err(changed());
+                }
+            }
+            EntryEdit::Arranged { entries } => {
+                for (entry, before, after) in entries {
+                    let done = sqlx::query!(
+                        "UPDATE playlist_entry SET sort_key = ? WHERE id = ? AND playlist_id = ? AND sort_key = ?",
+                        after,
+                        entry,
+                        p,
+                        before
+                    )
+                    .execute(self.conn())
+                    .await?
+                    .rows_affected();
+                    if done == 0 {
+                        return Err(changed());
+                    }
                 }
             }
             EntryEdit::Matched { entry, before, after } => {

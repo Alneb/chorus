@@ -122,7 +122,7 @@ async fn answer(app: &Arc<JellyfinState>, call: Call) -> Result<Response, Refuse
         if device.allows(scope) { Ok(()) } else { Err(Refused::Forbidden(format!("this device lacks `{scope}`"))) }
     };
     match *path.as_slice() {
-        ["socket"] => socket::open(call).await,
+        ["socket"] => socket::open(app, call, device.id).await,
         ["system" | "users" | "userviews" | "sessions" | "displaypreferences" | "plugins", ..]
             if !plays::is_report(&path) =>
         {

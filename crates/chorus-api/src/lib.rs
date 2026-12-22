@@ -12,6 +12,7 @@
 
 pub mod accounts;
 mod alerts;
+mod apps;
 mod batch;
 pub mod catalog;
 pub mod client_addr;
@@ -40,6 +41,7 @@ mod media;
 pub mod metadata;
 mod mixes;
 pub mod mode;
+mod moves;
 pub mod openapi;
 pub mod pairing;
 pub mod per_user;
@@ -191,6 +193,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))
         .routes(routes!(plays::playing_now))
+        .routes(routes!(apps::steer))
         .routes(routes!(heard::heard_albums))
         .routes(routes!(heard::heard_songs))
         .routes(routes!(heard::heard_artists))
@@ -219,6 +222,12 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(tag_writes::get))
         .routes(routes!(tag_writes::apply))
         .routes(routes!(tag_writes::undo))
+        .routes(routes!(moves::list, moves::preview))
+        .routes(routes!(moves::rules))
+        .routes(routes!(moves::check))
+        .routes(routes!(moves::get))
+        .routes(routes!(moves::apply))
+        .routes(routes!(moves::undo))
         .merge(accounts_routes())
         .routes(routes!(links::unlinked))
         .routes(routes!(links::suspicious))

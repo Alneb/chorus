@@ -8,6 +8,7 @@
 //! live transcodes), so adapters don't each keep a copy of it.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use chorus_domain::audio::Codec;
 use chorus_domain::copy_rule::Network;
@@ -97,6 +98,27 @@ pub enum PlaybackError {
     /// The provider can't give the stream now.
     #[error(transparent)]
     Stream(#[from] StreamError),
+}
+
+/// Asked again sooner than this, a provider that just failed would say the same.
+const FAILED_FOR: Duration = Duration::from_secs(30);
+
+impl PlaybackError {
+    /// The song can't be had now but may be later: when to ask again. `None`: asking again won't help.
+    pub fn again_after(&self) -> Option<Duration> {
+        let Self::Stream(e) = self else { return None };
+        match e {
+            StreamError::CircuitOpen(_, until) => {
+                let wait = until.0.saturating_sub(chorus_providers::http::now().0);
+                Some(Duration::from_millis(u64::try_from(wait).unwrap_or(0)).max(Duration::from_secs(1)))
+            }
+            StreamError::Unavailable(..)
+            | StreamError::Timeout(_)
+            | StreamError::Broken(..)
+            | StreamError::Busy(..) => Some(FAILED_FOR),
+            StreamError::NotFound | StreamError::Unsupported(..) | StreamError::BadRequest(_) => None,
+        }
+    }
 }
 
 /// Plan the delivery of `track` (see the module docs): its best copy.

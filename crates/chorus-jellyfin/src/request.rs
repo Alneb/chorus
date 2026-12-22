@@ -32,6 +32,8 @@ pub enum Refused {
     NotFound(&'static str),
     Bad(String),
     TooMany(Duration),
+    /// A song its service can't give now: when to ask again.
+    NotNow(Duration),
     Internal,
 }
 
@@ -53,6 +55,11 @@ impl IntoResponse for Refused {
             Self::TooMany(wait) => {
                 let wait = [(header::RETRY_AFTER, wait.as_secs().max(1).to_string())];
                 return (StatusCode::TOO_MANY_REQUESTS, wait, "too many attempts; wait a while").into_response();
+            }
+            Self::NotNow(wait) => {
+                let wait = [(header::RETRY_AFTER, wait.as_secs().max(1).to_string())];
+                let why = "the service this song streams from can't give it now";
+                return (StatusCode::SERVICE_UNAVAILABLE, wait, why).into_response();
             }
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error; see the server log".to_owned()),
         };

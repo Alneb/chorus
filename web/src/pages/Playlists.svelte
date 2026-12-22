@@ -13,13 +13,16 @@
   import { menu } from "../lib/ui/menu.svelte";
   import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
-  import { sorts } from "../lib/ui/sorting.svelte";
+  import { playlistKeys, sorts } from "../lib/ui/sorting.svelte";
   import { standing } from "../lib/standing.svelte";
-  import type { Keys } from "../lib/view";
 
   /** The folder that is open; without it, the outermost level. */
   const { at }: { at?: Folder["id"] } = $props();
-  const keys = (p: Playlist): Keys => ({ title: p.name, owner: p.owner, songs: p.entries, added: p.last_added_at, made: p.created_at });
+  /** Words of the name, in any order; found in every folder then. */
+  let words = $state("");
+  const fold = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const seeking = $derived(words.trim() !== "");
+  const matches = (name: string): boolean => fold(words).split(/\s+/).every((w) => fold(name).includes(w));
 
   let folders: readonly Folder[] = $state.raw([]);
   const load = $derived.by(() => {
@@ -73,7 +76,7 @@
 
 {#snippet cards(lists: readonly Playlist[])}
   <div class="grid">
-    {#each sorts.arrange("playlists", lists, keys) as p (p.id)}
+    {#each sorts.arrange("playlists", lists, playlistKeys) as p (p.id)}
       <a href={href({ page: "playlist", id: p.id })}>
         <PlaylistPicture of={p} name={p.name} size={180} />
         <b class="cut">{p.name}</b><small class="cut">{count(p.entries, "song")}{p.access === "owner" ? "" : ` · by ${p.owner}`}</small>
@@ -83,15 +86,23 @@
 {/snippet}
 
 <LibraryHead page="playlists" title={folders.find((f) => f.id === at)?.name}>
-  <SortBy view="playlists" />
   <button type="button" class="quiet roomy" onclick={() => { notices.attempt(askFolder(at ?? null)); }}>New folder</button>
   <button type="button" class="quiet roomy" onclick={choosePlaylistKind}><Icon name="plus" />New playlist</button>
   <button type="button" class="quiet narrow" aria-label="New playlist or folder" onclick={make}><Icon name="plus" />New</button>
 </LibraryHead>
+<div class="over">
+  <input class="field" type="search" placeholder="Search playlists" aria-label="Search playlists" bind:value={words} onkeydown={(e) => { if (e.key === "Escape") words = ""; }} />
+  <SortBy view="playlists" />
+</div>
 <Load {load} last={playlists.last}>
   {#snippet children(all)}
     {@const here = at === undefined ? all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder)) : all.playlists.filter((p) => p.folder === at)}
     {@const inner = foldersIn(all.folders, at ?? null)}
+    {#if seeking}
+      {@const found = all.playlists.filter((p) => matches(p.name))}
+      {@render cards(found)}
+      {#if found.length === 0}<p class="none">No playlist is called that.</p>{/if}
+    {:else}
     {#if at !== undefined}
       <nav aria-label="Folders"><a href="/playlists">Playlists</a>{#each pathTo(all.folders, at) as f (f.id)}<span>/</span><a href={href({ page: "folder", id: f.id })} aria-current={f.id === at ? "page" : undefined}>{f.name}</a>{/each}</nav>
     {/if}
@@ -105,6 +116,7 @@
     {/if}
     {@render cards(here)}
     {#if here.length === 0 && inner.length === 0}<p class="none">Nothing here yet.</p>{/if}
+    {/if}
   {/snippet}
 </Load>
 {#if !standing.guest}<Load on={changes.playlists} load={deletedImports}>
@@ -125,6 +137,17 @@
 </Load>{/if}
 
 <style>
+  .over {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 0 28px 16px;
+  }
+  .over .field {
+    flex: 1;
+    min-width: 0;
+    max-width: 340px;
+  }
   b {
     margin-top: 9px;
   }
@@ -197,6 +220,9 @@
     display: none;
   }
   @media (max-width: 720px) {
+    .over {
+      padding: 0 18px 14px;
+    }
     .roomy {
       display: none;
     }

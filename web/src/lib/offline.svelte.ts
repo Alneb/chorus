@@ -73,8 +73,11 @@ class Offline {
     void invoke("offline_views", { channel: views });
   }
 
+  /** Pressed, and not in the core's answer yet. */
+  #pressed: Readonly<Record<string, boolean | undefined>> = $state.raw({});
+
   kept(kind: PinKind, id: string): boolean {
-    return this.view?.pins.some((p) => p.kind === kind && p.id === id) ?? false;
+    return this.#pressed[`${kind}:${id}`] ?? this.view?.pins.some((p) => p.kind === kind && p.id === id) ?? false;
   }
 
   /** Whether this song plays without the server. */
@@ -83,7 +86,15 @@ class Offline {
   }
 
   async keep(kind: PinKind, id: string, on: boolean): Promise<void> {
-    await invoke("offline_pin", { pin: { kind, id }, on });
+    const key = `${kind}:${id}`;
+    this.#pressed = { ...this.#pressed, [key]: on };
+    try {
+      await invoke("offline_pin", { pin: { kind, id }, on });
+      // The core's own word follows; the press stands for it until then.
+      await new Promise((done) => { setTimeout(done, 1_500); });
+    } finally {
+      this.#pressed = { ...this.#pressed, [key]: undefined };
+    }
   }
 
   /** Try what failed again, now. */

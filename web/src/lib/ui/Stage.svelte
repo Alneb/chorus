@@ -9,6 +9,7 @@
   import Cover from "./Cover.svelte";
   import { whereabouts } from "./devices";
   import Heart from "./Heart.svelte";
+  import ServerGet from "./ServerGet.svelte";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import Latin from "./Latin.svelte";
@@ -91,7 +92,7 @@
     <div class="keys">
       <span class="left">
         {#if t !== undefined}
-          <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
+          <ServerGet {t} /><Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
           <button type="button" class="round" aria-label="More about this song" aria-haspopup="menu" onclick={(e) => { openMenu(e, { kind: "songs", tracks: [t], place: { in: "playing" } }); }}><Icon name="more" /></button>
           <small class="cut"><StreamNotice><Source streamed={t.streamed} track={t.id} /> {formatFrom(t)}</StreamNotice></small>
         {/if}

@@ -1206,10 +1206,43 @@ impl WriteTx {
         entry: PlaylistEntryId,
         place: Place,
     ) -> Result<()> {
+        self.move_playlist_entries(user, playlist, &[entry], place).await
+    }
+
+    /// Move entries to `place`, in the order given: one edit in the playlist's history, however many.
+    pub async fn move_playlist_entries(
+        &mut self,
+        user: UserId,
+        playlist: PlaylistId,
+        entries: &[PlaylistEntryId],
+        place: Place,
+    ) -> Result<()> {
         self.require_entry_edit(user, playlist).await?;
-        if place == Place::Before(entry) {
-            return Ok(());
+        let mut moved = Vec::with_capacity(entries.len());
+        for entry in entries {
+            // Each goes right before the same one (or last), so they end up as given.
+            if place != Place::Before(*entry) {
+                moved.push(self.place_entry(playlist, *entry, place).await?);
+            }
         }
+        let edit = match moved.as_slice() {
+            [] => return Ok(()),
+            [(entry, before, after)] => {
+                crate::merge::EntryEdit::Moved { entry: *entry, before: before.clone(), after: after.clone() }
+            }
+            _ => crate::merge::EntryEdit::Arranged { entries: moved },
+        };
+        self.journal_playlist(user, playlist, &edit, None).await?;
+        self.touched(playlist, Op::Upsert).await
+    }
+
+    /// Give an entry its key at `place`; its row id, and its key before and after.
+    async fn place_entry(
+        &mut self,
+        playlist: PlaylistId,
+        entry: PlaylistEntryId,
+        place: Place,
+    ) -> Result<(i64, String, String)> {
         let before = self.key_of(playlist, entry).await?;
         // Without the moved entry itself, so it lands between the others.
         let (lower, upper) = self.neighbours(playlist, place, Some(entry)).await?;
@@ -1217,9 +1250,7 @@ impl WriteTx {
             .ok_or_else(|| corrupt("sort_key", "neighbours out of order"))?;
         let (k, e) = (key.as_str(), entry.raw());
         sqlx::query!("UPDATE playlist_entry SET sort_key = ? WHERE id = ?", k, e).execute(self.conn()).await?;
-        let edit = crate::merge::EntryEdit::Moved { entry: e, before: before.as_str().to_owned(), after: k.to_owned() };
-        self.journal_playlist(user, playlist, &edit, None).await?;
-        self.touched(playlist, Op::Upsert).await
+        Ok((e, before.as_str().to_owned(), k.to_owned()))
     }
 
     /// Remove entries (owner and editors). Returns how many were removed.

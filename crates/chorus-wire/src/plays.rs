@@ -1,9 +1,9 @@
 //! Raw play events (`POST /api/plays`) and the listens they count (`/api/listens`).
 
-use chorus_domain::id::{ListenUid, RecordingUid, TrackUid};
+use chorus_domain::id::{DeviceUid, ListenUid, RecordingUid, TrackUid};
 use chorus_domain::listen::{EndReason, OriginKind, PlayEventKind};
 use chorus_domain::outbox::{DeliveryState, Sink};
-use chorus_domain::time::UnixMs;
+use chorus_domain::time::{Speed, UnixMs};
 use serde::{Deserialize, Serialize};
 
 use crate::library::{AlbumDto, ArtistDto, TrackDto};
@@ -118,9 +118,41 @@ pub struct PlayingNow {
     pub since: UnixMs,
     /// The device's name.
     pub device: Option<String>,
-    /// The song it is, as every list shows it.
+    /// The song it is, as every list shows it; not known yet when the app gave words only.
     #[serde(default)]
     pub song: SongIs,
+}
+
+/// An app of another API (Jellyfin's, Subsonic's) that plays now. It plays its own queue, so it is no device to
+/// move the music to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AppPlaying {
+    pub device: DeviceUid,
+    /// "Finamp (Pixel 8a)".
+    pub name: String,
+    pub title: String,
+    pub artist: String,
+    /// The song as every list shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song: Option<Box<TrackDto>>,
+    /// Not paused.
+    pub playing: bool,
+    /// Where it was as this was sent; absent when the app only names its song.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<u64>,
+    /// In percent: how fast the position moves on while playing.
+    #[serde(default)]
+    pub speed: Speed,
+    /// 0–100, when it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<u8>,
+    /// It takes play, pause, next, previous and seek now (`POST /api/apps/{device}/command`).
+    #[serde(default)]
+    pub steers: bool,
+    /// It takes a volume too.
+    #[serde(default)]
+    pub loud: bool,
 }
 
 /// `playing` is absent when nothing is.

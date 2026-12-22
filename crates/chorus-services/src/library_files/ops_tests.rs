@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use chorus_domain::id::UserId;
-use chorus_domain::library_op::{ItemChange, ItemState, OpState};
+use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
 use chorus_domain::path::LibRoot;
 use chorus_domain::settings::{LibraryWrites, ServerSettingsPatch};
 use chorus_domain::split::NamePart;
@@ -13,7 +13,7 @@ use chorus_store::testutil::store_with_lib;
 use chorus_store::{Actor, Edit, FileScope, Store, TrackRow};
 
 use super::native::{NativeTags, type_of};
-use super::ops::{OpError, USUAL, apply, plan, recover, undo};
+use super::ops::{Fill, OpError, USUAL, apply, plan, recover, undo};
 use super::rewrite::copy_path;
 use super::tests::{KINDS, song};
 use crate::hearing::Ears;
@@ -69,7 +69,7 @@ impl Bench {
     /// The song renamed by hand, and the plan to write that.
     async fn renamed(&self, title: &str) -> chorus_store::OpRow {
         self.edit(Edit::RenameRecording(self.song().await.recording, title.to_owned())).await;
-        plan(&self.store, self.user, self.album().await, &[TagField::Title]).await.unwrap()
+        plan(&self.store, self.user, &[self.album().await], &Fill::Library(vec![TagField::Title])).await.unwrap()
     }
 }
 
@@ -88,11 +88,11 @@ async fn what_the_library_says_is_previewed_written_and_taken_back() {
     let by = NamePart { name: "William Bevan".into(), join: String::new() };
     b.edit(Edit::GroupArtists(group, vec![by])).await;
 
-    let p = plan(&b.store, b.user, b.album().await, &USUAL).await.unwrap();
+    let p = plan(&b.store, b.user, &[b.album().await], &Fill::Library(USUAL.to_vec())).await.unwrap();
     assert_eq!((p.state, p.counts.planned), (OpState::Planned, 1));
     assert_eq!(std::fs::read(&b.file).unwrap(), was, "a preview writes nothing");
     let item = b.store.library_op_items(p.id, None, None, 10).await.unwrap().remove(0).item;
-    let ItemChange::Tags { changes } = item.change;
+    let ItemChange::Tags { changes } = item.change else { panic!("a change of tags") };
     let title = changes.iter().find(|c| c.field == TagField::Title).unwrap();
     assert_eq!(
         (title.before.as_slice(), title.after.as_slice()),
@@ -112,7 +112,7 @@ async fn what_the_library_says_is_previewed_written_and_taken_back() {
     b.scan().await;
     let after = b.song().await;
     assert_eq!((after.recording, after.album_id, after.title.as_str()), (song.recording, song.album_id, "Archangel"));
-    let again = plan(&b.store, b.user, b.album().await, &USUAL).await.unwrap();
+    let again = plan(&b.store, b.user, &[b.album().await], &Fill::Library(USUAL.to_vec())).await.unwrap();
     assert_eq!((again.counts.planned, again.counts.unchanged), (0, 1));
 
     let back = undo(&b.store, &b.ears, b.user, &p.uuid).await.unwrap();
@@ -124,7 +124,7 @@ async fn what_the_library_says_is_previewed_written_and_taken_back() {
     let last = b.song().await;
     assert_eq!((last.recording, last.album_id, last.title.as_str()), (song.recording, song.album_id, "Old"));
     assert_eq!(b.store.counts().await.unwrap().recordings, 1, "still one song");
-    assert_eq!(b.store.library_ops(10).await.unwrap().len(), 2, "previews aren't history");
+    assert_eq!(b.store.library_ops(OpKind::TagWrite, 10).await.unwrap().len(), 2, "previews aren't history");
 }
 
 #[tokio::test]

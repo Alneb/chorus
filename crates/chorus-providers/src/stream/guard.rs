@@ -13,6 +13,8 @@
 //!   by every user. Interactive calls may spend every token; background jobs
 //!   ([`Priority::Background`], for the discovery jobs to come) leave one in reserve, so a discovery job can't starve a search.
 //!
+//! * **Budget:** YouTube's two providers also share a [`Budget`](super::budget): how much is asked in an hour, and
+//!   the long pauses after a bot check.
 //! * **Skips:** with [`Guarded::with_skips`], a YouTube resolve also asks for the video's skip
 //!   segments (G-256), at the same time, and both are cached together.
 //!
@@ -27,6 +29,7 @@ use chorus_domain::skip::SkipSegment;
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
+use super::budget::{self, Budget, What};
 use super::resolve_cache::ResolveCache;
 use super::skips::SkipSource;
 use super::{
@@ -296,11 +299,18 @@ pub struct Guarded<P> {
     shared: Arc<Shared<P>>,
     priority: Priority,
     skips: Option<Arc<dyn SkipSource>>,
+    /// What may be asked of YouTube, shared by its two providers.
+    budget: Option<Arc<Budget>>,
 }
 
 impl<P> Clone for Guarded<P> {
     fn clone(&self) -> Self {
-        Self { shared: self.shared.clone(), priority: self.priority, skips: self.skips.clone() }
+        Self {
+            shared: self.shared.clone(),
+            priority: self.priority,
+            skips: self.skips.clone(),
+            budget: self.budget.clone(),
+        }
     }
 }
 
@@ -335,7 +345,15 @@ impl<P: StreamProvider> Guarded<P> {
             }),
             priority: Priority::Interactive,
             skips: None,
+            budget: None,
         }
+    }
+
+    /// Ask only within `budget` (YouTube's two providers share one).
+    #[must_use]
+    pub fn with_budget(mut self, budget: Arc<Budget>) -> Self {
+        self.budget = Some(budget);
+        self
     }
 
     /// Ask `source` for the skip segments of every YouTube video resolved.
@@ -367,13 +385,14 @@ impl<P: StreamProvider> Guarded<P> {
 
     /// Ask the catalogue, through its breaker and the bucket.
     async fn guard<T>(&self, call: impl Future<Output = Result<T, StreamError>>) -> Result<T, StreamError> {
-        self.through(&self.shared.breaker, call).await
+        self.through(&self.shared.breaker, What::Look, call).await
     }
 
     /// Run `call` through `breaker` and the bucket.
     async fn through<T>(
         &self,
         breaker: &Mutex<Breaker>,
+        what: What,
         call: impl Future<Output = Result<T, StreamError>>,
     ) -> Result<T, StreamError> {
         let id = self.shared.inner.id();
@@ -394,8 +413,15 @@ impl<P: StreamProvider> Guarded<P> {
             }
             tokio::time::sleep(wait).await;
         }
+        if let Some(b) = &self.budget {
+            // Not a provider failure: the breaker isn't told.
+            b.turn(budget::who(), what).await.map_err(|until| StreamError::CircuitOpen(id, until))?;
+        }
         ticket.asked();
         let out = call.await;
+        if let Some(b) = &self.budget {
+            b.note(what, &out);
+        }
         let outcome = match &out {
             Err(e) if e.trips_breaker() => Outcome::Failure,
             _ => Outcome::Success,
@@ -434,7 +460,7 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
                     Ok(hit)
                 } else {
                     let (out, skips) = tokio::join!(
-                        self.through(&self.shared.playing, self.shared.inner.resolve(r)),
+                        self.through(&self.shared.playing, What::Play, self.shared.inner.resolve(r)),
                         self.skips_of(r)
                     );
                     let out = out.map(|res| Resolved { skips, ..res });
@@ -491,6 +517,11 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
                         reason: b.last_failure().unwrap_or("repeated failures").to_owned(),
                     };
                 }
+            }
+            if let Some(spent) = self.budget.as_ref().map(|b| b.spent())
+                && let Some(until) = spent.plays_until
+            {
+                h.state = ProviderState::Paused { until, reason: spent.why.unwrap_or_default() };
             }
             h
         })

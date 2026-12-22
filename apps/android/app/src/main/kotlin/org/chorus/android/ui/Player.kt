@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +73,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.chorus.android.Heard
+import org.chorus.android.Model
 import uniffi.chorus.Again
+import uniffi.chorus.Beside
+import uniffi.chorus.Button
 import uniffi.chorus.Chorus
 import uniffi.chorus.Place
 import uniffi.chorus.Player
@@ -164,7 +168,8 @@ private fun under(p: Player, song: Song): String = when {
 fun MiniPlayer(heard: Heard, sheets: PlayerSheets) {
   val p = heard.player
   val song = p.song ?: return
-  val core = LocalModel.current.core
+  val model = LocalModel.current
+  val core = model.core
   val colours = LocalColours.current
   val shift = remember { Animatable(0f) }
   val length = song.durationMs.toLong()
@@ -187,10 +192,13 @@ fun MiniPlayer(heard: Heard, sheets: PlayerSheets) {
         Cover(song.cover, song.album, 46.dp)
         Column {
           Text(song.title, style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          Text(under(p, song), style = Type.small, color = if (p.on != null) colours.accent else colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            FromMark(song, p.on != null, says = true)
+            Text(under(p, song), style = Type.small, color = if (p.on != null) colours.accent else colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
         }
       }
-      Press(Glyph.DEVICE, "Choose a device", { menus.devices(p, song, core) }, size = 22.dp, tint = if (p.on != null) colours.accent else colours.ink)
+      Press(Glyph.DEVICE, "Choose a device", { menus.devices(p, song, model) }, size = 22.dp, tint = if (p.on != null) colours.accent else colours.ink)
       PlayButton(p, core::toggle, 24)
       Press(Glyph.NEXT, "Next", core::next, fill = true, size = 22.dp)
     }
@@ -207,9 +215,29 @@ private fun Gone(at: Long, length: Long, modifier: Modifier = Modifier) {
   }
 }
 
-private fun MenuHost.devices(p: Player, song: Song, core: Chorus) = open(
+private fun MenuHost.devices(p: Player, song: Song, model: Model) = open(
   "Play on", song.title, song.cover,
-  p.devices.map { d -> Choice(if (d.chosen) Glyph.CHECK else Glyph.DEVICE, if (d.reconnecting) "${d.name} (reconnecting…)" else d.name) { core.playOn(d.id) } },
+  p.devices.map { d -> Choice(if (d.chosen) Glyph.CHECK else Glyph.DEVICE, if (d.reconnecting) "${d.name} (reconnecting…)" else d.name) { model.core.playOn(d.id) } } +
+    // They play their own queue: nowhere to send the music to, so a tap opens what they play.
+    p.beside.map { a -> Choice(if (a.playing) Glyph.PLAY else Glyph.PAUSE, "${a.name}: ${a.title}") { app(a, model) } },
+)
+
+/** An app of another API that plays, with its buttons if it takes any. */
+fun MenuHost.app(a: Beside, model: Model) = open(
+  a.title,
+  listOfNotNull(a.artist.ifEmpty { null }, a.name, if (a.playing) "playing" else "paused", a.positionMs?.let { clock(it.toLong()) }).joinToString(" · "),
+  a.song?.cover,
+  buildList {
+    if (!a.steers) return@buildList
+    add(if (a.playing) Choice(Glyph.PAUSE, "Pause", fill = true) { model.steer(a, Button.Pause) } else Choice(Glyph.PLAY, "Play", fill = true) { model.steer(a, Button.Play) })
+    add(Choice(Glyph.NEXT, "Next", fill = true) { model.steer(a, Button.Next) })
+    add(Choice(Glyph.PREVIOUS, "Previous", fill = true) { model.steer(a, Button.Previous) })
+    a.positionMs?.let { add(Choice(Glyph.HISTORY, "From the start") { model.steer(a, Button.Seek(0u)) }) }
+    a.volume?.toInt()?.let { now ->
+      add(Choice(Glyph.DEVICE, "Louder ($now%)") { model.steer(a, Button.Volume((now + 10).coerceAtMost(100).toUByte())) })
+      add(Choice(Glyph.DEVICE, "Quieter ($now%)") { model.steer(a, Button.Volume((now - 10).coerceAtLeast(0).toUByte())) })
+    }
+  },
 )
 
 @Composable
@@ -265,10 +293,10 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
   ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.DOWN, "Close the player", { sheets.player.go(false) })
-      Text("Playing from ${p.from}", Modifier.weight(1f).basicMarquee(), style = Type.small, color = colours.soft, textAlign = TextAlign.Center, maxLines = 1)
+      Text("Queue: ${p.from}", Modifier.weight(1f).basicMarquee(), style = Type.small, color = colours.soft, textAlign = TextAlign.Center, maxLines = 1)
       Press(Glyph.MORE, "More about ${song.title}", {
         val rest = core.resting()
-        menus.song(song, listOf(Choice(Glyph.HISTORY, if (rest == null) "Sleep timer" else "Sleep timer: $rest") { menus.sleepTimer(core) }))
+        menus.song(song, listOf(Choice(Glyph.HISTORY, if (rest == null) "Sleep timer" else "Sleep timer: $rest", group = Group.PLAY) { menus.sleepTimer(core) }))
       })
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), Alignment.Center) {
@@ -287,10 +315,8 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
           style = Type.title.copy(fontSize = 24.sp()),
           maxLines = 1,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-          From(song)
-          Text(song.artist, Modifier.basicMarquee(), color = colours.soft, maxLines = 1)
-        }
+        Text(song.artist, Modifier.basicMarquee(), color = colours.soft, maxLines = 1)
+        PlaysFrom(song, p)
         val latin = asked<List<String?>>(song.id, emptyList()) { core.latin(listOf(song.title, song.artist)) }
         if (latin.any { it != null }) Text(
           listOf(latin[0] ?: song.title, latin[1] ?: song.artist).joinToString(" · "),
@@ -298,6 +324,7 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
         )
         Waiting(p.waiting, song.id)
       }
+      ServerButton(listOf(song), song.title) { model.own(Place.Song(song.id)) }
       Press(Glyph.HEART, if (song.loved) "No longer loved" else "Love", { model.love(song) }, fill = song.loved, size = 26.dp, tint = if (song.loved) colours.accent else colours.ink)
     }
     Where(heard, song)
@@ -311,7 +338,7 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
       Row(
         Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Choose a device", role = Role.Button) {
-          menus.devices(p, song, core)
+          menus.devices(p, song, model)
         }.padding(vertical = 10.dp),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
@@ -330,6 +357,28 @@ private fun MenuHost.sleepTimer(core: Chorus) = open(
   "Sleep timer", "Pauses what this phone plays", null,
   core.restChoices().mapIndexed { i, c -> Choice(if (c.chosen) Glyph.CHECK else Glyph.HISTORY, c.name) { core.restAfter(i.toUInt()) } },
 )
+
+/** Your file, a service or this phone, and how it sounds. The copy on this phone has a format of its own. */
+@Composable
+private fun PlaysFrom(song: Song, p: Player) {
+  val core = LocalModel.current.core
+  val colours = LocalColours.current
+  val away = p.on != null
+  val here = song.here && !away
+  // Asked again once it sounds: a stream's format is read as it first plays.
+  val sounds = key(song.id) { asked<String?>(p.waiting, null) { core.sounds(song.id) } }
+  Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    FromMark(song, away, says = false)
+    Text(
+      listOfNotNull(fromWords(song, away), sounds.takeIf { !here }).joinToString(" · "),
+      Modifier.semantics { contentDescription = "Plays from: ${fromWords(song, away)}" },
+      style = Type.small,
+      color = if (song.streams != null && !here) colours.accent else colours.soft,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
 
 /** Why it doesn't sound yet, once that takes longer than a moment. */
 @Composable

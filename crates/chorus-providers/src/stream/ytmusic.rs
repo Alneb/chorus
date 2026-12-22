@@ -44,6 +44,10 @@ impl YtMusic {
         if let Some(n) = &self.native {
             match n.search(q.text(), scope, q.limit()).await {
                 Ok(items) => return Ok(hits_from_items(ID, &items)),
+                // Refused for asking too much: the sidecar would only ask once more from the same address.
+                Err(e) if super::budget::refuses(&e.to_string()) => {
+                    return Err(StreamError::Unavailable(ID, e.to_string()));
+                }
                 Err(e) => {
                     tracing::warn!(provider = %ID, scope = ?scope, error = %e, "native search failed; the sidecar answers");
                 }

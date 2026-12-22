@@ -4,6 +4,7 @@
   import { album, artist, edition, fullAlbum, groupInfo, type Track } from "../lib/data";
   import { count, source, span } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
+  import { download, ownable } from "../lib/downloads";
   import { downloadAlbum, onFile, playListed, saveAlbum, type Listed } from "../lib/found";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
@@ -86,6 +87,8 @@
         <Load extra load={whole}>{#snippet children(of)}<Heart {of} title={a.name} also={partly?.some((t) => t.play.kind !== "ours") === true && known?.at !== undefined ? () => { notices.attempt(saveAlbum(known.at ?? "")); } : undefined} /><KeepHere kind="album" id={of.id} title={a.name} />{/snippet}</Load>
         {#if known?.at !== undefined}
           <Fetch title={a.name} songs={known.tracks.flatMap((t) => (t.play.kind === "ours" ? [t.play.track.recording] : []))} missing={known.tracks.filter((t) => !onFile(t)).length} start={(format) => downloadAlbum(known.at ?? "", format)} />
+        {:else}
+          <Fetch title={a.name} songs={tracks.map((t) => t.recording)} missing={ownable(tracks).length} start={(format) => download(ownable(tracks), format)} />
         {/if}
         <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "album", album: { id: a.id, name: a.name, artist: a.artist, artist_id: a.artist_id ?? null } }); }}><Icon name="more" /></button>
       {/snippet}
@@ -106,7 +109,8 @@
           {#if w === undefined}Nobody could be asked for songs that may be missing here.
           {:else if w.saving === "looking"}Looking for the songs that are missing…
           {:else if missing.length > 0}{count(missing.length, "song")} of it {missing.length === 1 ? "isn’t" : "aren’t"} here, by the list of {source(w.list_from)}.
-          {:else if w.list_from !== "ours"}Every song of it is here, by the list of {source(w.list_from)}.{/if}
+          {:else if w.list_from === "ours"}Nobody could say for sure which songs this album has: these are the ones here.
+          {:else}Every song of it is here, by the list of {source(w.list_from)}.{/if}
         </p>
         {#if w !== undefined && missing.length > 0 && remembered !== id}
           <ListedSongs source={{ kind: "album", id }} tracks={sorts.arrange("album", w.tracks, listedKeys)} only={(t) => !onFile(t)} cover={w.cover_url ?? a.cover_url} />

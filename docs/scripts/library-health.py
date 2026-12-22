@@ -4,7 +4,9 @@ Usage: library-health.py DB [--list N]
 Counts, each with its first N rows (default 10): albums whose owned songs stand on several editions, and whether one
 is only a piece of another; albums of one artist and name that stand twice; owned songs MusicBrainz doesn't know;
 owned editions without a year; songs whose title or album says another version than their row; live songs that point at no song; uploads with words of the uploader in
-their title. Open the database read-only: a copy, or the live file of a server that runs.
+their title; and, of the visible albums of the library, the songs without a number, the albums that mix
+numbered and unnumbered songs, a number given twice on one disc, holes in the numbers, and streams that stand
+beside a numbered song of their own name. Open the database read-only: a copy, or the live file of a server that runs.
 """
 import argparse
 import re
@@ -68,7 +70,49 @@ def named(rows):
     return [f"{r[2]} - {r[1]} [{r[0]}, {r[3]}]" for r in rows]
 
 
+def numbers(q):
+    """The classes of missing and doubtful track numbers: (what, rows)"""
+    albums, names = {}, {}
+    for release, title, disc, position, number, song, artist, ours in q("""
+            select r.id, a.text, m.position, t.position, t.number, t.title, p.artist_id,
+                   exists (select 1 from copy c where c.track_id = t.id and c.kind = 'local')
+            from release r join release_alias a on a.release_id = r.id and a.is_primary = 1
+            join track t on t.release_id = r.id join medium m on m.id = t.medium_id
+            join recording s on s.id = t.recording_id and s.hidden = 0
+            left join artist_credit_part p on p.credit_id = t.credit_id and p.position = 0
+            where r.owned = 1 and r.hidden = 0
+              and not exists (select 1 from recording_relation x where x.from_recording = t.recording_id and x.kind = 'medley_of')
+            order by r.id, m.position, t.position is null, t.position, t.id"""):
+        albums.setdefault(release, []).append((disc, position, number, song, artist, ours))
+        names[release] = f"{title} [{release}]"
+    bare, mixed, none, again, holes, doubles = [], [], [], [], [], []
+    for release, songs in albums.items():
+        name = names[release]
+        numbered = [s for s in songs if s[1] is not None or s[2] is not None]
+        loose = [s for s in songs if s[1] is None and s[2] is None]
+        bare += [f"{name}: {s[3]} ({'file' if s[5] else 'stream'})" for s in loose]
+        if loose:
+            (mixed if numbered else none).append(f"{name}: {len(loose)} of {len(songs)}")
+        places = [(s[0], s[1]) for s in numbered if s[1] is not None]
+        again += [f"{name}: disc {d}, {n}" for d, n in sorted(set(p for p in places if places.count(p) > 1))]
+        for disc in sorted({d for d, _ in places}):
+            has = {n for d, n in places if d == disc}
+            gone = [n for n in range(1, max(has)) if n not in has]
+            if gone:
+                holes.append(f"{name}: disc {disc} lacks {', '.join(map(str, gone[:12]))}{'…' if len(gone) > 12 else ''}")
+        plain = lambda s: re.sub(r"\W+", " ", s.casefold()).strip()
+        there = {(plain(s[3]), s[4]) for s in numbered}
+        doubles += [f"{name}: {s[3]}" for s in loose if not s[5] and (plain(s[3]), s[4]) in there]
+    yield "songs of ours, or streams beside them, without a number", bare
+    yield "albums that mix numbered and unnumbered songs", mixed
+    yield "albums without any number", none
+    yield "numbers given twice on one disc", again
+    yield "discs with holes in their numbers (often songs that aren't here)", holes
+    yield "streams beside a numbered song of the same name", doubles
+
+
 def checks(q):
+    yield from numbers(q)
     yield "albums of ours with several editions", list(split_editions(q))
     yield "albums of ours that stand twice", twice(q)
     yield "songs of ours without a MusicBrainz id", named(songs(q, "r.owned = 1 and r.mbid is null"))

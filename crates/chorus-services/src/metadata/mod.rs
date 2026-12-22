@@ -6,6 +6,7 @@
 //! * [`matching`]: which release of a source ours is; the background sweep.
 //! * [`catalogue`]: which catalogue track a song is.
 //! * [`albums`]: a whole album and an artist's albums, from the first source that has them.
+//! * [`numbers`]: which place each song has on its album.
 //! * [`identify`]: which recording a file sounds like.
 //! * [`pictures`]: articles, covers and portraits.
 //!
@@ -22,6 +23,7 @@ pub use matching::LookedUp;
 pub mod explore;
 #[cfg(any(test, feature = "test-util"))]
 pub mod fixed;
+pub mod genres;
 pub mod identify;
 pub mod matching;
 #[cfg(test)]
@@ -29,9 +31,12 @@ mod matching_tests;
 pub mod neighbours;
 #[cfg(test)]
 mod neighbours_tests;
+pub mod numbers;
 pub mod pictures;
 #[cfg(test)]
 mod pictures_tests;
+pub mod relations;
+pub mod songs;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -40,8 +45,9 @@ use std::sync::Arc;
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::aliases::{AliasBook, Relation};
-use chorus_metadata::lookup::{Capabilities, MetadataSource, SourceError};
+use chorus_metadata::lookup::{Capabilities, GenreShare, MetadataSource, SourceError};
 use chorus_metadata::model::{ArtistField, FieldId, RecordKind, RecordRef, Source};
+use chorus_metadata::relations::Relations;
 use chorus_store::{Store, StoreError};
 
 use crate::discover::cache::AnswerCache;
@@ -63,6 +69,8 @@ pub trait AnySource: Send + Sync {
     fn inside<'a>(&'a self, of: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
     fn best_known<'a>(&'a self, artist: &'a RecordRef, limit: usize) -> Answer<'a, Vec<Record>>;
     fn artists_at<'a>(&'a self, pages: &'a [String]) -> Answer<'a, Vec<(String, String)>>;
+    fn genres_of<'a>(&'a self, kind: RecordKind, ids: &'a [String]) -> Answer<'a, Vec<(String, Vec<GenreShare>)>>;
+    fn relations_of<'a>(&'a self, of: &'a RecordRef, kept: Option<&'a str>) -> Answer<'a, Option<Relations>>;
 }
 
 impl<S: MetadataSource> AnySource for S {
@@ -89,6 +97,12 @@ impl<S: MetadataSource> AnySource for S {
     }
     fn artists_at<'a>(&'a self, pages: &'a [String]) -> Answer<'a, Vec<(String, String)>> {
         Box::pin(MetadataSource::artists_at(self, pages))
+    }
+    fn genres_of<'a>(&'a self, kind: RecordKind, ids: &'a [String]) -> Answer<'a, Vec<(String, Vec<GenreShare>)>> {
+        Box::pin(self.genres(kind, ids))
+    }
+    fn relations_of<'a>(&'a self, of: &'a RecordRef, kept: Option<&'a str>) -> Answer<'a, Option<Relations>> {
+        Box::pin(self.relations(of, kept))
     }
 }
 

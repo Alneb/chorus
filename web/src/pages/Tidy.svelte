@@ -10,9 +10,11 @@
   import Credits from "../lib/ui/tidy/Credits.svelte";
   import Questions from "../lib/ui/tidy/Questions.svelte";
   import Sources from "../lib/ui/tidy/Sources.svelte";
+  import ManyTags from "../lib/ui/tidy/ManyTags.svelte";
+  import MoveFiles from "../lib/ui/tidy/MoveFiles.svelte";
   import WrittenTags from "../lib/ui/tidy/WrittenTags.svelte";
-  const { tab }: { tab: TidyTab } = $props();
-  const TABS: [TidyTab, string, IconName][] = [["todo", "To decide", "check"], ["changes", "Changes", "history"], ["names", "Artist names", "person"], ["sources", "Sources", "globe"]];
+  const { tab, admin }: { tab: TidyTab; admin: boolean } = $props();
+  const TABS: [TidyTab, string, IconName][] = [["todo", "To decide", "check"], ["changes", "Changes", "history"], ["names", "Artist names", "person"], ["files", "Files", "folder"], ["sources", "Sources", "globe"]];
 </script>
 
 <PageHead title="Tidy up"><p class="soft">{curation.open === 0 ? "Nothing needs you right now." : `${count(curation.open, "question")} for you.`}</p></PageHead>
@@ -31,6 +33,15 @@
       <legend>How a line of artists is read</legend>
       <p>“Simon &amp; Garfunkel” is one artist, “Burial + Four Tet” are two. A rule here decides the lines chorus can’t.</p>
       <Credits />
+    </fieldset>
+  {:else if tab === "files"}
+    <fieldset>
+      <legend>Tags of many songs</legend>
+      <ManyTags />
+    </fieldset>
+    <fieldset>
+      <legend>Where files belong</legend>
+      <MoveFiles {admin} />
     </fieldset>
   {:else}
     <fieldset>

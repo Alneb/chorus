@@ -347,8 +347,8 @@ impl WriteTx {
         let added = sqlx::query!(
             "INSERT INTO track (uuid, release_id, medium_id, recording_id, position, number, title, credit_id, duration_ms)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (release_id, recording_id) DO UPDATE SET number = excluded.number
-                WHERE track.number IS NULL AND excluded.position IS NULL AND excluded.number IS NOT NULL",
+             ON CONFLICT (release_id, recording_id) DO UPDATE SET number = excluded.number, position = excluded.position, medium_id = excluded.medium_id
+                WHERE track.position IS NULL AND track.number IS NULL AND excluded.number IS NOT NULL",
             uuid,
             rel,
             medium,

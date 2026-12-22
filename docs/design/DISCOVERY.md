@@ -271,7 +271,7 @@ pub trait StreamProvider: Send + Sync {
 
 | Provider | Search | Resolve | Format served | Notes |
 |---|---|---|---|---|
-| YouTube Music | **native Rust InnerTube client** (`stream::innertube`, p50 390 ms; session 014), ytmusicapi in the sidecar as the fallback; filtered `songs`, `albums`, `artists` pages | yt-dlp in-process: first only as the clients its own list says need no JavaScript (`visionos` in December 2026; 2 requests, ~1 s), then its default for what those can't play (6 requests, p50 2.6 s with deno), never after a bot check or a rate limit, whose session is thrown away (an age check, by contrast, is the song's and pauses nothing) (a URL cache until 10 min before expiry; the top song pre-resolved) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
+| YouTube Music | **native Rust InnerTube client** (`stream::innertube`, p50 390 ms; session 014), ytmusicapi in the sidecar as the fallback; filtered `songs`, `albums`, `artists` pages | yt-dlp in-process: first only as the clients its own list says need no JavaScript (`visionos` in December 2026; 2 requests, ~1 s), then its default for what those can't play (6 requests, p50 2.6 s with deno), never after a bot check or a rate limit, whose session is thrown away (an age check, by contrast, is the song's and pauses nothing) (a URL cache until 10 min before expiry) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
 | YouTube | yt-dlp `ytsearchN:`, the last tier only | same | Opus 251 | uploads that aren't on YouTube Music (rips, live sets); ranked below songs |
 | SoundCloud | its search API through yt-dlp's extractor in the sidecar (0.2–0.35 s warm, B2) | in-process (0.7–1.2 s) | AAC 160 over HLS, remuxed to `.m4a` with `-c copy` | key on the numeric track id |
 | Bandcamp | direct HTTP `bcsearch_public_api/1/autocomplete_elastic` (0.37 s) | native: the track page's `data-tralbum` (1.1 s); yt-dlp as the fallback | MP3 128 | the stream is a preview-quality copy; a purchase is the real one (M5) |
@@ -280,7 +280,7 @@ pub trait StreamProvider: Send + Sync {
   native Rust first (no Python start, no queue behind resolves: 8 concurrent searches p50 0.96 s
   against the sidecar's 2.7 s); resolve stays in yt-dlp (the JS challenge and the page are the
   cost, and they churn). Resolved URLs are cached until 10 minutes before they expire, two
-  resolves of one id share a call, each search pre-resolves its top song, and the sidecar and the
+  resolves of one id share a call, and the sidecar and the
   native client warm up at boot. PyO3 and the Rust `yt-dlp`/`youtube_dl` wrappers were measured
   and rejected (the wrappers are 1.0–1.6 s slower per resolve).
 - **Isolation:** each adapter has its own circuit breaker (3 failures in 60 s → open for 5
@@ -293,6 +293,15 @@ pub trait StreamProvider: Send + Sync {
   §3). A half-open probe whose caller gave up after the provider was asked counts as a failure.
   Playing has a breaker of its own beside the catalogue's (search, albums, artists): YouTube asks for
   a sign-in at single videos while its search goes on answering, and neither stops the other.
+- **YouTube's budget** (`stream::budget`, every number at its top): YouTube and YouTube Music see one address, which
+  other programs at home use too, so their searches, resolves and the updater's canary share one budget. Somebody
+  waiting is served evenly, 1 call a second after a burst of 5. What nobody waits for gets 100 calls an hour
+  (downloads, the next song), chorus's own look-ups 40 of them, and neither gets any once an hour had 250. After a bot
+  check or a 429 all of that pauses for 30 minutes, then an hour, up to 8; plays are tried again one at a time after
+  1, 2, 5, 15 and 30 minutes, until one works. The pause and the counts survive a restart
+  (`extract/youtube-budget.json`), and Server > Outside services shows them. A download put off this way is no try of
+  the song's; a look-up isn't started, so no song is written off as not found. A search no longer resolves its top
+  song ahead, and a queue only its next one.
 - **Part of an answer:** when only some providers answered a song's search and the answers decide
   nothing, the song isn't written off as "not found": it is kept as failed and asked again a day later.
 - **Rate:** one bucket per provider (YouTube Music 5 req/s, the others 2 req/s), shared by every

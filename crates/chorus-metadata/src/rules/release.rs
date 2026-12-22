@@ -275,7 +275,7 @@ pub enum Decision {
 }
 
 /// An album, and neither a collection, a concert nor any other special kind.
-fn is_plain_album(r: &Record) -> bool {
+pub fn is_plain_album(r: &Record) -> bool {
     let said = |f| r.values(FieldId::ReleaseGroup(f));
     said(ReleaseGroupField::PrimaryType).next() == Some("album")
         && said(ReleaseGroupField::SecondaryType).next().is_none()

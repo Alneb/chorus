@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use chorus_domain::time::Position;
 use chorus_wire::connect::{EndpointId, EndpointView, PlayerView, Remote};
+use chorus_wire::plays::AppPlaying;
 use tokio::sync::mpsc;
 
 use crate::clock::Clock;
@@ -27,6 +28,9 @@ pub struct ConnectView {
     /// This client's endpoint.
     pub endpoint: Option<EndpointId>,
     pub devices: Vec<EndpointView>,
+    /// The person's apps of other APIs that play now, and when they were told of on our own clock.
+    pub apps: Vec<AppPlaying>,
+    pub apps_heard: Duration,
     pub player: PlayerView,
     /// When `player` came, on our own clock ([`Clock::monotonic`]).
     pub heard: Duration,
@@ -39,6 +43,14 @@ impl ConnectView {
     /// This endpoint is the active player.
     pub fn active_here(&self) -> bool {
         self.endpoint.is_some() && self.player.active == self.endpoint
+    }
+
+    /// Where `app` is now, when it says where it is.
+    pub fn position_of(&self, app: &AppPlaying, clock: &dyn Clock) -> Option<u64> {
+        let since = if app.playing { clock.monotonic().saturating_sub(self.apps_heard) } else { Duration::ZERO };
+        let at = app.position_ms?.saturating_add(app.speed.over(millis(since)));
+        let length = app.song.as_ref().and_then(|s| s.duration_ms);
+        Some(length.map_or(at, |length| at.min(length)))
     }
 
     /// Another endpoint is the active player.

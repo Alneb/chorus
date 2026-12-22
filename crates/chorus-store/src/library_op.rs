@@ -91,13 +91,13 @@ fn hash32(bytes: Option<Vec<u8>>) -> Option<[u8; 32]> {
 }
 
 impl Store {
-    /// The newest changes of one person's server, previews never applied left out.
-    pub async fn library_ops(&self, limit: u32) -> Result<Vec<OpRow>> {
-        let limit = i64::from(limit);
-        let ids = sqlx::query_scalar!(
-            r#"SELECT id AS "id!: i64" FROM library_op WHERE state <> 'planned' ORDER BY id DESC LIMIT ?"#,
-            limit
+    /// The newest changes of one kind, previews never applied left out.
+    pub async fn library_ops(&self, kind: OpKind, limit: u32) -> Result<Vec<OpRow>> {
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM library_op WHERE kind = ? AND state <> 'planned' ORDER BY id DESC LIMIT ?",
         )
+        .bind(kind.as_str())
+        .bind(limit)
         .fetch_all(self.reader())
         .await?;
         let mut out = Vec::with_capacity(ids.len());
@@ -383,6 +383,21 @@ impl WriteTx {
                 .execute(self.conn())
                 .await?;
             self.record(Change::Release { id: Id::from_raw(at.release), op: Op::Upsert });
+        }
+        // The number too, unless a person moved the song by hand.
+        if let Some(number) = f.tags.track {
+            let done = sqlx::query(
+                "UPDATE track SET position = ?1, number = ?2 WHERE id = ?3 AND position IS NOT ?1
+                   AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'track' AND o.id = track.id)",
+            )
+            .bind(i64::from(number))
+            .bind(f.tags.edition.number.clone().unwrap_or_else(|| number.to_string()))
+            .bind(at.track)
+            .execute(self.conn())
+            .await?;
+            if done.rows_affected() > 0 {
+                self.record(Change::Release { id: Id::from_raw(at.release), op: Op::Upsert });
+            }
         }
         Ok(Some(Placed { release: Some(at.release), recording: at.recording, track: at.track }))
     }

@@ -10,6 +10,8 @@
   /** Once this menu has closed: what it does may open the next one. */
   const after = (act: () => void) => (): void => { setTimeout(act); };
   const anchor = { getBoundingClientRect: () => menu.at };
+  const quick = $derived(menu.items.filter((i) => i.quick === true));
+  const rest = $derived(menu.items.filter((i) => i.quick !== true));
   const sheet = new MediaQuery("max-width: 720px");
 </script>
 
@@ -29,12 +31,24 @@
           <div {...wrapperProps} class:sheet={sheet.current}>
             <div {...props} class="menu">
               {#if sheet.current && menu.heading !== ""}<p class="heading cut">{menu.heading}</p>{/if}
-              {#each menu.items as item, i (i)}
-                {#if item.split === true}<DropdownMenu.Separator class="split" />{/if}
+              {#if quick.length > 0}
+                <div class="quick">
+                  {#each quick as item, i (i)}
+                    <DropdownMenu.Item onSelect={after(item.act)} textValue={item.label}>
+                      {#snippet child({ props: row })}
+                        <div {...row} class="one" class:checked={item.checked} aria-current={item.checked}><Icon name={item.icon ?? "more"} size={21} fill={item.checked === true || item.icon === "play"} /><small>{item.label.replace("…", "")}</small></div>
+                      {/snippet}
+                    </DropdownMenu.Item>
+                  {/each}
+                </div>
+              {/if}
+              {#each rest as item, i (i)}
+                {#if item.group !== undefined && item.group !== ""}<p class="group">{item.group}</p>
+                {:else if item.split === true}<DropdownMenu.Separator class="split" />{/if}
                 <DropdownMenu.Item onSelect={after(item.act)} textValue={item.label}>
                   {#snippet child({ props: row })}
                     <div {...row} class="item" class:checked={item.checked} aria-current={item.checked}>
-                      {#if item.icon !== undefined}<Icon name={item.icon} size={18} />{:else if menu.items.some((i) => i.icon !== undefined)}<span class="no-icon"></span>{/if}
+                      {#if item.icon !== undefined}<Icon name={item.icon} size={18} />{:else if rest.some((i) => i.icon !== undefined)}<span class="no-icon"></span>{/if}
                       <span class="cut">{item.label}</span>
                     </div>
                   {/snippet}
@@ -52,7 +66,7 @@
   .menu {
     /* Bits UI gives its wrapper the same: above fixed table headers and the phone's player. */
     z-index: 35;
-    min-width: 210px;
+    min-width: 264px;
     max-width: 320px;
     max-height: min(420px, 80vh);
     overflow: auto;
@@ -61,6 +75,34 @@
     border-radius: var(--radius-panel);
     background: color-mix(in oklab, var(--ink) 7%, var(--panel));
     box-shadow: 0 12px 34px rgb(0 0 0 / 0.35);
+  }
+  .quick {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 4px;
+  }
+  .one {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: 5px;
+    padding: 10px 2px;
+    border-radius: 9px;
+    text-align: center;
+    cursor: default;
+    outline: none;
+  }
+  .one small {
+    line-height: 1.2;
+  }
+  .one:global([data-highlighted]) {
+    background: var(--hover);
+  }
+  .group {
+    padding: 9px 12px 3px;
+    color: var(--ink-soft);
+    font-size: var(--size-small);
   }
   .item {
     display: flex;
