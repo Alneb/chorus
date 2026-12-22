@@ -70,11 +70,11 @@ data class Offer(val shelves: List<Suggested> = emptyList(), val read: Boolean =
 /** The player's last word, and when it came: while it plays, time moves the position on. */
 data class Heard(val player: Player, val at: Long) {
   fun position(now: Long = SystemClock.elapsedRealtime()): Long =
-    player.positionMs.toLong() + if (player.playing) now - at else 0
+    player.positionMs.toLong() + if (player.playing) (now - at) * player.speed.toLong() / 100 else 0
 }
 
 private val QUIET = Player(
-  song = null, remembered = false, playing = false, waiting = false, positionMs = 0u, volume = 100u,
+  song = null, remembered = false, playing = false, waiting = false, positionMs = 0u, speed = 100u, volume = 100u,
   shuffled = false, again = uniffi.chorus.Again.OFF, devices = emptyList(), on = null, movingTo = null,
   connected = false, from = "", problems = emptyList(),
 )

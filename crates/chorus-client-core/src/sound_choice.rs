@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use chorus_domain::time::Speed;
+
 use crate::audio::sound::{CROSSFADES, Preset, ReplayGain, Sound, SoundSettings};
 use crate::format::capital;
 use crate::prefs::{self, PrefsError};
@@ -35,14 +37,16 @@ pub struct SoundMenu {
     pub level: Choices,
     pub crossfade: Choices,
     pub equaliser: Choices,
+    pub speed: Choices,
 }
 
-/// One of the three, for a client that steps through them.
+/// One of them, for a client that steps through them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Knob {
     Level,
     Crossfade,
     Equaliser,
+    Speed,
 }
 
 impl Knob {
@@ -51,6 +55,7 @@ impl Knob {
             Self::Level => "Loudness",
             Self::Crossfade => "Crossfade",
             Self::Equaliser => "Equalizer",
+            Self::Speed => "Speed",
         }
     }
 
@@ -61,6 +66,7 @@ impl Knob {
             Self::Level => SoundChoice::Level(to),
             Self::Crossfade => SoundChoice::Crossfade(to),
             Self::Equaliser => SoundChoice::Equaliser(to),
+            Self::Speed => SoundChoice::Speed(to),
         }
     }
 }
@@ -71,6 +77,7 @@ impl SoundMenu {
             Knob::Level => &self.level,
             Knob::Crossfade => &self.crossfade,
             Knob::Equaliser => &self.equaliser,
+            Knob::Speed => &self.speed,
         }
     }
 }
@@ -82,6 +89,7 @@ pub enum SoundChoice {
     Level(u32),
     Crossfade(u32),
     Equaliser(u32),
+    Speed(u32),
 }
 
 /// Before the first song: how it sounded last time.
@@ -96,6 +104,7 @@ pub fn menu(sound: &Sound) -> SoundMenu {
         level: choices(&ReplayGain::ALL, s.replaygain, |r| capital(r.label())),
         crossfade: choices(&CROSSFADES, s.crossfade_s, seconds),
         equaliser: choices(&Preset::ALL, Preset::of(s.equaliser).unwrap_or(Preset::Off), |p| capital(p.label())),
+        speed: choices(&Speed::ALL, s.speed, times),
     }
 }
 
@@ -105,6 +114,16 @@ pub fn choose(sound: &Sound, files: &Path, to: SoundChoice) -> Result<SoundMenu,
     sound.set(settings);
     prefs::save(&file(files), &settings)?;
     Ok(menu(sound))
+}
+
+/// "1.25×".
+fn times(speed: Speed) -> String {
+    let (whole, part) = (speed.percent() / 100, speed.percent() % 100);
+    let part = format!("{part:02}");
+    match part.trim_end_matches('0') {
+        "" => format!("{whole}×"),
+        part => format!("{whole}.{part}×"),
+    }
 }
 
 fn file(files: &Path) -> PathBuf {
@@ -139,6 +158,7 @@ fn changed(mut s: SoundSettings, to: SoundChoice) -> SoundSettings {
         SoundChoice::Level(i) => s.replaygain = at(&ReplayGain::ALL, i).unwrap_or(s.replaygain),
         SoundChoice::Crossfade(i) => s.crossfade_s = at(&CROSSFADES, i).unwrap_or(s.crossfade_s),
         SoundChoice::Equaliser(i) => s.equaliser = at(&Preset::ALL, i).map_or(s.equaliser, Preset::bands),
+        SoundChoice::Speed(i) => s.speed = at(&Speed::ALL, i).unwrap_or(s.speed),
     }
     s
 }
@@ -153,9 +173,13 @@ mod tests {
         let sound = Sound::default();
         restore(&sound, dir.path());
         assert_eq!(menu(&sound).level.now, 1, "every song equally loud");
-        for to in
-            [SoundChoice::Level(2), SoundChoice::Crossfade(3), SoundChoice::Equaliser(1), SoundChoice::Equaliser(99)]
-        {
+        for to in [
+            SoundChoice::Level(2),
+            SoundChoice::Crossfade(3),
+            SoundChoice::Equaliser(1),
+            SoundChoice::Equaliser(99),
+            SoundChoice::Speed(4),
+        ] {
             choose(&sound, dir.path(), to).unwrap();
         }
         assert_eq!(
@@ -167,6 +191,8 @@ mod tests {
         restore(&again, dir.path());
         let seen = menu(&again);
         assert_eq!((seen.level.now, seen.crossfade.now, seen.equaliser.now), (2, 3, 1));
+        assert_eq!(again.settings().speed.percent(), 150);
+        assert_eq!(seen.speed.names, ["0.5×", "0.75×", "1×", "1.25×", "1.5×", "1.75×", "2×"]);
         assert_eq!((seen.crossfade.names[3].as_str(), seen.equaliser.names[1].as_str()), ("6 seconds", "More bass"));
     }
 }

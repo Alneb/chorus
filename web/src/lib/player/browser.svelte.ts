@@ -7,7 +7,7 @@ import { live, type Order, type Shared } from "../live.svelte";
 import { notices } from "../notices.svelte";
 import { prefs } from "../prefs.svelte";
 import { canMix, Deck, levelled, source } from "./deck";
-import { CROSSFADES, leadsInto, PRESETS, startsNow } from "./effects";
+import { CROSSFADES, leadsInto, PRESETS, SPEEDS, startsNow } from "./effects";
 import type { SoundMenu } from "./sound";
 import { waitsAfter } from "./loading";
 import { atEnd, gapSaid, patience, pauseBefore, PREPARES, startAt, TRIES } from "./onward";
@@ -178,6 +178,7 @@ export class BrowserPlayer extends Queued implements Player {
     });
     this.#mediaKeys();
     this.#equalise();
+    this.#deck.pace(prefs.speed);
     window.addEventListener("pagehide", () => {
       if (this.#begun && !this.#deck.paused) this.#log.note({ kind: "paused", at: this.#at() });
       if (!this.#heard) this.#tellGap();
@@ -353,15 +354,22 @@ export class BrowserPlayer extends Queued implements Player {
       level: { names: [off, "Every song about as loud"], now: prefs.levelling ? 1 : 0 },
       crossfade: { names: canMix ? CROSSFADES.map((s) => (s === 0 ? off : `${s.toString()} seconds`)) : [off], now: canMix ? Math.max(0, CROSSFADES.findIndex((s) => s === prefs.crossfade)) : 0 },
       equaliser: { names: PRESETS.map((p) => p.name), now: Math.max(0, PRESETS.findIndex((p) => p.name === prefs.equaliser)) },
+      speed: { names: SPEEDS.map((s) => `${(s / 100).toString()}×`), now: Math.max(0, SPEEDS.findIndex((s) => s === prefs.speed)) },
     });
   }
 
   setSound(kind: keyof SoundMenu, which: number): Promise<SoundMenu> {
     if (kind === "level") prefs.levelling = which > 0;
     else if (kind === "crossfade") prefs.crossfade = CROSSFADES[which] ?? 0;
+    else if (kind === "speed") prefs.speed = SPEEDS[which] ?? 100;
     else prefs.equaliser = PRESETS[which]?.name ?? PRESETS[0].name;
     this.#level();
     this.#equalise();
+    if (kind === "speed") {
+      this.#deck.pace(prefs.speed);
+      this.#place();
+      this.#report();
+    }
     return this.sound();
   }
 
@@ -810,7 +818,7 @@ export class BrowserPlayer extends Queued implements Player {
   #on(event: SeatEvent): Act | null {
     const [seat, act] = next(this.#seat, event);
     this.#seat = seat;
-    if (act === "claim") live.send({ type: "claim", position_ms: Math.round(this.position), entry: this.#current()?.id ?? null });
+    if (act === "claim") live.send({ type: "claim", position_ms: Math.round(this.position), entry: this.#current()?.id ?? null, speed: prefs.speed });
     else if (act === "report") this.#report();
     else if (act === "silence") {
       this.#waitsNoMore();
@@ -834,6 +842,7 @@ export class BrowserPlayer extends Queued implements Player {
       position_ms: this.#at(),
       entry: this.#current()?.id ?? null,
       volume: Math.round(prefs.volume),
+      speed: prefs.speed,
     });
   }
 
@@ -874,7 +883,7 @@ export class BrowserPlayer extends Queued implements Player {
     if (view.volume !== null && view.volume !== undefined) this.#loudThere.heard(view.volume);
     if (this.#behind) void this.#refresh().catch(() => undefined);
     // The other device reports now and then; in between, the clock runs here.
-    this.#head.said(view.position_ms, view.playing, Date.now());
+    this.#head.said(view.position_ms, view.playing, Date.now(), view.speed);
     const show = (): void => {
       this.position = Math.min(this.#head.at(Date.now()), this.duration || Infinity);
     };
@@ -994,6 +1003,6 @@ export class BrowserPlayer extends Queued implements Player {
   /** Where the song is: the browser counts on from there by itself. */
   #place(): void {
     if (!("mediaSession" in navigator) || !("setPositionState" in navigator.mediaSession)) return;
-    navigator.mediaSession.setPositionState(placeOf(this.position, this.duration));
+    navigator.mediaSession.setPositionState(placeOf(this.position, this.duration, this.elsewhere ? this.#shared?.speed : prefs.speed));
   }
 }

@@ -4070,17 +4070,20 @@ export interface components {
             playing: boolean;
             /** Format: int64 */
             position_ms: number;
-            /** @enum {string} */
-            type: "state";
+            /** @description In percent: how fast the position moves on until the next report. */
+            speed?: components["schemas"]["Speed"];
             /**
              * Format: int32
              * @description 0–100.
              */
             volume?: number | null;
+            /** @enum {string} */
+            type: "state";
         } | {
             entry?: components["schemas"]["EntryId"] | null;
             /** Format: int64 */
             position_ms: number;
+            speed?: components["schemas"]["Speed"];
             /** @enum {string} */
             type: "claim";
         } | {
@@ -6255,6 +6258,8 @@ export interface components {
              *     (the two clocks may disagree, so don't subtract `at`).
              */
             position_ms: number;
+            /** @description In percent: how fast the position moves on while playing. */
+            speed?: components["schemas"]["Speed"];
             /**
              * Format: int32
              * @description The player's volume, 0–100, once it said.
@@ -7751,6 +7756,11 @@ export interface components {
             superseded_claims: number;
         };
         /**
+         * Format: int32
+         * @description How fast a song is played, in percent of how it was recorded. The pitch stays.
+         */
+        Speed: number;
+        /**
          * @description `POST /api/library/release-groups/{id}/split`: these editions become their own album. At least
          *     one edition stays. Undoable while nothing new uses the new album.
          */
@@ -8836,6 +8846,7 @@ export type SchemaSourceLinkIn = components['schemas']['SourceLinkIn'];
 export type SchemaSourceLinkOut = components['schemas']['SourceLinkOut'];
 export type SchemaSourceState = components['schemas']['SourceState'];
 export type SchemaSourceStatus = components['schemas']['SourceStatus'];
+export type SchemaSpeed = components['schemas']['Speed'];
 export type SchemaSplitEditions = components['schemas']['SplitEditions'];
 export type SchemaSplitTracks = components['schemas']['SplitTracks'];
 export type SchemaStanding = components['schemas']['Standing'];

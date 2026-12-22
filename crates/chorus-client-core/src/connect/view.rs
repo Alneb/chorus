@@ -50,7 +50,7 @@ impl ConnectView {
     /// server's own clock plays no part (a phone's may be minutes off).
     pub fn position(&self, clock: &dyn Clock) -> Position {
         let since = if self.player.playing { clock.monotonic().saturating_sub(self.heard) } else { Duration::ZERO };
-        Position(self.player.position_ms.saturating_add(millis(since)))
+        Position(self.player.position_ms.saturating_add(self.player.speed.over(millis(since))))
     }
 }
 

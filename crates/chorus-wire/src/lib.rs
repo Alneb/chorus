@@ -55,6 +55,8 @@ pub(crate) fn present<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'d
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::time::Speed;
+
     use crate::connect::{ClientMsg, Command, ConnectFailure, ConnectOut, EndpointId, Epoch, Handoff, Remote};
     use crate::library::{Page, TrackDto};
     use crate::sync::{Push, SyncPush};
@@ -90,7 +92,14 @@ mod tests {
         let stop: Command = serde_json::from_str(r#"{"kind":"stop"}"#).unwrap();
         assert_eq!(stop, Command::Handoff(Handoff::Stop { epoch: Epoch(0) }), "a server from before epochs");
         let old = r#"{"type":"state","playing":true,"position_ms":5,"entry":null}"#;
-        let state = ClientMsg::State { epoch: None, playing: true, position_ms: 5, entry: None, volume: None };
+        let state = ClientMsg::State {
+            epoch: None,
+            playing: true,
+            position_ms: 5,
+            entry: None,
+            volume: None,
+            speed: Speed::default(),
+        };
         assert_eq!(serde_json::from_str::<ClientMsg>(old).unwrap(), state, "a client from before epochs");
     }
 

@@ -41,11 +41,18 @@ impl Client {
     }
 
     fn claim(&self, hub: &Hub, at: i64) {
-        self.say(hub, ClientMsg::Claim { position_ms: 0, entry: None }, at);
+        self.say(hub, ClientMsg::Claim { position_ms: 0, entry: None, speed: Speed::default() }, at);
     }
 
     fn report(&self, hub: &Hub, epoch: Epoch, playing: bool, position_ms: u64, at: i64) -> Option<SavePosition> {
-        let msg = ClientMsg::State { epoch: Some(epoch), playing, position_ms, entry: None, volume: None };
+        let msg = ClientMsg::State {
+            epoch: Some(epoch),
+            playing,
+            position_ms,
+            entry: None,
+            volume: None,
+            speed: Speed::default(),
+        };
         self.say(hub, msg, at)
     }
 
@@ -422,7 +429,11 @@ fn a_connection_that_cannot_keep_up_is_closed_not_thinned_out() {
     let hub = Hub::new();
     let (phone, mut desk, _) = phone_plays(&hub);
     for i in 0..OUTBOX + 10 {
-        phone.say(&hub, ClientMsg::Claim { position_ms: 0, entry: None }, 2_000 + i64::try_from(i).unwrap());
+        phone.say(
+            &hub,
+            ClientMsg::Claim { position_ms: 0, entry: None, speed: Speed::default() },
+            2_000 + i64::try_from(i).unwrap(),
+        );
     }
     assert_eq!(desk.drain().len(), OUTBOX, "everything up to the full outbox");
     assert!(matches!(desk.rx.try_recv(), Err(mpsc::error::TryRecvError::Disconnected)));
@@ -432,7 +443,14 @@ fn a_connection_that_cannot_keep_up_is_closed_not_thinned_out() {
 fn clients_from_before_epochs_still_work() {
     let hub = Hub::new();
     let (mut old, mut desk) = (Client::join(&hub, "old phone", 0), Client::join(&hub, "desk", 0));
-    let state = |playing| ClientMsg::State { epoch: None, playing, position_ms: 0, entry: None, volume: None };
+    let state = |playing| ClientMsg::State {
+        epoch: None,
+        playing,
+        position_ms: 0,
+        entry: None,
+        volume: None,
+        speed: Speed::default(),
+    };
     old.say(&hub, state(true), 1);
     assert_eq!(view(&hub, 1).active, Some(old.id), "playing takes over");
     old.drain();
@@ -545,8 +563,14 @@ fn a_lost_players_position_is_not_the_next_songs() {
     let (phone, _desk, epoch) = phone_plays(&hub);
     let mut q = Queue::default();
     q.apply(QueueOp::Replace { tracks: vec![Uid::from_u128(1), Uid::from_u128(2)], start: 0 }).unwrap();
-    let at_first =
-        ClientMsg::State { epoch: Some(epoch), playing: true, position_ms: 60_000, entry: q.current(), volume: None };
+    let at_first = ClientMsg::State {
+        epoch: Some(epoch),
+        playing: true,
+        position_ms: 60_000,
+        entry: q.current(),
+        volume: None,
+        speed: Speed::default(),
+    };
     phone.say(&hub, at_first, 2_000);
     assert_eq!(hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000)), Some(SavePosition(63_000)));
     let second = q.entries()[1].id;

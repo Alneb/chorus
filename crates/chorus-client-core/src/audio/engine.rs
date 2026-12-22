@@ -23,13 +23,14 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use chorus_domain::num::index;
-use chorus_domain::time::Position;
+use chorus_domain::time::{Position, Speed};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::convert::Conformer;
 use super::decode::{DecodeError, Spec, TrackDecoder};
 use super::sound::{Chain, Sound, TrackSound};
 use super::source;
+use super::stretch::Stretch;
 use super::{AudioBackend, BackendEvent, LoadId, Source, Volume};
 
 /// The sample ring holds this much audio: the decode thread's head start.
@@ -73,6 +74,8 @@ enum MarkKind {
     Advance,
     /// Nothing follows.
     End,
+    /// The same track goes on at the marker's speed.
+    Speed,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -82,6 +85,8 @@ struct Marker {
     generation: u64,
     load: LoadId,
     kind: MarkKind,
+    /// How fast what follows is.
+    speed: Speed,
 }
 
 /// From the renderer to the worker (which turns them into [`BackendEvent`]s).
@@ -119,12 +124,14 @@ impl std::fmt::Debug for Renderer {
 struct Current {
     load: LoadId,
     start_ms: u64,
-    frames: u64,
+    /// Hundredths of a frame of the song itself, whatever time they took.
+    played: u64,
+    speed: Speed,
 }
 
 impl Current {
     fn position_ms(&self, rate: u32) -> u64 {
-        self.start_ms + self.frames * 1_000 / u64::from(rate)
+        self.start_ms + self.played * 10 / u64::from(rate)
     }
 }
 
@@ -247,7 +254,7 @@ impl Renderer {
             i += n;
             self.consumed += n as u64;
             if let Some(c) = self.current.as_mut() {
-                c.frames += (n / self.spec.channels) as u64;
+                c.played += (n / self.spec.channels) as u64 * u64::from(c.speed.percent());
             }
         }
     }
@@ -262,15 +269,24 @@ impl Renderer {
     fn apply(&mut self, m: Marker) {
         let rate = self.spec.rate;
         let note = match m.kind {
+            MarkKind::Speed => {
+                if let Some(c) = self.current.as_mut() {
+                    c.speed = m.speed;
+                }
+                return;
+            }
             MarkKind::Start { start_ms, announce } => {
-                self.current = Some(Current { load: m.load, start_ms, frames: 0 });
+                self.current = Some(Current { load: m.load, start_ms, played: 0, speed: m.speed });
                 if !announce {
                     return;
                 }
                 Note::Started { load: m.load }
             }
             MarkKind::Advance => {
-                let Some(prev) = self.current.replace(Current { load: m.load, start_ms: 0, frames: 0 }) else { return };
+                let Some(prev) = self.current.replace(Current { load: m.load, start_ms: 0, played: 0, speed: m.speed })
+                else {
+                    return;
+                };
                 self.publish(prev);
                 Note::Advanced { from: prev.load, ended_at: prev.position_ms(rate), load: m.load }
             }
@@ -393,6 +409,8 @@ struct Worker {
     next: Option<(LoadId, Option<Track>)>,
     /// ReplayGain, crossfade, equaliser.
     chain: Chain,
+    /// The last of the chain: how fast it plays.
+    stretch: Stretch,
     /// The described loads still in use (the current one, the preload).
     sounds: Vec<(LoadId, TrackSound)>,
 }
@@ -575,6 +593,8 @@ impl Worker {
         self.staged.clear();
         self.staged_from = 0;
         self.chain.clear();
+        self.stretch.clear();
+        self.stretch.set_speed(self.chain.speed());
         self.generation = generation;
         self.starting = None;
     }
@@ -593,7 +613,8 @@ impl Worker {
     /// A marker at the end of what is written and staged.
     fn mark(&mut self, load: LoadId, kind: MarkKind) {
         let pending = (self.staged.len() - self.staged_from) as u64;
-        let m = Marker { at: self.written + pending, generation: self.generation, load, kind };
+        let m =
+            Marker { at: self.written + pending, generation: self.generation, load, kind, speed: self.stretch.speed() };
         if matches!(kind, MarkKind::Start { .. }) {
             self.starting = Some(m.at);
         }
@@ -627,7 +648,14 @@ impl Worker {
         };
         match block {
             Ok((samples, ended)) => {
-                self.staged = self.chain.block(samples, &self.sound_of(load));
+                let samples = self.chain.block(samples, &self.sound_of(load));
+                let speed = self.chain.speed();
+                if speed != self.stretch.speed() {
+                    self.finish_stretch(load);
+                    self.stretch.set_speed(speed);
+                    self.mark(load, MarkKind::Speed);
+                }
+                self.staged.extend(self.stretch.block(samples));
                 if ended {
                     self.track_ended();
                 }
@@ -649,18 +677,39 @@ impl Worker {
             // A crossfade starts the next track now, its first seconds mixed with this one's
             // last; else this one plays out and the next joins it without a gap.
             if !self.chain.start_mix(&self.sound_of(t.load), &self.sound_of(load)) {
-                self.staged.append(&mut self.chain.release());
+                self.release();
             }
+            self.finish_stretch(t.load);
             self.mark(load, MarkKind::Advance);
             self.previous = Some(t);
             self.current = Some(next);
         } else {
             // A preload still opening comes too late for a gapless join: the player will load it.
             self.next = None;
-            self.staged.append(&mut self.chain.release());
+            self.release();
+            self.finish_stretch(t.load);
             self.mark(t.load, MarkKind::End);
             self.current = Some(t);
         }
+    }
+
+    /// What the chain held back for a crossfade that won't be.
+    fn release(&mut self) {
+        let held = self.chain.release();
+        self.staged.extend(self.stretch.block(held));
+    }
+
+    /// What the stretch still holds plays as it was recorded.
+    fn finish_stretch(&mut self, load: LoadId) {
+        let rest = self.stretch.finish();
+        if rest.is_empty() {
+            return;
+        }
+        let speed = self.stretch.speed();
+        self.stretch.set_speed(Speed::default());
+        self.mark(load, MarkKind::Speed);
+        self.stretch.set_speed(speed);
+        self.staged.extend(rest);
     }
 
     fn position(&self) -> Position {
@@ -729,6 +778,7 @@ pub(crate) fn engine(spec: Spec) -> (Engine, Renderer, UnboundedReceiver<Backend
         opening: None,
         next: None,
         chain: Chain::new(sound.clone(), spec.rate, spec.channels),
+        stretch: Stretch::new(spec.rate, spec.channels),
         sounds: Vec::new(),
     };
     let handle = std::thread::Builder::new().name("chorus-audio-decode".into()).spawn(move || worker.run()).ok();
@@ -829,6 +879,10 @@ impl AudioBackend for Engine {
         let ms = self.shared.pos_ms.load(Ordering::Acquire);
         let g2 = self.shared.pos_generation.load(Ordering::Acquire);
         if g1 == g2 && g1 == generation { Position(ms) } else { target }
+    }
+
+    fn speed(&self) -> Speed {
+        self.sound.settings().speed
     }
 }
 

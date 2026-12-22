@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use chorus_domain::id::ReleaseUid;
 use chorus_domain::loudness::Loudness;
 use chorus_domain::num::{float, narrow};
+use chorus_domain::time::Speed;
 use serde::{Deserialize, Serialize};
 
 /// The equaliser's band centres, Hz (ISO octaves).
@@ -56,6 +57,7 @@ pub struct SoundSettings {
     pub crossfade_s: u8,
     /// Each band's gain in dB ([`BANDS`]); all zero is off.
     pub equaliser: [i8; 10],
+    pub speed: Speed,
 }
 
 impl SoundSettings {
@@ -359,6 +361,10 @@ impl Chain {
             self.equaliser.tune(now.equaliser, self.rate, self.channels);
         }
         self.settings = now;
+    }
+
+    pub fn speed(&self) -> Speed {
+        self.sound.settings().speed
     }
 
     /// Samples to hold back for a crossfade.

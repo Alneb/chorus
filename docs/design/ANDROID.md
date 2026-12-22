@@ -184,5 +184,5 @@ In this order, each shipped by itself:
 | 6 | Music that goes on when the queue ends | Finamp ("radio") | **built**: the server adds 25 songs like the last one when that one starts (`keep_playing`), so every app has it; the switch is at the queue's foot and in the settings |
 | 7 | Queues played before, to go back to | Finamp | **built**: the server remembers the last 20 of each person (`past_queue`), listed under "Played before" in the queue |
 | 8 | A home page whose shelves can be chosen and ordered | Finamp | **built**: Settings, "Home page"; kept on the phone (`ui/Shelves.kt`) |
-| 9 | Speed; a short fade on pause [G-255] | Finamp | the fade is **built**, for every app with the shared player: 150 ms down on a pause, 30 ms up on going on (`engine.rs`). Speed: not yet |
+| 9 | Speed; a short fade on pause [G-255] | Finamp | the fade is **built**, for every app with the shared player: 150 ms down on a pause, 30 ms up on going on (`engine.rs`). Speed: **built** in the sound settings, 0.5× to 2× at the same pitch (`audio/stretch.rs`), and in the browser |
 | 10 | A widget; a black theme | Auxio, Finamp | the theme Mono, dark, is black; no widget |

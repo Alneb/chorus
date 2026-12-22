@@ -27,7 +27,7 @@ use chorus_domain::id::TrackUid;
 use chorus_domain::listen::{EndReason, EventSeq, PlayEventKind, PlayId};
 use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, Repeat};
 use chorus_domain::skip::SkipSegment;
-use chorus_domain::time::{DurationMs, Position, UnixMs};
+use chorus_domain::time::{DurationMs, Position, Speed, UnixMs};
 use chorus_wire::queue::{Edit, QueueDto};
 use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
@@ -104,6 +104,8 @@ pub struct Snapshot {
     /// The position at `position_at` (the clock's monotonic time); extrapolate while playing.
     pub position: Position,
     pub position_at: Duration,
+    /// How fast it moves on from there.
+    pub speed: Speed,
     /// The song's length, where it is known: the position never runs past it.
     pub length: Option<DurationMs>,
     pub volume: Volume,
@@ -216,6 +218,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         transport: Transport::Idle,
         position: Position(0),
         position_at: parts.clock.monotonic(),
+        speed: Speed::default(),
         length: None,
         volume: Volume::default(),
         error: None,
@@ -483,6 +486,7 @@ impl Actor {
             transport: self.transport,
             position: self.position(),
             position_at: self.clock.monotonic(),
+            speed: self.backend.speed(),
             length: self.current.as_ref().and_then(|c| c.skips.duration),
             volume: self.volume,
             error: self.error.clone(),

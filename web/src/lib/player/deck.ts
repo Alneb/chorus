@@ -239,6 +239,15 @@ export class Deck {
     else this.#mixOn();
   }
 
+  /** In percent, for the song that is on and those after it. A browser keeps the pitch. */
+  pace(percent: number): void {
+    for (const { sound } of [this.#now, this.#next]) {
+      // A song put on begins at the default.
+      sound.defaultPlaybackRate = percent / 100;
+      sound.playbackRate = percent / 100;
+    }
+  }
+
   equalise(bands: readonly number[]): void {
     this.#equaliser.tune(bands);
   }

@@ -30,7 +30,7 @@ use std::sync::Mutex;
 use chorus_domain::entity::User;
 use chorus_domain::id::{DeviceUid, Id};
 use chorus_domain::queue::EntryId;
-use chorus_domain::time::UnixMs;
+use chorus_domain::time::{Speed, UnixMs};
 /// The messages themselves are wire types (chorus-wire), shared with the clients.
 pub use chorus_wire::connect::{
     ClientMsg, Command, ConnectFailure, ConnectOut, EndpointId, EndpointView, Epoch, Handoff, InstanceId, PlayerView,
@@ -123,6 +123,7 @@ struct Heard {
     at: UnixMs,
     entry: Option<EntryId>,
     volume: Option<u8>,
+    speed: Speed,
     /// Not playing since.
     paused: UnixMs,
 }
@@ -130,7 +131,15 @@ struct Heard {
 impl Default for Heard {
     fn default() -> Self {
         let never = UnixMs(0);
-        Self { playing: false, position_ms: 0, at: never, entry: None, volume: None, paused: never }
+        Self {
+            playing: false,
+            position_ms: 0,
+            at: never,
+            entry: None,
+            volume: None,
+            speed: Speed::default(),
+            paused: never,
+        }
     }
 }
 
@@ -138,7 +147,7 @@ impl Heard {
     /// Where the player is at `now`, if it played on.
     fn position(&self, now: UnixMs) -> u64 {
         let since = if self.playing { u64::try_from(now.0 - self.at.0).unwrap_or(0) } else { 0 };
-        self.position_ms + since
+        self.position_ms + self.speed.over(since)
     }
 }
 
@@ -254,6 +263,7 @@ impl Room {
             // Until it sounds there the music is still on its way, and nobody is told that it plays.
             moving_to: self.session.moving_to().or(self.starting.map(|s| s.by)).map(|s| s.who),
             volume: self.heard.volume,
+            speed: self.heard.speed,
         }
     }
 
@@ -604,15 +614,15 @@ impl Hub {
                 room.announce(conn, device, now)?;
                 Ok(None)
             }
-            ClientMsg::State { epoch, playing, position_ms, entry, volume } => {
+            ClientMsg::State { epoch, playing, position_ms, entry, volume, speed } => {
                 let who = room.speaker(conn)?;
-                let said = Heard { playing, position_ms, at: now, entry, volume, paused: now };
+                let said = Heard { playing, position_ms, at: now, entry, volume, speed, paused: now };
                 Ok(room.report(who, epoch, said, now))
             }
-            ClientMsg::Claim { position_ms, entry } => {
+            ClientMsg::Claim { position_ms, entry, speed } => {
                 let who = room.speaker(conn)?;
                 room.claim(who, now);
-                room.heard = Heard { playing: true, position_ms, at: now, entry, volume: None, paused: now };
+                room.heard = Heard { playing: true, position_ms, at: now, entry, volume: None, speed, paused: now };
                 room.tell_player(now);
                 Ok(Some(SavePosition(position_ms)))
             }

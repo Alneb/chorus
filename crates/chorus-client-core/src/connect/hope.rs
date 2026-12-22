@@ -59,7 +59,7 @@ impl Hope {
         if (told.active, told.epoch) != (self.view.active, self.view.epoch) {
             return true;
         }
-        let run = if self.view.playing { millis(now.saturating_sub(self.at)) } else { 0 };
+        let run = if self.view.playing { self.view.speed.over(millis(now.saturating_sub(self.at))) } else { 0 };
         let there = if told.entry == self.was && told.entry != self.view.entry {
             false
         } else {

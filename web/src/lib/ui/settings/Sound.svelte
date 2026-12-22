@@ -3,7 +3,7 @@
   import { notices } from "../../notices.svelte";
   import { player } from "../../player";
   import type { SoundMenu } from "../../player/sound";
-  const ROWS = [["level", "Loudness"], ["crossfade", "Songs run into each other"], ["equaliser", "Equalizer"]] as const;
+  const ROWS = [["level", "Loudness"], ["crossfade", "Songs run into each other"], ["equaliser", "Equalizer"], ["speed", "Speed"]] as const;
   let menu: SoundMenu | undefined = $state.raw();
   notices.attempt(player.sound().then((m) => { menu = m; }));
   function choose(kind: keyof SoundMenu, which: number): void {

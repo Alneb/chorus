@@ -11,6 +11,7 @@ export interface SoundMenu {
   level: Choices;
   crossfade: Choices;
   equaliser: Choices;
+  speed: Choices;
 }
 
 export const readSound = (): Promise<SoundMenu> => invoke("sound");

@@ -41,6 +41,7 @@ pub fn view(live: &Live) -> Player {
         playing: controls.playing,
         waiting: controls.waiting,
         position_ms: controls.position_ms,
+        speed: controls.speed.percent(),
         volume: controls.volume,
         shuffled: queue.shuffle().is_some(),
         again: match queue.repeat() {

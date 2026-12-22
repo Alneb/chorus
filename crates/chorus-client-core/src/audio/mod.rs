@@ -13,7 +13,7 @@
 use std::fmt::Debug;
 use std::path::PathBuf;
 
-use chorus_domain::time::Position;
+use chorus_domain::time::{Position, Speed};
 
 pub mod convert;
 pub mod decode;
@@ -23,6 +23,7 @@ pub mod output;
 pub mod sound;
 pub mod source;
 pub mod spectrum;
+mod stretch;
 #[cfg(any(test, feature = "test-util"))]
 pub mod test_audio;
 
@@ -148,4 +149,8 @@ pub trait AudioBackend: Send + Debug {
     fn set_volume(&mut self, volume: Volume);
     /// The position in the current load.
     fn position(&self) -> Position;
+    /// How fast it moves.
+    fn speed(&self) -> Speed {
+        Speed::default()
+    }
 }

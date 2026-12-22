@@ -10,7 +10,7 @@ use chorus_client_core::now::{self, Device};
 use chorus_client_core::player::{Command, Snapshot};
 use chorus_client_core::sound_choice::{self, SoundChoice, SoundMenu};
 use chorus_domain::queue::{Queue, QueueOp};
-use chorus_domain::time::Position;
+use chorus_domain::time::{Position, Speed};
 use chorus_wire::connect::EndpointId;
 use chorus_wire::queue::QueueDto;
 use serde::{Deserialize, Serialize};
@@ -69,6 +69,8 @@ pub struct View {
     playing: bool,
     waiting: bool,
     position_ms: u64,
+    /// In percent.
+    speed: Speed,
     volume: u8,
     devices: Vec<Device>,
     elsewhere: bool,
@@ -117,6 +119,7 @@ fn view(core: &Core, sent: &mut Option<Arc<Queue>>) -> View {
         playing: controls.playing,
         waiting: controls.waiting,
         position_ms: controls.position_ms,
+        speed: controls.speed,
         volume: controls.volume,
         devices: controls.devices,
         elsewhere: controls.away,
@@ -207,6 +210,7 @@ mod tests {
             transport: Transport::Paused,
             position: Position(0),
             position_at: std::time::Duration::ZERO,
+            speed: Speed::default(),
             length: None,
             volume: Volume::MAX,
             error: None,

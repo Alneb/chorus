@@ -3,7 +3,7 @@
 
 use chorus_domain::id::DeviceUid;
 use chorus_domain::queue::EntryId;
-use chorus_domain::time::UnixMs;
+use chorus_domain::time::{Speed, UnixMs};
 use serde::{Deserialize, Serialize};
 
 use crate::queue::QueueDto;
@@ -114,9 +114,17 @@ pub enum ClientMsg {
         /// 0–100.
         #[serde(default)]
         volume: Option<u8>,
+        /// In percent: how fast the position moves on until the next report.
+        #[serde(default)]
+        speed: Speed,
     },
     /// The user pressed play here: the sender is the player from now on.
-    Claim { position_ms: u64, entry: Option<EntryId> },
+    Claim {
+        position_ms: u64,
+        entry: Option<EntryId>,
+        #[serde(default)]
+        speed: Speed,
+    },
     /// A `start` arrived and is being carried out: the old player may stop.
     Ack { epoch: Epoch },
     /// The player, in its turn, can't play the song: nothing sounds. Playback that was just handed to it goes back
@@ -181,6 +189,9 @@ pub struct PlayerView {
     /// The player's volume, 0–100, once it said.
     #[serde(default)]
     pub volume: Option<u8>,
+    /// In percent: how fast the position moves on while playing.
+    #[serde(default)]
+    pub speed: Speed,
 }
 
 /// Something that happened to the session that the user should hear about.

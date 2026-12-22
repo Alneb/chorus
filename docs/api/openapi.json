@@ -16341,11 +16341,9 @@
                 "format": "int64",
                 "minimum": 0
               },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "state"
-                ]
+              "speed": {
+                "$ref": "#/components/schemas/Speed",
+                "description": "In percent: how fast the position moves on until the next report."
               },
               "volume": {
                 "type": [
@@ -16355,6 +16353,12 @@
                 "format": "int32",
                 "description": "0–100.",
                 "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "state"
+                ]
               }
             }
           },
@@ -16380,6 +16384,9 @@
                 "type": "integer",
                 "format": "int64",
                 "minimum": 0
+              },
+              "speed": {
+                "$ref": "#/components/schemas/Speed"
               },
               "type": {
                 "type": "string",
@@ -23537,6 +23544,10 @@
             "description": "Position at `at`, the moment this was sent: extrapolate from its arrival while playing\n(the two clocks may disagree, so don't subtract `at`).",
             "minimum": 0
           },
+          "speed": {
+            "$ref": "#/components/schemas/Speed",
+            "description": "In percent: how fast the position moves on while playing."
+          },
           "volume": {
             "type": [
               "integer",
@@ -28541,6 +28552,12 @@
             "minimum": 0
           }
         }
+      },
+      "Speed": {
+        "type": "integer",
+        "format": "int32",
+        "description": "How fast a song is played, in percent of how it was recorded. The pitch stays.",
+        "minimum": 0
       },
       "SplitEditions": {
         "type": "object",

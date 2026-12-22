@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use super::*;
+use crate::audio::sound::SoundSettings;
 use crate::audio::test_audio::{self, RATE, max_error};
 
 const STEREO_48K: Spec = Spec { rate: RATE, channels: 2 };
@@ -331,4 +332,22 @@ fn a_resampled_track_keeps_its_length() {
     let s = rig.pull_until(ended);
     assert_eq!(s.len() / 2, 44_100);
     assert_eq!(rig.seen.last(), Some(&BackendEvent::Ended { load: LoadId(1), at: Position(1_000) }));
+}
+
+/// Twice as fast: half the time, and the positions are still the song's own.
+#[test]
+fn a_faster_song_ends_sooner_at_its_own_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "flac", 0, 96_000);
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.sound().set(SoundSettings { speed: Speed::of_percent(200), ..SoundSettings::default() });
+    rig.engine.load(LoadId(1), file(&a), Position(0), true);
+    let first = rig.pull_frames(12_000).len();
+    assert!(rig.engine.position().0.abs_diff(500) <= 2, "{:?}", rig.engine.position());
+    // As recorded again, from what isn't decoded yet.
+    rig.engine.sound().set(SoundSettings::default());
+    let frames = (first + rig.pull_until(ended).len()) / 2;
+    assert!((60_000..90_000).contains(&frames), "{frames} frames");
+    let BackendEvent::Ended { at, .. } = rig.seen.last().unwrap() else { panic!("{:?}", rig.seen) };
+    assert!(at.0.abs_diff(2_000) <= 2, "{at:?}");
 }

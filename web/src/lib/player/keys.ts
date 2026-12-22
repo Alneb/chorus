@@ -47,9 +47,9 @@ export function act(keys: Keys, action: Action, details: { seekTime?: number | u
 
 /** The song's place as the browser takes it, in seconds; `undefined` when its length isn't known. It refuses a
  *  position past the end. */
-export function placeOf(at: number, duration: number): { duration: number; position: number; playbackRate: number } | undefined {
+export function placeOf(at: number, duration: number, speed = 100): { duration: number; position: number; playbackRate: number } | undefined {
   if (!(duration > 0)) return undefined;
-  return { duration: duration / 1000, position: Math.min(Math.max(0, at), duration) / 1000, playbackRate: 1 };
+  return { duration: duration / 1000, position: Math.min(Math.max(0, at), duration) / 1000, playbackRate: speed / 100 };
 }
 
 /** The sizes the system may choose from: a small one for a notification, a large one for a lock screen. */

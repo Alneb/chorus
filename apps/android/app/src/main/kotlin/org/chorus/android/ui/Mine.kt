@@ -59,6 +59,7 @@ fun SoundSettings() {
     Choose("Loudness", s.levels, s.level.toInt()) { choose(SoundChoice.Level(it.toUInt())) }
     Choose("Songs run into each other", s.crossfades, s.crossfade.toInt()) { choose(SoundChoice.Crossfade(it.toUInt())) }
     Choose("Equalizer", s.equalisers, s.equaliser.toInt()) { choose(SoundChoice.Equaliser(it.toUInt())) }
+    Choose("Speed", s.speeds, s.speed.toInt()) { choose(SoundChoice.Speed(it.toUInt())) }
   }
 }
 

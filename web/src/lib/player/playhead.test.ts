@@ -41,6 +41,14 @@ void test("a seek here stays until the player says the same, or too long passed"
   assert.equal(p.at(1000 + HOLD_MS), 7000, "it never happened");
 });
 
+void test("it runs as fast as the song plays", () => {
+  const p = new Playhead();
+  p.said(10_000, true, 0, 150);
+  assert.equal(p.at(1000), 11_500);
+  p.said(20_000, true, 7000, 50);
+  assert.equal(p.at(9000), 21_375, "from where it was shown, a little nearer to what was said");
+});
+
 void test("a pause shows at once", () => {
   const p = new Playhead();
   p.said(10_000, true, 0);

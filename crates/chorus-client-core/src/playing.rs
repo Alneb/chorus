@@ -18,7 +18,7 @@ impl Snapshot {
             return self.position;
         }
         let elapsed = clock.monotonic().saturating_sub(self.position_at);
-        let at = self.position.0 + u64::try_from(elapsed.as_millis()).unwrap_or(0);
+        let at = self.position.0 + self.speed.over(u64::try_from(elapsed.as_millis()).unwrap_or(0));
         // It may have ended without anybody hearing of it yet.
         Position(self.length.map_or(at, |l| at.min(l.0.max(self.position.0))))
     }
@@ -106,7 +106,7 @@ mod tests {
     use std::time::Duration;
 
     use chorus_domain::id::Uid;
-    use chorus_domain::time::UnixMs;
+    use chorus_domain::time::{Speed, UnixMs};
 
     use super::*;
     use crate::audio::Volume;
@@ -124,6 +124,7 @@ mod tests {
             transport,
             position: Position(1_000),
             position_at: clock.monotonic(),
+            speed: Speed::default(),
             length: None,
             volume: Volume::default(),
             error: None,
@@ -141,6 +142,8 @@ mod tests {
         clock.advance(Duration::from_millis(2_500));
         assert_eq!(playing.position_now(&clock), Position(3_500));
         assert_eq!(paused.position_now(&clock), Position(1_000));
+        let faster = Snapshot { speed: Speed::of_percent(200), ..playing };
+        assert_eq!(faster.position_now(&clock), Position(6_000));
     }
 
     #[test]

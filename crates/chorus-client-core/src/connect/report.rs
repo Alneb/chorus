@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use chorus_domain::queue::EntryId;
+use chorus_domain::time::Speed;
 use chorus_wire::connect::ClientMsg;
 use tracing::debug;
 
@@ -18,6 +19,7 @@ pub(super) struct Reported {
     entry: Option<EntryId>,
     volume: u8,
     position: u64,
+    speed: Speed,
     at: Duration,
 }
 
@@ -33,7 +35,7 @@ impl Link {
             Act::Claim => {
                 let now = self.now();
                 self.last = Some(now);
-                Some(ClientMsg::Claim { position_ms: now.position, entry: now.entry })
+                Some(ClientMsg::Claim { position_ms: now.position, entry: now.entry, speed: now.speed })
             }
             Act::Begin(epoch) => Some(ClientMsg::Ack { epoch }),
             Act::Report => self.report(true),
@@ -48,6 +50,7 @@ impl Link {
             entry: snap.queue.current(),
             volume: snap.volume.percent(),
             position: snap.position_now(self.parts.clock.as_ref()).0,
+            speed: snap.speed,
             at: self.parts.clock.monotonic(),
         }
     }
@@ -105,8 +108,8 @@ impl Link {
             return None;
         }
         self.last = Some(now);
-        let Reported { playing, entry, volume, position: position_ms, .. } = now;
-        Some(ClientMsg::State { epoch: Some(epoch), playing, position_ms, entry, volume: Some(volume) })
+        let Reported { playing, entry, volume, speed, position: position_ms, .. } = now;
+        Some(ClientMsg::State { epoch: Some(epoch), playing, position_ms, entry, volume: Some(volume), speed })
     }
 }
 

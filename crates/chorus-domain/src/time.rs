@@ -25,6 +25,55 @@ pub struct DurationMs(pub u64);
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Position(pub u64);
 
+/// How fast a song is played, in percent of how it was recorded. The pitch stays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(from = "u16", into = "u16")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Speed(u16);
+
+impl Speed {
+    /// What the clients offer.
+    pub const ALL: [Self; 7] = [Self(50), Self(75), Self(100), Self(125), Self(150), Self(175), Self(200)];
+
+    /// Between a quarter and four times.
+    pub const fn of_percent(percent: u16) -> Self {
+        Self(if percent < 25 {
+            25
+        } else if percent > 400 {
+            400
+        } else {
+            percent
+        })
+    }
+
+    pub const fn percent(self) -> u16 {
+        self.0
+    }
+
+    /// How far a song gets in `ms`.
+    pub fn over(self, ms: u64) -> u64 {
+        ms.saturating_mul(u64::from(self.0)) / 100
+    }
+}
+
+impl Default for Speed {
+    fn default() -> Self {
+        Self(100)
+    }
+}
+
+impl From<u16> for Speed {
+    fn from(percent: u16) -> Self {
+        Self::of_percent(percent)
+    }
+}
+
+impl From<Speed> for u16 {
+    fn from(speed: Speed) -> Self {
+        speed.0
+    }
+}
+
 /// Time actually heard in one play: playing time between events, excluding pauses and the spans
 /// skipped by seeks. Built only by [`crate::listen::PlayAccumulator`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize)]

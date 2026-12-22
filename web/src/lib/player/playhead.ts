@@ -13,15 +13,18 @@ export class Playhead {
   #ms = 0;
   #when = 0;
   #moves = false;
+  /** Percent of the clock: a song may play faster or slower. */
+  #speed = 100;
   #heldUntil = 0;
 
   at(now: number): number {
-    return this.#ms + (this.#moves ? now - this.#when : 0);
+    return this.#ms + (this.#moves ? ((now - this.#when) * this.#speed) / 100 : 0);
   }
 
   /** The player said it was at `ms` just now. */
-  said(ms: number, moves: boolean, now: number): void {
+  said(ms: number, moves: boolean, now: number, speed = 100): void {
     const shown = this.at(now);
+    this.#speed = speed;
     const near = Math.abs(ms - shown) < NEAR_MS;
     if (near) this.#heldUntil = 0;
     if (!near && now < this.#heldUntil) {

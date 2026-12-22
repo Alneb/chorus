@@ -43,6 +43,7 @@ void test("the keys for a place in the song", () => {
 
 void test("a place the browser takes", () => {
   assert.deepEqual(placeOf(61_000, 240_000), { duration: 240, position: 61, playbackRate: 1 });
+  assert.equal(placeOf(61_000, 240_000, 150)?.playbackRate, 1.5);
   assert.equal(placeOf(241_000, 240_000)?.position, 240, "past the end");
   assert.equal(placeOf(5000, 0), undefined, "a length nobody knows");
 });

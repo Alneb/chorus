@@ -329,6 +329,8 @@ pub struct Player {
     pub playing: bool,
     pub waiting: bool,
     pub position_ms: u64,
+    /// In percent: how fast it moves while playing.
+    pub speed: u16,
     pub volume: u8,
     pub shuffled: bool,
     pub again: Again,
@@ -435,6 +437,8 @@ pub struct Now {
     pub cover: Option<String>,
     pub state: State,
     pub position_ms: u64,
+    /// In percent: how fast it moves while playing.
+    pub speed: u16,
     /// 0 to 100.
     pub volume: u8,
     /// The device that plays, when it is another one.
@@ -455,6 +459,7 @@ impl From<&now::Now> for Now {
                 now::State::Playing => State::Playing,
             },
             position_ms: now.position_ms,
+            speed: now.speed.percent(),
             volume: now.volume,
             on: now.on.clone(),
         }

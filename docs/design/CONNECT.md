@@ -92,7 +92,7 @@ room and immediately receives `welcome {endpoint}`, `devices {...}` and `player 
 {"type":"announce","name":"desk","can_play":true,"instance":"…"}  // appear in the picker
 {"type":"claim","position_ms":0,"entry":4}                        // the user pressed play here
 {"type":"ack","epoch":8}                                          // the answer to a `start`
-{"type":"state","epoch":8,"playing":true,"position_ms":61000,"entry":4,"volume":70}
+{"type":"state","epoch":8,"playing":true,"position_ms":61000,"entry":4,"volume":70,"speed":100}
 {"type":"could_not_play","epoch":8,"why":"no such file"}            // our turn, and nothing sounds
 {"type":"trouble","what":"the next song came 45.7 s after the end; …"}  // for the server's log, changes nothing
 {"type":"command","target":null,"command":{"kind":"pause"}}       // null = the active player
@@ -112,7 +112,7 @@ another device took over meanwhile.
 ```json
 {"type":"welcome","endpoint":7}
 {"type":"devices","endpoints":[{"id":7,"name":"desk","can_play":true,"presence":"online"}]}
-{"type":"player","active":7,"moving_to":null,"epoch":8,"playing":true,"position_ms":61000,"at":1796…,"entry":4,"volume":70}
+{"type":"player","active":7,"moving_to":null,"epoch":8,"playing":true,"position_ms":61000,"at":1796…,"entry":4,"volume":70,"speed":100}
 {"type":"command","from":3,"command":{"kind":"start","epoch":9,"position_ms":61000,"play":true}}
 {"type":"queue","queue":{"version":12,…}}   // after every edit, up to 500 entries; needs `playlists`. A longer one is read
 {"type":"failed","failure":{"kind":"no_answer","device":"Phone"}}
@@ -174,6 +174,7 @@ Tests: `connect/session.rs` and `connect/tests.rs` (racing handoffs, a phone dro
 - Shuffle isn't built yet. Its design, with the two-layer queue (context + user queue) that replaces this flat
   queue, is [SHUFFLE.md](SHUFFLE.md): a stored seed + permutation per pass, three algorithms (pure, spread,
   weighted), the QueueOp changes and their Connect sync semantics. [G-015, G-113, G-150–G-156]
+- **Speed** (2026-12-22, percent of how the song was recorded): in `state`, `claim` and `player`, so that the position runs on at it everywhere. A client that doesn't know it sends none: 100.
 - ~~Volume is relayed but not part of `PlayerView`.~~ Built in session 020: the player reports it. [G-016]
 
 

@@ -4,6 +4,9 @@
 /** Seconds; 0 is off. */
 export const CROSSFADES = [0, 2, 4, 6, 8, 10, 12] as const;
 
+/** In percent of how it was recorded; the pitch stays. */
+export const SPEEDS = [50, 75, 100, 125, 150, 175, 200] as const;
+
 const CENTRES = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16_000] as const;
 type Bands = readonly number[];
 export interface Preset { name: string; bands: Bands }

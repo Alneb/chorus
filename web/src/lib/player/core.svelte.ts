@@ -30,6 +30,8 @@ interface CoreView {
   waiting: boolean;
   /** Where the song was when the view was sent. */
   position_ms: number;
+  /** In percent. */
+  speed: number;
   /** 0 to 100. */
   volume: number;
   devices: Device[];
@@ -250,7 +252,7 @@ export class CorePlayer extends Queued implements Player {
       this.#at = entry;
       void this.#name(entry);
     }
-    this.#head.said(view.position_ms, view.playing, performance.now());
+    this.#head.said(view.position_ms, view.playing, performance.now(), view.speed);
     this.#show();
     this.#tick(view.playing);
   }

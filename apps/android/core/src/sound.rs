@@ -14,6 +14,8 @@ pub struct SoundChoices {
     pub crossfade: u32,
     pub equalisers: Vec<String>,
     pub equaliser: u32,
+    pub speeds: Vec<String>,
+    pub speed: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -21,6 +23,7 @@ pub enum SoundChoice {
     Level { which: u32 },
     Crossfade { which: u32 },
     Equaliser { which: u32 },
+    Speed { which: u32 },
 }
 
 #[uniffi::export]
@@ -36,6 +39,7 @@ impl Chorus {
             SoundChoice::Level { which } => sound_choice::SoundChoice::Level(which),
             SoundChoice::Crossfade { which } => sound_choice::SoundChoice::Crossfade(which),
             SoundChoice::Equaliser { which } => sound_choice::SoundChoice::Equaliser(which),
+            SoundChoice::Speed { which } => sound_choice::SoundChoice::Speed(which),
         };
         sound_choice::choose(&live.session.sound, &live.files, to).map(shown).map_err(Trouble::of)
     }
@@ -49,5 +53,7 @@ fn shown(m: SoundMenu) -> SoundChoices {
         crossfade: m.crossfade.now,
         equalisers: m.equaliser.names,
         equaliser: m.equaliser.now,
+        speeds: m.speed.names,
+        speed: m.speed.now,
     }
 }

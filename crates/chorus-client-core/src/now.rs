@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use chorus_domain::id::TrackUid;
+use chorus_domain::time::Speed;
 use chorus_wire::connect::{EndpointId, EndpointView, Presence, Remote};
 use chorus_wire::library::TrackDto;
 use serde::Serialize;
@@ -100,6 +101,8 @@ pub struct Controls {
     pub playing: bool,
     pub waiting: bool,
     pub position_ms: u64,
+    /// How fast it moves while playing.
+    pub speed: Speed,
     /// 0 to 100.
     pub volume: u8,
     pub devices: Vec<Device>,
@@ -117,6 +120,7 @@ pub fn controls(snapshot: &Snapshot, connect: &ConnectView, clock: &dyn Clock, h
         playing: if away { connect.player.playing } else { snapshot.transport == Transport::Playing },
         waiting: !away && snapshot.transport == Transport::Loading,
         position_ms: position(snapshot, connect, clock),
+        speed: speed(snapshot, connect),
         volume: volume(snapshot, connect),
         devices: devices(connect, away, here),
         moving_to: connect.devices.iter().find(|d| Some(d.id) == to).map(|d| d.name.clone()),
@@ -125,6 +129,10 @@ pub fn controls(snapshot: &Snapshot, connect: &ConnectView, clock: &dyn Clock, h
 
 fn position(snapshot: &Snapshot, connect: &ConnectView, clock: &dyn Clock) -> u64 {
     if elsewhere(snapshot, connect) { connect.position(clock) } else { snapshot.position_now(clock) }.0
+}
+
+fn speed(snapshot: &Snapshot, connect: &ConnectView) -> Speed {
+    if elsewhere(snapshot, connect) { connect.player.speed } else { snapshot.speed }
 }
 
 fn volume(snapshot: &Snapshot, connect: &ConnectView) -> u8 {
@@ -149,6 +157,8 @@ pub struct Now {
     pub cover: Option<PathBuf>,
     pub state: State,
     pub position_ms: u64,
+    /// How fast it moves while playing.
+    pub speed: Speed,
     /// 0 to 100.
     pub volume: u8,
     /// Another device plays it: the name of that device.
@@ -160,7 +170,7 @@ impl Now {
     fn follows(&self, last: &(Self, Instant)) -> bool {
         let (last, at) = last;
         let passed = if last.state == State::Playing { at.elapsed() } else { Duration::ZERO };
-        let expected = last.position_ms + u64::try_from(passed.as_millis()).unwrap_or(0);
+        let expected = last.position_ms + last.speed.over(u64::try_from(passed.as_millis()).unwrap_or(0));
         self.position_ms.abs_diff(expected) <= JUMP_MS
             && *self == Self { position_ms: self.position_ms, ..last.clone() }
     }
@@ -274,6 +284,7 @@ fn now(stage: &Stage, loaded: bool, facts: Option<&Facts>) -> Now {
         cover: facts.and_then(|f| f.cover.clone()),
         state: if playing { State::Playing } else { State::Paused },
         position_ms: if length > 0 { at.min(length) } else { at },
+        speed: speed(&snapshot, &connect),
         volume,
         on,
     }
