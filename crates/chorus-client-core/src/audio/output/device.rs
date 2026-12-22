@@ -221,12 +221,12 @@ mod tests {
         }
         let start = |renderer: &'static str, number| {
             tries.push((renderer, number));
-            let lent = lend(renderer);
+            let taken = lend(renderer);
             if number == 3 {
                 // Late words of the old stream, then the end.
                 words.send(Word::Lost(0)).unwrap();
                 words.send(Word::Stop).unwrap();
-                return Ok(lent);
+                return Ok(taken);
             }
             Err(OutputError::NoDevice)
         };

@@ -186,6 +186,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let copy = copies.copies[0].id;
     seen.note(&api.recording_lyrics(rec).await);
     seen.note(&api.fetch_recording_lyrics(rec).await);
+    let of_none = LyricsSayIn { version: "none".into(), offset_ms: 0, first: false };
+    seen.note(&api.say_recording_lyrics(rec, &of_none).await);
     let rec_id = rec.to_string();
     seen.note(&api.entity_sources(chorus_domain::rating::TargetKind::Recording, &rec_id).await);
     seen.note(&api.metadata_sources().await);
