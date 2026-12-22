@@ -42,7 +42,7 @@ use crate::mirror::{Mirror, MirrorError};
 use crate::offline::{self, LocalFirst, Offline};
 use crate::outbox::Outbox;
 use crate::player::{self, Command, PlayerError, PlayerHandle, PlayerParts, ServerSource, Snapshot, Transport};
-use crate::sync::SnapshotProgress;
+use crate::sync::{QueueNews, SnapshotProgress};
 use chorus_domain::id::{CopyUid, RecordingUid, TrackUid};
 use chorus_domain::queue::QueueOp;
 use chorus_domain::time::Position;
@@ -402,8 +402,12 @@ async fn sync_loop(
             Ok(report) => match report.pass {
                 None => (SyncStatus::HeldForCredentials, false, false),
                 Some(pass) => {
-                    if pass.queue {
-                        let how = if pass.restored { Command::AdoptRestored } else { Command::Adopt };
+                    let how: Option<fn(QueueDto) -> Command> = match pass.queue {
+                        QueueNews::Same => None,
+                        QueueNews::Changed => Some(Command::Adopt),
+                        QueueNews::Restored => Some(Command::AdoptRestored),
+                    };
+                    if let Some(how) = how {
                         restored = adopt_queue(&client, &player, &snapshots, restored, how).await;
                     }
                     let fresh = client.freshness().await.ok();

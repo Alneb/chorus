@@ -12,6 +12,7 @@ use chorus_client_core::reads::Reads;
 use chorus_client_core::sync::SyncEngine;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
+use chorus_domain::id::RecordingUid;
 use chorus_domain::scope::Scope;
 use chorus_store::testutil::{add_file, artist, file};
 use chorus_store::{Actor, Decision, Edit, MergeKind};
@@ -176,17 +177,18 @@ async fn a_long_chain_of_missing_pages_is_followed_to_its_end() {
     }
     engine.pass().await.unwrap();
     let whole = engine.mirror().counts().await.unwrap();
-    let song: i64 = sqlx::query_scalar(
-        "SELECT t.recording_id FROM track t JOIN recording_alias a ON a.recording_id = t.recording_id WHERE a.text = 'Song 0'",
-    )
-    .fetch_one(server.store.reader())
-    .await
-    .unwrap();
+    let mirror = beneath(&dir).await;
+    let song: String =
+        sqlx::query_scalar("SELECT id FROM doc WHERE kind = 'recording' AND body ->> 'title' = 'Song 0'")
+            .fetch_one(&mirror)
+            .await
+            .unwrap();
+    let song = server.store.resolve_uid(RecordingUid::parse(&song).unwrap()).await.unwrap().id().unwrap();
     sqlx::query("DELETE FROM doc WHERE kind IN ('artist', 'group', 'edition', 'recording', 'copies')")
-        .execute(&beneath(&dir).await)
+        .execute(&mirror)
         .await
         .unwrap();
-    edit(&server, Edit::RenameRecording(chorus_domain::id::Id::from_raw(song), "Song zero".into())).await;
+    edit(&server, Edit::RenameRecording(song, "Song zero".into())).await;
     engine.pass().await.unwrap();
     let now = engine.mirror().counts().await.unwrap();
     // The album of the two songs every test server has is reached by nobody's credit.
