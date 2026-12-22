@@ -212,15 +212,15 @@ impl Drop for Names {
 /// Call `tell` whenever what the system should show changes, for as long as the session runs.
 pub async fn follow(mut stage: Stage, mut tell: impl FnMut(&Now) + Send) {
     let (learnt, mut facts) = mpsc::unbounded_channel::<Facts>();
-    let mut names = Names { session: stage.session.clone(), learnt, known: None, asking: None, until: Instant::now() };
+    let mut asked = Names { session: stage.session.clone(), learnt, known: None, asking: None, until: Instant::now() };
     let mut last: Option<(Now, Instant)> = None;
     loop {
         let loaded = loaded(&stage);
         if let Some(track) = loaded {
-            names.want(track);
+            asked.want(track);
         }
-        let named = names.of(loaded);
-        let waits = loaded.is_some() && named.is_none() && Instant::now() < names.until;
+        let named = asked.of(loaded);
+        let waits = loaded.is_some() && named.is_none() && Instant::now() < asked.until;
         if !waits {
             let now = now(&stage, loaded.is_some(), named);
             if last.as_ref().is_none_or(|l| !now.follows(l)) {
@@ -228,10 +228,10 @@ pub async fn follow(mut stage: Stage, mut tell: impl FnMut(&Now) + Send) {
                 last = Some((now, Instant::now()));
             }
         }
-        let until = names.until;
+        let until = asked.until;
         tokio::select! {
             goes_on = stage.changed() => if !goes_on { return },
-            Some(f) = facts.recv() => names.known = Some(f),
+            Some(f) = facts.recv() => asked.known = Some(f),
             () = sleep_until(until), if waits => {}
         }
     }

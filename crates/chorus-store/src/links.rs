@@ -465,7 +465,7 @@ impl WriteTx {
         .await?)
     }
 
-    /// Cache MusicBrainz's accepted recording for this text.
+    /// Cache MusicBrainz's accepted recording for this text, and send the loves that waited for it.
     pub async fn put_mb_match(&mut self, key: &MessyKey, hit: &MbRecording, score: f64, why: &str) -> Result<()> {
         let (k, m, now) = (key.as_str(), hit.mbid.to_string(), self.now().0);
         let json = serde_json::to_string(hit).map_err(|e| corrupt("mb_lookup", "hit", e.to_string()))?;
@@ -483,7 +483,7 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
-        Ok(())
+        self.tell_lb_about_match(key, hit.mbid).await
     }
 
     /// Cache that MusicBrainz had nothing good enough for this text; ask again after a day,

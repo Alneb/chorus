@@ -438,3 +438,43 @@ async fn a_like_unlinked_with_its_key_stays_unlinked_when_the_resolver_runs() {
         "LB keeps the withdrawal: {open:?}"
     );
 }
+
+/// A love of a song the library doesn't have [G-082]: ListenBrainz takes it by MBID, so it is sent
+/// once MusicBrainz knows the text; one kept here on purpose is not.
+#[tokio::test]
+async fn a_love_of_a_song_not_owned_reaches_listenbrainz_by_musicbrainz_id() {
+    let w = world().await;
+    let store = w.s.store();
+    let loves = async || {
+        let account = chorus_store::sink_test_support::account_of(store, w.user, Sink::ListenBrainz).await;
+        let mbid = |j: Job| match j {
+            Job::Feedback { feeling, recording_mbid, .. } => Some((feeling, recording_mbid.map(|m| m.to_string()))),
+            Job::DeleteListen { .. } => None,
+        };
+        store.jobs(account).await.unwrap().into_iter().filter_map(|j| mbid(j.job)).collect::<Vec<_>>()
+    };
+    let matched = async |text: &ListenText, id: &str| {
+        let mut tx = store.write().await.unwrap();
+        let hit = mb_hit(id, text.artist(), text.title(), 200, None);
+        tx.put_mb_match(&text.key(), &hit, 0.95, "artist and title exact").await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    let (love, one) = (Some(Feeling::Love), "aaaaaaaa-0000-4000-8000-000000000001");
+    let sung = listen(&w, 1_700_000_000_000, "Nobody", "Elsewhere", None).await;
+    let target = || LikeTarget::Text(Box::new(sung.clone()));
+    w.s.set_like(w.user, target(), love).await.unwrap();
+    assert_eq!(loves().await, [(love, None)]);
+    matched(&sung, one).await;
+    assert_eq!(loves().await, [(love, Some(one.to_owned()))], "the one that waited, not a second");
+    // Taken back, and loved again, with the MBID at once.
+    w.s.set_like(w.user, target(), None).await.unwrap();
+    assert_eq!(loves().await, [(None, Some(one.to_owned()))]);
+
+    let quiet = listen(&w, 1_700_000_600_000, "Nobody", "At Home", None).await;
+    let key = chorus_store::LikeKey { recording: None, recording_mbid: None, text: Some(quiet.clone()) };
+    let mut tx = store.write().await.unwrap();
+    tx.set_like_here_only(w.user, &key, love).await.unwrap();
+    tx.commit().await.unwrap();
+    matched(&quiet, "aaaaaaaa-0000-4000-8000-000000000002").await;
+    assert_eq!(loves().await.len(), 1, "a love kept here stays here");
+}

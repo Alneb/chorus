@@ -963,11 +963,12 @@ For each owned release:
 Also: a lossy-only report (releases with no lossless copy) and a transcode-of-lossy suspect
 report (both from data we already have). Holes never write anything by themselves.
 
-### Listened but not owned [G-177, closes the discovery half of G-082]
-- Unlinked listens, grouped by text, are matched to the catalogue (ISRC when a scrobble carried
-  one, else text), giving a list sorted by play count.
-- Each row has a stream **looked up on play** (owner), and an "own" action (a `request` with
-  origin `want`).
+### Listened but not owned [G-177, G-082]
+Built from what was there: every unlinked text is looked for at the stream providers and, when sure,
+linked to a song with a page (SCROBBLES.md §Texts not in the library). So the list is one filter,
+`GET /api/listens/songs?by=most&owned=false`, shown in the web's Statistics. A row plays like any
+song, its stream looked up then; its page has "Download to the library". Texts nobody could place
+are on the web's Links page.
 
 ### Spotify CSV → playlist [G-174]
 - **Input:** Exportify's columns (track URI, name, artists, album, duration, ISRC when present).

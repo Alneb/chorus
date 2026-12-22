@@ -313,7 +313,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-055 | missing | M2 | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin |
 | G-080 | missing | M2 | Q3: forwarding imported listens is opt-in per import |
 | G-081 | missing | M2 | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI |
-| G-082 | missing | M2 | Q20: a MusicBrainz match for a song not owned feeds LB loves and a "listened but not owned" list |
+| G-082 | done | M2 | Q20: a MusicBrainz match for a song not owned feeds LB loves and a "listened but not owned" list |
 | G-083 | missing | M2 | Q27: the normalised-title index for the resolver's text step |
 | G-084 | partial | M2 | Q28: a later listen's MBID upgrades an earlier text link (built session 012; the real-data run the owner asked for is still to do) |
 | G-085 | missing | M2 | Resolver misses: `feat.` credits against the main artist; Ghost's "Hunter’s Moon" |
@@ -365,7 +365,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-174 | missing | M8 | Spotify CSV (Exportify) → playlist, unmatched rows kept with hints (B7) |
 | G-175 | missing | M8 | The `request` table (like-to-own, pin, capture, want, hole) and its lifecycle; the queue half of G-035 (B8) |
 | G-176 | missing | M8 | Fill holes from the catalogue's album track lists; lossy-only and transcode-suspect reports (B9) |
-| G-177 | missing | M8 | Listened-not-owned list matched to the catalogue, stream looked up on play (owner, 2026-12-11); the discovery half of G-082 (B9) |
+| G-177 | done | M8 | Listened-not-owned list matched to the catalogue, stream looked up on play (owner, 2026-12-11); the discovery half of G-082 (B9) |
 | G-178 | missing | M8 | Remote entries in playlist files: provider URL as the location + `remote=` on the `#EXTCHORUS:` line; read by key and by URL shape (B3) |
 | G-179 | missing | M8 | Subsonic `search3` remote results, opt-in per device (owner, 2026-12-11) (B5) |
 | G-180 | missing | M8 | ListenBrainz personalised playlists (Weekly Exploration, Weekly Jams…) imported as external playlists, tuna's F8 ported (owner, 2026-12-11) (B10) |

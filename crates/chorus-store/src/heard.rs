@@ -21,6 +21,8 @@ pub struct HeardQuery {
     pub order: HeardOrder,
     /// Only listens from this time on.
     pub since: UnixMs,
+    /// Only songs the library has a file of, or only those it hasn't (artists: all of them).
+    pub owned: Option<bool>,
     pub limit: u32,
     pub offset: u32,
 }
@@ -65,7 +67,7 @@ impl Store {
 
     /// How often and when last `user` played each song (`albums`: each album), by row id.
     pub async fn play_counts(&self, user: UserId, albums: bool) -> Result<crate::PlayCounts> {
-        let every = HeardQuery { order: HeardOrder::Recent, since: UnixMs(0), limit: u32::MAX, offset: 0 };
+        let every = HeardQuery { order: HeardOrder::Recent, since: UnixMs(0), owned: None, limit: u32::MAX, offset: 0 };
         let counted = self.counted(user, albums, every).await?;
         Ok(counted.into_iter().map(|c| (c.id, (u32_of(c.plays), UnixMs(c.last)))).collect())
     }
@@ -154,7 +156,8 @@ impl Store {
                heard AS MATERIALIZED (
                    SELECT k.recording_id AS rec, sum(l.plays) AS plays, max(l.last) AS last
                    FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key
-                   JOIN recording c ON c.id = k.recording_id AND c.hidden = 0 GROUP BY k.recording_id),
+                   JOIN recording c ON c.id = k.recording_id AND c.hidden = 0
+                   WHERE ?7 IS NULL OR c.owned = ?7 GROUP BY k.recording_id),
                placed AS MATERIALIZED (
                    SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id JOIN release_group g ON g.id = r.release_group_id
                            WHERE t.recording_id = h.rec AND r.hidden = 0
@@ -168,7 +171,8 @@ impl Store {
             albums,
             most,
             limit,
-            offset
+            offset,
+            q.owned
         )
         .fetch_all(self.reader())
         .await?)
@@ -240,7 +244,7 @@ mod tests {
         }
         tx.commit().await.unwrap();
 
-        let q = HeardQuery { order: HeardOrder::Most, since: UnixMs(0), limit: 10, offset: 0 };
+        let q = HeardQuery { order: HeardOrder::Most, since: UnixMs(0), owned: None, limit: 10, offset: 0 };
         let told = |h: Vec<Heard<TrackRow>>| -> Vec<(String, u32)> {
             h.into_iter().map(|h| (h.item.title, h.plays)).collect()
         };
@@ -254,6 +258,16 @@ mod tests {
             told(store.heard_songs(user, HeardQuery { offset: 1, ..q }).await.unwrap()),
             [("Near Dark".to_owned(), 1)]
         );
+
+        // Played, but not in the library.
+        let not_owned = HeardQuery { owned: Some(false), ..q };
+        assert_eq!(told(store.heard_songs(user, not_owned).await.unwrap()), []);
+        assert_eq!(store.heard_songs(user, HeardQuery { owned: Some(true), ..q }).await.unwrap().len(), 2);
+        let mut tx = store.write().await.unwrap();
+        let near_dark = songs[1].1.raw();
+        sqlx::query("UPDATE recording SET owned = 0 WHERE id = ?").bind(near_dark).execute(tx.conn()).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(told(store.heard_songs(user, not_owned).await.unwrap()), [("Near Dark".to_owned(), 1)]);
 
         let artists = store.heard_artists(user, q).await.unwrap();
         assert_eq!(artists.iter().map(|h| (h.item.name.as_str(), h.plays)).collect::<Vec<_>>(), [("Burial", 3)]);

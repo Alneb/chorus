@@ -467,9 +467,13 @@ impl WriteTx {
         subject: &str,
         wish: Option<Feeling>,
     ) -> Result<()> {
+        let mut recording_mbid = key.recording_mbid.or_else(|| key.text.as_ref().and_then(|t| t.recording_mbid));
+        if recording_mbid.is_none() {
+            recording_mbid = self.mb_match(user, key).await?;
+        }
         let job = Job::Feedback {
             feeling: wish,
-            recording_mbid: key.recording_mbid.or_else(|| key.text.as_ref().and_then(|t| t.recording_mbid)),
+            recording_mbid,
             artist: key.text.as_ref().map(|t| t.artist().to_owned()),
             title: key.text.as_ref().map(|t| t.title().to_owned()),
         };
@@ -552,6 +556,57 @@ impl WriteTx {
             title: row.title,
         };
         self.queue_job_for_protocol(user, Sink::ListenBrainz, &format!("recording:{r}"), &job).await?;
+        Ok(())
+    }
+
+    /// The recording MusicBrainz said this is: by its text, else by the texts `user`'s listens of
+    /// it came with, the best match first.
+    async fn mb_match(&mut self, user: UserId, key: &LikeKey) -> Result<Option<Mbid<Recording>>> {
+        let (u, r) = (user.raw(), key.recording.map(RecordingId::raw));
+        let text = key.text.as_ref().map(ListenText::key);
+        let k = text.as_ref().map(MessyKey::as_str);
+        let found = sqlx::query_scalar!(
+            r#"SELECT m.recording_mbid FROM mb_lookup m
+               WHERE m.outcome = 'matched' AND m.messy_key IN (
+                   SELECT ?1 UNION SELECT k.messy_key FROM listen_link k WHERE k.user_id = ?2 AND k.recording_id = ?3)
+               ORDER BY m.messy_key = ?1 DESC, m.score DESC, m.messy_key LIMIT 1"#,
+            k,
+            u,
+            r
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        mbid(found.flatten())
+    }
+
+    /// MusicBrainz just said which recording this text is. ListenBrainz takes a love by its MBID
+    /// only: everybody's likes of the text it was not told about for want of one are sent again.
+    /// Those that were never to leave chorus have no such job, and stay.
+    pub(crate) async fn tell_lb_about_match(&mut self, key: &MessyKey, found: Mbid<Recording>) -> Result<()> {
+        let k = key.as_str();
+        let rows = sqlx::query!(
+            r#"SELECT l.user_id AS "user!: i64", l.recording_id AS "recording?: i64", l.feeling, l.artist, l.title
+               FROM user u CROSS JOIN liked l ON l.user_id = u.id
+               WHERE ((l.recording_id IS NULL AND l.messy_key = ?1) OR l.recording_id =
+                      (SELECT k.recording_id FROM listen_link k WHERE k.user_id = u.id AND k.messy_key = ?1))
+                 AND EXISTS (SELECT 1 FROM scrobble_account a JOIN sink_job j ON j.account_id = a.id
+                             WHERE a.user_id = l.user_id AND j.protocol = 'listenbrainz' AND j.kind = 'feedback'
+                               AND j.state != 'sent' AND json_extract(j.body, '$.recording_mbid') IS NULL
+                               AND j.subject IN ('text:' || l.messy_key, 'recording:' || l.recording_id))"#,
+            k
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for row in rows {
+            let subject = row.recording.map_or_else(|| format!("text:{k}"), |r| format!("recording:{r}"));
+            let job = Job::Feedback {
+                feeling: Some(feeling(&row.feeling)?),
+                recording_mbid: Some(found),
+                artist: row.artist,
+                title: row.title,
+            };
+            self.queue_job_for_protocol(Id::from_raw(row.user), Sink::ListenBrainz, &subject, &job).await?;
+        }
         Ok(())
     }
 

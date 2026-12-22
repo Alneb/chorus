@@ -680,7 +680,7 @@ async fn heard_albums(
     limit: u32,
 ) -> Result<Vec<AlbumRow>, SubsonicError> {
     let Some(user) = user else { return Ok(Vec::new()) };
-    let q = HeardQuery { order, since: UnixMs(0), limit, offset };
+    let q = HeardQuery { order, since: UnixMs(0), owned: None, limit, offset };
     let heard = svc.per_user().heard_albums(user, q).await.map_err(|e| internal(&e))?;
     Ok(heard.into_iter().map(|h| h.item).collect())
 }

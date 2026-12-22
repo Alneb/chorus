@@ -36,6 +36,9 @@ pub struct HeardParams {
     pub by: HeardBy,
     /// Only listens of the last so many days (default: all of them).
     pub days: Option<u32>,
+    /// `false`: only songs the library has no file of, what one plays and doesn't own; `true`: only
+    /// those it has. For songs and albums; a guest is told nothing about it.
+    pub owned: Option<bool>,
     /// Default 50, at most 500.
     pub limit: Option<u32>,
     #[serde(default)]
@@ -50,6 +53,7 @@ impl HeardParams {
                 HeardBy::Most => HeardOrder::Most,
             },
             since: self.days.map_or(UnixMs(0), |d| UnixMs(crate::now_ms() - i64::from(d) * DAY_MS)),
+            owned: self.owned,
             limit: self.limit.unwrap_or(50).clamp(1, 500),
             offset: self.offset,
         }
@@ -83,8 +87,11 @@ pub async fn heard_songs(
     Query(p): Query<HeardParams>,
 ) -> Result<Json<Vec<HeardSong>>, ApiError> {
     let user = auth.principal.user().id;
-    let rows = state.svc().per_user().heard_songs(user, p.query()).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
+    if urls.guest().is_some() && p.owned.is_some() {
+        return Err(ApiError::Invalid("what the library has is not for guests".to_owned()));
+    }
+    let rows = state.svc().per_user().heard_songs(user, p.query()).await.map_err(|e| store_err(&e))?;
     if urls.guest().is_some() {
         let songs: Vec<_> = rows.iter().map(|h| h.item.recording).collect();
         let mut known = guests::tracks_for(&state, &urls, &songs).await?;
