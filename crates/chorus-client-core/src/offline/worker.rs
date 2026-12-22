@@ -5,7 +5,7 @@
 //! or a retry. A server that can't be reached pauses everything for [`PAUSE`]; a song it refuses
 //! (gone, no `stream` scope) is left alone until the library changes.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -75,7 +75,7 @@ pub(crate) fn spawn(parts: Parts, feeds: Feeds) -> Offline {
             words: None,
             looked: false,
             ahead: Vec::new(),
-            skipped: HashSet::new(),
+            skipped: BTreeMap::new(),
             paused: None,
             problem: None,
             jobs: JoinSet::new(),
@@ -87,6 +87,14 @@ pub(crate) fn spawn(parts: Parts, feeds: Feeds) -> Offline {
 }
 
 type Finished = (TrackUid, Result<OfflineFile, DownloadError>);
+
+/// What the worker waits for.
+struct News<'a> {
+    changed: &'a Notify,
+    reach: watch::Receiver<Reach>,
+    feeds: Feeds,
+    generation: Option<u64>,
+}
 
 struct Worker {
     parts: Parts,
@@ -104,7 +112,8 @@ struct Worker {
     looked: bool,
     /// The smart cache's next songs (empty while it is off).
     ahead: Vec<TrackUid>,
-    skipped: HashSet<TrackUid>,
+    /// Songs that couldn't be fetched, and why.
+    skipped: BTreeMap<TrackUid, String>,
     paused: Option<Instant>,
     problem: Option<String>,
     jobs: JoinSet<Finished>,
@@ -112,53 +121,58 @@ struct Worker {
 }
 
 impl Worker {
-    async fn run(&mut self, changed: &Notify, mut feeds: Feeds) {
+    async fn run(&mut self, changed: &Notify, feeds: Feeds) {
         if let Err(e) = self.open().await {
             warn!(error = %e, "offline: can't read what is kept here; nothing will download");
             self.view.send_modify(|v| v.problem = Some(e.to_string()));
             return;
         }
-        let mut generation = None;
+        let mut news = News { changed, reach: self.parts.api.line().reach(), feeds, generation: None };
         let mut reread = true;
-        let mut reach = self.parts.api.line().reach();
         loop {
             if reread {
                 self.skipped.clear();
             }
-            if let Err(e) = self.turn(reread, &feeds).await {
+            if let Err(e) = self.turn(reread, &news.feeds).await {
                 warn!(error = %e, "offline: this turn failed");
                 self.problem = Some(e.to_string());
                 self.paused = Some(Instant::now() + PAUSE);
             }
             self.publish();
-            reread = false;
-            tokio::select! {
-                Some(done) = self.jobs.join_next(), if !self.jobs.is_empty() => {
-                    if let Ok((track, result)) = done {
-                        self.finished(track, result).await;
-                    }
-                }
-                () = changed.notified() => {
-                    self.paused = None;
-                    reread = true;
-                }
-                r = feeds.sync.changed() => {
-                    if r.is_err() { return }
-                    let now = feeds.sync.borrow_and_update().generation;
-                    reread = generation.replace(now) != Some(now);
-                }
-                // Positions change constantly; only a different upcoming list matters, and
-                // `turn` compares it.
-                r = feeds.snapshots.changed() => if r.is_err() { return },
-                r = reach.changed() => {
-                    if r.is_err() { return }
-                    if !matches!(*reach.borrow_and_update(), Reach::Away(_)) {
-                        self.paused = None;
-                    }
-                }
-                () = sleep_until(self.paused), if self.paused.is_some() => self.paused = None,
-            }
+            let Some(again) = self.wait(&mut news).await else { return };
+            reread = again;
         }
+    }
+
+    /// Until something happened. `true`: what to keep may be different now; `None`: the session is over.
+    async fn wait(&mut self, news: &mut News<'_>) -> Option<bool> {
+        tokio::select! {
+            Some(done) = self.jobs.join_next(), if !self.jobs.is_empty() => {
+                if let Ok((track, result)) = done {
+                    self.finished(track, result).await;
+                }
+            }
+            () = news.changed.notified() => {
+                self.paused = None;
+                return Some(true);
+            }
+            r = news.feeds.sync.changed() => {
+                r.ok()?;
+                let now = news.feeds.sync.borrow_and_update().generation;
+                return Some(news.generation.replace(now) != Some(now));
+            }
+            // Positions change constantly; only a different upcoming list matters, and
+            // `turn` compares it.
+            r = news.feeds.snapshots.changed() => r.ok()?,
+            r = news.reach.changed() => {
+                r.ok()?;
+                if !matches!(*news.reach.borrow_and_update(), Reach::Away(_)) {
+                    self.paused = None;
+                }
+            }
+            () = sleep_until(self.paused), if self.paused.is_some() => self.paused = None,
+        }
+        Some(false)
     }
 
     /// Match the table with the directory: a row without its file, and a file without its row
@@ -220,7 +234,7 @@ impl Worker {
             .ahead
             .iter()
             .chain(&self.wanted)
-            .filter(|t| !self.here.contains_key(t) && !self.running.contains(t) && !self.skipped.contains(t))
+            .filter(|t| !self.here.contains_key(t) && !self.running.contains(t) && !self.skipped.contains_key(t))
             .take(AT_ONCE.saturating_sub(self.jobs.len()))
             .copied()
             .collect();
@@ -352,7 +366,7 @@ impl Worker {
                 match e.verdict() {
                     Verdict::Pause => self.paused = Some(Instant::now() + PAUSE),
                     Verdict::Skip => {
-                        self.skipped.insert(track);
+                        self.skipped.insert(track, e.to_string());
                     }
                 }
             }
@@ -360,11 +374,11 @@ impl Worker {
     }
 
     fn publish(&self) {
-        let waiting = self
-            .wanted
-            .iter()
-            .filter(|t| !self.here.contains_key(t) && !self.running.contains(t) && !self.skipped.contains(t))
-            .count();
+        let left = |t: &&TrackUid| !self.here.contains_key(t) && !self.skipped.contains_key(t);
+        let left: Vec<_> = self.wanted.iter().filter(left).collect();
+        let waiting = left.iter().filter(|t| !self.running.contains(t)).count();
+        let (left, wanted) = (left.len(), self.wanted.len());
+        let failed: Vec<_> = self.skipped.iter().map(|(t, why)| (*t, why.clone())).collect();
         let bytes = self.here.values().map(|f| f.bytes).sum();
         let loose = self.here.values().filter(|f| !f.pinned).map(|f| f.bytes).sum();
         let kept = self.kept();
@@ -373,10 +387,13 @@ impl Worker {
             if !same {
                 v.here = Arc::new(self.here.keys().copied().collect());
             }
-            let now = (bytes, waiting, self.running.len());
-            let moved = now != (v.bytes, v.waiting, v.downloading) || v.problem != self.problem || v.kept != kept;
-            (v.kept, v.loose_bytes) = (kept, loose);
-            (v.bytes, v.waiting, v.downloading) = now;
+            let now = (bytes, waiting, self.running.len(), left, wanted);
+            let moved = now != (v.bytes, v.waiting, v.downloading, v.left, v.wanted)
+                || v.problem != self.problem
+                || v.kept != kept
+                || v.failed != failed;
+            (v.kept, v.loose_bytes, v.failed) = (kept, loose, failed);
+            (v.bytes, v.waiting, v.downloading, v.left, v.wanted) = now;
             v.problem.clone_from(&self.problem);
             !same || moved
         });

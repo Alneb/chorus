@@ -22,6 +22,7 @@ import uniffi.chorus.Chorus
 import uniffi.chorus.Copying
 import uniffi.chorus.Far
 import uniffi.chorus.Folder
+import uniffi.chorus.KeepChoice
 import uniffi.chorus.Listed
 import uniffi.chorus.Listen
 import uniffi.chorus.Listener
@@ -85,11 +86,14 @@ class Model(private val context: Context) : Listener {
   val entry: StateFlow<Entry> = _entry
   private val _player = MutableStateFlow(Heard(QUIET, 0))
   val player: StateFlow<Heard> = _player
-  private val _status = MutableStateFlow(Status(Copying.STARTING, Reached.HERE, 0u, 0u, ""))
+  private val _status = MutableStateFlow(Status(Copying.STARTING, Reached.HERE, 0u, 0u, "", 0u, 0u))
   val status: StateFlow<Status> = _status
   private val _lists = MutableStateFlow(Lists())
   val lists: StateFlow<Lists> = _lists
   val order = MutableStateFlow(AlbumOrder.ADDED)
+
+  /** Only what is on this phone is listed: chosen by hand, else as long as the server is away. */
+  val onlyHere = MutableStateFlow<Boolean?>(null)
 
   val past = MutableStateFlow(Past())
   val offer = MutableStateFlow(Offer())
@@ -231,6 +235,7 @@ class Model(private val context: Context) : Listener {
   fun rate(place: Place, stars: Int) = attempt { core.rate(place, stars.toUByte()) }
   fun star(place: Place, on: Boolean) = attempt { core.star(place, on) }
   fun hide(place: Place, on: Boolean) = attempt { core.hide(place, on) }
+  fun changeKeeping(to: KeepChoice) = attempt { core.changeKeeping(to) }
   fun keep(place: Place, on: Boolean) = attempt { core.keep(place, on) }
 
   /** What was played, for the home screen. Without the server it stays as it was. */
@@ -345,18 +350,23 @@ class Model(private val context: Context) : Listener {
   }
 
   override fun status(status: Status) {
+    val before = _status.value
     _status.value = status
+    if (before.reached != status.reached) onlyHere.value = null
+    if (before.left == 0u && status.left > 0u) KeepJob.ask(context)
   }
 
   override fun news(news: News) {
     when (news) {
-      News.LIBRARY -> read()
-      News.MARKS -> {
-        _lists.update { it.copy(songs = core.songs()) }
+      News.Library -> read()
+      is News.Songs -> {
+        val new = news.songs.associateBy { it.id }
+        if (new.isNotEmpty()) _lists.update { l -> l.copy(songs = l.songs.map { new[it.id] ?: it }) }
+        if (news.here) _lists.update { it.copy(albums = core.albums(order.value), artists = core.artists(), playlists = core.playlists()) }
         turn.update { it + 1 }
         queueTurn.update { it + 1 }
       }
-      News.QUEUE -> queueTurn.update { it + 1 }
+      News.Queue -> queueTurn.update { it + 1 }
     }
   }
 

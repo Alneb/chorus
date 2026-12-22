@@ -357,6 +357,19 @@ def kept_songs_play_offline(p: Phone) -> None:
     p.see("On this phone; tap to remove", 60)
     look(p, "kept")
     home(p)
+    library(p)
+    p.tap("Downloads")
+    p.see("What you keep")
+    p.see("Bone Dry")
+    look(p, "downloads")
+    p.back()
+    p.tap("On this phone")
+    p.gone("First Light")
+    p.see("Bone Dry")
+    look(p, "library-here")
+    p.tap("On this phone")
+    p.see("First Light")
+    home(p)
     try:
         # While it is open: the phone says at once that its network is gone.
         p.shell("svc wifi disable; svc data disable")
@@ -368,7 +381,11 @@ def kept_songs_play_offline(p: Phone) -> None:
         p.stop()
         p.shell("svc wifi disable; svc data disable")
         p.start()
-        p.see("Shuffle everything", 30)
+        p.see("Shuffle what is here", 30)
+        # The library lists by itself what can be heard.
+        library(p)
+        p.gone("First Light")
+        look(p, "library-offline")
         play_album(p, "Bone Dry", "Drift")
         look(p, "offline")
     finally:

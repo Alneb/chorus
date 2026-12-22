@@ -196,7 +196,7 @@ private fun Head(place: Place, page: Page, arrange: () -> Unit, play: (shuffle: 
     }
     Text(page.facts, style = Type.small, color = colours.soft)
     val all = page.songs.size
-    if (page.kept && page.here.toInt() < all) Text("Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
+    if (page.kept && page.here.toInt() < all) Text(if (LocalAway.current) "${page.here} of $all are here; the rest wait for your server" else "Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
       if (place is Place.Album || place is Place.Artist || place is Place.Playlist || place == Place.Loved) Press(
         if (page.kept) Glyph.GOT else Glyph.KEEP,

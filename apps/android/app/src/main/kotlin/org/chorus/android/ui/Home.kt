@@ -152,13 +152,16 @@ private fun Greeting() {
       Text(song?.title ?: "What shall we play?", style = Type.title, maxLines = 3, overflow = TextOverflow.Ellipsis)
       if (song != null) Text(listOf(song.artist, song.album).filter { it != "" }.joinToString(" · "), color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
       Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        val everything = { model.core.play(Place.Songs, null, true) }
+        // Without the server: what can be heard.
+        val away = LocalAway.current
+        val says = if (away) "Shuffle what is here" else "Shuffle everything"
+        val everything = { model.core.play(if (away) Place.Here else Place.Songs, null, true) }
         if (song == null) {
-          Fill("Shuffle everything", glyph = Glyph.SHUFFLE, enabled = lists.songs.isNotEmpty(), onClick = everything)
+          Fill(says, glyph = Glyph.SHUFFLE, enabled = lists.songs.any { !away || it.here }, onClick = everything)
         } else {
           val playing = heard.player.playing
           Fill(if (playing) "Pause" else "Carry on", glyph = if (playing) Glyph.PAUSE else Glyph.PLAY) { model.core.toggle() }
-          Quiet("Shuffle everything", onClick = everything)
+          Quiet(says, onClick = everything)
         }
       }
     }

@@ -99,7 +99,7 @@ fun SearchScreen() {
       if (none) item("none") { Text("Nothing in your library has those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
       items(f.artists, { "a ${it.id}" }) { ArtistLine(it) { nav.open(Place.Artist(it.id)) } }
       items(f.albums, { "g ${it.id}" }) { a ->
-        Line(a.title, "Album · ${a.artist}", { nav.open(Place.Album(a.id)) }, lead = { Cover(a.cover, a.title, 52.dp) })
+        Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", { nav.open(Place.Album(a.id)) }, Modifier.faint(a.here), lead = { Cover(a.cover, a.title, 52.dp) })
       }
       items(f.playlists, { "p ${it.id}" }) { PlaylistLine(it) { nav.open(Place.Playlist(it.id)) } }
       items(f.songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { model.core.play(Place.Song(it.id), null, false) }) }

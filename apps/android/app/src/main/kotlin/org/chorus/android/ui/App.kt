@@ -106,6 +106,7 @@ private fun Shell() {
   val picking = remember { Picking() }
   CompositionLocalProvider(LocalNav provides nav, LocalAway provides away, LocalPicking provides picking) {
     BackHandler(nav.deep) { nav.back() }
+    AskToNotify(status.left > 0u)
     // Asked before the page's: the one added last is.
     BackHandler(picking.on) { picking.clear() }
     Menus {
@@ -189,6 +190,7 @@ private fun Pages(nav: Nav) {
           Side.SCROBBLERS -> ScrobblersScreen()
           Side.MARKS -> MyChangesScreen()
           Side.IMPORTS -> ImportsScreen()
+          Side.DOWNLOADS -> DownloadsScreen()
         }
       }
     }

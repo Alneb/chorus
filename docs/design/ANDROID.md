@@ -163,3 +163,24 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Background jobs and every user's scrobble accounts (admin) | web only: administration stays on the web |  |  |
 | Server settings, with undo (admin) | web only: administration stays on the web |  |  |
 | Library folders (admin) | web only: administration stays on the web |  |  |
+
+## 11. What other players do that this one doesn't
+
+Owner, 2026-12-22: "get inspired by other android music players and finamp in particular for features". Read that day: Finamp's
+README and release notes up to 1.0.2, and the feature lists of Auxio and Gramophone. Left out is what this app has: a home page,
+lyrics, crossfade, loudness, an equalizer, a sleep timer, the queue kept over a restart, remote control, an automatic offline mode.
+
+In this order, each shipped by itself:
+
+| # | What | Seen in | Here |
+|---|---|---|---|
+| 1 | The player and an album's page take their colours from the cover | Finamp | the core computes a cover's accent already; the screens use only the theme |
+| 2 | An album of several discs says so, and one disc can be played | Finamp, Auxio | a song's number holds its disc; no headings |
+| 3 | Swipe a row to put the song next | Finamp | only in the menu |
+| 4 | Lists: only the loved ones, grid or lines, a letter to jump to | Finamp, Auxio | only albums can be sorted; no filter but "On this phone" |
+| 5 | Android Auto, and carrying on from the lock screen after a restart | Finamp, Auxio | the media session has no library behind it |
+| 6 | A mix from a song, an album, an artist or a genre, and music that goes on when the queue ends | Finamp ("radio", "instant mix") | needs the server's part first |
+| 7 | Queues played before, to go back to | Finamp | the queue is replaced for good |
+| 8 | A home page whose shelves can be chosen and ordered | Finamp | fixed |
+| 9 | Speed; a short fade on pause | Finamp | neither |
+| 10 | A widget; a black theme | Auxio, Finamp | neither |

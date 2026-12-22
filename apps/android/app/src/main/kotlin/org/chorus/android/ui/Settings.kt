@@ -55,7 +55,7 @@ fun SettingsScreen() {
     Column(Modifier.padding(GUTTER), Arrangement.spacedBy(8.dp)) {
       Text("On this phone", Modifier.padding(top = 18.dp), style = Type.heading)
       Text(status.kept.replaceFirstChar { it.uppercase() }, color = soft)
-      Text("Songs you play and the next ones are kept for a while, up to 2 GB.", style = Type.small, color = soft)
+      Quiet("Downloads", glyph = Glyph.KEEP) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
       Text("In your library", Modifier.padding(top = 18.dp), style = Type.heading)
       Facts(asked<List<Told>>(Unit, emptyList()) { model.core.totals() }, 0.dp)
       if (account != null) {

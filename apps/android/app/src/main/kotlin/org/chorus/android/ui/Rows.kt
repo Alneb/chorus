@@ -97,17 +97,22 @@ fun Fill(says: String, modifier: Modifier = Modifier, glyph: Glyph? = null, enab
 }
 
 @Composable
-fun Quiet(says: String, modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit) {
+fun Quiet(says: String, modifier: Modifier = Modifier, on: Boolean = false, glyph: Glyph? = null, onClick: () -> Unit) {
   val colours = LocalColours.current
-  Box(
+  Row(
     modifier
       .heightIn(min = 40.dp)
       .clip(RoundedCornerShape(20.dp))
       .background(if (on) colours.fill else colours.hover)
       .clickable(role = Role.Button, onClick = onClick)
       .padding(horizontal = 16.dp),
-    Alignment.Center,
-  ) { Text(says, style = Type.strong, color = if (on) colours.onFill else colours.ink, maxLines = 1) }
+    Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    Alignment.CenterVertically,
+  ) {
+    val ink = if (on) colours.onFill else colours.ink
+    if (glyph != null) Drawn(glyph, null, size = 16.dp, tint = ink)
+    Text(says, style = Type.strong, color = ink, maxLines = 1)
+  }
 }
 
 /** A row of any list: a picture, two lines, and what is at its end. */

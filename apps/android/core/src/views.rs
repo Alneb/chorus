@@ -48,6 +48,8 @@ pub struct Album {
     pub year: Option<i32>,
     pub cover: Option<String>,
     pub songs: u32,
+    /// How many of them play without the server.
+    pub here: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -56,6 +58,8 @@ pub struct Artist {
     pub name: String,
     pub albums: u32,
     pub cover: Option<String>,
+    /// How many of their songs play without the server.
+    pub here: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -70,6 +74,8 @@ pub struct Playlist {
     pub editable: bool,
     /// The person's own folder it is in.
     pub folder: Option<String>,
+    /// How many of its songs play without the server.
+    pub here: u32,
 }
 
 /// Something with songs, opened.
@@ -122,6 +128,8 @@ pub enum Place {
         id: String,
     },
     Songs,
+    /// What plays without the server.
+    Here,
     Loved,
     /// The songs played most in the last 30 days.
     Month,
@@ -367,14 +375,21 @@ pub struct Status {
     pub total: u32,
     /// "120 songs · 4.1 GB".
     pub kept: String,
+    /// Songs to be kept that aren't here yet, out of `wanted`.
+    pub left: u32,
+    pub wanted: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum News {
     /// Albums, artists, playlists: read the lists again.
     Library,
-    /// Hearts, and what is on this phone: the rows are the same, their marks aren't.
-    Marks,
+    /// Marks changed: these rows of the list of songs are different now. `here`: and so is how much of an album,
+    /// an artist or a playlist is on this phone.
+    Songs {
+        songs: Vec<Song>,
+        here: bool,
+    },
     Queue,
 }
 

@@ -1,0 +1,150 @@
+//! The music kept on this phone: what was asked for, how much of it is here, what failed, and how much room it
+//! may take. The files and the downloads are [`chorus_client_core::offline`]'s.
+
+use std::sync::Arc;
+
+use chorus_client_core::account_settings::quality_label;
+use chorus_client_core::offline::{BUDGETS, Kept, OPUS, OfflineSettings, OfflineView, size_label};
+
+use crate::app::Chorus;
+use crate::shelf::{self, Shelf, count};
+use crate::views::{Place, Trouble};
+
+/// Choices are places in their lists.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Downloads {
+    /// "120 songs · 4.1 GB".
+    pub line: String,
+    pub songs: u32,
+    pub kept: Vec<KeptHere>,
+    /// The size of what nobody asked to keep: songs played lately and the next ones.
+    pub loose: String,
+    /// They are kept at all, and up to how much.
+    pub smart: bool,
+    pub limits: Vec<String>,
+    pub limit: u32,
+    /// What is downloaded from now on.
+    pub qualities: Vec<String>,
+    pub quality: u32,
+    pub failed: Vec<Failed>,
+    pub problem: Option<String>,
+}
+
+/// Something the person asked to keep.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct KeptHere {
+    pub place: Place,
+    pub title: String,
+    pub covers: Vec<String>,
+    pub songs: u32,
+    pub here: u32,
+    pub size: String,
+}
+
+/// A song that couldn't be downloaded.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Failed {
+    pub title: String,
+    pub why: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum KeepChoice {
+    Smart { on: bool },
+    Limit { which: u32 },
+    Quality { which: u32 },
+}
+
+#[uniffi::export]
+impl Chorus {
+    pub fn downloads(&self) -> Option<Downloads> {
+        let live = self.live()?;
+        let view = live.session.offline.view();
+        let shown = shown(&live.shelf(), &view.borrow());
+        Some(shown)
+    }
+
+    pub async fn change_keeping(self: Arc<Self>, to: KeepChoice) -> Result<(), Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let now = live.session.offline.view().borrow().settings;
+            live.session.offline.set(chosen(now, to)).await.map_err(Trouble::of)
+        })
+        .await
+    }
+
+    /// Try what failed again, now.
+    pub fn retry_downloads(&self) {
+        if let Some(live) = self.live() {
+            live.session.offline.retry();
+        }
+    }
+}
+
+fn chosen(now: OfflineSettings, to: KeepChoice) -> OfflineSettings {
+    fn at<T: Copy>(all: &[T], which: u32) -> Option<T> {
+        all.get(usize::try_from(which).ok()?).copied()
+    }
+    match to {
+        KeepChoice::Smart { on } => OfflineSettings { smart: on, ..now },
+        KeepChoice::Limit { which } => {
+            OfflineSettings { smart_bytes: at(&BUDGETS, which).unwrap_or(now.smart_bytes), ..now }
+        }
+        KeepChoice::Quality { which } => OfflineSettings { quality: at(&OPUS, which).unwrap_or(now.quality), ..now },
+    }
+}
+
+fn shown(shelf: &Shelf, v: &OfflineView) -> Downloads {
+    let one = |k: &Kept| {
+        let place = shelf::pinned(k.pin);
+        KeptHere {
+            covers: shelf.playing(&place).map(|p| shelf.covers(&p.tracks)).unwrap_or_default(),
+            place,
+            title: k.title.clone(),
+            songs: count(k.songs),
+            here: count(k.here),
+            size: size_label(k.bytes),
+        }
+    };
+    let failed = |(track, why): &(_, String)| Failed {
+        title: shelf.song(*track).map_or_else(|| "A song".to_owned(), |s| s.title),
+        why: why.clone(),
+    };
+    let settings = v.settings;
+    let limit = BUDGETS.iter().position(|b| *b >= settings.smart_bytes).unwrap_or(BUDGETS.len() - 1);
+    Downloads {
+        line: v.line(),
+        songs: count(v.here.len()),
+        kept: v.kept.iter().map(one).collect(),
+        loose: size_label(v.loose_bytes),
+        smart: settings.smart,
+        limits: BUDGETS.iter().map(|b| size_label(*b)).collect(),
+        limit: count(limit),
+        qualities: OPUS.iter().map(|q| quality_label(*q)).collect(),
+        quality: count(OPUS.iter().position(|q| *q == settings.quality).unwrap_or(0)),
+        failed: v.failed.iter().map(failed).collect(),
+        problem: v.problem.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_client_core::offline::Pin;
+    use chorus_domain::id::Uid;
+
+    use super::*;
+
+    #[test]
+    fn what_is_kept_has_its_page_and_what_failed_its_name() {
+        let view = OfflineView {
+            kept: vec![Kept { pin: Pin::Loved, title: "Loved songs".into(), songs: 1, here: 0, bytes: 0 }],
+            failed: vec![(Uid::from_u128(1), "cut".into())],
+            ..OfflineView::default()
+        };
+        let d = shown(&crate::shelf::tests::shelf(), &view);
+        assert_eq!((d.kept[0].place.clone(), d.kept[0].covers.len()), (Place::Loved, 1));
+        assert_eq!((d.failed[0].title.as_str(), d.quality), ("The Zebra", 0));
+        let limited = chosen(view.settings, KeepChoice::Limit { which: 0 });
+        assert_eq!(shown(&crate::shelf::tests::shelf(), &OfflineView { settings: limited, ..view }).limit, 0);
+    }
+}

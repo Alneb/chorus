@@ -38,14 +38,14 @@ answer, and playing on another device. This is that plan. Asked the same day, th
 
 ## Steps, each a release
 
-**Step 1: honest and quick.**
+**Step 1: honest and quick (built).**
 - `Line::network(false)`: away at once, without a request; back: asked at once. Android tells it.
 - The apps' offline line follows `Line`.
 - Another device's buttons answer at once: the asked-for state is shown until that device reports, for 3 s at most.
 - Downloads: Opus always; half files are kept and continued after a restart; a full disk is said in words and waits.
 - A heart changes its rows only.
 
-**Step 2: downloads that finish, and can be seen.**
+**Step 2: downloads that finish, and can be seen (built in the Kotlin app; the web's filter is left).**
 - An Android job goes on with what is missing on any network, with a notification while it works.
 - A Downloads screen: each thing kept with its progress and size, what failed and why, free space, the limit for songs kept by themselves.
 - Library: "On this phone" as a filter, chosen by itself while away. Search and Home follow it.

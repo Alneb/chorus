@@ -61,6 +61,7 @@ pub fn target(live: &Live, place: &Place) -> Result<TargetRef, Trouble> {
         Place::Artist { id } => TargetRef::Artist(id.parse().map_err(Trouble::of)?),
         Place::Playlist { .. }
         | Place::Songs
+        | Place::Here
         | Place::Loved
         | Place::Month
         | Place::Picked { .. }

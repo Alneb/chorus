@@ -50,7 +50,7 @@ pub const AHEAD: usize = 5;
 pub const SMART_BYTES: u64 = 2 * GB;
 const GB: u64 = 1 << 30;
 /// The budgets a settings row steps through.
-const BUDGETS: [u64; 6] = [GB, 2 * GB, 5 * GB, 10 * GB, 20 * GB, 50 * GB];
+pub const BUDGETS: [u64; 6] = [GB, 2 * GB, 5 * GB, 10 * GB, 20 * GB, 50 * GB];
 
 chorus_domain::wire_enum! {
     /// `offline_pin.kind`.
@@ -220,6 +220,11 @@ pub struct OfflineView {
     /// Pinned songs still to download.
     pub waiting: usize,
     pub downloading: usize,
+    /// Pinned songs that aren't here yet, the ones arriving included and those that failed not, out of `wanted`.
+    pub left: usize,
+    pub wanted: usize,
+    /// Songs that couldn't be downloaded, and why; [`Offline::retry`] tries them again.
+    pub failed: Vec<(TrackUid, String)>,
     /// Why downloads are stuck, or the last song that couldn't be downloaded.
     pub problem: Option<String>,
 }
@@ -292,6 +297,11 @@ impl Offline {
         self.mirror.set_offline_settings(settings).await?;
         self.changed.notify_one();
         Ok(())
+    }
+
+    /// Try now what failed or waits.
+    pub fn retry(&self) {
+        self.changed.notify_one();
     }
 
     pub fn view(&self) -> watch::Receiver<OfflineView> {

@@ -11,6 +11,7 @@ use chorus_client_core::connect::ConnectView;
 use chorus_client_core::flat;
 use chorus_client_core::heard::{self, Heard};
 use chorus_client_core::library::{self, Library};
+use chorus_client_core::offline::OfflineView;
 use chorus_client_core::player::Snapshot;
 use chorus_client_core::reads::Reads;
 use chorus_client_core::session::{self, Account, Audio, Options, Session, Streams, SyncStatus, SyncView};
@@ -24,13 +25,15 @@ use tokio::task::AbortHandle;
 
 use crate::now;
 use crate::rest::{self, Rest};
-use crate::shelf::{Group, Shelf};
+use crate::shelf::{Group, Shelf, count};
 use crate::steer::{self, Ask};
 use crate::views::{Copying, Listener, News, Place, Reached, Status};
 use chorus_client_core::line::{Reach, Why};
 
 /// The library is read again at most this often while the first copy runs.
 const READ_EVERY: Duration = Duration::from_secs(2);
+/// The lists follow what arrives at most this often.
+const DRAW_EVERY: Duration = Duration::from_secs(1);
 /// Songs of the queue the library doesn't hold are asked for this many at a time.
 const STRANGERS: usize = 30;
 
@@ -132,6 +135,14 @@ impl Live {
         self.redraw.send_modify(|n| *n += 1);
     }
 
+    /// Change marks, and tell which rows are drawn differently.
+    fn mark(&self, how: impl FnOnce(&mut Shelf)) {
+        let before = self.shelf();
+        self.change(how);
+        let now = self.shelf();
+        self.listener.news(News::Songs { songs: now.changed(&before), here: now.here != before.here });
+    }
+
     async fn read_library(&self) {
         match Library::load(self.session.client.reads()).await {
             // Sorting thousands of names is work of its own, so the lock isn't held for it.
@@ -204,11 +215,10 @@ impl Live {
         let reads = self.session.client.reads();
         match (library::likes(reads).await, library::marks(reads).await) {
             (Ok(likes), Ok(marks)) => {
-                self.change(|s| {
+                self.mark(|s| {
                     s.love(&likes);
                     s.marks = Arc::new(marks);
                 });
-                self.listener.news(News::Marks);
             }
             (Err(e), _) | (_, Err(e)) => tracing::warn!(error = %e, "the marks couldn't be read"),
         }
@@ -218,8 +228,7 @@ impl Live {
     pub async fn read_hearts(&self) {
         match library::likes(self.session.client.reads()).await {
             Ok(likes) => {
-                self.change(|s| s.love(&likes));
-                self.listener.news(News::Marks);
+                self.mark(|s| s.love(&likes));
             }
             Err(e) => tracing::warn!(error = %e, "the loved songs couldn't be read"),
         }
@@ -299,7 +308,7 @@ async fn copying(live: Live, mut sync: watch::Receiver<SyncView>) {
     let mut told = None;
     loop {
         let view = *sync.borrow_and_update();
-        let status = status(view, *reach.borrow_and_update(), offline.borrow_and_update().line());
+        let status = status(view, *reach.borrow_and_update(), &offline.borrow_and_update());
         if told.as_ref() != Some(&status) {
             live.listener.status(status.clone());
             told = Some(status);
@@ -320,7 +329,7 @@ async fn copying(live: Live, mut sync: watch::Receiver<SyncView>) {
     }
 }
 
-fn status(view: SyncView, reach: Reach, kept: String) -> Status {
+fn status(view: SyncView, reach: Reach, offline: &OfflineView) -> Status {
     let counts = view.progress.map(|p| SnapshotKind::ALL.map(|k| p.count(k))).unwrap_or_default();
     Status {
         reached: match reach {
@@ -338,7 +347,9 @@ fn status(view: SyncView, reach: Reach, kept: String) -> Status {
         },
         done: counts.iter().map(|c| c.done).sum(),
         total: counts.iter().filter_map(|c| c.total).sum(),
-        kept,
+        kept: offline.line(),
+        left: count(offline.left),
+        wanted: count(offline.wanted),
     }
 }
 
@@ -352,11 +363,12 @@ async fn kept(live: Live) {
         };
         let before = live.shelf();
         if before.here != here || *before.pins != pins {
-            live.change(|s| {
+            live.mark(|s| {
                 s.here = here;
                 s.pins = Arc::new(pins);
             });
-            live.listener.news(News::Marks);
+            // Songs arrive one after another: a list is drawn again once for several.
+            tokio::time::sleep(DRAW_EVERY).await;
         }
         if view.changed().await.is_err() {
             return;

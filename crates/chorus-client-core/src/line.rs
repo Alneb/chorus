@@ -315,6 +315,15 @@ impl Line {
         Ok(Watch(tokio::spawn(async move { line.settle(asker, question).await })))
     }
 
+    /// Why the server isn't reached, after `found`.
+    fn why(&self, found: &Found) -> Why {
+        match found {
+            Found::LoginPage => Why::LoginPage,
+            _ if self.0.cut.load(Ordering::Relaxed) => Why::NoNetwork,
+            Found::Server | Found::Nothing { .. } => Why::NoAnswer,
+        }
+    }
+
     async fn settle(&self, asker: Client, question: Url) {
         let mut reach = self.reach();
         let mut pause = AGAIN_FIRST;
@@ -331,21 +340,15 @@ impl Line {
                 found = ask(&asker, &question).await;
             }
             let here = matches!(found, Found::Server) || self.0.answers.load(Ordering::Relaxed) != heard;
-            match found {
-                _ if here => {
-                    // What was kept from before the gap is likely dead.
-                    if matches!(before, Reach::Away(_)) {
-                        self.renew(self.numbered().1);
-                    }
-                    self.answered();
-                    continue;
+            if here {
+                // What was kept from before the gap is likely dead.
+                if matches!(before, Reach::Away(_)) {
+                    self.renew(self.numbered().1);
                 }
-                Found::LoginPage => self.set(Reach::Away(Why::LoginPage)),
-                Found::Server | Found::Nothing { .. } if self.0.cut.load(Ordering::Relaxed) => {
-                    self.set(Reach::Away(Why::NoNetwork));
-                }
-                Found::Server | Found::Nothing { .. } => self.set(Reach::Away(Why::NoAnswer)),
+                self.answered();
+                continue;
             }
+            self.set(Reach::Away(self.why(&found)));
             tokio::select! {
                 () = tokio::time::sleep(pause) => pause = (pause * 2).min(AGAIN_MOST),
                 () = self.0.doubt.notified() => {}

@@ -25,7 +25,7 @@ sealed interface Screen {
   data class Aside(val what: Side, val id: String = "") : Screen
 }
 
-enum class Side { DETAILS, SHARING, RULES, CHANGES, UNKNOWN, DELETED, SCROBBLERS, MARKS, IMPORTS }
+enum class Side { DETAILS, SHARING, RULES, CHANGES, UNKNOWN, DELETED, SCROBBLERS, MARKS, IMPORTS, DOWNLOADS }
 
 internal fun Screen.text(): String = when (this) {
   Screen.Home -> "home"
@@ -46,6 +46,7 @@ internal fun Screen.text(): String = when (this) {
     Place.Loved -> "loved"
     Place.Month -> "month"
     Place.Songs -> "songs"
+    Place.Here -> "here"
     is Place.Genre -> "genre ${p.id}"
     is Place.Composer -> "composer ${p.id}"
     is Place.Decade -> "decade ${p.from}"
@@ -69,6 +70,7 @@ internal fun screen(text: String): Screen {
     "song" -> Screen.Open(Place.Song(id))
     "loved" -> Screen.Open(Place.Loved)
     "month" -> Screen.Open(Place.Month)
+    "here" -> Screen.Open(Place.Here)
     "songs" -> Screen.Open(Place.Songs)
     "genre" -> Screen.Open(Place.Genre(id))
     "composer" -> Screen.Open(Place.Composer(id))

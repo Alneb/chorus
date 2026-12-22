@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +50,7 @@ import uniffi.chorus.Place
 import uniffi.chorus.Playlist
 import uniffi.chorus.Song
 
+/** The first ones are read from this phone. */
 private val KINDS = listOf("Albums", "Artists", "Playlists", "Songs", "Genres", "Composers", "Decades")
 private val ORDERS = listOf(AlbumOrder.ADDED to "Newest here", AlbumOrder.TITLE to "Title", AlbumOrder.ARTIST to "Artist", AlbumOrder.YEAR to "Year")
 val GUTTER = 16.dp
@@ -63,20 +65,52 @@ fun LibraryScreen() {
   Column(Modifier.fillMaxSize()) {
     Row(Modifier.padding(start = GUTTER, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Text("Your library", Modifier.weight(1f), style = Type.title)
+      Press(Glyph.KEEP, "Downloads", { nav.go(Screen.Aside(Side.DOWNLOADS)) })
       Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
     }
+    val only = onlyHere()
+    val kinds = if (only) KINDS.take(4) else KINDS
+    // What the server alone knows isn't listed then.
+    LaunchedEffect(only) { if (kind >= kinds.size) kind = 0 }
     val chips = rememberLazyListState()
     // The chosen one is seen whole.
     LaunchedEffect(kind) {
-      val seen = chips.layoutInfo.visibleItemsInfo.find { it.index == kind }
-      if (seen == null || seen.offset < 0 || seen.offset + seen.size > chips.layoutInfo.viewportEndOffset) chips.animateScrollToItem(kind)
+      // After the filter's own.
+      val at = kind + 1
+      val seen = chips.layoutInfo.visibleItemsInfo.find { it.index == at }
+      if (seen == null || seen.offset < 0 || seen.offset + seen.size > chips.layoutInfo.viewportEndOffset) chips.animateScrollToItem(at)
     }
     LazyRow(state = chips, contentPadding = PaddingValues(GUTTER, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      itemsIndexed(KINDS) { i, says -> Quiet(says, on = i == kind) { kind = i } }
+      item("here") { Quiet("On this phone", on = only, glyph = Glyph.KEEP) { model.onlyHere.value = !only } }
+      itemsIndexed(kinds) { i, says -> Quiet(says, on = i == kind) { kind = i } }
     }
     if (lists.empty) return@Column Empty()
-    places.SaveableStateProvider(kind) { Kind(kind, lists) }
+    val shown = if (only) lists.here() else lists
+    if (only && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Open an album, an artist or a playlist and tap the arrow: its songs then play without a connection.", null) {}
+    places.SaveableStateProvider("$kind $only") { Kind(kind, shown, if (only) Place.Here else Place.Songs) }
   }
+}
+
+/** Only what is on this phone is listed. */
+@Composable
+fun onlyHere(): Boolean {
+  val chosen by LocalModel.current.onlyHere.collectAsStateWithLifecycle()
+  return chosen ?: LocalAway.current
+}
+
+/** What of them plays without the server. */
+private fun Lists.here() = copy(
+  albums = albums.filter { it.here > 0u },
+  artists = artists.filter { it.here > 0u },
+  playlists = playlists.filter { it.here > 0u },
+  songs = songs.filter { it.here },
+)
+
+/** What plays without the server, said of an album, an artist or a playlist; nothing where nothing does. */
+fun hereOf(here: UInt, all: UInt): String = when (here) {
+  0u -> ""
+  all -> " · on this phone"
+  else -> " · $here on this phone"
 }
 
 /** Why there is no music yet. */
@@ -92,7 +126,7 @@ fun Empty() {
 }
 
 @Composable
-private fun Kind(kind: Int, lists: Lists) {
+private fun Kind(kind: Int, lists: Lists, songs: Place) {
   val model = LocalModel.current
   val nav = LocalNav.current
   when (kind) {
@@ -114,7 +148,7 @@ private fun Kind(kind: Int, lists: Lists) {
       items(lists.artists, { it.id }) { ArtistLine(it) { nav.open(Place.Artist(it.id)) } }
     }
     2 -> Lists(lists)
-    3 -> Songs(Place.Songs, lists.songs)
+    3 -> Songs(songs, lists.songs)
     4 -> Heaps(By.GENRE)
     5 -> Heaps(By.COMPOSER)
     else -> Heaps(By.DECADE)
@@ -177,14 +211,18 @@ fun MenuHost.folder(model: Model, playlist: String, name: String) {
   )
 }
 
+/** Away from the server, what can't be heard steps back. */
+@Composable
+fun Modifier.faint(here: UInt): Modifier = if (LocalAway.current && here == 0u) alpha(0.45f) else this
+
 @Composable
 fun ArtistLine(artist: Artist, onClick: () -> Unit) {
-  Line(artist.name, if (artist.albums == 1u) "1 album" else "${artist.albums} albums", onClick, lead = { Cover(artist.cover, artist.name, 52.dp, round = true) })
+  Line(artist.name, (if (artist.albums == 1u) "1 album" else "${artist.albums} albums") + if (artist.here > 0u) " · ${artist.here} songs on this phone".replace(" 1 songs", " 1 song") else "", onClick, Modifier.faint(artist.here), lead = { Cover(artist.cover, artist.name, 52.dp, round = true) })
 }
 
 @Composable
 fun PlaylistLine(playlist: Playlist, onClick: () -> Unit) {
-  Line(playlist.name, "${songs(playlist.songs.toInt())} · ${playlist.owner}", onClick, lead = { Covers(playlist.covers, playlist.name, 52.dp) })
+  Line(playlist.name, "${songs(playlist.songs.toInt())} · ${playlist.owner}${hereOf(playlist.here, playlist.songs)}", onClick, Modifier.faint(playlist.here), lead = { Covers(playlist.covers, playlist.name, 52.dp) })
 }
 
 /** The songs of `place`, a tap playing from there on. */
@@ -251,7 +289,7 @@ fun AlbumTile(album: Album, size: Dp, modifier: Modifier = Modifier, under: Stri
   val model = LocalModel.current
   val place = Place.Album(album.id)
   Column(
-    modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(
+    modifier.faint(album.here).clip(RoundedCornerShape(8.dp)).combinedClickable(
       onLongClick = {
         menus.open(
           album.title, album.artist, album.cover,
@@ -268,6 +306,9 @@ fun AlbumTile(album: Album, size: Dp, modifier: Modifier = Modifier, under: Stri
   ) {
     Cover(album.cover, album.title, size)
     Text(withLatin(album.title), Modifier.padding(top = 6.dp), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(withLatin(under), style = Type.small, color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+      if (album.here > 0u && album.here == album.songs) Drawn(Glyph.KEEP, "On this phone", size = 13.dp, tint = LocalColours.current.soft)
+      Text(withLatin(under), style = Type.small, color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
   }
 }

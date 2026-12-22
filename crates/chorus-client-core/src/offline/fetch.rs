@@ -65,8 +65,8 @@ pub(super) async fn from_youtube(parts: &Parts, t: &TrackDto, quality: Quality) 
 
 async fn write_whole(parts: &Parts, t: TrackUid, found: &Found) -> Result<u64, DownloadError> {
     let of = Identity { tag: Some(format!("youtube {}", found.bytes)), total: Some(found.bytes) };
-    let (mut file, mut got) = match begun(parts, t) {
-        Some((file, got, was)) if was == of => (file, got),
+    let (mut file, mut got) = match Begun::earlier(parts, t) {
+        Some(Begun { file: Some(file), got, of: Some(was) }) if was == of => (file, got),
         _ => (begin(parts, t, &of)?, 0),
     };
     let mut fruitless = 0;
@@ -112,12 +112,50 @@ fn begin(parts: &Parts, track: TrackUid, of: &Identity) -> std::io::Result<File>
     File::create(parts.files.part(track))
 }
 
-/// What an earlier run left of `track`: the file to go on writing, how much is there, and of what.
-fn begun(parts: &Parts, track: TrackUid) -> Option<(File, u64, Identity)> {
-    let of: Identity = serde_json::from_slice(&std::fs::read(parts.files.of_part(track)).ok()?).ok()?;
-    let file = OpenOptions::new().append(true).open(parts.files.part(track)).ok()?;
-    let got = file.metadata().ok()?.len();
-    (got > 0 && of.total.is_some_and(|t| got < t)).then_some((file, got, of))
+/// What is here of a song being fetched, and of which bytes it is the beginning.
+#[derive(Default)]
+struct Begun {
+    file: Option<File>,
+    got: u64,
+    of: Option<Identity>,
+}
+
+impl Begun {
+    /// What an earlier run left of `track`.
+    fn earlier(parts: &Parts, track: TrackUid) -> Option<Self> {
+        let of: Identity = serde_json::from_slice(&std::fs::read(parts.files.of_part(track)).ok()?).ok()?;
+        let file = OpenOptions::new().append(true).open(parts.files.part(track)).ok()?;
+        let got = file.metadata().ok()?.len();
+        (got > 0 && of.total.is_some_and(|t| got < t)).then_some(Self { file: Some(file), got, of: Some(of) })
+    }
+
+    /// Where an answer of `now` is written. `None`: ask again from the start, because it is the middle (`resumed`)
+    /// of other bytes than those here.
+    fn take(&mut self, parts: &Parts, track: TrackUid, now: Identity, resumed: bool) -> std::io::Result<Option<&mut Self>> {
+        if self.got > 0 && (!resumed || self.of.as_ref() != Some(&now)) {
+            *self = Self::default();
+            if resumed {
+                return Ok(None);
+            }
+        }
+        if self.file.is_none() {
+            self.file = Some(begin(parts, track, &now)?);
+        }
+        self.of = Some(now);
+        Ok(Some(self))
+    }
+
+    /// Write what `resp` still sends. `true`: the song is whole; it has the promised length (a transcode may
+    /// promise none).
+    async fn fill(&mut self, resp: &mut reqwest::Response) -> std::io::Result<bool> {
+        let Some(file) = &mut self.file else { return Ok(false) };
+        let total = self.of.as_ref().and_then(|o| o.total);
+        let whole = drain(resp, file, &mut self.got).await? && self.got > 0 && total.is_none_or(|t| t == self.got);
+        if whole {
+            file.sync_all()?;
+        }
+        Ok(whole)
+    }
 }
 
 /// Delete `path`, if it is there.
@@ -131,38 +169,20 @@ pub(super) fn remove(path: &Path) -> std::io::Result<()> {
 /// The whole body of `url` into the song's part, going on after a cut connection, or a restart, when the server
 /// still serves the same bytes (same `ETag`, or same total length without one).
 pub(super) async fn from_server(parts: &Parts, url: &str, track: TrackUid) -> Result<u64, DownloadError> {
-    let (mut file, mut got, mut identity) = match begun(parts, track) {
-        Some((file, got, of)) => (Some(file), got, Some(of)),
-        None => (None, 0, None),
-    };
+    let mut begun = Begun::earlier(parts, track).unwrap_or_default();
     for attempt in 1..=TRIES {
-        let mut resp = match parts.api.open_signed(url, got).await {
+        let mut resp = match parts.api.open_signed(url, begun.got).await {
             Ok(r) => r,
-            Err(e) if attempt < TRIES && e.admission() == Admission::Retry && got > 0 => continue,
+            Err(e) if attempt < TRIES && e.admission() == Admission::Retry && begun.got > 0 => continue,
             Err(e) => return Err(e.into()),
         };
         let resumed = resp.status() == StatusCode::PARTIAL_CONTENT;
         let now = Identity::of(&resp, resumed);
-        let total = now.total;
-        if got > 0 && (!resumed || identity.as_ref() != Some(&now)) {
-            // Not the same bytes any more, or no Range support: from the start. A 206 that
-            // starts at `got` is useless then, so ask again.
-            (file, got) = (None, 0);
-            if resumed {
-                continue;
-            }
+        let Some(into) = begun.take(parts, track, now, resumed)? else { continue };
+        if into.fill(&mut resp).await? {
+            return Ok(into.got);
         }
-        let into = match &mut file {
-            Some(f) => f,
-            None => file.insert(begin(parts, track, &now)?),
-        };
-        identity = Some(now);
-        // Whole when it has the promised length (a transcode may promise none).
-        if drain(&mut resp, into, &mut got).await? && got > 0 && total.is_none_or(|t| t == got) {
-            into.sync_all()?;
-            return Ok(got);
-        }
-        debug!(attempt, got, ?total, "offline: a download was cut; continuing");
+        debug!(attempt, got = into.got, "offline: a download was cut; continuing");
     }
     Err(DownloadError::Cut)
 }
