@@ -52,6 +52,7 @@ mod listen_stats;
 mod listing;
 mod loudness;
 mod lyrics;
+mod lyrics_say;
 mod merge;
 mod merge_marks;
 mod origin;
@@ -131,6 +132,7 @@ pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
 pub use listing::{ListFacts, ListScope, Named, PlayCounts};
 pub use loudness::Unmeasured;
 pub use lyrics::{SidecarVersion, StoredLyrics};
+pub use lyrics_say::{LyricsSay, MOST_MOVED_MS};
 pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent, MergeKind,
     PlaylistEditRow, Separate, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,

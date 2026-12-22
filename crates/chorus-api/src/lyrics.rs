@@ -7,16 +7,16 @@ use axum::extract::State;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, RecordingUid};
 use chorus_domain::lyrics::{LookupOutcome, Lyrics, LyricsSync};
-use chorus_domain::scope::LibraryScope;
+use chorus_domain::scope::{LibraryScope, PlaylistsScope};
 use chorus_services::lyrics::ShownLyrics;
 use chorus_services::lyrics_fetch::LookupNow;
-use chorus_wire::lyrics::{LyricsContent, LyricsDto, LyricsFetchOutcome, LyricsFetchResult, LyricsList};
+use chorus_wire::lyrics::{LyricsContent, LyricsDto, LyricsFetchOutcome, LyricsFetchResult, LyricsList, LyricsSayIn};
 
 use crate::catalog::View;
 use crate::extract::Json;
 use crate::found::Found;
 use crate::service_call::service_err;
-use crate::{ApiError, ApiState, ErrorBody, Open, Principal, guests};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Open, Principal, guests};
 
 /// A recording's lyrics versions, best first (original before translations, synced before
 /// plain, the owner's files before providers). No lyrics: an empty list, not a 404.
@@ -69,6 +69,32 @@ pub async fn fetch_recording_lyrics(
     Ok(Json(LyricsFetchResult { outcome, lyrics }))
 }
 
+/// Move the lines of one version for the caller (positive: sooner), and show it before the others or
+/// where it belongs; answers the versions as they stand then. Only the caller's own words change
+/// place: nothing of the text or the files does.
+#[utoipa::path(put, path = "/api/library/recordings/{id}/lyrics", tag = "personal", operation_id = "say_recording_lyrics",
+    params(("id" = RecordingUid, Path)), request_body = LyricsSayIn,
+    security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = LyricsList), (status = 400, body = ErrorBody, description = "moved by more than a minute"),
+        (status = 403, body = ErrorBody), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"),
+        (status = 404, body = ErrorBody)))]
+pub async fn say_recording_lyrics(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, uid }: Found<Recording>,
+    Json(say): Json<LyricsSayIn>,
+) -> Result<Json<LyricsList>, ApiError> {
+    let view = View::of(&state, &auth.principal).await?;
+    let user = auth.principal.user().id;
+    let shown = state
+        .svc()
+        .lyrics()
+        .say(user, id, view.hidden, &say.version, say.offset_ms, say.first)
+        .await
+        .map_err(service_err)?;
+    Ok(Json(LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() }))
+}
+
 /// The versions `caller` is shown: a guest, the providers' for a song they reached.
 async fn shown(state: &ApiState, caller: &Principal, id: Id<Recording>) -> Result<Vec<ShownLyrics>, ApiError> {
     if guests::guest(caller).is_some() {
@@ -76,7 +102,7 @@ async fn shown(state: &ApiState, caller: &Principal, id: Id<Recording>) -> Resul
         return state.svc().lyrics().of_providers(id).await.map_err(service_err);
     }
     let view = View::of(state, caller).await?;
-    state.svc().lyrics().of(id, view.hidden).await.map_err(service_err)
+    state.svc().lyrics().of(id, view.hidden, Some(caller.user().id)).await.map_err(service_err)
 }
 
 /// What a guest is told of a lookup: what they are shown, and nothing of why. The real outcome depends
@@ -100,6 +126,7 @@ pub(crate) fn lyrics_dto(s: &ShownLyrics) -> LyricsDto {
         source: s.stored.source,
         language: s.stored.language.as_ref().map(ToString::to_string),
         offset_ms: s.stored.offset_ms,
+        first: s.chosen,
         content: LyricsContent::from(&s.lyrics),
     }
 }

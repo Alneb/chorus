@@ -61,7 +61,25 @@ pub struct LyricsDto {
     /// Milliseconds to add on top of the stamps (positive = sooner); the text's own
     /// `[offset:]` is already applied to `content`.
     pub offset_ms: i64,
+    /// The caller chose it: it stands first, whatever its kind and source.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
     pub content: LyricsContent,
+}
+
+/// What a person says about one version of a song's words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
+pub struct LyricsSayIn {
+    /// The version's id.
+    pub version: String,
+    /// Milliseconds the lines come sooner (negative: later), a minute at most; 0 as they are.
+    #[serde(default)]
+    pub offset_ms: i64,
+    /// Show it before the others.
+    #[serde(default)]
+    pub first: bool,
 }
 
 /// The words, by how finely they are timed.

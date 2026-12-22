@@ -84,6 +84,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Cover art | `cover`, `artist_image`, `found_cover`, `playlist_cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | `Album`, `Now` | G-200 |
 | Artist and album information | `artist_info`, `release_group_info` | `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2` | `artist_info`, `release_group_info`, `info_lines` | `Info` | `Artist`, `Album` | G-200, G-333 |
 | Lyrics (synced when the file has timings) | `list_recording_lyrics` | `getLyrics`, `getLyricsBySongId` | `recording_lyrics`, `load`, `best`, `current_line` | `view:Now` | `Now` | G-201 |
+| Move a song's lines sooner or later; pick a version of its words | `say_recording_lyrics` | n/a (what was set shows in `getLyricsBySongId`) | `say_recording_lyrics` | n/a (frozen) | `Now` | G-034 |
 | Look a song's lyrics up now (LRCLIB, on demand) | `fetch_recording_lyrics` | n/a (no lookup call; the server's sweep covers Subsonic players) | `fetch_recording_lyrics`, `load` | n/a (automatic: `load` asks once per song per session when nothing is synced) | `Now` | G-201 |
 | Where each value came from: every source's claims and the links (sources explorer) | `entity_sources` | n/a (no such concept) | `entity_sources` | `Sources` | `Edit` | G-305 |
 | Link a song, album, edition or artist to a source's record by hand | `link_entity_source` | n/a (no such concept) | `link_entity_source` | `Activate` | `Edit` | G-305 |

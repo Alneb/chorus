@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex};
 use chorus_domain::id::RecordingUid;
 use chorus_domain::lyrics::Lyrics;
 use chorus_domain::time::Position;
-use chorus_wire::lyrics::{LyricsFetchResult, LyricsList};
+use chorus_wire::lyrics::{LyricsFetchResult, LyricsList, LyricsSayIn};
 use thiserror::Error;
 
 use crate::api::{Api, Failure};
@@ -51,6 +51,11 @@ impl Api {
     /// Ask the server to look the recording's lyrics up now; what it did and the versions after.
     pub async fn fetch_recording_lyrics(&self, id: RecordingUid) -> Result<LyricsFetchResult, Failure> {
         self.send::<(), _>(reqwest::Method::POST, &format!("api/library/recordings/{id}/lyrics/fetch"), None).await
+    }
+
+    /// Move the lines of one version, or have it stand first; the versions after it.
+    pub async fn say_recording_lyrics(&self, id: RecordingUid, say: &LyricsSayIn) -> Result<LyricsList, Failure> {
+        self.send(reqwest::Method::PUT, &format!("api/library/recordings/{id}/lyrics"), Some(say)).await
     }
 }
 
@@ -85,6 +90,13 @@ impl LyricsStore {
             Err(f @ (Failure::Unreachable(_) | Failure::Away(_))) => cached(&path)?.ok_or(LyricsError::Api(f)),
             Err(f) => Err(f.into()),
         }
+    }
+
+    /// Say it on the server, and keep the versions as they stand then.
+    pub async fn say(&self, recording: RecordingUid, say: &LyricsSayIn) -> Result<LyricsList, LyricsError> {
+        let list = self.api.say_recording_lyrics(recording, say).await?;
+        self.keep(recording, &list)?;
+        Ok(list)
     }
 
     fn keep(&self, recording: RecordingUid, list: &LyricsList) -> std::io::Result<()> {
@@ -271,6 +283,7 @@ mod tests {
             source: chorus_domain::lyrics::LyricsSource::File,
             language: None,
             offset_ms: 0,
+            first: false,
             content: LyricsContent::from(&parse(text).lyrics.unwrap()),
         };
         let list = |v: Vec<LyricsDto>| LyricsList { recording: RecordingUid::from_u128(1), versions: v };

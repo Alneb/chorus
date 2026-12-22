@@ -142,7 +142,7 @@ async fn answer(app: &Arc<JellyfinState>, call: Call) -> Result<Response, Refuse
         }
         ["audio", _, "lyrics"] | ["items", _, "playbackinfo"] => {
             need(Scope::Library)?;
-            media::about(app, &call, &path).await
+            media::about(app, device.user.id, &path).await
         }
         ["audio", _, ..] | ["items", _, "file" | "download"] => {
             need(Scope::Stream)?;

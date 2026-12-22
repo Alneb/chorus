@@ -5,6 +5,7 @@ import java.time.LocalDateTime
 import org.chorus.android.ui.ago
 import org.chorus.android.ui.dayName
 import org.chorus.android.ui.greeting
+import org.chorus.android.ui.moved
 import org.chorus.android.ui.recapMonths
 import org.chorus.android.ui.recapYears
 import org.chorus.android.ui.staves
@@ -23,6 +24,10 @@ class HeardTest {
 
   @Test fun aTimeAgoIsToldInTheUnitThatFits() =
     assertEquals(listOf("today", "1 day ago", "8 months ago", "2 years ago"), listOf(0L, 1, 250, 800).map { ago(it * day) })
+
+  @Test fun howFarTheWordsWereMovedIsSaid() {
+    assertEquals(listOf("Timing", "0.5 s sooner", "1.25 s later"), listOf(0L, 500L, -1250L).map(::moved))
+  }
 
   @Test fun aRecapHasTheYearsAndMonthsThatHaveBegun() {
     assertEquals(listOf(2026, 2025, 2024), recapYears(2024, 2026))

@@ -56,18 +56,18 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
 | B: discovery (M8 stream tier) | 27 | 17 | 17 | 61 |
-| C: TUI (rest of M3) | 47 | 9 | 13 | 69 |
+| C: TUI (rest of M3) | 48 | 9 | 12 | 69 |
 | D: web (M6) | 38 | 10 | 5 | 53 |
 | E: clean and complete (M4 + M5) | 24 | 12 | 24 | 60 |
 | F: later milestones (M7, M9–M14) | 9 | 9 | 30 | 48 |
-| **all** | 207 | 66 | 89 | 362 |
+| **all** | 208 | 66 | 88 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 39 | 5 | 11 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 10 | 6 | 61 |
-| M4 | 25 | 9 | 12 | 46 |
+| M4 | 26 | 9 | 11 | 46 |
 | M5 | 4 | 4 | 12 | 20 |
 | M6 | 34 | 9 | 5 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -117,7 +117,7 @@ would belong to.
 | G-031 | missing | M14 | F | Public share links (`createShare`) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-032 | done | M8 | A | Remote copies in the schema: the provider list, one copy per stream, `stream` provenance (`0001`, session 009) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-033 | done | M6 | D | In-app alerts (`notification`): a paused Last.fm, an account needing credentials, a review waiting. **Built (session 013):** `GET /api/alerts` (`AlertDto::SinkNeedsCredentials`), the `alerts` sync change from every sink write that can change it, client-core `Api::alerts` + `SyncView::alerts`, the TUI (a notice once, listed on Settings). Left: a paused Last.fm and reviews waiting as alert kinds, the web display (phase D) **Done (2026-12-22):** a strip over the page in the web, one sentence each, put away with a button; a service that needs a new sign-in, hearts that need Last.fm Pro, a refused server key and broken streams. What waits for a person is Tidy up’s own number | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md), [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
-| G-034 | missing | M4 | C | A per-copy lyrics timing offset (`lyrics_offset`) and a user's nudge (the text's own `[offset:]` is applied since session 012) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md), [LYRICS](design/LYRICS.md) |
+| G-034 | done | M4 | C | A per-copy lyrics timing offset (`lyrics_offset`) and a user's nudge (the text's own `[offset:]` is applied since session 012) **Done (2026-12-22):** A person's own timing (lines sooner or later) and choice of version per song: `PUT /api/library/recordings/{id}/lyrics`, kept in `lyrics_say`; the web's lyrics panel and the phone's words screen, and every other app through Subsonic and Jellyfin. Not per copy | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md), [LYRICS](design/LYRICS.md) |
 | G-035 | missing | M5 | E | Requests and acquisitions (like-to-own, captures, the want list) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-036 | missing | M9 | F | Radio's audio analysis and embeddings | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-037 | missing | M10 | F | Release radar's upcoming releases (`radar_release`) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |

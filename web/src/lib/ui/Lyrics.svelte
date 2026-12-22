@@ -2,7 +2,7 @@
   import type { Schemas as S } from "../api/client";
   /** Lyrics already shown in this tab, by recording: opening the panel again is instant. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a plain cache, never rendered from
-  const shown = new Map<string, S["LyricsDto"] | undefined>();
+  const shown = new Map<string, S["LyricsDto"][]>();
 </script>
 
 <script lang="ts">
@@ -13,11 +13,17 @@
   import { lineAt, lineStart } from "../view";
   import Load from "./Load.svelte";
   import Latin from "./Latin.svelte";
+  import Icon from "./Icon.svelte";
+  import { menu } from "./menu.svelte";
+  import { notices } from "../notices.svelte";
+  import { moved, versionName } from "../words";
 
   const { track, big = false }: { track: Track; big?: boolean } = $props();
   type Version = Schemas["LyricsDto"];
 
+  /** The one its listener chose, else the timed original. */
   const best = (all: readonly Version[]): Version | undefined => {
+    if (all[0]?.first === true) return all[0];
     const original = all.filter((v) => v.kind === "original");
     return original.find((v) => v.content.type === "synced") ?? original[0] ?? all[0];
   };
@@ -25,20 +31,45 @@
   const load = $derived.by(() => {
     const path = { path: { id: track.recording } };
     const id = track.recording;
-    return async (): Promise<Version | undefined> => {
-      if (shown.has(id)) return shown.get(id);
-      const v = await ask();
-      shown.set(id, v);
-      return v;
+    return async (): Promise<Version[]> => {
+      const all = shown.get(id) ?? (await ask());
+      shown.set(id, all);
+      return all;
     };
-    async function ask(): Promise<Version | undefined> {
-      const here = best(must(await api.GET("/api/library/recordings/{id}/lyrics", { params: path })).versions);
-      if (here !== undefined && here.content.type !== "plain") return here;
+    async function ask(): Promise<Version[]> {
+      const here = must(await api.GET("/api/library/recordings/{id}/lyrics", { params: path })).versions;
+      const one = best(here);
+      if (one !== undefined && one.content.type !== "plain") return here;
       // None, or untimed: the server looks them up; what it has stays if it finds nothing.
       const found = await api.POST("/api/library/recordings/{id}/lyrics/fetch", { params: path });
-      return found.data === undefined ? here : (best(found.data.lyrics.versions) ?? here);
+      return found.data === undefined || found.data.lyrics.versions.length === 0 ? here : found.data.lyrics.versions;
     }
   });
+
+  /** What its listener said since it was read, for this recording. */
+  let said: { of: string; versions: Version[] } | undefined = $state.raw();
+  /** The timing and the versions are asked for: most songs need neither. */
+  let adjusting = $state(false);
+
+  /** Shown at once; the server's answer follows, or what was there when it fails. */
+  function say(all: Version[], v: Version, offset_ms: number, first: boolean): void {
+    const of = track.recording;
+    const now = all.map((x) => (x.id === v.id ? { ...x, offset_ms, first } : first ? { ...x, first: false } : x));
+    said = { of, versions: first ? now.toSorted((a, b) => Number(b.first === true) - Number(a.first === true)) : now };
+    const send = async (): Promise<void> => {
+      try {
+        const r = must(await api.PUT("/api/library/recordings/{id}/lyrics", { params: { path: { id: of } }, body: { version: v.id, offset_ms, first } }));
+        shown.set(of, r.versions);
+        // A press meanwhile has said something newer.
+        if (said?.of === of && said.versions === mine) said = { of, versions: r.versions };
+      } catch (e) {
+        if (said?.of === of && said.versions === mine) said = { of, versions: all };
+        throw e;
+      }
+    };
+    const mine = said.versions;
+    notices.attempt(send());
+  }
 
   let box: HTMLElement | undefined = $state();
   let touched = 0;
@@ -57,7 +88,9 @@
 <div class="lyrics" class:big data-lyrics onwheel={() => (touched = Date.now())} ontouchmove={() => (touched = Date.now())}>
   {#key track.recording}
     <Load {load}>
-      {#snippet children(v)}
+      {#snippet children(read)}
+        {@const all = said?.of === track.recording ? said.versions : read}
+        {@const v = best(all)}
         {#if v === undefined}
           <p class="none">No lyrics found for this song.</p>
         {:else if v.content.type === "instrumental"}
@@ -74,6 +107,21 @@
                 {line.text === "" ? "♪" : line.text}<Latin text={line.text} line />
               </button>
             {/each}
+          </div>
+        {/if}
+        {#if v !== undefined && (v.content.type === "synced" || all.length > 1)}
+          <div class="say">
+            {#if adjusting}
+              {#if v.content.type === "synced"}
+                <button type="button" class="round" aria-label="The lines come later" onclick={() => { say(all, v, v.offset_ms - 250, v.first === true); }}><Icon name="minus" size={18} /></button>
+                <button type="button" class="quiet" title="As written" disabled={v.offset_ms === 0} aria-live="polite" onclick={() => { say(all, v, 0, v.first === true); }}>{moved(v.offset_ms)}</button>
+                <button type="button" class="round" aria-label="The lines come sooner" onclick={() => { say(all, v, v.offset_ms + 250, v.first === true); }}><Icon name="plus" size={18} /></button>
+              {/if}
+              {#if all.length > 1}
+                <button type="button" class="quiet" aria-haspopup="menu" onclick={(e) => { menu.open(e, all.map((x) => ({ label: versionName(x), checked: x.id === v.id, act: () => { say(all, x, x.offset_ms, true); } }))); }}>{versionName(v)}</button>
+              {/if}
+            {/if}
+            <button type="button" class="round" aria-expanded={adjusting} aria-label="Timing and versions" title="Timing and versions" onclick={() => { adjusting = !adjusting; }}><Icon name="settings" size={18} /></button>
           </div>
         {/if}
       {/snippet}
@@ -98,6 +146,22 @@
     color: var(--ink-soft);
     font: inherit;
     font-size: var(--size-text);
+  }
+  .say {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0;
+    font: inherit;
+    font-size: var(--size-text);
+    pointer-events: none;
+  }
+  .say button {
+    pointer-events: auto;
+    background: var(--panel, var(--ground));
   }
   .plain p {
     user-select: text;

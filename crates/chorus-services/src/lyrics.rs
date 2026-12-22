@@ -4,9 +4,9 @@
 
 use chorus_domain::catalog::HiddenRows;
 use chorus_domain::entity::Recording;
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, UserId};
 use chorus_domain::lyrics::{self, Lyrics as Parsed, LyricsSource};
-use chorus_store::StoredLyrics;
+use chorus_store::{LyricsSay, StoredLyrics};
 use tracing::warn;
 
 use crate::error::{Result, ServiceError};
@@ -21,18 +21,49 @@ area!(
 /// One version as shown: what the store holds and its parsed text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShownLyrics {
+    /// Its `offset_ms` is the caller's, when they moved the lines.
     pub stored: StoredLyrics,
     pub lyrics: Parsed,
+    /// The caller chose it to stand first.
+    pub chosen: bool,
 }
 
 impl Lyrics<'_> {
-    /// Every version of a recording the caller may see, best first; an unknown or hidden
-    /// recording is `NotFound`, one without lyrics an empty list.
-    pub async fn of(&self, recording: Id<Recording>, hidden: HiddenRows) -> Result<Vec<ShownLyrics>> {
+    /// Every version of a recording the caller may see, the one they chose first, then best first; an
+    /// unknown or hidden recording is `NotFound`, one without lyrics an empty list.
+    pub async fn of(
+        &self,
+        recording: Id<Recording>,
+        hidden: HiddenRows,
+        user: Option<UserId>,
+    ) -> Result<Vec<ShownLyrics>> {
         if self.store.recording_detail(recording, hidden).await?.is_none() {
             return Err(ServiceError::NotFound("recording"));
         }
-        Ok(order(self.store.lyrics_of(recording).await?))
+        let shown = order(self.store.lyrics_of(recording).await?);
+        let Some(user) = user else { return Ok(shown) };
+        Ok(as_said(shown, &self.store.lyrics_says(user, recording).await?))
+    }
+
+    /// Move the lines of a recording's `version` (its public id) for `user`, and show it first or where
+    /// it belongs; how the versions stand then.
+    pub async fn say(
+        &self,
+        user: UserId,
+        recording: Id<Recording>,
+        hidden: HiddenRows,
+        version: &str,
+        offset_ms: i64,
+        chosen: bool,
+    ) -> Result<Vec<ShownLyrics>> {
+        let shown = self.of(recording, hidden, None).await?;
+        let Some(it) = shown.iter().find(|s| s.stored.uuid == version) else {
+            return Err(ServiceError::NotFound("lyrics"));
+        };
+        let mut tx = self.store.write().await?;
+        tx.say_lyrics(user, recording, &it.stored, offset_ms, chosen).await?;
+        tx.commit().await?;
+        Ok(as_said(shown, &self.store.lyrics_says(user, recording).await?))
     }
 
     /// What the lyrics providers have for a recording: a guest is shown nothing of the owner's files, nor
@@ -42,6 +73,18 @@ impl Lyrics<'_> {
         stored.retain(|s| !s.source.is_local() && s.source != LyricsSource::User);
         Ok(order(stored))
     }
+}
+
+/// `shown` as a person wants it: their timing on each version, the one they chose first.
+fn as_said(mut shown: Vec<ShownLyrics>, says: &[LyricsSay]) -> Vec<ShownLyrics> {
+    for s in &mut shown {
+        if let Some(say) = says.iter().find(|say| say.is_of(&s.stored)) {
+            s.stored.offset_ms += say.offset_ms;
+            s.chosen = say.chosen;
+        }
+    }
+    shown.sort_by_key(|s| !s.chosen);
+    shown
 }
 
 /// Parse and order versions (precedence, then newest, then id: a total order), dropping a text
@@ -55,7 +98,7 @@ pub fn order(stored: Vec<StoredLyrics>) -> Vec<ShownLyrics> {
                 warn!(version = %s.uuid, "stored lyrics hold no lyric line; left out");
                 return None;
             };
-            Some(ShownLyrics { stored: s, lyrics: l })
+            Some(ShownLyrics { stored: s, lyrics: l, chosen: false })
         })
         .collect();
     shown.sort_by(|a, b| {

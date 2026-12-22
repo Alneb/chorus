@@ -307,8 +307,11 @@ mod tests {
 
         let tracks = store.tracks_page(10, 0).await.unwrap();
         let arch = tracks.iter().find(|t| t.title == "Archangel").unwrap().recording;
-        let shown =
-            crate::Services::new(&store).lyrics().of(arch, chorus_domain::catalog::HiddenRows::Exclude).await.unwrap();
+        let shown = crate::Services::new(&store)
+            .lyrics()
+            .of(arch, chorus_domain::catalog::HiddenRows::Exclude, None)
+            .await
+            .unwrap();
         assert_eq!(shown.len(), 1, "the plain text shares the synced one's slot");
         assert_eq!(shown[0].stored.source, LyricsSource::Lrclib);
         assert_eq!(shown[0].lyrics.sync(), chorus_domain::lyrics::LyricsSync::Line);

@@ -1,10 +1,31 @@
 //! A song's words, as the screen that follows them draws them.
 
 use chorus_client_core::lyrics::{self, LEAD_MS};
-use chorus_domain::lyrics::Lyrics;
-use chorus_wire::lyrics::LyricsList;
+use chorus_domain::lyrics::{Lyrics, LyricsKind, LyricsSource};
+use chorus_wire::lyrics::{LyricsDto, LyricsList};
 
-use crate::views::{Sung, Words};
+use crate::views::{Sung, Version, Words};
+
+/// "Translation (es), from LRCLIB".
+fn named(v: &LyricsDto) -> String {
+    let kind = match v.kind {
+        LyricsKind::Original => "Original",
+        LyricsKind::Translation => "Translation",
+        LyricsKind::Romanised => "In Latin letters",
+    };
+    let from = match v.source {
+        LyricsSource::File => "the file beside the song",
+        LyricsSource::Embedded => "the song's file",
+        LyricsSource::Lrclib => "LRCLIB",
+        LyricsSource::Musixmatch => "Musixmatch",
+        LyricsSource::Genius => "Genius",
+        LyricsSource::Netease => "NetEase",
+        LyricsSource::Qq => "QQ Music",
+        LyricsSource::User => "you",
+    };
+    let language = v.language.as_ref().map(|l| format!(" ({l})")).unwrap_or_default();
+    format!("{kind}{language}, from {from}")
+}
 
 /// The best words there are; `None` when nobody has any.
 pub fn of(list: &LyricsList) -> Option<Words> {
@@ -24,7 +45,10 @@ pub fn of(list: &LyricsList) -> Option<Words> {
             s.lines().iter().enumerate().map(line).collect()
         }
     };
-    Some(Words { instrumental: matches!(words, Lyrics::Instrumental), lines })
+    // The one shown is the first that can be read.
+    let shown = list.versions.iter().skip_while(|v| v.content.to_lyrics().is_none());
+    let version = |v: &LyricsDto| Version { id: v.id.clone(), name: named(v), moved_ms: v.offset_ms, chosen: v.first };
+    Some(Words { instrumental: matches!(words, Lyrics::Instrumental), lines, versions: shown.map(version).collect() })
 }
 
 #[cfg(test)]
@@ -47,6 +71,10 @@ mod tests {
         let words = of(&list(&content, 500)).unwrap();
         let times: Vec<_> = words.lines.iter().map(|l| (l.text.as_str(), l.from_ms, l.seek_ms)).collect();
         assert_eq!(times, [("One", Some(0), Some(0)), ("Two", Some(3300), Some(3500))]);
+        assert_eq!(
+            (words.versions[0].moved_ms, &*words.versions[0].name),
+            (500, "Original, from the file beside the song")
+        );
     }
 
     #[test]

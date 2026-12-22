@@ -10,6 +10,7 @@
 
 use axum::response::Response;
 use chorus_domain::catalog::HiddenRows;
+use chorus_domain::id::UserId;
 use chorus_domain::lyrics::Lyrics;
 use chorus_services::Services;
 use chorus_services::lyrics::ShownLyrics;
@@ -67,17 +68,22 @@ fn plain_text(s: &ShownLyrics) -> Option<String> {
     }
 }
 
-async fn versions(svc: Services<'_>, t: &TrackRow) -> Result<Vec<ShownLyrics>, SubsonicError> {
-    svc.lyrics().of(t.recording, HiddenRows::Exclude).await.map_err(|e| internal(&e))
+async fn versions(svc: Services<'_>, t: &TrackRow, user: Option<UserId>) -> Result<Vec<ShownLyrics>, SubsonicError> {
+    svc.lyrics().of(t.recording, HiddenRows::Exclude, user).await.map_err(|e| internal(&e))
 }
 
 /// `getLyricsBySongId?id=`.
-pub(crate) async fn by_song_id(svc: Services<'_>, p: &Params, f: Format) -> Result<Response, SubsonicError> {
+pub(crate) async fn by_song_id(
+    svc: Services<'_>,
+    user: Option<UserId>,
+    p: &Params,
+    f: Format,
+) -> Result<Response, SubsonicError> {
     let Some(SubsonicId::Track(id)) = SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))? else {
         return Err(SubsonicError::not_found("song"));
     };
     let t = svc.library().track(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))?;
-    let list: Vec<StructuredLyrics> = versions(svc, &t).await?.iter().filter_map(|s| structured(&t, s)).collect();
+    let list: Vec<StructuredLyrics> = versions(svc, &t, user).await?.iter().filter_map(|s| structured(&t, s)).collect();
     Ok(ok(f, Some("lyricsList"), Some(serde_json::json!({ "structuredLyrics": to_value(&list)? }))))
 }
 
@@ -85,6 +91,7 @@ pub(crate) async fn by_song_id(svc: Services<'_>, p: &Params, f: Format) -> Resu
 pub(crate) async fn by_name(
     svc: Services<'_>,
     search: &chorus_services::search::Search,
+    user: Option<UserId>,
     p: &Params,
     f: Format,
 ) -> Result<Response, SubsonicError> {
@@ -95,7 +102,7 @@ pub(crate) async fn by_name(
         let found = search.tracks(&format!("{artist} {title}"), 20, 0).await.map_err(|e| internal(&e))?;
         for t in found.iter().filter(|t| same(&t.title, title) && (artist.trim().is_empty() || same(&t.artist, artist)))
         {
-            if let Some(text) = versions(svc, t).await?.iter().find_map(plain_text) {
+            if let Some(text) = versions(svc, t, user).await?.iter().find_map(plain_text) {
                 answer = serde_json::json!({ "artist": t.artist, "title": t.title, "value": text });
                 break;
             }
@@ -124,6 +131,7 @@ mod tests {
                 fetched_at: UnixMs(0),
             },
             lyrics: parse(body).lyrics.unwrap(),
+            chosen: false,
         }
     }
 

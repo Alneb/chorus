@@ -77,8 +77,11 @@ the parse when the row is written, so a query can ask "which songs have synced l
 parsing.
 
 **`offset_ms`** is an adjustment **on top of** the text: 0 from every source today. The text's own
-`[offset:]` is applied by the parser, so it can never be applied twice. A user's nudge, and the
-per-copy offset a remaster with a longer lead-in needs, are later work [G-034].
+`[offset:]` is applied by the parser, so it can never be applied twice. A person's own
+timing and choice [G-034] are kept apart (`lyrics_say`, one row per user, recording, source, kind and language,
+so a rescan or a new look-up doesn't lose them): the lines come sooner or later, by a minute at most,
+and one version stands first. An offset per copy isn't kept: a nudge is of the song's words, whichever
+copy plays.
 
 **Instrumental:** a version with no lyric lines whose only content says "instrumental" (the
 owner's 129 `[au: instrumental]` files; LRCLIB's `instrumental: true`) is stored as a version
@@ -208,8 +211,10 @@ that is the owner's order applied as a gate, not only as a sort.
   a player). Classic `getLyrics?artist=&title=` answers the best version of the best-ranked song
   (chorus-search) whose title and artist match (case-insensitively), as plain text; an empty `lyrics` element when
   none.
-- **Not built:** choosing or hiding a version, a user's own lyrics or offset, `enhanced=true`
-  word cues (songLyrics v2) [G-093].
+- **A person's word on them:** `PUT` on the same path, scope `playlists`: `{ version, offset_ms, first }`;
+  the caller's lists then carry their timing and have the chosen version first (`first: true`), over
+  Subsonic and Jellyfin too.
+- **Not built:** hiding a version, a user's own lyrics, `enhanced=true` word cues (songLyrics v2) [G-093].
 
 ## 8. Providers
 
@@ -286,11 +291,10 @@ none, loading and unreadable stay blank. The lyrics keys (scrub, select, copy: t
 
 ## 11. Gaps
 
-- [G-093] songLyrics v2 (`enhanced=true`: kinds, word cues) and choosing/hiding a version or
+- [G-093] songLyrics v2 (`enhanced=true`: kinds, word cues), hiding a version or
   adding a user's own.
 - [G-097] Musixmatch and Genius providers (unofficial APIs, last resort, each with its own
   switch), NetEase/QQ word-synced lyrics.
-- [G-034] the per-copy timing offset (`lyrics_offset`) and a user's nudge.
 
 
 ## Owner requests after trying the TUI (2026-12-11)

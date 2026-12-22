@@ -262,6 +262,25 @@ impl Chorus {
         .await
     }
 
+    /// Have the lines of a version come `moved_ms` sooner (negative: later), and show it before the others
+    /// (`first`) or where it belongs; the words as they are then.
+    pub async fn say_words(
+        self: Arc<Self>,
+        song: String,
+        version: String,
+        moved_ms: i64,
+        first: bool,
+    ) -> Result<Option<Words>, Trouble> {
+        let Some(live) = self.live() else { return Ok(None) };
+        let track: TrackUid = song.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let Some(recording) = recording(&live, track) else { return Ok(None) };
+            let say = chorus_wire::lyrics::LyricsSayIn { version, offset_ms: moved_ms, first };
+            Ok(words::of(&live.session.lyrics.say(recording, &say).await.map_err(Trouble::of)?))
+        })
+        .await
+    }
+
     /// Keep all of `place` on this phone, or no longer.
     pub async fn keep(self: Arc<Self>, place: Place, on: bool) -> Result<(), Trouble> {
         let (Some(live), Some(pin)) = (self.live(), shelf::pin(&place)) else { return Ok(()) };

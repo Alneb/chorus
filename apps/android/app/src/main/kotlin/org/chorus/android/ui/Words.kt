@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -60,7 +61,8 @@ fun sung(lines: List<Sung>, position: Long): Int =
 /** The song's words: the line being sung stays in sight, and a tap on a line goes there. */
 @Composable
 fun WordsScreen(heard: Heard, song: Song, sheet: Sheet) {
-  val core = LocalModel.current.core
+  val model = LocalModel.current
+  val core = model.core
   val colours = LocalColours.current
   var read by remember(song.id) { mutableStateOf<Read>(Read.Asking) }
   var tries by remember(song.id) { mutableIntStateOf(0) }
@@ -87,7 +89,9 @@ fun WordsScreen(heard: Heard, song: Song, sheet: Sheet) {
       is Read.Here -> when {
         r.words == null -> Instead("No lyrics found for this song.")
         r.words.instrumental -> Instead("Instrumental.")
-        else -> Lines(heard, r.words.lines)
+        else -> Lines(heard, r.words) { version, moved, first ->
+          model.attempt { core.sayWords(song.id, version, moved, first)?.let { read = Read.Here(it) } }
+        }
       }
     }
   }
@@ -118,7 +122,8 @@ private fun Modifier.taps(list: LazyListState, tap: (Int) -> Unit): Modifier = p
 }
 
 @Composable
-private fun Lines(heard: Heard, lines: List<Sung>) {
+private fun Lines(heard: Heard, words: Words, say: (version: String, moved: Long, first: Boolean) -> Unit) {
+  val lines = words.lines
   val core = LocalModel.current.core
   val colours = LocalColours.current
   val timed = lines.any { it.fromMs != null }
@@ -144,21 +149,57 @@ private fun Lines(heard: Heard, lines: List<Sung>) {
   LaunchedEffect(on, held) {
     if (on >= 0 && !held) list.animateScrollToItem(on, -list.layoutInfo.viewportSize.height / 3)
   }
-  LazyColumn(Modifier.fillMaxSize().taps(list) { i -> lines.getOrNull(i)?.seekMs?.let(core::seek) }, list, PaddingValues(top = 16.dp, bottom = 160.dp)) {
-    itemsIndexed(lines) { i, line ->
-      val to = line.seekMs
-      Text(
-        line.text.ifEmpty { if (timed) "♪" else "" } + (latin.getOrNull(i)?.let { "\n$it" } ?: ""),
-        Modifier
-          .fillMaxWidth()
-          .semantics {
-            if (timed) selected = i == on
-            if (to != null) onClick("Play from here") { core.seek(to); true }
-          }
-          .padding(horizontal = 24.dp, vertical = if (timed) 9.dp else 3.dp),
-        style = if (timed) Type.heading.copy(fontSize = 24.sp, lineHeight = 30.sp) else Type.text.copy(fontSize = 18.sp, lineHeight = 26.sp),
-        color = if (!timed || i == on) colours.ink else colours.rest,
-      )
+  Column(Modifier.fillMaxSize()) {
+    if (timed || words.versions.size > 1) Adjust(words, timed, say)
+    LazyColumn(Modifier.weight(1f).fillMaxWidth().taps(list) { i -> lines.getOrNull(i)?.seekMs?.let(core::seek) }, list, PaddingValues(top = 16.dp, bottom = 160.dp)) {
+      itemsIndexed(lines) { i, line ->
+        val to = line.seekMs
+        Text(
+          line.text.ifEmpty { if (timed) "♪" else "" } + (latin.getOrNull(i)?.let { "\n$it" } ?: ""),
+          Modifier
+            .fillMaxWidth()
+            .semantics {
+              if (timed) selected = i == on
+              if (to != null) onClick("Play from here") { core.seek(to); true }
+            }
+            .padding(horizontal = 24.dp, vertical = if (timed) 9.dp else 3.dp),
+          style = if (timed) Type.heading.copy(fontSize = 24.sp, lineHeight = 30.sp) else Type.text.copy(fontSize = 18.sp, lineHeight = 26.sp),
+          color = if (!timed || i == on) colours.ink else colours.rest,
+        )
+      }
+    }
+  }
+}
+
+/** The steps the lines are moved by. */
+private const val STEP = 250L
+
+/** "0.5 s sooner"; the lines of a positive offset come sooner. */
+fun moved(ms: Long): String {
+  if (ms == 0L) return "Timing"
+  val seconds = java.math.BigDecimal.valueOf(kotlin.math.abs(ms), 3).stripTrailingZeros().toPlainString()
+  return "$seconds s ${if (ms > 0) "sooner" else "later"}"
+}
+
+/** The lines a little sooner or later, and another version of the words. */
+@Composable
+private fun Adjust(words: Words, timed: Boolean, say: (version: String, moved: Long, first: Boolean) -> Unit) {
+  val shown = words.versions.firstOrNull() ?: return
+  val menus = LocalMenus.current
+  Row(
+    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+    Arrangement.spacedBy(4.dp),
+    Alignment.CenterVertically,
+  ) {
+    if (timed) {
+      Press(Glyph.MINUS, "The lines come later", { say(shown.id, shown.movedMs - STEP, shown.chosen) })
+      Quiet(moved(shown.movedMs)) { say(shown.id, 0, shown.chosen) }
+      Press(Glyph.PLUS, "The lines come sooner", { say(shown.id, shown.movedMs + STEP, shown.chosen) })
+    }
+    if (words.versions.size > 1) {
+      Quiet(shown.name, Modifier.weight(1f, fill = false)) {
+        menus.pick("Which words", words.versions.map { it.name }, 0, { i -> words.versions[i].let { say(it.id, it.movedMs, true) } })
+      }
     }
   }
 }

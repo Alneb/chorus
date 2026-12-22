@@ -536,6 +536,11 @@ async fn call_with_real_changes(server: &support::Server, seen: &mut Seen) {
     api.set_like(rec, Some(de(json!("love")))).await.unwrap();
     let mine = api.my_journal(None, Some(1)).await.unwrap().items[0].id;
     ok("undo_my_change", api.undo_my_change(mine).await.err().map(|e| e.to_string()));
+    let version = api.recording_lyrics(rec).await.unwrap().versions.first().map(|v| v.id.clone());
+    if let Some(version) = version {
+        let say = chorus_wire::lyrics::LyricsSayIn { version, offset_ms: 500, first: true };
+        ok("say_recording_lyrics", api.say_recording_lyrics(rec, &say).await.err().map(|e| e.to_string()));
+    }
     ok("set_copy_pin", api.set_copy_pin(rec, None, Some(copy)).await.err().map(|e| e.to_string()));
     ok("clear_copy_pin", api.set_copy_pin(rec, None, None).await.err().map(|e| e.to_string()));
 }

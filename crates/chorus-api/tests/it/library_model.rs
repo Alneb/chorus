@@ -362,3 +362,49 @@ async fn a_recordings_lyrics_are_listed_best_first_and_parsed() {
     let (status, _) = w.get_as(&uri, &w.scrobbler).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "lyrics are a library read");
 }
+
+/// A person moves the lines and picks the version they want: theirs alone, and it outlives a new look-up,
+/// which writes the rows again [G-034] [G-093].
+#[tokio::test]
+async fn a_person_moves_the_words_and_picks_their_version() {
+    use chorus_domain::lyrics::LyricsKind;
+    let w = World::new().await;
+    let rec = edition_recording(&w, "Song 1").await;
+    let uri = format!("/api/library/recordings/{rec}/lyrics");
+    let texts = [
+        ("[00:01.00]Uno\n[00:02.50]Dos", LyricsKind::Translation, Some("es")),
+        ("[00:01.00]One\n[00:02.50]Two", LyricsKind::Original, None),
+    ];
+    give_lyrics(&w, &rec, &texts).await;
+    let ids = |list: &Value| strs(&list["versions"], "id").into_iter().map(str::to_owned).collect::<Vec<_>>();
+    let said = async |version: &str, offset: i64, first: bool| {
+        let body = serde_json::json!({ "version": version, "offset_ms": offset, "first": first });
+        let (status, text) = common::call(&w.app, req("PUT", &uri, &w.key, Some(&body))).await;
+        (status, serde_json::from_str::<Value>(&text).unwrap_or_default())
+    };
+    let [original, translation] = <[String; 2]>::try_from(ids(&w.ok(&uri).await)).unwrap();
+
+    let (status, list) = said(&original, -700, false).await;
+    assert_eq!((status, &list["versions"][0]["offset_ms"]), (StatusCode::OK, &Value::from(-700)), "{list}");
+    let (_, list) = said(&translation, 0, true).await;
+    assert_eq!(ids(&list), [translation.clone(), original.clone()], "the chosen one stands first");
+    assert_eq!(list["versions"][0]["first"], true);
+    assert_eq!(list["versions"][1]["offset_ms"], -700, "and the other keeps its timing");
+
+    give_lyrics(&w, &rec, &texts).await;
+    let list = w.ok(&uri).await;
+    assert_eq!(strs(&list["versions"], "kind"), ["translation", "original"], "a new look-up changes nothing of it");
+    assert_eq!(list["versions"][1]["offset_ms"], -700);
+
+    let [translation, original] = <[String; 2]>::try_from(ids(&list)).unwrap();
+    said(&original, 0, true).await;
+    let (_, list) = said(&original, 0, false).await;
+    assert_eq!(
+        strs(&list["versions"], "kind"),
+        ["original", "translation"],
+        "as it was: nothing chosen, nothing moved"
+    );
+    assert!(list["versions"].as_array().unwrap().iter().all(|v| v["offset_ms"] == 0 && v["first"].is_null()));
+    assert_eq!(said(&translation, 60_001, false).await.0, StatusCode::BAD_REQUEST, "a minute at most");
+    assert_eq!(said("no such version", 0, true).await.0, StatusCode::NOT_FOUND);
+}

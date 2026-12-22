@@ -37,6 +37,20 @@ pub struct Words {
     /// There is nothing to sing.
     pub instrumental: bool,
     pub lines: Vec<Sung>,
+    /// The versions there are, the one shown first.
+    pub versions: Vec<Version>,
+}
+
+/// One version of a song's words.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Version {
+    pub id: String,
+    /// "Original, from LRCLIB".
+    pub name: String,
+    /// How much sooner the person has its lines come (negative: later).
+    pub moved_ms: i64,
+    /// The person chose it.
+    pub chosen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

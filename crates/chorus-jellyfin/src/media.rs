@@ -15,6 +15,7 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use chorus_domain::catalog::HiddenRows;
 use chorus_domain::copy_rule::Network;
+use chorus_domain::id::UserId;
 use chorus_domain::lyrics::Lyrics;
 use chorus_services::model::{DeviceRow, Named, TrackRow};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
@@ -60,8 +61,8 @@ async fn song(app: &JellyfinState, id: &str) -> Result<TrackRow, Refused> {
 }
 
 /// The lyrics to show: the first version with words.
-async fn words(app: &JellyfinState, t: &TrackRow) -> Result<Option<Value>, Refused> {
-    let versions = app.svc().lyrics().of(t.recording, HiddenRows::Exclude).await?;
+async fn words(app: &JellyfinState, t: &TrackRow, user: UserId) -> Result<Option<Value>, Refused> {
+    let versions = app.svc().lyrics().of(t.recording, HiddenRows::Exclude, Some(user)).await?;
     Ok(versions.iter().find_map(|v| {
         let lines: Vec<Value> = match &v.lyrics {
             Lyrics::Synced(s) => {
@@ -78,9 +79,9 @@ async fn words(app: &JellyfinState, t: &TrackRow) -> Result<Option<Value>, Refus
 }
 
 /// `/Audio/{id}/Lyrics` and `/Items/{id}/PlaybackInfo`.
-pub(crate) async fn about(app: &JellyfinState, _call: &Call, path: &[&str]) -> Result<Response, Refused> {
+pub(crate) async fn about(app: &JellyfinState, user: UserId, path: &[&str]) -> Result<Response, Refused> {
     let t = song(app, path[1]).await?;
-    let lyrics = words(app, &t).await?;
+    let lyrics = words(app, &t, user).await?;
     let body = if path[2] == "lyrics" {
         lyrics.ok_or(Refused::NotFound("lyrics"))?
     } else {
