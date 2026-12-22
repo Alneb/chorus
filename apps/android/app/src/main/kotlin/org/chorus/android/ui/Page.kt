@@ -23,6 +23,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.text.Normalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.chorus.android.Model
@@ -44,6 +46,7 @@ import uniffi.chorus.Heap
 import uniffi.chorus.Listed
 import uniffi.chorus.Page
 import uniffi.chorus.Place
+import uniffi.chorus.Song
 import uniffi.chorus.Sorting
 import uniffi.chorus.Trouble
 import uniffi.chorus.WholeAlbum
@@ -91,6 +94,9 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   val nav = LocalNav.current
   val menus = LocalMenus.current
   var all by remember { mutableStateOf(false) }
+  var words by rememberSaveable { mutableStateOf("") }
+  // Its place in the whole list stays with each song.
+  val shown = remember(page, words) { page.songs.withIndex().filter { (_, s) -> hasWords(words, s) } }
   val core = model.core
   val artist = (place as? Place.Artist)?.id
   val known = asked<List<Listed>>(place, emptyList()) { artist?.let { core.popular(it) }.orEmpty() }
@@ -139,7 +145,8 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
         }
       }
       // A playlist may hold a song twice: the place is part of the key.
-      if (whole.isEmpty()) itemsIndexed(page.songs, { i, s -> "$i ${s.id}" }) { i, song ->
+      if (!album && whole.isEmpty() && page.songs.size >= LONG) item("find") { Find(words, "Find in ${page.title}") { words = it } }
+      if (whole.isEmpty()) items(shown, { (i, s) -> "$i ${s.id}" }) { (i, song) ->
         if (album) song.disc?.takeIf { it != page.songs.getOrNull(i - 1)?.disc }?.let { disc ->
           DiscHead(disc) { core.play(Place.Picked(page.songs.filter { it.disc == disc }.map { it.id }), null, false) }
         }
@@ -156,6 +163,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
           ) else emptyList(),
         )
       }
+      if (shown.isEmpty() && words != "") item("no words") { Text("No song here has those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
       if (page.songs.isEmpty()) {
         item("none") { Text(if (page.smart) "No song meets its rules now." else "There are no songs here yet.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
       }
@@ -289,4 +297,18 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
       RoundPlay(54.dp, false, { play(false) }, enabled = page.songs.isNotEmpty())
     }
   }
+}
+
+/** From this many songs on, a list is worth looking through by words. */
+private const val LONG = 20
+
+private fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKD).filter { it.isLetterOrDigit() || it.isWhitespace() }.lowercase()
+
+/** Every word is somewhere in it, for a song its title, artist or album; accents don't count. */
+fun hasWords(words: String, song: Song) = hasWords(words, "${song.title} ${song.artist} ${song.album}")
+
+fun hasWords(words: String, inside: String): Boolean {
+  val asked = plain(words).split(' ').filter { it != "" }
+  val name = plain(inside)
+  return asked.all { it in name }
 }

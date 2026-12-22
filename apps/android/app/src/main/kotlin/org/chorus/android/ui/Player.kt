@@ -293,7 +293,8 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
   ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.DOWN, "Close the player", { sheets.player.go(false) })
-      Text("Queue: ${p.from}", Modifier.weight(1f).basicMarquee(), style = Type.small, color = colours.soft, textAlign = TextAlign.Center, maxLines = 1)
+      val from = remember(p.from) { core.queuePlace() }
+      Text("Queue: ${p.from}", Modifier.weight(1f).then(if (from == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open ${p.from}") { leave(from) }).padding(vertical = 12.dp).basicMarquee(), style = Type.small, color = colours.soft, textAlign = TextAlign.Center, maxLines = 1)
       Press(Glyph.MORE, "More about ${song.title}", {
         val rest = core.resting()
         menus.song(song, listOf(Choice(Glyph.HISTORY, if (rest == null) "Sleep timer" else "Sleep timer: $rest", group = Group.PLAY) { menus.sleepTimer(core) }))
@@ -315,7 +316,8 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
           style = Type.title.copy(fontSize = 24.sp()),
           maxLines = 1,
         )
-        Text(song.artist, Modifier.basicMarquee(), color = colours.soft, maxLines = 1)
+        val by = remember(song.id) { core.artistOf(song.id) }
+        Text(song.artist, Modifier.basicMarquee().then(if (by == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Go to the artist") { leave(Place.Artist(by)) }), color = colours.soft, maxLines = 1)
         PlaysFrom(song, p)
         val latin = asked<List<String?>>(song.id, emptyList()) { core.latin(listOf(song.title, song.artist)) }
         if (latin.any { it != null }) Text(

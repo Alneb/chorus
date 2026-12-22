@@ -81,6 +81,17 @@ fun clock(ms: Long): String {
 
 fun songs(n: Int): String = if (n == 1) "1 song" else "$n songs"
 
+/** How long songs last together, as one says it: "1 h 20 min". */
+fun lasting(ms: Long): String {
+  val minutes = (ms + 30_000) / 60_000
+  return when {
+    minutes < 1 -> "under a minute"
+    minutes < 60 -> "$minutes min"
+    minutes % 60 == 0L -> "${minutes / 60} h"
+    else -> "${minutes / 60} h ${minutes % 60} min"
+  }
+}
+
 /** A round button of at least a finger's width. */
 @Composable
 fun Press(glyph: Glyph, says: String, onClick: () -> Unit, modifier: Modifier = Modifier, fill: Boolean = false, size: Dp = 24.dp, tint: Color = LocalColours.current.ink, enabled: Boolean = true, state: String? = null) {
@@ -264,9 +275,10 @@ fun FromMark(song: Song, away: Boolean, says: Boolean) {
   )
 }
 
-/** Pulled to the right, a row plays next; to the left, it goes to the end of the queue. Its menu says so too. */
+/** Pulled aside, a row does what its menu says too: by default to the right it plays next, to the left it goes to the
+ *  end of the queue. */
 @Composable
-private fun Swiped(on: Boolean, next: () -> Unit, last: () -> Unit, row: @Composable () -> Unit) {
+fun Swiped(on: Boolean, next: () -> Unit, last: () -> Unit, signs: Pair<Glyph, Glyph> = Glyph.NEXT to Glyph.QUEUE, row: @Composable () -> Unit) {
   val scope = rememberCoroutineScope()
   val haptics = LocalHapticFeedback.current
   val shift = remember { Animatable(0f) }
@@ -291,7 +303,7 @@ private fun Swiped(on: Boolean, next: () -> Unit, last: () -> Unit, row: @Compos
     if (side != 0f) {
       val right = side > 0
       Row(Modifier.align(if (right) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 20.dp)) {
-        Drawn(if (right) Glyph.NEXT else Glyph.QUEUE, null, tint = LocalColours.current.accent)
+        Drawn(if (right) signs.first else signs.second, null, tint = LocalColours.current.accent)
       }
     }
     Box(Modifier.graphicsLayer { translationX = shift.value }) { row() }

@@ -65,17 +65,20 @@ fun Asked(question: Question, next: (Question) -> Unit, close: () -> Unit) {
 private fun Which(question: Question.Which, next: (Question) -> Unit, close: () -> Unit) {
   val model = LocalModel.current
   val lists by model.lists.collectAsStateWithLifecycle()
-  val open = remember(lists) { lists.playlists.filter { it.editable } }
+  val open = remember(lists) { model.core.takers(question.place) }
+  var words by remember { mutableStateOf("") }
+  val shown = remember(open, words) { open.filter { words.isBlank() || hasWords(words, it.playlist.name) } }
   ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(), containerColor = LocalColours.current.panel, contentColor = LocalColours.current.ink) {
     Column(Modifier.navigationBarsPadding()) {
       Text("Add ${question.what} to", Modifier.padding(GUTTER, 0.dp, GUTTER, 8.dp), style = Type.heading)
+      if (open.size > 7) Find(words, "Find a playlist", Modifier.padding(bottom = 8.dp)) { words = it }
       LazyColumn {
         item("new") { NewPlaylistLine { next(naming { name -> model.makePlaylist(name, question.place) }) } }
-        items(open, { it.id }) { playlist ->
-          PlaylistLine(playlist) {
+        items(shown, { it.playlist.id }) { (playlist, has) ->
+          Line(playlist.name, if (has) "Has it already" else songs(playlist.songs.toInt()), {
             close()
-            model.addTo(playlist, question.place)
-          }
+            if (has) model.hasAlready(playlist, question.what, question.place) else model.addTo(playlist, question.place)
+          }, lead = { Covers(playlist.covers, playlist.name, 52.dp) }) { if (has) Drawn(Glyph.CHECK, null, Modifier.padding(end = GUTTER), size = 20.dp, tint = LocalColours.current.soft) }
         }
       }
     }

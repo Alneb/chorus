@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import uniffi.chorus.Part
+import uniffi.chorus.Place
 import uniffi.chorus.Player
 import uniffi.chorus.Setting
 import uniffi.chorus.Trouble
@@ -76,10 +77,21 @@ fun QueueScreen(player: Player, sheet: Sheet) {
   Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
     Row(Modifier.pulls(sheet).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.DOWN, "Close the queue", { sheet.go(false) })
-      Text(if (back) "Played before" else "Queue", Modifier.weight(1f), style = Type.heading)
+      val toCome = lines.filter { it.toCome() }.map { (it as QueueLine.Row).queued.song }
+      Column(Modifier.weight(1f)) {
+        Text(if (back) "Played before" else "Queue", style = Type.heading)
+        if (!back && toCome.isNotEmpty()) Text("${songs(toCome.size)} · ${lasting(toCome.sumOf { it.durationMs.toLong() })}", style = Type.small, color = colours.soft, maxLines = 1)
+      }
       Press(if (back) Glyph.QUEUE else Glyph.HISTORY, if (back) "Next songs" else "Played before", { back = !back })
       Press(Glyph.SHUFFLE, "Shuffle", core::shuffle, tint = if (player.shuffled) colours.accent else colours.ink, state = if (player.shuffled) "on" else "off")
       Press(if (player.playing) Glyph.PAUSE else Glyph.PLAY, if (player.playing) "Pause" else "Play", core::toggle, fill = true)
+      Press(Glyph.MORE, "More about the queue", {
+        val now = core.queue().filter { it.part != Part.PLAYED }
+        menus.open("Queue", songs(now.size), null, listOfNotNull(
+          Choice(Glyph.PLUS, "Save as a playlist", on = now.isNotEmpty()) { menus.ask(naming { name -> model.makePlaylist(name, Place.Picked(now.map { it.song.id })) }) },
+          Choice(Glyph.TRASH, "Clear what I queued") { model.clearQueued() }.takeIf { now.any { it.part == Part.NEXT } },
+        ))
+      })
     }
     if (shown && lines.isEmpty()) Text("Nothing played before this song.", Modifier.padding(GUTTER), color = colours.soft)
     val past = if (shown) asked(turn, emptyList()) { model.core.pastQueues() } else emptyList()
@@ -101,13 +113,14 @@ fun QueueScreen(player: Player, sheet: Sheet) {
           is QueueLine.Row -> {
             val q = line.queued
             ReorderableItem(order, line.key, enabled = line.toCome()) { lifted ->
+              fun out() = model.unqueue(q.entry, q.song.title)
               val rise by animateDpAsState(if (lifted) 6.dp else 0.dp, label = "rise")
               Surface(color = colours.panel, contentColor = colours.ink, shadowElevation = rise) {
-                Line(
+                Swiped(line.toCome() && dragged == null, ::out, ::out, Glyph.TRASH to Glyph.TRASH) { Line(
                   q.song.title, q.song.artist, { core.jump(q.entry) },
                   strong = if (q.part == Part.NOW) colours.accent else null,
                   onHold = {
-                    menus.song(q.song, if (line.toCome()) listOf(Choice(Glyph.TRASH, "Take out of the queue", group = Group.LAST) { core.unqueue(q.entry) }) else emptyList())
+                    menus.song(q.song, if (line.toCome()) listOf(Choice(Glyph.TRASH, "Take out of the queue", group = Group.LAST) { out() }) else emptyList())
                   },
                   lead = { Cover(q.song.cover, q.song.album, 44.dp) },
                 ) {
@@ -129,7 +142,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
                   } else {
                     Text(clock(q.song.durationMs.toLong()), Modifier.padding(end = 12.dp), style = Type.number, color = colours.soft)
                   }
-                }
+                } }
               }
             }
           }

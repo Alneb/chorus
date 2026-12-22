@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
@@ -42,7 +43,6 @@ import uniffi.chorus.Trouble
 fun SearchScreen() {
   val model = LocalModel.current
   val nav = LocalNav.current
-  val focus = LocalFocusManager.current
   val playing = playingSong()
   val turn by model.turn.collectAsStateWithLifecycle()
   var words by rememberSaveable { mutableStateOf("") }
@@ -84,19 +84,7 @@ fun SearchScreen() {
   }
   Column(Modifier.fillMaxSize()) {
     Text("Search", Modifier.padding(GUTTER, 14.dp, GUTTER, 0.dp), style = Type.title)
-    val colours = LocalColours.current
-    OutlinedTextField(
-      words, { words = it },
-      Modifier.fillMaxWidth().padding(GUTTER, 12.dp),
-      placeholder = { Text("Songs, albums, artists") },
-      leadingIcon = { Drawn(Glyph.SEARCH, null, size = 20.dp) },
-      trailingIcon = if (words == "") null else ({ Press(Glyph.CLOSE, "Clear", { words = "" }, size = 18.dp) }),
-      singleLine = true,
-      colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colours.hover, unfocusedContainerColor = colours.hover, unfocusedBorderColor = Color.Transparent),
-      shape = RoundedCornerShape(10.dp),
-      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-      keyboardActions = KeyboardActions { focus.clearFocus() },
-    )
+    Find(words, "Songs, albums, artists", Modifier.padding(vertical = 12.dp)) { words = it }
     problem?.let { Text(it, Modifier.padding(GUTTER), color = LocalColours.current.soft) }
     if (words.isBlank()) return Suggestions()
     val f = found ?: return
@@ -135,4 +123,23 @@ private fun LazyListScope.elsewhere(streams: Streams?, asking: Boolean, playing:
     else -> null
   }
   if (word != null) item("word") { Text(word, Modifier.padding(GUTTER, 8.dp), style = Type.small, color = LocalColours.current.soft) }
+}
+
+/** Where words are typed to find something. */
+@Composable
+fun Find(words: String, what: String, modifier: Modifier = Modifier, type: (String) -> Unit) {
+  val colours = LocalColours.current
+  val focus = LocalFocusManager.current
+  OutlinedTextField(
+    words, type,
+    modifier.fillMaxWidth().padding(horizontal = GUTTER),
+    placeholder = { Text(what, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    leadingIcon = { Drawn(Glyph.SEARCH, null, size = 20.dp) },
+    trailingIcon = if (words == "") null else ({ Press(Glyph.CLOSE, "Clear", { type("") }, size = 18.dp) }),
+    singleLine = true,
+    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colours.hover, unfocusedContainerColor = colours.hover, unfocusedBorderColor = Color.Transparent),
+    shape = RoundedCornerShape(10.dp),
+    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    keyboardActions = KeyboardActions { focus.clearFocus() },
+  )
 }

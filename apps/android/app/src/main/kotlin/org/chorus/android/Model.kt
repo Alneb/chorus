@@ -147,6 +147,8 @@ class Model(private val context: Context) : Listener {
 
   /** A line for the bottom of the screen, once. */
   val said = MutableStateFlow<String?>(null)
+  /** What can be done about the line that is said; it goes with the line. */
+  val offer = MutableStateFlow<Offer?>(null)
 
   /** What is loaded here is counted: the server sends music as set for mobile data. */
   @Volatile private var metered = false
@@ -274,6 +276,12 @@ class Model(private val context: Context) : Listener {
   fun addTo(playlist: Playlist, place: Place) = attempt {
     core.addToPlaylist(playlist.id, place)
     said.value = "Added to ${playlist.name}"
+  }
+  /** Not twice by mistake; twice when asked. */
+  fun hasAlready(playlist: Playlist, name: String, place: Place) {
+    val text = "${playlist.name} has $name already"
+    offer.value = Offer(text, "Add again") { addTo(playlist, place) }
+    said.value = text
   }
   fun takeOut(playlist: String, entry: String) = attempt { core.takeOut(playlist, entry) }
   /** On failure the page is read again, so the row goes back where the server has it. */
@@ -408,7 +416,24 @@ class Model(private val context: Context) : Listener {
   /** Into the queue, and a word that it is. */
   fun enqueue(place: Place, next: Boolean, name: String) {
     core.enqueue(place, next)
-    said.value = if (next) "Plays next: $name" else "In the queue: $name"
+    backTaking(if (next) "Plays next: $name" else "In the queue: $name")
+  }
+
+  /** Out of the queue, and a word with the way back. */
+  fun unqueue(entry: ULong, name: String) {
+    core.unqueue(entry)
+    backTaking("Out of the queue: $name")
+  }
+
+  fun clearQueued() {
+    core.clearQueued()
+    backTaking("What you queued is cleared")
+  }
+
+  /** Say what was done to the queue, and offer to take it back. */
+  private fun backTaking(text: String) {
+    offer.value = Offer(text, "Undo", core::takeBack)
+    said.value = text
   }
 
   fun keepAll(places: List<Place>) = attempt { core.keepAll(places) }
@@ -503,6 +528,9 @@ class Model(private val context: Context) : Listener {
 
   override fun now(now: Now) = PlaybackService.hear(context, now)
 }
+
+/** A button beside the line `about`. */
+class Offer(val about: String, val does: String, val act: () -> Unit)
 
 /** What a person reads. */
 fun Trouble.said(): String = when (this) {

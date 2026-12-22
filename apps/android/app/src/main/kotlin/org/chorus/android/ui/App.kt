@@ -262,18 +262,26 @@ private fun Said(modifier: Modifier) {
   val said by model.said.collectAsStateWithLifecycle()
   var last by remember { mutableStateOf("") }
   LaunchedEffect(said) {
-    said?.let { last = it; delay(4_000); model.said.compareAndSet(it, null) }
+    // Longer when there is something to press.
+    said?.let { last = it; delay(if (model.offer.value?.about == it) 7_000 else 4_000); model.said.compareAndSet(it, null) }
   }
+  val offer by model.offer.collectAsStateWithLifecycle()
   AnimatedVisibility(said != null, modifier.navigationBarsPadding().padding(16.dp, 16.dp, 16.dp, 132.dp), fadeIn(), fadeOut()) {
     val colours = LocalColours.current
-    Text(
-      last,
-      Modifier
-        .background(colours.ink, RoundedCornerShape(10.dp))
-        .clickable { model.said.value = null }
-        .padding(horizontal = 16.dp, vertical = 12.dp)
-        .semantics { liveRegion = LiveRegionMode.Polite },
-      color = colours.panel,
-    )
+    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(colours.ink).clickable { model.said.value = null }, verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        last,
+        Modifier.weight(1f, fill = false).padding(horizontal = 16.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        color = colours.panel,
+      )
+      offer?.takeIf { it.about == last }?.let { o ->
+        Text(
+          o.does,
+          Modifier.clickable(role = Role.Button) { model.said.value = null; o.act() }.padding(horizontal = 16.dp, vertical = 12.dp),
+          style = Type.strong.copy(textDecoration = TextDecoration.Underline),
+          color = colours.panel,
+        )
+      }
+    }
   }
 }

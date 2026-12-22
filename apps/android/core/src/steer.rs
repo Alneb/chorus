@@ -15,7 +15,7 @@ use chorus_wire::plays::AppPlaying;
 
 use crate::live::Live;
 use crate::shelf::Shelf;
-use crate::views::{Again, Beside, Device, Part, Player, Queued};
+use crate::views::{Again, Beside, Device, Part, Place, Player, Queued};
 
 /// Songs already played that the queue's screen still shows.
 const PLAYED_SHOWN: usize = 30;
@@ -73,6 +73,22 @@ fn beside(app: &AppPlaying, connect: &ConnectView, live: &Live, shelf: &Shelf) -
         position_ms: connect.position_of(app, live.session.clock.as_ref()),
         steers: app.steers,
         volume: app.loud.then(|| app.volume.unwrap_or(100)),
+    }
+}
+
+/// The page of what a queue was started from: none for a search, a mix or loose songs, nor for what is gone.
+pub fn place_of(source: &ContextRef, shelf: &Shelf) -> Option<Place> {
+    let library = &shelf.library;
+    match source {
+        ContextRef::Album { id } => library.by_edition.get(id).map(|g| Place::Album { id: g.to_string() }),
+        ContextRef::AlbumGroup { id } => library.album(*id).map(|_| Place::Album { id: id.to_string() }),
+        ContextRef::Playlist { id } => library.playlist(*id).map(|_| Place::Playlist { id: id.to_string() }),
+        ContextRef::Artist { id } => {
+            library.artists.iter().any(|a| a.id == *id).then(|| Place::Artist { id: id.to_string() })
+        },
+        ContextRef::Library => Some(Place::Songs),
+        ContextRef::Liked => Some(Place::Loved),
+        ContextRef::Search { .. } | ContextRef::Mix | ContextRef::Tracks => None,
     }
 }
 

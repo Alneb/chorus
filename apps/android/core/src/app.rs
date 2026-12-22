@@ -9,6 +9,7 @@ use chorus_client_core::cover::Of;
 use chorus_client_core::offline::Pin;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::Audio;
+use chorus_client_core::undo::Undo;
 use chorus_client_core::writes::Op;
 use chorus_domain::id::{RecordingUid, TrackUid};
 use chorus_domain::like::Feeling;
@@ -24,8 +25,8 @@ use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
-    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Trouble, Way, Ways,
-    Weight, Where, Words,
+    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Taker, Trouble, Way,
+    Ways, Weight, Where, Words,
 };
 use crate::words;
 
@@ -41,6 +42,8 @@ pub struct Chorus {
     /// Held while a login starts, so two askers don't start it twice.
     starting: Arc<tokio::sync::Mutex<()>>,
     signing: Mutex<Option<AbortHandle>>,
+    /// How the last songs queued or taken out of the queue are taken back.
+    undo: Mutex<Option<Undo>>,
 }
 
 #[uniffi::export]
@@ -63,6 +66,7 @@ impl Chorus {
             live: RwLock::default(),
             starting: Arc::default(),
             signing: Mutex::default(),
+            undo: Mutex::default(),
         }))
     }
 
@@ -156,6 +160,11 @@ impl Chorus {
 
     pub fn playlists(&self, how: Sorting, at: Where) -> Vec<Playlist> {
         self.live().map(|l| l.shelf().playlists(&how, at)).unwrap_or_default()
+    }
+
+    /// Where this could be added.
+    pub fn takers(&self, place: Place) -> Vec<Taker> {
+        self.live().map(|l| l.shelf().takers(&[place])).unwrap_or_default()
     }
 
     pub fn songs(&self, how: Sorting, at: Where) -> Vec<Song> {
@@ -382,6 +391,28 @@ impl Chorus {
             self.edit(QueueOp::Remove { entries: vec![entry] });
         }
     }
+
+    /// Forget what was queued by hand; the list that was started goes on.
+    pub fn clear_queued(&self) {
+        self.edit(QueueOp::ClearUserQueue);
+    }
+
+    /// Take back the last songs queued, or taken out.
+    pub fn take_back(&self) {
+        let Some(live) = self.live() else { return };
+        let undo = self.undo.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(undo) = undo {
+            let ops = undo.ops(&live.snapshots.borrow().queue);
+            live.ask(Ask::Edit(ops));
+        }
+    }
+
+    /// The page of what was started, when it has one.
+    pub fn queue_place(&self) -> Option<Place> {
+        let live = self.live()?;
+        let source = live.snapshots.borrow().queue.source().cloned()?;
+        steer::place_of(&source, &live.shelf())
+    }
 }
 
 /// Shown with the press, and taken back when it couldn't be written.
@@ -459,6 +490,9 @@ impl Chorus {
     }
 
     fn edit(&self, op: QueueOp) {
+        if let Some(undo) = self.live().and_then(|l| Undo::of(&l.snapshots.borrow().queue, &op)) {
+            *self.undo.lock().unwrap_or_else(PoisonError::into_inner) = Some(undo);
+        }
         self.ask(Ask::Edit(vec![op]));
     }
 }

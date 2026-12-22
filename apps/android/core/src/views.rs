@@ -143,6 +143,14 @@ pub struct Artist {
     pub letter: String,
 }
 
+/// A playlist songs can be added to.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Taker {
+    pub playlist: Playlist,
+    /// It has all of them already.
+    pub has: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Playlist {
     pub id: String,

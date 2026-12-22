@@ -21,7 +21,7 @@ use chorus_wire::per_user::TargetRef;
 use crate::browse::{Browsed, Sorting};
 use crate::groups::{decade, decade_name};
 use crate::orders::{self, Orders};
-use crate::views::{Album, Artist, Own, Page, Place, Playlist, Song, Weight, Where};
+use crate::views::{Album, Artist, Own, Page, Place, Playlist, Song, Taker, Weight, Where};
 
 #[derive(Debug, Clone, Default)]
 pub struct Shelf {
@@ -195,6 +195,15 @@ impl Shelf {
         let mut seen = HashSet::new();
         let all = places.iter().filter_map(|p| self.playing(p)).flat_map(|p| p.tracks);
         all.filter(|t| seen.insert(*t)).collect()
+    }
+
+    /// The playlists songs can be added to, the one added to last on top; whether each has all of these already.
+    pub fn takers(&self, places: &[Place]) -> Vec<Taker> {
+        let songs = self.songs_of(places);
+        let mut open: Vec<_> = self.library.playlists.iter().filter(|p| p.editable).collect();
+        open.sort_by_key(|p| std::cmp::Reverse(p.last_added_at.or(p.created_at)));
+        let has = |p: &library::Playlist| !songs.is_empty() && songs.iter().all(|t| p.tracks.contains(t));
+        open.into_iter().map(|p| Taker { playlist: self.playlist(p), has: has(p) }).collect()
     }
 
     /// What downloading them would come to.
