@@ -271,7 +271,7 @@ impl WriteTx {
         let (track, position, printed) = (track.raw(), i64::from(number), number.to_string());
         let disc = i64::from(s.place.disc.unwrap_or(1));
         let done = sqlx::query!(
-            "UPDATE track SET position = ?, number = ? WHERE id = ? AND position IS NULL
+            "UPDATE track SET position = ?, number = ? WHERE id = ? AND position IS NULL AND number IS NULL
                AND medium_id IN (SELECT id FROM medium WHERE position = ?)",
             position,
             printed,
