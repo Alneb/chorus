@@ -223,7 +223,7 @@ private fun Artists(artists: List<Artist>) {
 }
 
 /** From this many playlists on, they can be found by name. */
-const val MANY = 8
+const val MANY_PLAYLISTS = 8
 
 /** Playlists, those in folders behind them. */
 @Composable
@@ -242,7 +242,7 @@ private fun Lists(lists: Lists) {
     at.animateScrollToItem(0)
   }
   LazyColumn(Modifier.fillMaxSize(), at) {
-    if (here == null && lists.playlists.size >= MANY) item("find") { Find(words, "Find a playlist", Modifier.padding(vertical = 6.dp)) { words = it } }
+    if (here == null && lists.playlists.size >= MANY_PLAYLISTS) item("find") { Find(words, "Find a playlist", Modifier.padding(vertical = 6.dp)) { words = it } }
     // By name they are found in every folder.
     if (named != null && here == null) {
       if (named.isEmpty()) item("no words") { Text("No playlist is called that.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }

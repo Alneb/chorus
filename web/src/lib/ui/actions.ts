@@ -189,6 +189,24 @@ function routeOf(s: Subject): Route | undefined {
   return one === undefined ? undefined : { page: "song", id: one.recording };
 }
 
+/** The original files of an album or a playlist in one ZIP, which the browser downloads by itself. */
+async function saveFiles(s: Subject): Promise<void> {
+  if (s.kind !== "album" && s.kind !== "playlist") return;
+  // Asked first: a download that fails says nothing of why.
+  const asked = s.kind === "album"
+    ? await api.GET("/api/library/albums/{id}/archive", { params: { path: { id: s.album.id } }, parseAs: "stream" })
+    : await api.GET("/api/playlists/{id}/archive", { params: { path: { id: s.playlist.id } }, parseAs: "stream" });
+  await asked.response.body?.cancel().catch(() => undefined);
+  if (!asked.response.ok) {
+    notices.say(asked.response.status === 404 ? "None of its songs is a file on the server yet." : "The server can't send them now.");
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = asked.response.url;
+  link.download = "";
+  link.click();
+}
+
 async function copyLink(s: Subject): Promise<void> {
   const to = routeOf(s);
   if (to === undefined) return;
@@ -371,6 +389,9 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       return;
     case "pasteSongs":
       if (list !== undefined) attempt(add(list, clip.tracks));
+      return;
+    case "saveFiles":
+      attempt(saveFiles(s));
       return;
     case "copyLink":
       attempt(copyLink(s));

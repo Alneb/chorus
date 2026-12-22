@@ -101,11 +101,12 @@ void test("a listen is a song with one more action", () => {
 
 void test("albums and artists have the play actions and their marks", () => {
   const a = actionsFor({ kind: "album", album: { id: id("a1"), name: "A", artist: "B", artist_id: id("p1") } }, anybody);
-  for (const x of ["play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "goArtist", "copyLink"] as const) assert.ok(a.includes(x), x);
+  for (const x of ["play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "goArtist", "copyLink", "saveFiles"] as const) assert.ok(a.includes(x), x);
   assert.ok(!a.includes("hate"));
   const p = actionsFor({ kind: "artist", artist: { id: id("p1"), name: "B" } }, anybody);
   assert.ok(!p.includes("goArtist"));
   assert.ok(p.includes("enqueue"));
+  assert.ok(!p.includes("saveFiles"), "an artist has no archive");
   assert.ok(p.includes("refuse") && !a.includes("refuse"), "an artist is hated, an album is not");
 });
 

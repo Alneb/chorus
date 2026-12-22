@@ -69,8 +69,14 @@ pub(super) async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), 
         }
         Op::MoveEntries { playlist, entries, before } => {
             let Some(mut p) = tx.get::<PlaylistDetail>(DocKey::Playlist(*playlist)).await? else { return Ok(()) };
+            // One that goes along itself is no place to go to: the next that stays is.
+            let mut before = *before;
+            if let Some(b) = before.filter(|b| entries.len() > 1 && entries.contains(b)) {
+                let mut after = p.entries.iter().skip_while(|e| e.id != b);
+                before = after.find(|e| !entries.contains(&e.id)).map(|e| e.id);
+            }
             for id in entries {
-                move_entry(&mut p.entries, *id, *before);
+                move_entry(&mut p.entries, *id, before);
             }
             tx.put(&Doc::Playlist(p)).await
         }

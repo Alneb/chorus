@@ -101,6 +101,7 @@ export const ACTIONS = {
   keepHere: { label: "Download to this device", icon: "keep", section: "library" },
   dropHere: { label: "Remove from this device", icon: "keep", section: "library" },
   download: { label: "Download to the server", icon: "get", section: "library" },
+  saveFiles: { label: "Save its files (ZIP)", icon: "get", section: "more" },
   coming: { label: "Downloading to the server: see how far", icon: "get", section: "library" },
   goSong: { label: "About this song", icon: "songs", section: "go" },
   goAlbum: { label: "Go to the album", icon: "albums", section: "go" },
@@ -178,7 +179,7 @@ const listen = (): Action[] => ["play", "identify", "deleteListen"];
 function album(a: AlbumRef, can: Can): Action[] {
   const out: Action[] = [...having(can), "play", "shuffle", "mix", "playNext", "enqueue", "addToPlaylist", "love", "rate", "hide", "whichFiles"];
   if (a.artist_id !== null && a.artist_id !== undefined) out.push("goArtist");
-  if (can.link) out.push("copyLink");
+  if (can.link) out.push("copyLink", "saveFiles");
   if (can.curate) out.push("correct");
   return out;
 }
@@ -198,12 +199,12 @@ function playlist(p: Playlist, can: Can): Action[] {
     out.push("undoChange");
     if (can.paste === true) out.push("pasteSongs");
   }
-  if (can.link) out.push("copyLink");
+  if (can.link) out.push("copyLink", "saveFiles");
   return out;
 }
 
 /** What the server refuses a guest, or leads to a page it lacks. Going to the artist is by name. */
-const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["mix", "refuse", "rate", "hide", "download", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
+const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["mix", "refuse", "rate", "hide", "download", "saveFiles", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
 
 /** Its name over its menu (a phone's menu sheet says what it is about). */
 export function subjectName(s: Subject): string {

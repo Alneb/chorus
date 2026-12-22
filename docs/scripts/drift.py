@@ -60,9 +60,7 @@ NOT_WEB = {
     "events": "the event socket", "batch": "api/patient.ts sends it by its path",
 }
 # Operations the web should call and doesn't, with their gap.
-WEB_LATER = {
-    "album_archive": "G-252", "playlist_archive": "G-252",
-}
+WEB_LATER: dict[str, str] = {}
 
 
 # Tested through an address put together in the test, which a search for the path doesn't see.

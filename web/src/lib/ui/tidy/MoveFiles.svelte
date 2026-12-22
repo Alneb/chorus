@@ -4,6 +4,7 @@
   import { onDestroy } from "svelte";
   import { api, type Schemas } from "../../api/client";
   import { must } from "../../data";
+  import { untilOver } from "../../follow";
   import { ago, count } from "../../format";
   import { notices } from "../../notices.svelte";
   import Load from "../Load.svelte";
@@ -66,10 +67,7 @@
     move = it;
     files = [];
     next = undefined;
-    while (!gone && move.state === "running") {
-      await new Promise((r) => { setTimeout(r, 1000); });
-      await page(it.id, "failed");
-    }
+    if (it.state === "running") await untilOver(async () => { await page(it.id, "failed"); return move?.state !== "running"; }, () => gone, 1000);
     await list();
   }
 

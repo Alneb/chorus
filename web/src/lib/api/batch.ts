@@ -16,7 +16,7 @@ const MOST = 64;
 const GATHER_MS = 4;
 /** Reads that wait for another service, or are large: by themselves, so nothing waits for them where
     the answers arrive together (the app). */
-const ALONE = /^\/api\/(discover|metadata|admin|sync|snapshot)\b|\/(versions|info|related|lyrics|waveform|sources|shuffled|track-ids)\b/;
+const ALONE = /^\/api\/(discover|metadata|admin|sync|snapshot)\b|\/(versions|info|related|lyrics|waveform|sources|shuffled|track-ids|archive)\b/;
 
 const LINE = /^\{"i":(\d+),"status":(\d+),"body":/;
 

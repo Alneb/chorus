@@ -11,6 +11,8 @@
 //! * **Every change** bumps `revision` (the files compare it) and logs `Change::Playlist` once
 //!   for the owner and once per member, so each of them syncs it.
 
+use std::collections::HashSet;
+
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Playlist, PlaylistEntry};
 use chorus_domain::id::{
@@ -1225,10 +1227,19 @@ impl WriteTx {
         place: Place,
     ) -> Result<()> {
         self.require_entry_edit(user, playlist).await?;
+        let mut named = HashSet::with_capacity(entries.len());
         let mut moved = Vec::with_capacity(entries.len());
+        // Before one that goes along itself: the others would end up around it, not as given.
+        let place = match place {
+            Place::Before(at) if entries.len() > 1 && entries.contains(&at) => {
+                self.first_staying(playlist, at, entries).await?
+            }
+            place => place,
+        };
         for entry in entries {
-            // Each goes right before the same one (or last), so they end up as given.
-            if place != Place::Before(*entry) {
+            // Each goes right before the same one (or last), so they end up as given. Named twice, it is
+            // moved once: an undo knows one place it had.
+            if place != Place::Before(*entry) && named.insert(entry.raw()) {
                 moved.push(self.place_entry(playlist, *entry, place).await?);
             }
         }
@@ -1241,6 +1252,26 @@ impl WriteTx {
         };
         self.journal_playlist(user, playlist, &edit, None).await?;
         self.touched(playlist, Op::Upsert).await
+    }
+
+    /// The place before the first entry from `at` on that isn't one of `going`, or the end.
+    async fn first_staying(
+        &mut self,
+        playlist: PlaylistId,
+        at: PlaylistEntryId,
+        going: &[PlaylistEntryId],
+    ) -> Result<Place> {
+        let from = self.key_of(playlist, at).await?;
+        let after: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM playlist_entry WHERE playlist_id = ? AND (sort_key, id) > (?, ?) ORDER BY sort_key, id",
+        )
+        .bind(playlist.raw())
+        .bind(from.as_str())
+        .bind(at.raw())
+        .fetch_all(self.conn())
+        .await?;
+        let staying = after.into_iter().map(Id::from_raw).find(|e| !going.contains(e));
+        Ok(staying.map_or(Place::End, Place::Before))
     }
 
     /// Give an entry its key at `place`; its row id, and its key before and after.
@@ -1594,6 +1625,31 @@ mod tests {
         assert_eq!(order(&w, p).await, [r[2], r[3], r[0]].map(Some));
         let row = &w.store.playlists(w.owner).await.unwrap()[0];
         assert_eq!((row.entries, row.revision, row.access), (3, 5, Access::Owner));
+    }
+
+    /// Several moved before one of themselves stand as given all the same, and named twice they can be put back.
+    #[tokio::test]
+    async fn entries_moved_before_one_of_them_stay_in_the_order_given() {
+        let w = world().await;
+        let r = &w.recs;
+        let mut tx = w.store.write().await.unwrap();
+        let p = tx.create_playlist(w.owner, None, "Burial").await.unwrap();
+        let new = [entry(r[0]), entry(r[1]), entry(r[2]), entry(r[3])];
+        let ids = tx.add_playlist_entries(w.owner, p, Place::End, &new).await.unwrap();
+        let going = [ids[0], ids[1], ids[2], ids[0]];
+        tx.move_playlist_entries(w.owner, p, &going, Place::Before(ids[1])).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(order(&w, p).await, [r[0], r[1], r[2], r[3]].map(Some));
+
+        let mut tx = w.store.write().await.unwrap();
+        tx.move_playlist_entries(w.owner, p, &[ids[3], ids[1], ids[3]], Place::Before(ids[0])).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(order(&w, p).await, [r[3], r[1], r[0], r[2]].map(Some));
+        let event: i64 = sqlx::query_scalar("SELECT MAX(id) FROM event").fetch_one(w.store.reader()).await.unwrap();
+        let mut tx = w.store.write().await.unwrap();
+        tx.undo_playlist_edit(w.owner, p, event).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(order(&w, p).await, [r[0], r[1], r[2], r[3]].map(Some));
     }
 
     /// The owner's "invite as viewer or editor" (session 006).

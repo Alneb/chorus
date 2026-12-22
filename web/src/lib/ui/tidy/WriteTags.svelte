@@ -5,6 +5,7 @@
   import { SvelteSet } from "svelte/reactivity";
   import { api, type Schemas } from "../../api/client";
   import { must } from "../../data";
+  import { untilOver } from "../../follow";
   import { count } from "../../format";
   import { notices } from "../../notices.svelte";
   import { words, type Ref } from "../../tidy";
@@ -60,10 +61,7 @@
   /** Until it is over, or this page is left (the server goes on). */
   async function follow(it: Write): Promise<void> {
     write = it;
-    while (!gone && write.state === "running") {
-      await new Promise((r) => { setTimeout(r, 700); });
-      await page(it.id);
-    }
+    if (it.state === "running") await untilOver(async () => { await page(it.id); return write?.state !== "running"; }, () => gone, 700);
   }
 
   const apply = async (w: Write): Promise<void> => { await follow(must(await api.POST("/api/tag-writes/{id}/apply", { params: { path: { id: w.id } }, body: { plan_hash: w.plan_hash } }))); };
