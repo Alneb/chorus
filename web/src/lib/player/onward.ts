@@ -9,6 +9,12 @@ export function pauseBefore(n: number): number {
   return Math.min(1000 * 2 ** n, 10_000);
 }
 
+/** What the music waits for once "pause" was pressed: it isn't asked for again by itself, only when "play" is. */
+export function untilPlay<W extends { timer: ReturnType<typeof setTimeout> | undefined }>(waits: W): W {
+  clearTimeout(waits.timer);
+  return { ...waits, timer: undefined };
+}
+
 /** A song loaded to come next that failed this often waits for its turn, when it is asked for once more. */
 export const PREPARES = 3;
 

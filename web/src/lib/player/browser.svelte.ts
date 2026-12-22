@@ -10,7 +10,7 @@ import { canMix, Deck, levelled, source } from "./deck";
 import { CROSSFADES, leadsInto, PRESETS, SPEEDS, startsNow } from "./effects";
 import type { SoundMenu } from "./sound";
 import { waitsAfter } from "./loading";
-import { atEnd, gapSaid, patience, pauseBefore, PREPARES, startAt, TRIES } from "./onward";
+import { atEnd, gapSaid, patience, pauseBefore, PREPARES, startAt, TRIES, untilPlay } from "./onward";
 import { act, ACTIONS, artwork, placeOf, type Keys } from "./keys";
 import { PlayLog } from "./plays";
 import { failureReason } from "../streaming.svelte";
@@ -258,10 +258,15 @@ export class BrowserPlayer extends Queued implements Player {
 
   /** Counts the presses here: "play" may still wait for its turn when "pause" comes. */
   #wish = 0;
+  /** What the last press asked for. */
+  #wanted = true;
 
   /** Play, or pause: asked twice it changes nothing, and the last one asked counts. */
   #want(on: boolean): void {
     const wish = ++this.#wish;
+    this.#wanted = on;
+    // The server is away and the music waits for it: paused, it doesn't start by itself when it is back.
+    if (!on && this.#waits !== undefined) this.#waits = untilPlay(this.#waits);
     if (on === this.playing) return;
     if (this.elsewhere) {
       this.#steer({ kind: on ? "play" : "pause" });
@@ -670,13 +675,17 @@ export class BrowserPlayer extends Queued implements Player {
     const waits = this.#waits;
     if (waits === undefined) return;
     this.#waitsNoMore();
+    const wish = this.#wish;
+    const paused = (): boolean => wish !== this.#wish && !this.#wanted;
     this.#do(async () => {
       if (this.#sounding || this.elsewhere) return;
       try {
         await waits.again();
+        if (paused()) this.#hold();
       } catch (e) {
         if (!away(e) || e instanceof WantsPress) throw e;
         this.#awaits(waits.tries + 1, waits.again);
+        if (paused() && this.#waits !== undefined) this.#waits = untilPlay(this.#waits);
       }
     });
   };
