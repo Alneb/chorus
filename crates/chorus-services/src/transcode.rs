@@ -11,19 +11,23 @@
 //!   stream. A live stream is copied into the cache as it goes and becomes a cache entry only when
 //!   ffmpeg finishes successfully (`.part` → rename), so a cut-off transcode never poisons the
 //!   cache. Streams that start at an offset (`timeOffset`) are not cached.
+//! * Whoever asks for a transcode that is being made reads along from its `.part`: one ffmpeg per entry,
+//!   and it waits for nobody ([`follow`]).
 //! * After each new entry the cache is trimmed to its byte budget, least recently used first
 //!   (hits refresh the file's mtime).
 
 mod waveform;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use chorus_domain::audio::{AudioClass, Codec};
 use thiserror::Error;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::process::{Child, ChildStderr, ChildStdout, Command};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tracing::{debug, info, warn};
 
 use crate::disk_cache;
@@ -180,7 +184,8 @@ pub struct Transcoder {
     ffmpeg: PathBuf,
     cache_dir: PathBuf,
     /// The cache's byte budget, its size kept in memory (`disk_cache::Budget`).
-    budget: std::sync::Arc<disk_cache::Budget>,
+    budget: Arc<disk_cache::Budget>,
+    making: Making,
 }
 
 impl Transcoder {
@@ -196,8 +201,8 @@ impl Transcoder {
     ) -> Result<Self, TranscodeError> {
         let cache_dir = cache_dir.into();
         std::fs::create_dir_all(&cache_dir).map_err(TranscodeError::Cache)?;
-        let budget = std::sync::Arc::new(disk_cache::Budget::new(cache_dir.clone(), budget_bytes, "transcode"));
-        Ok(Self { ffmpeg: ffmpeg.into(), cache_dir, budget })
+        let budget = Arc::new(disk_cache::Budget::new(cache_dir.clone(), budget_bytes, "transcode"));
+        Ok(Self { ffmpeg: ffmpeg.into(), cache_dir, budget, making: Making::default() })
     }
 
     fn cache_path(&self, key: SourceKey<'_>, p: Profile) -> PathBuf {
@@ -301,6 +306,14 @@ impl Transcoder {
         {
             return Ok(TranscodeStream::Cached(done));
         }
+        let (tx, rx) = mpsc::channel(16);
+        if offset.is_none()
+            && let Some((part, grown)) = self.making.join(&cached)
+        {
+            debug!(source = key.path, "reading along with a transcode that is being made");
+            tokio::spawn(follow(tokio::fs::File::from_std(part), 0, grown, tx));
+            return Ok(TranscodeStream::Live(rx));
+        }
 
         let mut cmd = Command::new(&self.ffmpeg);
         cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
@@ -319,12 +332,7 @@ impl Transcoder {
             cmd.spawn().map_err(|e| TranscodeError::Spawn { ffmpeg: self.ffmpeg.display().to_string(), source: e })?;
         info!(source = key.path, format = %profile.format, kbps = profile.kbps, offset = offset.unwrap_or(0), "transcoding");
 
-        let (tx, rx) = mpsc::channel(16);
-        let keep = offset.is_none().then(|| Keep {
-            part: disk_cache::Part::of(&cached),
-            entry: cached,
-            budget: std::sync::Arc::clone(&self.budget),
-        });
+        let keep = offset.is_none().then(|| Keep::new(cached, Arc::clone(&self.budget), &self.making));
         tokio::spawn(pump(child, tx, keep));
         Ok(TranscodeStream::Live(rx))
     }
@@ -334,15 +342,110 @@ impl Transcoder {
 struct Keep {
     part: disk_cache::Part,
     entry: PathBuf,
-    budget: std::sync::Arc<disk_cache::Budget>,
+    budget: Arc<disk_cache::Budget>,
+    grown: watch::Sender<Grown>,
+    /// Only for what its drop does, after the last use of the others.
+    _listed: Listed,
 }
 
+impl Keep {
+    /// Listed among what is being made, with its (still empty) part.
+    fn new(entry: PathBuf, budget: Arc<disk_cache::Budget>, making: &Making) -> Self {
+        let part = disk_cache::Part::of(&entry);
+        let grown = watch::Sender::new(Grown::default());
+        let listed = Listed { making: making.clone(), entry: entry.clone(), part: part.0.clone() };
+        if std::fs::File::create(&part.0).is_ok() {
+            making.with(|all| all.insert(entry.clone(), (part.0.clone(), grown.subscribe())));
+        }
+        Self { part, entry, budget, grown, _listed: listed }
+    }
+}
+
+/// How much of a transcode is in its part. Its sender gone before it is whole: it broke off.
+#[derive(Debug, Clone, Copy, Default)]
+struct Grown {
+    bytes: u64,
+    whole: bool,
+}
+
+type Parts = HashMap<PathBuf, (PathBuf, watch::Receiver<Grown>)>;
+
+/// The transcodes being made, by the entry each will be.
+#[derive(Debug, Clone, Default)]
+struct Making(Arc<Mutex<Parts>>);
+
+impl Making {
+    fn with<R>(&self, f: impl FnOnce(&mut Parts) -> R) -> R {
+        f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The part of `entry`, open to read along.
+    fn join(&self, entry: &Path) -> Option<(std::fs::File, watch::Receiver<Grown>)> {
+        self.with(|all| {
+            let (part, grown) = all.get(entry)?;
+            Some((std::fs::File::open(part).ok()?, grown.clone()))
+        })
+    }
+}
+
+/// Takes a transcode off the list when it ends, whichever way.
+struct Listed {
+    making: Making,
+    entry: PathBuf,
+    part: PathBuf,
+}
+
+impl Drop for Listed {
+    fn drop(&mut self) {
+        self.making.with(|all| {
+            if all.get(&self.entry).is_some_and(|(part, _)| *part == self.part) {
+                all.remove(&self.entry);
+            }
+        });
+    }
+}
+
+/// Send what is in a part from byte `at` on, as it grows.
+async fn follow(mut part: tokio::fs::File, mut at: u64, mut grown: watch::Receiver<Grown>, to: Sender) {
+    let mut sent = part.seek(std::io::SeekFrom::Start(at)).await.map(drop);
+    while sent.is_ok() {
+        let Grown { bytes, whole } = *grown.borrow_and_update();
+        while at < bytes {
+            let mut piece = vec![0_u8; usize::try_from(bytes - at).unwrap_or(PIECE).min(PIECE)];
+            sent = part.read_exact(&mut piece).await.map(drop);
+            if sent.is_err() {
+                break;
+            }
+            at += piece.len() as u64;
+            if to.send(Ok(piece)).await.is_err() {
+                return;
+            }
+        }
+        if whole && sent.is_ok() {
+            return;
+        }
+        if grown.changed().await.is_err() {
+            break;
+        }
+    }
+    let _ = to.send(Err(broke_off())).await;
+}
+
+fn broke_off() -> std::io::Error {
+    std::io::Error::other("the transcode ended early")
+}
+
+/// How much is read and sent at once.
+const PIECE: usize = 64 * 1024;
+
+type Sender = mpsc::Sender<Result<Vec<u8>, std::io::Error>>;
+
 /// Who listens to a live transcode, by chunks. `None` once they left.
-type Listener = Option<mpsc::Sender<Result<Vec<u8>, std::io::Error>>>;
+type Listener = Option<Sender>;
 
 /// Pass ffmpeg's output to the listener and the cache until it ends. One that fails ends the stream
 /// with an error, so nobody takes the piece for the whole song.
-async fn pump(mut child: Child, to: mpsc::Sender<Result<Vec<u8>, std::io::Error>>, keep: Option<Keep>) {
+async fn pump(mut child: Child, to: Sender, keep: Option<Keep>) {
     let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else { return };
     // Read while it runs: a full pipe would stop ffmpeg for good.
     let said = tokio::spawn(first_words(stderr));
@@ -351,7 +454,7 @@ async fn pump(mut child: Child, to: mpsc::Sender<Result<Vec<u8>, std::io::Error>
         None => None,
     };
     let mut listener = Some(to);
-    let ended = pour(stdout, &mut file, &mut listener).await;
+    let ended = pour(stdout, keep.as_ref(), &mut file, &mut listener).await;
     if !ended {
         let _ = child.start_kill();
     }
@@ -361,7 +464,7 @@ async fn pump(mut child: Child, to: mpsc::Sender<Result<Vec<u8>, std::io::Error>
         warn!(stderr = %hide_urls(said.trim()), "ffmpeg failed; nothing cached");
     }
     if !ok && let Some(to) = &listener {
-        let _ = to.send(Err(std::io::Error::other("the transcode ended early"))).await;
+        let _ = to.send(Err(broke_off())).await;
     }
     let (true, Some(mut file), Some(keep)) = (ok, file, keep) else { return };
     // The last write only fails here (a full disk): what is short is no entry.
@@ -371,6 +474,7 @@ async fn pump(mut child: Child, to: mpsc::Sender<Result<Vec<u8>, std::io::Error>
     }
     let size = file.metadata().await.map_or(0, |m| m.len());
     drop(file);
+    keep.grown.send_modify(|g| g.whole = true);
     if tokio::fs::rename(&keep.part.0, &keep.entry).await.is_ok() {
         keep.budget.added(size).await;
     }
@@ -378,8 +482,13 @@ async fn pump(mut child: Child, to: mpsc::Sender<Result<Vec<u8>, std::io::Error>
 
 /// Copy ffmpeg's output to whoever still wants it. Whether it was read to its end: it isn't when
 /// nobody listens and nothing is cached any more.
-async fn pour(mut stdout: ChildStdout, file: &mut Option<tokio::fs::File>, listener: &mut Listener) -> bool {
-    let mut buf = vec![0_u8; 64 * 1024];
+async fn pour(
+    mut stdout: ChildStdout,
+    keep: Option<&Keep>,
+    file: &mut Option<tokio::fs::File>,
+    listener: &mut Listener,
+) -> bool {
+    let mut buf = vec![0_u8; PIECE];
     loop {
         let n = match stdout.read(&mut buf).await {
             Ok(0) => return true,
@@ -389,20 +498,43 @@ async fn pour(mut stdout: ChildStdout, file: &mut Option<tokio::fs::File>, liste
                 return false;
             }
         };
-        if let Some(f) = file.as_mut()
-            && f.write_all(&buf[..n]).await.is_err()
-        {
-            *file = None; // cache write failed: keep streaming, just don't cache
+        if let Some(f) = file.as_mut() {
+            // Flushed: those who read along see it.
+            match f.write_all(&buf[..n]).await {
+                Ok(()) if f.flush().await.is_ok() => {
+                    if let Some(k) = keep {
+                        k.grown.send_modify(|g| g.bytes += n as u64);
+                    }
+                }
+                _ => *file = None, // cache write failed: keep streaming, just don't cache
+            }
         }
-        if let Some(to) = listener.as_ref()
-            && to.send(Ok(buf[..n].to_vec())).await.is_err()
-        {
-            *listener = None;
+        if let Some(to) = listener.take() {
+            *listener = pass_on(to, &buf[..n], keep.filter(|_| file.is_some())).await;
         }
         if listener.is_none() && file.is_none() {
             return false;
         }
     }
+}
+
+/// Give the listener the next piece. One slower than ffmpeg reads the rest from the part, so nobody else
+/// waits for them. `None`: they need no more from here.
+async fn pass_on(to: Sender, piece: &[u8], keep: Option<&Keep>) -> Listener {
+    match to.try_send(Ok(piece.to_vec())) {
+        Ok(()) => return Some(to),
+        Err(mpsc::error::TrySendError::Closed(_)) => return None,
+        Err(mpsc::error::TrySendError::Full(_)) => {}
+    }
+    if let Some(k) = keep
+        && let Ok(part) = tokio::fs::File::open(&k.part.0).await
+    {
+        let grown = k.grown.subscribe();
+        let at = grown.borrow().bytes - piece.len() as u64;
+        tokio::spawn(follow(part, at, grown, to));
+        return None;
+    }
+    to.send(Ok(piece.to_vec())).await.is_ok().then_some(to)
 }
 
 /// The start of what ffmpeg says, reading all of it (a broken file can fill megabytes).
@@ -460,8 +592,8 @@ mod tests {
 
     fn keep(dir: &Path) -> Keep {
         let entry = dir.join("song.ogg");
-        let budget = std::sync::Arc::new(disk_cache::Budget::new(dir.to_owned(), 1 << 20, "test"));
-        Keep { part: disk_cache::Part::of(&entry), entry, budget }
+        let budget = Arc::new(disk_cache::Budget::new(dir.to_owned(), 1 << 20, "test"));
+        Keep::new(entry, budget, &Making::default())
     }
 
     /// Everything the listener gets, once the transcode is over; `false`: it ended with an error.
@@ -509,10 +641,56 @@ mod tests {
     async fn a_transcode_the_disk_has_no_room_for_is_not_an_entry() {
         let dir = tempfile::tempdir().unwrap();
         let keep = keep(dir.path());
+        std::fs::remove_file(&keep.part.0).unwrap();
         std::os::unix::fs::symlink("/dev/full", &keep.part.0).unwrap();
         let got = heard(script("printf song"), Some(keep)).await;
         assert_eq!(got, (b"song".to_vec(), true), "the listener has it all");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    /// One ffmpeg serves everybody: who joins late has it from the start, who listens slowly keeps nobody
+    /// waiting, and a fault reaches them all.
+    #[tokio::test]
+    async fn a_transcode_being_made_is_shared() {
+        for (end, whole) in [("exit 0", true), ("exit 1", false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let (making, entry) = (Making::default(), dir.path().join("song.ogg"));
+            let budget = Arc::new(disk_cache::Budget::new(dir.path().to_owned(), 64 << 20, "test"));
+            let keep = Keep::new(entry.clone(), budget, &making);
+            // More than the channel holds, so the first listener falls behind.
+            let song =
+                script(&format!("head -c 3000000 /dev/zero; read go < '{}'; {end}", dir.path().join("go").display()));
+            std::process::Command::new("mkfifo").arg(dir.path().join("go")).status().unwrap();
+            let (tx, mut slow) = mpsc::channel(16);
+            let running = tokio::spawn(pump(song, tx, Some(keep)));
+
+            let (part, grown) = making.join(&entry).expect("it is being made");
+            let (tx, mut late) = mpsc::channel(16);
+            tokio::spawn(follow(tokio::fs::File::from_std(part), 0, grown, tx));
+            let mut got = 0;
+            while got < 3_000_000 {
+                got += tokio::time::timeout(SOON, late.recv())
+                    .await
+                    .expect("held up by the slow one")
+                    .unwrap()
+                    .unwrap()
+                    .len();
+            }
+            std::fs::write(dir.path().join("go"), "\n").unwrap();
+            assert_eq!(late.recv().await.is_none(), whole);
+            running.await.unwrap();
+            assert!(making.join(&entry).is_none(), "off the list");
+            assert_eq!(entry.exists(), whole);
+
+            let (mut got, mut fine) = (0, true);
+            while let Some(piece) = slow.recv().await {
+                match piece {
+                    Ok(b) => got += b.len(),
+                    Err(_) => fine = false,
+                }
+            }
+            assert_eq!((got, fine), (3_000_000, whole));
+        }
     }
 
     /// Needs ffmpeg with libopus (present on the dev machine and in the server image). Skips

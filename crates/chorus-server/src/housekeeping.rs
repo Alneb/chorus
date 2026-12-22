@@ -3,11 +3,14 @@
 //! again (a scan or a merge may have brought their song), and pictures kept in heavier formats become WebP. Changes too old for any client to catch up from are dropped from the log. A failed pass is logged and tried
 //! next time.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use chorus_services::art::ArtCache;
 use chorus_services::background::Job;
+use chorus_services::playlist_files::sync::{Tried, rematch_unmatched};
 use chorus_store::Store;
+use tokio::sync::Mutex;
 use tracing::{debug, info};
 
 const EVERY: Duration = Duration::from_secs(3600);
@@ -29,11 +32,11 @@ const CHANGES_KEPT_FOR: Duration = Duration::from_secs(60 * 24 * 3600);
 const CHANGES_KEPT: i64 = 50_000;
 
 /// One pass.
-pub async fn pass(store: &Store) -> anyhow::Result<Swept> {
+pub async fn pass(store: &Store, tried: &mut Tried) -> anyhow::Result<Swept> {
     let mut tx = store.write().await?;
     let sessions = tx.purge_sessions().await?;
     tx.commit().await?;
-    let entries_matched = chorus_services::playlist_files::sync::rematch_unmatched(store).await?;
+    let entries_matched = rematch_unmatched(store, tried).await?;
     let renamed = chorus_services::upload_names::repair(store).await?;
     let changes = store.compact_changes(CHANGES_KEPT_FOR, CHANGES_KEPT).await?;
     Ok(Swept { sessions, entries_matched, renamed, changes })
@@ -47,10 +50,11 @@ async fn lighten(art: &ArtCache) {
 }
 
 pub fn job(store: Store, art: ArtCache) -> Job {
+    let tried = Arc::new(Mutex::new(Tried::default()));
     Job::new("housekeeping", EVERY, move || {
-        let (store, art) = (store.clone(), art.clone());
+        let (store, art, tried) = (store.clone(), art.clone(), tried.clone());
         async move {
-            match pass(&store).await? {
+            match pass(&store, &mut *tried.lock().await).await? {
                 s if s == Swept::default() => debug!("housekeeping: nothing to do"),
                 s => info!(
                     sessions = s.sessions,

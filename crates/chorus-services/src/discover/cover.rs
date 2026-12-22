@@ -161,7 +161,7 @@ pub async fn fetch_found(
         });
     };
     let key = format!("found:{}:{edge:?}", serde_json::to_string(&picture).unwrap_or_default());
-    if let Some(kept) = art.remembered(&key) {
+    if let Some(kept) = art.remembered(&key).await {
         return Ok(Some(kept));
     }
     if art.missed(&key) {

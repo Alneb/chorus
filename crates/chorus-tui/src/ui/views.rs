@@ -252,10 +252,16 @@ fn queue(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     }
     let rest = header(f, theme, area, "Queue", &sub);
     let context = queue_view::context_label(q.source(), &app.library);
+    if app.queue_rows.is_empty() {
+        return empty(f, rest, "The queue is empty: pick something in the Library (3) or Search (/).");
+    }
+    let shown = window(&mut app.queue_list, app.queue_rows.len(), rest.height);
     let items: Vec<ListItem> = app
         .queue_rows
         .iter()
         .enumerate()
+        .skip(shown.start)
+        .take(shown.len())
         .map(|(i, r)| match *r {
             queue_view::Row::Heading { section, count } => ListItem::new(Line::from(Span::styled(
                 queue_view::heading_line(section, count, &context, q.shuffle()),
@@ -273,10 +279,7 @@ fn queue(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
             }
         })
         .collect();
-    if items.is_empty() {
-        return empty(f, rest, "The queue is empty: pick something in the Library (3) or Search (/).");
-    }
-    list(f, &mut app.hits, theme, rest, items, &mut app.queue_list);
+    windowed(f, &mut app.hits, theme, rest, shown, items, &app.queue_list);
 }
 
 /// `Title · Artist · Album` with a heart when liked (one line, `prefix` first).
@@ -342,7 +345,16 @@ fn library(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         }
     };
     let rest = header(f, theme, area, "Library", &sub);
-    let items: Vec<ListItem> = marked_items(app, theme, app.tree.rows.iter().map(|r| library_row(app, theme, *r)));
+    let shown = window(&mut app.tree.list, app.tree.rows.len(), rest.height);
+    let items: Vec<ListItem> = app
+        .tree
+        .rows
+        .iter()
+        .enumerate()
+        .skip(shown.start)
+        .take(shown.len())
+        .map(|(i, r)| ListItem::new(marked_line(app, theme, i, library_row(app, theme, *r))))
+        .collect();
     if items.is_empty() && app.sync.progress.is_some() {
         return empty(f, rest, "Copying the library: albums appear here as they arrive.");
     }
@@ -352,7 +364,7 @@ fn library(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     if items.is_empty() && app.loaded.is_some() {
         return empty(f, rest, "Nothing in the mirror yet: the first sync is still copying, or the library is empty.");
     }
-    list(f, &mut app.hits, theme, rest, items, &mut app.tree.list);
+    windowed(f, &mut app.hits, theme, rest, shown, items, &app.tree.list);
 }
 
 fn library_row(app: &App, theme: Theme, row: Row) -> Line<'static> {

@@ -383,7 +383,7 @@ impl Metadata {
     pub async fn outside_picture(&self, reference: &RecordRef) -> Result<Option<std::path::PathBuf>, MetadataError> {
         let Some(g) = &self.gallery else { return Ok(None) };
         let key = picture_key(reference);
-        if let Some(kept) = g.art.remembered(&key) {
+        if let Some(kept) = g.art.remembered(&key).await {
             return Ok(Some(kept));
         }
         let mut unanswered = None;
