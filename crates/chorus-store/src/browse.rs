@@ -8,7 +8,7 @@
 //! file plays is decided by [`Store::best_source`] (several files can back one track: the Spotify
 //! and YT copies of one album).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chorus_domain::asset::Provenance;
 use chorus_domain::audio::Codec;
@@ -193,6 +193,25 @@ fn codec_of(s: String) -> Result<Codec> {
 // The album column list is repeated in each query on purpose: sqlx checks every literal at
 // compile time, and a string-built query would lose that.
 impl Store {
+    /// Of these releases, one for each album, where the first of its editions stood: the edition that
+    /// stands for it in lists when it is among them, else that first one.
+    pub async fn one_edition_each(&self, ids: &[i64]) -> Result<Vec<i64>> {
+        let list = id_list(ids)?;
+        let rows = sqlx::query!(
+            r#"SELECT r.id AS "id!: i64", r.release_group_id AS "album!: i64", f.release_id IS r.id AS "front!: bool"
+               FROM release r JOIN album_front f ON f.release_group_id = r.release_group_id
+               WHERE r.id IN (SELECT value FROM json_each(?1))"#,
+            list
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let fronts: HashMap<i64, i64> = rows.iter().filter(|r| r.front).map(|r| (r.album, r.id)).collect();
+        let album: HashMap<i64, i64> = rows.iter().map(|r| (r.id, r.album)).collect();
+        let mut seen = HashSet::new();
+        let first = ids.iter().filter_map(|id| Some((*id, *album.get(id)?))).filter(|(_, a)| seen.insert(*a));
+        Ok(first.map(|(id, a)| fronts.get(&a).copied().unwrap_or(id)).collect())
+    }
+
     /// Every artist credited on a release, alphabetically by primary name's sort key (case,
     /// accents and a leading "The" ignored).
     pub async fn artists(&self) -> Result<Vec<ArtistRow>> {
@@ -223,7 +242,7 @@ impl Store {
         let list = id_list(ids)?;
         let rows = sqlx::query!(
             r#"SELECT al.artist_id AS "id!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
-                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0 AND r.owned = 1) AS "albums!: i64",
+                      (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0 AND r.owned = 1) AS "albums!: i64",
                       EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = al.artist_id) AS "pictured!: i64"
                FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
                WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))"#,
@@ -252,7 +271,7 @@ impl Store {
         let raw = id.raw();
         let row = sqlx::query!(
             r#"SELECT al.text AS "name!: String", a.uuid AS "uid!: String",
-                      (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0 AND r.owned = 1) AS "albums!: i64",
+                      (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0 AND r.owned = 1) AS "albums!: i64",
                       EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = ?1) AS "pictured!: i64"
                FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
                WHERE al.artist_id = ?1 AND al.is_primary = 1"#,

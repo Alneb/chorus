@@ -57,6 +57,8 @@ pub const LISTEN_MINIMUM_TS: i64 = 1_033_430_400;
 const SERVICE: &str = "ListenBrainz";
 /// Recommended songs asked for.
 const MOST_RECOMMENDED: u32 = 100;
+/// What made the playlist of songs somebody never played.
+const EXPLORATION: &str = "weekly-exploration";
 /// Characters of an unexpected 2xx answer quoted in the error.
 const QUOTED: usize = 60;
 
@@ -238,6 +240,19 @@ fn described(body: &str, asked: &[String]) -> Result<Vec<TopRecording>, serde_js
     Ok(asked.iter().filter_map(one).collect())
 }
 
+/// The recordings of a JSPF playlist, in order: each track's identifier is its MusicBrainz address,
+/// alone or in a list.
+fn playlist_songs(body: &str) -> Result<Vec<String>, serde_json::Error> {
+    let v: Value = serde_json::from_str(body)?;
+    let tracks = v.pointer("/playlist/track").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let one = |t: &Value| {
+        let id = t.get("identifier")?;
+        let uri = id.as_str().or_else(|| id.get(0)?.as_str())?;
+        uri.split_once("/recording/").map(|(_, mbid)| mbid.trim_end_matches('/').to_owned())
+    };
+    Ok(tracks.iter().filter_map(one).collect())
+}
+
 /// The recordings of a `cf/recommendation` answer the user never played, the best first. An empty
 /// answer: none were made for them yet.
 fn unheard(body: &str) -> Result<Vec<String>, serde_json::Error> {
@@ -307,14 +322,28 @@ impl ListenBrainz {
         let mut url = self.address(&["cf", "recommendation", "user", user, "recording"])?;
         url.query_pairs_mut().append_pair("count", &MOST_RECOMMENDED.to_string());
         let body = self.send(self.http.get(url), Answer::Page).await?;
-        let songs = unheard(&body).map_err(|e| unreadable("recommendations", &e))?;
+        self.describe(&unheard(&body).map_err(|e| unreadable("recommendations", &e))?).await
+    }
+
+    /// The songs of the newest Weekly Exploration made for `user`: recommendations they never played
+    /// too, fewer, from an address that also answers while [`Self::recommended`]'s is slow or away.
+    pub async fn explored(&self, user: &str) -> Result<Vec<TopRecording>, ProviderError> {
+        let Some(newest) = self.created_for(user).await?.into_iter().find(|p| p.maker == EXPLORATION) else {
+            return Ok(Vec::new());
+        };
+        let body = self.playlist(&newest).await?;
+        self.describe(&playlist_songs(&body).map_err(|e| unreadable("playlist", &e))?).await
+    }
+
+    /// What ListenBrainz knows of these recordings, in their order.
+    async fn describe(&self, songs: &[String]) -> Result<Vec<TopRecording>, ProviderError> {
         if songs.is_empty() {
             return Ok(Vec::new());
         }
         let asked = json!({ "recording_mbids": songs, "inc": "artist release" });
         let url = format!("{}/1/metadata/recording/", self.base);
         let body = self.send(self.http.post(url).json(&asked), Answer::Page).await?;
-        described(&body, &songs).map_err(|e| unreadable("recordings", &e))
+        described(&body, songs).map_err(|e| unreadable("recordings", &e))
     }
 
     /// The `at_most` songs of an artist that are played most, the first first (module docs:
@@ -702,6 +731,16 @@ mod tests {
         assert_eq!(told.len(), 1);
         assert_eq!((told[0].title.as_str(), told[0].album.as_deref()), ("Raver", Some("Untrue")));
         assert_eq!(told[0].artist_mbids, ["9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6"]);
+    }
+
+    #[test]
+    fn a_playlist_names_its_recordings_by_their_address() {
+        let body = r#"{"playlist":{"track":[
+            {"identifier":["https://musicbrainz.org/recording/a"],"title":"One"},
+            {"identifier":"https://musicbrainz.org/recording/b"},
+            {"title":"No address"}]}}"#;
+        assert_eq!(playlist_songs(body).unwrap(), ["a", "b"]);
+        assert!(playlist_songs("{}").unwrap().is_empty());
     }
 
     #[test]

@@ -489,13 +489,15 @@ async fn dispatch(
             else {
                 return Err(SubsonicError::not_found("artist"));
             };
-            let artist = svc
+            let mut artist = svc
                 .library()
                 .artist(id)
                 .await
                 .map_err(|e| internal(&e))?
                 .ok_or_else(|| SubsonicError::not_found("artist"))?;
             let albums = svc.library().albums_by_artist(id, Editions::Every).await.map_err(|e| internal(&e))?;
+            // These players list every edition as an album of its own.
+            artist.album_count = u32::try_from(albums.len()).unwrap_or(u32::MAX);
             ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, &st))?))
         }
         Method::GetIndexes => folders::indexes(svc, p, f, &st).await?,

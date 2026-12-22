@@ -193,6 +193,18 @@ impl Search {
         }
     }
 
+    /// [`Self::albums`], each album once whatever its editions: what our own apps show.
+    pub async fn albums_once(&self, query: &str, limit: u32) -> chorus_store::Result<Vec<AlbumRow>> {
+        match self.ranked(Kind::Albums, query, limit.saturating_mul(2), 0).await {
+            Some(ids) => {
+                let mut once = self.store.one_edition_each(&ids).await?;
+                once.truncate(limit as usize);
+                self.store.album_rows(&once).await
+            }
+            None => self.store.albums(AlbumOrder::AlphabeticalByName, Editions::Front, 0, limit).await,
+        }
+    }
+
     /// Tracks matching a query (title, artist or album), best first; with no words, by id.
     pub async fn tracks(&self, query: &str, limit: u32, offset: u32) -> chorus_store::Result<Vec<TrackRow>> {
         match self.ranked(Kind::Tracks, query, limit, offset).await {

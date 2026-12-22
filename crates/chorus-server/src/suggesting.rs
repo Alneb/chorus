@@ -127,7 +127,14 @@ async fn songs(api: &ApiState, sealer: &Sealer, user: UserId, now: UnixMs) -> an
             info!(user = user.raw(), error = %e, "no songs recommended by ListenBrainz");
             Vec::new()
         }
-        Err(e) => return Err(e.into()),
+        // Its recommendations are slow and sometimes answer with a page: the week's playlist is made of them too.
+        Err(e) => match lb.explored(&account.account_name).await {
+            Ok(songs) if !songs.is_empty() => {
+                info!(user = user.raw(), error = %e, "ListenBrainz's recommendations don't answer: its Weekly Exploration instead");
+                songs
+            }
+            _ => return Err(e.into()),
+        },
     };
     let recommend = api.svc().recommend();
     let mut best = Vec::new();

@@ -28,6 +28,10 @@
 //!    misleads ("Live Through This" is a studio album) or it is chance, and only an ear can tell.
 //!    Further apart → distinct when the other's albums are known, else review (a stream whose
 //!    service named no album may be the concert);
+//!    A song is live by its title or by its albums: "Epitaph - Live" and "Epitaph" on an album that is
+//!    live throughout name one thing (owner, 2026-12-22: *Radical Action*, whose stream service wrote
+//!    "- Live" behind every song). Two live takes further than [`SAME_LENGTH_MS`] apart on albums of
+//!    different names are two evenings → distinct;
 //! 7. within [`REVIEW_LENGTH_MS`] when one of them is only on compilations and no ISRCs differ →
 //!    merge (owner, 2026-12-15: "The House of the Rising Sun" on two of them, 3.1 s apart);
 //! 8. within [`REVIEW_LENGTH_MS`] when no ISRCs differ and the albums agree too → merge (owner,
@@ -48,7 +52,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::release::SecondaryType;
-use crate::title::{RecordingVersion, Title, mentions_live, names_compilation};
+use crate::title::{LIVE_ALBUM, RecordingVersion, Title, mentions_live, names_compilation};
 
 /// Recordings this close in length, otherwise equal, are one (owner: "within 2 s").
 pub const SAME_LENGTH_MS: u64 = 2_000;
@@ -60,7 +64,7 @@ pub const SAME_PLACE_MS: u64 = 15_000;
 
 /// Which version of these rules produced a confidence (stored with every decision, so the
 /// learned scorer of M5 can tell its training data apart).
-pub const SCORER: &str = "rules-v3";
+pub const SCORER: &str = "rules-v4";
 
 /// Why two things are thought to be one (stored as JSON in `event.evidence`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -219,6 +223,11 @@ pub struct RecordingFacts<A = i64> {
 }
 
 impl<A> RecordingFacts<A> {
+    /// A live take: its title says so, or it is on live albums only.
+    fn is_live(&self) -> bool {
+        self.title.version() == RecordingVersion::Live || self.heard_on == HeardOn::Live
+    }
+
     /// On nothing but a release named after the song.
     fn is_single(&self) -> bool {
         let core = self.title.core_key();
@@ -263,10 +272,31 @@ fn together(a: &[Placement], b: &[Placement]) -> Together {
     found
 }
 
+/// The same kind of take. A plain title on live albums only is a live take, whose other source may say
+/// so in the title (rule 6).
+fn same_version<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
+    use RecordingVersion::{Live, Original};
+    match (a.title.version(), b.title.version()) {
+        (Live, Original) => b.heard_on == HeardOn::Live,
+        (Original, Live) => a.heard_on == HeardOn::Live,
+        (x, y) => x == y,
+    }
+}
+
+/// On an album of one name. Between two live takes it doesn't matter that only one title says "(Live)".
+fn album_in_common<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
+    if a.is_live() && b.is_live() {
+        let plain = |x: &String| x.trim_end_matches(LIVE_ALBUM).to_owned();
+        let theirs: Vec<String> = b.albums.iter().map(plain).collect();
+        return a.albums.iter().any(|x| theirs.contains(&plain(x)));
+    }
+    shared(&a.albums, &b.albums).is_some()
+}
+
 /// The same artists, title core and version (rule 4).
 fn same_name<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<Evidence> {
     let core = a.title.core_key();
-    let same = a.artists == b.artists && core == b.title.core_key() && a.title.version() == b.title.version();
+    let same = a.artists == b.artists && core == b.title.core_key() && same_version(a, b);
     (same && !core.is_empty()).then(|| Evidence::Text { core: core.into_string() })
 }
 
@@ -292,7 +322,7 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
     if d > at_most {
         return (Verdict::Distinct, Vec::new());
     }
-    let one_live = [a.heard_on, b.heard_on].iter().filter(|h| **h == HeardOn::Live).count() == 1;
+    let one_live = a.is_live() != b.is_live();
     let (verdict, reason) = if same_album {
         (Verdict::Merge { confidence: 0.95 }, Some(Evidence::SameAlbum))
     } else if one_live {
@@ -334,14 +364,19 @@ fn by_length<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>, d: u64) -> (Verdic
     let close = d <= SAME_LENGTH_MS;
     let isrcs_differ = !a.isrcs.is_empty() && !b.isrcs.is_empty();
     let compiled = [a.heard_on, b.heard_on].contains(&HeardOn::Compilations);
-    if close && (!isrcs_differ || a.remastered || b.remastered) {
+    let one_album = album_in_common(a, b);
+    let live = a.is_live() && b.is_live();
+    // Nobody mixes a concert anew for its download: there the codes differ by who sells it.
+    if close && (!isrcs_differ || a.remastered || b.remastered || (live && one_album)) {
         (Verdict::Merge { confidence: 0.9 }, None)
     } else if compiled && (close || !isrcs_differ) {
         (Verdict::Merge { confidence: 0.85 }, Some(Evidence::Compilation))
-    } else if !isrcs_differ && shared(&a.albums, &b.albums).is_some() {
+    } else if !isrcs_differ && one_album {
         (Verdict::Merge { confidence: 0.85 }, Some(Evidence::AlbumTitle))
     } else if !isrcs_differ && (a.is_single() || b.is_single()) {
         (Verdict::Merge { confidence: 0.8 }, Some(Evidence::Single))
+    } else if live && !close && !a.albums.is_empty() && !b.albums.is_empty() {
+        (Verdict::Distinct, None)
     } else {
         (Verdict::Review { confidence: if close { 0.7 } else { 0.6 } }, None)
     }
@@ -663,6 +698,27 @@ mod tests {
     }
 
     /// A stream whose service named no album may be the concert: it isn't ruled out.
+    #[test]
+    fn a_live_albums_plain_title_is_the_take_that_says_live() {
+        let monkey = "Radical Action (To Unseat the Hold of Monkey Mind)";
+        let cd = AlbumSays { types: vec![SecondaryType::Live], ..album(monkey) };
+        let live = |title: &str, ms, a: &AlbumSays, isrc: &str| RecordingFacts {
+            isrcs: vec![isrc.to_owned()],
+            albums: vec![crate::title::album_key(&a.title)],
+            ..only_on(title, ms, std::slice::from_ref(a))
+        };
+        let other = album("Radical Action (To Unseat the Hold of Monkey Mind) (Live)");
+        let one = live("Epitaph", 520_000, &cd, "GBCTX1600001");
+        assert!(matches!(
+            verdict(&one, &live("Epitaph - Live", 521_000, &other, "GBCTX1600099")),
+            Verdict::Merge { .. }
+        ));
+        let evening = album("Live in Chicago");
+        assert_eq!(verdict(&one, &live("Epitaph - Live", 524_000, &evening, "GBCTX1600001x")), Verdict::Distinct);
+        let studio = live("Epitaph", 520_000, &album("In the Court of the Crimson King"), "GBCTX6900001");
+        assert_eq!(verdict(&studio, &live("Epitaph - Live", 520_000, &other, "GBCTX1600099")), Verdict::Distinct);
+    }
+
     #[test]
     fn a_song_of_no_known_album_is_not_ruled_out_beside_a_live_one() {
         let concert = only_on("Red", 388_000, &[album("Live in Toronto")]);

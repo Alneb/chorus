@@ -191,10 +191,13 @@ fn names_an_evening(s: &str) -> bool {
     !place.trim().is_empty() && matches!(parts[..], [y, m, d] if digits(y, 4) && digits(m, 2) && digits(d, 2))
 }
 
+/// Behind the core of a live album's title in [`album_key`].
+pub const LIVE_ALBUM: &str = "\u{1f}live";
+
 /// What two spellings of one album's title share: its core, with a concert kept apart from the
 /// studio album of the same name.
 pub fn album_key(album: &str) -> String {
-    let live = if mentions_live(album) { "\u{1f}live" } else { "" };
+    let live = if mentions_live(album) { LIVE_ALBUM } else { "" };
     format!("{}{live}", Title::parse(album).core_key().as_str())
 }
 

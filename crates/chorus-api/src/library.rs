@@ -392,7 +392,7 @@ pub async fn search(
     let s = &state.search;
     let urls = Urls::for_principal(&auth.principal);
     let artists = s.artists(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
-    let albums = s.albums(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
+    let albums = s.albums_once(&q.q, limit).await.map_err(|e| store_err(&e))?;
     let tracks = s.tracks(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
     Ok(Json(SearchResult {
         artists: artists.iter().map(|a| artist_dto(&state, &urls, a)).collect(),
