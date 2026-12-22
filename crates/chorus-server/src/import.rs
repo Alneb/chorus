@@ -46,7 +46,7 @@ pub struct FileReport {
     pub deleted_before: u64,
     /// Rows whose text chorus refuses (a field over 1,000 characters…).
     pub refused: u64,
-    /// Played too little to be a listen (Spotify).
+    /// Played too little to be a listen (Spotify, YouTube Music).
     pub not_listens: u64,
 }
 
@@ -82,6 +82,7 @@ fn parse(source: ImportFormat, path: &Path, tx: &mpsc::Sender<ExternalListen>) -
         ImportFormat::ListenBrainz => import::listenbrainz::parse_path(path, &mut emit)?,
         ImportFormat::LastFm => import::lastfm::parse_reader(BufReader::new(open()?), &mut emit)?,
         ImportFormat::Maloja => import::maloja::parse_reader(BufReader::new(open()?), &mut emit)?,
+        ImportFormat::YouTubeMusic => import::youtube_music::parse_path(path, &mut emit)?,
         ImportFormat::Spotify => {
             import::spotify::parse_reader(BufReader::new(open()?), import::spotify::Options::default(), &mut emit)?
         }
@@ -130,8 +131,8 @@ async fn to_listen(
         report.refused += 1;
         return Ok(None);
     };
-    // Spotify: did this play count? (Other formats list scrobbles, which counted.)
-    if row.source == ImportSource::Spotify
+    // Did this play count? (The other formats list scrobbles, which did.)
+    if matches!(row.source, ImportSource::Spotify | ImportSource::YouTubeMusic)
         && let Some(played) = row.played
     {
         let length = match text.duration {
@@ -188,7 +189,7 @@ pub fn print_report(r: &FileReport) {
         p.rows, p.listens, r.inserted, r.duplicates, r.deleted_before, r.refused
     );
     if r.not_listens > 0 {
-        println!("  spotify: {} too short to count", r.not_listens);
+        println!("  {} too short to count", r.not_listens);
     }
     if p.skipped_total() > 0 {
         let reasons: Vec<String> = p.skipped.iter().map(|(why, n)| format!("{why:?} {n}")).collect();

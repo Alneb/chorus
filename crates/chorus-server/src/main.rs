@@ -137,7 +137,7 @@ enum Cmd {
     /// Import a listening history. Safe to run again:
     /// listens already stored are recognised and skipped.
     Import {
-        /// listenbrainz | lastfm | maloja | spotify
+        /// listenbrainz | lastfm | maloja | spotify | youtube_music
         #[arg(value_parser = parse_import_source)]
         format: ImportFormat,
         user: String,

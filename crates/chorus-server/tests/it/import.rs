@@ -40,6 +40,7 @@ async fn every_format_imports_once_and_nothing_is_forwarded() {
         (ImportFormat::LastFm, "lastfm/recenttracks-page.json"),
         (ImportFormat::Maloja, "maloja/maloja_export_2023_11_14.json"),
         (ImportFormat::Spotify, "spotify"),
+        (ImportFormat::YouTubeMusic, "youtube_music/watch-history.json"),
     ];
     let mut total = 0;
     for (source, rel) in cases {

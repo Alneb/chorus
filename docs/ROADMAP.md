@@ -308,7 +308,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 
 | Id | Status | M | What |
 |---|---|---|---|
-| G-227 | missing | M2 | YouTube Music listening history import from Google Takeout (owner, session 009: receiving YouTube Music and Spotify plays "is important"; only the… |
+| G-227 | done | M2 | YouTube Music listening history import from Google Takeout (owner, session 009: receiving YouTube Music and Spotify plays "is important"; only the… |
 | G-234 | missing | M2 | Last.fm without Pro (since 2026-12-01 read methods and `track.love`/`unlove` answer error 33 "Pro Required"; `track.scrobble`, `updateNowPlaying`… |
 | G-055 | missing | M2 | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin |
 | G-080 | missing | M2 | Q3: forwarding imported listens is opt-in per import |

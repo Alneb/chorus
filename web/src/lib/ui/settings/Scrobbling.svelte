@@ -11,7 +11,7 @@
   type Import = Schemas["ImportStatus"];
   type Format = Schemas["ImportFormat"];
   const NAMES: Record<Account["protocol"], string> = { listenbrainz: "ListenBrainz", lastfm: "Last.fm" };
-  const FORMATS: [Format, string][] = [["listenbrainz", "ListenBrainz"], ["lastfm", "Last.fm"], ["spotify", "Spotify"], ["maloja", "Maloja"]];
+  const FORMATS: [Format, string][] = [["listenbrainz", "ListenBrainz"], ["lastfm", "Last.fm"], ["spotify", "Spotify"], ["youtube_music", "YouTube Music"], ["maloja", "Maloja"]];
 
   const { admin }: { admin: boolean } = $props();
 
@@ -172,6 +172,7 @@
       <input class="field file" type="file" multiple aria-label="Export files" bind:files />
       <button type="submit" class="quiet" disabled={sending || files === undefined || files.length === 0}>{sending ? "Reading…" : "Import"}</button>
     </form>
+    {#if format === "youtube_music"}<p><small>Ask takeout.google.com for “YouTube and YouTube Music”, only the history, and choose JSON for it instead of HTML. The zip it gives you goes here as it is.</small></p>{/if}
     {#if imports.length > 0}
       <ul>{#each imports.slice(0, 5) as i (i.id)}<li><span class="what"><b>{FORMATS.find(([f]) => f === i.format)?.[1]}, {ago(i.started_at)}</b><small>{told(i)}</small></span></li>{/each}</ul>
     {/if}

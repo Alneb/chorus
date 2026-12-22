@@ -47,7 +47,7 @@ fun SettingsScreen() {
       if (account != null) {
         Text("Account", Modifier.padding(top = 18.dp), style = Type.heading)
         Goes("Scrobbling", "Where your listens are sent") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
-        Goes("Bring in your listens", "From ListenBrainz, Last.fm, Maloja or Spotify") { nav.go(Screen.Aside(Side.IMPORTS)) }
+        Goes("Bring in your listens", "From ListenBrainz, Last.fm, Spotify, YouTube Music or Maloja") { nav.go(Screen.Aside(Side.IMPORTS)) }
         Goes("What you marked", "Hearts, stars and hidden things, each with a way back") { nav.go(Screen.Aside(Side.MARKS)) }
         Goes("Your devices", "Opens in the browser") { model.webPage(pages, "settings/apps") }
         Goes("Sign out", "${account.user} on ${account.server}, this phone being “${account.device}”") {

@@ -18,7 +18,7 @@ desktop, Android, terminal), and any OpenSubsonic or Jellyfin music player works
 - **Discovery.** Suggestions from what you play, related artists and ListenBrainz's weekly playlists.
   The heart can download a song, and one button completes an album you half own.
 - **Your history, kept.** Scrobblers can send to chorus as if it were ListenBrainz or Last.fm, and it
-  forwards to both. It imports from ListenBrainz, Last.fm, Maloja and Spotify, and shows statistics.
+  forwards to both. It imports from ListenBrainz, Last.fm, Spotify, YouTube Music and Maloja, and shows statistics.
 - **Tidy metadata.** Songs are matched by ISRC, MusicBrainz ids, audio checksums and careful text rules.
   Only real doubt asks you, and corrections can be undone. Covers, biographies, genres and synced lyrics.
 - **Playlists as files too**, in M3U8 and XSPF, so other players see them and their edits come back.

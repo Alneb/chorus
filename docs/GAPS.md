@@ -54,18 +54,18 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 56 | 8 | 6 | 70 |
+| A: base schema + close-out | 57 | 8 | 5 | 70 |
 | B: discovery (M8 stream tier) | 19 | 18 | 24 | 61 |
 | C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
 | D: web (M6) | 23 | 12 | 18 | 53 |
 | E: clean and complete (M4 + M5) | 20 | 11 | 29 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 8 | 33 | 47 |
-| **all** | 166 | 68 | 126 | 360 |
+| **all** | 167 | 68 | 125 | 360 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 35 | 4 | 15 | 54 |
-| M2 | 18 | 2 | 5 | 25 |
+| M2 | 19 | 2 | 4 | 25 |
 | M3 | 42 | 12 | 7 | 61 |
 | M4 | 21 | 8 | 17 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
@@ -290,7 +290,7 @@ would belong to.
 | G-224 | partial | M3 | C | Shuffle controls (owner, 2026-12-11): `r` turns shuffle on/off, the algorithm is a per-user setting, and "shuffle the whole library" as a context played lazily (built session 013 except the lazy part: the library is sent as one sampled ≤10 000-track context) | [SHUFFLE](design/SHUFFLE.md) |
 | G-225 | missing | M3 | C | The client-core audit: move what every client needs out of the TUI into client-core (REFACTOR-tui-into-core.md), extend the TUI-uses-only-core check (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
 | G-226 | done | M3 | C | TUI Library control: filters (loved, rated, format, added) and the Library's sort options ahead of G-118 (owner, 2026-12-11: "the library needs more control") **Built (session 016):** `ReleaseGroupDto.added_at` (release_group.created_at), client-core `arrange` (`Filter`: loved, rated, starred, lossless, lossy, added in 30 days; `Sort`: name, recently added, newest release; `Library::arranged`), TUI `v`/`O` on the Library (header says the arrangement), render test `library_control` | [TUI](design/TUI.md) |
-| G-227 | missing | M2 | A | YouTube Music listening history import from Google Takeout (owner, session 009: receiving YouTube Music and Spotify plays "is important"; only the `import_source` value exists) | [AUDIT](history/AUDIT-owner-requests.md) |
+| G-227 | done | M2 | A | YouTube Music listening history import from Google Takeout (owner, session 009: receiving YouTube Music and Spotify plays "is important"; only the `import_source` value existed) **Done (2026-12-22):** the zip or its JSON, in any language; not yet tried on a real export | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-228 | missing | M6 | D | Wrapped (monthly and yearly, shareable cards) and the artist-family stats toggle (owner, sessions 001 and 005: "full stats + Wrapped"; family stats separate with a toggle) | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-229 | missing | M5 | E | The organiser AI: the learned confidence scorer (MusicBrainz-dump pairs extracted once on the laptop, synthetic transcodes, review decisions as labels, a hand-labelled holdout) and the local LLM for messy filenames on the homeserver after a benchmark (owner, session 005) | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-230 | missing | M5 | E | slskd/Soulseek as a lossless acquisition source (owner, session 001: "slskd, everything") | [AUDIT](history/AUDIT-owner-requests.md) |

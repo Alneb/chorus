@@ -82,6 +82,7 @@ pub const fn format_label(f: ImportFormat) -> &'static str {
         ImportFormat::LastFm => "Last.fm export",
         ImportFormat::Maloja => "Maloja backup",
         ImportFormat::Spotify => "Spotify extended streaming history (the folder)",
+        ImportFormat::YouTubeMusic => "YouTube Music, from Google Takeout (as JSON)",
     }
 }
 

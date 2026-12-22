@@ -1,0 +1,116 @@
+[
+ {
+  "header": "YouTube Music",
+  "title": "Watched First Song",
+  "titleUrl": "https://music.youtube.com/watch?v=aaaaaaaaaaa",
+  "subtitles": [
+   {
+    "name": "Synthetic Band - Topic",
+    "url": "https://www.youtube.com/channel/UCsynthetic"
+   }
+  ],
+  "time": "2023-11-14T22:13:20.123Z",
+  "products": [
+   "YouTube"
+  ],
+  "activityControls": [
+   "YouTube watch history"
+  ]
+ },
+ {
+  "header": "YouTube Music",
+  "title": "Watched Other Band - Live Take",
+  "titleUrl": "https://music.youtube.com/watch?v=aaaaaaaaaaa",
+  "subtitles": [
+   {
+    "name": "Some Uploader",
+    "url": "https://www.youtube.com/channel/UCsynthetic"
+   }
+  ],
+  "time": "2023-11-14T22:11:40.000Z",
+  "products": [
+   "YouTube"
+  ],
+  "activityControls": [
+   "YouTube watch history"
+  ]
+ },
+ {
+  "header": "YouTube Music",
+  "title": "Watched Skipped",
+  "titleUrl": "https://music.youtube.com/watch?v=aaaaaaaaaaa",
+  "subtitles": [
+   {
+    "name": "Synthetic Band - Topic",
+    "url": "https://www.youtube.com/channel/UCsynthetic"
+   }
+  ],
+  "time": "2023-11-14T22:11:35.000Z",
+  "products": [
+   "YouTube"
+  ],
+  "activityControls": [
+   "YouTube watch history"
+  ]
+ },
+ {
+  "header": "YouTube",
+  "title": "Watched A Cooking Video",
+  "titleUrl": "https://www.youtube.com/watch?v=bbbbbbbbbbb",
+  "subtitles": [
+   {
+    "name": "A Cook",
+    "url": "https://www.youtube.com/channel/UCsynthetic"
+   }
+  ],
+  "time": "2023-11-14T21:00:00.000Z",
+  "products": [
+   "YouTube"
+  ],
+  "activityControls": [
+   "YouTube watch history"
+  ]
+ },
+ {
+  "header": "YouTube Music",
+  "title": "Searched for first song",
+  "titleUrl": "https://music.youtube.com/search?q=first+song",
+  "time": "2023-11-14T20:59:00.000Z",
+  "products": [
+   "YouTube"
+  ],
+  "activityControls": [
+   "YouTube watch history"
+  ]
+ },
+ {
+  "header": "YouTube Music",
+  "title": "Watched Long One",
+  "titleUrl": "https://music.youtube.com/watch?v=aaaaaaaaaaa",
+  "subtitles": [
+   {
+    "name": "ThirdVEVO",
+    "url": "https://www.youtube.com/channel/UCsynthetic"
+   }
+  ],
+  "time": "2023-11-14T20:00:00.000Z",
+  "products": [
+   "YouTube"
+  ],
+  "activityControls": [
+   "YouTube watch history"
+  ]
+ },
+ {
+  "header": "YouTube Music",
+  "title": "Watched https://www.youtube.com/watch?v=ccccccccccc",
+  "titleUrl": "https://www.youtube.com/watch?v=ccccccccccc",
+  "time": "2023-11-14T19:00:00.000Z",
+  "products": [
+   "YouTube"
+  ],
+  "activityControls": [
+   "YouTube watch history"
+  ]
+ }
+]

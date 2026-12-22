@@ -503,6 +503,8 @@ crate::wire_enum! {
         Maloja = "maloja",
         /// Spotify's Extended Streaming History (a folder of `Streaming_History_Audio_*.json`).
         Spotify = "spotify",
+        /// Google Takeout's YouTube and YouTube Music history (the zip, or the JSON out of it).
+        YouTubeMusic = "youtube_music",
     }
 }
 
@@ -514,6 +516,7 @@ impl ImportFormat {
             Self::LastFm => ImportSource::LastFm,
             Self::Maloja => ImportSource::Maloja,
             Self::Spotify => ImportSource::Spotify,
+            Self::YouTubeMusic => ImportSource::YouTubeMusic,
         }
     }
 }

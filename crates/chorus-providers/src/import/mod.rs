@@ -7,7 +7,8 @@
 //!   `.jsonl`, or the older single JSON array;
 //! * [`lastfm`] reads `user.getRecentTracks` JSON pages (one page, or an array of pages);
 //! * [`maloja`] reads `maloja_export_*.json`;
-//! * [`spotify`] reads the Extended Streaming History, `Streaming_History_Audio_*.json`.
+//! * [`spotify`] reads the Extended Streaming History, `Streaming_History_Audio_*.json`;
+//! * [`youtube_music`] reads Google Takeout's history, the zip or the JSON out of it.
 //!
 //! **Streaming:** every parser reads through a `Read`er and hands rows to a callback one at a
 //! time; a 100k-row history never sits in memory. The core runs a parser on a blocking thread
@@ -18,6 +19,7 @@ pub mod lastfm;
 pub mod listenbrainz;
 pub mod maloja;
 pub mod spotify;
+pub mod youtube_music;
 
 use std::collections::BTreeMap;
 
@@ -130,7 +132,9 @@ pub enum SkipReason {
     NowPlaying,
     Podcast,
     Audiobook,
-    /// Spotify rows with no track metadata (videos, removed tracks).
+    /// Something else watched on YouTube.
+    NotMusic,
+    /// Rows that don't say what was played (videos, removed tracks).
     NoTrackMetadata,
     /// Played less than any track could need to count (see [`spotify::MIN_PLAYED_MS`]).
     TooShortToCount,
