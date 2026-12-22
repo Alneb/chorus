@@ -1,25 +1,25 @@
 # chorus's icon
 
-chorus has one icon: **three voices, each a wave, rising into one note**. Three strokes in yellow
-`#ffc53d`, orange `#ff7a2e` and lilac `#b57bff` start apart, waver, and meet in a white note, the
-whole drawing tilted 20° so it climbs across a deep-purple tile (`#3a1670` → `#1c0b33`). The name is
-the drawing: a chorus is several voices that become one sound; here several sources (files, streams,
-history) become one catalogue.
+chorus has one icon: **a choir of five, and a bird that takes the solo**. Five round bars, in orange
+`#ff9d3d` with the outer two in red `#e0561f`, are the bars of a waveform and five singers with
+their mouths open; a cream bird (`#fff0dc`) stands on the middle one and sings. The tile is flat dark
+brown, `#1d130b`. The drawing is as the owner chose it, with a wide margin inside every square.
 
 ## Files
 | File | What | Where it shows |
 |---|---|---|
-| `apps/chorus/icons/master/chorus.svg` | **The master.** The drawing on its rounded tile | Desktop app (Tauri bundle), Android's legacy launcher icon, Windows/iOS sizes, the browser tab, a phone's home screen |
-| `apps/chorus/icons/master/chorus-glyph.svg` | The same drawing without the tile, transparent | Android's adaptive foreground |
+| `apps/chorus/icons/master/chorus.svg` | **The master.** The drawing on its rounded tile | Desktop app (Tauri bundle), Android's legacy launcher icon, Windows/iOS sizes, a phone's home screen |
+| `apps/chorus/icons/master/chorus-small.svg` | For 48 px and below: no mouths, less margin | The browser tab |
+| `apps/chorus/icons/master/chorus-glyph.svg` | The same drawing without the tile, transparent, the mouths cut out | Android's adaptive foreground, the status bar |
 
 Everything else is made by **`bash docs/scripts/icons.sh`** (needs `rsvg-convert`, ImageMagick's
 `magick` and `cargo tauri`) and committed with the masters; no PNG is edited by hand:
 - `apps/chorus/icons/*`: Tauri's sizes from a 1024 px render (`cargo tauri icon`), listed in
   `tauri.conf.json` → `bundle.icon`;
-- `apps/chorus/icons/android/mipmap-*/ic_launcher_foreground.png`: the glyph shrunk to 62/108 of the
+- `apps/chorus/icons/android/mipmap-*/ic_launcher_foreground.png`: the glyph shrunk to 50/108 of the
   108 dp layer, so it stays inside the 66 dp circle a launcher may mask to; the background is the
-  flat colour `#2b1152` (`values/ic_launcher_background.xml`), the tile's middle;
-- `web/public/`: `favicon.svg` (the master), `favicon.ico` (16/32/48), `apple-touch-icon.png` (180)
+  flat colour `#1d130b` (`values/ic_launcher_background.xml`), the tile's;
+- `web/public/`: `favicon.svg` (the small one), `favicon.ico` (16/32/48), `apple-touch-icon.png` (180)
   and `icon-192.png`/`icon-512.png` for `manifest.webmanifest` (a phone's "Add to home screen").
   Vite copies `public/` as is to the build's root and chorusd serves these names there
   (`ROOT_FILES` in `crates/chorus-server/src/web_ui.rs`). They first sat under `web/src/icons/`,
@@ -30,7 +30,14 @@ Before this, `apps/chorus/.gitignore` kept only `icons/icon.png` and builds rege
 with `cargo tauri icon`, which would have overwritten the adaptive foreground with the whole tile on
 Tauri's default white background. Now `icons/` is committed whole and builds don't touch it.
 
-## How it was chosen (session 020, 2026-12-14)
+## How it was chosen
+**2026-12-22, with the new look:** the owner no longer liked the waves. Five drawings of a C made of
+bars or signs: "none convince me". Asked for something that actually evokes a chorus: singers, a
+choir, birds; the owner liked the choir and the birds, and of six that join them chose **Soloist**,
+with more margin in the square icons.
+
+**The first icon (2026-12-14), three waves rising into one note:**
+
 Seven rounds of local HTML mockups (each candidate at 512–16 px, in a browser tab, on a phone with
 square and round masks, in a dock). Made after Atlas's icon (one master SVG, a script for every
 size, chosen over rounds), in the owner's colours: orange, yellow, purple.

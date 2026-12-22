@@ -9,6 +9,7 @@
   import { offline } from "../offline.svelte";
   import { choosePlaylistKind, openMenu } from "./actions";
   import { songDrop } from "./drag.svelte";
+  import Mark from "./Mark.svelte";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import Load from "./Load.svelte";
@@ -91,7 +92,7 @@
 {/snippet}
 
 <nav class="side" aria-label="Places">
-  <a class="brand" href="/">chorus</a>
+  <a class="brand" href="/"><Mark size={31} />chorus</a>
   {@render places(top)}
   {#if !offline.away}
     <h2>{standing.guest ? "Yours" : "Your library"}</h2>
@@ -141,6 +142,9 @@
     padding: 18px 12px 10px;
   }
   .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
     padding: 0 10px 12px;
     font: var(--weight-title) 26px/1 var(--font-title);
     letter-spacing: -0.03em;

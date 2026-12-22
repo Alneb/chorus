@@ -297,7 +297,7 @@ void test("the app opens without a connection, as who was signed in", async () =
     await page.addInitScript(unreachable);
     await page.addInitScript(() => { localStorage.setItem("chorus.me", JSON.stringify({ user: "tester", via: "device", admin: true })); });
     await page.goto("/");
-    await page.getByRole("heading", { name: "What shall we play?" }).waitFor({ timeout: 8000 });
+    await page.getByRole("heading", { name: /(morning|afternoon|evening|night)$/ }).waitFor({ timeout: 8000 });
     await page.waitForTimeout(1000);
     assert.equal(await page.getByText("answered 503").count(), 0);
   } finally {

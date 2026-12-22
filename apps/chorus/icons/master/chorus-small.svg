@@ -1,0 +1,14 @@
+<!-- chorus's icon for 48 px and below: no mouths, and less room around. Made from chorus.svg. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="112" fill="#1d130b"/>
+<g transform="translate(256 256) scale(0.84) translate(-256 -259)">
+<path d="M37 321a39 39 0 0 1 78 0V395a39 39 0 0 1 -78 0Z" fill="#e0561f"/>
+<path d="M127 257a39 39 0 0 1 78 0V395a39 39 0 0 1 -78 0Z" fill="#ff9d3d"/>
+<path d="M217 257a39 39 0 0 1 78 0V395a39 39 0 0 1 -78 0Z" fill="#ff9d3d"/>
+<path d="M307 277a39 39 0 0 1 78 0V395a39 39 0 0 1 -78 0Z" fill="#ff9d3d"/>
+<path d="M397 341a39 39 0 0 1 78 0V395a39 39 0 0 1 -78 0Z" fill="#e0561f"/>
+<path d="M294 112L344 90L308 138Z" fill="#fff0dc" stroke="#fff0dc" stroke-width="10" stroke-linejoin="round"/><path d="M308 142L336 160L304 166Z" fill="#fff0dc" stroke="#fff0dc" stroke-width="10" stroke-linejoin="round"/><path d="M222 150L158 170L242 192Z" fill="#fff0dc" stroke="#fff0dc" stroke-width="10" stroke-linejoin="round"/>
+<circle cx="256" cy="146" r="54" fill="#fff0dc"/><rect x="234" y="190" width="10" height="34" rx="5" fill="#fff0dc"/><rect x="264" y="190" width="10" height="34" rx="5" fill="#fff0dc"/>
+<g fill="#1d130b"><circle cx="276" cy="126" r="8"/></g>
+</g>
+</svg>

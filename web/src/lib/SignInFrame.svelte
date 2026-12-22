@@ -1,12 +1,14 @@
 <script lang="ts">
   // The card every way in stands on: the web's sign-in, the apps' connect screen, the pairing page.
   import type { Snippet } from "svelte";
+  import Mark from "./ui/Mark.svelte";
   const { children, title = "chorus", note }: { children: Snippet; title?: string; note?: string | undefined } = $props();
 </script>
 
 <main>
   <div class="card">
     <header>
+      <Mark size={76} />
       <h1>{title}</h1>
       {#if note !== undefined}<p>{note}</p>{/if}
     </header>
@@ -33,7 +35,8 @@
   }
   header {
     display: grid;
-    gap: 6px;
+    justify-items: start;
+    gap: 10px;
   }
   h1 {
     font-size: 40px;
