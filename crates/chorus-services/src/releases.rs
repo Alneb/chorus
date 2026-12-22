@@ -222,11 +222,8 @@ mod tests {
             taste
         };
         let id = |s: &str| Mbid::parse(s).unwrap();
-        let taste = HashMap::from([
-            (id(LOVED), taste_of(1, false)),
-            (id(ONCE), heard_once),
-            (id(NO), taste_of(9, true)),
-        ]);
+        let taste =
+            HashMap::from([(id(LOVED), taste_of(1, false)), (id(ONCE), heard_once), (id(NO), taste_of(9, true))]);
         let hits = FreshRelease { second_kind: Some("Compilation".into()), ..release("Hits", "g4", &[LOVED]) };
         let fresh = [
             release("New", "g1", &[ONCE, LOVED]),

@@ -2,6 +2,7 @@
 //! play events come out (SCROBBLES.md's raw events, judged later by the server).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::HashSet;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 

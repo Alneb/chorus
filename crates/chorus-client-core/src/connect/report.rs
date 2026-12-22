@@ -132,6 +132,7 @@ mod tests {
             playing: true,
             entry: None,
             volume: 50,
+            speed: Speed::default(),
             position,
             at: Duration::from_secs(secs),
         };

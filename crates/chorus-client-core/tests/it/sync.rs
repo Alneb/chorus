@@ -62,6 +62,7 @@ fn check_progress(seen: &[Option<SnapshotProgress>]) {
 }
 
 #[tokio::test]
+#[expect(clippy::too_many_lines, reason = "one mirror's life, step by step")]
 async fn the_mirror_follows_the_server() {
     let server = support::start().await;
     let dir = tempfile::tempdir().unwrap();

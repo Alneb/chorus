@@ -267,7 +267,7 @@ async fn keyset_pages_walk_by_id(app: &axum::Router, key: &str) {
             let all = read("limit=500").await;
             assert!(!all.is_empty(), "{list} by {order}");
             assert_eq!(read("limit=1").await[0]["id"], all[0]["id"], "{list} by {order}");
-            assert!(read("offset=500").await.is_empty());
+            assert_eq!(read("offset=500").await.len(), 0);
         }
     }
     let (_, body) = get(app, "/api/library/tracks?offset=0", Some(key), None).await;

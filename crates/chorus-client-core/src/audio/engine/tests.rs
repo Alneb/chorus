@@ -346,7 +346,8 @@ fn a_faster_song_ends_sooner_at_its_own_end() {
     assert!(rig.engine.position().0.abs_diff(500) <= 2, "{:?}", rig.engine.position());
     // As recorded again, from what isn't decoded yet.
     rig.engine.sound().set(SoundSettings::default());
-    let frames = (first + rig.pull_until(ended).len()) / 2;
+    let samples = first + rig.pull_until(ended).len();
+    let frames = samples / 2;
     assert!((60_000..90_000).contains(&frames), "{frames} frames");
     let BackendEvent::Ended { at, .. } = rig.seen.last().unwrap() else { panic!("{:?}", rig.seen) };
     assert!(at.0.abs_diff(2_000) <= 2, "{at:?}");
