@@ -228,6 +228,7 @@ private fun NoHearts() = Text("Nothing here has a heart yet.", Modifier.padding(
 private fun Artists(artists: List<Artist>) {
   val nav = LocalNav.current
   val at = rememberLazyListState()
+  ToTop { at.animateScrollToItem(0) }
   val jumps = remember(artists) { jumps(artists.map { it.letter }) }
   Letters(jumps, { at.scrollToItem(it + 1) }) {
     LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
@@ -238,6 +239,9 @@ private fun Artists(artists: List<Artist>) {
   }
 }
 
+/** From this many playlists on, they can be found by name. */
+const val MANY = 8
+
 /** Playlists, those in folders behind them. */
 @Composable
 private fun Lists(lists: Lists) {
@@ -247,7 +251,21 @@ private fun Lists(lists: Lists) {
   // Folders open one in another; "back" here is the first line.
   var inside by rememberSaveable { mutableStateOf<String?>(null) }
   val here = lists.folders.find { it.id == inside }
-  LazyColumn(Modifier.fillMaxSize()) {
+  var words by rememberSaveable { mutableStateOf("") }
+  val named = remember(lists, words) { if (words.isBlank()) null else lists.playlists.filter { hasWords(words, it.name) } }
+  val at = rememberLazyListState()
+  ToTop {
+    inside = null
+    at.animateScrollToItem(0)
+  }
+  LazyColumn(Modifier.fillMaxSize(), at) {
+    if (here == null && lists.playlists.size >= MANY) item("find") { Find(words, "Find a playlist", Modifier.padding(vertical = 6.dp)) { words = it } }
+    // By name they are found in every folder.
+    if (named != null && here == null) {
+      if (named.isEmpty()) item("no words") { Text("No playlist is called that.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+      items(named, { it.id }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { nav.open(Place.Playlist(p.id)) }) } }
+      return@LazyColumn
+    }
     if (here == null) {
       item("acts") {
         Row(Modifier.fillMaxWidth().padding(horizontal = GUTTER, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -333,6 +351,7 @@ private fun Songs(songs: List<Song>, at: Where) {
     }
   }
   val rows = rememberLazyListState()
+  ToTop { rows.animateScrollToItem(0) }
   val jumps = remember(songs) { jumps(songs.map { it.letter }) }
   Letters(jumps, { rows.scrollToItem(it + 2) }) {
     LazyColumn(Modifier.fillMaxSize(), rows, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
@@ -377,6 +396,7 @@ private fun Albums(albums: List<Album>, part: Where) {
   }
   if (lines) {
     val at = rememberLazyListState()
+    ToTop { at.animateScrollToItem(0) }
     Letters(jumps, { at.scrollToItem(it + 1) }) {
       LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(end = end)) {
         item("tools") { tools(Modifier.padding(start = GUTTER, end = 4.dp)) }
@@ -387,6 +407,7 @@ private fun Albums(albums: List<Album>, part: Where) {
   } else BoxWithConstraints(Modifier.fillMaxSize()) {
     val (columns, size) = tiles(maxWidth - (end - GUTTER).coerceAtLeast(0.dp))
     val at = rememberLazyGridState()
+    ToTop { at.animateScrollToItem(0) }
     Letters(jumps, { at.scrollToItem(it + 1) }) {
       LazyVerticalGrid(
         GridCells.Fixed(columns),

@@ -1,10 +1,12 @@
 package org.chorus.android.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -106,9 +108,13 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
     if (stack.size > 1) stacks = stacks + (tab to stack.dropLast(1)) else tab = TABS.first()
   }
 
-  /** The tab one is on already goes back to its first page. */
+  /** Counts the presses on the tab one is on, at its first page already (`ToTop`). */
+  var tops by mutableIntStateOf(0)
+    private set
+
+  /** The tab one is on already goes back to its first page, and there to the top. */
   fun tab(to: Screen) {
-    if (to == tab) stacks = stacks + (to to listOf(to)) else tab = to
+    if (to != tab) tab = to else if (stack.size > 1) stacks = stacks + (to to listOf(to)) else tops++
   }
 
   companion object {
@@ -126,3 +132,11 @@ class Nav(stacks: Map<Screen, List<Screen>>, tab: Screen) {
 fun rememberNav(): Nav = rememberSaveable(saver = Nav.SAVER) { Nav(emptyMap(), Nav.TABS.first()) }
 
 val LocalNav = staticCompositionLocalOf<Nav> { error("no Nav") }
+
+/** What a press on the tab one is on does at its first page: back up, usually. */
+@Composable
+fun ToTop(up: suspend () -> Unit) {
+  val nav = LocalNav.current
+  val before = remember { nav.tops }
+  LaunchedEffect(nav.tops) { if (nav.tops != before) up() }
+}

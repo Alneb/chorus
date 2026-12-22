@@ -105,6 +105,7 @@ private fun Rows(past: Past, now: Sounding?, beside: List<Beside>) {
   val model = LocalModel.current
   val scope = rememberCoroutineScope()
   val state = rememberLazyListState()
+  ToTop { state.animateScrollToItem(0) }
   val menus = LocalMenus.current
   val zone = remember { ZoneId.systemDefault() }
   val days = remember(past.listens) { past.listens.groupBy { Instant.ofEpochMilli(it.atMs).atZone(zone).toLocalDate() }.toList() }

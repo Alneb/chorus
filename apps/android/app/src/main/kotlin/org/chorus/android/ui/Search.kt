@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -84,7 +86,9 @@ fun SearchScreen() {
   }
   Column(Modifier.fillMaxSize()) {
     Text("Search", Modifier.padding(GUTTER, 14.dp, GUTTER, 0.dp), style = Type.title)
-    Find(words, "Songs, albums, artists", Modifier.padding(vertical = 12.dp)) { words = it }
+    val box = remember { FocusRequester() }
+    ToTop { box.requestFocus() }
+    Find(words, "Songs, albums, artists", Modifier.padding(vertical = 12.dp).focusRequester(box)) { words = it }
     problem?.let { Text(it, Modifier.padding(GUTTER), color = LocalColours.current.soft) }
     if (words.isBlank()) return Suggestions()
     val f = found ?: return
