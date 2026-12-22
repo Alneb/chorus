@@ -243,14 +243,7 @@ impl Shelf {
 
     pub fn albums(&self, how: &Sorting) -> Vec<Album> {
         let all: Vec<_> = self.albums.iter().filter_map(|id| self.library.album(*id)).collect();
-        let keys = |a: &&library::Album| Keys {
-            title: Some(a.title.clone()),
-            artist: Some(a.credit.clone()),
-            year: a.year.map(i64::from),
-            added: a.added.map(|t| t.0),
-            songs: i64::try_from(a.tracks.len()).ok(),
-            ..Keys::default()
-        };
+        let keys = |a: &&library::Album| Keys::of_album(a);
         let rows = Browsed::Albums.sorted(how, &all, keys, |a, letter| Some(Album { letter, ..self.album(a.id)? }));
         rows.into_iter().flatten().collect()
     }
@@ -266,31 +259,13 @@ impl Shelf {
     }
 
     pub fn playlists(&self, how: &Sorting) -> Vec<Playlist> {
-        let keys = |p: &library::Playlist| Keys {
-            title: Some(p.name.clone()),
-            added: p.last_added_at.map(|t| t.0),
-            made: p.created_at.map(|t| t.0),
-            songs: Some(p.entries.into()),
-            ..Keys::default()
-        };
         let draw = |p: &library::Playlist, letter| Playlist { letter, ..self.playlist(p) };
-        Browsed::Playlists.sorted(how, &self.library.playlists, keys, draw)
+        Browsed::Playlists.sorted(how, &self.library.playlists, Keys::of_playlist, draw)
     }
 
     pub fn songs(&self, how: &Sorting) -> Vec<Song> {
         let all: Vec<_> = self.songs.iter().filter_map(|t| self.library.track(*t)).collect();
-        let keys = |t: &&library::Track| {
-            let album = t.album.and_then(|a| self.library.album(a));
-            Keys {
-                title: Some(t.title.clone()),
-                artist: Some(t.credit.clone()),
-                album: Some(t.album_title.clone()),
-                year: album.and_then(|a| a.year).map(i64::from),
-                added: album.and_then(|a| a.added).map(|t| t.0),
-                length: t.duration_ms.and_then(|ms| i64::try_from(ms).ok()),
-                ..Keys::default()
-            }
-        };
+        let keys = |t: &&library::Track| Keys::of_track(t, &self.library);
         let rows = Browsed::Songs.sorted(how, &all, keys, |t, letter| Some(Song { letter, ..self.song(t.id)? }));
         rows.into_iter().flatten().collect()
     }

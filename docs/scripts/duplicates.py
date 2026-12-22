@@ -34,7 +34,7 @@ from rustscan import ROOT, scan_file  # noqa: E402
 
 JSCPD = ROOT / "docs/scripts/jscpd/node_modules/.bin/jscpd"
 OUT = ROOT / "docs/reports/DUPLICATES.md"
-TREES = ["crates", "web/src", "docs/scripts"]
+TREES = ["crates", "apps/chorus/src", "apps/android/core/src", "web/src", "docs/scripts"]
 IGNORE = ["**/target/**", "**/node_modules/**", "**/tests/data/**", "**/*.json", "**/*.md", "**/*.lock",
           "**/migrations/**"]  # migrations are immutable history: a copy there is not fixable
 # jscpd's default. Measured in session 015: the 50 extra clones between 50 and 69 tokens are real

@@ -35,7 +35,6 @@ mod lists;
 mod live;
 mod marks;
 mod mine;
-mod now;
 mod playlists;
 mod rest;
 mod shelf;

@@ -128,17 +128,7 @@ impl App {
         let playlists = &mut Arc::make_mut(&mut self.library).playlists;
         // The library lists them by name: the order ties fall back to.
         playlists.sort_by_cached_key(|p| chorus_client_core::format::sort_key(&p.name));
-        let keys: Vec<Keys> = playlists
-            .iter()
-            .map(|p| Keys {
-                title: Some(p.name.clone()),
-                owner: Some(p.owner.clone()),
-                songs: Some(i64::from(p.entries)),
-                added: p.last_added_at.map(|at| at.0),
-                made: p.created_at.map(|at| at.0),
-                ..Keys::default()
-            })
-            .collect();
+        let keys: Vec<Keys> = playlists.iter().map(Keys::of_playlist).collect();
         *playlists = order(&keys, choice).into_iter().map(|i| playlists[i].clone()).collect();
         if let Some(at) = kept.and_then(|k| playlists.iter().position(|p| p.id == k)) {
             self.playlist_list.select(Some(at));
@@ -147,30 +137,11 @@ impl App {
 }
 
 fn track_keys(library: &Library, id: TrackUid) -> Keys {
-    let Some(t) = library.track(id) else { return Keys::default() };
-    let album = t.album.and_then(|g| library.album(g));
-    Keys {
-        title: Some(t.title.clone()),
-        artist: Some(t.credit.clone()),
-        album: Some(t.album_title.clone()),
-        year: album.and_then(|a| a.year).map(i64::from),
-        length: t.duration_ms.and_then(|d| i64::try_from(d).ok()),
-        added: album.and_then(|a| a.added).map(|t| t.0),
-        ..Keys::default()
-    }
+    library.track(id).map(|t| Keys::of_track(t, library)).unwrap_or_default()
 }
 
 fn album_keys(library: &Library, id: ReleaseGroupUid) -> Keys {
-    let Some(a) = library.album(id) else { return Keys::default() };
-    Keys {
-        title: Some(a.title.clone()),
-        artist: Some(a.credit.clone()),
-        album: Some(a.title.clone()),
-        year: a.year.map(i64::from),
-        added: a.added.map(|t| t.0),
-        songs: i64::try_from(a.tracks.len()).ok(),
-        ..Keys::default()
-    }
+    library.album(id).map(Keys::of_album).unwrap_or_default()
 }
 
 fn discover_keys(r: &chorus_client_core::discover::Row) -> Keys {

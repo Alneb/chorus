@@ -15,6 +15,11 @@
 //! * **one-shot**: each accepted token's hash is remembered until it could no longer pass the
 //!   age check, so the same token can't mint a second device.
 //!
+//! The client may send its **access token** too: what the ID token leaves out and the policy needs
+//! (Authelia 4.39+ keeps names and groups out of it) is then asked of the IdP's userinfo endpoint, as
+//! the browser login does. Only an answer about the ID token's own subject counts, so somebody else's
+//! access token adds nothing.
+//!
 //! [`resolve_user`]: crate::oidc::resolve_user
 
 use std::collections::HashMap;
@@ -25,10 +30,10 @@ use chrono::{DateTime, TimeDelta, Utc};
 use openidconnect::core::{
     CoreGenderClaim, CoreJsonWebKey, CoreJweContentEncryptionAlgorithm, CoreJwsSigningAlgorithm, CoreProviderMetadata,
 };
-use openidconnect::{ClientId, IdToken, IdTokenVerifier, IssuerUrl, JsonWebKeySet, Nonce};
+use openidconnect::{AccessToken, Client, ClientId, IdToken, IdTokenVerifier, IssuerUrl, JsonWebKeySet, Nonce};
 
 use crate::hash_api_key;
-use crate::oidc::{GroupsClaim, Identity, OidcError, back_channel};
+use crate::oidc::{GroupsClaim, Identity, OidcClient, OidcError, OidcPolicy, back_channel, top_up};
 
 /// The default client id of chorus's own device-flow client (registered at the IdP as public).
 pub const DEFAULT_DEVICE_CLIENT_ID: &str = "chorus-tui";
@@ -46,6 +51,8 @@ pub struct DeviceTokens {
     issuer: String,
     client_id: String,
     verifier: IdTokenVerifier<'static, CoreJsonWebKey>,
+    /// Asks the userinfo endpoint; `None` without discovery (tests).
+    userinfo: Option<(OidcClient, openidconnect::reqwest::Client)>,
     spent: Mutex<HashMap<[u8; 32], Instant>>,
 }
 
@@ -67,7 +74,9 @@ impl DeviceTokens {
         let meta = CoreProviderMetadata::discover_async(issuer_url, &http)
             .await
             .map_err(|e| OidcError::Discovery { issuer: issuer.to_owned(), reason: e.to_string() })?;
-        Self::new(issuer, client_id, meta.jwks().clone())
+        let tokens = Self::new(issuer, client_id, meta.jwks().clone())?;
+        let client = Client::from_provider_metadata(meta, ClientId::new(client_id.to_owned()), None);
+        Ok(Self { userinfo: Some((client, http)), ..tokens })
     }
 
     /// From parts (tests use a local key set).
@@ -79,6 +88,7 @@ impl DeviceTokens {
             issuer: issuer.to_owned(),
             client_id: client_id.to_owned(),
             verifier,
+            userinfo: None,
             spent: Mutex::new(HashMap::new()),
         })
     }
@@ -89,6 +99,23 @@ impl DeviceTokens {
 
     pub fn client_id(&self) -> &str {
         &self.client_id
+    }
+
+    /// [`Self::verify`], then ask the IdP for what `policy` needs and the ID token left out, if the
+    /// client sent its access token.
+    pub async fn identify(
+        &self,
+        id_token: &str,
+        access_token: Option<&str>,
+        policy: &OidcPolicy,
+    ) -> Result<Identity, OidcError> {
+        let mut identity = self.verify(id_token)?;
+        if let (Some(access), Some((client, http))) = (access_token, &self.userinfo)
+            && identity.lacks_profile(policy)
+        {
+            top_up(client, http, &mut identity, AccessToken::new(access.to_owned())).await;
+        }
+        Ok(identity)
     }
 
     /// Verify a device-flow ID token (see the module docs) and spend it.

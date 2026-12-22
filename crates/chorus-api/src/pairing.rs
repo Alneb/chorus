@@ -421,7 +421,7 @@ pub(crate) async fn oidc_device_exchange(
             );
         }
     };
-    let identity = match tokens.verify(&body.id_token) {
+    let identity = match tokens.identify(&body.id_token, body.access_token.as_deref(), &idp.policy).await {
         Ok(i) => i,
         Err(e) => {
             warn!(error = %e, "IdP device-flow token refused");

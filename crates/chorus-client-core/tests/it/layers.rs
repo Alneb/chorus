@@ -435,7 +435,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&login.whoami(&server.key).await);
     seen.note(&login.pair_start("layers", DeviceKind::ChorusApp, false).await);
     seen.note(&login.pair_poll("no-such-code").await);
-    seen.note(&login.idp_exchange("not.a.token", "layers", DeviceKind::ChorusApp, false).await);
+    let tokens = chorus_client_core::login::IdpTokens { id: "not.a.token".into(), access: None };
+    seen.note(&login.idp_exchange(&tokens, "layers", DeviceKind::ChorusApp, false).await);
     seen.note(&login.password_token("owner", "not the password", "layers", DeviceKind::ChorusApp, false).await);
     seen
 }

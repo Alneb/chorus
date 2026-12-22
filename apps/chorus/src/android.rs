@@ -4,11 +4,12 @@
 //! * Kotlin → Rust: `Native.ready()` once at launch (keeps the VM and the class, since a thread
 //!   Rust starts can't find app classes by name), and `Native.control(action, value)` for each
 //!   button of the media session.
-//! * Rust → Kotlin: `Native.nowPlaying(…)` whenever what plays changes ([`crate::now`]), the cover
+//! * Rust → Kotlin: `Native.nowPlaying(…)` whenever what plays changes ([`chorus_client_core::now`]), the cover
 //!   as a file of this app; the first time something plays it starts the foreground service.
 
 use std::sync::{Arc, OnceLock};
 
+use chorus_client_core::now::{self, Now, State};
 use chorus_client_core::player::Command;
 use chorus_domain::time::Position;
 use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
@@ -17,7 +18,6 @@ use jni::{JNIEnv, JavaVM};
 use tauri::utils::config::WindowConfig;
 use tauri::{AppHandle, WebviewWindowBuilder};
 
-use crate::now::{self, Now, State};
 use crate::{Core, Shared};
 
 struct Java {
@@ -81,20 +81,20 @@ pub extern "system" fn Java_org_chorus_app_Native_control<'l>(
         "previous" => Command::Previous,
         "seek" => Command::Seek(Position(u64::try_from(value).unwrap_or(0))),
         "stop" => Command::Stop,
-        "volume" => now::volume(u64::try_from(value).unwrap_or(0)),
+        "volume" => now::volume_of(u64::try_from(value).unwrap_or(0)),
         other => return tracing::warn!(action = other, "unknown media button"),
     };
     let Some(shared) = SHARED.get().cloned() else { return };
     tauri::async_runtime::spawn(async move {
         if let Some(core) = shared.core().await {
-            now::control(&core, command).await;
+            now::control(&core.stage(), command).await;
         }
     });
 }
 
 /// Tell the service what plays, for as long as `core` runs.
 pub async fn follow(core: Core) {
-    now::follow(core, |now| {
+    now::follow(core.stage(), |now| {
         if let Err(e) = tell(now) {
             tracing::warn!(error = %e, "the playback service didn't take the news");
         }

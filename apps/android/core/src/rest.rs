@@ -3,12 +3,13 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use chorus_client_core::now;
 use chorus_client_core::sleep::{Playing, Sleep, SleepTimer};
 use tokio::sync::Notify;
 
 use crate::app::Chorus;
 use crate::live::Live;
-use crate::steer::{Ask, elsewhere};
+use crate::steer::Ask;
 
 /// Shorter than the margin the timer leaves before a song's end.
 const LOOK: Duration = Duration::from_millis(250);
@@ -89,7 +90,7 @@ pub async fn watch(live: Live) {
         }
         tokio::time::sleep(LOOK).await;
         let due = live.rest.timer().due(live.session.clock.monotonic(), playing(&live));
-        if due && !elsewhere(&live.snapshots.borrow(), &live.connect.borrow()) {
+        if due && !now::elsewhere(&live.snapshots.borrow(), &live.connect.borrow()) {
             live.ask(Ask::Pause);
         }
     }

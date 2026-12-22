@@ -41,7 +41,7 @@ GPL-3.0 code may be combined with ours. Their screens stand on Media3 and their 
 - `app/`: `Model.kt` (the core's news as flows), `PlaybackService.kt`, `ui/` (one file a screen, its own small navigation).
 - `build.sh`: Rust, bindgen, Gradle, in that order.
 
-Reused from the present app: the launcher icons, the web's glyph paths, the release key's handling, and `now.rs` and the player's start-up as adapted copies. Those two belong in the client core once both apps can share them.
+Reused from the present app: the launcher icons, the web's glyph paths, the release key's handling, and the player's start-up as an adapted copy. What the system's player shows, its buttons and the device picker are one copy for both apps, in the client core's `now`.
 
 ## 5. How it behaves
 

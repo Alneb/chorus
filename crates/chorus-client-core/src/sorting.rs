@@ -10,6 +10,7 @@ use std::cmp::Ordering;
 use serde::{Deserialize, Serialize};
 
 use crate::arrange::Sort;
+use crate::library::{Album, Library, Playlist, Track};
 use chorus_domain::key::{KeyKind, sort_key};
 
 /// A list that can be sorted.
@@ -164,6 +165,45 @@ pub struct Keys {
     pub added: Option<i64>,
     pub made: Option<i64>,
     pub songs: Option<i64>,
+}
+
+impl Keys {
+    /// `track`'s, with what its album says of it.
+    pub fn of_track(track: &Track, library: &Library) -> Self {
+        let album = track.album.and_then(|a| library.album(a));
+        Self {
+            title: Some(track.title.clone()),
+            artist: Some(track.credit.clone()),
+            album: Some(track.album_title.clone()),
+            year: album.and_then(|a| a.year).map(i64::from),
+            added: album.and_then(|a| a.added).map(|at| at.0),
+            length: track.duration_ms.and_then(|ms| i64::try_from(ms).ok()),
+            ..Self::default()
+        }
+    }
+
+    pub fn of_album(album: &Album) -> Self {
+        Self {
+            title: Some(album.title.clone()),
+            artist: Some(album.credit.clone()),
+            album: Some(album.title.clone()),
+            year: album.year.map(i64::from),
+            added: album.added.map(|at| at.0),
+            songs: i64::try_from(album.tracks.len()).ok(),
+            ..Self::default()
+        }
+    }
+
+    pub fn of_playlist(playlist: &Playlist) -> Self {
+        Self {
+            title: Some(playlist.name.clone()),
+            owner: Some(playlist.owner.clone()),
+            songs: Some(playlist.entries.into()),
+            added: playlist.last_added_at.map(|at| at.0),
+            made: playlist.created_at.map(|at| at.0),
+            ..Self::default()
+        }
+    }
 }
 
 /// The rows' indexes in the order chosen.

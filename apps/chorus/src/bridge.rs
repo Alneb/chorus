@@ -42,35 +42,60 @@ pub async fn api(request: Request<'_>, shared: State<'_, Arc<Shared>>) -> Result
     let Some(core) = shared.core().await else {
         return Ok(Response::new(encode(&refusal(StatusCode::UNAUTHORIZED, "This app isn't signed in."))));
     };
-    if path == BATCH {
-        return Ok(Response::new(encode(&batch(&core, content_type.as_deref(), body).await)));
-    }
-    let read = method == Method::GET;
-    if !read && let Some(op) = Op::asked(&method, &path, &body) {
-        return Ok(Response::new(encode(&change(&core, op, (method, &path, content_type.as_deref(), body)).await)));
-    }
-    let asked = core.session.client.api().raw(method, &path, content_type.as_deref(), body);
-    let asked = match within_grace(asked, read && stays(&path), async || mirrored(&core, &path).await).await {
-        First::Server(answer) => answer,
-        First::Mirror(answer) => return Ok(Response::new(encode(&answer))),
-    };
-    let answer = match asked {
-        // A proxy in front answering for a server that is down counts as no answer; the server's
-        // own 502 (its `{"error": …}`, e.g. a provider that failed) is an answer.
-        Ok(a) if read && nobody_there(&a) => offline(&core, &path).await,
-        Ok(answer) => {
-            if answer.status.is_success() {
-                core.session.lyrics.heard(&path, &answer.body);
-            }
-            answer
-        }
-        Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => {
-            tracing::debug!(%path, error = %e, "the server can't be reached");
-            if read { offline(&core, &path).await } else { unreachable() }
-        }
-        Err(e) => refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
+    let kind = content_type.as_deref();
+    let answer = if path == BATCH {
+        batch(&core, kind, body).await
+    } else if method == Method::GET {
+        read(&core, &path, kind, body).await
+    } else if let Some(op) = Op::asked(&method, &path, &body) {
+        change(&core, op, (method, &path, kind, body)).await
+    } else {
+        send(&core, (method, &path, kind, body)).await
     };
     Ok(Response::new(encode(&answer)))
+}
+
+/// A request of the page: method, path, content type and body.
+type Sent<'a> = (Method, &'a str, Option<&'a str>, Vec<u8>);
+
+/// A read: the server's answer, or the mirror's when the server is slow or away.
+async fn read(core: &Core, path: &str, kind: Option<&str>, body: Vec<u8>) -> RawAnswer {
+    let asked = core.session.client.api().raw(Method::GET, path, kind, body);
+    match within_grace(asked, stays(path), async || mirrored(core, path).await).await {
+        First::Mirror(answer) => answer,
+        // A proxy in front answering for a server that is down counts as no answer; the server's
+        // own 502 (its `{"error": …}`, e.g. a provider that failed) is an answer.
+        First::Server(Ok(answer)) if nobody_there(&answer) => offline(core, path).await,
+        First::Server(Ok(answer)) => heard(core, path, answer),
+        First::Server(Err(e)) if lost(&e, path) => offline(core, path).await,
+        First::Server(Err(e)) => refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
+    }
+}
+
+/// A change that can't wait for the server.
+async fn send(core: &Core, (method, path, kind, body): Sent<'_>) -> RawAnswer {
+    match core.session.client.api().raw(method, path, kind, body).await {
+        Ok(answer) => heard(core, path, answer),
+        Err(e) if lost(&e, path) => unreachable(),
+        Err(e) => refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
+    }
+}
+
+/// `answer`, kept when it is a song's words.
+fn heard(core: &Core, path: &str, answer: RawAnswer) -> RawAnswer {
+    if answer.status.is_success() {
+        core.session.lyrics.heard(path, &answer.body);
+    }
+    answer
+}
+
+/// Whether `e` says that the server can't be reached.
+fn lost(e: &Failure, path: &str) -> bool {
+    let lost = matches!(e, Failure::Unreachable(_) | Failure::Away(_));
+    if lost {
+        tracing::debug!(%path, error = %e, "the server can't be reached");
+    }
+    lost
 }
 
 /// The request's body. Android's web view can't hand bytes over: there Tauri sends them as a list of
@@ -155,9 +180,7 @@ async fn batch(core: &Core, kind: Option<&str>, body: Vec<u8>) -> RawAnswer {
     match asked {
         Ok(a) if nobody_there(&a) => {}
         Ok(answer) => return answer,
-        Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => {
-            tracing::debug!(error = %e, "the server can't be reached")
-        }
+        Err(e) if lost(&e, BATCH) => {}
         Err(e) => return refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
     }
     if paths.is_empty() {
@@ -183,33 +206,36 @@ fn lines(answers: Vec<RawAnswer>) -> RawAnswer {
 
 /// A change that can wait: sent now, or queued when the server can't be reached. With others still
 /// waiting it joins them, so an older change never lands on top of a newer one.
-async fn change(core: &Core, op: Op, (method, path, kind, body): (Method, &str, Option<&str>, Vec<u8>)) -> RawAnswer {
+async fn change(core: &Core, op: Op, (method, path, kind, body): Sent<'_>) -> RawAnswer {
     let client = &core.session.client;
-    let failed = |e: &dyn std::fmt::Display| refusal(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
     let waiting = match client.writes().pending().await {
         Ok(ops) => !ops.is_empty(),
         Err(e) => return failed(&e),
     };
     if !waiting && client.api().line().away().is_none() {
-        // The new ids go along: an add whose answer was lost is the same add when it is sent again.
-        let body = match &op {
-            Op::AddEntries { recordings, ids, .. } => {
-                serde_json::json!({ "recordings": recordings, "ids": ids }).to_string().into_bytes()
-            }
-            Op::CreatePlaylist { playlist, name } => {
-                serde_json::json!({ "id": playlist, "name": name }).to_string().into_bytes()
-            }
-            _ => body,
-        };
-        match client.api().raw(method, path, kind, body).await {
+        match client.api().raw(method, path, kind, with_ids(&op).unwrap_or(body)).await {
             Ok(a) if nobody_there(&a) => {}
             Ok(answer) => return answer,
-            Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => {
-                tracing::debug!(%path, error = %e, "the change waits for the server")
-            }
+            Err(e) if lost(&e, path) => {}
             Err(e) => return refusal(StatusCode::BAD_GATEWAY, &e.to_string()),
         }
     }
+    queue(core, op).await
+}
+
+/// The new ids go along: an add whose answer was lost is the same add when it is sent again.
+fn with_ids(op: &Op) -> Option<Vec<u8>> {
+    let body = match op {
+        Op::AddEntries { recordings, ids, .. } => serde_json::json!({ "recordings": recordings, "ids": ids }),
+        Op::CreatePlaylist { playlist, name } => serde_json::json!({ "id": playlist, "name": name }),
+        _ => return None,
+    };
+    Some(body.to_string().into_bytes())
+}
+
+/// Keep `op` for when the server is back.
+async fn queue(core: &Core, op: Op) -> RawAnswer {
+    let client = &core.session.client;
     let made = if let Op::CreatePlaylist { playlist, .. } = &op { Some(*playlist) } else { None };
     if let Err(e) = client.write(op).await {
         return failed(&e);
@@ -224,6 +250,10 @@ async fn change(core: &Core, op: Op, (method, path, kind, body): (Method, &str, 
         }
     }
     RawAnswer { status: StatusCode::ACCEPTED, content_type: Some("application/json".into()), body }
+}
+
+fn failed(e: &dyn std::fmt::Display) -> RawAnswer {
+    refusal(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string())
 }
 
 /// Whether a proxy answered for a server that is down, and not the server itself.

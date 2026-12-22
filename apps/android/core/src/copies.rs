@@ -3,13 +3,14 @@
 use std::sync::Arc;
 
 use chorus_client_core::copy_rules::{prefer_label, rule_for, set};
+use chorus_client_core::format::capital;
 use chorus_domain::copy_rule::Network;
 use chorus_wire::per_user::{CopyRuleDto, PreferDto, RuleTargetDto};
 
 use crate::app::Chorus;
 use crate::live::Live;
 use crate::shelf::Shelf;
-use crate::views::{Place, Trouble, capital};
+use crate::views::{Place, Trouble};
 
 /// What a phone offers. A rule of another kind, made elsewhere, is added to them while it stands.
 const OFFERED: [Option<PreferDto>; 4] =

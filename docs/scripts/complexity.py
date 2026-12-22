@@ -34,7 +34,7 @@ def ccn(f: Fn) -> int:
 
 def measure() -> list[tuple[int, Fn]]:
     """(ccn, fn) for every production fn with a body, most complex first."""
-    fns = [f for f in rust_fns(ROOT / "crates") if not f.test and f.end > f.start]
+    fns = [f for tree in ("crates", "apps/chorus/src", "apps/android/core/src") for f in rust_fns(ROOT / tree) if not f.test and f.end > f.start]
     return sorted(((ccn(f), f) for f in fns), key=lambda x: (-x[0], x[1].file, x[1].start))
 
 

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::audio::sound::{CROSSFADES, Preset, ReplayGain, Sound, SoundSettings};
+use crate::format::capital;
 use crate::prefs::{self, PrefsError};
 
 const FILE: &str = "sound.toml";
@@ -140,11 +141,6 @@ fn changed(mut s: SoundSettings, to: SoundChoice) -> SoundSettings {
         SoundChoice::Equaliser(i) => s.equaliser = at(&Preset::ALL, i).map_or(s.equaliser, Preset::bands),
     }
     s
-}
-
-fn capital(text: &str) -> String {
-    let mut letters = text.chars();
-    letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_default()
 }
 
 #[cfg(test)]

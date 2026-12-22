@@ -5,7 +5,7 @@
 //!   header);
 //! * [`media`]: the `chorus-media` scheme, for covers;
 //! * [`player`]: the core's player behind the page's `Player` interface;
-//! * [`now`]: what plays, for the phone's notification and the desktop's media keys;
+//! * [`chorus_client_core::now`]: what plays, for the phone's notification and the desktop's media keys;
 //! * [`offline`]: music kept on this device;
 //! * [`sign_in`]: the stored login, and a new one.
 
@@ -15,7 +15,6 @@ mod bridge;
 #[cfg(not(target_os = "android"))]
 mod desktop;
 mod media;
-mod now;
 mod offline;
 mod player;
 mod sign_in;
@@ -25,6 +24,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::Context as _;
 use chorus_client_core::connect::ConnectView;
+use chorus_client_core::now::Stage;
 use chorus_client_core::player::Snapshot;
 use chorus_client_core::session::{self, Account, Audio, Options, Session};
 use chorus_wire::sync::Push;
@@ -40,6 +40,13 @@ pub struct Core {
     pub connect: watch::Receiver<ConnectView>,
     /// The player's last refusal, as text.
     pub problem: watch::Receiver<Option<String>>,
+}
+
+impl Core {
+    /// What plays here or on another device, for the controls.
+    pub fn stage(&self) -> Stage {
+        Stage { session: self.session.clone(), snapshots: self.snapshots.clone(), connect: self.connect.clone() }
+    }
 }
 
 /// What every command shares.
@@ -194,7 +201,7 @@ fn log_to(files: &Path) -> anyhow::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         // Before the window exists: its page calls commands before `setup` has run.
         .manage(Arc::new(Shared::new()))
@@ -234,21 +241,29 @@ pub fn run() {
             });
             Ok(())
         })
-        .build(tauri::generate_context!())
-        .expect("the app could not start")
-        .run(|app, event| {
-            #[cfg(target_os = "android")]
-            if let RunEvent::ActivityRequested { activity_id, .. } = event {
-                return android::reopened(app, activity_id);
-            }
-            #[cfg(not(target_os = "android"))]
-            let _ = app;
-            // On the phone a swiped-away window must not end the music: the playback service's
-            // Stop does. On the desktop closing the window quits.
-            if cfg!(target_os = "android")
-                && let RunEvent::ExitRequested { api, .. } = event
-            {
-                api.prevent_exit();
-            }
-        });
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(e) => {
+            // The log may not be open yet.
+            eprintln!("the app could not start: {e}");
+            tracing::error!(error = %e, "the app could not start");
+            std::process::exit(1);
+        }
+    };
+    app.run(|app, event| {
+        #[cfg(target_os = "android")]
+        if let RunEvent::ActivityRequested { activity_id, .. } = event {
+            return android::reopened(app, activity_id);
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = app;
+        // On the phone a swiped-away window must not end the music: the playback service's
+        // Stop does. On the desktop closing the window quits.
+        if cfg!(target_os = "android")
+            && let RunEvent::ExitRequested { api, .. } = event
+        {
+            api.prevent_exit();
+        }
+    });
 }

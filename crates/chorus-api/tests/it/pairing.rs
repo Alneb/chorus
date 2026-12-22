@@ -265,6 +265,31 @@ async fn idp_device_flow_tokens_become_device_keys() {
     assert_eq!(m["device_login"]["idp_device"], Value::Null);
 }
 
+/// Authelia 4.39+ keeps the groups out of its ID tokens: the app's access token gets them from
+/// userinfo, as the browser login does [G-379].
+#[tokio::test]
+async fn an_idp_device_login_learns_its_groups_from_userinfo() {
+    let fake = common::fake_idp_with_tokens().await;
+    let policy =
+        OidcPolicy { allowed_group: Some("admin".into()), admin_group: Some("admin".into()), link_existing: true };
+    let tokens = DeviceTokens::discover(&fake.issuer, "chorus-tui").await.unwrap();
+    let e = env(DeviceLogin::new(None, Some(IdpDevice::ready(tokens, policy)))).await;
+    let exchange = |sub: &str, access: Option<&str>| {
+        // Each token is its own: the same one is taken only once.
+        let at = chrono::Utc::now() - chrono::TimeDelta::seconds(if access.is_some() { 1 } else { 2 });
+        let jwt = chorus_auth::device_flow::test_idp::mint_for(&fake.issuer, "chorus-tui", None, sub, "", &[], at);
+        json!({"id_token": jwt, "access_token": access, "device_name": "tui", "kind": "chorus_app", "admin": true})
+    };
+    let path = "/api/auth/oidc/device-exchange";
+    let (st, body) = post(&e.app, path, None, &exchange("sub-1", None)).await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "nobody named the groups: {body}");
+    let (st, body) = post(&e.app, path, None, &exchange("sub-2", Some("at"))).await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "userinfo speaks of somebody else: {body}");
+    let (st, issued) = post(&e.app, path, None, &exchange("sub-1", Some("at"))).await;
+    assert_eq!(st, StatusCode::OK, "{issued}");
+    assert!(issued["scopes"].as_array().unwrap().iter().any(|s| s == "admin"), "{issued}");
+}
+
 /// Start a pairing from TCP peer `peer` with these `X-Forwarded-For` lines; the started body.
 async fn start_via(app: &axum::Router, peer: &str, xff: &[&str]) -> (StatusCode, Value) {
     let mut r = Request::post("/api/auth/device/start").header(header::CONTENT_TYPE, "application/json");

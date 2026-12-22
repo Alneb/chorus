@@ -815,19 +815,13 @@ impl WriteTx {
         if row.kind == "merge" {
             self.refuse_if_survivor_moved(&payload).await?;
         }
-        if row.kind == "separate" && payload["review"].is_null() {
-            // The split-off entity goes last, once nothing else points at it.
-            for step in steps.iter().skip(1).rev() {
-                self.reverse(step).await?;
+        let split_off = row.kind == "separate" && payload["review"].is_null();
+        for (i, step) in steps.iter().enumerate().rev() {
+            if i == 0 && split_off {
+                // The split-off entity goes last, once nothing else points at it.
+                self.refuse_if_split_used(&payload).await?;
             }
-            self.refuse_if_split_used(&payload).await?;
-            if let Some(first) = steps.first() {
-                self.reverse(first).await?;
-            }
-        } else {
-            for step in steps.iter().rev() {
-                self.reverse(step).await?;
-            }
+            self.reverse(step).await?;
         }
         let why = Decision {
             actor: actor.clone(),

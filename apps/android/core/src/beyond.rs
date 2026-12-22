@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use chorus_client_core::api::Failure;
 use chorus_client_core::discover;
-use chorus_client_core::format::{plural, sort_key};
+use chorus_client_core::format::{capital, plural, sort_key};
 use chorus_client_core::whole;
 use chorus_domain::id::{ArtistUid, Mbid, ReleaseUid, TrackUid};
 use chorus_domain::queue::{ContextRef, QueueOp};
@@ -22,7 +22,7 @@ use crate::app::{Chorus, recording};
 use crate::live::Live;
 use crate::shelf::Shelf;
 use crate::steer::{self, Ask};
-use crate::views::{Place, Song, Trouble, capital};
+use crate::views::{Place, Song, Trouble};
 
 /// Where a card leads.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
