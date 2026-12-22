@@ -33,6 +33,10 @@ use thiserror::Error;
 /// RFC 8628 §3.5: without a server-given interval, `slow_down` adds 5 s.
 const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
 
+/// See [`insist`].
+const TRIES: u32 = 5;
+const TRY_AGAIN: Duration = Duration::from_secs(2);
+
 #[derive(Debug, Error)]
 pub enum LoginError {
     #[error("{0} is not a valid server URL (use https://host[:port])")]
@@ -113,7 +117,39 @@ impl<T> Poll<T> {
     }
 }
 
-/// Poll until done, honouring `interval` and `slow_down`; give up at `expires_in`.
+impl LoginError {
+    /// Nothing was decided: no answer came, or one of a proxy whose server is away for a moment.
+    fn passes(&self) -> bool {
+        match self {
+            Self::Http(e) => !(e.is_decode() || e.is_builder()),
+            Self::Refused { status, .. } => status.is_server_error() || *status == StatusCode::TOO_MANY_REQUESTS,
+            _ => false,
+        }
+    }
+
+    /// The request never reached the server: asking again can't do anything twice.
+    fn never_arrived(&self) -> bool {
+        matches!(self, Self::Http(e) if e.is_connect())
+    }
+}
+
+/// Ask up to [`TRIES`] times, as long as `again` says the error is worth it. For what follows an approval: a phone
+/// that comes back from the browser may be without a network for a moment, and the approval would be lost.
+async fn insist<T, Fut>(again: fn(&LoginError) -> bool, mut ask: impl FnMut() -> Fut) -> Result<T, LoginError>
+where
+    Fut: Future<Output = Result<T, LoginError>>,
+{
+    for _ in 1..TRIES {
+        match ask().await {
+            Err(e) if again(&e) => tokio::time::sleep(TRY_AGAIN).await,
+            done => return done,
+        }
+    }
+    ask().await
+}
+
+/// Poll until done, honouring `interval` and `slow_down`; give up at `expires_in`. A poll that gets no answer
+/// is asked again, more slowly (RFC 8628 §3.5).
 pub async fn wait_for<T, F, Fut>(interval: Duration, expires_in: Duration, mut poll: F) -> Result<T, LoginError>
 where
     F: FnMut() -> Fut,
@@ -126,7 +162,11 @@ where
         if tokio::time::Instant::now() >= deadline {
             return Err(LoginError::Expired);
         }
-        match poll().await? {
+        let answer = match poll().await {
+            Err(e) if e.passes() => Poll::SlowDown(None),
+            answer => answer?,
+        };
+        match answer {
             Poll::Done(t) => return Ok(t),
             Poll::Pending => {}
             Poll::SlowDown(given) => interval = given.unwrap_or(interval + SLOW_DOWN_STEP).max(interval),
@@ -171,6 +211,14 @@ async fn refused(resp: reqwest::Response) -> LoginError {
         .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_owned))
         .unwrap_or(text);
     LoginError::Refused { status, message }
+}
+
+/// The `T` of a success; anything else is refused.
+async fn granted<T: serde::de::DeserializeOwned>(resp: reqwest::Response) -> Result<T, LoginError> {
+    if !resp.status().is_success() {
+        return Err(refused(resp).await);
+    }
+    Ok(resp.json().await?)
 }
 
 /// A 200 with `T`, or a 400 with an RFC 8628 error; anything else is refused.
@@ -311,10 +359,7 @@ impl Server {
     ) -> Result<DeviceAuthorization, LoginError> {
         let body = DeviceStart { device_name: device_name.to_owned(), kind, admin };
         let resp = self.http.post(self.at("api/auth/device/start")?).json(&body).send().await?;
-        if resp.status() != StatusCode::OK {
-            return Err(refused(resp).await);
-        }
-        Ok(resp.json().await?)
+        granted(resp).await
     }
 
     /// The new device and its API key once approved (shown once by the server: store it).
@@ -341,10 +386,7 @@ impl Server {
             admin,
         };
         let resp = self.http.post(self.at("api/auth/token")?).json(&body).send().await?;
-        if !resp.status().is_success() {
-            return Err(refused(resp).await);
-        }
-        Ok(resp.json().await?)
+        granted(resp).await
     }
 
     pub async fn idp_exchange(
@@ -362,10 +404,7 @@ impl Server {
             admin,
         };
         let resp = self.http.post(self.at("api/auth/oidc/device-exchange")?).json(&body).send().await?;
-        if resp.status() != StatusCode::OK {
-            return Err(refused(resp).await);
-        }
-        Ok(resp.json().await?)
+        granted(resp).await
     }
 }
 
@@ -652,7 +691,7 @@ pub async fn log_in_with(
                 show(&prompt(code, code.verification_uri.clone(), code.verification_uri_complete.clone()));
             })
             .await?;
-            server.idp_exchange(&tokens, device_name, kind, admin).await?
+            insist(LoginError::never_arrived, || server.idp_exchange(&tokens, device_name, kind, admin)).await?
         }
         Way::Pair => {
             let code = server.pair_start(device_name, kind, admin).await?;
@@ -662,7 +701,7 @@ pub async fn log_in_with(
             wait_for(secs(code.interval), secs(code.expires_in), || server.pair_poll(&code.device_code)).await?
         }
     };
-    let user = server.whoami(&issued.api_key).await?;
+    let user = insist(LoginError::passes, || server.whoami(&issued.api_key)).await?;
     let device = issued.device_name.clone();
     let stored_as = server.url().as_str().to_owned();
     crate::credentials::save(
@@ -718,6 +757,33 @@ mod tests {
             std::future::ready(Ok(answers.next().unwrap_or(Poll::Pending)))
         };
         (f, times)
+    }
+
+    /// Approved while the phone was between two networks: the login ended, and the approval with it.
+    #[tokio::test(start_paused = true)]
+    async fn a_moment_without_an_answer_ends_no_login() {
+        let away = || LoginError::Refused { status: StatusCode::BAD_GATEWAY, message: String::new() };
+        let no = || LoginError::Refused { status: StatusCode::FORBIDDEN, message: String::new() };
+        let secs = Duration::from_secs;
+        let mut answers = vec![Err(away()), Ok(Poll::Pending), Err(away()), Ok(Poll::Done(7))].into_iter();
+        let start = tokio::time::Instant::now();
+        let got = wait_for(secs(5), secs(600), || std::future::ready(answers.next().unwrap())).await.unwrap();
+        assert_eq!((got, start.elapsed().as_secs()), (7, 5 + 10 + 10 + 15));
+        let refused = wait_for(secs(5), secs(600), || std::future::ready(Err::<Poll<u8>, _>(no()))).await;
+        assert!(matches!(refused, Err(LoginError::Refused { status: StatusCode::FORBIDDEN, .. })));
+
+        let asked = std::cell::Cell::new(0);
+        let ask = |ok_at: u32, e: fn() -> LoginError| {
+            asked.set(asked.get() + 1);
+            std::future::ready(if asked.get() == ok_at { Ok(asked.get()) } else { Err(e()) })
+        };
+        assert_eq!(insist(LoginError::passes, || ask(3, away)).await.unwrap(), 3);
+        asked.set(0);
+        assert!(insist(LoginError::passes, || ask(99, away)).await.is_err());
+        assert_eq!(asked.get(), TRIES);
+        asked.set(0);
+        assert!(insist(LoginError::never_arrived, || ask(2, away)).await.is_err());
+        assert_eq!(asked.get(), 1, "it may have arrived: not twice");
     }
 
     #[tokio::test(start_paused = true)]
