@@ -193,6 +193,24 @@ impl Store {
         self.playlist_rows(user, Some(playlist)).await?.pop().ok_or(StoreError::NotFound("playlist"))
     }
 
+    /// The playlists `user` may see that have this song already.
+    pub async fn playlists_holding(&self, user: UserId, recording: RecordingId) -> Result<Vec<PlaylistUid>> {
+        let (u, r) = (user.raw(), recording.raw());
+        let rows = sqlx::query_scalar!(
+            r#"SELECT p.uuid FROM playlist p
+               WHERE p.id IN (SELECT e.playlist_id FROM playlist_entry e WHERE e.recording_id = ?2)
+                 AND p.retired = 0
+                 AND (p.owner_id = ?1 OR p.id IN (SELECT m.playlist_id FROM playlist_member m JOIN user g ON g.id = m.user_id
+                                                           WHERE m.user_id = ?1 AND g.guest = 0))
+               ORDER BY p.id"#,
+            u,
+            r
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter().map(|u| uid_of("playlist", u)).collect()
+    }
+
     async fn playlist_rows(&self, user: UserId, only: Option<PlaylistId>) -> Result<Vec<PlaylistRow>> {
         let (u, only) = (user.raw(), only.map(Id::raw));
         let rows = sqlx::query!(

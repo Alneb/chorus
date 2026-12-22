@@ -16,7 +16,7 @@ use crate::extract::Query;
 use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
-use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
+use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, RecordingUid, Uid, UserId};
 use chorus_domain::playlist::FolderContents;
 use chorus_domain::scope::{PlaylistsScope, Scope};
 use chorus_domain::smart::SmartRules;
@@ -137,6 +137,18 @@ async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Resul
             }
         })
         .collect())
+}
+
+/// Which of the caller's playlists (their own and shared ones) have this song already.
+#[utoipa::path(get, path = "/api/library/recordings/{id}/playlists", tag = "playlists", operation_id = "list_recording_playlists",
+    params(("id" = RecordingUid, Path)), security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = Vec<PlaylistUid>), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
+pub async fn holding(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Recording>,
+) -> Result<Json<Vec<PlaylistUid>>, ApiError> {
+    Ok(Json(state.svc().playlists().playlists_holding(me(&auth.principal), id).await.map_err(service_err)?))
 }
 
 /// The caller's playlists (their own and shared ones, by name) and their folders.

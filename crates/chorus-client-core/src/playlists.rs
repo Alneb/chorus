@@ -116,6 +116,11 @@ impl Api {
         self.send(Method::POST, &format!("api/playlists/{id}/entries"), Some(&body)).await
     }
 
+    /// Which of the caller's playlists have this song already.
+    pub async fn playlists_holding(&self, recording: RecordingUid) -> Result<Vec<PlaylistUid>, Failure> {
+        self.get(&format!("api/library/recordings/{recording}/playlists")).await
+    }
+
     /// Love every song of the playlist (by title and artist for those not in the library);
     /// `forward` also sends the loves to the caller's ListenBrainz and Last.fm.
     pub async fn like_all(&self, id: PlaylistUid, forward: bool) -> Result<chorus_wire::playlists::LikedAll, Failure> {

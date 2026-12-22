@@ -95,6 +95,8 @@ impl Playlists<'_> {
         fn playlist(user: UserId, playlist: PlaylistId) -> PlaylistRow;
         /// The caller's own and shared playlists, by name.
         fn playlists(user: UserId) -> Vec<PlaylistRow>;
+        /// Those of them that have this song already.
+        fn playlists_holding(user: UserId, recording: RecordingId) -> Vec<PlaylistUid>;
         fn playlist_folders(user: UserId) -> Vec<FolderRow>;
         fn playlist_members(user: UserId, playlist: PlaylistId) -> Vec<MemberRow>;
         fn playlist_entries(user: UserId, playlist: PlaylistId) -> Vec<EntryRow>;

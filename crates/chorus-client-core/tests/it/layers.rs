@@ -400,6 +400,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let added = api.add_entries(pl, vec![rec], None).await.unwrap();
     let entry = added.entries[0];
     seen.note(&api.move_entry(pl, entry, None).await);
+    seen.note(&api.playlists_holding(rec).await);
     seen.note(&api.like_all(pl, false).await);
     seen.note(&api.match_entry(pl, entry, rec).await);
     seen.note(&api.find_entry(pl, entry).await);

@@ -338,6 +338,7 @@ fn playlist_routes() -> OpenApiRouter<Arc<ApiState>> {
     OpenApiRouter::new()
         .routes(routes!(playlists::list, playlists::create))
         .routes(routes!(playlists::get, playlists::patch, playlists::delete))
+        .routes(routes!(playlists::holding))
         .routes(routes!(playlists::preview))
         .routes(routes!(playlists::copy))
         .routes(routes!(playlists::add_entries))

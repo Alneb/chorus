@@ -462,6 +462,19 @@ async fn an_admin_hands_any_playlist_over() {
 }
 
 #[tokio::test]
+async fn a_song_says_which_playlists_have_it_to_who_may_see_them() {
+    let w = World::new().await;
+    let url = w.night().await;
+    w.call("POST", "/api/playlists", &w.keys.owner, Some(json!({"name": "Empty"}))).await;
+    let night = json!([url.rsplit('/').next().unwrap()]);
+    let of = format!("/api/library/recordings/{}/playlists", w.recs[0]);
+    assert_eq!(w.call("GET", &of, &w.keys.owner, None).await, (StatusCode::OK, night.clone()));
+    assert_eq!(w.call("GET", &of, &w.keys.friend, None).await.1, json!([]), "not shared yet");
+    w.share(&url, "viewer").await;
+    assert_eq!(w.call("GET", &of, &w.keys.friend, None).await.1, night);
+}
+
+#[tokio::test]
 async fn like_all_loves_every_song_once_and_keeps_earlier_feelings() {
     let w = World::new().await;
     let url = w.night().await;
