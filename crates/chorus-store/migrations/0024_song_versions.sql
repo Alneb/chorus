@@ -13,5 +13,8 @@ CREATE TABLE recording_relation_new (
 ) STRICT, WITHOUT ROWID;
 INSERT INTO recording_relation_new SELECT from_recording, to_recording, kind, source, confidence FROM recording_relation;
 DROP TABLE recording_relation;
+-- As in 0007: a rename re-parses every view, and album_front trips that parser.
+PRAGMA legacy_alter_table = ON;
 ALTER TABLE recording_relation_new RENAME TO recording_relation;
+PRAGMA legacy_alter_table = OFF;
 CREATE INDEX recording_relation_to ON recording_relation(to_recording);
