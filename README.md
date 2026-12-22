@@ -9,7 +9,7 @@ One server for the music you own, the music you stream and everything you have l
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg" alt="License: AGPL-3.0-or-later"></a>
 </p>
 
-![The web app: the library on the left, an album open, the player below](docs/images/album.png)
+![The web app: an album open, with the player and the library's places above it](docs/images/album.png)
 
 chorus runs on your own machine. It puts your files and streams from YouTube Music, YouTube, SoundCloud
 and Bandcamp into one library, keeps your listening history, and plays it all in its own apps or in any
@@ -33,7 +33,7 @@ OpenSubsonic or Jellyfin player.
 
 <table>
 <tr>
-<td width="60%"><img src="docs/images/player.png" alt="The full player: a large cover and the lyrics, in the cover's colour"></td>
+<td width="60%"><img src="docs/images/player.png" alt="The full player: a large cover and what plays next, in the cover's colour"></td>
 <td width="20%"><img src="docs/images/phone-home.png" alt="The home page on a phone"></td>
 <td width="20%"><img src="docs/images/phone-player.png" alt="The player on a phone"></td>
 </tr>
