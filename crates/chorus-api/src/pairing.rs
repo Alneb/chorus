@@ -28,7 +28,7 @@ use chorus_auth::AuthError;
 use chorus_auth::at_idp::AtIdp;
 use chorus_auth::device_flow::DeviceTokens;
 use chorus_auth::oidc::{OidcError, OidcPolicy};
-use chorus_auth::pairing::{PairingError, Pairings, PendingInfo, Poll, Timing, device_name_ok};
+use chorus_auth::pairing::{PairingError, Pairings, PendingInfo, Poll, Started, Timing, device_name_ok};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::UserId;
 use chorus_services::model::UserRow;
@@ -105,6 +105,25 @@ impl DeviceLogin {
             public_url: public_url.map(|u| u.trim_end_matches('/').to_owned()),
             idp,
         }
+    }
+
+    /// Start a pairing asked for from `client`; `None` when that address asks too often. Every way to
+    /// start one goes through here, so they share the limit.
+    pub fn start(
+        &self,
+        name: &str,
+        kind: DeviceKind,
+        admin: bool,
+        client: Option<IpAddr>,
+    ) -> Result<Option<Result<Started, PairingError>>, AuthError> {
+        if !self.starts.hit(client, Instant::now()) {
+            return Ok(None);
+        }
+        self.pairings.start_asking(name, kind, admin, client).map(Some)
+    }
+
+    pub const fn pairings(&self) -> &Pairings {
+        &self.pairings
     }
 
     /// What a client can use to log in as a device (part of `GET /api/auth/methods`).
@@ -189,12 +208,12 @@ pub(crate) async fn device_start(
     Json(body): Json<DeviceStart>,
 ) -> Response {
     let dl = &state.device_login;
-    if !dl.starts.hit(client, Instant::now()) {
-        return refuse(StatusCode::TOO_MANY_REQUESTS, "too many pairings from this address; wait a minute");
-    }
-    let started = match dl.pairings.start_asking(&body.device_name, body.kind, body.admin, client) {
-        Ok(Ok(s)) => s,
-        Ok(Err(e)) => return refuse(StatusCode::BAD_REQUEST, e.to_string()),
+    let started = match dl.start(&body.device_name, body.kind, body.admin, client) {
+        Ok(None) => {
+            return refuse(StatusCode::TOO_MANY_REQUESTS, "too many pairings from this address; wait a minute");
+        }
+        Ok(Some(Ok(s))) => s,
+        Ok(Some(Err(e))) => return refuse(StatusCode::BAD_REQUEST, e.to_string()),
         Err(e) => return internal(&e),
     };
     let page = format!("{}/pair", dl.public_url.as_deref().unwrap_or(""));

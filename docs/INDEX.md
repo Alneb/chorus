@@ -23,7 +23,7 @@
 
 **The API:** [API](design/API.md), with its parts [library](design/API-LIBRARY-MODEL.md), [per person](design/API-PER-USER.md),
 [curation](design/API-CURATION.md), [admin](design/API-ADMIN.md) · [OPENAPI](design/OPENAPI.md) and the [contract](api/openapi.json) ·
-[SYNC](design/SYNC.md) · [AUTH](design/AUTH.md) · [SETTINGS](design/SETTINGS.md) · [SUBSONIC](design/SUBSONIC.md) ·
+[SYNC](design/SYNC.md) · [AUTH](design/AUTH.md) · [SETTINGS](design/SETTINGS.md) · [SUBSONIC](design/SUBSONIC.md) · [JELLYFIN](design/JELLYFIN.md) ·
 [CAPABILITIES](design/CAPABILITIES.md) (every feature through every layer)
 
 **The apps:** [WEB](design/WEB.md) · [APP](design/APP.md) (desktop and Android) · [ANDROID](design/ANDROID.md) (the Kotlin app) · [TUI](design/TUI.md) ·

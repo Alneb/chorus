@@ -2,7 +2,7 @@
 //!
 //! M1 in progress:
 //! * `chorusd scan` indexes a library into a database (read-only on the library);
-//! * `chorusd serve` answers OpenSubsonic on `/rest`, authenticating **devices** (chorus-auth),
+//! * `chorusd serve` answers OpenSubsonic on `/rest` and Jellyfin on `/jellyfin`, authenticating **devices** (chorus-auth),
 //!   optionally scanning first;
 //! * `chorusd user add`, `chorusd device add|list|revoke|password` manage accounts and devices
 //!   from the server's shell (the "Devices & keys" page comes with the web UI);
@@ -406,7 +406,9 @@ async fn serve(
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
-    let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).merge(chorus_lb::router(lb));
+    let jellyfin = chorus_server::jellyfin::router(&api);
+    let app =
+        chorus_subsonic::router(state).merge(jellyfin).merge(chorus_api::router(api)).merge(chorus_lb::router(lb));
     let served = listen_until_stopped(chorus_server::smaller::over(web.over(app)?), listen).await;
     // Whatever ended the server, stop the background tasks too.
     background.stop().await;
@@ -469,7 +471,7 @@ async fn listen_until_stopped(app: axum::Router, listen: std::net::SocketAddr) -
     let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("binding {listen}"))?;
     tracing::info!(
         %listen,
-        "serving OpenSubsonic on /rest, the native API on /api, logins on /auth, ListenBrainz on /1 and Last.fm on /2.0"
+        "serving OpenSubsonic on /rest, Jellyfin on /jellyfin, the native API on /api, logins on /auth, ListenBrainz on /1 and Last.fm on /2.0"
     );
     // Connect info gives handlers the TCP peer (the gate trusts only its proxy's address).
     let svc = app.layer(trace).into_make_service_with_connect_info::<std::net::SocketAddr>();
