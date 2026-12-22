@@ -107,6 +107,12 @@ async fn review_dto(state: &ApiState, row: ReviewRow) -> Result<ReviewDto, ApiEr
                         duration_ms: f.duration_ms,
                         albums: f.albums,
                         count: f.count,
+                        version: f.version,
+                        codecs: f.codecs,
+                        folder: f.folder,
+                        provider: f.provider,
+                        code: f.code,
+                        mbid: f.mbid,
                     })
                 }),
             });

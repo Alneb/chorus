@@ -1,11 +1,11 @@
 <script lang="ts">
-  // The four pages about what was played: the listens, what they add up to, marks, and texts without a song.
+  // The four pages about what was played: the listens, what they add up to, marks, and the listens to check.
   import type { Snippet } from "svelte";
   import { standing } from "../standing.svelte";
   import { openInSight } from "./tabs";
   /** `children`: the page's own controls (its sort), beside the title. */
   const { page, children }: { page: "history" | "stats" | "marks" | "links"; children?: Snippet } = $props();
-  const parts = { history: "Played", stats: "Statistics", marks: "Loved and rated", links: "Being identified" };
+  const parts = { history: "Played", stats: "Statistics", marks: "Loved and rated", links: "To check" };
 </script>
 
 <header>

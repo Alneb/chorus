@@ -71,3 +71,43 @@ export function alike<R extends Review>(items: readonly R[]): Alike<R>[] {
   }
   return [...groups.values()];
 }
+
+type Kind = Schemas["ReviewKind"];
+
+/** What a yes does, before it is given. */
+const DOES: Partial<Record<Kind, string>> = {
+  merge_recordings: "They become one song: plays, likes and playlists are added up, both files are kept and the better one plays.",
+  merge_releases: "They become one edition: each song keeps both files and the better one plays.",
+  group_editions: "They are shown as one album with two editions. No song changes.",
+  merge_artists: "They become one artist, with the albums and plays of both.",
+  match_mb: "Your album takes its dates, label and picture from that one. Your files don’t change.",
+};
+export const does = (kind: Kind): string => DOES[kind] ?? "";
+
+/** One thing said of both sides, in words. An empty side: not known. */
+export interface Fact {
+  name: string;
+  sides: [string, string];
+}
+
+/** What is known of one side, whether it is ours or a source's record. */
+export type Known = Partial<Record<"title" | "artist" | "album" | "version" | "year" | "length" | "songs" | "format" | "from" | "folder" | "code" | "id", string>>;
+
+/** In the order a person tells two things apart by. */
+const NAMES: [keyof Known, string][] = [
+  ["title", "Name"], ["artist", "Artist"], ["version", "Version"], ["album", "Album"], ["length", "Length"], ["songs", "Songs"],
+  ["year", "Year"], ["format", "Format"], ["from", "Source"], ["folder", "Folder"], ["code", "Code"], ["id", "MusicBrainz"],
+];
+
+/** What differs and what is equal; what neither side knows is left out. */
+export function compare(a: Known, b: Known): { differ: Fact[]; same: string[] } {
+  const differ: Fact[] = [];
+  const same: string[] = [];
+  for (const [key, name] of NAMES) {
+    const sides: [string, string] = [a[key] ?? "", b[key] ?? ""];
+    if (sides[0] === "" && sides[1] === "") continue;
+    if (sides[0] === sides[1]) same.push(name.toLowerCase());
+    else differ.push({ name, sides });
+  }
+  return { differ, same };
+}

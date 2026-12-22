@@ -27248,6 +27248,20 @@
               "null"
             ]
           },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A song's ISRC, an edition's barcode."
+          },
+          "codecs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The codecs of its copies, the best (a song) or the commonest (an album) first."
+          },
           "count": {
             "type": "integer",
             "format": "int64",
@@ -27260,11 +27274,38 @@
             ],
             "format": "int64"
           },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder its file lies in, below the music folder."
+          },
           "id": {
             "$ref": "#/components/schemas/LibraryRef"
           },
+          "mbid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it streams from, when its best copy is a stream."
+          },
           "title": {
             "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What tells an edition or a take apart (\"Deluxe\", \"live\")."
           },
           "year": {
             "type": [
@@ -28633,6 +28674,17 @@
           "text": {
             "$ref": "#/components/schemas/TextDto"
           },
+          "track": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrackDto",
+                "description": "The track that plays it, for its cover, album and length; absent when nothing does."
+              }
+            ]
+          },
           "why": {
             "type": "string"
           }
@@ -30000,6 +30052,10 @@
                 "type": "null"
               }
             ]
+          },
+          "song": {
+            "$ref": "#/components/schemas/SongIs",
+            "description": "What it plays now: the best guess with the rows to choose from, else that nothing is known."
           },
           "state": {
             "$ref": "#/components/schemas/TextState",

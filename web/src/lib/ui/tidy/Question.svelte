@@ -1,8 +1,9 @@
 <script lang="ts">
   // One question: both sides, why chorus isn't sure, and the answers.
   import type { Schemas } from "../../api/client";
-  import { asks } from "../../questions";
-  import { evidence } from "../../tidy";
+  import { asks, does, type Known } from "../../questions";
+  import { evidence, knownOf, knownRecord } from "../../tidy";
+  import Compared from "./Compared.svelte";
   import Proposal from "./Proposal.svelte";
   import Side from "./Side.svelte";
   interface Props {
@@ -15,6 +16,14 @@
   const { it, decide, take, later }: Props = $props();
   const words = $derived(asks(it.kind));
   const [first, ...others] = $derived(it.candidates ?? []);
+  const ours = $derived(it.sides.flatMap((s) => (s.now === null || s.now === undefined ? [] : [s.now])));
+  /** Both sides in words; none while one of them is gone. */
+  const both = $derived.by((): { left: Known; right: Known; names: [string, string] } | undefined => {
+    const [a, b] = ours;
+    if (a === undefined) return undefined;
+    if (first !== undefined) return { left: { ...knownOf(a), length: "", format: "", from: "", folder: "", code: "", id: "", album: "" }, right: knownRecord(first), names: ["Yours", "The other"] };
+    return b === undefined ? undefined : { left: knownOf(a), right: knownOf(b), names: ["The first", "The second"] };
+  });
 </script>
 
 <article data-question aria-label={words.ask}>
@@ -22,7 +31,9 @@
     {#each it.sides as s, i (i)}<Side it={s} />{/each}
     {#if first !== undefined}<Proposal it={first} />{/if}
   </div>
-  <small class="why">{it.evidence.map(evidence).join(" · ")}</small>
+  {#if both !== undefined}<Compared {...both} />{/if}
+  <small class="why">Why it is asked: {it.evidence.map(evidence).join(" · ")}</small>
+  {#if it.decidable && does(it.kind) !== ""}<small class="why">{words.yes}: {does(it.kind)}</small>{/if}
   <div class="acts">
     {#if it.decidable}
       <button type="button" class="quiet" data-yes onclick={() => { decide("accept"); }}>{words.yes}</button>

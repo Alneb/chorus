@@ -2,16 +2,9 @@
   // The album of another place (MusicBrainz) that one of ours may be.
   import type { Schemas } from "../../api/client";
   import { count } from "../../format";
-  import { source } from "../../tidy";
+  import { source, where } from "../../tidy";
   import Cover from "../Cover.svelte";
   const { it }: { it: Schemas["ProposalDto"] } = $props();
-  /** MusicBrainz’s country: an ISO code, or one of its own for the world and Europe. */
-  function where(code: string | null | undefined): string {
-    if (code === null || code === undefined || code === "") return "";
-    if (code === "XW") return "worldwide";
-    if (code === "XE") return "Europe";
-    return new Intl.DisplayNames("en", { type: "region", fallback: "code" }).of(code) ?? code;
-  }
   const name = $derived(it.title ?? "No name");
   const facts = $derived([it.date ?? "", it.tracks === null || it.tracks === undefined ? "" : count(it.tracks, "song"), it.format ?? "", where(it.country)].filter((x) => x !== ""));
 </script>

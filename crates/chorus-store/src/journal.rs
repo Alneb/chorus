@@ -61,6 +61,26 @@ pub struct SideFacts {
     pub albums: Vec<String>,
     /// Releases and groups: their tracks. Recordings: their files.
     pub count: i64,
+    /// What tells an edition or a take apart, as its source words it ("Deluxe", "live").
+    pub version: Option<String>,
+    /// The codecs of its copies, the best first ("flac", "opus").
+    pub codecs: Vec<String>,
+    /// Where its best copy is: the file's folder, or the provider it streams from.
+    pub folder: Option<String>,
+    pub provider: Option<String>,
+    /// The ids that tell two apart: a recording's ISRC, a release's barcode, and MusicBrainz's.
+    pub code: Option<String>,
+    pub mbid: Option<String>,
+}
+
+/// The codecs a side's copies have, as the queries below collect them.
+fn codecs(json: &str) -> Result<Vec<String>> {
+    serde_json::from_str(json).map_err(|_| corrupt("copy", "codec", json.to_owned()))
+}
+
+/// The folder a file lies in; `None` at the top of its library directory.
+fn folder_of(path: Option<&str>) -> Option<String> {
+    path.and_then(|p| p.rsplit_once('/')).map(|(folder, _)| folder.to_owned())
 }
 
 /// Albums listed per recording side.
@@ -265,7 +285,14 @@ impl Store {
                       (SELECT json_group_array(title) FROM (SELECT DISTINCT ra.text AS title FROM track t
                          JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1
                          WHERE t.recording_id = rec.id ORDER BY ra.text LIMIT ?2)) AS "albums!: String",
-                      (SELECT COUNT(*) FROM copy WHERE copy.recording_id = rec.id) AS "files!: i64"
+                      (SELECT COUNT(*) FROM copy WHERE copy.recording_id = rec.id) AS "files!: i64",
+                      rec.version AS "version: String", rec.isrc AS "isrc: String", rec.mbid AS "mbid: String",
+                      (SELECT json_group_array(codec) FROM (SELECT codec FROM copy WHERE copy.recording_id = rec.id
+                         AND copy.status = 'present' GROUP BY codec ORDER BY MAX(pick_rank) DESC)) AS "codecs!: String",
+                      (SELECT f.path FROM copy JOIN file f ON f.id = copy.file_id WHERE copy.recording_id = rec.id
+                         AND copy.status = 'present' ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "path: String",
+                      (SELECT copy.provider FROM copy WHERE copy.recording_id = rec.id AND copy.status = 'present'
+                         ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "provider: String"
                FROM recording rec JOIN recording_alias a ON a.recording_id = rec.id AND a.is_primary = 1
                WHERE rec.id = ?1"#,
             id,
@@ -282,6 +309,13 @@ impl Store {
                 duration_ms: r.duration_ms,
                 albums: serde_json::from_str(&r.albums).map_err(|_| corrupt("release_alias", "text", r.albums))?,
                 count: r.files,
+                // The plain studio take is what everybody expects: only another kind is worth saying.
+                version: r.version.filter(|v| !matches!(v.as_str(), "original" | "unknown" | "other")),
+                codecs: codecs(&r.codecs)?,
+                folder: folder_of(r.path.as_deref()),
+                provider: r.provider,
+                code: r.isrc,
+                mbid: r.mbid,
             })
         })
         .transpose()
@@ -294,22 +328,43 @@ impl Store {
                          FROM artist_credit_part c WHERE c.credit_id = rel.credit_id) AS "artist: String",
                       (SELECT SUM(rec.duration_ms) FROM track t JOIN recording rec ON rec.id = t.recording_id
                          WHERE t.release_id = rel.id) AS "duration_ms: i64",
-                      (SELECT COUNT(*) FROM track t WHERE t.release_id = rel.id) AS "tracks!: i64"
+                      (SELECT COUNT(*) FROM track t WHERE t.release_id = rel.id) AS "tracks!: i64",
+                      rel.disambiguation AS "version: String", rel.barcode AS "barcode: String",
+                      rel.mbid AS "mbid: String",
+                      (SELECT json_group_array(codec) FROM (SELECT copy.codec FROM track t
+                         JOIN copy ON copy.recording_id = t.recording_id AND copy.status = 'present'
+                         WHERE t.release_id = rel.id AND (copy.track_id IS NULL OR copy.track_id = t.id)
+                         GROUP BY copy.codec ORDER BY COUNT(*) DESC)) AS "codecs!: String",
+                      (SELECT f.path FROM track t JOIN copy ON copy.track_id = t.id AND copy.status = 'present'
+                         JOIN file f ON f.id = copy.file_id
+                         WHERE t.release_id = rel.id ORDER BY t.id LIMIT 1) AS "path: String",
+                      (SELECT copy.provider FROM track t JOIN copy ON copy.recording_id = t.recording_id
+                         AND copy.status = 'present' WHERE t.release_id = rel.id
+                         ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "provider: String"
                FROM release rel JOIN release_alias a ON a.release_id = rel.id AND a.is_primary = 1
                WHERE rel.id = ?"#,
             id
         )
         .fetch_optional(self.reader())
         .await?;
-        Ok(r.map(|r| SideFacts {
-            holder: r.uuid,
-            title: r.title,
-            artist: r.artist,
-            year: r.year,
-            duration_ms: r.duration_ms,
-            albums: Vec::new(),
-            count: r.tracks,
-        }))
+        r.map(|r| {
+            Ok(SideFacts {
+                holder: r.uuid,
+                title: r.title,
+                artist: r.artist,
+                year: r.year,
+                duration_ms: r.duration_ms,
+                albums: Vec::new(),
+                count: r.tracks,
+                version: r.version,
+                codecs: codecs(&r.codecs)?,
+                folder: folder_of(r.path.as_deref()),
+                provider: r.provider,
+                code: r.barcode,
+                mbid: r.mbid,
+            })
+        })
+        .transpose()
     }
 
     /// A release group, named and dated by its default release.
@@ -319,7 +374,8 @@ impl Store {
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)
                          FROM artist_credit_part c WHERE c.credit_id = g.credit_id) AS "artist: String",
                       (SELECT COUNT(*) FROM track t JOIN release r2 ON r2.id = t.release_id
-                         WHERE r2.release_group_id = g.id) AS "tracks!: i64"
+                         WHERE r2.release_group_id = g.id) AS "tracks!: i64",
+                      g.mbid AS "mbid: String"
                FROM release_group g JOIN release rel ON rel.id = g.default_release_id
                JOIN release_alias a ON a.release_id = rel.id AND a.is_primary = 1
                WHERE g.id = ?"#,
@@ -335,6 +391,12 @@ impl Store {
             duration_ms: None,
             albums: Vec::new(),
             count: r.tracks,
+            version: None,
+            codecs: Vec::new(),
+            folder: None,
+            provider: None,
+            code: None,
+            mbid: r.mbid,
         }))
     }
 }

@@ -15,6 +15,7 @@
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import { menu } from "../lib/ui/menu.svelte";
+  import { playingOn } from "../lib/ui/devices";
   import { router } from "../lib/router.svelte";
   import { albumTo, artistTo, songTo } from "../lib/ui/links";
   import SongNames from "../lib/ui/SongNames.svelte";
@@ -43,6 +44,13 @@
     const says = { pending: "waits to be sent", held: "is held until you sign in again", failed: "refused it", sent: "has it" } as const;
     return late.length === 0 ? undefined : late.map((d) => `${services[d.service]} ${says[d.state]}${d.reason ? ` (${d.reason})` : ""}`).join("; ");
   }
+
+  // Nothing tells of a song that another kind of app starts, so it is asked for while somebody looks.
+  let turn = $state(0);
+  $effect(() => {
+    const timer = setInterval(() => { if (document.visibilityState === "visible") turn++; }, 30_000);
+    return () => { clearInterval(timer); };
+  });
 
   let older: Listen[] = $state.raw([]);
   let end = $state(false);
@@ -162,23 +170,30 @@
   </li>
 {/snippet}
 
-<!-- What plays right now, on any device, over the list (owner, 2026-12-14, item 1). The song is the
-     player's own when it is the same one (its cover, its links); else the server's words for it. -->
-<Load on={changes.history} load={playingNow}>
-  {#snippet meanwhile()}{/snippet}
-  {#snippet children({ playing })}
-    {#if playing}
-      {@const t = player.track !== undefined && player.track.title === playing.title ? player.track : undefined}
-      <section class="playing" aria-label="Playing now">
-        <div class="now">
-          <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? playing.release ?? playing.title} size={56} /></a>
-          {#if t !== undefined}<SongNames {t} />{:else}<span class="names"><b class="cut">{playing.title}</b><small class="cut soft">{[playing.artist, playing.release ?? ""].filter((x) => x !== "").join(" · ")}</small></span>{/if}
-          <small class="soft told"><b><Beat />Playing now</b><br />{playing.device ? `${playing.device}, ` : ""}since {new Date(playing.since).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small>
-        </div>
-      </section>
-    {/if}
-  {/snippet}
-</Load>
+<!-- What plays right now, over the list (owner, 2026-12-14, item 1): the player's own song, here or on
+     another of one's devices; else what an app that only reports to the server says it plays. -->
+{#snippet nowPlaying(told: string, t: Track | undefined, said: NonNullable<Schemas["NowOut"]["playing"]> | undefined)}
+  <section class="playing" aria-label="Playing now">
+    <div class="now">
+      <a class="pic" href="/now" aria-label="Now playing"><Cover url={t?.cover_url} name={t?.album ?? said?.release ?? said?.title ?? ""} size={56} /></a>
+      {#if t !== undefined}<SongNames {t} />{:else if said !== undefined}<span class="names"><b class="cut">{said.title}</b><small class="cut soft">{[said.artist, said.release ?? ""].filter((x) => x !== "").join(" · ")}</small></span>{/if}
+      <small class="soft told"><b><Beat />Playing now</b><br />{told}</small>
+    </div>
+  </section>
+{/snippet}
+{#if player.playing && player.track !== undefined}
+  {@render nowPlaying(playingOn(player.devices, player.elsewhere), player.track, undefined)}
+{:else}
+  <Load on={`${changes.history} ${turn}`} load={playingNow} extra>
+    {#snippet meanwhile()}{/snippet}
+    {#snippet children({ playing })}
+      <!-- The player's own song that is paused now isn't playing, whatever was last reported of it. -->
+      {#if playing && playing.title !== player.track?.title}
+        {@render nowPlaying(`${playing.device ? `${playing.device}, ` : ""}since ${new Date(playing.since).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`, undefined, playing)}
+      {/if}
+    {/snippet}
+  </Load>
+{/if}
 <Load on={changes.history} load={recent}>
   {#snippet children(newest)}
     {@const all = [...newest, ...older]}

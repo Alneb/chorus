@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Schemas } from "./api/client";
-import { alike, asks } from "./questions.ts";
+import { alike, asks, compare, does } from "./questions.ts";
 
 type Review = Pick<Schemas["ReviewDto"], "kind" | "evidence">;
 const review = (kind: Review["kind"], ...evidence: Review["evidence"]): Review => ({ kind, evidence });
@@ -29,4 +29,18 @@ void test("nothing a person reads names an internal code", () => {
     const words = [ask, yes, no, g?.title ?? "", g?.why ?? ""].join(" ");
     assert.doesNotMatch(words, /\bmb\b|_|isrc/i, k);
   }
+});
+
+void test("what differs comes first, what is equal is only named, what nobody knows is left out", () => {
+  const a = { title: "Starless", artist: "King Crimson", length: "12:18", format: "FLAC" };
+  const b = { title: "Starless", artist: "King Crimson", length: "12:24", folder: "Sync/Red" };
+  assert.deepEqual(compare(a, b), {
+    differ: [{ name: "Length", sides: ["12:18", "12:24"] }, { name: "Format", sides: ["FLAC", ""] }, { name: "Folder", sides: ["", "Sync/Red"] }],
+    same: ["name", "artist"],
+  });
+  assert.deepEqual(compare({}, {}), { differ: [], same: [] });
+});
+
+void test("every question that can be answered says what a yes does", () => {
+  for (const kind of ["merge_recordings", "merge_releases", "group_editions", "match_mb"] as const) assert.notEqual(does(kind), "");
 });

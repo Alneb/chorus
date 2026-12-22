@@ -7335,6 +7335,10 @@ export interface components {
             /** @description Recordings: the albums it is on (a few). Others: empty. */
             albums: string[];
             artist?: string | null;
+            /** @description A song's ISRC, an edition's barcode. */
+            code?: string | null;
+            /** @description The codecs of its copies, the best (a song) or the commonest (an album) first. */
+            codecs?: string[];
             /**
              * Format: int64
              * @description Recordings: their files. Releases and groups: their tracks.
@@ -7342,8 +7346,15 @@ export interface components {
             count: number;
             /** Format: int64 */
             duration_ms?: number | null;
+            /** @description The folder its file lies in, below the music folder. */
+            folder?: string | null;
             id: components["schemas"]["LibraryRef"];
+            mbid?: string | null;
+            /** @description Where it streams from, when its best copy is a stream. */
+            provider?: string | null;
             title: string;
+            /** @description What tells an edition or a take apart ("Deluxe", "live"). */
+            version?: string | null;
             /** Format: int64 */
             year?: number | null;
         };
@@ -7803,6 +7814,7 @@ export interface components {
             score: number;
             score_why: string;
             text: components["schemas"]["TextDto"];
+            track?: null | components["schemas"]["TrackDto"];
             why: string;
         };
         /**
@@ -8207,6 +8219,8 @@ export interface components {
             /** Format: int64 */
             listens: number;
             musicbrainz?: components["schemas"]["MusicBrainzDto"] | null;
+            /** @description What it plays now: the best guess with the rows to choose from, else that nothing is known. */
+            song?: components["schemas"]["SongIs"];
             /** @description How far chorus is with it. */
             state: components["schemas"]["TextState"];
             streams?: components["schemas"]["StreamLookup"] | null;

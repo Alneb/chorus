@@ -1,14 +1,17 @@
 <script lang="ts">
-  // Listens chorus is not sure about, then those without a song, by how far chorus is with them.
+  // The listens a person may want to check: links that may be wrong, then what other players sent that
+  // has no sure song, each beside chorus's best guess (owner, 2026-12-22).
   import { api, type Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
   import { must } from "../lib/data";
-  import { ago, count } from "../lib/format";
+  import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
-  import { href } from "../lib/router.svelte";
+  import { clear, together } from "../lib/besides";
+  import { chooseGuess, guessed, trackOf } from "../lib/song";
   import Choose from "../lib/ui/tidy/Choose.svelte";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
+  import Paired from "../lib/ui/Paired.svelte";
   type Text = Schemas["UnlinkedDto"];
   type Suspect = Schemas["SuspectDto"];
   type Recording = Schemas["RecordingUid"];
@@ -19,17 +22,21 @@
   let total = $state(0);
   let suspects: Suspect[] = $state.raw([]);
   let open: string | undefined = $state();
-  /** The states a person may look through, and what each means; linked songs are only counted. */
+  /** The states a person may look through, those with something to do first; linked songs are only counted. */
   const STATES: { state: Open; name: string; about: string }[] = [
-    { state: "waiting", name: "Waiting", about: "Not looked for yet. The most played come first; there is nothing for you to do." },
-    { state: "guessed", name: "Best guess", about: "Several songs could be it. chorus plays the likeliest one with a “?”, and you can choose the right one." },
-    { state: "not_found", name: "Not found", about: "MusicBrainz and the streaming services don’t have it under this name. chorus looks again every two weeks." },
+    { state: "guessed", name: "Best guess", about: "chorus plays this song for it, but isn’t sure. A yes settles it for every listen of it." },
+    { state: "not_found", name: "Not found", about: "MusicBrainz and the streaming services don’t have it under this name. chorus looks again every two weeks, or you choose the song." },
+    { state: "waiting", name: "Still to look for", about: "The most played come first; there is nothing for you to do." },
     { state: "failed", name: "Trying again", about: "A streaming service didn’t answer. chorus asks again within a day." },
-    { state: "kept", name: "Left out", about: "You said these have no song here." },
+    { state: "kept", name: "Left out", about: "You said the guess was wrong, so these play nothing." },
   ];
-  let shown: Open = $state("waiting");
+  let shown: Open = $state("guessed");
   let progress: Schemas["TextProgressDto"] | undefined = $state();
   const all = $derived(progress === undefined ? 0 : Object.values(progress).reduce((n, m) => n + m, 0));
+  const part = (n: number): string => `${String((100 * n) / Math.max(1, all))}%`;
+  const groups = $derived(together(texts, (t) => trackOf(t.song)?.recording));
+  /** Guesses here that agree in all that is known: one press for all of them. */
+  const plain = $derived(texts.filter((t) => { const song = guessed(t.song) ? t.song.track : undefined; return song !== undefined && clear(t.text, song); }));
   const about = $derived(STATES.find((s) => s.state === shown)?.about);
 
   async function page(offset: number): Promise<Text[]> {
@@ -59,21 +66,31 @@
     texts = [...texts, ...(await page(texts.length))];
   }
 
-  function gone(key: string): void {
+  /** The texts were answered: they leave the page and are counted where they went. */
+  function gone(keys: readonly string[], to: "linked" | "kept"): void {
     const before = texts.length;
-    texts = texts.filter((t) => t.key !== key);
+    texts = texts.filter((t) => !keys.includes(t.key));
     const left = before - texts.length;
     total -= left;
-    if (progress !== undefined && left > 0) progress = { ...progress, [shown]: progress[shown] - left, linked: progress.linked + left };
-    suspects = suspects.filter((s) => s.key !== key);
+    if (progress !== undefined && left > 0 && to !== shown) progress = { ...progress, [shown]: progress[shown] - left, [to]: progress[to] + left };
+    suspects = suspects.filter((s) => !keys.includes(s.key));
     open = undefined;
     changes.saw("history");
   }
 
-  async function link(key: string, recording: Recording): Promise<void> {
-    const done = must(await api.PUT("/api/listens/links/{key}", { params: { path: { key } }, body: { recording } }));
-    gone(key);
-    notices.say(`Linked ${count(done.listens, "listen")}`, { label: "Undo", act: async () => { await unlink(key, false); await load(); } });
+  const put = async (key: string, recording: Recording): Promise<number> => must(await api.PUT("/api/listens/links/{key}", { params: { path: { key } }, body: { recording } })).listens;
+
+  async function link(these: readonly { key: string; recording: Recording }[]): Promise<void> {
+    let listens = 0;
+    const done: string[] = [];
+    try {
+      for (const { key, recording } of these) { listens += await put(key, recording); done.push(key); }
+    } finally {
+      if (done.length > 0) gone(done, "linked");
+    }
+    notices.say(`Linked ${count(listens, "listen")}`, { label: "Undo", act: async () => { for (const key of done) await unlink(key, false); await load(); } });
+    // The page is empty, the list may not be.
+    if (texts.length === 0 && total > 0) texts = await page(0);
   }
 
   async function unlink(key: string, keep: boolean): Promise<void> {
@@ -81,10 +98,18 @@
     changes.saw("history");
   }
 
+  /** A linked text that is another song. */
   async function wrong(s: Suspect): Promise<void> {
     await unlink(s.key, true);
-    gone(s.key);
-    notices.say("No longer linked", { label: "Undo", act: async () => { must(await api.PUT("/api/listens/links/{key}", { params: { path: { key: s.key } }, body: { recording: s.recording } })); await load(); } });
+    gone([s.key], "kept");
+    notices.say("No longer linked", { label: "Undo", act: async () => { await put(s.key, s.recording); await load(); } });
+  }
+
+  /** The guess is another song, and no row of the others is it either. */
+  async function notThis(these: readonly Text[]): Promise<void> {
+    for (const t of these) await unlink(t.key, true);
+    gone(these.map((t) => t.key), "kept");
+    notices.say("Left out: it plays nothing now", { label: "Undo", act: async () => { for (const t of these) await unlink(t.key, false); await load(); } });
   }
 
   async function again(): Promise<void> {
@@ -96,29 +121,35 @@
 
 <HistoryHead page="links" />
 <Load {load}>
+  <section>
+    <h2>Songs you played elsewhere</h2>
+    {#if progress !== undefined}
+      <p>
+        {progress.linked.toLocaleString()} of {count(all, "song")} found{progress.guessed > 0 ? `, ${progress.guessed.toLocaleString()} more with a best guess` : ""}{progress.waiting > 0 ? `; ${progress.waiting.toLocaleString()} still to look for` : ""}.
+        <button type="button" class="quiet small" onclick={() => { notices.attempt(again()); }}>Look again</button>
+      </p>
+      <div class="bar" aria-hidden="true"><i style:width={part(progress.linked)}></i><i class="maybe" style:width={part(progress.guessed)}></i></div>
+    {/if}
+  </section>
   {#if suspects.length > 0}
     <section>
-      <h2>Is this the same song? <small>{count(suspects.length, "text")}</small></h2>
+      <h2>Is this the same song? <small>{suspects.length.toLocaleString()}</small></h2>
+      <p>These are linked, but the names or the lengths don’t quite agree.</p>
       <ul>
         {#each suspects as s (s.key)}
-          <li>
-            <span class="what"><b class="cut">{s.text.title}</b><small class="cut">{s.text.artist} · {count(s.listens, "listen")}</small></span>
-            <span class="what"><a class="cut" href={href({ page: "song", id: s.recording })}><b>{s.recording_title}</b></a><small class="cut">{s.recording_artist}</small></span>
-            <button type="button" class="quiet small" onclick={() => { notices.attempt(link(s.key, s.recording)); }}>Yes</button>
-            <button type="button" class="quiet small" onclick={() => { notices.attempt(wrong(s)); }}>No</button>
-          </li>
+          <Paired sent={[s]} song={s.track ?? undefined}>
+            {#snippet none()}<b>{s.recording_title}</b><br />{s.recording_artist}{/snippet}
+            {#snippet acts()}
+              <button type="button" class="quiet small" onclick={() => { notices.attempt(link([s])); }}>Yes</button>
+              <button type="button" class="quiet small" onclick={() => { notices.attempt(wrong(s)); }}>Not this one</button>
+            {/snippet}
+          </Paired>
         {/each}
       </ul>
     </section>
   {/if}
   <section>
-    <h2>Songs you played elsewhere</h2>
     {#if progress !== undefined}
-      <p>
-        {progress.linked.toLocaleString()} of {count(all, "song")} found{progress.waiting > 0 ? `; ${progress.waiting.toLocaleString()} still to look for` : "; every one was looked for"}.
-        <button type="button" class="quiet small" onclick={() => { notices.attempt(again()); }}>Look again</button>
-      </p>
-      <progress max={all} value={all - progress.waiting} aria-label="Songs looked for"></progress>
       <div class="states" role="group" aria-label="Show">
         {#each STATES.filter((s) => s.state === shown || (progress?.[s.state] ?? 0) > 0) as s (s.state)}
           <button type="button" class="quiet small" aria-pressed={s.state === shown} onclick={() => { notices.attempt(show(s.state)); }}>{s.name} <small>{progress[s.state].toLocaleString()}</small></button>
@@ -126,20 +157,33 @@
       </div>
       <p>{about}</p>
     {/if}
+    {#if plain.length > 1}
+      <p class="all">{count(plain.length, "guess", "guesses")} below have the same name and artist as what you played.
+        <button type="button" class="quiet small" onclick={() => { notices.attempt(link(plain.flatMap((t) => { const song = trackOf(t.song); return song === undefined ? [] : [{ key: t.key, recording: song.recording }]; }))); }}>Yes to these {plain.length.toLocaleString()}</button></p>
+    {/if}
     <ul>
-      {#each texts as t (t.key)}
-        <li>
-          <span class="what"><b class="cut">{t.text.title}</b><small class="cut">{[t.text.artist, t.text.release].filter((x) => typeof x === "string" && x !== "").join(" · ")}</small>
-            {#if t.musicbrainz?.outcome === "matched"}<small class="cut">MusicBrainz knows it as “{t.musicbrainz.title}” by {t.musicbrainz.artist}</small>{/if}</span>
-          <small>{count(t.listens, "listen")}, last {ago(t.last_at)}</small>
-          <button type="button" class="quiet small" aria-expanded={open === t.key} onclick={() => { open = open === t.key ? undefined : t.key; }}>Choose the song</button>
-          {#if open === t.key}<Choose kind="recording" start="{t.text.artist} {t.text.title}" choose={(song) => { if (song.kind === "recording") notices.attempt(link(t.key, song.id)); }} />{/if}
-        </li>
+      {#each groups as g (g[0]?.key)}
+        {@const t = g[0]}
+        {@const song = t?.song}
+        {#if t !== undefined}
+          <Paired sent={g} song={trackOf(song)}>
+            {#snippet none()}{#if t.musicbrainz?.outcome === "matched"}MusicBrainz knows it as “{t.musicbrainz.title}” by {t.musicbrainz.artist}; nothing here plays it yet.{:else if shown === "waiting"}Not looked for yet{:else}No song{/if}{/snippet}
+            {#snippet acts()}
+              {#if guessed(song)}
+                <button type="button" class="quiet small" onclick={() => { notices.attempt(link(g.map((x) => ({ key: x.key, recording: song.track.recording })))); }}>Yes</button>
+                {#if song.others.length > 1}<button type="button" class="quiet small" aria-haspopup="menu" onclick={(e) => { chooseGuess(e, song, (chosen) => link(g.map((x) => ({ key: x.key, recording: chosen.recording })))); }}>Another</button>{/if}
+                <button type="button" class="quiet small" onclick={() => { notices.attempt(notThis(g)); }}>Not this one</button>
+              {/if}
+              <button type="button" class="quiet small" aria-expanded={open === t.key} onclick={() => { open = open === t.key ? undefined : t.key; }}>{guessed(song) ? "Search" : "Choose the song"}</button>
+            {/snippet}
+          </Paired>
+          {#if open === t.key}<li class="search"><Choose kind="recording" start="{t.text.artist} {t.text.title}" choose={(it) => { const { id, kind } = it; if (kind === "recording") notices.attempt(link(g.map((x) => ({ key: x.key, recording: id })))); }} /></li>{/if}
+        {/if}
       {:else}
-        <li>{all === progress?.linked ? "Every listen has its song." : "Nothing here."}</li>
+        <li class="empty">{all === progress?.linked ? "Every listen has its song." : "Nothing here."}</li>
       {/each}
     </ul>
-    {#if texts.length < total}<button type="button" class="quiet" onclick={() => { notices.attempt(more()); }}>Show more</button>{/if}
+    {#if texts.length < total}<button type="button" class="quiet more" onclick={() => { notices.attempt(more()); }}>Show more</button>{/if}
   </section>
 </Load>
 
@@ -151,40 +195,39 @@
     margin: 8px 0;
     color: var(--ink-soft);
   }
-  li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 14px;
-    align-items: center;
-    min-height: 56px;
-    padding: 7px 0;
-    border-bottom: 1px solid var(--line);
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
-  progress {
-    width: 100%;
+  .search,
+  .empty {
+    padding: 14px 0;
+  }
+  .bar {
+    display: flex;
     max-width: 480px;
-    height: 6px;
-    accent-color: var(--accent);
+    height: 8px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--hover);
+  }
+  .bar i {
+    background: var(--accent);
+  }
+  .bar .maybe {
+    background: color-mix(in oklab, var(--accent) 45%, var(--panel));
   }
   .states {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-top: 14px;
   }
   .states [aria-pressed="true"] {
-    background: color-mix(in oklab, var(--accent) 26%, var(--panel));
+    background: color-mix(in oklab, var(--ink) 14%, transparent);
     color: var(--ink);
   }
-  .what {
-    display: grid;
-    flex: 1 1 200px;
-    min-width: 0;
-  }
-  a:hover {
-    text-decoration: underline;
-  }
-  section > .quiet {
+  .more {
     margin-top: 14px;
   }
   @media (max-width: 720px) {

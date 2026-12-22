@@ -1,6 +1,8 @@
 // Words and small rules for the pages that correct the library.
 import type { Schemas } from "./api/client";
 import { album, group, profile, recording } from "./data";
+import { clock, count, provider } from "./format";
+import type { Known } from "./questions";
 import { href } from "./router.svelte";
 
 export type Ref = Schemas["LibraryRef"];
@@ -67,4 +69,38 @@ export async function named(ref: Ref): Promise<{ name: string; to: string }> {
       return { name: g.title, to: to === null || to === undefined ? "/albums" : href({ page: "album", id: to }) };
     }
   }
+}
+
+const text = (v: string | number | null | undefined): string => (v === null || v === undefined ? "" : String(v));
+/** "flac" as "FLAC", "vorbis" as "Vorbis". */
+const codec = (c: string): string => (c.length <= 4 ? c.toUpperCase() : words(c));
+
+/** What is known of one of our own, in words, to compare with the other side. */
+export function knownOf(it: Schemas["SideFacts"]): Known {
+  const from = it.provider;
+  return {
+    title: it.title, artist: text(it.artist), album: it.albums.join(", "), version: text(it.version), year: text(it.year),
+    length: it.duration_ms === null || it.duration_ms === undefined ? "" : clock(it.duration_ms),
+    songs: it.id.kind === "recording" ? "" : count(it.count, "song"),
+    format: (it.codecs ?? []).map(codec).join(", "),
+    from: from === "ytmusic" || from === "youtube" || from === "soundcloud" || from === "bandcamp" ? `Streams from ${provider(from)}` : typeof it.folder === "string" ? "Your file" : "",
+    folder: text(it.folder), code: text(it.code), id: text(it.mbid),
+  };
+}
+
+/** MusicBrainz's country: an ISO code, or one of its own for the world and Europe. */
+export function where(code: string | null | undefined): string {
+  if (code === null || code === undefined || code === "") return "";
+  if (code === "XW") return "worldwide";
+  if (code === "XE") return "Europe";
+  return new Intl.DisplayNames("en", { type: "region", fallback: "code" }).of(code) ?? code;
+}
+
+/** A source's record beside one of ours: only what both can say (the year of its date, as ours). */
+export function knownRecord(it: Schemas["ProposalDto"]): Known {
+  return {
+    title: text(it.title), artist: text(it.artist), year: text(it.date).slice(0, 4),
+    songs: it.tracks === null || it.tracks === undefined ? "" : count(it.tracks, "song"),
+    version: [text(it.format), where(it.country)].filter((x) => x !== "").join(", "),
+  };
 }

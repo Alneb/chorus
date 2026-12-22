@@ -55,6 +55,23 @@ pub struct SideFacts {
     pub albums: Vec<String>,
     /// Recordings: their files. Releases and groups: their tracks.
     pub count: i64,
+    /// What tells an edition or a take apart ("Deluxe", "live").
+    #[serde(default)]
+    pub version: Option<String>,
+    /// The codecs of its copies, the best (a song) or the commonest (an album) first.
+    #[serde(default)]
+    pub codecs: Vec<String>,
+    /// The folder its file lies in, below the music folder.
+    #[serde(default)]
+    pub folder: Option<String>,
+    /// Where it streams from, when its best copy is a stream.
+    #[serde(default)]
+    pub provider: Option<String>,
+    /// A song's ISRC, an edition's barcode.
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub mbid: Option<String>,
 }
 
 /// A source's record the subject of a review item may be.
