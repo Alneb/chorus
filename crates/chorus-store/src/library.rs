@@ -1182,7 +1182,7 @@ impl WriteTx {
 
     /// A file of this track is here: it, its album and the album's artists are the library's.
     /// [`Self::settle_library`] takes it back.
-    async fn own(&mut self, recording: i64, track: i64) -> Result<()> {
+    pub(crate) async fn own(&mut self, recording: i64, track: i64) -> Result<()> {
         let songs = sqlx::query_scalar!(
             r#"UPDATE recording SET owned = 1 WHERE id = ? AND owned = 0 RETURNING id AS "id!: i64""#,
             recording
