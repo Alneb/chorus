@@ -40,6 +40,8 @@ class Out:
 
     def send(self, obj: dict[str, Any]) -> None:
         line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+        # Half a surrogate pair in a title can't be written: its request would never be answered.
+        line = line.encode("utf-8", "replace").decode("utf-8")
         with self._lock:
             self._stream.write(line + "\n")
             self._stream.flush()

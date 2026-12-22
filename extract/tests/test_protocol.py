@@ -359,6 +359,12 @@ class Loop(unittest.TestCase):
             loop.serve(io.StringIO('{"id":1,"kind":"version"}\n'), Rec(io.StringIO()), warm_up=True)
         self.assertEqual(order[0], 1)
 
+    def test_a_title_that_is_no_text_is_still_answered(self):
+        raw = io.BytesIO()
+        stdout = io.TextIOWrapper(raw, encoding="utf-8")
+        loop.Out(stdout).send({"id": 7, "ok": "half \ud83c a flag"})
+        self.assertEqual(json.loads(raw.getvalue()), {"id": 7, "ok": "half ? a flag"})
+
     def test_answers_carry_ids_warnings_and_errors(self):
         def fake(req):
             handlers.LOG.warning("[youtube] x: n challenge solving failed")

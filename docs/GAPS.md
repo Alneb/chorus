@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
-| B: discovery (M8 stream tier) | 27 | 17 | 17 | 61 |
+| B: discovery (M8 stream tier) | 28 | 17 | 16 | 61 |
 | C: TUI (rest of M3) | 48 | 9 | 12 | 69 |
 | D: web (M6) | 38 | 10 | 5 | 53 |
 | E: clean and complete (M4 + M5) | 24 | 12 | 24 | 60 |
 | F: later milestones (M7, M9–M14) | 9 | 9 | 30 | 48 |
-| **all** | 208 | 66 | 88 | 362 |
+| **all** | 209 | 66 | 87 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 4 | 4 | 12 | 20 |
 | M6 | 34 | 9 | 5 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 25 | 16 | 18 | 59 |
+| M8 | 26 | 16 | 17 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
@@ -404,7 +404,7 @@ would belong to.
 | G-405 | missing | M12 | F | Moving from the .deb/.rpm to the Flatpak keeps nothing: the Flatpak's data folder is its own, so the login and offline music start again | [APP](design/APP.md) |
 | G-406 | missing | M4 | E | Covers: DTOs still always send `cover_url`/`picture_url` because the server doesn't know "no art" before a DTO is built (a coverless item costs a 404, cached an hour now); an owned album's cover never falls back to a provider or archive picture at request time (the metadata pass fills release pictures from the picture sources); content-addressed `ArtRef` URLs are G-101 | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-407 | partial | M4 | E | Covers: the desktop app's media scheme still proxies to the server rather than reading `client-core`'s cover cache (no covers offline in the app); `/cover` re-checks the signer in the DB per request with no memo (folder listings are remembered since 2026-12-15); an embedded picture changed since the scan is looked up under the scan's old hash until a rescan **Checked 2026-12-16:** the app shows covers from its own cache first (0.0.3). Left: the other two. | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
-| G-408 | missing | M8 | B | Extractor: a running request can't be cancelled (its worker stays busy until the provider answers or the process counts as stuck; a queued one past its deadline is dropped since 2026-12-15); `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after the whole line is buffered, `Out.send` failing in the error branch leaves a request unanswered, and `YTMusic()`'s session timeout is unverified | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
+| G-408 | done | M8 | B | Extractor: a running request can't be cancelled (its worker stays busy until the provider answers or the process counts as stuck; a queued one past its deadline is dropped since 2026-12-15); `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after the whole line is buffered, `Out.send` failing in the error branch leaves a request unanswered, and `YTMusic()`'s session timeout is unverified **Done (2026-12-22):** The log goes on past a byte that isn't text, a line too long is read past without being held, a title with half a character is still answered, and ytmusicapi's session does have its time limit. A worker's running request can't be stopped (a Python thread): each of its web requests ends after 8 s, and a stuck process is replaced | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-410 | done | M4 | E | A scan of an empty library directory (an unmounted disk's mount point) marks all its files missing; skip it while the index has files there **Done (session 020):** a directory without a single song left keeps its files | [API-CURATION](design/API-CURATION.md) |
 | G-411 | done | M6 | D | The web shows where a copy came from: `CopyDto.service` (Spotify, YouTube Music, Bandcamp…) beside its provenance in the copy list **Done (2026-12-22):** the copy list says “downloaded from Spotify” and the like | [IDENTITY](design/IDENTITY.md) |
 | G-412 | missing | M4 | E | Songs chorus downloaded before migration 0008 keep a NULL service: `download_done` forgot the provider and a `Downloads/` path names none. The owner can set it by hand since 2026-12-15 | [IDENTITY](design/IDENTITY.md) |
