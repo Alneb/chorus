@@ -34,7 +34,7 @@ what it compares disagrees. What is missing is in [GAPS.md](../GAPS.md), the deb
 | admin | 34 | 34 | 0 | 0 | 0 |
 | auth | 15 | 7 | 8 | 0 | 0 |
 | connect | 5 | 5 | 0 | 0 | 0 |
-| curation | 42 | 40 | 2 | 0 | 2 |
+| curation | 42 | 40 | 2 | 0 | 0 |
 | discover | 11 | 10 | 1 | 0 | 0 |
 | imports | 3 | 3 | 0 | 0 | 0 |
 | library | 37 | 34 | 3 | 0 | 0 |
@@ -51,5 +51,3 @@ Not in the web yet:
 
 Operations no test reaches:
 
-- `apply_move`
-- `undo_move`

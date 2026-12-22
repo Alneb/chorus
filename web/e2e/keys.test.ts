@@ -80,6 +80,12 @@ async function keys(kind: BrowserType, options: LaunchOptions): Promise<void> {
     await until(page, "a place in the song", (s) => s.at >= 200 && s.at < 210 && (s.place?.position ?? 0) >= 200);
     await press(page, "stop");
     await until(page, "stop stops", (s) => s.state === "paused" && !s.sounding);
+    await page.evaluate(() => {
+      window.pressed("play", {});
+      window.pressed("stop", {});
+    });
+    await page.waitForTimeout(1500);
+    await until(page, "a stop right after a play counts", (s) => s.state === "paused" && !s.sounding);
     await press(page, "play");
     await press(page, "seekto", { seekTime: 418 });
     await until(page, "the next song is told too", (s) => s.title === "Shore" && s.state === "playing" && s.sounding && Math.round(s.place?.duration ?? 0) === 47);

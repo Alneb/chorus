@@ -256,8 +256,12 @@ export class BrowserPlayer extends Queued implements Player {
     this.#want(!this.playing);
   };
 
-  /** Play, or pause: asked twice it changes nothing. */
+  /** Counts the presses here: "play" may still wait for its turn when "pause" comes. */
+  #wish = 0;
+
+  /** Play, or pause: asked twice it changes nothing, and the last one asked counts. */
   #want(on: boolean): void {
+    const wish = ++this.#wish;
     if (on === this.playing) return;
     if (this.elsewhere) {
       this.#steer({ kind: on ? "play" : "pause" });
@@ -267,7 +271,7 @@ export class BrowserPlayer extends Queued implements Player {
     }
     if (!on) this.#hold();
     else if (this.#waits !== undefined) this.#goOn();
-    else this.#do(() => this.#playHere());
+    else this.#do(() => this.#playHere(undefined, () => wish === this.#wish));
   }
 
   /** Between two songs nothing sounds that could be paused: the next one then waits for "play". */
