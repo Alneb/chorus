@@ -84,6 +84,7 @@ mod tests {
         assert_eq!(failure.to_string(), "phone couldn't play this: no such file. The music is back on desk.");
         round_trip(&Push::Connect(ConnectOut::Failed { failure }));
         round_trip(&ClientMsg::CouldNotPlay { epoch: Epoch(2), why });
+        round_trip(&ClientMsg::Trouble { what: "the next song came 45.7 s after the end".into() });
         round_trip(&ClientMsg::Command { target: None, command: Remote::Pause });
         // The exact bytes are pinned on the server side (chorus-api's tests); spot-check one.
         let stop: Command = serde_json::from_str(r#"{"kind":"stop"}"#).unwrap();

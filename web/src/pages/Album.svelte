@@ -37,6 +37,12 @@
     else if (shuffled) player.shuffle({ kind: "album", id }, ids);
     else player.play({ kind: "album", id }, ids, 0);
   }
+  /** From one of the rows: in the album's own order the songs that aren't here play in their places too. */
+  function from(ids: readonly Track["id"][], i: number): void {
+    const at = sorts.usual("album") ? partly?.findIndex((t) => t.play.kind === "ours" && t.play.track.id === ids[i]) ?? -1 : -1;
+    if (partly !== undefined && at >= 0) notices.attempt(playListed(partly, { source: { kind: "album", id }, from: at }));
+    else player.play({ kind: "album", id }, ids, i);
+  }
   /** The whole album, the songs that aren't here included; only what is here when nobody knows more. */
   interface Full { of: typeof id; whole: Schemas["FullAlbumDto"] | undefined }
   async function full(): Promise<Full> {
@@ -86,7 +92,7 @@
       {/snippet}
       {#snippet views()}<SortBy view="album" />{/snippet}
     </PageHead>
-    {#snippet here()}<SongTable {tracks} numbered={sorts.usual("album")} columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { player.play({ kind: "album", id }, ids, i); }} />{/snippet}
+    {#snippet here()}<SongTable {tracks} numbered={sorts.usual("album")} columns={mixed ? ["artist", "format"] : ["format"]} play={(i) => { from(ids, i); }} />{/snippet}
     {#snippet asking()}{@render here()}<p class="rest" role="status">Checking whether songs of it are missing here…</p>{/snippet}
     <Load on={changes.library} load={full} last={fullBefore} meanwhile={asking}>
       {#snippet children(got)}
@@ -104,7 +110,7 @@
           {:else if w.list_from !== "ours"}Every song of it is here, by the list of {source(w.list_from)}.{/if}
         </p>
         {#if w !== undefined && missing.length > 0 && remembered !== id}
-          <ListedSongs tracks={missing} cover={w.cover_url ?? a.cover_url} />
+          <ListedSongs source={{ kind: "album", id }} tracks={w.tracks} only={(t) => !onFile(t)} cover={w.cover_url ?? a.cover_url} />
         {/if}
       {/snippet}
     </Load>

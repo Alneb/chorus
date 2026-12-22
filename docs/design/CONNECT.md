@@ -84,6 +84,7 @@ room and immediately receives `welcome {endpoint}`, `devices {...}` and `player 
 {"type":"ack","epoch":8}                                          // the answer to a `start`
 {"type":"state","epoch":8,"playing":true,"position_ms":61000,"entry":4,"volume":70}
 {"type":"could_not_play","epoch":8,"why":"no such file"}            // our turn, and nothing sounds
+{"type":"trouble","what":"the next song came 45.7 s after the end; …"}  // for the server's log, changes nothing
 {"type":"command","target":null,"command":{"kind":"pause"}}       // null = the active player
 {"type":"transfer","to":7,"play":true,"position_ms":61000}        // the device picker
 ```

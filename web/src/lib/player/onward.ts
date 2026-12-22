@@ -9,6 +9,19 @@ export function pauseBefore(n: number): number {
   return Math.min(1000 * 2 ** n, 10_000);
 }
 
+/** A song loaded to come next that failed this often waits for its turn, when it is asked for once more. */
+export const PREPARES = 3;
+
+/** Silence between two songs that is worth telling the server's log about. */
+const GAP = 4000;
+
+/** What happened between a song's end and the next one's first sound: `undefined` when it came in time. */
+export function gapSaid(ended: number, sounded: number, steps: readonly string[]): string | undefined {
+  const ms = sounded - ended;
+  if (ms < GAP) return undefined;
+  return [`the next song came ${(ms / 1000).toFixed(1)} s after the end`, ...steps].join("; ");
+}
+
 /** This near its end a song has ended. */
 const NEAR_END = 1000;
 

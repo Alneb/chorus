@@ -122,6 +122,9 @@ pub enum ClientMsg {
     /// The player, in its turn, can't play the song: nothing sounds. Playback that was just handed to it goes back
     /// to where it was.
     CouldNotPlay { epoch: Epoch, why: String },
+    /// For the server's log only: something went wrong here that nobody sees from outside, such as a long silence
+    /// between two songs.
+    Trouble { what: String },
     /// Remote control. `target: None` means the active endpoint.
     Command { target: Option<EndpointId>, command: Remote },
     /// Move playback to `to` (the device picker).

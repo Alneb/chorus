@@ -16331,6 +16331,25 @@
           },
           {
             "type": "object",
+            "description": "For the server's log only: something went wrong here that nobody sees from outside, such as a long silence\nbetween two songs.",
+            "required": [
+              "what",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "trouble"
+                ]
+              },
+              "what": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Remote control. `target: None` means the active endpoint.",
             "required": [
               "command",

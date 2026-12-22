@@ -295,7 +295,8 @@ export function learn(tracks: readonly Track[]): void {
 export async function track(id: Schemas["TrackUid"], fresh = false): Promise<Track> {
   const before = known.get(id);
   if (!fresh && before !== undefined && stillSigned(before.stream_url)) return before;
-  const t = must(await api.GET("/api/library/tracks/{id}", { params: { path: { id } } }));
+  // The player's next steps wait for this one: an answer that never comes mustn't hold them for good.
+  const t = must(await api.GET("/api/library/tracks/{id}", { params: { path: { id } }, signal: AbortSignal.timeout(20_000) }));
   known.set(id, t);
   return t;
 }

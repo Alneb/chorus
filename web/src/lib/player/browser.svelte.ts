@@ -10,7 +10,8 @@ import { canMix, Deck, levelled, source } from "./deck";
 import { CROSSFADES, leadsInto, PRESETS, startsNow } from "./effects";
 import type { SoundMenu } from "./sound";
 import { waitsAfter } from "./loading";
-import { atEnd, patience, pauseBefore, startAt, TRIES } from "./onward";
+import { atEnd, gapSaid, patience, pauseBefore, PREPARES, startAt, TRIES } from "./onward";
+import { act, ACTIONS, artwork, placeOf, type Keys } from "./keys";
 import { PlayLog } from "./plays";
 import { failureReason } from "../streaming.svelte";
 import { sections } from "./queue";
@@ -107,7 +108,12 @@ export class BrowserPlayer extends Queued implements Player {
       if (this.#mixing !== this.#loaded) void this.#finished();
     },
     failed: () => {
+      this.#trace("the stream failed");
       void this.#broke();
+    },
+    unready: (why) => {
+      this.#trace(`loading it ahead failed (${why})`);
+      this.#unready = { entry: this.#ready?.entry, times: (this.#unready?.entry === this.#ready?.entry ? this.#unready?.times ?? 0 : 0) + 1 };
     },
   });
   #log = new PlayLog();
@@ -117,7 +123,13 @@ export class BrowserPlayer extends Queued implements Player {
   /** The entry that goes out while the next one starts, and the one loaded to come after it. */
   #mixing: number | undefined;
   #ready: { entry: number; track: Track } | undefined;
+  /** Loading this entry ahead failed so often. */
+  #unready: { entry: number | undefined; times: number } | undefined;
+  /** Since a song ended: what was done for the next one, for the server's log should it come late. */
+  #gap: { ended: number | undefined; steps: string[] } = { ended: undefined, steps: [] };
   stopsAfterSong = false;
+  /** The song the browser was told of. */
+  #described: Track | undefined;
   #begun = false;
   /** Whether the song on the deck has made a sound: until then nobody is told that it plays. */
   #heard = false;
@@ -168,6 +180,7 @@ export class BrowserPlayer extends Queued implements Player {
     this.#equalise();
     window.addEventListener("pagehide", () => {
       if (this.#begun && !this.#deck.paused) this.#log.note({ kind: "paused", at: this.#at() });
+      if (!this.#heard) this.#tellGap();
     });
     void this.#log.flush();
     const settings = await api.GET("/api/me/settings");
@@ -239,17 +252,28 @@ export class BrowserPlayer extends Queued implements Player {
   };
 
   toggle = (): void => {
+    this.#want(!this.playing);
+  };
+
+  /** Play, or pause: asked twice it changes nothing. */
+  #want(on: boolean): void {
+    if (on === this.playing) return;
     if (this.elsewhere) {
-      const on = !this.playing;
       this.#steer({ kind: on ? "play" : "pause" });
       this.#turnedThere.make(on);
       this.#head.turned(on, Date.now());
       return;
     }
-    if (this.#sounding) this.#deck.pause();
+    if (!on) this.#hold();
     else if (this.#waits !== undefined) this.#goOn();
     else this.#do(() => this.#playHere());
-  };
+  }
+
+  /** Between two songs nothing sounds that could be paused: the next one then waits for "play". */
+  #hold(): void {
+    if (this.#deck.paused) this.#turned(false);
+    else this.#deck.pause();
+  }
 
   pressed(play: boolean): void {
     this.wantsPress = false;
@@ -285,6 +309,7 @@ export class BrowserPlayer extends Queued implements Player {
     if (this.#begun) this.#log.note({ kind: "seeked", from: this.#at(), to });
     this.#deck.seek(to);
     this.position = to;
+    this.#place();
     this.#report();
   }
 
@@ -398,6 +423,7 @@ export class BrowserPlayer extends Queued implements Player {
     }
     this.track = await fetchTrack(current.track);
     if (position !== undefined && !this.elsewhere) this.position = startAt(position, this.track.duration_ms);
+    this.#describe();
   }
 
   #current(): Schemas["Entry"] | undefined {
@@ -424,7 +450,7 @@ export class BrowserPlayer extends Queued implements Player {
       this.#silence();
       return;
     }
-    if (this.#loaded !== current.id || position !== undefined) {
+    if (this.#loaded !== current.id || position !== undefined || this.#deck.broken) {
       const track = await fetchTrack(current.track);
       if (!still()) return;
       const url = source(track);
@@ -440,6 +466,7 @@ export class BrowserPlayer extends Queued implements Player {
       this.#mixing = undefined;
       this.#heard = false;
       this.#deck.put(url, at, mix);
+      this.#trace("put on");
       this.#watch(true);
       this.#level();
       this.#skips = new Skips();
@@ -482,8 +509,10 @@ export class BrowserPlayer extends Queued implements Player {
     if (this.#heard) return;
     this.#heard = true;
     this.#silent = 0;
+    this.#tellGap();
     this.wantsPress = false;
     this.#begins();
+    this.#describe();
     this.#report();
   }
 
@@ -491,6 +520,22 @@ export class BrowserPlayer extends Queued implements Player {
     if (this.#begun || !this.#heard || !this.#sounding || this.track === undefined) return;
     this.#log.begin(this.track.id, this.#at());
     this.#begun = true;
+  }
+
+  /** `what` was done or went wrong for the next song. */
+  #trace(what: string): void {
+    const { ended, steps } = this.#gap;
+    if (steps.length >= 12) return;
+    const when = ended === undefined ? "before the end" : `after ${((Date.now() - ended) / 1000).toFixed(1)} s`;
+    steps.push(`${what} ${when}${document.visibilityState === "hidden" ? " (hidden)" : ""}`);
+  }
+
+  /** The next song sounds, or the page goes: a late one is told to the server's log. */
+  #tellGap(): void {
+    const { ended, steps } = this.#gap;
+    this.#gap = { ended: undefined, steps: [] };
+    const said = ended === undefined ? undefined : gapSaid(ended, Date.now(), steps);
+    if (said !== undefined) live.send({ type: "trouble", what: said });
   }
 
   /** A connection can die without a word: audio that doesn't come is a broken stream, or at the very end the end. */
@@ -516,6 +561,7 @@ export class BrowserPlayer extends Queued implements Player {
     this.buffered = undefined;
     this.track = undefined;
     this.position = 0;
+    this.#describe();
   }
 
   /** Of a burst of skips only the last song is loaded; the others are only passed in the queue. */
@@ -543,6 +589,7 @@ export class BrowserPlayer extends Queued implements Player {
   async #finished(mix = 0): Promise<void> {
     this.position = this.duration;
     this.#leave("completed");
+    this.#gap.ended = Date.now();
     if (this.repeat === "one") {
       this.#do(() => this.#playHere(0));
       return;
@@ -551,10 +598,20 @@ export class BrowserPlayer extends Queued implements Player {
     this.#do(async () => {
       try {
         await this.#edit({ op: "advance", from });
+        this.#trace("the queue went on");
+        if (!this.#sounding) {
+          // Paused between the two.
+          this.#mixing = undefined;
+          await this.#show(0);
+          this.#describe();
+          this.#report();
+          return;
+        }
         await this.#playHere(0, undefined, mix);
       } catch (e) {
-        // Mixed over its end, the song isn't over: its own end asks again.
-        if (this.#mixing === undefined || mix === 0) this.#endsWithout(from, e);
+        this.#trace(`failed: ${e instanceof Error ? e.message : "?"}`);
+        // Mixed over its end, the song may not be over yet: then its own end asks again.
+        if (this.#mixing === undefined || mix === 0 || this.#deck.over) this.#endsWithout(from, e);
       } finally {
         this.#mixing = undefined;
       }
@@ -705,10 +762,18 @@ export class BrowserPlayer extends Queued implements Player {
     return !leadsInto(this.track, this.#ready.track) && this.#deck.ready(source(this.#ready.track));
   }
 
+  /** The entry whose facts are being fetched to load it ahead. */
+  #asking: number | undefined;
+
   async #prepare(): Promise<void> {
     const next = this.#after;
     if (next === undefined || this.repeat === "one") return;
-    const track = await fetchTrack(next.track).catch(() => undefined);
+    const failed = this.#unready?.entry === next.id ? this.#unready.times : 0;
+    if (failed >= PREPARES || this.#asking === next.id) return;
+    this.#asking = next.id;
+    const again = failed > 0 && this.#ready?.entry === next.id && !this.#deck.ready(source(this.#ready.track));
+    const track = await fetchTrack(next.track, again).catch(() => undefined);
+    this.#asking = undefined;
     // The queue may have been edited while the song was fetched.
     const still = sections(this.queue);
     if (track !== undefined && (still.queued[0] ?? still.following[0])?.id === next.id) {
@@ -799,6 +864,7 @@ export class BrowserPlayer extends Queued implements Player {
     this.#shared = view;
     this.#on({ session: { whose: whose(view, live.me), sounding: this.#sounding } });
     clearInterval(this.#ticker);
+    this.#describe();
     if (!this.elsewhere) {
       // The other device left: the song waits here, where the server kept it.
       if (before && this.#seat === "remote") this.position = view.position_ms;
@@ -855,7 +921,7 @@ export class BrowserPlayer extends Queued implements Player {
         });
         break;
       case "pause":
-        this.#deck.pause();
+        this.#hold();
         break;
       case "play":
         if (!this.#sounding) this.#ordered(() => this.#playHere());
@@ -878,25 +944,50 @@ export class BrowserPlayer extends Queued implements Player {
 
   // --- The system's media keys and lock screen -------------------------------------------------
 
+  /** The keys do what the buttons here do: with another device playing, they steer it. */
   #mediaKeys(): void {
     if (!("mediaSession" in navigator)) return;
-    const on = (action: MediaSessionAction, then: (d: MediaSessionActionDetails) => void): void => {
-      navigator.mediaSession.setActionHandler(action, then);
+    const keys: Keys = {
+      play: () => { this.#want(true); },
+      pause: () => { this.#want(false); },
+      next: this.next,
+      previous: this.previous,
+      seek: (ms) => { this.seek(ms); },
+      at: () => this.position,
     };
-    on("play", this.toggle);
-    on("pause", this.toggle);
-    on("nexttrack", this.next);
-    on("previoustrack", this.previous);
-    on("seekto", (d) => {
-      if (d.seekTime !== undefined) this.seek(d.seekTime * 1000);
-    });
+    for (const action of ACTIONS) {
+      try {
+        navigator.mediaSession.setActionHandler(action, (d) => { act(keys, action, d); });
+      } catch {
+        // This browser doesn't know that key.
+      }
+    }
   }
 
+  /** What the browser and the system show of the song. */
   #describe(): void {
-    if (!("mediaSession" in navigator) || this.track === undefined) return;
-    const { title, artist, album, cover_url } = this.track;
-    const artwork = cover_url === null || cover_url === undefined ? [] : [{ src: cover_url }];
-    navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album, artwork });
-    navigator.mediaSession.playbackState = this.#sounding ? "playing" : "paused";
+    if (!("mediaSession" in navigator)) return;
+    const session = navigator.mediaSession;
+    const track = this.track;
+    if (track === undefined) {
+      session.metadata = null;
+      session.playbackState = "none";
+      this.#described = undefined;
+      return;
+    }
+    // Set again it would be loaded again.
+    if (this.#described !== track) {
+      this.#described = track;
+      const { title, artist, album, cover_url } = track;
+      session.metadata = new MediaMetadata({ title, artist, album, artwork: artwork(cover_url, window.location.href) });
+    }
+    session.playbackState = this.playing ? "playing" : "paused";
+    this.#place();
+  }
+
+  /** Where the song is: the browser counts on from there by itself. */
+  #place(): void {
+    if (!("mediaSession" in navigator) || !("setPositionState" in navigator.mediaSession)) return;
+    navigator.mediaSession.setPositionState(placeOf(this.position, this.duration));
   }
 }

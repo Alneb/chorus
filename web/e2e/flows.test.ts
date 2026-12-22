@@ -1,6 +1,6 @@
 // The web's main flows, clicked through in a real browser. Started by run.sh, which makes the library:
 // The Testers' First Light (Morning, Noon, Evening, Midnight) and Second Wind (Gust, Calm), Ana
-// Sample's Lo fi (Tape). A flow that fails leaves a picture in CHORUS_E2E_SHOTS.
+// Sample's Lo fi (Tape) and Slow (Drift, seven minutes, and Shore). A flow that fails leaves a picture in CHORUS_E2E_SHOTS.
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { after, before, test } from "node:test";
@@ -85,6 +85,8 @@ async function queueIs(page: Page, want: readonly string[]): Promise<void> {
 }
 
 const sounds = (page: Page): Promise<void> => page.getByRole("button", { name: "Pause" }).first().waitFor();
+/** The song in the list of those that aren't here, below the album's own. */
+const missing = (page: Page, title: string) => page.locator(".song-row", { hasText: title }).last();
 const row = (page: Page, title: string) => page.locator(".song-row", { hasText: title }).first();
 
 void test("an album plays whole from a song in its middle, and goes on", () =>
@@ -127,9 +129,50 @@ void test("a song that isn't here plays from its row, with the album around it",
     await withAStream(page);
     await openAlbum(page, "First Light");
     await page.getByText("3 of 4 songs here").waitFor();
-    await row(page, "Noon").dblclick({ position: { x: 600, y: 8 } });
+    await missing(page, "Noon").dblclick({ position: { x: 600, y: 8 } });
     await sounds(page);
     await queueIs(page, ["Morning", "> Calm", "Evening", "Midnight"]);
+  }));
+
+/** Play `first` of `album` up to its end in a tab nobody looks at, where loading the next song ahead fails
+ *  once: an element tells of that only once, and the music stopped there without a word (owner, 2026-12-22). */
+async function goesOn(page: Page, album: string, first: string, want: readonly string[]): Promise<void> {
+  await page.addInitScript(() => {
+    const made: HTMLAudioElement[] = [];
+    const Sound = window.Audio;
+    window.Audio = new Proxy(Sound, { construct: () => { const a = new Sound(); made.push(a); return a; } });
+    Object.defineProperty(document, "visibilityState", { get: () => "hidden" });
+    window.addEventListener("to-the-end", () => { for (const a of made) if (!a.paused) a.currentTime = a.duration - 6; });
+  });
+  await openAlbum(page, album);
+  if (want.includes("> Calm")) await page.getByText("3 of 4 songs here").waitFor();
+  const asked = new Set<string>();
+  let refused = 0;
+  await page.route("**/stream/**", async (route) => {
+    const { pathname } = new globalThis.URL(route.request().url());
+    const again = asked.has(pathname) || asked.size === 0;
+    asked.add(pathname);
+    if (again) return route.continue();
+    refused += 1;
+    return route.fulfill({ status: 502, body: "" });
+  });
+  await row(page, first).dblclick({ position: { x: 600, y: 8 } });
+  await sounds(page);
+  const started = page.waitForRequest((r) => r.url().endsWith("/api/plays") && (r.postData() ?? "").includes('"started"') && refused > 0, { timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.dispatchEvent(new Event("to-the-end")));
+  await started;
+  assert.equal(refused, 1, "loading it ahead failed once");
+  await queueIs(page, want);
+}
+
+void test("after a long song in a hidden tab the next one comes, though loading it ahead failed", () =>
+  flow("goes-on", DESK, (page) => goesOn(page, "Slow", "Drift", ["Drift", "> Shore"])));
+
+void test("so does a next one that streams", () =>
+  flow("goes-on-streamed", DESK, async (page) => {
+    await withAStream(page);
+    await goesOn(page, "First Light", "Morning", ["Morning", "> Calm", "Evening", "Midnight"]);
   }));
 
 void test("on a phone a tap on a row plays it", () =>
@@ -139,7 +182,7 @@ void test("on a phone a tap on a row plays it", () =>
     await queueIs(page, ["Gust", "> Calm"]);
     await withAStream(page);
     await openAlbum(page, "First Light");
-    await row(page, "Noon").tap({ position: { x: 150, y: 12 } });
+    await missing(page, "Noon").tap({ position: { x: 150, y: 12 } });
     await queueIs(page, ["Morning", "> Calm", "Evening", "Midnight"]);
   }));
 

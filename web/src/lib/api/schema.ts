@@ -4059,6 +4059,10 @@ export interface components {
             type: "could_not_play";
             why: string;
         } | {
+            /** @enum {string} */
+            type: "trouble";
+            what: string;
+        } | {
             command: components["schemas"]["Remote"];
             target?: components["schemas"]["EndpointId"] | null;
             /** @enum {string} */

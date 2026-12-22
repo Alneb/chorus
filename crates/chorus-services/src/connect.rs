@@ -58,7 +58,7 @@ const QUEUE_TOLD: usize = 500;
 /// Names are shown, not parsed; capped so one client can't bloat every `devices` message.
 const NAME_CHARS: usize = 64;
 /// How much of a player's reason is passed on.
-const WHY_CHARS: usize = 300;
+const WHY_CHARS: usize = 600;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ConnectError {
@@ -624,6 +624,13 @@ impl Hub {
             ClientMsg::CouldNotPlay { epoch, why } => {
                 let who = room.speaker(conn)?;
                 room.could_not_play(who, epoch, &why, now);
+                Ok(None)
+            }
+            ClientMsg::Trouble { what } => {
+                let device = room.name(room.speaker(conn)?);
+                // From a client, so kept short and on one line.
+                let what: String = what.chars().filter(|c| !c.is_control()).take(WHY_CHARS).collect();
+                info!(%device, %what, "connect: a player had trouble");
                 Ok(None)
             }
             ClientMsg::Command { target, command } => {

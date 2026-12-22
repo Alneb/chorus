@@ -39,6 +39,8 @@ song "The Testers" "First Light" 2001 4 "Midnight" 43
 song "The Testers" "Second Wind" 2004 1 "Gust" 44
 song "The Testers" "Second Wind" 2004 2 "Calm" 45
 song "Ana Sample" "Lo fi" 2010 1 "Tape" 46
+song "Ana Sample" "Slow" 2012 1 "Drift" 420
+song "Ana Sample" "Slow" 2012 2 "Shore" 47
 SONGS
 run=("$engine" run --security-opt label=disable -v "$work/music:/music" -v "$work/data:/data")
 "${run[@]}" --rm -v "$work/songs.sh:/songs.sh:ro" --entrypoint sh "$image" /songs.sh

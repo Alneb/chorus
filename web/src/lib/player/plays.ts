@@ -20,6 +20,8 @@ function read(key: string): Event[] {
 export class PlayLog {
   #play: { id: string; track: Schemas["TrackUid"]; seq: number } | undefined;
   #sending = false;
+  /** Something was noted while a round was on its way: it goes in the next one, at once. */
+  #more = false;
 
   begin(track: Schemas["TrackUid"], at: number): void {
     this.#play = { id: crypto.randomUUID(), track, seq: 0 };
@@ -37,10 +39,19 @@ export class PlayLog {
     void this.flush();
   }
 
+  #owes(): boolean {
+    return this.#more;
+  }
+
   /** Send what is kept. A play the server refuses for good is dropped, with a warning. */
   async flush(): Promise<void> {
-    if (this.#sending) return;
+    if (this.#sending) {
+      this.#more = true;
+      return;
+    }
     this.#sending = true;
+    this.#more = false;
+    let reached = false;
     try {
       const keys = Object.keys(localStorage).filter((k) => k.startsWith(PREFIX));
       for (const key of keys) {
@@ -58,10 +69,12 @@ export class PlayLog {
         if (rest.length === 0) localStorage.removeItem(key);
         else localStorage.setItem(key, JSON.stringify(rest));
       }
+      reached = true;
     } catch {
       // Offline: the next event or start tries again.
     } finally {
       this.#sending = false;
     }
+    if (reached && this.#owes()) await this.flush();
   }
 }

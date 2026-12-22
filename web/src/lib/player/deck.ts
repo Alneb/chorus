@@ -47,6 +47,8 @@ interface Hears {
   buffered: (percent: number | undefined) => void;
   ended: () => void;
   failed: () => void;
+  /** What was loaded to come next can't be had; it is no longer prepared. */
+  unready: (why: string) => void;
 }
 
 interface Slot {
@@ -117,8 +119,15 @@ export class Deck {
     on("ended", () => {
       this.hears.ended();
     });
-    on("error", () => {
-      this.hears.failed();
+    sound.addEventListener("error", () => {
+      if (slot.url === undefined) return;
+      if (slot === this.#now) {
+        this.hears.failed();
+        return;
+      }
+      // An element says only once that it failed. Put on later, it would be silent without a word.
+      slot.url = undefined;
+      this.hears.unready(sound.error?.message ?? "");
     });
     return slot;
   }
@@ -129,6 +138,16 @@ export class Deck {
 
   get paused(): boolean {
     return this.#now.sound.paused;
+  }
+
+  /** The song that is on has ended. */
+  get over(): boolean {
+    return this.#now.sound.ended;
+  }
+
+  /** The song that is on can't sound until it is put on again. */
+  get broken(): boolean {
+    return this.#now.sound.error !== null;
   }
 
   /** Load what probably comes next. */
@@ -149,7 +168,7 @@ export class Deck {
   put(url: string, at: number, mix = 0): void {
     this.#settle();
     const before = this.#now;
-    if (this.#next.url === url) {
+    if (this.#next.url === url && this.#next.sound.error === null) {
       [this.#now, this.#next] = [this.#next, this.#now];
     } else {
       before.url = url;

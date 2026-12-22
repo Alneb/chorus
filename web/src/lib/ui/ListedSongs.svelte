@@ -9,9 +9,9 @@
   import type { Source } from "../player";
   import StreamRow from "./StreamRow.svelte";
   /** `source`: the album, when it is here. `ranked`: songs of many albums, each with its cover and its
-   *  place in the list; `loose`: their covers alone. `shown`: how many of them; all play. */
-  interface Props { tracks: readonly Listed[]; cover: string | null | undefined; source?: Source; ranked?: boolean; loose?: boolean; shown?: number }
-  const { tracks, cover, source = { kind: "tracks" }, ranked = false, loose = false, shown }: Props = $props();
+   *  place in the list; `loose`: their covers alone. `shown`: how many of them; all play. `only`: which of them; all play. */
+  interface Props { tracks: readonly Listed[]; cover: string | null | undefined; source?: Source; ranked?: boolean; loose?: boolean; shown?: number; only?: (t: Listed) => boolean }
+  const { tracks, cover, source = { kind: "tracks" }, ranked = false, loose = false, shown, only }: Props = $props();
 
   /** `open`: a person is choosing. Closed, only the row's “?” tells there is something to choose. */
   interface Choice { offers: readonly Offer[]; said: string; open: boolean }
@@ -57,6 +57,7 @@
 
 <ul>
   {#each tracks.slice(0, shown) as t, i (key(t, i))}
+    {#if only?.(t) ?? true}
     {@const at = key(t, i)}
     {@const choice = choices[at]}
     <StreamRow title={t.title} artists={t.artists} {...ranked ? { rank: i + 1 } : loose ? {} : { number: t.number ?? null }} mark={t.play.kind === "ours" ? t.play.track.streamed : "some"} {...t.play.kind === "ours" ? { note: format(t.play.track) } : {}} cover={t.cover_url ?? cover}
@@ -70,6 +71,7 @@
           </button>
         {/each}
       </li>
+    {/if}
     {/if}
   {/each}
 </ul>
