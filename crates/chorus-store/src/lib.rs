@@ -15,6 +15,7 @@
 //!   database goes through its `wire_enum!` parser, and a value it doesn't know is a
 //!   [`StoreError::Corrupt`], never a silent default.
 
+mod album_from;
 mod album_order;
 mod album_save;
 mod artist_find;
@@ -46,9 +47,11 @@ mod like;
 mod links;
 mod listen_lookup;
 mod listen_stats;
+mod listing;
 mod loudness;
 mod lyrics;
 mod merge;
+mod merge_marks;
 mod origin;
 mod packed;
 mod picture;
@@ -67,6 +70,7 @@ mod sink;
 mod smart;
 mod suggestion;
 mod sync;
+mod title_key;
 mod track_order;
 mod uid;
 mod write;
@@ -118,6 +122,7 @@ pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, TextProgress, UnlinkedGroup};
 pub use listen_lookup::{RetryBefore, TextToLookUp};
 pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
+pub use listing::{ListFacts, ListScope, Named, PlayCounts};
 pub use loudness::Unmeasured;
 pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use merge::{
@@ -133,7 +138,7 @@ pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
-pub use scan::{ScanCounts, ScanId};
+pub use scan::{ScanCounts, ScanFound, ScanId};
 pub use scrobble::{
     Claimed, DeletedListen, ListenDelivery, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress,
     PlayRefusal, RecordingNames, StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,
@@ -239,6 +244,7 @@ impl Store {
             .connect_with(base.clone().create_if_missing(true).optimize_on_close(true, None))
             .await?;
         MIGRATOR.run(&writer).await?;
+        title_key::fill(&writer).await?;
 
         // Readers are opened up front (min = max): a lazily opened connection made the first API
         // request after start-up take ~1 s on the real library (measured 2026-12-08).

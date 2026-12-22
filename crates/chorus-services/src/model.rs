@@ -10,6 +10,8 @@ pub use chorus_store::{
     AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, GenreRow, HasUid, Keyset, PlaySource, Resolved, RowSource,
     TrackOrder, TrackRow, Years,
 };
+// lists in any order, and what an id names
+pub use chorus_store::{ListScope, Named, PlayCounts};
 // accounts
 pub use chorus_store::{DeviceRow, Disabled, GuestTrack, PasswordRow, SessionMethod, SessionRow, UserRow, UserSummary};
 // catalogue
@@ -24,7 +26,7 @@ pub use chorus_store::{FileScope, OpItem, OpRow};
 // curation and edits
 pub use chorus_store::{
     CreditRuleRow, Decision, Edit, EventFilter, EventRow, LibraryCounts, LinkCandidate, MbLookupCounts, MergeKind,
-    OutboxCount, ReviewFilter, ReviewOutcome, ReviewRow, ScanRow, Separate, SideFacts,
+    OutboxCount, ReviewFilter, ReviewOutcome, ReviewRow, ScanFound, ScanRow, Separate, SideFacts,
 };
 // songs fetched into the library
 pub use chorus_store::{DownloadRow, DownloadState};

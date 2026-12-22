@@ -218,6 +218,16 @@ pub(crate) async fn change_uid(conn: &mut SqliteConnection, change: &Change) -> 
         .await?)
 }
 
+/// Whether `uuid` named a row of `entity` that was deleted.
+pub(crate) async fn is_retired(conn: &mut SqliteConnection, entity: &str, uuid: Uuid) -> Result<bool> {
+    let found: Option<i64> = sqlx::query_scalar("SELECT 1 FROM retired_uid WHERE entity = ? AND uuid = ?")
+        .bind(entity)
+        .bind(uuid.to_string())
+        .fetch_optional(conn)
+        .await?;
+    Ok(found.is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec;
@@ -272,6 +282,26 @@ mod tests {
             .map(|e| e.uid)
             .collect();
         assert_eq!(deleted, [Some(pb.uuid()), Some(pa.uuid())]);
+    }
+
+    /// A file gone for good: the ids of its track and its copy can still be named.
+    #[tokio::test]
+    async fn deleted_tracks_and_copies_leave_their_uids() {
+        let (store, _dir) = store().await;
+        add_file(&store, &file("Sync/A/x/1.opus", "One", 1, Codec::Opus)).await;
+        let uids = "SELECT uuid FROM track UNION ALL SELECT uuid FROM copy";
+        let before: Vec<String> = sqlx::query_scalar(uids).fetch_all(store.reader()).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        // The copy goes with its file, the track with its last copy.
+        sqlx::query("DELETE FROM file").execute(tx.conn()).await.unwrap();
+        tx.settle_library().await.unwrap();
+        tx.commit().await.unwrap();
+        let retired: Vec<String> =
+            sqlx::query_scalar("SELECT uuid FROM retired_uid WHERE entity IN ('track', 'copy') ORDER BY entity DESC")
+                .fetch_all(store.reader())
+                .await
+                .unwrap();
+        assert_eq!((retired.len(), retired), (2, before));
     }
 
     /// Copies have public ids too (the format selector and the copy pin name them); they never merge.

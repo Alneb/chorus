@@ -1,13 +1,17 @@
 <script lang="ts">
-  import { search } from "../lib/data";
+  import { playlists, search } from "../lib/data";
+  import { count } from "../lib/format";
+  import { offline } from "../lib/offline.svelte";
   import { player } from "../lib/player";
   import { prefs } from "../lib/prefs.svelte";
-  import { arrangedFor } from "../lib/search";
+  import { arrangedFor, namedLists } from "../lib/search";
+  import { href } from "../lib/router.svelte";
   import { standing } from "../lib/standing.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
   import FoundOne from "../lib/ui/FoundOne.svelte";
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import Load from "../lib/ui/Load.svelte";
+  import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
   import SearchBox from "../lib/ui/SearchBox.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
@@ -18,6 +22,11 @@
   import { sorts } from "../lib/ui/sorting.svelte";
   import { trackKeys } from "../lib/view";
 
+  /** A search is worth showing without the playlists too. */
+  const found = async (q: string) => {
+    const [mine, lists] = await Promise.all([search(q), playlists().catch(() => undefined)]);
+    return { ...mine, playlists: lists?.playlists ?? [] };
+  };
   let elsewhere: { q: string; found: Shared } | undefined = $state.raw();
   /** What the services found for these words, unless only the library counts. */
   /** Songs beside the top result; the rest follow further down. */
@@ -35,9 +44,10 @@
 {:else}
   {#key words.settled}
     {@const q = words.settled}
-    <Load load={() => search(q)}>
+    <Load load={() => found(q)}>
       {#snippet children(r)}
         {@const here = arrangedFor(q, r)}
+        {@const lists = namedLists(q, r.playlists)}
         {@const tracks = sorts.arrange("search", here.tracks, trackKeys)}
         {@const play = (list: typeof tracks, i: number): void => { player.play({ kind: "search", query: q }, list.map((t) => t.id), i); }}
         {#if here.top !== undefined}
@@ -58,13 +68,23 @@
           </section>
         {/if}
         <Shelf title="Albums" albums={here.albums} more={more(q).albums} />
+        {#if lists.length > 0}
+          <section>
+            <h2>Playlists</h2>
+            <div class="artists lists">
+              {#each lists.slice(0, 12) as p (p.id)}
+                <a href={href({ page: "playlist", id: p.id })}><PlaylistPicture id={p.id} name={p.name} size={138} /><b class="cut">{p.name}</b><small class="cut">{count(p.entries, "song")}</small></a>
+              {/each}
+            </div>
+          </section>
+        {/if}
         {#if tracks.length > FIRST}
           <h2 class="songs">All songs <SortBy view="search" /></h2>
           <SongTable {tracks} play={(i) => { play(tracks, i); }} />
         {/if}
-        {#if !prefs.ownedOnly}
+        {#if !prefs.ownedOnly && !offline.away}
           <Streams {q} mine={r.tracks} artists={r.artists.map((a) => a.name)} choice={sorts.of("search")} share={(found) => { elsewhere = { q, found }; }} />
-        {:else if r.tracks.length + r.albums.length + r.artists.length === 0}
+        {:else if r.tracks.length + r.albums.length + r.artists.length + lists.length === 0}
           <p class="none">Nothing like that in your library.</p>
         {/if}
       {/snippet}
@@ -111,6 +131,16 @@
     overflow-x: auto;
     padding: 2px 28px 10px;
     scrollbar-width: none;
+  }
+  .lists a {
+    display: grid;
+    min-width: 0;
+  }
+  .lists b {
+    margin-top: 8px;
+  }
+  .lists small {
+    color: var(--ink-soft);
   }
   .else {
     min-width: 0;

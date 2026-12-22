@@ -48,5 +48,5 @@ Two messages on `GET /api/events` ([SYNC](../design/SYNC.md)); `chorus-api/src/f
 [CLIENT-CORE](../design/CLIENT-CORE.md) §Sync: one full copy an hour for being far behind, then paging; `Retry-After`, jitter, and about a minute of tries.
 
 ## Open
-- The number of discs is not known when a download is named, so disc 1 of a two-disc album gets no disc number [G-423].
+- ~~The number of discs is not known when a download is named, so disc 1 of a two-disc album gets no disc number~~ Fixed: the edition's discs in the library are counted [G-423]. A song downloaded before chorus knows of a second disc still gets none.
 - The TUI ignores the two messages [G-420, G-421]. The app shows them: its page is the web's, and the core hands it every push.

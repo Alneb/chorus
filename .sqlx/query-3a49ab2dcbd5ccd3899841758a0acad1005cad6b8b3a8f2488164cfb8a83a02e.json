@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id AS \"id!: i64\", t.release_id AS \"release!: i64\", d.path AS \"dir!: String\", f.path AS \"path!: String\"\n               FROM copy c JOIN track t ON t.id = c.track_id JOIN file f ON f.id = c.file_id\n               JOIN library_dir d ON d.id = f.dir_id\n               WHERE c.loudness IS NULL AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n                 AND (t.release_id > ?1 OR (t.release_id = ?1 AND c.id > ?2))\n               ORDER BY t.release_id, c.id LIMIT ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "release!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "release_id"
+          }
+        }
+      },
+      {
+        "name": "dir!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "path!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3a49ab2dcbd5ccd3899841758a0acad1005cad6b8b3a8f2488164cfb8a83a02e"
+}

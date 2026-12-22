@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from phone import Missing, Phone
+from phone import APP, Missing, Phone
 
 Step = Callable[[Phone], None]
 STEPS: list[tuple[str, Step]] = []
@@ -252,7 +252,8 @@ def a_playlist(p: Phone) -> None:
 def a_smart_playlist(p: Phone) -> None:
     library(p)
     p.tap("Playlists")
-    p.tap("New smart playlist")
+    p.tap("New")
+    p.tap("New smart playlist, filled by rules")
     p.type("Name", "By year")
     p.tap("Make it")
     p.see("Love: loved")
@@ -300,6 +301,31 @@ def the_library(p: Phone) -> None:
 
 
 @step
+def how_a_list_is_looked_at(p: Phone) -> None:
+    library(p)
+    p.tap("Albums")
+    p.tap("Date added, newest first")
+    p.see("The one in use turns round.")
+    look(p, "sort")
+    p.tap("Title, A–Z")
+    p.tap("Show lines")
+    p.see("Show covers")
+    look(p, "library-lines")
+    p.tap("Title, A–Z")
+    p.see("The one in use turns round.")
+    p.tap("Title, A–Z", last=True)
+    p.see("Title, Z–A")
+    p.tap("Show covers")
+    p.tap("Songs")
+    p.see("Letters")
+    look(p, "library-letters")
+    p.tap("Only what you love")
+    look(p, "library-loved")
+    p.tap("Only what you love")
+    p.see("Letters")
+
+
+@step
 def an_artist(p: Phone) -> None:
     library(p)
     p.tap("Artists")
@@ -337,10 +363,15 @@ def discover(p: Phone) -> None:
 def settings(p: Phone) -> None:
     p.tap("Settings")
     look(p, "settings")
-    p.scroll_tap("6 seconds")
-    p.scroll_tap("More bass")
+    p.scroll_tap("Songs run into each other")
+    look(p, "settings-choice")
+    p.tap("6 seconds")
+    p.see("6 seconds")
+    p.scroll_tap("Equalizer")
+    p.tap("More bass")
+    p.see("More bass")
     look(p, "settings-sound")
-    for row in ("How music is sent", "When a song has several files", "In your library", "Your devices"):
+    for row in ("How music is sent", "When a song has several files", "Your devices", "In your library"):
         p.reach(row)
         look(p, "settings-" + row.split()[0].lower())
     p.scroll_tap("Bring in your listens")
@@ -350,6 +381,41 @@ def settings(p: Phone) -> None:
     p.scroll_tap("Scrobbling")
     p.see("ListenBrainz")
     look(p, "scrobbling")
+
+
+@step
+def a_car_looks_through_the_library(p: Phone) -> None:
+    """Over Android's media browser, as Android Auto does."""
+    p.shell(f"am start -n {APP}/org.chorus.android.CarActivity")
+    p.see("Playlists", 20)
+    p.tap("Home")
+    p.see("Shuffle everything")
+    look(p, "car")
+    p.back()
+    p.shell(f"am start -n {APP}/org.chorus.android.CarActivity")
+    p.tap("Albums", 20)
+    p.scroll_tap("Bone Dry")
+    playing(p)
+    p.back()
+
+
+@step
+def play_on_a_headset_after_the_app_is_gone(p: Phone) -> None:
+    play_album(p, "First Light", "Morning")
+    p.shell("input keyevent 3")
+    # Gone at once, as when Android takes the memory back.
+    p.shell(f"run-as {APP} sh -c 'kill -9 $(pidof {APP})'")
+    time.sleep(3)
+    if p.playing_at() is not None:
+        raise Missing("the app wasn't gone")
+    p.shell("cmd statusbar expand-settings")
+    time.sleep(3)
+    look(p, "lock-screen-resume")
+    p.shell("cmd statusbar collapse")
+    p.shell("input keyevent 126")
+    playing(p)
+    p.start()
+    home(p)
 
 
 @step
@@ -385,14 +451,27 @@ def kept_songs_play_offline(p: Phone) -> None:
         p.start()
         p.see("Shuffle what is here", 30)
         # The library lists by itself what can be heard.
+        p.see("Bone Dry")
+        look(p, "home-offline")
         library(p)
         p.gone("First Light")
+        # A playlist made without the server is there at once.
+        p.tap("Playlists")
+        p.tap("New")
+        p.tap("New playlist")
+        p.type("Name", "Tunnel")
+        p.tap("Make it")
+        p.see("More about Tunnel")
+        look(p, "playlist-made-offline")
+        library(p)
+        p.tap("Albums")
         look(p, "library-offline")
         play_album(p, "Bone Dry", "Drift")
         look(p, "offline")
     finally:
         p.shell("svc wifi enable; svc data enable")
         time.sleep(3)
+    p.gone("No network", 40)
 
 
 def sign_in(p: Phone, url: str) -> None:

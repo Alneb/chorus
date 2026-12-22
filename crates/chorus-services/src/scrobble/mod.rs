@@ -65,8 +65,13 @@ pub struct NowPlaying {
 impl NowPlaying {
     /// Still current at `now`: within the track's length (or 10 minutes when unknown).
     fn current(&self, now: UnixMs) -> bool {
+        self.lasts_from(self.since, now)
+    }
+
+    /// Whether the track, still playing at `heard`, may be playing at `now`.
+    fn lasts_from(&self, heard: UnixMs, now: UnixMs) -> bool {
         let ttl = self.text.duration.map_or(NOW_PLAYING_TTL_MS, |d| i64::try_from(d.0).unwrap_or(i64::MAX));
-        now.0.saturating_sub(self.since.0) <= ttl
+        now.0.saturating_sub(heard.0) <= ttl
     }
 }
 
@@ -167,6 +172,17 @@ impl Scrobbles {
         listens: &[NewListen],
         cache: &mut resolve::FindCache,
     ) -> Result<Vec<ListenInsert>, ScrobbleError> {
+        self.submit_import(listens, cache, false).await
+    }
+
+    /// [`Self::submit_with`] for an import, whose listens stay here unless it asks to `forward` them
+    /// (owner: opt-in per import) [G-080]. One already imported without it is then sent on too.
+    pub async fn submit_import(
+        &self,
+        listens: &[NewListen],
+        cache: &mut resolve::FindCache,
+        forward: bool,
+    ) -> Result<Vec<ListenInsert>, ScrobbleError> {
         // Resolve first (reads only), so a link can also catch a duplicate spelled differently.
         let mut found = Vec::with_capacity(listens.len());
         for l in listens {
@@ -181,12 +197,16 @@ impl Scrobbles {
         let mut tx = self.store.write().await?;
         let mut out = Vec::with_capacity(listens.len());
         for (l, link) in listens.iter().zip(&found) {
-            out.push(tx.insert_listen(l, None, link.as_ref()).await?);
+            let stored = tx.insert_listen(l, None, link.as_ref()).await?;
+            if forward && let Some(id) = stored.id() {
+                tx.forward_import(id).await?;
+            }
+            out.push(stored);
         }
         tx.commit().await?;
         let inserted = out.iter().filter(|r| matches!(r, ListenInsert::Inserted(_))).count();
-        let forwarded =
-            listens.iter().zip(&out).any(|(l, r)| l.origin.forwarded() && matches!(r, ListenInsert::Inserted(_)));
+        let forwarded = forward
+            || listens.iter().zip(&out).any(|(l, r)| l.origin.forwarded() && matches!(r, ListenInsert::Inserted(_)));
         if forwarded {
             self.outbox_wake.notify_one();
         }
@@ -287,11 +307,13 @@ impl Scrobbles {
         }
         if v.ended.is_some() {
             self.clear_now_playing_if(user, &facts.text);
-        } else {
-            self.set_now_playing(
-                user,
-                NowPlaying { text: facts.text, device, since: v.started_at.unwrap_or(UnixMs(0)) },
-            );
+        } else if let Some(last) = events.iter().map(|e| e.at).max() {
+            let playing = NowPlaying { text: facts.text, device, since: v.started_at.unwrap_or(last) };
+            // A phone that was offline sends plays of days ago, some without their end: they are
+            // not playing now. Judged by the newest event, so one resumed after a long pause is.
+            if playing.lasts_from(last, now()) {
+                self.set_now_playing(user, playing);
+            }
         }
         Ok(PlayResult {
             play,

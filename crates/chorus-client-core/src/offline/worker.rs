@@ -2,8 +2,9 @@
 //!
 //! Each turn: read what the pins want (only after a change), drop what nothing wants, start
 //! downloads up to [`AT_ONCE`], publish the view, then wait for a download, a change, the queue
-//! or a retry. A server that can't be reached pauses everything for [`PAUSE`]; a song it refuses
-//! (gone, no `stream` scope) is left alone until the library changes.
+//! or a retry. A server that can't be reached pauses everything for [`PAUSE`]; a song it can't send (a
+//! broken file) waits that long by itself; one it refuses (gone, no `stream` scope) is left alone until the
+//! library changes.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -11,6 +12,7 @@ use std::time::Duration;
 
 use chorus_domain::id::TrackUid;
 use chorus_domain::quality::Quality;
+use reqwest::StatusCode;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
@@ -18,7 +20,7 @@ use tracing::{debug, info, warn};
 
 use super::fetch::{DownloadError, from_server, from_youtube, remove};
 use super::{AHEAD, Kept, Offline, OfflineFile, OfflineView, Parts, Pin};
-use crate::api::Admission;
+use crate::api::{Admission, Failure};
 use crate::cover::Of;
 use crate::library::Library;
 use crate::line::Reach;
@@ -36,6 +38,8 @@ const PARTS_KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
 enum Verdict {
     /// Leave everything for a while.
     Pause,
+    /// Leave this song for a while; the others go on.
+    Wait,
     /// Only this song: skip it until the library changes.
     Skip,
 }
@@ -43,11 +47,14 @@ enum Verdict {
 impl DownloadError {
     fn verdict(&self) -> Verdict {
         match self {
+            // The server is there and fails at this one: a file it can't read held up every song after it.
+            Self::Api(Failure::Status { status, .. }) if *status == StatusCode::INTERNAL_SERVER_ERROR => Verdict::Wait,
             Self::Api(f) => match f.admission() {
                 Admission::Retry | Admission::HoldForCredentials => Verdict::Pause,
                 Admission::Refused => Verdict::Skip,
             },
-            Self::Cut | Self::Disk(_) | Self::Mirror(_) => Verdict::Pause,
+            Self::Cut => Verdict::Wait,
+            Self::Disk(_) | Self::Mirror(_) => Verdict::Pause,
             Self::NoScope => Verdict::Skip,
         }
     }
@@ -76,6 +83,7 @@ pub(crate) fn spawn(parts: Parts, feeds: Feeds) -> Offline {
             looked: false,
             ahead: Vec::new(),
             skipped: BTreeMap::new(),
+            waiting: HashMap::new(),
             paused: None,
             problem: None,
             jobs: JoinSet::new(),
@@ -114,6 +122,8 @@ struct Worker {
     ahead: Vec<TrackUid>,
     /// Songs that couldn't be fetched, and why.
     skipped: BTreeMap<TrackUid, String>,
+    /// Songs that failed by themselves, and until when each is left alone.
+    waiting: HashMap<TrackUid, Instant>,
     paused: Option<Instant>,
     problem: Option<String>,
     jobs: JoinSet<Finished>,
@@ -154,6 +164,7 @@ impl Worker {
             }
             () = news.changed.notified() => {
                 self.paused = None;
+                self.waiting.clear();
                 return Some(true);
             }
             r = news.feeds.sync.changed() => {
@@ -171,6 +182,9 @@ impl Worker {
                 }
             }
             () = sleep_until(self.paused), if self.paused.is_some() => self.paused = None,
+            () = sleep_until(self.waiting.values().min().copied()), if !self.waiting.is_empty() => {
+                self.waiting.retain(|_, until| *until > Instant::now());
+            }
         }
         Some(false)
     }
@@ -235,6 +249,7 @@ impl Worker {
             .iter()
             .chain(&self.wanted)
             .filter(|t| !self.here.contains_key(t) && !self.running.contains(t) && !self.skipped.contains_key(t))
+            .filter(|t| !self.waiting.contains_key(t))
             .take(AT_ONCE.saturating_sub(self.jobs.len()))
             .copied()
             .collect();
@@ -365,6 +380,9 @@ impl Worker {
                 self.problem = self.parts.api.line().away().is_none().then(|| e.to_string());
                 match e.verdict() {
                     Verdict::Pause => self.paused = Some(Instant::now() + PAUSE),
+                    Verdict::Wait => {
+                        self.waiting.insert(track, Instant::now() + PAUSE);
+                    }
                     Verdict::Skip => {
                         self.skipped.insert(track, e.to_string());
                     }

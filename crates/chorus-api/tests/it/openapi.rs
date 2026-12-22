@@ -4,6 +4,8 @@
 //! After an intended API change: `CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::`, then
 //! review the diff of `docs/api/openapi.json` like code.
 
+use std::collections::btree_map::Entry;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use serde_json::Value;
@@ -209,4 +211,68 @@ fn schemas_in(text: &str) -> Vec<String> {
         derives = line.contains("ToSchema") || (derives && (line.starts_with('#') || line.starts_with("//")));
     }
     out
+}
+
+/// What a client mirrors: the answers `chorus_client_core::mirror::Doc` keeps.
+const MIRRORED: [&str; 14] = [
+    "ReleaseGroupPage",
+    "EditionPage",
+    "RecordingPage",
+    "CopyList",
+    "ArtistProfile",
+    "PlaylistDetail",
+    "PlaylistList",
+    "LikeDto",
+    "StarDto",
+    "RatingDto",
+    "ExclusionDto",
+    "QueueDto",
+    "UserSettingsDto",
+    "CopyRuleDto",
+];
+
+/// `v` as text, its keys sorted and what is only said about it left out; `named` gets the schemas it uses.
+fn shape_of(v: &Value, named: &mut Vec<String>) -> String {
+    match v {
+        Value::Object(m) => {
+            let mut keys: Vec<_> = m.iter().filter(|(k, _)| *k != "description" && *k != "example").collect();
+            keys.sort_by_key(|(k, _)| *k);
+            let mut out = String::from("{");
+            for (k, v) in keys {
+                if let ("$ref", Some(to)) = (k.as_str(), v.as_str()) {
+                    named.push(to.rsplit('/').next().unwrap().to_owned());
+                }
+                let (name, shape) = (Value::from(k.as_str()), shape_of(v, named));
+                write!(out, "{name}:{shape},").unwrap();
+            }
+            out + "}"
+        }
+        Value::Array(a) => {
+            let items: String = a.iter().map(|v| shape_of(v, named) + ",").collect();
+            format!("[{items}]")
+        }
+        v => v.to_string(),
+    }
+}
+
+/// A mirrored answer with a new field reaches the clients' old copies only when this number moves.
+#[test]
+fn the_mirror_shape_says_what_clients_keep() {
+    let spec = spec();
+    let mut todo: Vec<String> = MIRRORED.iter().map(|&n| n.to_owned()).collect();
+    let mut shapes = std::collections::BTreeMap::<String, String>::new();
+    while let Some(name) = todo.pop() {
+        let Entry::Vacant(new) = shapes.entry(name) else { continue };
+        let schema = &spec["components"]["schemas"][new.key()];
+        assert!(schema.is_object(), "no schema named {}", new.key());
+        new.insert(shape_of(schema, &mut todo));
+    }
+    // FNV-1a.
+    let text: String = shapes.into_iter().map(|(name, shape)| name + &shape).collect();
+    let shape = text.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    assert_eq!(
+        shape,
+        chorus_wire::sync::MIRROR_SHAPE,
+        "what clients mirror changed: set chorus_wire::sync::MIRROR_SHAPE to {shape:#010x}, so they copy it again"
+    );
 }

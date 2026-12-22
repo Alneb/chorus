@@ -396,6 +396,16 @@ impl WriteTx {
         })
     }
 
+    /// The event was a split, or a question answered "no" (`reject.rs`).
+    pub(super) async fn after_separate_undo(&mut self, payload: &Value) -> Result<()> {
+        if let Some(item) = payload["review"].as_i64() {
+            return self.after_refusal_undo(item, payload).await;
+        }
+        self.settle_library().await?;
+        self.record_separated(payload);
+        Ok(())
+    }
+
     /// Sync changes for a split or its undo: both sides, and the editions they show on.
     pub(super) fn record_separated(&mut self, payload: &Value) {
         let (from, into) = (payload["from"].as_i64().unwrap_or_default(), payload["into"].as_i64().unwrap_or_default());

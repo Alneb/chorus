@@ -11,6 +11,8 @@
 //! Member changes and deletes are not ops: they stay online-only, because a late replay could undo
 //! someone else's change. Only its owner renames a playlist, so a late rename undoes nobody else's.
 
+use std::sync::Arc;
+
 use chorus_domain::id::{ArtistUid, PlaylistEntryUid, PlaylistUid, RecordingUid, ReleaseGroupUid, Uid};
 use chorus_domain::like::Feeling;
 use chorus_domain::rating::{ExclusionScope, Stars};
@@ -22,6 +24,7 @@ use chorus_wire::playlists::PlaylistPatch;
 use chorus_wire::song::SongIs;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
+use sqlx::sqlite::SqliteRow;
 use tracing::{info, warn};
 
 mod asked;
@@ -250,10 +253,14 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
     }
 }
 
-/// The ops still waiting, oldest first, applied again (after a sync wrote the server's answers).
+/// The ops still waiting, oldest first, applied again (after a sync wrote the server's answers). One this
+/// version can't read shows nothing; [`Writes::flush`] sets it aside.
 pub async fn reapply(tx: &mut MirrorTx) -> Result<(), MirrorError> {
-    for (_, op, at) in tx.pending_ops().await? {
-        apply(tx, &op, at).await?;
+    let rows = sqlx::query("SELECT op, created_at FROM write_outbox ORDER BY seq").fetch_all(tx.conn()).await?;
+    for r in rows {
+        if let Ok(op) = op_of(r.try_get(0)?) {
+            apply(tx, &op, UnixMs(r.try_get(1)?)).await?;
+        }
     }
     Ok(())
 }
@@ -291,11 +298,13 @@ pub struct FlushReport {
 #[derive(Debug, Clone)]
 pub struct Writes {
     mirror: Mirror,
+    /// One sender at a time: two would send each op twice, and an older one after a newer.
+    sending: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Writes {
     pub fn new(mirror: Mirror) -> Self {
-        Self { mirror }
+        Self { mirror, sending: Arc::default() }
     }
 
     /// Queue `op` and apply it to the mirror, in one transaction.
@@ -308,78 +317,120 @@ impl Writes {
         Ok(seq)
     }
 
+    /// The ops waiting, oldest first (those this version can read).
     pub async fn pending(&self) -> Result<Vec<Pending>, MirrorError> {
-        let mut tx = self.mirror.write().await?;
-        let ops = tx.pending_ops().await?;
-        tx.commit().await?;
-        Ok(ops.into_iter().map(|(seq, op, created_at)| Pending { seq, op, created_at }).collect())
+        let rows = sqlx::query("SELECT seq, op, created_at FROM write_outbox ORDER BY seq")
+            .fetch_all(self.mirror.pool())
+            .await?;
+        readable(&rows, Pending::of)
     }
 
+    /// The ops the server refused, with its reason (those this version can read).
     pub async fn refused(&self) -> Result<Vec<Refused>, MirrorError> {
         let rows = sqlx::query("SELECT seq, op, created_at, reason, refused_at FROM write_outbox_refused ORDER BY seq")
             .fetch_all(self.mirror.pool())
             .await?;
-        rows.iter()
-            .map(|r| {
-                Ok(Refused {
-                    pending: Pending {
-                        seq: r.try_get(0)?,
-                        op: op_of(r.try_get(1)?)?,
-                        created_at: UnixMs(r.try_get(2)?),
-                    },
-                    reason: r.try_get(3)?,
-                    refused_at: UnixMs(r.try_get(4)?),
-                })
-            })
-            .collect()
+        readable(&rows, |r| {
+            Ok(Refused { pending: Pending::of(r)?, reason: r.try_get(3)?, refused_at: UnixMs(r.try_get(4)?) })
+        })
+    }
+
+    /// How many wait, and how many were refused.
+    pub async fn counts(&self) -> Result<(u32, u32), MirrorError> {
+        let (waiting, refused): (i64, i64) =
+            sqlx::query_as("SELECT (SELECT count(*) FROM write_outbox), (SELECT count(*) FROM write_outbox_refused)")
+                .fetch_one(self.mirror.pool())
+                .await?;
+        let n = |v: i64| u32::try_from(v).unwrap_or(u32::MAX);
+        Ok((n(waiting), n(refused)))
+    }
+
+    /// Why the server refused op `seq`, if it did.
+    pub async fn why_refused(&self, seq: i64) -> Result<Option<String>, MirrorError> {
+        Ok(sqlx::query_scalar("SELECT reason FROM write_outbox_refused WHERE seq = ?")
+            .bind(seq)
+            .fetch_optional(self.mirror.pool())
+            .await?)
     }
 
     /// Send the queue in order. Each op leaves the queue once the server took it; a refused one
     /// is set aside with the reason; an unreachable server or a credentials problem stops the
     /// flush with the rest kept. Sync afterwards to read the server's truth.
     pub async fn flush(&self, api: &Api) -> Result<FlushReport, MirrorError> {
+        let _alone = self.sending.lock().await;
         let mut report = FlushReport::default();
-        let pending = self.pending().await?;
-        let total = u32::try_from(pending.len()).unwrap_or(u32::MAX);
-        for p in pending {
-            match p.op.send(api).await {
-                Ok(()) => {
+        loop {
+            let oldest: Option<(i64, String)> = sqlx::query_as("SELECT seq, op FROM write_outbox ORDER BY seq LIMIT 1")
+                .fetch_optional(self.mirror.pool())
+                .await?;
+            let Some((seq, json)) = oldest else { break };
+            let op = match op_of(&json) {
+                Ok(op) => op,
+                Err(e) => {
+                    self.set_aside(seq, &e.to_string()).await?;
+                    report.refused += 1;
+                    continue;
+                }
+            };
+            let failed = match op.send(api).await {
+                // Taken, by a server that says more about it than this version understands.
+                Ok(()) | Err(Failure::Unknown(_)) => {
                     sqlx::query("DELETE FROM write_outbox WHERE seq = ?")
-                        .bind(p.seq)
+                        .bind(seq)
                         .execute(&*self.mirror.writing().await)
                         .await?;
                     report.sent += 1;
+                    continue;
                 }
-                Err(e) => match refusal(&p.op, &e) {
-                    Admission::Refused => {
-                        report.undo.extend(p.op.changes());
-                        warn!(seq = p.seq, error = %e, "write outbox: the server refused an op; set aside");
-                        let turn = self.mirror.writing().await;
-                        let mut tx = turn.begin().await?;
-                        sqlx::query(
-                            "INSERT INTO write_outbox_refused (seq, op, created_at, reason, refused_at)
-                             SELECT seq, op, created_at, ?, ? FROM write_outbox WHERE seq = ?",
-                        )
-                        .bind(e.to_string())
-                        .bind(now().0)
-                        .bind(p.seq)
-                        .execute(&mut *tx)
-                        .await?;
-                        sqlx::query("DELETE FROM write_outbox WHERE seq = ?").bind(p.seq).execute(&mut *tx).await?;
-                        tx.commit().await?;
-                        report.refused += 1;
-                    }
-                    stop @ (Admission::Retry | Admission::HoldForCredentials) => {
-                        info!(seq = p.seq, error = %e, "write outbox: stopped; the rest waits");
-                        report.stopped = Some(stop);
-                        break;
-                    }
-                },
+                Err(e) => e,
+            };
+            match refusal(&op, &failed) {
+                Admission::Refused => {
+                    self.set_aside(seq, &failed.to_string()).await?;
+                    report.undo.extend(op.changes());
+                    report.refused += 1;
+                }
+                stop @ (Admission::Retry | Admission::HoldForCredentials) => {
+                    info!(seq, error = %failed, "write outbox: stopped; the rest waits");
+                    report.stopped = Some(stop);
+                    break;
+                }
             }
         }
-        report.left = total - report.sent - report.refused;
+        report.left = self.counts().await?.0;
         Ok(report)
     }
+
+    /// Out of the queue, kept with why.
+    async fn set_aside(&self, seq: i64, why: &str) -> Result<(), MirrorError> {
+        warn!(seq, why, "write outbox: an op the server doesn't take; set aside");
+        let turn = self.mirror.writing().await;
+        let mut tx = turn.begin().await?;
+        sqlx::query(
+            "INSERT INTO write_outbox_refused (seq, op, created_at, reason, refused_at)
+             SELECT seq, op, created_at, ?, ? FROM write_outbox WHERE seq = ?",
+        )
+        .bind(why)
+        .bind(now().0)
+        .bind(seq)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("DELETE FROM write_outbox WHERE seq = ?").bind(seq).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+impl Pending {
+    /// A row of `seq, op, created_at`.
+    fn of(r: &SqliteRow) -> Result<Self, MirrorError> {
+        Ok(Self { seq: r.try_get(0)?, op: op_of(r.try_get(1)?)?, created_at: UnixMs(r.try_get(2)?) })
+    }
+}
+
+/// `rows` without those written by another version, which this one can't read.
+fn readable<T>(rows: &[SqliteRow], of: impl Fn(&SqliteRow) -> Result<T, MirrorError>) -> Result<Vec<T>, MirrorError> {
+    rows.iter().map(of).filter(|r| !matches!(r, Err(MirrorError::Corrupt(_)))).collect()
 }
 
 /// What to do about an op the server didn't take. A playlist the person may no longer change is a
@@ -401,11 +452,5 @@ impl MirrorTx {
             .fetch_one(self.conn())
             .await?;
         Ok(seq)
-    }
-
-    async fn pending_ops(&mut self) -> Result<Vec<(i64, Op, UnixMs)>, MirrorError> {
-        let rows =
-            sqlx::query("SELECT seq, op, created_at FROM write_outbox ORDER BY seq").fetch_all(self.conn()).await?;
-        rows.iter().map(|r| Ok((r.try_get(0)?, op_of(r.try_get(1)?)?, UnixMs(r.try_get(2)?)))).collect()
     }
 }

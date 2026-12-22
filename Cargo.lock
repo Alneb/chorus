@@ -846,6 +846,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "chorus-jellyfin"
+version = "0.0.13"
+dependencies = [
+ "axum",
+ "chorus-auth",
+ "chorus-domain",
+ "chorus-services",
+ "chorus-store",
+ "http-body-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tower",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "chorus-lb"
 version = "0.0.13"
 dependencies = [
@@ -953,6 +972,7 @@ dependencies = [
  "chorus-api",
  "chorus-auth",
  "chorus-domain",
+ "chorus-jellyfin",
  "chorus-lb",
  "chorus-metadata",
  "chorus-metadata-sources",
@@ -963,6 +983,7 @@ dependencies = [
  "chorus-wire",
  "chrono",
  "clap",
+ "hex",
  "lofty",
  "notify",
  "reqwest",
@@ -1005,6 +1026,7 @@ dependencies = [
  "tower",
  "tower-http 0.7.1",
  "tracing",
+ "uuid",
  "walkdir",
  "webp",
  "xspf",

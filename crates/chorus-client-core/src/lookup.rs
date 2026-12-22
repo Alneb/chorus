@@ -11,6 +11,7 @@
 //! * Turned away twice, or failing [`FAILURES`] times in a row, the app leaves YouTube alone for
 //!   [`REST`] and everything goes through the server.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -22,9 +23,11 @@ use reqwest::{StatusCode, Url};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use thiserror::Error;
+use tokio::sync::OnceCell;
 use tracing::{debug, info};
 
 use crate::api::Api;
+use crate::audio::Hears;
 
 /// The most bytes asked for in one request (yt-dlp's number: YouTube slows down more).
 pub const PART: u64 = 10 * 1024 * 1024;
@@ -34,6 +37,8 @@ const DEADLINE: Duration = Duration::from_secs(5);
 const MAX_WAIT: Duration = Duration::from_secs(3);
 const REST: Duration = Duration::from_secs(15 * 60);
 const FAILURES: u32 = 3;
+/// How long an address found is used again. It holds for six hours, but only on the network it was asked from.
+const KEPT: Duration = Duration::from_secs(10 * 60);
 /// An answer is some 200 KB.
 const MAX_ANSWER: usize = 4 << 20;
 
@@ -87,7 +92,11 @@ struct Inner {
     /// Who YouTube says we are. Kept in memory only: each start is somebody new.
     visitor: Mutex<Option<String>>,
     state: Mutex<State>,
+    /// What was asked lately, answered or not yet: who asks for the same song waits for that answer.
+    lately: Mutex<HashMap<TrackUid, (Instant, Answer)>>,
 }
+
+type Answer = Arc<OnceCell<Option<Found>>>;
 
 #[derive(Debug, Default)]
 struct State {
@@ -119,11 +128,56 @@ impl LookUps {
         // Only a broken TLS set-up fails here, and then the server's own client failed before.
         let http =
             reqwest::Client::builder().connect_timeout(DEADLINE).read_timeout(DEADLINE * 4).build().unwrap_or_default();
-        Self(Arc::new(Inner { http, stand_in, visitor: Mutex::default(), state: Mutex::default() }))
+        Self(Arc::new(Inner {
+            http,
+            stand_in,
+            visitor: Mutex::default(),
+            state: Mutex::default(),
+            lately: Mutex::default(),
+        }))
+    }
+
+    /// Somebody is about to play `track`: ask now, so [`Self::find`] has the answer sooner.
+    pub fn soon(&self, api: &Api, track: TrackUid, provider: ProviderId) {
+        let (this, api) = (self.clone(), api.clone());
+        tokio::spawn(async move { this.find(&api, track, provider).await });
     }
 
     /// `track`'s stream, got without the server; `None`: ask the server for it.
     pub async fn find(&self, api: &Api, track: TrackUid, provider: ProviderId) -> Option<Found> {
+        let answer = {
+            let mut lately = lock(&self.0.lately);
+            lately.retain(|_, (at, _)| at.elapsed() < KEPT);
+            lately.entry(track).or_insert_with(|| (Instant::now(), Answer::default())).1.clone()
+        };
+        let found = answer.get_or_init(|| self.look_up(api, track, provider)).await.clone();
+        if found.is_none() {
+            self.forget(track);
+        }
+        found
+    }
+
+    fn forget(&self, track: TrackUid) {
+        lock(&self.0.lately).remove(&track);
+    }
+
+    /// What the player tells of `track`'s address when it reads it: only then it is known to work.
+    pub fn hears(&self, track: TrackUid) -> Hears {
+        let this = self.clone();
+        Hears(Arc::new(move |well| this.read(track, well)))
+    }
+
+    /// `track`'s address was read, or refused.
+    pub(crate) fn read(&self, track: TrackUid, well: bool) {
+        if well {
+            lock(&self.0.state).failures = 0;
+            return;
+        }
+        self.forget(track);
+        self.failed(false);
+    }
+
+    async fn look_up(&self, api: &Api, track: TrackUid, provider: ProviderId) -> Option<Found> {
         if !matches!(provider, ProviderId::YtMusic | ProviderId::YouTube) || self.resting(api) {
             return None;
         }
@@ -176,23 +230,25 @@ impl LookUps {
 
     /// Learn from an answer: whether to go on, and whether the server may leave streams to us.
     fn settle(&self, api: &Api, out: &Result<Found, LookUpError>) {
-        let mut st = lock(&self.0.state);
         match out {
-            Ok(_) => {
-                *st = State::default();
-                api.set_looks_up(true);
-            }
+            Ok(_) => api.set_looks_up(true),
             // YouTube works, this song doesn't.
             Err(LookUpError::NotThisOne(_)) => {}
-            Err(e) => {
-                st.failures += 1;
-                if st.failures >= FAILURES || matches!(e, LookUpError::TurnedAway(_)) {
-                    info!(minutes = REST.as_secs() / 60, "look-up: leaving YouTube alone; the server asks for a while");
-                    *st = State { failures: 0, resting_until: Some(Instant::now() + REST) };
-                    api.set_looks_up(false);
-                }
-            }
+            Err(e) if self.failed(matches!(e, LookUpError::TurnedAway(_))) => api.set_looks_up(false),
+            Err(_) => {}
         }
+    }
+
+    /// One more failure; `true` when YouTube is left alone from now on.
+    fn failed(&self, turned_away: bool) -> bool {
+        let mut st = lock(&self.0.state);
+        st.failures += 1;
+        let enough = turned_away || st.failures >= FAILURES;
+        if enough {
+            info!(minutes = REST.as_secs() / 60, "look-up: leaving YouTube alone; the server asks for a while");
+            *st = State { failures: 0, resting_until: Some(Instant::now() + REST) };
+        }
+        enough
     }
 
     /// The first client that gets the video; else what the last one was told.
@@ -225,9 +281,12 @@ impl LookUps {
         if matches!(answer, Err(LookUpError::TurnedAway(_))) {
             lock(&self.0.visitor).take();
         }
-        let (url, wait) = answer?;
+        let ((url, bytes), wait) = answer?;
         tokio::time::sleep(wait).await;
-        self.check(url).await
+        match bytes {
+            Some(bytes) => Ok(Found { url, bytes }),
+            None => self.check(url).await,
+        }
     }
 
     /// A name for this visitor, from YouTube.
@@ -244,7 +303,7 @@ impl LookUps {
         video: &str,
         client: &LookUpClientDto,
         visitor: &str,
-    ) -> Result<(String, Duration), LookUpError> {
+    ) -> Result<(Sound, Duration), LookUpError> {
         let mut body = json!({
             "videoId": video,
             "contentCheckOk": true,
@@ -318,7 +377,7 @@ impl LookUps {
         serde_json::from_slice(&bytes).map_err(|_| LookUpError::Shape("not the JSON we know"))
     }
 
-    /// One byte of it: an address that refuses us is found out before the player opens it.
+    /// One byte of it, for the length YouTube didn't say.
     async fn check(&self, url: String) -> Result<Found, LookUpError> {
         let resp = self.0.http.get(&url).header(RANGE, "bytes=0-0").send().await?;
         if resp.status() != StatusCode::PARTIAL_CONTENT {
@@ -376,6 +435,9 @@ struct Format {
     mime_type: String,
     #[serde(default)]
     bitrate: u64,
+    /// Written as text.
+    #[serde(default)]
+    content_length: Option<String>,
     /// A version with its loudness pressed flat.
     #[serde(default)]
     is_drc: bool,
@@ -391,9 +453,12 @@ struct AudioTrack {
     audio_is_default: bool,
 }
 
+/// An address, and how many bytes are there.
+type Sound = (String, Option<u64>);
+
 impl Player {
     /// The best sound as the server picks it: Opus first, then the most bits.
-    fn sound(self, stand_in: Option<&str>) -> Result<String, LookUpError> {
+    fn sound(self, stand_in: Option<&str>) -> Result<Sound, LookUpError> {
         let reason = self.playability_status.reason.unwrap_or_default();
         match self.playability_status.status.as_str() {
             "OK" => {}
@@ -408,10 +473,11 @@ impl Player {
             .filter(|f| f.audio_track.as_ref().is_none_or(|t| t.audio_is_default))
             .filter_map(|f| {
                 let url = f.url.filter(|u| from_youtube(u) || stand_in.is_some_and(|s| u.starts_with(s)))?;
-                Some(((f.mime_type.contains("opus"), f.bitrate), url))
+                let bytes = f.content_length.and_then(|n| n.parse().ok());
+                Some(((f.mime_type.contains("opus"), f.bitrate), (url, bytes)))
             })
             .max_by_key(|(rank, _)| *rank)
-            .map(|(_, url)| url)
+            .map(|(_, sound)| sound)
             .ok_or_else(|| LookUpError::NotThisOne("no sound this app can read".into()))
     }
 

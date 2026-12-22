@@ -23,6 +23,12 @@ impl Sinks<'_> {
         Ok(all.into_iter().filter(|s| s.enabled && s.state == AccountState::NeedsAuth).collect())
     }
 
+    /// `user`'s accounts that take no loves for want of Last.fm Pro [G-234] (one alert each).
+    pub async fn refusing_loves(&self, user: UserId) -> crate::error::Result<Vec<SinkSummary>> {
+        let all = self.store.user_sink_summaries(user).await?;
+        Ok(all.into_iter().filter(|s| s.enabled && s.loves_refused_at.is_some()).collect())
+    }
+
     pass! {
         fn user_sink_summaries(user: UserId) -> Vec<SinkSummary>;
         /// One of `user`'s accounts (another user's is `None`).

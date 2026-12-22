@@ -40,6 +40,7 @@ use tracing::{info, warn};
 
 use crate::art::{self, ArtCache};
 use crate::discover::{Discover, StreamCache};
+use crate::disk_cache::Part;
 use crate::library_writes::{LibraryWrite, permit};
 use crate::scans::Scans;
 use crate::transcode::{Source, Transcoder};
@@ -184,8 +185,8 @@ fn claim(into: &Path, placed: &Placed, ending: &str) -> Result<PathBuf, Trouble>
     Err(Trouble::Final("too many files of that name are there already"))
 }
 
-/// The facts a download's name is made from.
-pub fn facts<'a>(t: &'a TrackRow, album_artist: &'a str, provider: ProviderId) -> Facts<'a> {
+/// The facts a download's name is made from; `discs`: how many the album has.
+pub fn facts<'a>(t: &'a TrackRow, album_artist: &'a str, provider: ProviderId, discs: Option<u32>) -> Facts<'a> {
     Facts {
         source: source_folder(provider),
         album_artist,
@@ -194,7 +195,7 @@ pub fn facts<'a>(t: &'a TrackRow, album_artist: &'a str, provider: ProviderId) -
         title: &t.title,
         year: t.year.and_then(|y| u32::try_from(y).ok()),
         disc: t.disc,
-        discs: None,
+        discs,
         track: t.number,
         genre: t.genres.first().map(String::as_str),
     }
@@ -343,17 +344,6 @@ enum Trouble {
 
 fn later(e: impl std::fmt::Display) -> Trouble {
     Trouble::Later(e.to_string())
-}
-
-/// A file being made: removed when dropped, unless it was moved into place first (then it isn't
-/// there any more). A stopped download leaves nothing behind.
-#[derive(Debug)]
-struct Part(PathBuf);
-
-impl Drop for Part {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
 }
 
 /// A song's audio, made, with all its filing needs.
@@ -522,7 +512,8 @@ impl Fetcher {
         let folder = folder(&dirs, settings.download_dir.as_deref()).map_err(later)?;
         let album = self.store.album(track.album_id).await.map_err(later)?;
         let album_artist = album.as_ref().map_or(track.artist.as_str(), |a| a.artist.as_str()).to_owned();
-        let placed = settings.download_pattern().place(&facts(&track, &album_artist, stream.provider()));
+        let discs = self.store.disc_count(track.album_id).await.map_err(later)?;
+        let placed = settings.download_pattern().place(&facts(&track, &album_artist, stream.provider(), discs));
         let into = {
             let (folder, folders) = (folder.clone(), placed.folder());
             tokio::task::spawn_blocking(move || folder.make(&folders)).await.map_err(later)??
@@ -714,8 +705,11 @@ mod tests {
         assert_eq!(back.get_string(ItemKey::TrackTitle), Some("What is Life?"));
         assert_eq!(back.get_string(ItemKey::AlbumArtist), Some("George Harrison"));
         let pattern = chorus_domain::naming::NamePattern::parse(chorus_domain::download::DEFAULT_PATTERN).unwrap();
-        let placed = pattern.place(&facts(&t, "George Harrison", ProviderId::YtMusic));
-        assert_eq!(placed.display("opus"), "YTMusic/George Harrison/All Things- Must Pass (1970)/04 What is Life.opus");
+        let placed = |discs| pattern.place(&facts(&t, "George Harrison", ProviderId::YtMusic, discs)).display("opus");
+        let folder = "YTMusic/George Harrison/All Things- Must Pass (1970)";
+        assert_eq!(placed(None), format!("{folder}/04 What is Life.opus"));
+        assert_eq!(placed(Some(1)), format!("{folder}/04 What is Life.opus"));
+        assert_eq!(placed(Some(2)), format!("{folder}/1-04 What is Life.opus"), "the first disc of two");
     }
 
     fn dir(path: &Path, enabled: bool) -> LibraryDirRow {

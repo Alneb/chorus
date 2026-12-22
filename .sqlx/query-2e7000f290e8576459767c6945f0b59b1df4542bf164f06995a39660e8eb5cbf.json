@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE review_item SET state = 'expired', decided_at = ?1\n             WHERE state = 'open' AND id <> ?2 AND kind = (SELECT kind FROM review_item WHERE id = ?2)\n               AND subjects = (SELECT subjects FROM review_item WHERE id = ?2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "2e7000f290e8576459767c6945f0b59b1df4542bf164f06995a39660e8eb5cbf"
+}

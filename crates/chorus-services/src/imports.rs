@@ -27,7 +27,7 @@ impl Imports<'_> {
 
     pass_write! {
         /// Start a job of these files (upload order); `Conflict` while one of the user's runs.
-        fn create_import_job(user: UserId, format: ImportFormat, names: &[String]) -> (ImportJobId, ImportJobUid);
+        fn create_import_job(user: UserId, format: ImportFormat, names: &[String], forward: bool) -> (ImportJobId, ImportJobUid);
         /// File `ordinal` has been read: its report (JSON).
         fn import_file_done(job: ImportJobId, ordinal: u32, report: &str) -> ();
         fn end_import_job(job: ImportJobId, end: &ImportEnd) -> ();

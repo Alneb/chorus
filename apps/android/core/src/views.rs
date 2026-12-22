@@ -23,6 +23,8 @@ pub struct Song {
     pub stars: u8,
     /// Kept out of shuffle and radio.
     pub hidden: bool,
+    /// As [`Album::letter`].
+    pub letter: String,
 }
 
 /// What a song says.
@@ -52,6 +54,9 @@ pub struct Album {
     pub songs: u32,
     /// How many of them play without the server.
     pub here: u32,
+    pub loved: bool,
+    /// What it stands under in a list sorted by a name; empty in any other.
+    pub letter: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -62,6 +67,9 @@ pub struct Artist {
     pub cover: Option<String>,
     /// How many of their songs play without the server.
     pub here: u32,
+    pub loved: bool,
+    /// As [`Album::letter`].
+    pub letter: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -78,6 +86,8 @@ pub struct Playlist {
     pub folder: Option<String>,
     /// How many of its songs play without the server.
     pub here: u32,
+    /// As [`Album::letter`].
+    pub letter: String,
 }
 
 /// A screen's colours, taken from a cover: `0xRRGGBB`.
@@ -114,14 +124,6 @@ pub struct Page {
     pub starred: bool,
     pub stars: u8,
     pub hidden: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum AlbumOrder {
-    Added,
-    Title,
-    Artist,
-    Year,
 }
 
 /// Where songs are played from: the queue says so, and goes on through it.

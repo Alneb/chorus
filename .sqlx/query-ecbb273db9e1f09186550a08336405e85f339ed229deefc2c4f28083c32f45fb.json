@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET recording_id = ?, track_id = ?, codec = ?, duration_ms = ?, bitrate_kbps = ?,\n                             sample_rate = ?, channels = ?, has_lrc = ?, status = 'present',\n                             -- Other audio, so measure it again (as one that couldn't be read); a retag keeps the level.\n                             loudness = CASE WHEN codec = ? AND duration_ms IS ? AND loudness <> 'null' THEN loudness END\n             WHERE file_id = ? AND segment_start_ms IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "ecbb273db9e1f09186550a08336405e85f339ed229deefc2c4f28083c32f45fb"
+}

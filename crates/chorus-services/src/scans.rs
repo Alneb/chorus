@@ -2,13 +2,13 @@
 //! with live progress. `chorusd scan` and the `--scan` start-up use [`scan_and_relink`] directly;
 //! the curation API starts scans through [`Scans`], so a request never waits for one.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use chorus_domain::id::UserId;
 use chorus_domain::path::LibRoot;
-use chorus_store::{Store, StoreError};
-use chorus_wire::curation::{IdentifySummary, ScanProgress};
+use chorus_store::{ScanFound, Store, StoreError};
+use chorus_wire::curation::ScanProgress;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
@@ -19,8 +19,8 @@ use crate::playlist_files::places::Places;
 use crate::scanner::{ScanError, ScanReport, Scanner};
 use crate::scrobble::{ScrobbleError, resolve};
 
-/// Unlinked listen texts retried per user after a scan.
-const RELINK_PER_USER: u32 = 50_000;
+/// Unlinked listen texts read at a time when they are all retried after a scan.
+const RELINK_PAGE: u32 = 10_000;
 
 /// Why a scan and its relink failed.
 #[derive(Debug, thiserror::Error)]
@@ -37,7 +37,21 @@ pub async fn scan_and_relink(scanner: Scanner, store: &Store) -> Result<(ScanRep
     let before = store.library_generation().await.map_err(ScanError::from)?;
     let report = scanner.scan().await?;
     let linked = relink_if_library_moved(store, before).await?;
+    keep_found(store, &[report], linked).await?;
     Ok((report, linked))
+}
+
+/// Keep with the last of these scans what they found together.
+async fn keep_found(store: &Store, reports: &[ScanReport], linked: u32) -> Result<(), ScanAndRelinkError> {
+    let Some(last) = reports.last() else { return Ok(()) };
+    let mut found = ScanFound { listens_linked: u64::from(linked), ..ScanFound::default() };
+    for id in reports.iter().map(|r| &r.identify) {
+        found.recordings_merged += id.recordings_merged;
+        found.releases_merged += id.releases_merged;
+        found.groups_merged += id.groups_merged;
+        found.reviews_opened += id.reviews_opened;
+    }
+    Ok(store.keep_scan_found(last.scan, found).await.map_err(ScanError::from)?)
 }
 
 /// Give unlinked listens another chance, but only when the scan changed the library (its
@@ -52,7 +66,7 @@ async fn relink_if_library_moved(store: &Store, before: i64) -> Result<u32, Scan
         return Ok(0);
     }
     let started = std::time::Instant::now();
-    let linked = resolve::link_unlinked_all(store, RELINK_PER_USER).await?;
+    let linked = resolve::link_unlinked_all(store, RELINK_PAGE).await?;
     info!(linked, ms = started.elapsed().as_millis(), "listens linked after the scan");
     Ok(linked)
 }
@@ -100,6 +114,7 @@ pub async fn scan_dirs_and_relink(
     }
     import_playlists(store, &done_dirs).await;
     let linked = relink_if_library_moved(store, before).await?;
+    keep_found(store, &reports, linked).await?;
     info!(dirs = reports.len(), linked, "scans done");
     Ok((reports, linked))
 }
@@ -173,8 +188,6 @@ struct Inner {
     ears: Ears,
     /// `Some` while a scan runs; every stage and batch is published here.
     progress: watch::Sender<Option<ScanProgress>>,
-    /// What the last finished scan's identify stage did (this process only: not stored).
-    last_identify: Mutex<Option<IdentifySummary>>,
     /// Cancelled when the server stops ([`Scans::stop`]).
     stop: CancellationToken,
 }
@@ -190,13 +203,7 @@ impl Scans {
 
     /// [`Self::new`], reading audio with the server's own programs.
     pub fn with_ears(store: Store, ears: Ears) -> Self {
-        let inner = Inner {
-            store,
-            ears,
-            progress: watch::Sender::new(None),
-            last_identify: Mutex::new(None),
-            stop: CancellationToken::new(),
-        };
+        let inner = Inner { store, ears, progress: watch::Sender::new(None), stop: CancellationToken::new() };
         Self { inner: Arc::new(inner) }
     }
 
@@ -258,16 +265,8 @@ impl Scans {
     async fn run(&self) {
         let inner = &self.inner;
         match scan_dirs_and_relink(&inner.store, Some(&inner.progress), &inner.ears, &inner.stop).await {
-            Ok((reports, linked)) => {
-                let mut summary = IdentifySummary { listens_linked: u64::from(linked), ..IdentifySummary::default() };
-                for id in reports.iter().map(|r| &r.identify) {
-                    summary.recordings_merged += id.recordings_merged;
-                    summary.releases_merged += id.releases_merged;
-                    summary.groups_merged += id.groups_merged;
-                    summary.reviews_opened += id.reviews_opened;
-                }
-                *inner.last_identify.lock().unwrap_or_else(PoisonError::into_inner) = Some(summary);
-            }
+            // What they found is stored with them.
+            Ok(_) => {}
             Err(ScanAndRelinkError::Scan(ScanError::Stopped)) => {
                 info!("the scan was stopped with the server; the next one goes on from what it kept");
             }
@@ -283,11 +282,6 @@ impl Scans {
     /// Progress updates (the event socket pushes them to curators).
     pub fn subscribe(&self) -> watch::Receiver<Option<ScanProgress>> {
         self.inner.progress.subscribe()
-    }
-
-    /// What the last scan this process finished identified.
-    pub fn last_identify(&self) -> Option<IdentifySummary> {
-        *self.inner.last_identify.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -401,6 +395,8 @@ mod tests {
         let (reports, _) =
             scan_dirs_and_relink(&store, None, &Ears::default(), &CancellationToken::new()).await.unwrap();
         assert_eq!(reports.len(), 2, "a and b; c is disabled");
+        let last = store.last_scan().await.unwrap().unwrap();
+        assert!(last.found.is_some(), "what the scans found is stored with the last one");
         let files = |dirs: Vec<chorus_store::LibraryDirRow>| {
             let mut v: Vec<_> = dirs.into_iter().map(|d| (d.label, d.files)).collect();
             v.sort();

@@ -8,9 +8,10 @@
 //! version it sent; a body that changed while the request was in flight stays pending, due now.
 
 use chorus_domain::id::{Id, ScrobbleAccountId, UserId};
-use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, Sink};
+use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, JobKind, Sink};
 
-use crate::sink::AccountRef;
+use crate::scrobble::OutgoingListen;
+use crate::sink::{AccountRef, generation};
 use chorus_domain::time::UnixMs;
 
 use crate::{Result, Store, StoreError, WriteTx};
@@ -24,6 +25,8 @@ fn corrupt(column: &'static str, value: impl Into<String>) -> StoreError {
 pub struct ClaimedJob {
     pub id: i64,
     pub account: ScrobbleAccountId,
+    /// The credential's generation when it was claimed ([`WriteTx::credential_changed`]).
+    pub generation: u32,
     pub job: Job,
     /// The body's version; [`WriteTx::settle_job`] stores the outcome only for this version.
     pub version: i64,
@@ -130,9 +133,12 @@ impl WriteTx {
 
     /// Queue `job` for `account` (whether or not it is switched on: a switched-off account's jobs
     /// wait), replacing the body of an open job about the same subject. Returns false when the
-    /// protocol can't do this kind of job (Last.fm deletes).
+    /// protocol can't do this kind of job (Last.fm deletes), or the account refuses loves.
     pub(crate) async fn queue_job(&mut self, account: &AccountRef, subject: &str, job: &Job) -> Result<bool> {
         if !account.protocol.supports(job.kind()) {
+            return Ok(false);
+        }
+        if job.kind() == JobKind::Feedback && self.loves_refused(account.id).await? {
             return Ok(false);
         }
         let body = serde_json::to_string(job).map_err(|e| StoreError::Db(sqlx::Error::Encode(Box::new(e))))?;
@@ -166,6 +172,38 @@ impl WriteTx {
         Ok(true)
     }
 
+    /// `account` accepted `listen` at `at`, but its delivery was gone when the answer came. When
+    /// that is because the listen was deleted while the request was in flight, the deletion found
+    /// no acknowledgement to act on, so it is asked for now (it stays at a service that can't
+    /// delete). Returns whether a delete was queued.
+    pub async fn delete_late_arrival(
+        &mut self,
+        account: ScrobbleAccountId,
+        listen: &OutgoingListen,
+        at: UnixMs,
+    ) -> Result<bool> {
+        let (l, a) = (listen.id.raw(), account.raw());
+        let gone = sqlx::query_scalar!(
+            r#"SELECT NOT EXISTS (SELECT 1 FROM listen WHERE id = ?1)
+                      AND EXISTS (SELECT 1 FROM scrobble_account WHERE id = ?2) AS "gone!: bool""#,
+            l,
+            a
+        )
+        .fetch_one(self.conn())
+        .await?;
+        if !gone {
+            return Ok(false);
+        }
+        let account = self.account_ref(account).await?;
+        let job = Job::DeleteListen {
+            listened_at: listen.at,
+            artist: listen.text.artist().to_owned(),
+            title: listen.text.title().to_owned(),
+            acked_at: at,
+        };
+        self.queue_job(&account, &format!("listen:{l}"), &job).await
+    }
+
     /// Claim up to `limit` jobs for `sink` due at `now`, oldest first, leasing them for
     /// `lease_ms` (as [`WriteTx::claim_due`] does for listens). A switched-off account's jobs wait.
     pub async fn claim_due_jobs(
@@ -178,7 +216,7 @@ impl WriteTx {
         let (s, t, lim) = (sink.as_str(), now.0, i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT j.id AS "id!: i64", j.account_id, j.body, j.version, j.state, j.attempts, j.next_at, j.last_error,
-                      j.reason, j.updated_at
+                      j.reason, j.updated_at, a.generation
                FROM sink_job j JOIN scrobble_account a ON a.id = j.account_id
                WHERE j.protocol = ?1 AND a.enabled = 1 AND j.state = 'pending' AND j.next_at <= ?2
                ORDER BY j.id LIMIT ?3"#,
@@ -195,6 +233,7 @@ impl WriteTx {
             out.push(ClaimedJob {
                 id: r.id,
                 account: Id::from_raw(r.account_id),
+                generation: generation(r.generation)?,
                 job: job(&r.body)?,
                 version: r.version,
                 delivery: delivery(&r.state, r.attempts, r.next_at, r.last_error.as_deref(), r.reason, r.updated_at)?,

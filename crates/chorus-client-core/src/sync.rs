@@ -13,12 +13,14 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use chorus_wire::catalog::{EditionPage, RecordingPage};
+use chorus_wire::likes::LikeDto;
 use chorus_wire::settings::UserSettingsDto;
-use chorus_wire::sync::{ChangeDto, SyncChange as Change};
+use chorus_wire::sync::{ChangeDto, MIRROR_SHAPE, SyncChange as Change, SyncPage};
 use futures_util::{StreamExt, TryStreamExt, future, stream};
 use thiserror::Error;
 use tokio::sync::watch;
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 use crate::api::{Admission, Api, Failure};
 use crate::mirror::{Doc, DocKey, DocKind, Mirror, MirrorError, MirrorTx};
@@ -35,9 +37,6 @@ const IN_FLIGHT: usize = 8;
 const AT_ONCE: usize = 100;
 /// `GET /api/likes` returns at most this many (the server's cap).
 pub const MAX_LIKES: u32 = 10_000;
-/// Rounds of "fetch the pages a fetched page names but we lack" per sync page: each round only
-/// fetches what is missing, so this bounds a pathological chain, not normal work.
-const MAX_ROUNDS: u32 = 4;
 /// A mirror this many changes behind takes a fresh snapshot instead of replaying them: each change
 /// refetches its documents one by one, a snapshot copies the whole library in bulk pages. (A day
 /// offline on the real library is about 60,000 changes; a busy proxy's per-IP rate limit turns
@@ -154,6 +153,9 @@ pub struct PassReport {
     /// The user's alerts may have changed (a snapshot, or an `alerts` change): ask
     /// `Api::alerts` again. Alerts are online only, never mirrored.
     pub alerts: bool,
+    /// The server began another history (a backup was restored): what it says now counts, also where its numbers
+    /// are lower than those known here.
+    pub restored: bool,
 }
 
 /// What a page of changes asks for.
@@ -267,8 +269,9 @@ async fn fetch(api: &Api, key: DocKey) -> Result<Option<Doc>, Failure> {
 fn again_in(e: &Failure, tries: u32, roll: f64) -> Option<Duration> {
     let (most, asked) = match e {
         Failure::Unreachable(_) => (RETRIES_UNREACHABLE, None),
-        // Whoever watches the line wakes the sync when the server is back.
-        Failure::Away(_) => (0, None),
+        // Whoever watches the line wakes the sync when the server is back; a page of a newer server reads no
+        // better the second time.
+        Failure::Away(_) | Failure::Unknown(_) => (0, None),
         Failure::Status { retry_after, .. } => (RETRIES, *retry_after),
         Failure::BadUrl(_) | Failure::Decode(_) => (RETRIES, None),
     };
@@ -328,6 +331,29 @@ impl Batch {
     }
 }
 
+/// A place in the server's log: the last change applied, what the server marked it with, and what the
+/// documents copied up to there can hold.
+#[derive(Debug, Clone, Copy)]
+struct Place {
+    cursor: i64,
+    mark: Option<i64>,
+    /// The server's [`MIRROR_SHAPE`] and ours, as one number.
+    shape: Option<i64>,
+}
+
+impl Place {
+    /// Where `page` leaves us.
+    fn after(page: &SyncPage) -> Self {
+        let shape = page.shape.map(|theirs| i64::from(theirs) << 31 | i64::from(MIRROR_SHAPE >> 1));
+        Self { cursor: page.cursor, mark: page.mark, shape }
+    }
+
+    /// Whether documents copied at `self` may lack fields that those of `now` have.
+    fn is_outgrown(self, now: Self) -> bool {
+        now.shape.is_some() && now.shape != self.shape
+    }
+}
+
 /// Keeps one mirror in step with one server.
 #[derive(Debug, Clone)]
 pub struct SyncEngine {
@@ -384,18 +410,20 @@ impl SyncEngine {
     pub async fn pass(&self) -> Result<PassReport, SyncError> {
         let mut report = PassReport::default();
         let state = self.mirror.state().await?;
-        let mut cursor = match (state.cursor, state.snapshot_from) {
+        let mut at = match (state.cursor, state.snapshot_from) {
             // A snapshot was interrupted: resume it (same generation, same starting cursor).
             (_, Some(_)) => {
                 report.snapshot = true;
+                // What began it is not known any more; it may have been a restored server.
+                report.restored = true;
                 report.queue = true;
                 report.alerts = true;
                 self.snapshot(None).await?
             }
-            (Some(c), None) => c,
+            (Some(cursor), None) => Place { cursor, mark: state.mark, shape: state.shape },
             // First sync: SYNC.md's recipe. Read `latest`, snapshot, continue from it.
             (None, None) => {
-                let latest = retrying(|| self.api.sync(i64::MAX, 1)).await?.cursor;
+                let latest = Place::after(&retrying(|| self.api.sync(i64::MAX, 1)).await?);
                 report.snapshot = true;
                 report.queue = true;
                 report.alerts = true;
@@ -403,25 +431,30 @@ impl SyncEngine {
             }
         };
         loop {
-            let page = retrying(|| self.api.sync(cursor, PAGE)).await?;
+            let page = retrying(|| self.api.sync_from(at.cursor, at.mark, PAGE)).await?;
             report.pages += 1;
-            let behind = page.latest.saturating_sub(cursor);
+            let behind = page.latest.saturating_sub(at.cursor);
             let far_behind = page.more && behind > RESNAPSHOT_OVER && !self.copied_lately();
-            if page.reset || far_behind {
+            let outgrown = at.is_outgrown(Place::after(&page));
+            if page.reset || far_behind || outgrown {
                 let from = if page.reset {
                     info!(cursor = page.cursor, "sync: the server reset our cursor; taking a new snapshot");
-                    page.cursor
+                    report.restored = true;
+                    Place::after(&page)
+                } else if outgrown {
+                    info!("sync: an upgrade added to what is mirrored; taking a fresh snapshot");
+                    Place { cursor: page.latest, mark: None, ..Place::after(&page) }
                 } else {
                     info!(
                         from = page.latest,
                         behind, "sync: too far behind to replay change by change; taking a fresh snapshot"
                     );
-                    page.latest
+                    Place { cursor: page.latest, mark: None, ..Place::after(&page) }
                 };
                 report.snapshot = true;
                 report.queue = true;
                 report.alerts = true;
-                cursor = self.snapshot(Some(from)).await?;
+                at = self.snapshot(Some(from)).await?;
                 continue;
             }
             report.changes += u32::try_from(page.changes.len()).unwrap_or(u32::MAX);
@@ -432,21 +465,22 @@ impl SyncEngine {
                 u32::try_from(batch.put.len() + batch.gone.len() + batch.moved.len()).unwrap_or(u32::MAX);
             report.queue |= batch.put.iter().any(|d| matches!(d, Doc::Queue(_)));
             let flipped = self.hidden_flipped(&batch).await?;
-            self.apply(&batch, page.cursor).await?;
-            debug!(from = cursor, to = page.cursor, changes = page.changes.len(), "sync: page applied");
-            cursor = page.cursor;
             if flipped {
-                // Hidden rows appear or vanish everywhere: no change names them all (SETTINGS.md).
+                // Hidden rows appear or vanish everywhere: no change names them all (SETTINGS.md). The new
+                // setting comes with the snapshot: written before it, an app stopped in between never took one.
                 info!("sync: \"show hidden\" changed; taking a new snapshot");
-                report.snapshot = true;
-                cursor = self.snapshot(Some(cursor)).await?;
+                (report.snapshot, report.queue) = (true, true);
+                at = self.snapshot(Some(Place::after(&page))).await?;
                 continue;
             }
+            self.apply(&batch, Place::after(&page)).await?;
+            debug!(from = at.cursor, to = page.cursor, changes = page.changes.len(), "sync: page applied");
+            at = Place::after(&page);
             if !page.more {
                 break;
             }
         }
-        report.cursor = cursor;
+        report.cursor = at.cursor;
         let mut tx = self.mirror.write().await?;
         tx.set_synced_at(crate::writes::now().0).await?;
         tx.commit().await?;
@@ -454,7 +488,7 @@ impl SyncEngine {
     }
 
     /// Write what a page of changes brought, then its cursor.
-    async fn apply(&self, batch: &Batch, cursor: i64) -> Result<(), MirrorError> {
+    async fn apply(&self, batch: &Batch, to: Place) -> Result<(), MirrorError> {
         // A long batch goes in by parts, so what else is written here waits little; each part is right by
         // itself, and after a break the same page comes again, since the cursor is written last.
         let (first, last) = batch.put.split_at(batch.put.len().saturating_sub(AT_ONCE));
@@ -468,7 +502,8 @@ impl SyncEngine {
         batch.write_rest(last, &mut tx).await?;
         // The user's unsent writes stay visible on top of what the server sent.
         crate::writes::reapply(&mut tx).await?;
-        tx.set_cursor(cursor).await?;
+        tx.set_cursor(to.cursor).await?;
+        tx.set_mark(to.mark).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -486,46 +521,80 @@ impl SyncEngine {
         }
         let mut done: BTreeSet<DocKey> = BTreeSet::new();
         let mut batch = Batch::default();
-        let mut round = 0;
-        while !want.is_empty() && round < MAX_ROUNDS {
-            round += 1;
+        // Each round fetches only what is missing and was not asked for yet, so it ends.
+        while !want.is_empty() {
             let keys: Vec<DocKey> = want.iter().copied().filter(|k| !done.contains(k)).collect();
             done.extend(keys.iter().copied());
             let mut next = BTreeSet::new();
             for (key, got) in self.fetch_all(keys).await? {
-                match got {
-                    None => batch.gone.push(key),
-                    Some(doc) => {
-                        // A merged-away id: the redirect answered with the survivor.
-                        if doc.key() != key {
-                            batch.moved.push((key, doc.key()));
+                if plan.with_group.contains(&key) {
+                    next.extend(self.beside_edition(key, got.as_ref()).await?);
+                }
+                let Some(doc) = got else {
+                    batch.gone.push(key);
+                    continue;
+                };
+                // A merged-away id: the redirect answered with the survivor.
+                if doc.key() != key {
+                    batch.moved.push((key, doc.key()));
+                }
+                for r in doc.refs() {
+                    if r.is_catalogue() && !done.contains(&r) && !self.mirror.has(r).await? {
+                        next.insert(r);
+                        if let DocKey::Recording(id) = r {
+                            next.insert(DocKey::Copies(id));
                         }
-                        if let (Doc::Edition(p), true) = (&doc, plan.with_group.contains(&key)) {
-                            let group = DocKey::Group(p.edition.group);
-                            next.insert(group);
-                            // Artist profiles embed the album's summary (default edition, cover).
-                            let embeds = self.mirror.referrers(group).await?;
-                            next.extend(embeds.into_iter().filter(|k| matches!(k, DocKey::Artist(_))));
-                        }
-                        for r in doc.refs() {
-                            if r.is_catalogue() && !done.contains(&r) && !self.mirror.has(r).await? {
-                                next.insert(r);
-                                if let DocKey::Recording(id) = r {
-                                    next.insert(DocKey::Copies(id));
-                                }
-                            }
-                        }
-                        batch.put.push(doc);
                     }
                 }
+                if let Doc::Group(p) = &doc {
+                    // Who it is by lists it: the page of an artist held from before a new album doesn't yet.
+                    let listed = self.mirror.referrers(doc.key()).await?;
+                    let by = p.group.credit.iter().map(|c| DocKey::Artist(c.artist));
+                    next.extend(by.filter(|a| !listed.contains(a)));
+                }
+                batch.put.push(doc);
             }
             next.retain(|k| !done.contains(k));
             want = next;
         }
-        if !want.is_empty() {
-            debug!(left = want.len(), "sync: reference chain cut; the next change or snapshot fills it");
+        if !done.contains(&DocKey::Likes) && self.renames_a_liked(&batch).await? {
+            batch.put.extend(self.fetch_all(vec![DocKey::Likes]).await?.into_iter().filter_map(|(_, doc)| doc));
         }
         Ok(batch)
+    }
+
+    /// What else shows a changed edition (`None`: it is gone) without naming it: its album, and the page of every
+    /// artist the album is by, which carries its summary (default edition, cover).
+    async fn beside_edition(&self, key: DocKey, now: Option<&Doc>) -> Result<BTreeSet<DocKey>, SyncError> {
+        let mut beside = BTreeSet::new();
+        let before: Option<EditionPage> = self.mirror.get(key).await?;
+        let now = match now {
+            Some(Doc::Edition(p)) => Some(p.edition.group),
+            _ => None,
+        };
+        for group in before.map(|p| p.edition.group).into_iter().chain(now).map(DocKey::Group) {
+            beside.insert(group);
+            beside.extend(self.mirror.referrers(group).await?.into_iter().filter(|k| matches!(k, DocKey::Artist(_))));
+        }
+        Ok(beside)
+    }
+
+    /// Whether a song in `batch` that the person marked reads otherwise than before: the list of marks
+    /// carries its title and artist, and no change names that list.
+    async fn renames_a_liked(&self, batch: &Batch) -> Result<bool, SyncError> {
+        let mut renamed = BTreeSet::new();
+        for doc in &batch.put {
+            let Doc::Recording(now) = doc else { continue };
+            let before: Option<RecordingPage> = self.mirror.get(DocKey::Recording(now.id)).await?;
+            if before.is_some_and(|b| (&b.title, &b.credit, b.owned) != (&now.title, &now.credit, now.owned)) {
+                renamed.insert(now.id);
+            }
+        }
+        if renamed.is_empty() {
+            return Ok(false);
+        }
+        let likes: Vec<LikeDto> = self.mirror.get(DocKey::Likes).await?.unwrap_or_default();
+        Ok(likes.iter().filter_map(|l| l.recording).any(|r| renamed.contains(&r)))
     }
 
     /// Read these documents again from the server, the person's unsent writes on top: what the mirror
@@ -544,7 +613,8 @@ impl SyncEngine {
         Ok(())
     }
 
-    /// Fetch documents, at most [`IN_FLIGHT`] at a time.
+    /// Fetch documents, at most [`IN_FLIGHT`] at a time. One this version can't read (a newer server's) is left
+    /// out: what is held of it stays, and the upgrade that can read it copies everything afresh.
     async fn fetch_all(&self, keys: Vec<DocKey>) -> Result<Vec<(DocKey, Option<Doc>)>, Failure> {
         // Owned clones in the futures: borrowing closures make the pass's future not provably
         // `Send` for every lifetime, so it couldn't be spawned.
@@ -552,9 +622,18 @@ impl SyncEngine {
         stream::iter(keys)
             .map(|key| {
                 let api = api.clone();
-                async move { retrying(|| fetch(&api, key)).await.map(|f| (key, f)) }
+                async move {
+                    match retrying(|| fetch(&api, key)).await {
+                        Err(Failure::Unknown(why)) => {
+                            warn!(?key, why, "sync: a page this version can't read; keeping what is here");
+                            Ok(None)
+                        }
+                        got => got.map(|f| Some((key, f))),
+                    }
+                }
             })
             .buffer_unordered(IN_FLIGHT)
+            .try_filter_map(future::ok)
             .try_collect()
             .await
     }
@@ -567,7 +646,7 @@ impl SyncEngine {
     /// created or changed mid-copy are in the change log after `start`, which the caller pulls
     /// next. Resumable: a resumed snapshot walks again in the same generation (idempotent
     /// upserts), and the sweep at the end only removes documents it didn't see.
-    async fn snapshot(&self, start: Option<i64>) -> Result<i64, SyncError> {
+    async fn snapshot(&self, start: Option<Place>) -> Result<Place, SyncError> {
         self.progress.send_replace(Some(SnapshotProgress::default()));
         let done = self.copy_everything(start).await;
         self.progress.send_replace(None);
@@ -578,11 +657,13 @@ impl SyncEngine {
     }
 
     /// [`Self::snapshot`]'s work, while its progress is published.
-    async fn copy_everything(&self, start: Option<i64>) -> Result<i64, SyncError> {
+    async fn copy_everything(&self, start: Option<Place>) -> Result<Place, SyncError> {
         if let Some(from) = start {
-            info!(from, "sync: snapshot starts");
+            info!(from = from.cursor, "sync: snapshot starts");
             let mut tx = self.mirror.write().await?;
-            tx.begin_snapshot(from).await?;
+            tx.begin_snapshot(from.cursor).await?;
+            tx.set_mark(from.mark).await?;
+            tx.set_shape(from.shape).await?;
             tx.commit().await?;
         } else {
             info!("sync: resuming an interrupted snapshot");
@@ -601,8 +682,11 @@ impl SyncEngine {
         }
 
         // The user's own data is small: whole lists, and each playlist's page.
-        let playlists = retrying(|| api.playlists()).await?;
-        let ids: Vec<DocKey> = playlists.playlists.iter().map(|p| DocKey::Playlist(p.id)).collect();
+        let playlists = self.fetch_all(vec![DocKey::Playlists]).await?.pop().and_then(|(_, doc)| doc);
+        let ids: Vec<DocKey> = match &playlists {
+            Some(Doc::Playlists(l)) => l.playlists.iter().map(|p| DocKey::Playlist(p.id)).collect(),
+            _ => Vec::new(),
+        };
         let mut keys = vec![
             DocKey::Likes,
             DocKey::Stars,
@@ -615,21 +699,17 @@ impl SyncEngine {
         keys.extend(ids);
         let got = self.fetch_all(keys).await?;
         let mut tx = self.mirror.write().await?;
-        tx.put(&Doc::Playlists(playlists)).await?;
-        for (_, f) in got {
-            if let Some(d) = f {
-                tx.put(&d).await?;
-            }
+        for doc in playlists.into_iter().chain(got.into_iter().filter_map(|(_, doc)| doc)) {
+            tx.put(&doc).await?;
         }
-        tx.commit().await?;
-
-        let mut tx = self.mirror.write().await?;
+        // In the same step: what the person did and the server doesn't know yet never leaves the screen.
         let from = tx.finish_snapshot().await?;
         crate::writes::reapply(&mut tx).await?;
         tx.commit().await?;
         let counts = self.mirror.counts().await?;
         info!(from, ?counts, "sync: snapshot done");
-        Ok(from)
+        let state = self.mirror.state().await?;
+        Ok(Place { cursor: from, mark: state.mark, shape: state.shape })
     }
 
     /// Copy one snapshot kind through its bulk route; one closed to this account holds nothing.

@@ -61,7 +61,8 @@ pub struct ImportFileReport {
     pub skipped: Vec<SkipCount>,
 }
 
-/// A listen import and its progress. Imported listens are never forwarded.
+/// A listen import and its progress. Imported listens are forwarded only when the
+/// import asked for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ImportStatus {

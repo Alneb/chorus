@@ -1,5 +1,5 @@
-//! The library by genre, by composer, by decade. Genres and composers are the server's: its sources keep
-//! changing them, so a page of one is asked for when it is opened, and kept until the app ends.
+//! The library by genre, by composer, by decade. Genres are the server's (composers are known without it
+//! too): its sources keep changing them, so a page of one is asked for when it is opened, and kept until the app ends.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -66,7 +66,7 @@ impl Chorus {
                         name: c.name,
                         note: note(c.songs, c.albums),
                     };
-                    api.composers().await.map_err(Trouble::of)?.into_iter().map(line).collect()
+                    live.session.client.composers().await.map_err(Trouble::of)?.into_iter().map(line).collect()
                 }
                 By::Decade => decades(&live.shelf()),
             })
@@ -129,9 +129,10 @@ async fn gather(live: &Live, place: Place) -> Result<(), Trouble> {
         }
         Place::Composer { id } => {
             let id = id.parse().map_err(Trouble::of)?;
-            let all = api.composers().await.map_err(Trouble::of)?;
+            let client = &live.session.client;
+            let all = client.composers().await.map_err(Trouble::of)?;
             let composer = all.into_iter().find(|c| c.id == id).ok_or_else(gone)?;
-            (composer.name, every(|from| api.composer_tracks(id, from, PAGE)).await)
+            (composer.name, every(|from| client.composer_tracks(id, from, PAGE)).await)
         }
         Place::Edition { id, .. } => {
             let edition = api.album(id.parse().map_err(Trouble::of)?).await.map_err(Trouble::of)?;

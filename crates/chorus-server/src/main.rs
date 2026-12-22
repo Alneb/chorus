@@ -2,7 +2,7 @@
 //!
 //! M1 in progress:
 //! * `chorusd scan` indexes a library into a database (read-only on the library);
-//! * `chorusd serve` answers OpenSubsonic on `/rest`, authenticating **devices** (chorus-auth),
+//! * `chorusd serve` answers OpenSubsonic on `/rest` and Jellyfin on `/jellyfin`, authenticating **devices** (chorus-auth),
 //!   optionally scanning first;
 //! * `chorusd user add`, `chorusd device add|list|revoke|password` manage accounts and devices
 //!   from the server's shell (the "Devices & keys" page comes with the web UI);
@@ -135,7 +135,7 @@ enum Cmd {
     /// How well the shufflers keep artists and albums apart on this library (read-only; a
     /// developer's measurement, SHUFFLE.md §Measured).
     ShuffleMetrics(chorus_server::shuffle_cmd::ShuffleMetricsArgs),
-    /// Import a listening history (never forwarded to ListenBrainz/Last.fm). Safe to run again:
+    /// Import a listening history. Safe to run again:
     /// listens already stored are recognised and skipped.
     Import {
         /// listenbrainz | lastfm | maloja | spotify
@@ -145,6 +145,10 @@ enum Cmd {
         /// Export files (a Spotify download folder is read whole).
         #[arg(required = true)]
         paths: Vec<PathBuf>,
+        /// Send the listens on to the user's scrobble accounts too (never to the service they came
+        /// from). Last.fm refuses scrobbles older than about two weeks.
+        #[arg(long)]
+        forward: bool,
     },
 }
 
@@ -406,7 +410,9 @@ async fn serve(
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
-    let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).merge(chorus_lb::router(lb));
+    let jellyfin = chorus_server::jellyfin::router(&api);
+    let app =
+        chorus_subsonic::router(state).merge(jellyfin).merge(chorus_api::router(api)).merge(chorus_lb::router(lb));
     let served = listen_until_stopped(chorus_server::smaller::over(web.over(app)?), listen).await;
     // Whatever ended the server, stop the background tasks too.
     background.stop().await;
@@ -469,7 +475,7 @@ async fn listen_until_stopped(app: axum::Router, listen: std::net::SocketAddr) -
     let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("binding {listen}"))?;
     tracing::info!(
         %listen,
-        "serving OpenSubsonic on /rest, the native API on /api, logins on /auth, ListenBrainz on /1 and Last.fm on /2.0"
+        "serving OpenSubsonic on /rest, Jellyfin on /jellyfin, the native API on /api, logins on /auth, ListenBrainz on /1 and Last.fm on /2.0"
     );
     // Connect info gives handlers the TCP peer (the gate trusts only its proxy's address).
     let svc = app.layer(trace).into_make_service_with_connect_info::<std::net::SocketAddr>();
@@ -713,7 +719,7 @@ async fn main() -> anyhow::Result<()> {
             sinks.lastfm.load(&store, &chorus_auth::seal::Sealer::for_sinks(&key)).await?;
             chorus_server::sink_cmd::run(&store, &key, &sinks, cmd).await?;
         }
-        Cmd::Import { format, user, paths } => import_cmd(&store, format, &user, &paths).await?,
+        Cmd::Import { format, user, paths, forward } => import::run(&store, format, &user, &paths, forward).await?,
         Cmd::Listens { cmd } => chorus_server::listens_cmd::run(&store, &cli.musicbrainz, cmd).await?,
         Cmd::Metadata { cmd } => {
             let art = beside_db(&cli.db, "art-cache");
@@ -745,23 +751,6 @@ async fn report_cmd(store: &Store, cmd: Cmd) -> anyhow::Result<()> {
         Cmd::ShuffleMetrics(args) => chorus_server::shuffle_cmd::run(store, &args).await,
         _ => anyhow::bail!("not a report command"),
     }
-}
-
-async fn import_cmd(store: &Store, format: ImportFormat, user: &str, paths: &[PathBuf]) -> anyhow::Result<()> {
-    let id = store.user_by_name(user).await?.with_context(|| format!("no user `{user}`"))?.id;
-    let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
-    let (mut stored, mut known) = (0, 0);
-    for path in paths {
-        for file in import::files_for(format, path)? {
-            let r = import::import_file(&scrobbles, id, format, &file).await.with_context(|| {
-                format!("importing {} (listens before the error are kept; run again to finish)", file.display())
-            })?;
-            import::print_report(&r);
-            (stored, known) = (stored + r.inserted, known + r.duplicates);
-        }
-    }
-    println!("{user}: {stored} listens imported, {known} already there (imports are never forwarded)");
-    Ok(())
 }
 
 fn key_path(db: &std::path::Path, explicit: Option<&std::path::Path>) -> PathBuf {

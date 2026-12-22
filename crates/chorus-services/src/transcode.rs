@@ -22,7 +22,7 @@ use std::process::Stdio;
 use chorus_domain::audio::{AudioClass, Codec};
 use thiserror::Error;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::process::Command;
+use tokio::process::{Child, ChildStderr, ChildStdout, Command};
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 
@@ -230,9 +230,9 @@ impl Transcoder {
     /// Make [`Self::remuxed`].
     pub async fn remux(&self, source: Source<'_>, key: SourceKey<'_>) -> Result<PathBuf, TranscodeError> {
         let entry = self.entry(key, &["remux"], "m4a");
-        let part = disk_cache::part_path(&entry);
-        self.to_file(source, &["-c", "copy"], &["-movflags", "+faststart", "-f", "mp4"], &part).await?;
-        tokio::fs::rename(&part, &entry).await.map_err(TranscodeError::Cache)?;
+        let part = disk_cache::Part::of(&entry);
+        self.to_file(source, &["-c", "copy"], &["-movflags", "+faststart", "-f", "mp4"], &part.0).await?;
+        tokio::fs::rename(&part.0, &entry).await.map_err(TranscodeError::Cache)?;
         self.budget.added(tokio::fs::metadata(&entry).await.map_or(0, |m| m.len())).await;
         Ok(entry)
     }
@@ -315,70 +315,105 @@ impl Transcoder {
             StreamFormat::Mp3 => cmd.args(["-c:a", "libmp3lame", "-b:a", &bitrate, "-f", "mp3", "-"]),
         };
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
-        let mut child =
+        let child =
             cmd.spawn().map_err(|e| TranscodeError::Spawn { ffmpeg: self.ffmpeg.display().to_string(), source: e })?;
         info!(source = key.path, format = %profile.format, kbps = profile.kbps, offset = offset.unwrap_or(0), "transcoding");
 
         let (tx, rx) = mpsc::channel(16);
-        let part = offset.is_none().then(|| disk_cache::part_path(&cached));
-        let this = self.clone();
-        tokio::spawn(async move {
-            let Some(mut stdout) = child.stdout.take() else { return };
-            let mut file = match &part {
-                Some(p) => tokio::fs::File::create(p).await.ok(),
-                None => None,
-            };
-            let mut buf = vec![0_u8; 64 * 1024];
-            let mut client_gone = false;
-            loop {
-                match stdout.read(&mut buf).await {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        if let Some(f) = file.as_mut()
-                            && f.write_all(&buf[..n]).await.is_err()
-                        {
-                            file = None; // cache write failed: keep streaming, just don't cache
-                        }
-                        if !client_gone && tx.send(Ok(buf[..n].to_vec())).await.is_err() {
-                            client_gone = true;
-                            // Nobody is listening and nothing is being cached: stop ffmpeg.
-                            if file.is_none() {
-                                break;
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        let _ = tx.send(Err(e)).await;
-                        break;
-                    }
-                }
-            }
-            let status = child.wait().await;
-            let mut stderr = String::new();
-            if let Some(mut e) = child.stderr.take() {
-                let _ = e.read_to_string(&mut stderr).await;
-            }
-            let ok = status.as_ref().is_ok_and(std::process::ExitStatus::success);
-            match (ok, file, part) {
-                (true, Some(mut f), Some(p)) => {
-                    let _ = f.flush().await;
-                    drop(f);
-                    if tokio::fs::rename(&p, &cached).await.is_ok() {
-                        let size = tokio::fs::metadata(&cached).await.map_or(0, |m| m.len());
-                        this.budget.added(size).await;
-                    }
-                }
-                (_, _, Some(p)) => {
-                    let _ = tokio::fs::remove_file(&p).await;
-                    if !ok && !client_gone {
-                        warn!(stderr = %hide_urls(stderr.trim()), "ffmpeg failed; nothing cached");
-                    }
-                }
-                _ => {}
-            }
+        let keep = offset.is_none().then(|| Keep {
+            part: disk_cache::Part::of(&cached),
+            entry: cached,
+            budget: std::sync::Arc::clone(&self.budget),
         });
+        tokio::spawn(pump(child, tx, keep));
         Ok(TranscodeStream::Live(rx))
     }
+}
+
+/// Where a live transcode is kept: written to `part`, an `entry` once it is whole.
+struct Keep {
+    part: disk_cache::Part,
+    entry: PathBuf,
+    budget: std::sync::Arc<disk_cache::Budget>,
+}
+
+/// Who listens to a live transcode, by chunks. `None` once they left.
+type Listener = Option<mpsc::Sender<Result<Vec<u8>, std::io::Error>>>;
+
+/// Pass ffmpeg's output to the listener and the cache until it ends. One that fails ends the stream
+/// with an error, so nobody takes the piece for the whole song.
+async fn pump(mut child: Child, to: mpsc::Sender<Result<Vec<u8>, std::io::Error>>, keep: Option<Keep>) {
+    let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else { return };
+    // Read while it runs: a full pipe would stop ffmpeg for good.
+    let said = tokio::spawn(first_words(stderr));
+    let mut file = match &keep {
+        Some(k) => tokio::fs::File::create(&k.part.0).await.ok(),
+        None => None,
+    };
+    let mut listener = Some(to);
+    let ended = pour(stdout, &mut file, &mut listener).await;
+    if !ended {
+        let _ = child.start_kill();
+    }
+    let ok = child.wait().await.is_ok_and(|s| s.success()) && ended;
+    if ended && !ok {
+        let said = said.await.unwrap_or_default();
+        warn!(stderr = %hide_urls(said.trim()), "ffmpeg failed; nothing cached");
+    }
+    if !ok && let Some(to) = &listener {
+        let _ = to.send(Err(std::io::Error::other("the transcode ended early"))).await;
+    }
+    let (true, Some(mut file), Some(keep)) = (ok, file, keep) else { return };
+    // The last write only fails here (a full disk): what is short is no entry.
+    if let Err(e) = file.flush().await {
+        warn!(error = %e, "the transcode can't be cached");
+        return;
+    }
+    let size = file.metadata().await.map_or(0, |m| m.len());
+    drop(file);
+    if tokio::fs::rename(&keep.part.0, &keep.entry).await.is_ok() {
+        keep.budget.added(size).await;
+    }
+}
+
+/// Copy ffmpeg's output to whoever still wants it. Whether it was read to its end: it isn't when
+/// nobody listens and nothing is cached any more.
+async fn pour(mut stdout: ChildStdout, file: &mut Option<tokio::fs::File>, listener: &mut Listener) -> bool {
+    let mut buf = vec![0_u8; 64 * 1024];
+    loop {
+        let n = match stdout.read(&mut buf).await {
+            Ok(0) => return true,
+            Ok(n) => n,
+            Err(e) => {
+                warn!(error = %e, "ffmpeg's output can't be read");
+                return false;
+            }
+        };
+        if let Some(f) = file.as_mut()
+            && f.write_all(&buf[..n]).await.is_err()
+        {
+            *file = None; // cache write failed: keep streaming, just don't cache
+        }
+        if let Some(to) = listener.as_ref()
+            && to.send(Ok(buf[..n].to_vec())).await.is_err()
+        {
+            *listener = None;
+        }
+        if listener.is_none() && file.is_none() {
+            return false;
+        }
+    }
+}
+
+/// The start of what ffmpeg says, reading all of it (a broken file can fill megabytes).
+async fn first_words(mut stderr: ChildStderr) -> String {
+    let (mut said, mut buf) = (Vec::new(), vec![0_u8; 4096]);
+    while let Ok(n @ 1..) = stderr.read(&mut buf).await {
+        if said.len() < 8 * 1024 {
+            said.extend_from_slice(&buf[..n]);
+        }
+    }
+    String::from_utf8_lossy(&said).into_owned()
 }
 
 #[cfg(test)]
@@ -414,6 +449,70 @@ mod tests {
         assert_eq!(decide(Vorbis, Some(160), Some("flac"), None), Delivery::Original);
         // Bitrates are clamped.
         assert_eq!(Profile::new(StreamFormat::Opus, 8).kbps, 32);
+    }
+
+    /// A shell script in ffmpeg's place, piped as [`Transcoder::open`] does.
+    fn script(sh: &str) -> Child {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", sh]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+        cmd.spawn().unwrap()
+    }
+
+    fn keep(dir: &Path) -> Keep {
+        let entry = dir.join("song.ogg");
+        let budget = std::sync::Arc::new(disk_cache::Budget::new(dir.to_owned(), 1 << 20, "test"));
+        Keep { part: disk_cache::Part::of(&entry), entry, budget }
+    }
+
+    /// Everything the listener gets, once the transcode is over; `false`: it ended with an error.
+    async fn heard(child: Child, keep: Option<Keep>) -> (Vec<u8>, bool) {
+        let (tx, mut rx) = mpsc::channel(16);
+        let running = tokio::spawn(pump(child, tx, keep));
+        let (mut bytes, mut whole) = (Vec::new(), true);
+        while let Some(piece) = rx.recv().await {
+            match piece {
+                Ok(b) => bytes.extend(b),
+                Err(_) => whole = false,
+            }
+        }
+        running.await.unwrap();
+        (bytes, whole)
+    }
+
+    const SOON: std::time::Duration = std::time::Duration::from_secs(20);
+
+    #[tokio::test]
+    async fn a_transcode_nobody_wants_any_more_is_stopped() {
+        let (tx, rx) = mpsc::channel(16);
+        drop(rx);
+        // Never ends by itself, and nothing is cached (an offset): it must be stopped.
+        tokio::time::timeout(SOON, pump(script("exec yes"), tx, None)).await.expect("ffmpeg was left running");
+    }
+
+    #[tokio::test]
+    async fn a_talkative_ffmpeg_does_not_get_stuck() {
+        let loud = script("head -c 1000000 /dev/zero >&2; printf done");
+        let got = tokio::time::timeout(SOON, heard(loud, None)).await.expect("stuck on a full pipe");
+        assert_eq!(got, (b"done".to_vec(), true));
+    }
+
+    #[tokio::test]
+    async fn a_failed_transcode_ends_with_an_error_and_is_not_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let got = heard(script("printf half; exit 1"), Some(keep(dir.path()))).await;
+        assert_eq!(got, (b"half".to_vec(), false));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "no entry and no part");
+    }
+
+    /// A full disk shows only when the last bytes are flushed.
+    #[tokio::test]
+    async fn a_transcode_the_disk_has_no_room_for_is_not_an_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let keep = keep(dir.path());
+        std::os::unix::fs::symlink("/dev/full", &keep.part.0).unwrap();
+        let got = heard(script("printf song"), Some(keep)).await;
+        assert_eq!(got, (b"song".to_vec(), true), "the listener has it all");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
     /// Needs ffmpeg with libopus (present on the dev machine and in the server image). Skips

@@ -50,6 +50,8 @@ enum class Glyph(private val path: String) {
   TRASH("M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"),
   KEEP("M12 3v11M7 9l5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"),
   GOT("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.3l2.8 2.8 5.2-5.8"),
+  RING("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"),
+  FORTH("M9 5l7 7-7 7"),
   STREAM("M5 10a10 10 0 0 1 14 0M8 13.5a6 6 0 0 1 8 0M12 17h.01"),
   SERVER("M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01");
 

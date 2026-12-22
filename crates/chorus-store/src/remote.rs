@@ -271,7 +271,7 @@ impl WriteTx {
         let (track, position, printed) = (track.raw(), i64::from(number), number.to_string());
         let disc = i64::from(s.place.disc.unwrap_or(1));
         let done = sqlx::query!(
-            "UPDATE track SET position = ?, number = ? WHERE id = ? AND position IS NULL
+            "UPDATE track SET position = ?, number = ? WHERE id = ? AND position IS NULL AND number IS NULL
                AND medium_id IN (SELECT id FROM medium WHERE position = ?)",
             position,
             printed,
@@ -453,7 +453,7 @@ impl Store {
         let (provider, key, codec, kbps) =
             (stream.provider().as_str(), stream.key(), codec.as_str(), kbps.map(i64::from));
         let known = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM copy WHERE provider = ?1 AND provider_ref = ?2 AND kind = 'remote'
+            r#"SELECT EXISTS (SELECT 1 FROM copy WHERE provider = ?1 AND provider_ref = ?2 AND file_id IS NULL AND kind = 'remote'
                  AND (codec_known = 0 OR codec <> ?3 OR (?4 IS NOT NULL AND bitrate_kbps IS NOT ?4))) AS "stale!: bool""#,
             provider,
             key,
@@ -468,7 +468,7 @@ impl Store {
         let mut tx = self.write().await?;
         let recordings = sqlx::query_scalar!(
             r#"UPDATE copy SET codec = ?3, codec_known = 1, bitrate_kbps = ifnull(?4, bitrate_kbps)
-               WHERE provider = ?1 AND provider_ref = ?2 AND kind = 'remote' RETURNING recording_id AS "id!: i64""#,
+               WHERE provider = ?1 AND provider_ref = ?2 AND file_id IS NULL AND kind = 'remote' RETURNING recording_id AS "id!: i64""#,
             provider,
             key,
             codec,

@@ -1,0 +1,79 @@
+//! The composers of the library and their songs, from the credits the mirror's recordings carry.
+
+use std::collections::{HashMap, HashSet};
+
+use chorus_domain::catalog::CreditRole;
+use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid, TrackUid};
+use chorus_wire::catalog::{EditionPage, RecordingPage};
+use chorus_wire::genres::ComposerDto;
+use chorus_wire::library::{Page, TrackDto};
+
+use super::tracks;
+use crate::format::sort_key;
+use crate::mirror::{DocKind, Mirror, MirrorError};
+use crate::reads::{ReadError, ReadResult, page_size};
+
+/// The songs that can play, of the editions the library lists, in the order the editions print them.
+async fn printed(mirror: &Mirror) -> Result<Vec<(ReleaseUid, RecordingUid, TrackUid)>, MirrorError> {
+    let mut editions: Vec<EditionPage> = mirror.list_all(DocKind::Edition).await?;
+    editions.retain(|e| e.edition.owned && !e.edition.hidden);
+    editions.sort_by_cached_key(|e| (sort_key(&e.edition.title), e.edition.id));
+    let songs = editions.iter().flat_map(|e| {
+        let of = e.media.iter().flat_map(|m| &m.tracks).filter(|t| t.playable);
+        of.map(|t| (e.edition.id, t.recording, t.id))
+    });
+    Ok(songs.collect())
+}
+
+async fn recordings(mirror: &Mirror) -> Result<Vec<RecordingPage>, MirrorError> {
+    let mut all: Vec<RecordingPage> = mirror.list_all(DocKind::Recording).await?;
+    all.retain(|r| r.owned && !r.hidden);
+    Ok(all)
+}
+
+/// Everyone who wrote a song of the library, by name.
+pub async fn composers(mirror: &Mirror) -> ReadResult<Vec<ComposerDto>> {
+    let mut on: HashMap<RecordingUid, Vec<ReleaseUid>> = HashMap::new();
+    for (edition, recording, _) in printed(mirror).await? {
+        on.entry(recording).or_default().push(edition);
+    }
+    let mut all: HashMap<ArtistUid, (String, u32, HashSet<ReleaseUid>)> = HashMap::new();
+    for r in recordings(mirror).await? {
+        let Some(editions) = on.get(&r.id) else { continue };
+        let mut told = HashSet::new();
+        // Several sources may name the same one.
+        for who in r.roles.iter().filter(|w| w.role == CreditRole::Composer && told.insert(w.artist)) {
+            let (_, songs, albums) = all.entry(who.artist).or_insert_with(|| (who.name.clone(), 0, HashSet::new()));
+            *songs += u32::try_from(editions.len()).unwrap_or(0);
+            albums.extend(editions);
+        }
+    }
+    let one = |(id, (name, songs, albums)): (ArtistUid, (String, u32, HashSet<ReleaseUid>))| ComposerDto {
+        id,
+        name,
+        songs,
+        albums: u32::try_from(albums.len()).unwrap_or(u32::MAX),
+    };
+    let mut list: Vec<ComposerDto> = all.into_iter().map(one).collect();
+    list.sort_by_cached_key(|c| (sort_key(&c.name), c.id));
+    Ok(list)
+}
+
+/// One page of the songs a composer wrote, album by album.
+pub async fn composer_tracks(
+    mirror: &Mirror,
+    composer: ArtistUid,
+    offset: u32,
+    limit: Option<u32>,
+) -> ReadResult<Page<TrackDto>> {
+    let limit = page_size(limit);
+    let wrote = |r: &RecordingPage| r.roles.iter().any(|w| w.role == CreditRole::Composer && w.artist == composer);
+    let theirs: HashSet<RecordingUid> = recordings(mirror).await?.iter().filter(|r| wrote(r)).map(|r| r.id).collect();
+    if theirs.is_empty() {
+        return Err(ReadError::NotFound);
+    }
+    let all = printed(mirror).await?;
+    let here = all.iter().filter(|(_, r, _)| theirs.contains(r)).map(|(_, _, t)| *t);
+    let ids: Vec<TrackUid> = here.skip(offset as usize).take(limit as usize).collect();
+    Ok(Page { items: tracks(mirror, &ids).await?, offset, limit, next: None })
+}

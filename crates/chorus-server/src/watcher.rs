@@ -38,8 +38,10 @@ use tracing::{debug, info, warn};
 
 /// The library must be quiet this long before a scan (a download writes many files in a row).
 const QUIET: Duration = Duration::from_secs(3);
-/// A burst is not held back longer than this, even while files keep arriving.
-const MOST: Duration = Duration::from_secs(30);
+/// A burst is not held back longer than this, even while files keep arriving. Long, because a move from
+/// another disk copies every file before it removes the first: a scan in the middle takes the copies
+/// for new files, and what a move keeps is lost [G-430].
+const MOST: Duration = Duration::from_secs(15 * 60);
 /// How often the watched directories are checked against the store's enabled ones and the disk.
 const SYNC: Duration = Duration::from_secs(60);
 /// How long stopping waits for the task: setting up a recursive watch of a big library can't be
@@ -114,11 +116,12 @@ async fn run(store: Store, scans: Scans, times: Times, shared: Arc<Shared>, mut 
     }
 }
 
-/// Wait until the burst is over: `quiet` without another change, or `most` since it began.
-/// `false`: the watcher was stopped meanwhile.
+/// Wait until the burst is over: `quiet` without another change or a file growing, or `most` since it
+/// began. `false`: the watcher was stopped meanwhile.
 async fn settle(shared: &Shared, times: Times, stopped: &mut watch::Receiver<bool>) -> bool {
     let began = Instant::now();
     shared.dirty.store(false, Ordering::Release);
+    shared.growing.store(false, Ordering::Release);
     loop {
         let left = times.most.saturating_sub(began.elapsed());
         if left.is_zero() {
@@ -128,7 +131,9 @@ async fn settle(shared: &Shared, times: Times, stopped: &mut watch::Receiver<boo
             _ = stopped.changed() => return false,
             () = tokio::time::sleep(times.quiet.min(left)) => {}
         }
-        if !shared.dirty.swap(false, Ordering::AcqRel) {
+        let (changed, growing) =
+            (shared.dirty.swap(false, Ordering::AcqRel), shared.growing.swap(false, Ordering::AcqRel));
+        if !changed && !growing {
             return true;
         }
     }
@@ -165,6 +170,8 @@ async fn scan(scans: &Scans, stopped: &mut watch::Receiver<bool>) -> bool {
 struct Shared {
     /// A change a scan must see came since the last look.
     dirty: AtomicBool,
+    /// A file a scan reads was being written since the last look: a burst isn't over yet.
+    growing: AtomicBool,
     /// The library directories whose watch can't be trusted any more: watched afresh at once.
     afresh: Mutex<BTreeSet<PathBuf>>,
     wake: Notify,
@@ -186,6 +193,11 @@ impl Shared {
         let signal = signal(root, &self.skip.read().unwrap_or_else(PoisonError::into_inner), &event);
         match signal {
             None => return,
+            // No change to scan by itself: the file counts once it is closed.
+            Some(Signal::Growing) => {
+                self.growing.store(true, Ordering::Release);
+                return;
+            }
             Some(Signal::Change) => {
                 debug!(paths = ?event.paths, kind = ?event.kind, "the library changed");
                 self.dirty.store(true, Ordering::Release);
@@ -215,6 +227,8 @@ impl Shared {
 /// What an event asks of the loop; the stronger one wins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Signal {
+    /// A file a scan reads is being written.
+    Growing,
     /// Something a scan must see changed.
     Change,
     /// The watched directory itself moved or went away.
@@ -239,6 +253,9 @@ fn signal_of(root: &Path, skip: &[PathBuf], kind: EventKind, path: &Path) -> Opt
     }
     if !path.starts_with(root) || skip.iter().any(|s| path.starts_with(s)) {
         return None;
+    }
+    if matches!(kind, EventKind::Create(CreateKind::File) | EventKind::Modify(ModifyKind::Data(_))) {
+        return watched(root, path, Entry::File).then_some(Signal::Growing);
     }
     watched(root, path, entry_of(kind, path)?).then_some(Signal::Change)
 }
@@ -541,6 +558,27 @@ mod tests {
         assert_eq!(scans.progress(), None, "and started no scan");
     }
 
+    /// A long copy [G-430]: the next file grows for longer than the quiet window, and the scan waits for
+    /// it. One that grows without a burst starts nothing.
+    #[tokio::test]
+    async fn a_burst_lasts_while_a_file_grows() {
+        let (shared, (_stop, mut stopped)) = (Arc::new(Shared::default()), watch::channel(false));
+        let grow = Event::new(EventKind::Modify(ModifyKind::Data(notify::event::DataChange::Any)))
+            .add_path(PathBuf::from("/Music/02.flac"));
+        let (feeding, event) = (Arc::clone(&shared), grow.clone());
+        let copy = tokio::spawn(async move {
+            for _ in 0..40 {
+                feeding.take(Path::new("/Music"), Ok(event.clone()));
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        });
+        let times = Times { quiet: Duration::from_secs(1), most: MOST };
+        assert!(settle(&shared, times, &mut stopped).await);
+        assert!(copy.is_finished(), "a scan in the middle of the copy");
+        shared.take(Path::new("/Music"), Ok(grow));
+        assert!(!shared.dirty.load(Ordering::Acquire), "growing alone asks for no scan");
+    }
+
     /// Review of session 026, bugs 2 and risks 5–7: which events start a scan.
     #[test]
     fn what_counts_is_decided_by_the_event_and_the_entry_not_the_name() {
@@ -563,8 +601,10 @@ mod tests {
         // A file counts when written and closed, moved or removed; not when created or while it grows.
         assert_eq!(at(close, &song), Some(Signal::Change));
         assert_eq!(at(EventKind::Remove(RemoveKind::File), &song), Some(Signal::Change));
-        assert_eq!(at(EventKind::Create(CreateKind::File), &song), None);
-        assert_eq!(at(EventKind::Modify(ModifyKind::Data(notify::event::DataChange::Any)), &song), None);
+        assert_eq!(at(EventKind::Create(CreateKind::File), &song), Some(Signal::Growing));
+        let data = EventKind::Modify(ModifyKind::Data(notify::event::DataChange::Any));
+        assert_eq!(at(data, &song), Some(Signal::Growing));
+        assert_eq!(at(data, &root.join("cover.jpg")), None);
         assert_eq!(at(EventKind::Access(AccessKind::Open(notify::event::AccessMode::Any)), &song), None);
         assert_eq!(at(close, &root.join("Artist/Album/notes.pdf")), None);
         // chorus's own playlist folder, and anything outside the library.

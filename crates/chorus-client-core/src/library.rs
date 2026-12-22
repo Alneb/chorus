@@ -14,6 +14,7 @@ use chorus_domain::id::{
     ArtistUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid,
 };
 use chorus_domain::like::Feeling;
+use chorus_domain::matching::typed_for;
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::stream_match::text_key;
 use chorus_wire::catalog::{ArtistProfile, EditionPage, MediumDto, ReleaseGroupPage};
@@ -349,6 +350,20 @@ impl Library {
             query.split(' ').all(|q| name.split(' ').any(|w| w.starts_with(q)))
         };
         self.playlists.iter().filter(named).map(|p| Hit::Playlist(p.id)).collect()
+    }
+
+    /// The playlists a query was probably meant to name: as [`Self::playlists_named`], a mistyped
+    /// word counting for the one it is near to.
+    pub fn playlists_nearly_named(&self, query: &str) -> Vec<Hit> {
+        let query = text_key(query);
+        if query.is_empty() {
+            return Vec::new();
+        }
+        let nearly = |p: &&Playlist| {
+            let name = text_key(&p.name);
+            query.split(' ').all(|q| name.split(' ').any(|w| w.starts_with(q) || typed_for(q, w).is_some()))
+        };
+        self.playlists.iter().filter(nearly).map(|p| Hit::Playlist(p.id)).collect()
     }
 
     /// The mirror's full-text search (accents folded, word prefixes; MIRROR.md §As built) as

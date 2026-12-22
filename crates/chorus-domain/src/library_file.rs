@@ -16,14 +16,19 @@ pub enum LibraryFile {
     Playlist(FileFormat),
 }
 
-/// A lyrics file beside the music. The parser reads LRC timestamps in either, so the extension only
-/// decides what to collect.
+/// A lyrics file beside the music. What isn't LRC or plain text is turned into LRC as it is read
+/// ([`as_lrc`](crate::lyrics_file::as_lrc)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sidecar {
+    /// `.lrc`, and `.elrc` (LRC with a time for each word).
     Lrc,
     /// YouTube Music downloaders write the lyrics as `song.txt`, but a `.txt` is also any note or
     /// readme: one that names no song is dropped quietly, where an orphan `.lrc` is worth a warning.
     PlainText,
+    /// `SubRip` subtitles.
+    Srt,
+    /// Timed text in XML, as Apple Music has it.
+    Ttml,
 }
 
 impl LibraryFile {
@@ -33,8 +38,10 @@ impl LibraryFile {
         match ext.as_str() {
             "flac" | "mp3" | "ogg" | "oga" | "opus" | "m4a" | "mp4" | "aac" | "wav" | "aif" | "aiff" | "wv" | "ape"
             | "mpc" | "spx" => Some(Self::Audio),
-            "lrc" => Some(Self::Lyrics(Sidecar::Lrc)),
+            "lrc" | "elrc" => Some(Self::Lyrics(Sidecar::Lrc)),
             "txt" => Some(Self::Lyrics(Sidecar::PlainText)),
+            "srt" => Some(Self::Lyrics(Sidecar::Srt)),
+            "ttml" => Some(Self::Lyrics(Sidecar::Ttml)),
             _ => FileFormat::of_path(path).map(Self::Playlist),
         }
     }
@@ -50,6 +57,9 @@ mod tests {
         assert_eq!(of("A/01 Song.FLAC"), Some(LibraryFile::Audio));
         assert_eq!(of("A/01 Song.lrc"), Some(LibraryFile::Lyrics(Sidecar::Lrc)));
         assert_eq!(of("A/01 Song.txt"), Some(LibraryFile::Lyrics(Sidecar::PlainText)));
+        assert_eq!(of("A/01 Song.elrc"), Some(LibraryFile::Lyrics(Sidecar::Lrc)));
+        assert_eq!(of("A/01 Song.SRT"), Some(LibraryFile::Lyrics(Sidecar::Srt)));
+        assert_eq!(of("A/01 Song.ttml"), Some(LibraryFile::Lyrics(Sidecar::Ttml)));
         assert_eq!(of("Evening.m3u"), Some(LibraryFile::Playlist(FileFormat::M3u8)));
         for none in ["cover.jpg", "notes.pdf", "Vol. 2", "R.E.M.", "flac", "x.part"] {
             assert_eq!(of(none), None, "{none}");

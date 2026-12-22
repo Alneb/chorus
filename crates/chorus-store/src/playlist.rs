@@ -520,7 +520,14 @@ impl WriteTx {
         .await
         .map_err(StoreError::from)
         .map_err(taken)?;
+        self.folders_changed(owner);
         Ok(Id::from_raw(id))
+    }
+
+    /// Tell `owner`'s devices that their folders changed: an empty one shows in no playlist's change. It is said
+    /// as a change of a playlist that isn't there, which makes every client read the list again.
+    fn folders_changed(&mut self, owner: UserId) {
+        self.record(Change::Playlist { user: owner, id: Id::from_raw(0), op: Op::Upsert });
     }
 
     /// A new, empty, static playlist of `owner`'s.
@@ -534,7 +541,8 @@ impl WriteTx {
     }
 
     /// [`Self::create_playlist`] with the public id a client chose. A replay is harmless (MIRROR.md
-    /// §Writes): the owner's own playlist of that id is returned as it is; anyone else's is refused.
+    /// §Writes): the owner's own playlist of that id is returned as it is; anyone else's is refused, and so is one
+    /// deleted since, which a replay must not bring back.
     pub async fn create_playlist_as(
         &mut self,
         owner: UserId,
@@ -550,6 +558,10 @@ impl WriteTx {
         match found {
             Some(f) if f.owner == owner.raw() => Ok(Id::from_raw(f.id)),
             Some(_) => Err(StoreError::Refused(format!("playlist id {uuid} is already used"))),
+            // Its answer was lost and it was deleted since: sent again, it would come back empty.
+            None if crate::uid::is_retired(self.conn(), "playlist", uuid.uuid()).await? => {
+                Err(StoreError::Refused("this playlist was deleted meanwhile".into()))
+            }
             None => self.insert_playlist(owner, folder, name, None, Some(uuid)).await,
         }
     }
@@ -782,6 +794,7 @@ impl WriteTx {
             .map_err(StoreError::from)
             .map_err(taken)?;
         if r.rows_affected() > 0 {
+            self.folders_changed(owner);
             self.touch_folder_tree(folder).await?;
         }
         Ok(())
@@ -817,6 +830,7 @@ impl WriteTx {
             .map_err(StoreError::from)
             .map_err(taken)?;
         if r.rows_affected() > 0 {
+            self.folders_changed(owner);
             self.touch_folder_tree(folder).await?;
         }
         Ok(())
@@ -834,6 +848,7 @@ impl WriteTx {
         contents: FolderContents,
     ) -> Result<()> {
         self.require_folder(owner, folder).await?;
+        self.folders_changed(owner);
         let f = folder.raw();
         if contents == FolderContents::Delete {
             for playlist in self.folder_tree_playlists(folder).await? {
@@ -1301,6 +1316,12 @@ mod tests {
         assert!(matches!(theirs, Err(StoreError::Refused(_))), "{theirs:?}");
         tx.commit().await.unwrap();
         assert_eq!(w.store.playlist(w.owner, made).await.unwrap().uid, id);
+
+        // Deleted elsewhere before the phone sent it once more: it stays deleted.
+        let mut tx = w.store.write().await.unwrap();
+        tx.delete_playlist(w.owner, made).await.unwrap();
+        let again = tx.create_playlist_as(w.owner, None, "Night", id).await;
+        assert!(matches!(again, Err(StoreError::Refused(_))), "{again:?}");
     }
 
     #[tokio::test]

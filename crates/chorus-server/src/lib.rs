@@ -10,6 +10,7 @@ pub mod discover;
 pub mod hearing;
 pub mod housekeeping;
 pub mod import;
+pub mod jellyfin;
 pub mod lastfm_app;
 pub mod listens_cmd;
 pub mod log_ring;

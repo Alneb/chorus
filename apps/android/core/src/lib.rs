@@ -4,6 +4,7 @@
 //! * [`app`]: the object Kotlin holds: sign-in, the lists, the player's controls;
 //! * [`views`]: what the screens draw, and the [`views::Listener`] that tells them of news;
 //! * [`shelf`]: the library in memory, in the orders the screens show;
+//! * [`browse`]: the lists' orders and letters;
 //! * [`live`]: one login's running session and its followers;
 //! * [`steer`]: the controls, for this phone or the device that plays;
 //! * [`now`]: what plays, for Android's media session;
@@ -12,6 +13,7 @@
 //! * [`kept`]: the music kept on this phone, and what still arrives;
 //! * [`marks`]: hate, stars, starred albums and artists, kept out of shuffle;
 //! * [`beyond`]: what the library doesn't hold: Discover, whole albums and artists, the stream providers;
+//! * [`car`]: what a car or the lock screen looks through and starts;
 //! * [`copies`]: which file plays when a song has several;
 //! * [`playlists`]: playlists made and changed;
 //! * [`words`]: a song's words, line by line;
@@ -19,6 +21,8 @@
 
 pub mod app;
 mod beyond;
+mod browse;
+mod car;
 mod copies;
 mod detail;
 mod folders;

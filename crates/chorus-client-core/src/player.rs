@@ -130,6 +130,8 @@ pub enum Command {
     /// The session: the server's queue as sync or Connect fetched it (older versions are
     /// ignored; the pending intents are replayed on a newer one).
     Adopt(QueueDto),
+    /// The same from a server restored from a backup: it counts, though its version may be lower.
+    AdoptRestored(QueueDto),
     /// The session (a Connect `start` handoff, or "play here"): play or load the queue's current
     /// entry from `at`.
     StartAt {
@@ -874,7 +876,8 @@ impl Actor {
                 self.halt(EndReason::Stopped).await;
                 self.transport = if self.queue.current().is_some() { Transport::Stopped } else { Transport::Idle };
             }
-            Command::Adopt(dto) => self.adopt(&dto).await,
+            Command::Adopt(dto) => self.adopt(&dto, false).await,
+            Command::AdoptRestored(dto) => self.adopt(&dto, true).await,
             Command::StartAt { at, play } => {
                 let entry = self.queue.current().or_else(|| self.queue.entries().first().map(|e| e.id));
                 if let Some(e) = entry {

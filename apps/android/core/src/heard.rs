@@ -11,11 +11,10 @@ use chorus_wire::plays::{HeardAlbum, ListenDelivery, ListenDto, StatsStep};
 use chorus_wire::song::SongIs;
 
 use crate::app::Chorus;
+use crate::browse::Sorting;
 use crate::live::{Live, unix_now};
 use crate::shelf::{self, Shelf};
-use crate::views::{
-    Album, AlbumOrder, Counted, Day, Home, Listen, Place, Ranked, Since, Sounding, Statistics, Trouble, Week,
-};
+use crate::views::{Album, Counted, Day, Home, Listen, Place, Ranked, Since, Sounding, Statistics, Trouble, Week};
 
 /// Albums on one shelf.
 const SHELF: usize = 24;
@@ -116,7 +115,7 @@ fn home(shelf: &Shelf, seed: u64, now: UnixMs, utc_offset_minutes: i32) -> Home 
             |h: &HeardAlbum| Some(Counted { album: edition(shelf, h.album.id)?, plays: h.plays, last_ms: h.last_at.0 });
         all.iter().filter_map(counted).collect::<Vec<_>>()
     };
-    let mut newest = shelf.albums(AlbumOrder::Added);
+    let mut newest = shelf.albums(&Sorting::default());
     newest.truncate(SHELF);
     Home {
         recent: counted(&heard.recent).into_iter().map(|c| c.album).collect(),

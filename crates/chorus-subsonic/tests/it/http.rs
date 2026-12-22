@@ -191,9 +191,40 @@ async fn token_info_and_get_user_describe_the_calling_device() {
     );
 
     assert_eq!(json(&app, &format!("/rest/getUser?{auth}&username=bob")).await["error"]["code"], 50);
+    // A name is one name in any case, as at sign-in.
+    let other_case = json(&app, &format!("/rest/getUser?{auth}&username=Owner")).await;
+    assert_eq!(other_case["user"]["username"], "owner", "{other_case}");
+    assert_eq!(json(&app, &format!("/rest/getPlaylists?{auth}&username=OWNER")).await["status"], "ok");
     assert_eq!(json(&app, &format!("/rest/getUser?{auth}")).await["error"]["code"], 10);
     // No credentials at all: the dispatcher's one rule for every method (exactly one auth mechanism).
     assert_eq!(json(&app, "/rest/tokenInfo?f=json&v=1.16.1&c=t").await["error"]["code"], 43);
+}
+
+/// Everyone is told only to a device with the `admin` scope; the rest see themselves [G-250].
+#[tokio::test]
+async fn users_are_listed_to_an_admin_device_only() {
+    let (app, dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
+    let store = scrobbles.store();
+    second_user(store, dir.path()).await;
+    let alone = json(&app, &format!("/rest/getUsers?{auth}")).await;
+    let names = |v: &Value| -> Vec<String> {
+        let users = v["users"]["user"].as_array().unwrap();
+        users.iter().map(|u| u["username"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(names(&alone), ["owner"], "the owner's own app has no admin scope: {alone}");
+
+    let owner = chorus_domain::id::Id::from_raw(1);
+    let admin = [chorus_domain::scope::Scope::Admin];
+    let mut tx = store.write().await.unwrap();
+    let desk = tx.create_device(owner, "desk", DeviceKind::SubsonicApp, &admin, true).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = ServerKey::load_or_create(&dir.path().join("server.key")).unwrap();
+    let password = app_password(&key, &store.device(desk).await.unwrap().unwrap());
+    let auth = format!("u=owner&p={}&v=1.16.1&c=t&f=json", password.expose());
+    assert_eq!(names(&json(&app, &format!("/rest/getUsers?{auth}")).await), ["owner", "bob"]);
+    let bob = json(&app, &format!("/rest/getUser?{auth}&username=Bob")).await["user"].clone();
+    assert_eq!((&bob["streamRole"], &bob["adminRole"]), (&json!(true), &json!(false)), "{bob}");
+    assert_eq!(json(&app, &format!("/rest/getUser?{auth}&username=nobody")).await["error"]["code"], 70);
 }
 
 /// Scans need `curate`, which no Subsonic app has by default; with it, `startScan` runs the
@@ -264,6 +295,39 @@ async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
         assert_eq!(r["error"]["code"], 0, "{odd}: {r}");
     }
     assert_eq!(latest().await.unwrap().len(), 1);
+    // A song gone from the library is said so, and the play sent after it is kept.
+    let later = t + 3_600_000;
+    let batch = json(&app, &format!("/rest/scrobble?{auth}&id={NO_TRACK}&time={t}&id={tr}&time={later}")).await;
+    assert_eq!(batch["error"]["code"], 70, "{batch}");
+    assert_eq!(latest().await.unwrap().len(), 2);
+}
+
+/// Folder-mode clients walk the library as directories, with the ID3 calls' ids [G-243].
+#[tokio::test]
+async fn folders_go_from_letter_to_artist_to_album_to_song() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let auth = auth.as_str();
+    let (song, album, artist) = ids(&app, auth).await;
+    json(&app, &format!("/rest/star?{auth}&artistId={artist}")).await;
+
+    let all = json(&app, &format!("/rest/getIndexes?{auth}&musicFolderId=1")).await["indexes"].clone();
+    assert_eq!((&all["index"][0]["name"], &all["index"][0]["artist"][0]["id"]), (&json!("C"), &json!(artist)), "{all}");
+    let at = all["lastModified"].as_i64().unwrap();
+    assert!(at > 0 && all["ignoredArticles"].is_string(), "{all}");
+    let same = json(&app, &format!("/rest/getIndexes?{auth}&ifModifiedSince={at}")).await["indexes"].clone();
+    assert_eq!((&same["index"], &same["lastModified"]), (&json!([]), &json!(at)), "nothing new");
+    let older = json(&app, &format!("/rest/getIndexes?{auth}&ifModifiedSince={}", at - 1)).await;
+    assert_eq!(older["indexes"]["index"].as_array().unwrap().len(), 1);
+
+    let dir = json(&app, &format!("/rest/getMusicDirectory?{auth}&id={artist}")).await["directory"].clone();
+    assert_eq!((&dir["name"], dir["starred"].is_string()), (&json!("Caribou"), true), "{dir}");
+    assert_eq!((&dir["child"][0]["id"], &dir["child"][0]["isDir"]), (&json!(album), &json!(true)), "{dir}");
+    let dir = json(&app, &format!("/rest/getMusicDirectory?{auth}&id={album}")).await["directory"].clone();
+    assert_eq!((&dir["name"], &dir["parent"]), (&json!("Swim"), &json!(artist)), "{dir}");
+    assert_eq!((&dir["child"][0]["id"], &dir["child"][0]["isDir"]), (&json!(song), &json!(false)), "{dir}");
+
+    assert_eq!(json(&app, &format!("/rest/getMusicDirectory?{auth}&id={song}")).await["error"]["code"], 70);
+    assert_eq!(json(&app, &format!("/rest/getMusicDirectory?{pano}&id={album}")).await["error"]["code"], 50);
 }
 
 #[tokio::test]

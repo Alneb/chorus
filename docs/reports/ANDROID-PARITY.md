@@ -27,7 +27,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - A sorted library as ids, so a song played from it queues the whole list — `songs`, `play`
 - Browse by genre — `heaps`, `gather`
 - Browse by composer (the files' tags) — `heaps`, `gather`
-- Browse by year and decade — `heaps`, `order`
+- Browse by year and decade — `heaps`, `sort`
 - Search the library — `search`
 - Search the stream providers (YouTube Music, YouTube) through the server — `search_streams`
 - Play, love or playlist a stream found by a search (the server gives it a track) — `play_listed`, `place_listed`

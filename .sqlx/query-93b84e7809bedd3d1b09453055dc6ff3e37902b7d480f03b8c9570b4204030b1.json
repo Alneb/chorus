@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO outbox (listen_id, account_id, state, attempts, next_at, updated_at)\n               SELECT l.id, a.id, 'pending', 0, ?2, ?2 FROM listen l JOIN scrobble_account a ON a.user_id = l.user_id\n               WHERE l.id = ?1 AND l.import_source IS NOT NULL AND a.enabled = 1\n                 AND NOT (a.protocol = l.import_source AND a.base_url IN (?3, ?4))\n                 AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = l.id AND k.account_id = a.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "93b84e7809bedd3d1b09453055dc6ff3e37902b7d480f03b8c9570b4204030b1"
+}

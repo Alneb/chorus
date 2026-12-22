@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 
 use chorus_domain::change::{Change, Op};
-use chorus_domain::id::{Id, Mbid, RecordingId, UserId};
+use chorus_domain::id::{Id, ListenId, Mbid, RecordingId, UserId};
 use chorus_domain::link::{Link, LinkMethod, StreamLookup, TextState};
 use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_domain::matching::MbRecording;
@@ -313,26 +313,34 @@ impl Store {
     /// `user`'s unlinked keys (not kept unlinked) that MusicBrainz should be asked about at
     /// `now`: never asked, or a miss whose wait is over. The most listened first, one text each.
     pub async fn mb_work(&self, user: UserId, now: UnixMs, limit: u32) -> Result<Vec<UnlinkedKey>> {
-        self.unlinked_by_mb_state(user, now, limit, false).await
+        self.unlinked_by_mb_state(user, now, None, limit, false).await
     }
 
     /// `user`'s unlinked keys (not kept unlinked) MusicBrainz already matched: the library may
-    /// have the recording by now (checked locally, without asking MusicBrainz again).
-    pub async fn mb_matched_unlinked(&self, user: UserId, limit: u32) -> Result<Vec<UnlinkedKey>> {
-        self.unlinked_by_mb_state(user, UnixMs(0), limit, true).await
+    /// have the recording by now (checked locally, without asking MusicBrainz again). By first listen, after `after`
+    /// ([`UnlinkedKey::first`] of the page before).
+    pub async fn mb_matched_unlinked(
+        &self,
+        user: UserId,
+        after: Option<ListenId>,
+        limit: u32,
+    ) -> Result<Vec<UnlinkedKey>> {
+        self.unlinked_by_mb_state(user, UnixMs(0), after, limit, true).await
     }
 
     async fn unlinked_by_mb_state(
         &self,
         user: UserId,
         now: UnixMs,
+        after: Option<ListenId>,
         limit: u32,
         matched: bool,
     ) -> Result<Vec<UnlinkedKey>> {
         let (u, t, limit, matched) = (user.raw(), now.0, i64::from(limit), i64::from(matched));
+        let after = after.map_or(0, ListenId::raw);
         let rows = sqlx::query!(
-            r#"SELECT l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,
-                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
+            r#"SELECT l.id AS "id!: i64", l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number,
+                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
                FROM (SELECT MIN(l2.id) AS id, COUNT(*) AS n FROM listen l2 WHERE l2.user_id = ?1
                                 AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l2.user_id AND k.messy_key = l2.messy_key)
                                 AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = l2.user_id AND b.messy_key = l2.messy_key)
@@ -341,11 +349,13 @@ impl Store {
                WHERE CASE WHEN ?3 THEN EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key AND m.outcome = 'matched')
                           ELSE NOT EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key
                                              AND (m.outcome = 'matched' OR m.check_again_at > ?2)) END
-               ORDER BY g.n DESC, l.id LIMIT ?4"#,
+                 AND l.id > ?5
+               ORDER BY CASE WHEN ?3 THEN 0 ELSE g.n END DESC, l.id LIMIT ?4"#,
             u,
             t,
             matched,
-            limit
+            limit,
+            after
         )
         .fetch_all(self.reader())
         .await?;
@@ -353,7 +363,7 @@ impl Store {
             .map(|r| {
                 let key = key_of(&r.messy_key)?;
                 let text = raw_text!(r).into_text("listen")?;
-                Ok(UnlinkedKey { key, text })
+                Ok(UnlinkedKey { first: Id::from_raw(r.id), key, text })
             })
             .collect()
     }

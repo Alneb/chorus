@@ -100,7 +100,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | A sorted library as ids, so a song played from it queues the whole list | `songs`, `play` |  |  |
 | Browse by genre | `heaps`, `gather` |  |  |
 | Browse by composer (the files' tags) | `heaps`, `gather` |  |  |
-| Browse by year and decade | `heaps`, `order` |  |  |
+| Browse by year and decade | `heaps`, `sort` |  |  |
 | Search the library | `search` |  |  |
 | Search the stream providers (YouTube Music, YouTube) through the server | `search_streams` |  |  |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |
@@ -177,8 +177,8 @@ In this order, each shipped by itself:
 | 1 | The player and an album's page take their colours from the cover | Finamp | **built**: `tint` in the core keeps text readable; the panel stays one solid colour |
 | 2 | An album of several discs says so, and one disc can be played | Finamp, Auxio | **built** |
 | 3 | Swipe a row to put the song next | Finamp | **built**: to the right plays next, to the left goes to the end of the queue |
-| 4 | Lists: only the loved ones, grid or lines, a letter to jump to | Finamp, Auxio | only albums can be sorted; no filter but "On this phone" |
-| 5 | Android Auto, and carrying on from the lock screen after a restart | Finamp, Auxio | the media session has no library behind it |
+| 4 | Lists: only the loved ones, grid or lines, a letter to jump to | Finamp, Auxio | **built**: every list has its orders, each turned round by a second tap; a heart filter; albums as covers or lines; letters along the edge of a list of 24 rows or more |
+| 5 | Android Auto, and carrying on from the lock screen after a restart | Finamp, Auxio | **built**: a car sees Home, Playlists, Albums and Artists, long lists by letter, and "play …" by voice (`core/src/car.rs`); the lock screen and a headset button go on with the queue after the app is gone. Tried on an emulator, not in a car |
 | 6 | A mix from a song, an album, an artist or a genre, and music that goes on when the queue ends | Finamp ("radio", "instant mix") | needs the server's part first |
 | 7 | Queues played before, to go back to | Finamp | the queue is replaced for good |
 | 8 | A home page whose shelves can be chosen and ordered | Finamp | fixed |

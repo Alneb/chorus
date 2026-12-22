@@ -62,7 +62,7 @@ const SUBMITTED_MBID_FLOOR: f64 = 0.6;
 pub const NETWORK_PER_PASS: u32 = 100;
 /// Keys that carry an MBID looked up together per user and pass: ten requests.
 const BY_ID_PER_PASS: usize = 500;
-/// Keys checked locally against cached matches per user and pass.
+/// Keys read at once: cached matches, page by page to the last, and the next ones to ask about.
 const LOCAL_PER_PASS: u32 = 5_000;
 
 /// What MusicBrainz says a text is: the accepted hits, best first, with the reason.
@@ -237,6 +237,33 @@ fn submitted(text: &ListenText, hit: MbRecording) -> Option<(MbRecording, Score)
     Some((hit, s))
 }
 
+/// Link `user`'s texts MusicBrainz already knows to what the library has by now: every one of them,
+/// `page` at a time (the most listened alone would leave the rest unlinked for good).
+pub(super) async fn link_cached(
+    store: &Store,
+    user: UserId,
+    page: u32,
+    r: &mut SweepReport,
+) -> Result<(), ScrobbleError> {
+    let mut after = None;
+    loop {
+        let keys = store.mb_matched_unlinked(user, after, page).await?;
+        let Some(last) = keys.last() else { return Ok(()) };
+        after = Some(last.first);
+        for k in &keys {
+            if let Some(MbCached::Matched { hit, score, why }) = store.mb_cached(&k.key).await?
+                && let Some(link) = library_link(store, &hit, score, &why).await?
+            {
+                let mut tx = store.write().await?;
+                if tx.link_key(user, &k.key, &link).await? {
+                    r.linked += 1;
+                }
+                tx.commit().await?;
+            }
+        }
+    }
+}
+
 /// One pass for one user: cached matches first (local, no requests), then up to
 /// `network_limit` texts MusicBrainz hasn't been asked about (or whose miss is due again).
 /// Stops asking at the first transient or rate-limit failure (MusicBrainz is busy: the next pass
@@ -248,17 +275,7 @@ pub async fn sweep_user<L: RecordingLookup>(
     network_limit: u32,
 ) -> Result<SweepReport, ScrobbleError> {
     let mut r = SweepReport::default();
-    for k in store.mb_matched_unlinked(user, LOCAL_PER_PASS).await? {
-        if let Some(MbCached::Matched { hit, score, why }) = store.mb_cached(&k.key).await?
-            && let Some(link) = library_link(store, &hit, score, &why).await?
-        {
-            let mut tx = store.write().await?;
-            if tx.link_key(user, &k.key, &link).await? {
-                r.linked += 1;
-            }
-            tx.commit().await?;
-        }
-    }
+    link_cached(store, user, LOCAL_PER_PASS, &mut r).await?;
     let due = store.mb_work(user, now(), LOCAL_PER_PASS).await?;
     let done = match by_id(store, lookup, user, &due, &mut r).await? {
         Ok(done) => done,

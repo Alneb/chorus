@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT tg.track_id AS \"track!: i64\", g.name AS \"name!: String\"\n               FROM track_genre tg JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0\n               WHERE tg.track_id IN (SELECT value FROM json_each(?1))\n               GROUP BY tg.track_id, g.id ORDER BY tg.track_id, MAX(tg.weight) DESC, g.name",
+  "describe": {
+    "columns": [
+      {
+        "name": "track!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "genre",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "97b2c618f6eee250baa69e0abdb7be3af9717574e3cbe25fb5ad952774048129"
+}

@@ -16,7 +16,7 @@ use chorus_domain::id::{
     DeviceId, Id, Isrc, ListenId, ListenUid, Mbid, RecordingId, ScrobbleAccountId, TrackId, Uid, UserId,
 };
 
-use crate::sink::AccountRef;
+use crate::sink::{AccountRef, generation};
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{
     EndReason, EventSeq, HANDOVER_WITHIN_MS, ImportSource, ListenFacts, ListenOrigin, ListenText, MAX_EVENTS_PER_PLAY,
@@ -254,6 +254,8 @@ pub enum ListenRange {
 /// A key with listens but no link yet, with one of its texts (for the resolver).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnlinkedKey {
+    /// The oldest listen with the key: where the next page starts ([`Store::unlinked_keys`]).
+    pub first: ListenId,
     pub key: MessyKey,
     pub text: ListenText,
 }
@@ -293,6 +295,8 @@ pub struct OutgoingListen {
 pub struct Claimed {
     /// The account it goes to (its protocol is the claiming sink's).
     pub account: ScrobbleAccountId,
+    /// The credential's generation when it was claimed ([`WriteTx::credential_changed`]).
+    pub generation: u32,
     pub listen: OutgoingListen,
     pub delivery: Delivery,
 }
@@ -485,20 +489,22 @@ impl Store {
     }
 
     /// Keys with listens and no link, oldest listen first, one text each; keys a person keeps
-    /// unlinked (`listen_link_block`) are left out: they are not the resolver's to link.
-    pub async fn unlinked_keys(&self, user: UserId, limit: u32) -> Result<Vec<UnlinkedKey>> {
-        let (u, limit) = (user.raw(), i64::from(limit));
+    /// unlinked (`listen_link_block`) are left out: they are not the resolver's to link. `after`: the
+    /// [`UnlinkedKey::first`] of the page before.
+    pub async fn unlinked_keys(&self, user: UserId, after: Option<ListenId>, limit: u32) -> Result<Vec<UnlinkedKey>> {
+        let (u, after, limit) = (user.raw(), after.map_or(0, Id::raw), i64::from(limit));
         let rows = sqlx::query!(
-            r#"SELECT l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,
-                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
+            r#"SELECT l.id AS "id!: i64", l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number,
+                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
                FROM listen l
-               WHERE l.id IN (SELECT MIN(l2.id) FROM listen l2 WHERE l2.user_id = ?1
+               WHERE l.id > ?3 AND l.id IN (SELECT MIN(l2.id) FROM listen l2 WHERE l2.user_id = ?1
                                 AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l2.user_id AND k.messy_key = l2.messy_key)
                                 AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = l2.user_id AND b.messy_key = l2.messy_key)
                               GROUP BY l2.messy_key)
                ORDER BY l.id LIMIT ?2"#,
             u,
-            limit
+            limit,
+            after
         )
         .fetch_all(self.reader())
         .await?;
@@ -507,7 +513,7 @@ impl Store {
                 let key =
                     MessyKey::from_stored(&r.messy_key).ok_or_else(|| corrupt("listen", "messy_key", &r.messy_key))?;
                 let text = raw_text!(r).into_text("listen")?;
-                Ok(UnlinkedKey { key, text })
+                Ok(UnlinkedKey { first: Id::from_raw(r.id), key, text })
             })
             .collect()
     }
@@ -571,39 +577,6 @@ impl Store {
         .fetch_all(self.reader())
         .await?;
         Ok(ids.into_iter().map(Id::from_raw).collect())
-    }
-
-    /// Library recordings with an alias containing `word` (ASCII case-insensitive), with their
-    /// names, for the resolver to compare normalised. At most `limit`.
-    pub async fn recordings_with_title_word(&self, word: &str, limit: u32) -> Result<Vec<RecordingNames>> {
-        // LIKE wildcards in the word itself are escaped, so "100%" means the text "100%".
-        let pattern = format!("%{}%", word.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
-        let limit = i64::from(limit);
-        let rows = sqlx::query!(
-            r#"SELECT rec.id AS "id!: i64",
-                      (SELECT group_concat(a.text, char(31)) FROM recording_alias a WHERE a.recording_id = rec.id) AS "titles: String",
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist: String",
-                      (SELECT group_concat(ra.text, char(31)) FROM track t JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1
-                        WHERE t.recording_id = rec.id) AS "releases: String"
-               FROM recording rec
-               WHERE rec.id IN (SELECT DISTINCT a.recording_id FROM recording_alias a WHERE a.text LIKE ?1 ESCAPE '\' LIMIT ?2)"#,
-            pattern,
-            limit
-        )
-        .fetch_all(self.reader())
-        .await?;
-        let split = |s: Option<String>| -> Vec<String> {
-            s.map(|s| s.split('\x1f').map(str::to_owned).collect()).unwrap_or_default()
-        };
-        Ok(rows
-            .into_iter()
-            .map(|r| RecordingNames {
-                id: Id::from_raw(r.id),
-                titles: split(r.titles),
-                artist: r.artist.unwrap_or_default(),
-                releases: split(r.releases),
-            })
-            .collect())
     }
 
     /// A library recording's length, if known (deciding imported plays).
@@ -877,11 +850,16 @@ impl WriteTx {
         let source = l.origin.import_source().map(ImportSource::as_str);
         let play = play.map(|p| p.uuid().hyphenated().to_string());
         let (now, uuid) = (self.now().0, crate::library::public_id());
+        // SQLite hands the highest id out again once its row is deleted. A listen's id is never reused:
+        // a late answer about the deleted one would mark the new one sent, and its delete job
+        // (`listen:<id>`) would be replaced by the new one's.
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO listen (uuid, user_id, listened_at, messy_key, artist, title, release, release_artist, track_number,
-                                   duration_ms, recording_mbid, release_mbid, artist_mbids, isrc, client, origin, device_id,
-                                   import_source, play_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            r#"INSERT INTO listen (id, uuid, user_id, listened_at, messy_key, artist, title, release, release_artist,
+                                   track_number, duration_ms, recording_mbid, release_mbid, artist_mbids, isrc, client,
+                                   origin, device_id, import_source, play_id, created_at)
+               VALUES (1 + max(ifnull((SELECT max(id) FROM listen), 0),
+                               ifnull((SELECT max(id) FROM retired_uid WHERE entity = 'listen'), 0)),
+                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
             user,
             at,
@@ -1096,6 +1074,30 @@ impl WriteTx {
         Ok(())
     }
 
+    /// Queue a listen that came from an import for every account the user has enabled, except the
+    /// service it was exported from, and those that have it. A listen heard live is left alone: it
+    /// was queued when it was stored.
+    pub async fn forward_import(&mut self, listen: ListenId) -> Result<()> {
+        let (l, now) = (listen.raw(), self.now().0);
+        let (lb, lastfm) = (Sink::ListenBrainz.default_url(), Sink::LastFm.default_url());
+        let (lb, lastfm) = (lb.as_str(), lastfm.as_str());
+        // The two protocols' names are also their home services' import sources.
+        sqlx::query!(
+            r#"INSERT OR IGNORE INTO outbox (listen_id, account_id, state, attempts, next_at, updated_at)
+               SELECT l.id, a.id, 'pending', 0, ?2, ?2 FROM listen l JOIN scrobble_account a ON a.user_id = l.user_id
+               WHERE l.id = ?1 AND l.import_source IS NOT NULL AND a.enabled = 1
+                 AND NOT (a.protocol = l.import_source AND a.base_url IN (?3, ?4))
+                 AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = l.id AND k.account_id = a.id)"#,
+            l,
+            now,
+            lb,
+            lastfm
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
     /// Claim up to `limit` deliveries to accounts speaking `sink` that are due at `now`, oldest
     /// listen first, and push their `next_at` out by `lease_ms`, so a worker that dies mid-send
     /// leaves them to be retried after the lease. A listen the account has acknowledged is never
@@ -1105,7 +1107,7 @@ impl WriteTx {
         let rows = sqlx::query!(
             r#"SELECT o.listen_id AS "id!: i64", o.account_id, o.state, o.attempts, o.next_at, o.last_error, o.reason,
                       o.updated_at, l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number,
-                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
+                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, a.generation
                FROM outbox o JOIN listen l ON l.id = o.listen_id JOIN scrobble_account a ON a.id = o.account_id
                WHERE a.protocol = ?1 AND a.enabled = 1 AND o.state = 'pending' AND o.next_at <= ?2
                  AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = o.listen_id AND k.account_id = o.account_id)
@@ -1143,7 +1145,8 @@ impl WriteTx {
                 at: UnixMs(r.listened_at),
                 text,
             };
-            out.push(Claimed { account: Id::from_raw(r.account_id), listen, delivery });
+            let generation = generation(r.generation)?;
+            out.push(Claimed { account: Id::from_raw(r.account_id), generation, listen, delivery });
         }
         Ok(out)
     }
@@ -1459,7 +1462,7 @@ mod tests {
         let a = insert(&w, &listen(&w, 1_000_000, pano, "Archangel")).await;
         insert(&w, &listen(&w, 5_000_000, pano, "Archangel")).await;
         let key = listen(&w, 0, pano, "Archangel").text.key();
-        assert_eq!(w.store.unlinked_keys(w.user, 10).await.unwrap().len(), 1);
+        assert_eq!(w.store.unlinked_keys(w.user, None, 10).await.unwrap().len(), 1);
         let seq_before = *w.store.subscribe().borrow();
         let mut tx = w.store.write().await.unwrap();
         let guess = Link::new(w.recording, LinkMethod::LibraryText, "same artist and title").unwrap();
@@ -1473,7 +1476,7 @@ mod tests {
         let all = w.store.recent_listens(w.user, ListenRange::Latest, 10).await.unwrap();
         assert!(all.iter().all(|l| l.recording == Some(w.recording)));
         assert_eq!(w.store.link_of(w.user, &key).await.unwrap().unwrap().method, LinkMethod::Manual);
-        assert_eq!(w.store.unlinked_keys(w.user, 10).await.unwrap().len(), 0);
+        assert_eq!(w.store.unlinked_keys(w.user, None, 10).await.unwrap().len(), 0);
         // A rescan that drops the recording unlinks; the listens and their text stay.
         let r = w.recording.raw();
         let mut tx = w.store.write().await.unwrap();
@@ -1576,12 +1579,5 @@ mod tests {
             (w.recording, Some(1), Some(DurationMs(200_000)))
         );
         assert_eq!(f.text.release_artist.as_deref(), Some("Burial"));
-        let found = w.store.recordings_with_title_word("archangel", 10).await.unwrap();
-        assert_eq!(found.len(), 1);
-        assert_eq!(
-            (found[0].artist.as_str(), found[0].releases.as_slice()),
-            ("Burial", ["Untrue".to_owned()].as_slice())
-        );
-        assert_eq!(w.store.recordings_with_title_word("100%", 10).await.unwrap().len(), 0);
     }
 }

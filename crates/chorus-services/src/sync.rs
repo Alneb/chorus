@@ -2,6 +2,7 @@
 
 use chorus_domain::entity::User;
 use chorus_domain::id::Id;
+use chorus_domain::time::UnixMs;
 use chorus_store::{ChangeEntry, SyncWindow, Waiting};
 use tokio::sync::watch;
 
@@ -17,6 +18,10 @@ impl ChangeLog<'_> {
     pass! {
         /// The oldest cursor still served and the latest change.
         fn sync_window() -> SyncWindow;
+        /// When change `seq` was committed, if the log still has it.
+        fn change_at(seq: i64) -> Option<UnixMs>;
+        /// When the shared library last changed; `None` before its first change.
+        fn library_changed_at() -> Option<UnixMs>;
         /// The changes after `since` that `user` may see.
         fn changes_since(user: Id<User>, since: i64, limit: u32) -> Vec<ChangeEntry>;
         /// The changes after `since` that `user`, a guest, may see: their own.

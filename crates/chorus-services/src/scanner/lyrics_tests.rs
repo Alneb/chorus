@@ -119,3 +119,26 @@ async fn a_plain_txt_beside_a_song_is_its_lyrics_and_a_stray_one_is_ignored() {
     assert!(versions[0].body.contains("Ocho familias"), "{versions:?}");
     assert_eq!(parse(&versions[0].body).lyrics.unwrap().sync(), chorus_domain::lyrics::LyricsSync::None);
 }
+
+#[tokio::test]
+async fn subtitles_ttml_and_elrc_beside_a_song_are_its_lyrics() {
+    let (store, tmp) = store_with_lib().await;
+    let lib = tmp.path().join("lib");
+    let texts = [
+        ("A", "elrc", "[00:01.00]<00:01.00>Tell <00:02.00>me", "word", "me"),
+        ("B", "srt", "1\n00:00:01,000 --> 00:00:02,000\nTell me\n", "line", "[00:01.000]Tell me"),
+        ("C", "ttml", "<tt><body><p begin=\"1.0\">Tell me</p></body></tt>", "line", "[00:01.000]Tell me"),
+    ];
+    for (song, ext, text, ..) in texts {
+        wav(&lib.join(format!("Album/{song}.wav")));
+        std::fs::write(lib.join(format!("Album/{song}.{ext}")), text).unwrap();
+    }
+    scan(&store, &lib).await;
+    let got = lyrics_by_title(&store).await;
+    assert_eq!(got.len(), 3, "{got:?}");
+    for ((song, _, _, sync, body), (title, versions)) in texts.into_iter().zip(&got) {
+        assert_eq!((song, versions.len()), (title.as_str(), 1));
+        assert_eq!(parse(&versions[0].body).lyrics.unwrap().sync().as_str(), sync);
+        assert!(versions[0].body.ends_with(body), "{versions:?}");
+    }
+}

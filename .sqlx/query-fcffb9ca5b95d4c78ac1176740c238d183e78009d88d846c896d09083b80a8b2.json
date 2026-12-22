@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM copy WHERE provider = ?1 AND provider_ref = ?2 AND file_id IS NULL AND kind = 'remote'\n                 AND (codec_known = 0 OR codec <> ?3 OR (?4 IS NOT NULL AND bitrate_kbps IS NOT ?4))) AS \"stale!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "stale!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fcffb9ca5b95d4c78ac1176740c238d183e78009d88d846c896d09083b80a8b2"
+}

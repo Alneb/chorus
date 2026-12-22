@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT NOT EXISTS (SELECT 1 FROM listen WHERE id = ?1)\n                      AND EXISTS (SELECT 1 FROM scrobble_account WHERE id = ?2) AS \"gone!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "gone!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7ca97e7a28df187c5a09eed1f356b259d5b3e45316f5075858a9d11bba6cd8f3"
+}

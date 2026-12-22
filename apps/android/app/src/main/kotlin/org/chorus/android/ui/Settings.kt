@@ -1,9 +1,6 @@
 package org.chorus.android.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,9 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,7 +21,6 @@ import org.chorus.android.BuildConfig
 import org.chorus.android.Model
 import uniffi.chorus.Told
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen() {
   val model = LocalModel.current
@@ -37,47 +31,31 @@ fun SettingsScreen() {
   val nav = LocalNav.current
   val pages = LocalUriHandler.current
   val account = remember { model.core.account() }
-  var sure by remember { mutableStateOf(false) }
+  val menus = LocalMenus.current
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
     Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.BACK, "Back", LocalNav.current::back)
       Text("Settings", style = Type.title)
     }
-    Column(Modifier.padding(GUTTER), Arrangement.spacedBy(8.dp)) {
-      Text("Theme", style = Type.heading)
-      Text("Light or dark follows your phone.", style = Type.small, color = soft)
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (t in Theme.entries) Quiet(t.says, on = t == theme) { Theme.choose(context, t) }
-      }
+    Column(Modifier.padding(horizontal = GUTTER)) {
+      Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
+      Choose("Theme", Theme.entries.map { it.says }, theme.ordinal) { Theme.choose(context, Theme.entries[it]) }
     }
     SoundSettings()
     ServerSettings()
-    Column(Modifier.padding(GUTTER), Arrangement.spacedBy(8.dp)) {
-      Text("On this phone", Modifier.padding(top = 18.dp), style = Type.heading)
-      Text(status.kept.replaceFirstChar { it.uppercase() }, color = soft)
-      Quiet("Downloads", glyph = Glyph.KEEP) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
-      Text("In your library", Modifier.padding(top = 18.dp), style = Type.heading)
-      Facts(asked<List<Told>>(Unit, emptyList()) { model.core.totals() }, 0.dp)
+    Column(Modifier.padding(horizontal = GUTTER)) {
       if (account != null) {
         Text("Account", Modifier.padding(top = 18.dp), style = Type.heading)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Quiet("Scrobbling") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
-          Quiet("Bring in your listens") { nav.go(Screen.Aside(Side.IMPORTS)) }
-          Quiet("What you marked") { nav.go(Screen.Aside(Side.MARKS)) }
-          Quiet("Your devices") { model.webPage(pages, "settings/apps") }
-        }
-        Text("${account.user} on ${account.server}", color = soft)
-        Text("This phone is “${account.device}” there.", style = Type.small, color = soft)
-        if (sure) {
-          Text("The server forgets this phone, and you sign in again the next time.")
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Fill("Sign out") { model.signOut() }
-            Quiet("Stay") { sure = false }
-          }
-        } else {
-          Quiet("Sign out") { sure = true }
+        Goes("Scrobbling", "Where your listens are sent") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
+        Goes("Bring in your listens", "From ListenBrainz, Last.fm, Maloja or Spotify") { nav.go(Screen.Aside(Side.IMPORTS)) }
+        Goes("What you marked", "Hearts, stars and hidden things, each with a way back") { nav.go(Screen.Aside(Side.MARKS)) }
+        Goes("Your devices", "Opens in the browser") { model.webPage(pages, "settings/apps") }
+        Goes("Sign out", "${account.user} on ${account.server}, this phone being “${account.device}”") {
+          menus.ask(Question.Sure("Sign out?", "The server forgets this phone, and you sign in again the next time.", "Sign out") { model.signOut() })
         }
       }
+      Text("In your library", Modifier.padding(top = 18.dp, bottom = 8.dp), style = Type.heading)
+      Facts(asked<List<Told>>(Unit, emptyList()) { model.core.totals() }, 0.dp)
       Text("chorus ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 18.dp), style = Type.small, color = soft)
     }
   }

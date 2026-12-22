@@ -55,8 +55,15 @@ pub(super) async fn from_youtube(parts: &Parts, t: &TrackDto, quality: Quality) 
     };
     let found = parts.look_ups.find(&parts.api, t.id, t.streamed.filter(|_| as_it_is)?).await?;
     match write_whole(parts, t.id, &found).await {
-        Ok(bytes) => Some(bytes),
+        Ok(bytes) => {
+            parts.look_ups.read(t.id, true);
+            Some(bytes)
+        }
         Err(e) => {
+            // A full disk says nothing about YouTube.
+            if matches!(e, DownloadError::Cut) {
+                parts.look_ups.read(t.id, false);
+            }
             info!(track = %t.id, error = %e, "offline: YouTube broke off; asking the server for the song");
             None
         }

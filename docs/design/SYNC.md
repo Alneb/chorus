@@ -55,13 +55,30 @@ Requires the `library` scope. `limit` defaults to 500, max 5000.
 
 ### When a cursor needs a reset (`SyncWindow::admits`)
 
-- **Compacted:** `since < floor`, where every seq ≤ `floor` was deleted. Compaction isn't
-  implemented yet; when it is, it deletes the oldest rows and the floor follows automatically
-  (`MIN(seq) - 1`).
-- **Foreign:** `since > latest`. The cursor came from another database history (a restored
-  backup, a replaced server).
+- **Compacted:** `since < floor`, where every seq ≤ `floor` was deleted. Housekeeping deletes changes older than 60
+  days, from the old end only, and always keeps the newest 50,000; the floor follows (`MIN(seq) - 1`).
+- **Foreign:** `since > latest`: the cursor came from another database history (a restored backup, a replaced server).
+  Once the restored log has grown past it, the number says nothing: the page's **`mark`** (when the change at `cursor`
+  was committed) does. A client sends it back with the cursor, and one that doesn't fit is a `reset`.
+- **Outgrown:** the page's **`shape`** (`MIRROR_SHAPE`, a fingerprint of the mirrored answers' schema) isn't the one the
+  client copied with, or the client itself was upgraded: old documents lack the new fields. The client decides this by
+  itself and takes one fresh snapshot. A guest, and a key that may not read playlists, is given another number than
+  everyone else: who becomes a guest loses the library from their devices with the next pull, and who becomes a member
+  again gets it, though no change in the log names it all.
 - `latest` is read from `sqlite_sequence`, not `MAX(seq)`, so it never goes backwards even if the
   newest rows were deleted. `AUTOINCREMENT` guarantees a seq is never reused.
+
+### Changes that name nothing of their own
+
+- **Marks after a merge:** a merge, and its undo, move people's likes, stars, ratings, exclusions, pins and copy rules to
+  another row. Each of those people gets a change of theirs for it (`merge_marks.rs`).
+- **Playlist folders:** making, renaming, moving or deleting one is told as a `playlist` change with the nil id
+  (`00000000-…`): no playlist has it, and every client reads the list again, folders included.
+
+### A newer server, an older client
+
+A change of a kind the client doesn't know is skipped, and so is a page of the library it can't read: what it holds of
+that page stays. Once the client is upgraded its own shape differs, and it copies everything afresh.
 
 ### A brand-new client
 
@@ -115,7 +132,7 @@ web. For the sync the server sends two messages:
 - A new `Change` variant must pick `visibility` and `read_scope` (compile error otherwise). Pick the
   *narrowest* scope that a client showing the data has.
 - The scanner records `Assets` for every recording a scan touches, so a rescan with real changes
-  can add thousands of rows. Compaction is the planned fix: keep the newest change per entity.
+  can add thousands of rows. Compaction keeps the log bounded.
 - Writing to the `change` table outside `WriteTx::commit` breaks the "seq order = commit order"
   assumption the cursor jump relies on. Don't.
 

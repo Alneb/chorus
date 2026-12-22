@@ -54,29 +54,29 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 34 | 8 | 17 | 59 |
+| A: base schema + close-out | 34 | 8 | 28 | 70 |
 | B: discovery (M8 stream tier) | 18 | 18 | 25 | 61 |
-| C: TUI (rest of M3) | 41 | 11 | 17 | 69 |
-| D: web (M6) | 21 | 11 | 21 | 53 |
+| C: TUI (rest of M3) | 42 | 11 | 16 | 69 |
+| D: web (M6) | 22 | 12 | 19 | 53 |
 | E: clean and complete (M4 + M5) | 13 | 12 | 35 | 60 |
-| F: later milestones (M7, M9–M14) | 4 | 8 | 31 | 43 |
-| **all** | 131 | 68 | 146 | 345 |
+| F: later milestones (M7, M9–M14) | 5 | 8 | 34 | 47 |
+| **all** | 134 | 69 | 157 | 360 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 15 | 4 | 25 | 44 |
-| M2 | 11 | 2 | 11 | 24 |
-| M3 | 41 | 12 | 8 | 61 |
+| M1 | 16 | 4 | 34 | 54 |
+| M2 | 11 | 2 | 12 | 25 |
+| M3 | 42 | 12 | 7 | 61 |
 | M4 | 15 | 9 | 22 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
-| M6 | 18 | 10 | 20 | 48 |
+| M6 | 18 | 11 | 19 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 17 | 17 | 25 | 59 |
 | M9 | 0 | 2 | 4 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
 | M12 | 3 | 2 | 5 | 10 |
-| M14 | 1 | 0 | 4 | 5 |
+| M14 | 2 | 0 | 7 | 9 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
 
 <!-- gaps:status:end -->
@@ -110,7 +110,7 @@ would belong to.
 | G-024 | missing | M6 | D | After a split, list the likes, ratings, stars and entries left on the original so the owner can move any by hand (the owner's chosen option) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-025 | done | M3 | C | Offline playlist editing beyond entries (owner: wanted) **Done (2026-12-22):** made, renamed and put in order offline, in every app; a refused change is taken back and holds nothing up | [MIRROR](design/MIRROR.md) |
 | G-026 | done | M12 | F | Re-signing mirrored URLs for the desktop web UI over IPC **Done (session 020):** covers come from the core's cache by their unsigned URL; sound from the kept files | [MIRROR](design/MIRROR.md) |
-| G-027 | missing | M3 | C | Offline search over playlists and the user's lists; typo tolerance offline | [MIRROR](design/MIRROR.md) |
+| G-027 | done | M3 | C | Offline search over playlists and the user's lists; typo tolerance offline **Done (2026-12-22):** in every app; the web's search also shows playlists | [MIRROR](design/MIRROR.md) |
 | G-028 | missing | M1 | A | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator | [PERF](design/PERF.md) |
 | G-029 | partial | M1 | A | The 100k-track perf run on the final schema (A7): run in session 013, every budget met except peak PSS 282 MiB (budget 256); search p99 is the first index build after start-up | [ROADMAP](ROADMAP.md) |
 | G-030 | missing | M1 | F | OpenSubsonic bookmarks (`bookmark` table) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
@@ -126,7 +126,7 @@ would belong to.
 | G-040 | missing | — | F | Federation between servers (`domain`, `peer`, activities): interesting, not planned | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-041 | missing | M1 | F | Per-user library folders (`user_library_dir`; owner: later) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-042 | missing | M1 | F | A retention rule for old `mark` journal events | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
-| G-043 | missing | M1 | D | Change-log compaction (the sync window's floor) | [STORE](design/STORE.md) |
+| G-043 | done | M1 | D | Change-log compaction (the sync window's floor) **Built (2026-12-22):** changes older than 60 days go, hourly, the newest 50,000 stay | [STORE](design/STORE.md) |
 | G-044 | done | M1 | A | Safe user deletes in the schema: `AUTOINCREMENT` on `user`, playlist ownership (session 009) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-045 | missing | — | F | Web/WebDAV library locations (`library_dir.kind`) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md), [STORE](design/STORE.md) |
 | G-046 | done | M2 | A | LB loves for likes linked after the fact (session 004) | [SCROBBLES](design/SCROBBLES.md) |
@@ -364,7 +364,7 @@ would belong to.
 | G-316 | done | M3 | C | A search box never takes the keyboard by itself: opening Search or Discover leaves the keys to navigation, and only `/` (or a click) starts typing (owner, 2026-12-12) **Built (2026-12-12):** `App::show` no longer turns typing on | [TUI](design/TUI.md) |
 | G-317 | done | M8 | B | YouTube links in imported playlists don't play (owner, 2026-12-12): an entry whose location is a new stream's URL stayed unmatched. **Built (2026-12-12):** `playlist_files/links.rs` gives such an entry its stream on every import, for the standard formats only (M3U8, XSPF, JSPF). The owner's own export format stays out of chorus (owner, 2026-12-12): a one-time script outside it writes the links as JSPF locations | [TUI](design/TUI.md) |
 | G-318 | partial | M8 | B | Playlist entries without a library match or a link (owner, 2026-12-12: the JSPF "contains all the information already"): chorus finds the stream itself from the entry's title, artist, album and length, through the providers' search and the stream matcher (G-170), when the entry plays and for the next few; a sure match is kept, an unsure one asks. Also: list what stays unrecognised on real playlists and the queue, by cause, as regression tests; with G-085, G-177 **Built (2026-12-12):** the stream is found when the entry plays and for the next ones; Enter opens the choices. Left: listing the unrecognised songs by cause. | [TUI](design/TUI.md) |
-| G-319 | partial | M3 | C | Search also finds playlists, and shows Discover (stream) results (owner, 2026-12-12); the stream half is the TUI side of G-169, offline playlists are G-027 **Built (2026-12-12):** playlists by name, online and offline (`Library::playlists_named`). Left: the stream results (G-169) | [TUI](design/TUI.md) |
+| G-319 | partial | M3 | C | Search also finds playlists, and shows Discover (stream) results (owner, 2026-12-12); the stream half is the TUI side of G-169, offline playlists are G-027 (done) **Built (2026-12-12):** playlists by name, online and offline (`Library::playlists_named`). Left: the stream results (G-169) | [TUI](design/TUI.md) |
 | G-320 | done | M3 | C | Sorting is hard everywhere (owner, 2026-12-12: "every thing is hard to sort"): `O` opens a small menu in every list (Library, playlists, a playlist's songs, Search, Discover, artist and album pages), showing its orders, the current one and the direction; the choice is remembered per list; extends G-118 **Built (2026-12-12):** `O` in every list, remembered per list (`client-core/sorting.rs`). | [TUI](design/TUI.md) |
 | G-321 | done | M3 | C | The TUI shows no extra information about tracks, copies, releases and recordings, such as the codec (owner, 2026-12-12): format, bitrate and source on the rows and in the player bar, the selected row's details beside the list without opening a page, and the song page (`I`) easy to find **Built (2026-12-12):** facts under the cover, the format in the player bar (`tui/ui/details.rs`). | [TUI](design/TUI.md) |
 | G-337 | partial | M12 | F | `chorus-client-bridge`: the API's operations answered by client-core over Tauri IPC (local, queued, forwarded, browser only), one exhaustive table (owner, 2026-12-12) **Checked 2026-12-16:** the app's bridge answers from the server, then from its own copy; downloads and edits offline work. Left: the one exhaustive table. | [WEB](design/WEB.md) |
@@ -381,7 +381,7 @@ would belong to.
 | G-363 | done | M4 | B | `hidden` means two things in the schema: what a person hid, and what isn't in the library's lists (streams not kept, files gone). Split them, so that a song whose file is gone stays a song and plays from a provider (owner, 2026-12-13) | [DISCOVERY](design/DISCOVERY.md) |
 | G-330 | missing | M4 | E | Genres from the other sources: the catalogue's artist genres, ListenBrainz, Last.fm, Discogs and Bandcamp tags as `genre` claims, each kept apart | [GENRES](design/GENRES.md) |
 | G-331 | missing | M4 | E | Curating genres: rename, hide and merge genres, MusicBrainz's genre tree with its ids, `map_genre` reviews, and a person's own tags | [GENRES](design/GENRES.md) |
-| G-332 | missing | M6 | D | Genres offline: the mirror holds none, so an offline client can't browse by genre | [GENRES](design/GENRES.md) |
+| G-332 | partial | M6 | D | Genres offline: the mirror holds none, so an offline client can't browse by genre. **2026-12-22:** composers are browsed offline, from the songs' credits. Left: genres, which need a field on the recording's page | [GENRES](design/GENRES.md) |
 | G-333 | missing | M4 | E | Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)` without image URLs: they need a signed address an app can fetch without credentials | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-334 | missing | M4 | F | Kept source records older than 30 days are refreshed only when something asks for them; no pass walks the old ones | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-335 | missing | M4 | F | An artist's own picture: read `artist.jpg` in their folder, and let a person choose or upload a picture for an artist or album | [COVER-ART](design/COVER-ART.md) |
@@ -437,3 +437,18 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-451 | done | M1 | A | Found in the real server's log (2026-12-16): the catalogue search's slow statement (1 to 1.5 s), the search index rebuilt every 10 to 30 s, blank log lines, ListenBrainz answering `null` read as an error **Done (2026-12-16):** rebuilds grow apart to 80 s while the library keeps changing and are prompt again after a quiet while; Home's lists count per text first (0.28 s became 0.11 s on the real history); `null` is read since 0.0.4; no colour codes outside a terminal. Left as they are: the catalogue search (8 slow ones in two days, none in a request) and the blank lines, which Podman adds to every service's log | [ROADMAP](ROADMAP.md) |
 | G-452 | done | M6 | D | No test opens the web's pages: 117 components, and only the logic beside them is tested. A few runs in a real browser (play, queue, search, download) in the gate **Built (2026-12-16):** `web/e2e/run.sh <image>`: seven flows, and every page on a desktop and a phone, run by image.yml against the image it built. | [ROADMAP](ROADMAP.md) |
 | G-453 | missing | M1 | A | The app's own code (`apps/chorus`) is outside the workspace: the gate's lints and the debt numbers don't see it; only GitHub's App run compiles and tests it | [ROADMAP](ROADMAP.md) |
+| G-454 | missing | M1 | A | The apps' sync asks for each changed page with a request of its own; `/api/batch` could answer up to 64 at once | [research/23](research/23-sync-jobs-offline.md) |
+| G-455 | missing | M1 | A | The event socket sends nothing a web page can see while idle, so a dead one goes unnoticed; and an open page isn't told that the server was upgraded | [research/23](research/23-sync-jobs-offline.md) |
+| G-456 | missing | M1 | A | One runtime for background work: names, last result, next run over restarts, a panic noticed and started again, cancel and "Run now" on the Server page | [research/23](research/23-sync-jobs-offline.md) |
+| G-457 | missing | M2 | A | Compare the scrobble outbox's waiting with Navidrome's: a new play must not cut a failure's wait short, and a service's own "retry after" counts | [research/23](research/23-sync-jobs-offline.md) |
+| G-458 | missing | M1 | A | The player: only the last of a burst of skips is loaded, and it stops after a few songs in a row without audio | [research/23](research/23-sync-jobs-offline.md) |
+| G-459 | done | M14 | F | The Jellyfin API's music part, so Finamp and other Jellyfin apps play from chorus (owner, 2026-12-22) **Built (2026-12-22):** the crate `chorus-jellyfin` under `/jellyfin`: sign-in and Quick Connect, lists, streams, lyrics, playlists, loves, plays. Tested with Finamp's requests, not yet with the app itself. | [JELLYFIN](design/JELLYFIN.md) |
+| G-460 | missing | M14 | F | The Jellyfin API: HLS in short pieces; now the whole song is one | [JELLYFIN](design/JELLYFIN.md) |
+| G-461 | missing | M14 | F | The Jellyfin API: its apps as Chorus Connect players, through `/socket` | [JELLYFIN](design/JELLYFIN.md) |
+| G-462 | missing | M14 | F | The Jellyfin API: found on the network by its UDP broadcast | [JELLYFIN](design/JELLYFIN.md) |
+| G-470 | missing | M1 | A | The mirror holds the newest 10,000 likes (the server's cap on one answer), and says nothing when there are more; the list needs pages | [MIRROR](design/MIRROR.md) |
+| G-471 | missing | M1 | A | A playlist made without a connection can't be deleted before it is sent: deleting is online-only, and the server doesn't know it yet; it should take its waiting ops with it | [MIRROR](design/MIRROR.md) |
+| G-472 | missing | M1 | A | A server that moves to another address gets a new mirror, and what waited in the old one (writes, plays, kept music) stays there unsent; the server needs an id of its own to be known by | [MIRROR](design/MIRROR.md) |
+| G-473 | missing | M1 | A | A waiting write the server always answers with an error of its own (500) holds up every write after it; after some tries over some time it should step aside | [MIRROR](design/MIRROR.md) |
+| G-474 | missing | M1 | A | A remote seek names no entry: one that arrives late moves the next song | [CONNECT](design/CONNECT.md) |
+| G-475 | missing | M1 | A | A device whose clock is more than the allowed bit ahead has every play refused and set aside: sent with the device's own time, the server could correct them | [CLIENT-CORE](design/CLIENT-CORE.md) |

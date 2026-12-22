@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -246,6 +248,9 @@ private data class Menu(val title: String, val under: String, val cover: String?
 
 class MenuHost(val ask: (Question) -> Unit, private val show: (title: String, under: String, cover: String?, choices: List<Choice>) -> Unit, private val choicesOf: (Song) -> List<Choice>) {
   fun open(title: String, under: String, cover: String?, choices: List<Choice>) = show(title, under, cover, choices)
+  /** One of several: the chosen one is marked. */
+  fun pick(title: String, all: List<String>, now: Int, choose: (Int) -> Unit, under: String = "") =
+    show(title, under, null, all.mapIndexed { i, says -> Choice(if (i == now) Glyph.GOT else Glyph.RING, says) { if (i != now) choose(i) } })
   fun song(song: Song, before: List<Choice> = emptyList()) = show(song.title, song.artist, song.cover, before + choicesOf(song))
 }
 
@@ -285,12 +290,12 @@ fun Menus(content: @Composable () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     ModalBottomSheet({ menu = null }, sheetState = state, containerColor = LocalColours.current.panel, contentColor = LocalColours.current.ink) {
-      Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+      Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
         Row(Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-          Cover(now.cover, now.title, 52.dp)
+          if (now.cover != null) Cover(now.cover, now.title, 52.dp)
           Column {
             Text(now.title, style = Type.strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(now.under, style = Type.small, color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (now.under != "") Text(now.under, style = Type.small, color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
         for (choice in now.choices) {

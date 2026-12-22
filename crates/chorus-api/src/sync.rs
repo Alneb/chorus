@@ -36,16 +36,14 @@ use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgr
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use chorus_domain::change::Change;
-use chorus_domain::entity::User;
-use chorus_domain::id::Id;
 use chorus_domain::id::Uid;
 use chorus_domain::rating::Target;
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
-use chorus_services::connect::{Departure, SavePosition};
+use chorus_services::connect::Departure;
 use chorus_services::model::{ChangeEntry, Waiting};
 use chorus_wire::connect::{ClientMsg, ConnectOut, EndpointId};
-use chorus_wire::sync::{ChangeDto, Push, SyncChange, SyncPage, SyncPush, TargetUid};
+use chorus_wire::sync::{ChangeDto, MIRROR_SHAPE, Push, SyncChange, SyncPage, SyncPush, TargetUid};
 use serde::Deserialize;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, interval, sleep_until, timeout};
@@ -89,6 +87,8 @@ pub struct SyncQuery {
     /// The last seq the client applied; 0 (or absent) for a client that has nothing yet.
     #[serde(default)]
     since: i64,
+    /// The `mark` that came with that cursor, if one did.
+    mark: Option<i64>,
     /// Default 500, capped at 5000.
     limit: Option<u32>,
 }
@@ -103,28 +103,58 @@ pub async fn changes(
     Query(q): Query<SyncQuery>,
 ) -> Result<Json<SyncPage>, ApiError> {
     let read_failed = internal("sync read failed");
+    let p = &auth.principal;
     let limit = q.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     // The window is read first: every seq <= window.latest was committed before the page query
     // starts, so jumping the cursor to it (below) can't skip a change the page didn't see.
     let window = state.svc().sync().sync_window().await.map_err(|e| read_failed(&e))?;
-    if !window.admits(q.since) {
+    if !window.admits(q.since) || !same_history(&state, q.since, q.mark).await.map_err(|e| read_failed(&e))? {
         debug!(since = q.since, floor = window.floor, latest = window.latest, "sync cursor needs a reset");
         return Ok(Json(SyncPage {
             reset: true,
             changes: Vec::new(),
             cursor: window.latest,
+            mark: mark_of(&state, window.latest).await.map_err(|e| read_failed(&e))?,
+            shape: Some(shape_for(p)),
             latest: window.latest,
             more: false,
         }));
     }
-    let p = &auth.principal;
     let entries = told_since(&state, p, q.since, limit).await.map_err(|e| read_failed(&e))?;
     let more = entries.len() == limit as usize;
     let last = entries.last().map_or(q.since, |e| e.seq);
     // A short page means nothing visible remains up to `window.latest`.
     let cursor = if more { last } else { last.max(window.latest) };
     let changes = visible(p, entries);
-    Ok(Json(SyncPage { reset: false, changes, cursor, latest: window.latest.max(last), more }))
+    let mark = mark_of(&state, cursor).await.map_err(|e| read_failed(&e))?;
+    Ok(Json(SyncPage {
+        reset: false,
+        changes,
+        cursor,
+        mark,
+        shape: Some(shape_for(p)),
+        latest: window.latest.max(last),
+        more,
+    }))
+}
+
+/// [`MIRROR_SHAPE`], and another number for each way of holding less than everything (a guest, a key that may
+/// not read the lists): when that changes, no change in the log says so, and the client copies afresh.
+fn shape_for(p: &Principal) -> u32 {
+    let less = [guests::guest(p).is_some(), !p.holds(Scope::Playlists)];
+    MIRROR_SHAPE ^ less.into_iter().enumerate().map(|(bit, on)| u32::from(on) << bit).sum::<u32>()
+}
+
+/// A cursor's mark: when the change it names was committed.
+async fn mark_of(state: &ApiState, cursor: i64) -> chorus_services::error::Result<Option<i64>> {
+    Ok(state.svc().sync().change_at(cursor).await?.map(|at| at.0))
+}
+
+/// Whether the change at `cursor` is the one the client applied. In a database restored from a backup
+/// the same number comes to name another change. Without a mark, or the change, nothing speaks against it.
+async fn same_history(state: &ApiState, cursor: i64, mark: Option<i64>) -> chorus_services::error::Result<bool> {
+    let Some(mark) = mark else { return Ok(true) };
+    Ok(mark_of(state, cursor).await?.is_none_or(|at| at == mark))
 }
 
 /// What changed after `since` for `p`: shared changes and their own, or for a guest their own alone.
@@ -169,6 +199,7 @@ fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
         && !matches!(
             c,
             Change::Listen { .. }
+                | Change::Playlist { .. }
                 | Change::Queue { .. }
                 | Change::Request { .. }
                 | Change::Settings { .. }
@@ -191,7 +222,8 @@ fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
         Change::Release { op, .. } => S::Release { id: Uid::from_uuid(uid?), op },
         Change::Recording { op, .. } => S::Recording { id: Uid::from_uuid(uid?), op },
         Change::Assets { .. } => S::Assets { recording: Uid::from_uuid(uid?) },
-        Change::Playlist { op, .. } => S::Playlist { id: Uid::from_uuid(uid?), op },
+        // Without an id: the folders changed. No playlist has the nil id, and the list is read again.
+        Change::Playlist { op, .. } => S::Playlist { id: Uid::from_uuid(uid.unwrap_or_default()), op },
         Change::Like { op, .. } => S::Like { recording: Uid::from_uuid(uid?), op },
         Change::AlbumStar { op, .. } => S::AlbumStar { group: Uid::from_uuid(uid?), op },
         Change::ArtistStar { op, .. } => S::ArtistStar { artist: Uid::from_uuid(uid?), op },
@@ -242,7 +274,7 @@ pub async fn events(
         let how = if matches!(why, LEFT | UNAUTHENTICATED) { Departure::Closed } else { Departure::Lost };
         // Always leave the room, however the loop ended, so a dead socket never stays "playing".
         let save = state.connect.leave(uid, endpoint, how, now());
-        save_position(&state, uid, save).await;
+        state.connect.save_later(state.svc(), uid, save);
         debug!(%user, why, "event socket closed");
     })
 }
@@ -377,7 +409,7 @@ async fn push_loop(
                 // Deciding to keep a pair apart commits no library change: catch it here.
                 curation.refresh(&mut socket, state, &who).await?;
             }
-            _ = connect.tick() => save_position(state, user, state.connect.tick(user, now())).await,
+            _ = connect.tick() => state.connect.save_later(state.svc(), user, state.connect.tick(user, now())),
             changed = logouts.changed() => {
                 changed.map_err(|_| "server shutting down")?;
                 who = still_allowed(&mut socket, state, &who, headers, peer).await?;
@@ -419,7 +451,7 @@ async fn received(
         Some(Ok(Message::Close(_))) => Err(LEFT),
         Some(Err(_)) | None => Err("connection broke"),
         Some(Ok(Message::Text(text))) => {
-            if let Err(message) = client_message(state, who, endpoint, &text).await {
+            if let Err(message) = client_message(state, who, endpoint, &text) {
                 send(socket, &Push::Sync(SyncPush::Error { message })).await?;
             }
             Ok(())
@@ -455,24 +487,15 @@ impl Curation {
 
 /// A Connect message from the client. Controlling playback needs the `playlists` scope (the
 /// queue's scope); merely watching (the socket itself) needs only `library`.
-async fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId, text: &str) -> Result<(), String> {
+fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId, text: &str) -> Result<(), String> {
     if !who.holds(Scope::Playlists) {
         return Err("this credential lacks the `playlists` scope needed for Chorus Connect".into());
     }
     let msg: ClientMsg = serde_json::from_str(text).map_err(|e| format!("unreadable message: {e}"))?;
     let user = who.user().id;
     let save = state.connect.handle(user, endpoint, msg, now()).map_err(|e| e.to_string())?;
-    save_position(state, user, save).await;
+    state.connect.save_later(state.svc(), user, save);
     Ok(())
-}
-
-/// Persist the player's position, when there is one to (pauses, handoffs, a player leaving). A
-/// failure is logged, not fatal: the live state is in the hub; only a restart would lose it.
-async fn save_position(state: &ApiState, user: Id<User>, save: Option<SavePosition>) {
-    let Some(SavePosition(ms)) = save else { return };
-    if let Err(e) = state.svc().queue().set_queue_position(user, ms).await {
-        warn!(error = %e, "could not save the playback position");
-    }
 }
 
 fn now() -> UnixMs {

@@ -4,7 +4,7 @@
 use chorus_domain::asset::{OriginBy, Provenance, Service};
 use chorus_domain::change::Change;
 use chorus_domain::download::DownloadFormat;
-use chorus_domain::entity::Recording;
+use chorus_domain::entity::{Recording, Release};
 use chorus_domain::id::{Id, LibraryDirId, UserId};
 use chorus_domain::path::LibPath;
 use chorus_domain::time::UnixMs;
@@ -239,6 +239,15 @@ impl WriteTx {
 }
 
 impl Store {
+    /// How many discs an edition has, as far as the library knows: the highest one a track of it is on.
+    pub async fn disc_count(&self, release: Id<Release>) -> Result<Option<u32>> {
+        let id = release.raw();
+        let last = sqlx::query_scalar!(r#"SELECT MAX(position) AS "n: i64" FROM medium WHERE release_id = ?"#, id)
+            .fetch_one(self.reader())
+            .await?;
+        Ok(last.and_then(|n| u32::try_from(n).ok()))
+    }
+
     /// The song whose turn it is, the longest waiting first.
     pub async fn next_download(&self, now: UnixMs) -> Result<Option<Download>> {
         let row = sqlx::query!(
@@ -311,6 +320,19 @@ mod tests {
 
     use super::*;
     use crate::testutil::{DIR, add_file, artist, file, store};
+
+    #[tokio::test]
+    async fn an_editions_discs_are_counted_by_its_last() {
+        let (store, _dir) = store().await;
+        for (path, disc) in [("A/1.opus", 1), ("A/2.opus", 2)] {
+            let mut f = file(path, path, 1, Codec::Opus);
+            f.tags.disc = Some(disc);
+            let (song, _) = add_file(&store, &f).await;
+            let album = store.playable_tracks(&[song]).await.unwrap()[&song].album_id;
+            assert_eq!(store.disc_count(album).await.unwrap(), Some(disc));
+        }
+        assert_eq!(store.disc_count(Id::from_raw(999)).await.unwrap(), None);
+    }
 
     #[tokio::test]
     async fn only_songs_without_a_file_are_fetched_and_a_failed_one_can_be_asked_again() {

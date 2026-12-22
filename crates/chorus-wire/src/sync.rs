@@ -107,6 +107,12 @@ pub enum TargetUid {
     Artist(ArtistUid),
 }
 
+/// A fingerprint of what the answers a client mirrors can hold. A mirror keeps them as they came, so a
+/// field added by an upgrade is missing from every page nobody has edited since: when this changes, on
+/// either side, the client copies the library once more. chorus-api's `openapi::` tests work it out from
+/// the schema and say the new number.
+pub const MIRROR_SHAPE: u32 = 0x30ab_1864;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SyncPage {
@@ -115,6 +121,14 @@ pub struct SyncPage {
     pub changes: Vec<ChangeDto>,
     /// Ask from here next time (also when `changes` is empty: invisible changes are skipped).
     pub cursor: i64,
+    /// Send it back with `cursor`: it tells this server's history from that of a database restored
+    /// from a backup, whose log grew past the same number again. Absent when the log can't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<i64>,
+    /// The server's [`MIRROR_SHAPE`]: one a client hasn't seen asks for a fresh snapshot. Absent from
+    /// servers before 0.0.14.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<u32>,
     /// The newest seq the server has issued.
     pub latest: i64,
     /// More changes are waiting: ask again right away.

@@ -184,6 +184,19 @@ members say when they are ready), Music Assistant (moving a queue), the MPRIS sp
 between reports) and Android's media session guide (the cover as a small bitmap). Survey:
 [research/22](research/22-connect-sessions.md); design: [design/CONNECT.md](design/CONNECT.md).
 
+## Sync, background jobs and offline (2026-12-22)
+
+Read as code, for ideas only, nothing copied: Immich (AGPL-3.0: a kind that is copied again after an upgrade, a log that
+outlives what clients are promised), Jellyfin (GPL-2.0: scheduled tasks), Navidrome (GPL-3.0: the event stream, the
+scrobble buffer), Music Assistant (Apache-2.0: tasks, queue rules) and Finamp (MPL-2.0: reconnecting, offline listens).
+Survey: [research/23](research/23-sync-jobs-offline.md); design: [design/SYNC.md](design/SYNC.md).
+
+## The Jellyfin API (2026-12-22)
+
+[Jellyfin](https://github.com/jellyfin/jellyfin) (GPL-2.0: its routes and what they answer) and
+[Finamp](https://github.com/jmshrv/finamp) (MPL-2.0: which requests it makes and which fields it needs). Read for
+behaviour, no code copied. Design: [design/JELLYFIN.md](design/JELLYFIN.md).
+
 ## Identification and matching (session 020)
 
 Weights, thresholds and "when not to ask" compared in [research/21](research/21-identification-and-matching.md), no code

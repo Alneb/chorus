@@ -86,6 +86,14 @@ impl Params {
     fn item(&self, name: &str, i: usize) -> Option<&str> {
         self.get(&format!("{name}[{i}]")).or_else(|| if i == 0 { self.get(name) } else { None })
     }
+
+    /// Whether the client sent an item `i`, blank or not: a blank one is ignored by its code, and
+    /// must not hide those after it.
+    fn has_item(&self, i: usize) -> bool {
+        ["artist", "track", "timestamp"]
+            .iter()
+            .any(|name| self.0.contains_key(&format!("{name}[{i}]")) || (i == 0 && self.0.contains_key(*name)))
+    }
 }
 
 /// How the answer is written.
@@ -275,6 +283,10 @@ fn escape(s: &str) -> String {
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&apos;"),
+            // Characters XML 1.0 forbids are dropped: one in a title made the whole answer
+            // unreadable, and the client sent the stored scrobble again for ever.
+            '\u{FFFE}' | '\u{FFFF}' => {}
+            c if (c as u32) < 0x20 && !matches!(c, '\t' | '\n' | '\r') => {}
             c => out.push(c),
         }
     }
@@ -339,7 +351,7 @@ fn echo(p: &Params, i: usize, timestamp: Option<i64>, ignored: u8) -> Item {
 async fn scrobble(state: &LbState, p: &Params) -> Result<Answer, Fault> {
     let d = session(state, p).await?;
     // Counting stops one past the limit: enough to refuse an oversized batch.
-    let n = (0..=MAX_SCROBBLES).take_while(|i| p.item("track", *i).is_some() || p.item("artist", *i).is_some()).count();
+    let n = (0..=MAX_SCROBBLES).take_while(|i| p.has_item(*i)).count();
     if n == 0 || n > MAX_SCROBBLES {
         return Err(Fault::InvalidParameters);
     }
@@ -347,8 +359,17 @@ async fn scrobble(state: &LbState, p: &Params) -> Result<Answer, Fault> {
     let mut items = Vec::with_capacity(n);
     let mut listens = Vec::with_capacity(n);
     for i in 0..n {
-        let ts = p.item("timestamp", i).and_then(|t| t.parse::<i64>().ok()).ok_or(Fault::InvalidParameters)?;
-        let verdict = match (item_text(p, i), check_listen_time(from_secs(ts), now)) {
+        let text = item_text(p, i);
+        let ts = match (p.item("timestamp", i).and_then(|t| t.parse::<i64>().ok()), &text) {
+            (Some(ts), _) => ts,
+            // A wholly blank item: ignored, like one with a time.
+            (None, Err(code)) => {
+                items.push(echo(p, i, None, *code));
+                continue;
+            }
+            (None, Ok(_)) => return Err(Fault::InvalidParameters),
+        };
+        let verdict = match (text, check_listen_time(from_secs(ts), now)) {
             (Err(code), _) => Err(code),
             (Ok(_), Err(ImplausibleTime::TooOld)) => Err(3),
             (Ok(_), Err(ImplausibleTime::TooNew)) => Err(4),
@@ -425,6 +446,7 @@ mod tests {
     #[test]
     fn xml_is_escaped() {
         assert_eq!(escape(r#"<a & "b">"#), "&lt;a &amp; &quot;b&quot;&gt;");
+        assert_eq!(escape("Arch\u{b}angel\u{0}\u{FFFF}\n"), "Archangel\n", "XML has no way to write these");
         let a = Answer::Session { name: "o&o".into(), key: "k".into() };
         assert!(a.xml().contains("<name>o&amp;o</name>"));
     }

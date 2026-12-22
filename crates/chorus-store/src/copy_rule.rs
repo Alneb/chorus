@@ -147,3 +147,35 @@ impl WriteTx {
         Ok(gone)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::{add_file, artist, file, store};
+
+    /// A rule was lost with its artist when their only file was retagged, and stayed lost when the tag
+    /// was put right again.
+    #[tokio::test]
+    async fn a_rule_for_an_artist_outlives_a_retag() {
+        let (store, _dir) = store().await;
+        let mut f = file("Sync/1.flac", "Archangel", 1, Codec::Flac);
+        add_file(&store, &f).await;
+        let burial = store.artists().await.unwrap()[0].id;
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("me").unwrap(), false).await.unwrap();
+        tx.set_copy_rule(user, RuleTarget::Artist(burial), Network::Mobile, &Prefer::Smallest).await.unwrap();
+        tx.commit().await.unwrap();
+
+        for name in ["Buriall", "Burial"] {
+            f.tags.artists = vec![artist(name)];
+            f.tags.album_artists = vec![artist(name)];
+            add_file(&store, &f).await;
+            let mut tx = store.write().await.unwrap();
+            tx.settle_library().await.unwrap();
+            tx.commit().await.unwrap();
+        }
+        let rules = store.copy_rules(user).await.unwrap();
+        assert_eq!(rules.iter().map(|r| r.target).collect::<Vec<_>>(), [RuleTarget::Artist(burial)]);
+        assert_eq!(store.artists().await.unwrap()[0].id, burial, "the same artist again");
+    }
+}

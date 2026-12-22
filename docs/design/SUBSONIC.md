@@ -8,6 +8,7 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `ping`, `getLicense`, `getMusicFolders` | one virtual folder, "Music", by design (below) |
 | `getOpenSubsonicExtensions` | no auth needed (spec). Advertises `apiKeyAuthentication` v1 |
 | `getArtists`, `getArtist` | ID3 model. Indexed by letter, ignoring articles (The/El/La/Los/Las/Le/Les/Il/Die); non-letters under `#` |
+| `getIndexes`, `getMusicDirectory` | G-243, for clients that browse folders only (DSub, Ultrasonic): the library as folders, artists by letter → an artist's albums → an album's songs, with the ID3 calls' ids; never the disk's directories (below). `lastModified` is the time of the last library change; with `ifModifiedSince` at or after it, no letters are sent |
 | `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`, `recent` and `frequent` (the last and the most played, G-116), `alphabeticalByName`, `alphabeticalByArtist`, `random`, `starred`, `byGenre`. Other types return a clear error (they need listens and ratings: M2+) |
 | `search3` | FTS5 (see STORE.md §Search): every word must match as a prefix, accents ignored. **An empty query returns everything**, paged, which is how Symfonium syncs |
 | `getRandomSongs` | G-246, session 016: `size` (default 10, at most 500) songs picked by the user's shuffler (Settings) over the library, within `fromYear`/`toYear` (bounds leave out undated releases); songs hidden from shuffle never appear, and weighted never picks a hated one. `musicFolderId` changes nothing (one folder). `genre` (any spelling) keeps to its songs; one the library lacks answers none. The native `GET /api/library/random-tracks` is the same service call |
@@ -22,6 +23,7 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `getStarred2`, `getStarred` | starred artists, albums, songs (same payload, `starred2` / `starred`) |
 | `getLyricsBySongId` | OpenSubsonic `songLyrics` (advertised, v1): `lyricsList.structuredLyrics[]`, best version first (original before translations, synced before plain, the owner's files before LRCLIB), `lang` `und` when unknown, `line[{start?, value}]`; an instrumental verdict is left out (an empty list says the same). See [LYRICS.md](LYRICS.md) §7 |
 | `getLyrics` | classic: `artist` + `title` → the best version of the best-ranked song whose title and artist match (case ignored) as plain text (`value`); no match, an empty `lyrics` |
+| `getUser`, `getUsers` | G-250: the caller's own user, with the device's scopes as roles; every user for a device with the `admin` scope (none has it by default). See Users below |
 | `startScan`, `getScanStatus` | G-218, session 017: the native API's library scan (one at a time, whoever asks; `startScan` while one runs answers its state). `scanStatus` has `scanning`, `count` (files handled in the running stage; between scans, the files the last one saw) and `lastScan` (also sent by Navidrome and gonic). Needs the `curate` scope, which no Subsonic app has by default: without it, error 50 |
 | `getPlayQueue`, `savePlayQueue`, `getPlayQueueByIndex`, `savePlayQueueByIndex` | G-153, session 017: chorus's two-layer queue (context + the person's queue, design/SHUFFLE.md) flattened into one list: the context already played, now, the person's queue, the rest of the context. Saving **the same list** moves only now (a jump) and the position, so apps that save every few seconds to keep the position don't flatten the layers; saving **another list** makes it the context, in the app's order with shuffle off, and empties the person's queue (its songs are in the list); no `id` clears the queue. OpenSubsonic's `indexBasedQueue` (listed in `getOpenSubsonicExtensions`) adds the `ByIndex` forms, whose `currentIndex` tells a song queued twice apart. `changed` is the queue's last edit or position save; `changedBy` is always `chorus` (the server doesn't keep which app saved). **What Subsonic loses:** the layer split, the context's name and source, the shuffle algorithm, seed and un-shuffle, repeat, the history, and entry ids. Needs the `playlists` scope (as the native queue) |
 | `starred` field | an ISO date on every song, album and artist listed anywhere, when starred (how Symfonium and Feishin show hearts) |
@@ -89,6 +91,13 @@ Point Symfonium or Feishin at `http://<host>:4533`, user `owner`, the device's a
 - `tests/http.rs`: in-process HTTP over a real store and files.
   Covers ping, a wrong password, the album list, the album page, an empty-query search, a Range stream (206, 100 bytes), cover art, a typed-id mismatch (70), an unknown method (404), and the XML default.
 
+
+## Users
+`createUser`, `updateUser`, `deleteUser` and `changePassword` are not served, by design: managing
+people and passwords needs a browser session, never a device's key (AUTH.md), and a Subsonic app only
+has such a key. An app's password is derived from its device, so there is no account password an app
+could change for itself either. The web app's Server page and `chorusd user` manage people
+(chorus disables an account rather than deleting it).
 
 ## One music folder, by design (session 010)
 `getMusicFolders` answers one folder even with several library directories. Chorus merges a

@@ -14,8 +14,9 @@ export type Shared = Extract<Push, { type: "player" }>;
 export type Order = Extract<Push, { type: "command" }>["command"];
 
 interface Player {
-  /** The queue was edited, here or elsewhere. */
-  queueChanged: () => void;
+  /** The queue was edited, here or elsewhere. `restored`: the server began another history (a backup), so its queue
+      counts though its number may be lower. */
+  queueChanged: (restored?: boolean) => void;
   /** The queue as an edit just left it. The app's core sees to its own. */
   queueIs?: (queue: Schemas["QueueDto"]) => void;
   command: (order: Order) => void;
@@ -61,6 +62,8 @@ class Live {
   #socket: WebSocket | undefined;
   #player: Player | undefined;
   #cursor: number | undefined;
+  /** What the server marked that cursor with: it tells its history from that of a restored backup. */
+  #mark: number | undefined;
   #reading = false;
   #quiet: ReturnType<typeof setTimeout> | undefined;
   /** Library changes not yet told to the pages (see `#library`). */
@@ -200,9 +203,10 @@ class Live {
       do {
         this.#again = false;
         const page = must(
-          await api.GET("/api/sync", { params: { query: { since: this.#cursor ?? 0, limit: 500 } } }),
+          await api.GET("/api/sync", { params: { query: { since: this.#cursor ?? 0, mark: this.#mark, limit: 500 } } }),
         );
         this.#cursor = page.cursor;
+        this.#mark = page.mark ?? undefined;
         this.#spread(new Set(page.changes.map((c) => c.entity)), page.reset);
         const library = libraryChange(page.changes, page.reset);
         if (library !== undefined) this.#library(library);
@@ -220,7 +224,7 @@ class Live {
 
   #spread(entities: Set<string>, all: boolean): void {
     const any = (...names: string[]): boolean => all || names.some((n) => entities.has(n));
-    if (any("queue")) this.#player?.queueChanged();
+    if (any("queue")) this.#player?.queueChanged(all);
     const theirs: readonly [Mark, boolean][] = [["like", any("like")], ["rating", any("rating")], ["star", any("album_star", "artist_star")], ["exclusion", any("exclusion")]];
     const which = theirs.flatMap(([mark, changed]) => (changed ? [mark] : []));
     if (which.length > 0) this.#seen("marks", () => { void marks.load(which).catch(() => undefined); });

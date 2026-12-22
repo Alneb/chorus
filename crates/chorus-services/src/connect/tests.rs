@@ -16,11 +16,17 @@ struct Client {
 }
 
 impl Client {
-    fn join(hub: &Hub, name: &str, at: i64) -> Self {
+    /// Connected and announced; what it is sent for that is still unread, and its `id` not known.
+    fn join_quietly(hub: &Hub, name: &str, at: i64) -> Self {
         let (conn, rx) = hub.join(U, Some(Uid::from_u128(10)), UnixMs(at));
-        let mut c = Self { conn, id: conn, rx };
+        let c = Self { conn, id: conn, rx };
         let instance = Some(InstanceId(name.into()));
         c.say(hub, ClientMsg::Announce { name: name.into(), can_play: true, instance }, at);
+        c
+    }
+
+    fn join(hub: &Hub, name: &str, at: i64) -> Self {
+        let mut c = Self::join_quietly(hub, name, at);
         c.id = c
             .drain()
             .iter()
@@ -444,4 +450,61 @@ fn a_song_picked_for_the_player_comes_with_the_queue() {
     assert_eq!(phone.commands(), [], "an edit that picks nothing");
     hub.edited(U, edited(501), true);
     assert_eq!(phone.drain(), [order], "a long queue is read, not sent");
+}
+
+/// The phone changes networks just as a song is picked for it: it starts when it is back.
+#[test]
+fn a_song_picked_for_a_player_that_is_away_waits_for_it() {
+    use chorus_domain::queue::{Queue, QueueOp};
+    let hub = Hub::new();
+    let (phone, desk, _) = phone_plays(&hub);
+    let mut q = Queue::default();
+    let mut edited = |op| {
+        q.apply(op).unwrap();
+        let (entries, current) = (q.entries(), q.current());
+        QueueDto { version: q.version(), entries, current, repeat: q.repeat(), position_ms: 0, state: None }
+    };
+    let queue = edited(QueueOp::Replace { tracks: vec![Uid::from_u128(1), Uid::from_u128(2)], start: 0 });
+    let (first, second) = (queue.entries[0].id, queue.entries[1].id);
+    let play = |entry| Command::Remote(Remote::PlayEntry { entry });
+
+    hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000));
+    hub.edited(U, queue, true);
+    let mut again = Client::join_quietly(&hub, "phone", 6_000);
+    assert_eq!(again.commands(), [play(first)]);
+
+    // Another song became current meanwhile: that one isn't started.
+    hub.leave(U, again.conn, Departure::Lost, UnixMs(7_000));
+    hub.edited(U, edited(QueueOp::Jump { entry: second }), true);
+    hub.edited(U, edited(QueueOp::Jump { entry: first }), false);
+    let mut again = Client::join_quietly(&hub, "phone", 8_000);
+    assert_eq!(again.commands(), []);
+
+    // The desk took over: the phone has nothing to start any more.
+    hub.leave(U, again.conn, Departure::Lost, UnixMs(9_000));
+    hub.edited(U, edited(QueueOp::Jump { entry: second }), true);
+    desk.claim(&hub, 9_500);
+    let mut again = Client::join_quietly(&hub, "phone", 10_000);
+    assert_eq!(again.commands(), []);
+}
+
+/// A phone lost the network in the middle of a song, and another device went on to the next one: that one had the
+/// first one's position when the phone was given up.
+#[test]
+fn a_lost_players_position_is_not_the_next_songs() {
+    use chorus_domain::queue::{Queue, QueueOp};
+    let hub = Hub::new();
+    let (phone, _desk, epoch) = phone_plays(&hub);
+    let mut q = Queue::default();
+    q.apply(QueueOp::Replace { tracks: vec![Uid::from_u128(1), Uid::from_u128(2)], start: 0 }).unwrap();
+    let at_first =
+        ClientMsg::State { epoch: Some(epoch), playing: true, position_ms: 60_000, entry: q.current(), volume: None };
+    phone.say(&hub, at_first, 2_000);
+    assert_eq!(hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000)), Some(SavePosition(63_000)));
+    let second = q.entries()[1].id;
+    q.apply(QueueOp::Jump { entry: second }).unwrap();
+    let (entries, current) = (q.entries(), q.current());
+    let queue = QueueDto { version: q.version(), entries, current, repeat: q.repeat(), position_ms: 0, state: None };
+    hub.edited(U, queue, false);
+    assert_eq!(hub.tick(U, UnixMs(5_000 + GRACE_MS)), Some(SavePosition(0)));
 }

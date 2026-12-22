@@ -71,6 +71,9 @@ fun ago(ms: Long): String {
   return if (n < 1) "today" else if (n == 1L) "1 $unit ago" else "$n ${unit}s ago"
 }
 
+/** The library lists the rest. */
+private const val HERE_SHOWN = 20
+
 private fun plays(n: UInt): String = if (n == 1u) "1 play" else "$n plays"
 
 /** Music to put on, one tap away. There with the first frame: it is read from memory. */
@@ -96,10 +99,31 @@ fun HomeScreen() {
     Bar()
     Empty()
   }
+  Shelves(if (LocalAway.current) home.here() else home, lists.albums)
+}
+
+/** Of what the home page shows, what plays without the server. */
+private fun Home.here() = copy(
+  recent = recent.filter { it.here > 0u },
+  month = month.filter { it.album.here > 0u },
+  missed = missed.filter { it.album.here > 0u },
+  newest = emptyList(),
+  random = emptyList(),
+)
+
+@Composable
+private fun Shelves(home: Home, albums: List<Album>) {
+  val away = LocalAway.current
+  val here = remember(albums, away) { if (away) albums.filter { it.here > 0u }.take(HERE_SHOWN) else emptyList() }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
       item("head") { Greeting() }
+      if (away) item("here") {
+        Section("On this phone")
+        if (here.isEmpty()) Text("No album yet. With a connection, open one and tap the arrow: it then plays anywhere.", Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft)
+        else Shelf(here, tile)
+      }
       if (home.recent.isNotEmpty()) item("recent") {
         Section("Back to these")
         Again(home.recent)
@@ -107,7 +131,7 @@ fun HomeScreen() {
       home.week?.let { week -> item("week") { YourWeek(week) } }
       if (home.month.isNotEmpty()) item("month") {
         Section("Most played this month")
-        MonthActs(home)
+        if (!away) MonthActs(home)
         val plays = home.month.associate { it.album.id to plays(it.plays) }
         Shelf(home.month.map { it.album }, tile) { plays[it.id].orEmpty() }
       }

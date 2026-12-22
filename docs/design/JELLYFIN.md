@@ -1,0 +1,60 @@
+# The Jellyfin API: Finamp and friends
+
+chorus answers the music part of [Jellyfin](https://jellyfin.org)'s API, so an app made for a Jellyfin server plays from
+chorus. Crate: `crates/chorus-jellyfin`. The guide is what [Finamp](https://github.com/jmshrv/finamp) asks and which
+fields it can't do without; other apps use the same requests. Jellyfin (GPL-2.0) and Finamp (MPL-2.0) were read for
+behaviour; no code was copied. Built 2026-12-22 [G-459].
+
+## Signing in
+The server's address in the app is chorus's own followed by `/jellyfin`: `https://music.example.org/jellyfin`.
+
+- **Quick Connect** works on every server. The app shows a code; somebody signed in to chorus approves it on the web
+  page's `/pair`. It is chorus's own pairing ([AUTH](AUTH.md)) under Jellyfin's names, with the same limits.
+- **Name and password** works where chorus has passwords (`local` mode), with the same limit on failed attempts.
+
+Either way the app becomes a device of kind `jellyfin_app` with an API key. It is listed with the others and revoked like
+them; signing out in the app revokes it too. Its scopes are a Subsonic app's: read, stream, own playlists and loves,
+scrobble. Nobody is an administrator over this API.
+
+A login gate in front of chorus must let `/jellyfin/` through, as it does `/rest/` ([DEPLOY](../DEPLOY.md)).
+
+## Why under `/jellyfin`
+Jellyfin's own paths (`/Artists`, `/Playlists`, `/Search`) meet the web app's pages at the root. Jellyfin can be served
+under a base path, so its apps accept one. Paths and query names ignore case there, and the apps rely on it, so the
+crate has one route and matches lower-cased paths itself.
+
+## What is answered
+| Part | Requests |
+|---|---|
+| Server | `System/Info[/Public]`, `System/Ping`, `Branding/Configuration`, `DisplayPreferences` (fixed) |
+| Person | `Users/Me`, `Users/{id}` (the caller only), `UserViews` (one library, "Music") |
+| Lists | `Items` for songs, albums, artists, playlists and genres, with filters (album, artist, genre, year, loved, played, first letter, search) and every sort Finamp offers; `Artists`, `Artists/AlbumArtists`, `Genres`, `Items/Latest` |
+| Suggestions | `{kind}/{id}/InstantMix` (the person's shuffler over the item's genre), `…/Similar` |
+| Audio | `Items/{id}/File` and `/Download` (the original), `Audio/{id}/stream[.ext]`, `/universal`, `/main.m3u8`, `Items/{id}/PlaybackInfo`, `Audio/{id}/Lyrics` |
+| Pictures | `Items/{id}/Images/Primary`, without a credential as in Jellyfin |
+| Own marks | `UserFavoriteItems/{id}`: a love for a song, a star for an album or artist |
+| Playlists | make, rename, replace, add, remove, move, delete; also those shared with the person |
+| Plays | `Sessions/Playing`, `/Progress`, `/Stopped` |
+
+Older spellings (`/Users/{id}/Items/…`) are read as the newer ones. Anything else is a 404.
+
+**Lists** are kept as ids in order (`chorus-services`' `listing`), per person, until their marks or the library change;
+a page then reads only its own rows.
+
+**Streams.** The original is sent when the app lists its format and the bitrate fits, or asks for it. Otherwise chorus
+makes Opus or MP3, whichever is nearer to what was named; a request for AAC gets MP3. HLS is one segment, the whole song
+as MP3.
+
+**Plays.** The app reports a position every few seconds. chorus keeps events, not positions: started, paused, resumed,
+seeked, ended. One more is written when enough was heard for a listen, so an app that dies later still gets it. The
+listen rule stays chorus's own ([SCROBBLES](SCROBBLES.md)): a claimed position is not time heard.
+
+## Not answered on purpose
+- Deleting songs or changing the library: chorus's own clients do that.
+- "Mark as played": a listen is something that was heard.
+- The list of accounts before signing in is always empty.
+
+## Left
+- HLS in short pieces, so a jump in a transcoded song needn't wait for the whole file [G-460].
+- Controlling these apps from chorus and chorus from them: `/socket` is kept open, but Chorus Connect doesn't use it yet [G-461].
+- Being found on the network without typing the address (Jellyfin answers a UDP broadcast) [G-462].

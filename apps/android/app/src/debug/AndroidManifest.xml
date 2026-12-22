@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <application>
+    <!-- Exported for adb, which starts it. In test builds only. -->
+    <activity
+      android:name=".CarActivity"
+      android:exported="true"
+      tools:ignore="ExportedActivity" />
+  </application>
+</manifest>

@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,8 +17,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.chorus.Account
 import uniffi.chorus.Album
-import uniffi.chorus.AlbumOrder
 import uniffi.chorus.Artist
+import uniffi.chorus.Browsed
 import uniffi.chorus.Chorus
 import uniffi.chorus.Copying
 import uniffi.chorus.Far
@@ -33,6 +34,7 @@ import uniffi.chorus.Player
 import uniffi.chorus.Playlist
 import uniffi.chorus.Reached
 import uniffi.chorus.Song
+import uniffi.chorus.Sorting
 import uniffi.chorus.Status
 import uniffi.chorus.Suggested
 import uniffi.chorus.Trouble
@@ -77,6 +79,8 @@ private val QUIET = Player(
   connected = false, from = "", problems = emptyList(),
 )
 
+private const val LINES = "albums as lines"
+
 /** Holds the core, and turns its news into what the screens follow. Nothing here waits on the main thread. */
 class Model(private val context: Context) : Listener {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -90,7 +94,17 @@ class Model(private val context: Context) : Listener {
   val status: StateFlow<Status> = _status
   private val _lists = MutableStateFlow(Lists())
   val lists: StateFlow<Lists> = _lists
-  val order = MutableStateFlow(AlbumOrder.ADDED)
+
+  /** How each list is looked at, as it was left. */
+  private val kept = context.getSharedPreferences("lists", Context.MODE_PRIVATE)
+  val ways = Browsed.entries.associateWith { core.sortWays(it) }
+  val sorting = MutableStateFlow(
+    ways.mapValues { (list, ways) -> Sorting(kept.getString(list.name, null) ?: ways.first().by, kept.getBoolean("${list.name} turned", false)) },
+  )
+  val asLines = MutableStateFlow(kept.getBoolean(LINES, false))
+
+  /** Only what the person loves is listed. */
+  val onlyLoved = MutableStateFlow(false)
 
   /** Only what is on this phone is listed: chosen by hand, else as long as the server is away. */
   val onlyHere = MutableStateFlow<Boolean?>(null)
@@ -158,6 +172,15 @@ class Model(private val context: Context) : Listener {
     }
   }
 
+  /** The stored login runs, whoever started the app; without one there is nothing to show or play. */
+  suspend fun ready() {
+    try {
+      core.resume()
+    } catch (e: Trouble) {
+      note("not ready: ${e.said()}")
+    }
+  }
+
   /** After a sign-in. */
   fun signedIn() {
     core.account()?.let { _entry.value = Entry.In(it) }
@@ -192,9 +215,18 @@ class Model(private val context: Context) : Listener {
     withContext(Dispatchers.Main) { done() }
   }
 
-  fun order(by: AlbumOrder) {
-    order.value = by
-    scope.launch { _lists.update { it.copy(albums = core.albums(by)) } }
+  /** Another order; the same one again turns round. */
+  fun sort(list: Browsed, by: String) {
+    val now = sorting.value.getValue(list)
+    val new = Sorting(by, by == now.by && !now.reversed)
+    sorting.update { it + (list to new) }
+    kept.edit { putString(list.name, new.by).putBoolean("${list.name} turned", new.reversed) }
+    scope.launch { read() }
+  }
+
+  fun asLines(on: Boolean) {
+    asLines.value = on
+    kept.edit { putBoolean(LINES, on) }
   }
 
   fun love(song: Song) = attempt { core.love(song.id, !song.loved) }
@@ -340,8 +372,13 @@ class Model(private val context: Context) : Listener {
   /** The lists are read and corrected in turn: one read before the core's news must not be put down after it. */
   private val listing = Any()
 
+  private fun sorted(list: Browsed) = sorting.value.getValue(list)
+  private fun albums() = core.albums(sorted(Browsed.ALBUMS))
+  private fun artists() = core.artists(sorted(Browsed.ARTISTS))
+  private fun playlists() = core.playlists(sorted(Browsed.PLAYLISTS))
+
   private fun read() = synchronized(listing) {
-    _lists.value = Lists(core.albums(order.value), core.artists(), core.playlists(), core.songs(), core.folders(), read = true)
+    _lists.value = Lists(albums(), artists(), playlists(), core.songs(sorted(Browsed.SONGS)), core.folders(), read = true)
     turn.update { it + 1 }
   }
 
@@ -361,11 +398,14 @@ class Model(private val context: Context) : Listener {
 
   override fun news(news: News) {
     when (news) {
-      News.Library -> read()
+      News.Library -> {
+        read()
+        PlaybackService.changed(context)
+      }
       is News.Songs -> synchronized(listing) {
         val new = news.songs.associateBy { it.id }
-        if (new.isNotEmpty()) _lists.update { l -> l.copy(songs = l.songs.map { new[it.id] ?: it }) }
-        if (news.here) _lists.update { it.copy(albums = core.albums(order.value), artists = core.artists(), playlists = core.playlists()) }
+        if (new.isNotEmpty()) _lists.update { l -> l.copy(songs = l.songs.map { old -> new[old.id]?.copy(letter = old.letter) ?: old }) }
+        if (news.here) _lists.update { it.copy(albums = albums(), artists = artists(), playlists = playlists()) }
         turn.update { it + 1 }
         queueTurn.update { it + 1 }
       }

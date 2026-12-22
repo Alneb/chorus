@@ -4,6 +4,7 @@
 
 use chorus_domain::change::Change;
 use chorus_domain::id::{Id, LibraryDirId};
+use serde::{Deserialize, Serialize};
 
 use crate::{Result, Store, WriteTx, now};
 
@@ -36,7 +37,28 @@ fn i(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
 }
 
+/// What a scan made of the files it read, kept with it (`scan.found`) [G-003].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScanFound {
+    pub recordings_merged: u64,
+    pub releases_merged: u64,
+    pub groups_merged: u64,
+    pub reviews_opened: u64,
+    /// Listens linked to a recording after it.
+    pub listens_linked: u64,
+}
+
 impl Store {
+    /// Keep what a finished scan found.
+    pub async fn keep_scan_found(&self, scan: ScanId, found: ScanFound) -> Result<()> {
+        let (id, body) = (scan.0, serde_json::to_string(&found).map_err(|e| sqlx::Error::Encode(Box::new(e)))?);
+        let mut tx = self.write().await?;
+        sqlx::query!("UPDATE scan SET found = ? WHERE id = ?", body, id).execute(tx.conn()).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Open a scan run of one library directory: it sees, adds and marks missing only that
     /// directory's files.
     pub async fn begin_scan(&self, dir: LibraryDirId) -> Result<ScanId> {
@@ -91,16 +113,59 @@ impl WriteTx {
     }
 
     /// Mark unchanged files (the size+mtime fast path) as seen by this scan, without re-reading.
+    /// One that was missing (its disk was away) is back: see [`Self::file_is_back`].
     pub async fn touch_files(&mut self, scan: ScanId, paths: &[String]) -> Result<()> {
         let id = scan.0;
         for p in paths {
-            sqlx::query!(
-                "UPDATE file SET seen_scan = ?1 WHERE dir_id = (SELECT dir_id FROM scan WHERE id = ?1) AND path = ?2",
+            let back = sqlx::query_scalar!(
+                r#"UPDATE file SET seen_scan = ?1
+                   WHERE dir_id = (SELECT dir_id FROM scan WHERE id = ?1) AND path = ?2
+                   RETURNING CASE WHEN missing_since IS NOT NULL THEN id END AS "back?: i64""#,
                 id,
                 p
             )
-            .execute(self.conn())
-            .await?;
+            .fetch_optional(self.conn())
+            .await?
+            .flatten();
+            if let Some(file) = back {
+                self.file_is_back(file).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The walk couldn't look into `place` (a folder or a file, as a library path): the files known
+    /// there count as seen, and stay as they are. How many.
+    pub async fn keep_unread(&mut self, scan: ScanId, place: &str) -> Result<u64> {
+        let id = scan.0;
+        Ok(sqlx::query!(
+            "UPDATE file SET seen_scan = ?1
+             WHERE dir_id = (SELECT dir_id FROM scan WHERE id = ?1) AND missing_since IS NULL
+               AND (path = ?2 OR substr(path, 1, length(?2) + 1) = ?2 || '/')",
+            id,
+            place
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected())
+    }
+
+    /// A missing file was found again, as it was: it and its copies are present, and its song is
+    /// the library's again.
+    async fn file_is_back(&mut self, file: i64) -> Result<()> {
+        sqlx::query!("UPDATE file SET missing_since = NULL WHERE id = ?", file).execute(self.conn()).await?;
+        let copies = sqlx::query!(
+            r#"UPDATE copy SET status = 'present' WHERE file_id = ? AND status = 'missing'
+               RETURNING recording_id AS "recording!: i64", track_id AS "track?: i64""#,
+            file
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for c in copies {
+            if let Some(track) = c.track {
+                self.own(c.recording, track).await?;
+            }
+            self.record(Change::Assets { recording: Id::from_raw(c.recording) });
         }
         Ok(())
     }
@@ -201,6 +266,41 @@ mod tests {
 
         let n = store.counts().await.unwrap();
         assert_eq!((n.artists, n.releases, n.recordings, n.files), (1, 1, 1, 1));
+    }
+
+    /// A disk that was away for one scan and is back unchanged: its files are only touched (same
+    /// size and mtime), and that must bring them back.
+    #[tokio::test]
+    async fn an_unchanged_file_that_returns_is_no_longer_missing() {
+        let (store, _dir) = store().await;
+        let paths = ["Sync/odessa.opus".to_owned(), "Sync/sun.opus".to_owned()];
+        let first = store.begin_scan(crate::testutil::DIR).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.upsert_local_file(&file(&paths[0], "Odessa"), first).await.unwrap();
+        tx.upsert_local_file(&file(&paths[1], "Sun"), first).await.unwrap();
+        tx.commit().await.unwrap();
+
+        let away = store.begin_scan(crate::testutil::DIR).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.touch_files(away, &paths[..1]).await.unwrap();
+        assert_eq!(tx.mark_missing(away).await.unwrap(), 1);
+        tx.settle_library().await.unwrap();
+        tx.commit().await.unwrap();
+
+        let back = store.begin_scan(crate::testutil::DIR).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.touch_files(back, &paths).await.unwrap();
+        assert_eq!(tx.mark_missing(back).await.unwrap(), 0);
+        tx.settle_library().await.unwrap();
+        tx.commit().await.unwrap();
+
+        let n = store.counts().await.unwrap();
+        assert_eq!((n.recordings, n.files), (2, 2), "the song is in the library again");
+        let present: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM copy WHERE status = 'present'")
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        assert_eq!(present, 2, "and plays from its file");
     }
 
     /// REFACTOR-library-dirs.md, trap 1: a scan sees, and marks missing, only its own

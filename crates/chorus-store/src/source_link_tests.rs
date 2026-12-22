@@ -210,10 +210,21 @@ async fn a_match_question_is_decided_like_any_other() {
     let open = first().await;
     let mut tx = store.write().await.unwrap();
     let done = tx.decide_review(open.id, Verdict::Reject, user).await.unwrap();
-    assert_eq!(done, crate::ReviewOutcome::KeptApart);
+    assert!(matches!(done, crate::ReviewOutcome::KeptApart { .. }), "{done:?}");
     assert!(!tx.open_link_review((EntityKind::Release, a.release), &other, &[]).await.unwrap(), "for good");
     tx.commit().await.unwrap();
     assert_eq!(text(&store, "SELECT mbid FROM release").await, "");
+    // The "no" taken back: the question is open again, and so is the record [G-441].
+    let mut tx = store.write().await.unwrap();
+    tx.undo_event(done.event().expect("a journaled no"), &Actor::User(user)).await.unwrap();
+    tx.commit().await.unwrap();
+    let again = first().await;
+    assert_eq!((again.id, again.state), (open.id, ReviewState::Open));
+    let mut tx = store.write().await.unwrap();
+    let done = tx.decide_review(again.id, Verdict::Accept, user).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(matches!(done, crate::ReviewOutcome::Linked { event: Some(_) }), "{done:?}");
+    assert_eq!(text(&store, "SELECT mbid FROM release").await, MBID_OTHER);
 }
 
 #[tokio::test]

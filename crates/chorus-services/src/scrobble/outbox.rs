@@ -17,7 +17,7 @@ use chorus_domain::listen::ListenText;
 use chorus_domain::outbox::{Delivery, Job, Outcome, Sink};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::UnixMs;
-use chorus_store::{Claimed, ClaimedJob, OutgoingListen, Store};
+use chorus_store::{Claimed, ClaimedJob, OutgoingListen, Store, WriteTx};
 use tracing::{info, warn};
 
 use super::ScrobbleError;
@@ -126,8 +126,9 @@ async fn deliver_due_jobs<S: ScrobbleSink>(
         if let Outcome::Refused { reason, .. } = &outcome {
             warn!(sink = %which, job = c.id, kind = %c.job.kind(), %reason, "job refused");
         }
-        let next = c.delivery.clone().after(outcome, super::now());
+        let now = super::now();
         let mut tx = store.write().await?;
+        let next = after_answer(&mut tx, c.account, c.generation, c.delivery.clone(), outcome, now).await?;
         let stored = tx.settle_job(c.id, c.version, &next).await?;
         tx.commit().await?;
         if !stored {
@@ -148,6 +149,24 @@ fn whole_request_failure(outcomes: &[Outcome]) -> Option<Outcome> {
         Outcome::Refused { class, .. } if whole && *class != RetryClass::Permanent => Some(first.clone()),
         _ => None,
     }
+}
+
+/// The delivery after `outcome`. A refused credential holds it only while that is still the
+/// account's credential: one replaced while the request was in flight has already released what was
+/// held, so this delivery is due again at once instead.
+async fn after_answer(
+    tx: &mut WriteTx,
+    account: ScrobbleAccountId,
+    generation: u32,
+    delivery: Delivery,
+    outcome: Outcome,
+    now: UnixMs,
+) -> Result<Delivery, ScrobbleError> {
+    let next = delivery.after(outcome, now);
+    if matches!(next, Delivery::Held { .. }) && tx.credential_changed(account, generation).await? {
+        return Ok(next.release(now));
+    }
+    Ok(next)
 }
 
 fn count(d: &Delivery, report: &mut PassReport) {
@@ -190,9 +209,17 @@ async fn settle_batch(
             }
             Outcome::Accepted => None,
         };
-        let next = c.delivery.clone().after(outcome, now);
+        let accepted = outcome == Outcome::Accepted;
+        let next = after_answer(&mut tx, account, c.generation, c.delivery.clone(), outcome, now).await?;
         if !tx.settle(c.listen.id, account, &next, note).await? {
             report.stale += 1;
+            if accepted && tx.delete_late_arrival(account, &c.listen, now).await? {
+                info!(
+                    account = account.raw(),
+                    listen = c.listen.id.raw(),
+                    "deleted while being sent: deleting it there"
+                );
+            }
             continue;
         }
         count(&next, report);

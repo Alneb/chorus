@@ -16,13 +16,14 @@ use chorus_wire::connect::EndpointId;
 use tokio::runtime::Runtime;
 use tokio::task::AbortHandle;
 
+use crate::browse::Sorting;
 use crate::live::Live;
 use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
-    Account, Album, AlbumOrder, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Tint,
-    Trouble, Way, Ways, Words,
+    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Tint, Trouble, Way, Ways,
+    Words,
 };
 use crate::words;
 
@@ -142,20 +143,20 @@ impl Chorus {
 
     // ---- the library, from memory ----
 
-    pub fn albums(&self, order: AlbumOrder) -> Vec<Album> {
-        self.live().map(|l| l.shelf().albums(order)).unwrap_or_default()
+    pub fn albums(&self, how: Sorting) -> Vec<Album> {
+        self.live().map(|l| l.shelf().albums(&how)).unwrap_or_default()
     }
 
-    pub fn artists(&self) -> Vec<Artist> {
-        self.live().map(|l| l.shelf().artists()).unwrap_or_default()
+    pub fn artists(&self, how: Sorting) -> Vec<Artist> {
+        self.live().map(|l| l.shelf().artists(&how)).unwrap_or_default()
     }
 
-    pub fn playlists(&self) -> Vec<Playlist> {
-        self.live().map(|l| l.shelf().playlists()).unwrap_or_default()
+    pub fn playlists(&self, how: Sorting) -> Vec<Playlist> {
+        self.live().map(|l| l.shelf().playlists(&how)).unwrap_or_default()
     }
 
-    pub fn songs(&self) -> Vec<Song> {
-        self.live().map(|l| l.shelf().songs()).unwrap_or_default()
+    pub fn songs(&self, how: Sorting) -> Vec<Song> {
+        self.live().map(|l| l.shelf().songs(&how)).unwrap_or_default()
     }
 
     pub fn page(&self, place: Place) -> Option<Page> {
@@ -242,7 +243,7 @@ impl Chorus {
                 .await
                 .map_err(Trouble::of)?;
             live.read_hearts().await;
-            if let Err(e) = client.writes().flush(client.api()).await {
+            if let Err(e) = client.send_writes().await {
                 tracing::warn!(error = %e, "the heart waits");
             }
             Ok(())

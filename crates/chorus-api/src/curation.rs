@@ -393,7 +393,6 @@ pub async fn merge(
 
 async fn scan_status(state: &ApiState) -> Result<ScanStatus, ApiError> {
     let last = state.svc().curation().last_scan().await.map_err(service_err)?;
-    let identify: Option<IdentifySummary> = state.scans.last_identify();
     Ok(ScanStatus {
         running: state.scans.progress(),
         last: last.map(|s| ScanReportDto {
@@ -406,7 +405,13 @@ async fn scan_status(state: &ApiState) -> Result<ScanStatus, ApiError> {
             gone: s.gone,
             errors: s.errors,
             note: s.note,
-            identify,
+            identify: s.found.map(|f| IdentifySummary {
+                recordings_merged: f.recordings_merged,
+                releases_merged: f.releases_merged,
+                groups_merged: f.groups_merged,
+                reviews_opened: f.reviews_opened,
+                listens_linked: f.listens_linked,
+            }),
         }),
     })
 }

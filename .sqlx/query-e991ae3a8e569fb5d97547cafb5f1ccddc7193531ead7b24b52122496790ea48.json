@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE track SET position = ?, number = ? WHERE id = ? AND position IS NULL AND number IS NULL\n               AND medium_id IN (SELECT id FROM medium WHERE position = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "e991ae3a8e569fb5d97547cafb5f1ccddc7193531ead7b24b52122496790ea48"
+}

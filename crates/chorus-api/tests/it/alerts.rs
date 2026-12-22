@@ -57,6 +57,18 @@ async fn a_refused_credential_raises_an_alert_for_its_owner_only() {
     let entities: Vec<&str> = page["changes"].as_array().unwrap().iter().filter_map(|c| c["entity"].as_str()).collect();
     assert!(entities.contains(&"alerts"), "the sync stream says when to ask again: {page}");
 
+    // Bob's Last.fm takes no loves (the API key's owner has no Pro): one alert, his.
+    let mut tx = store.write().await.unwrap();
+    let bobs = add_account(&mut tx, bob, Sink::LastFm).await;
+    tx.note_loves(bobs, false).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(get("/api/alerts", &b).await["alerts"][0]["kind"], Value::from("loves_need_pro"));
+    assert_eq!(get("/api/alerts", &a).await["alerts"].as_array().unwrap().len(), 1);
+    let mut tx = store.write().await.unwrap();
+    tx.note_loves(bobs, true).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(get("/api/alerts", &b).await["alerts"], Value::Array(vec![]));
+
     // Switched off: no alert (the user chose to hold it).
     let mut tx = store.write().await.unwrap();
     tx.disable_sink_account(lastfm).await.unwrap();

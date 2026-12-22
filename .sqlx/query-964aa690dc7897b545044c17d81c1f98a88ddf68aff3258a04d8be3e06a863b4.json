@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.release_id AS \"album!: i64\", g.name AS \"name!: String\"\n               FROM track_genre tg JOIN track t ON t.id = tg.track_id\n               JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0\n               WHERE tg.track_id IN (SELECT x.id FROM track x WHERE x.release_id IN (SELECT value FROM json_each(?1)))\n               GROUP BY t.release_id, g.id ORDER BY t.release_id, SUM(tg.weight) DESC, g.name",
+  "describe": {
+    "columns": [
+      {
+        "name": "album!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "release_id"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "genre",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "964aa690dc7897b545044c17d81c1f98a88ddf68aff3258a04d8be3e06a863b4"
+}

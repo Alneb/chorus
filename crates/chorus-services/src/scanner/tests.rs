@@ -30,7 +30,7 @@ fn hidden_work_in_progress_is_not_walked() {
     std::fs::write(dir.path().join("Metallica/...And Justice For All/8.ogg"), b"x").unwrap();
     std::fs::create_dir_all(dir.path().join(".38 Special")).unwrap();
     std::fs::write(dir.path().join(".38 Special/a.mp3"), b"x").unwrap();
-    let Walked { audio, errors, .. } = walk(&root, &CancellationToken::new());
+    let Walked { audio, errors, .. } = walk::walk(&root, &CancellationToken::new());
     assert_eq!(errors, Vec::<String>::new());
     let keys: Vec<_> = audio.iter().map(|f| f.key.as_str()).collect();
     assert_eq!(keys, [".38 Special/a.mp3", "Metallica/...And Justice For All/8.ogg", "YT/b.opus"]);
@@ -165,6 +165,27 @@ fn edition_facts_from_tags() {
     assert_eq!((e.country.as_deref(), e.barcode.as_deref()), (Some("GB"), Some("5012345678900")));
     assert_eq!((e.media, e.disc_title.as_deref()), (Some(release::MediumFormat::Vinyl), Some("Side one")));
     assert!(e.group_mbid.is_some());
+}
+
+#[test]
+fn vinyl_numbers_are_kept_as_printed() {
+    let read = |s: &str| {
+        let mut tag = Tag::new(TagType::VorbisComments);
+        tag.insert_text(ItemKey::TrackNumber, s.into());
+        let f = facts_from_tag(Some(&tag), &LibPath::existing("Sync/x.ogg").unwrap());
+        (f.track, f.edition.number)
+    };
+    for (tag, track, number) in [
+        ("A1", None, Some("A1")),
+        ("b12/14", None, Some("B12")),
+        ("AA", None, Some("AA")),
+        ("12b", Some(12), Some("12B")),
+        ("3/12", Some(3), None),
+        ("Track 3", None, None),
+        ("A123", None, None),
+    ] {
+        assert_eq!(read(tag), (track, number.map(str::to_owned)), "{tag}");
+    }
 }
 
 #[test]

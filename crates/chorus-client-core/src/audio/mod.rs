@@ -39,7 +39,28 @@ pub struct StreamUrl {
     pub part: Option<u64>,
     /// The same song elsewhere (the server's stream), read on from where this one stops working.
     pub spare: Option<Box<StreamUrl>>,
+    /// Who hears whether it could be read.
+    pub hears: Option<Hears>,
 }
+
+/// Told `true` when a stream opens, `false` when it is refused or breaks off for good.
+#[derive(Clone)]
+pub struct Hears(pub std::sync::Arc<dyn Fn(bool) + Send + Sync>);
+
+impl std::fmt::Debug for Hears {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Hears")
+    }
+}
+
+/// Who hears of a stream doesn't make it another one.
+impl PartialEq for Hears {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Hears {}
 
 impl std::fmt::Debug for StreamUrl {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -57,7 +78,7 @@ impl From<&str> for StreamUrl {
 
 impl From<String> for StreamUrl {
     fn from(url: String) -> Self {
-        Self { url, gate: None, part: None, spare: None }
+        Self { url, gate: None, part: None, spare: None, hears: None }
     }
 }
 

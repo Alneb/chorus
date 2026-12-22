@@ -63,6 +63,13 @@ impl Store {
         Ok(joined(&counted, rows, |t| t.id.raw()))
     }
 
+    /// How often and when last `user` played each song (`albums`: each album), by row id.
+    pub async fn play_counts(&self, user: UserId, albums: bool) -> Result<crate::PlayCounts> {
+        let every = HeardQuery { order: HeardOrder::Recent, since: UnixMs(0), limit: u32::MAX, offset: 0 };
+        let counted = self.counted(user, albums, every).await?;
+        Ok(counted.into_iter().map(|c| (c.id, (u32_of(c.plays), UnixMs(c.last)))).collect())
+    }
+
     /// The artists the user played: everybody a song credits counts.
     pub async fn heard_artists(&self, user: UserId, q: HeardQuery) -> Result<Vec<Heard<ArtistRow>>> {
         let (user, most) = (user.raw(), q.order == HeardOrder::Most);
