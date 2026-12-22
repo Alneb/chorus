@@ -161,7 +161,7 @@ fun StatisticsView() {
 }
 
 @Composable
-private fun Top(title: String, rows: List<Ranked>, round: Boolean = false) {
+internal fun Top(title: String, rows: List<Ranked>, round: Boolean = false) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val colours = LocalColours.current

@@ -41,7 +41,7 @@ import uniffi.chorus.Listen
 import uniffi.chorus.Sounding
 import uniffi.chorus.Trouble
 
-private val VIEWS = listOf("Played", "Statistics")
+private val VIEWS = listOf("Played", "Statistics", "Your year")
 /** Older listens are asked for when this many rows are left. */
 private const val AHEAD = 25
 
@@ -63,7 +63,11 @@ fun HistoryScreen() {
     Row(Modifier.padding(horizontal = GUTTER, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
       VIEWS.forEachIndexed { i, says -> Quiet(says, on = i == view) { nav.past = i } }
     }
-    if (view == 0) Played() else StatisticsView()
+    when (view) {
+      0 -> Played()
+      1 -> StatisticsView()
+      else -> RecapView()
+    }
   }
 }
 

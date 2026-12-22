@@ -8,7 +8,7 @@ use chorus_domain::id::{ReleaseUid, TrackUid};
 use chorus_domain::listen::EndReason;
 use chorus_domain::outbox::{DeliveryState, Sink};
 use chorus_domain::time::UnixMs;
-use chorus_wire::plays::{HeardAlbum, ListenDelivery, ListenDto, StatsStep};
+use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDelivery, ListenDto, ListenRecap, StatsStep};
 use chorus_wire::song::SongIs;
 
 use crate::app::Chorus;
@@ -16,7 +16,7 @@ use crate::browse::Sorting;
 use crate::live::{Live, unix_now};
 use crate::shelf::{self, Shelf};
 use crate::views::{
-    Album, Alert, Counted, Day, Home, Listen, Often, Place, Ranked, Since, Sounding, Statistics, Trouble, Week,
+    Album, Alert, Counted, Day, Home, Listen, Often, Place, Ranked, Recap, Since, Sounding, Statistics, Trouble, Week,
 };
 
 /// Albums on one shelf.
@@ -110,6 +110,17 @@ impl Chorus {
     ) -> Result<Statistics, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move { Box::pin(statistics(&live, days, utc_offset_minutes)).await }).await
+    }
+
+    /// A year, or a month of it (1 to 12), told back.
+    pub async fn recap(
+        self: Arc<Self>,
+        year: u16,
+        month: Option<u8>,
+        utc_offset_minutes: i32,
+    ) -> Result<Recap, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move { Box::pin(recap(&live, year, month, utc_offset_minutes)).await }).await
     }
 }
 
@@ -209,34 +220,6 @@ async fn statistics(live: &Live, days: Option<u32>, utc_offset_minutes: i32) -> 
     .map_err(Trouble::of)?;
     live.know(songs.iter().chain(&skips).map(|h| h.track.clone()));
     let shelf = live.shelf();
-    let artist = |h: chorus_wire::plays::HeardArtist| Ranked {
-        place: shelf.library.artist(h.artist.id).map(|a| Place::Artist { id: a.id.to_string() }),
-        cover: shelf.cover(Hit::Artist(h.artist.id)),
-        name: h.artist.name,
-        by: String::new(),
-        plays: h.plays,
-    };
-    let album = |h: HeardAlbum| {
-        let held = edition(&shelf, h.album.id);
-        Ranked {
-            cover: Some(h.album.id.to_string()),
-            place: held.map(|a| Place::Album { id: a.id }),
-            name: h.album.name,
-            by: h.album.artist,
-            plays: h.plays,
-        }
-    };
-    let song = |h: chorus_wire::plays::HeardSong| {
-        let id: TrackUid = h.track.id;
-        let song = shelf.named(&h.track);
-        Ranked {
-            place: Some(Place::Song { id: id.to_string() }),
-            name: song.title,
-            by: song.artist,
-            cover: song.cover,
-            plays: h.plays,
-        }
-    };
     Ok(Statistics {
         listens: sum.listens,
         songs: sum.songs,
@@ -245,16 +228,129 @@ async fn statistics(live: &Live, days: Option<u32>, utc_offset_minutes: i32) -> 
         monthly: sum.step == StatsStep::Month,
         over_time: sum.over_time.into_iter().map(|p| Since { start: p.start, listens: p.listens }).collect(),
         by_hour: sum.by_hour,
-        top_artists: artists.into_iter().map(artist).collect(),
-        top_albums: albums.into_iter().map(album).collect(),
-        top_songs: songs.into_iter().map(song).collect(),
+        top_artists: artists.into_iter().map(|h| artist(&shelf, h)).collect(),
+        top_albums: albums.into_iter().map(|h| album(&shelf, h)).collect(),
+        top_songs: songs.into_iter().map(|h| song(&shelf, h)).collect(),
         skipped: sum.skipped,
-        most_skipped: skips.into_iter().map(song).collect(),
+        most_skipped: skips.into_iter().map(|h| song(&shelf, h)).collect(),
     })
+}
+
+fn artist(shelf: &Shelf, h: HeardArtist) -> Ranked {
+    Ranked {
+        place: shelf.library.artist(h.artist.id).map(|a| Place::Artist { id: a.id.to_string() }),
+        cover: shelf.cover(Hit::Artist(h.artist.id)),
+        name: h.artist.name,
+        by: String::new(),
+        plays: h.plays,
+    }
+}
+
+fn album(shelf: &Shelf, h: HeardAlbum) -> Ranked {
+    Ranked {
+        cover: Some(h.album.id.to_string()),
+        place: edition(shelf, h.album.id).map(|a| Place::Album { id: a.id }),
+        name: h.album.name,
+        by: h.album.artist,
+        plays: h.plays,
+    }
+}
+
+fn song(shelf: &Shelf, h: HeardSong) -> Ranked {
+    let id: TrackUid = h.track.id;
+    let song = shelf.named(&h.track);
+    Ranked {
+        place: Some(Place::Song { id: id.to_string() }),
+        name: song.title,
+        by: song.artist,
+        cover: song.cover,
+        plays: h.plays,
+    }
+}
+
+async fn recap(live: &Live, year: u16, month: Option<u8>, utc_offset_minutes: i32) -> Result<Recap, Trouble> {
+    let r = live.session.client.api().listen_recap(year, month, utc_offset_minutes).await.map_err(Trouble::of)?;
+    live.know(r.songs.iter().map(|h| h.track.clone()));
+    let shelf = live.shelf();
+    Ok(Recap {
+        says: recap_says(&r),
+        first_year: r.first_year,
+        artists: r.artists.into_iter().map(|h| artist(&shelf, h)).collect(),
+        albums: r.albums.into_iter().map(|h| album(&shelf, h)).collect(),
+        songs: r.songs.into_iter().map(|h| song(&shelf, h)).collect(),
+        met: r.met.into_iter().map(|h| artist(&shelf, h)).collect(),
+    })
+}
+
+/// A recap in sentences; empty when nothing was played. The web's page says the same.
+fn recap_says(r: &ListenRecap) -> Vec<String> {
+    if r.stats.listens == 0 {
+        return Vec::new();
+    }
+    let count = |n: u32, one: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") };
+    let heard = shelf::length(u64::try_from(r.stats.heard_ms).unwrap_or(0) / 1000);
+    let mut says = vec![format!(
+        "{heard} of music: {}, to {} by {}.",
+        count(r.stats.listens, "listen"),
+        count(r.stats.songs, "song"),
+        count(r.stats.artists, "artist")
+    )];
+    if r.met_in_all > 0 {
+        says.push(format!("You heard {} for the first time.", count(r.met_in_all, "artist")));
+    }
+    if let Some(day) = r.busiest.as_ref().and_then(|b| Some((day_said(&b.start)?, b.listens))) {
+        says.push(format!("The most on one day was {}, on {}.", count(day.1, "listen"), day.0));
+    }
+    if let Some((from, days)) =
+        r.streak.as_ref().filter(|s| s.days > 2).and_then(|s| Some((day_said(&s.start)?, s.days)))
+    {
+        says.push(format!("You played something {} in a row, from {from}.", count(days, "day")));
+    }
+    says
+}
+
+/// "2026-01-05" as "5 January".
+fn day_said(date: &str) -> Option<String> {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let mut parts = date.split('-').skip(1).map(str::parse::<usize>);
+    let (month, day) = (parts.next()?.ok()?, parts.next()?.ok()?);
+    Some(format!("{day} {}", MONTHS.get(month.checked_sub(1)?)?))
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_recap_is_told_in_sentences() {
+        let r: ListenRecap = serde_json::from_value(serde_json::json!({
+            "stats": {"listens": 40, "songs": 12, "artists": 1, "heard_ms": 7_200_000, "step": "month", "over_time": [], "by_hour": []},
+            "before": 0, "songs": [], "albums": [], "artists": [], "met": [], "met_in_all": 1,
+            "busiest": {"start": "2026-01-05", "listens": 9}, "streak": {"days": 2, "start": "2026-01-04"}, "first_year": 2025,
+        }))
+        .unwrap();
+        let says = recap_says(&r);
+        assert!(says[0].ends_with("of music: 40 listens, to 12 songs by 1 artist."), "{says:?}");
+        assert_eq!(
+            says[1..],
+            ["You heard 1 artist for the first time.", "The most on one day was 9 listens, on 5 January."]
+        );
+        assert_eq!(day_said("2026-13-01"), None);
+        let nothing = ListenRecap { stats: chorus_wire::plays::ListenStats { listens: 0, ..r.stats.clone() }, ..r };
+        assert_eq!(recap_says(&nothing), Vec::<String>::new());
+    }
+
     use super::*;
 
     #[test]

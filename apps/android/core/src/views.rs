@@ -274,6 +274,20 @@ pub struct Statistics {
     pub most_skipped: Vec<Ranked>,
 }
 
+/// A year or a month of listening told back.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Recap {
+    /// What it adds up to, a sentence each; none: nothing was played.
+    pub says: Vec<String>,
+    /// The years there are to tell begin with this one.
+    pub first_year: Option<u16>,
+    pub artists: Vec<Ranked>,
+    pub albums: Vec<Ranked>,
+    pub songs: Vec<Ranked>,
+    /// Artists heard for the first time.
+    pub met: Vec<Ranked>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Since {
     /// Its first day, "2026-12-22".

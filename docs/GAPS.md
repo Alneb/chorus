@@ -56,20 +56,20 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
 | B: discovery (M8 stream tier) | 27 | 17 | 17 | 61 |
-| C: TUI (rest of M3) | 45 | 9 | 15 | 69 |
-| D: web (M6) | 37 | 9 | 7 | 53 |
+| C: TUI (rest of M3) | 46 | 9 | 14 | 69 |
+| D: web (M6) | 38 | 10 | 5 | 53 |
 | E: clean and complete (M4 + M5) | 24 | 12 | 24 | 60 |
 | F: later milestones (M7, M9–M14) | 9 | 9 | 30 | 48 |
-| **all** | 204 | 65 | 93 | 362 |
+| **all** | 206 | 66 | 90 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 39 | 5 | 11 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
-| M3 | 44 | 10 | 7 | 61 |
+| M3 | 45 | 10 | 6 | 61 |
 | M4 | 25 | 9 | 12 | 46 |
 | M5 | 4 | 4 | 12 | 20 |
-| M6 | 33 | 8 | 7 | 48 |
+| M6 | 34 | 9 | 5 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 24 | 16 | 19 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
@@ -194,7 +194,7 @@ would belong to.
 | G-118 | done | M3 | C | Vanilla parity: sort options on every list in every client (owner's order: step 3) **Built (session 016):** the TUI Library's sorts (G-226); other lists and clients still to do **Done (2026-12-22):** Every list on the web and the phone has its orders [G-320, G-392 to G-395, G-399]. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-119 | done | M6 | D | Vanilla parity: browse by composer (the credit roles exist in the schema) **Built (session 017):** composers read from the files' tags; web, TUI (`g c`). Left to MusicBrainz sources: other roles. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-120 | done | M6 | D | Vanilla parity: browse by year and decade **Built (session 017):** every client and Subsonic `byYear`. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
-| G-121 | missing | M3 | C | Vanilla parity: playback speed | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
+| G-121 | done | M3 | C | Vanilla parity: playback speed **Done (2026-12-22):** Speed from half to double, kept per device, in the web player and the phone; the terminal app gets fixes only | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-122 | missing | M1 | F | Vanilla parity: Subsonic jukebox mode (`jukeboxControl`, the server plays) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-123 | missing | — | F | Internet radio stations: deferred, not refused (owner, 2026-12-11: never used them, "could add them later if needed") | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-124 | missing | — | F | Podcasts: deferred, not refused (owner, 2026-12-11: "could add them later if needed"; session 008 said "music only, forever") | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
@@ -213,7 +213,7 @@ would belong to.
 | G-137 | partial | M2 | A | Spotify import listen rule: rows of tracks not in the library count from 30 s (Q10), library tracks get the listen rule. **Built (2026-12-22):** both, while importing (`judge_imported`). Left: judging listens again when their song joins the library later (`played` isn't stored) | [SCROBBLES](design/SCROBBLES.md) |
 | G-138 | done | M2 | A | Maloja's `"Main • Feature"` artist strings split at import (decided, owner delegated); the importer still keeps the raw names **Done (session 017):** `import::maloja::names`, for track and album artists; each name once | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-139 | missing | M2 | F | Strong (MBID/ISRC) listen links shared between users (Q6/Q19); `listen_link` is per user (one user today, so low priority) | [SCROBBLES](design/SCROBBLES.md) |
-| G-140 | missing | M6 | D | The web player registers one device per browser on its first play (Q5) | [SCROBBLES](design/SCROBBLES.md) |
+| G-140 | done | M6 | D | The web player registers one device per browser on its first play (Q5) **Done (2026-12-22):** `browser_device.rs`: a user's browsers share one device, made with the first play there | [SCROBBLES](design/SCROBBLES.md) |
 | G-141 | missing | M14 | F | Video playback for the Blu-ray concerts (chapters as songs, video in clients with a screen; owner: lowest priority, the very end) | [ROADMAP](ROADMAP.md) |
 | G-142 | done | M8 | B | Phase B designed properly before it is built (owner, 2026-12-11): the B0 survey ([research/13](research/13-discovery.md)) and the design ([DISCOVERY](design/DISCOVERY.md)) are written (session 013); the build is G-160–G-189 | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md), [DISCOVERY](design/DISCOVERY.md) |
 | G-143 | done | M2 | A | A star rating wins over love/hate (owner, 2026-12-11, reversing the earlier "independent" default): 5★ = love, 1★ = hate, 2–4★ clears love/hate; built in session 013: `Scrobbles::rate_recording`, used by the native API and Subsonic `setRating` | [SCROBBLES](design/SCROBBLES.md), [AUDIT](history/AUDIT-owner-requests.md) |
@@ -291,7 +291,7 @@ would belong to.
 | G-225 | missing | M3 | C | The client-core audit: move what every client needs out of the TUI into client-core (REFACTOR-tui-into-core.md), extend the TUI-uses-only-core check (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
 | G-226 | done | M3 | C | TUI Library control: filters (loved, rated, format, added) and the Library's sort options ahead of G-118 (owner, 2026-12-11: "the library needs more control") **Built (session 016):** `ReleaseGroupDto.added_at` (release_group.created_at), client-core `arrange` (`Filter`: loved, rated, starred, lossless, lossy, added in 30 days; `Sort`: name, recently added, newest release; `Library::arranged`), TUI `v`/`O` on the Library (header says the arrangement), render test `library_control` | [TUI](design/TUI.md) |
 | G-227 | done | M2 | A | YouTube Music listening history import from Google Takeout (owner, session 009: receiving YouTube Music and Spotify plays "is important"; only the `import_source` value existed) **Done (2026-12-22):** the zip or its JSON, in any language; not yet tried on a real export | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
-| G-228 | missing | M6 | D | Wrapped (monthly and yearly, shareable cards) and the artist-family stats toggle (owner, sessions 001 and 005: "full stats + Wrapped"; family stats separate with a toggle) | [AUDIT](history/AUDIT-owner-requests.md) |
+| G-228 | partial | M6 | D | Wrapped (monthly and yearly, shareable cards) and the artist-family stats toggle (owner, sessions 001 and 005: "full stats + Wrapped"; family stats separate with a toggle) **Built (2026-12-22):** "Your 2026" on the web (Statistics → Your year) and the phone (History → Your year): any year or month, sums, the most played, artists met, the busiest day, the longest run of days; on the web a picture to share, drawn in the browser. Left: the picture on the phone, the family toggle (needs artist relations, G-018). | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-229 | missing | M5 | E | The organiser AI: the learned confidence scorer (MusicBrainz-dump pairs extracted once on the laptop, synthetic transcodes, review decisions as labels, a hand-labelled holdout) and the local LLM for messy filenames on the homeserver after a benchmark (owner, session 005) | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-230 | missing | M5 | E | slskd/Soulseek as a lossless acquisition source (owner, session 001: "slskd, everything") | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-231 | done | M6 | D | chorusd serves the built web UI, so the `/pair` approval page is reachable without a separate web server (open since session 004) **Built (2026-12-12): `chorusd --web DIR` / `CHORUS_WEB`, in the image by default; strict content security policy** | [AUDIT](history/AUDIT-owner-requests.md) |
