@@ -210,7 +210,8 @@ impl Outbox {
                         for play in plays {
                             let events = self.oldest(u32::MAX, Some(play)).await?;
                             match api.post_plays(&events).await {
-                                Ok(_) => {
+                                // Taken, though the answer says something new: as for the whole batch.
+                                Ok(_) | Err(Failure::Unknown(_)) => {
                                     self.delete(&events).await?;
                                     sent += events.len() as u64;
                                 }

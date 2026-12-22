@@ -96,6 +96,34 @@ async fn the_outbox_survives_outages_and_sets_refused_plays_aside() {
     assert_eq!(listens(&server.call("GET", "/api/listens", None).await), 1);
 }
 
+/// A newer server takes plays with an answer this version can't read, and refuses one: that one is set
+/// aside, and the plays beside it are done, not sent again for ever.
+#[tokio::test]
+async fn a_refused_play_beside_an_answer_from_a_newer_server_holds_nothing_up() {
+    use axum::http::StatusCode;
+    let bad = Uid::from_u128(0x7e57_0010);
+    let app = axum::Router::new().fallback(move |body: String| async move {
+        if body.contains(&bad.to_string()) { (StatusCode::BAD_REQUEST, "{}") } else { (StatusCode::OK, "{\"new\":1}") }
+    });
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = Api::new(&format!("http://{}", l.local_addr().unwrap()), "chk_0000".into()).unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await });
+
+    let server = support::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let outbox = Outbox::new(server.mirror(dir.path()).await);
+    for track in [server.tracks[0].0, bad, server.tracks[1].0] {
+        for e in &full_play(track).1 {
+            outbox.push(e).await.unwrap();
+        }
+    }
+    match outbox.flush(&api).await.unwrap() {
+        Flushed::Done { sent: 4, refused: 2 } => {}
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(outbox.pending().await.unwrap(), 0);
+}
+
 #[tokio::test]
 async fn the_player_plays_from_signed_urls_and_its_events_become_one_listen() {
     let server = support::start().await;
