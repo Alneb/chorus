@@ -257,6 +257,20 @@ async fn audioscrobbler_session_scrobble_and_now_playing() {
     assert_eq!(v["scrobbles"]["scrobble"][0]["ignoredMessage"]["code"], json!("3"));
     assert_eq!(f.scrobbles.store().recent_listens(f.user, ListenRange::Latest, 10).await.unwrap().len(), 2);
 
+    // A blank item in the middle is ignored alone: those after it used to be dropped with it,
+    // unanswered, and the client took them as sent.
+    let (t1, t2) = (TS + 10_000, TS + 20_000);
+    let body = format!(
+        "method=track.scrobble&sk={sk}&format=json&artist%5B0%5D=Burial&track%5B0%5D=Dog+Shelter&timestamp%5B0%5D={t1}\
+         &artist%5B1%5D=&track%5B1%5D=&timestamp%5B1%5D=&artist%5B2%5D=Burial&track%5B2%5D=Homeless&timestamp%5B2%5D={t2}"
+    );
+    let (s, b) = send(&f.app, form(&body)).await;
+    let v = json_of(&b);
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(v["scrobbles"]["@attr"], json!({ "accepted": 2, "ignored": 1 }));
+    assert_eq!(v["scrobbles"]["scrobble"][2]["track"]["#text"], json!("Homeless"));
+    assert_eq!(f.scrobbles.store().recent_listens(f.user, ListenRange::Latest, 10).await.unwrap().len(), 4);
+
     // XML by default, and a bad session key is error 9.
     let (s, b) = send(&f.app, form("method=track.updateNowPlaying&sk=nope&artist=a&track=b")).await;
     assert_eq!(s, StatusCode::FORBIDDEN);

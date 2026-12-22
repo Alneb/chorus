@@ -12,7 +12,7 @@ use chorus_domain::like::{Feeling, LikeTarget, after_unstar};
 use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_domain::playlist::{EntryHints, EntryMatch};
 use chorus_domain::rating::{Stars, Target};
-use chorus_store::{DeletedListen, LikeKey, Mark, Store};
+use chorus_store::{DeletedListen, LikeKey, Mark, Store, UnlinkedLike};
 use tracing::info;
 
 use super::{ScrobbleError, Scrobbles, resolve};
@@ -275,10 +275,23 @@ impl Scrobbles {
 
 /// Link `user`'s unlinked likes whose track the library now has (by MBID, by the link of their
 /// text, or by the resolver), unless a person keeps its text unlinked. Run after each scan.
-/// Returns how many were linked.
-pub async fn link_unlinked_likes(store: &Store, user: UserId, limit: u32) -> Result<u32, ScrobbleError> {
+/// Read `page` at a time. Returns how many were linked.
+pub async fn link_unlinked_likes(store: &Store, user: UserId, page: u32) -> Result<u32, ScrobbleError> {
+    let (mut linked, mut after) = (0, 0);
+    loop {
+        let likes = store.unlinked_likes(user, after, page).await?;
+        linked += link_likes(store, user, &likes).await?;
+        match likes.last() {
+            Some(last) if likes.len() >= page as usize => after = last.id,
+            _ => return Ok(linked),
+        }
+    }
+}
+
+/// Those of `likes` whose track the library has are linked. Returns how many.
+async fn link_likes(store: &Store, user: UserId, likes: &[UnlinkedLike]) -> Result<u32, ScrobbleError> {
     let mut linked = 0;
-    for like in store.unlinked_likes(user, limit).await? {
+    for like in likes {
         let mut found = match like.recording_mbid {
             Some(m) => store.recording_by_mbid(m).await?,
             None => None,

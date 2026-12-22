@@ -44,10 +44,10 @@ async fn every_format_imports_once_and_nothing_is_forwarded() {
     let mut total = 0;
     for (source, rel) in cases {
         for path in files_for(source, &fixture(rel)).unwrap() {
-            let first = import_file(&s, user, source, &path).await.unwrap();
+            let first = import_file(&s, user, source, &path, false).await.unwrap();
             assert!(first.inserted > 0, "{source:?}: {first:?}");
             assert_eq!(first.parsed.listens, first.inserted + first.duplicates + first.refused + first.not_listens);
-            let again = import_file(&s, user, source, &path).await.unwrap();
+            let again = import_file(&s, user, source, &path, false).await.unwrap();
             assert_eq!(again.inserted, 0, "{source:?}: a second import stores nothing new");
             assert_eq!(again.duplicates, first.inserted + first.duplicates, "{source:?}");
             assert_eq!(again.parsed, first.parsed);
@@ -82,13 +82,13 @@ async fn the_api_report_counts_listens_deleted_before() {
     let path = fixture("listenbrainz/listens/2023/11.jsonl");
     let format = ImportFormat::ListenBrainz;
 
-    let first = imports.import_file(user, format, "11.jsonl", &path).await.unwrap();
+    let first = imports.import_file(user, format, "11.jsonl", &path, false).await.unwrap();
     assert!(first.stored > 1, "{first:?}");
     assert_eq!(first.deleted_before, 0);
     let stored = store.recent_listens(user, ListenRange::Latest, 1_000).await.unwrap();
     assert!(s.delete_listen(user, stored[0].id).await.unwrap().is_some());
 
-    let again = imports.import_file(user, format, "11.jsonl", &path).await.unwrap();
+    let again = imports.import_file(user, format, "11.jsonl", &path, false).await.unwrap();
     assert_eq!((again.stored, again.deleted_before), (0, 1), "{again:?}");
     assert_eq!(again.already_there, first.stored + first.already_there - 1, "{again:?}");
     let wire = serde_json::to_value(&again).unwrap();

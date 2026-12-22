@@ -3,7 +3,8 @@
 //! Subsonic 1.16.1 + OpenSubsonic. **M1 scope** (the owner chose "OpenSubsonic first"): browse
 //! (`getArtists`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList2`, `getMusicFolders`),
 //! `search3` (ranked by chorus-search; the older `getAlbumList`, `search2` and `search` are the
-//! same reads in the non-ID3 shapes, albums as directories), `getRandomSongs` (the user's shuffler), `getGenres`, `getSongsByGenre` ([`genres`]), `getArtistInfo(2)` and `getAlbumInfo(2)` ([`info`]), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
+//! same reads in the non-ID3 shapes, albums as directories), `getIndexes` and `getMusicDirectory`
+//! ([`folders`]), `getRandomSongs` (the user's shuffler), `getGenres`, `getSongsByGenre` ([`genres`]), `getArtistInfo(2)` and `getAlbumInfo(2)` ([`info`]), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
 //! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
 //! (embedded art, else the folder image; `size` thumbnails), `ping`, `getLicense`,
 //! `getOpenSubsonicExtensions`, and `scrobble` (M2: `submission=true` stores a listen counted by
@@ -21,6 +22,7 @@
 //! library itself: no curation over Subsonic (owner, session 006). `startScan` re-reads the files,
 //! and needs the `curate` scope no Subsonic app has by default.
 
+mod folders;
 mod genres;
 mod ids;
 mod info;
@@ -118,6 +120,8 @@ enum Method {
     GetMusicFolders,
     GetArtists,
     GetArtist,
+    GetIndexes,
+    GetMusicDirectory,
     GetAlbum,
     GetSong,
     /// The album lists and searches, ID3 and older forms.
@@ -146,6 +150,7 @@ enum Method {
     GetLyricsBySongId,
     TokenInfo,
     GetUser,
+    GetUsers,
     StartScan,
     GetScanStatus,
     /// The play queue, flattened (`by_index`: OpenSubsonic's `indexBasedQueue` forms) [G-153].
@@ -166,6 +171,8 @@ impl Method {
             "getMusicFolders" => Self::GetMusicFolders,
             "getArtists" => Self::GetArtists,
             "getArtist" => Self::GetArtist,
+            "getIndexes" => Self::GetIndexes,
+            "getMusicDirectory" => Self::GetMusicDirectory,
             "getAlbum" => Self::GetAlbum,
             "getSong" => Self::GetSong,
             "getAlbumList" => Self::List(Listing::AlbumList),
@@ -197,6 +204,7 @@ impl Method {
             "getLyricsBySongId" => Self::GetLyricsBySongId,
             "tokenInfo" => Self::TokenInfo,
             "getUser" => Self::GetUser,
+            "getUsers" => Self::GetUsers,
             "startScan" => Self::StartScan,
             "getScanStatus" => Self::GetScanStatus,
             "getPlayQueue" => Self::GetPlayQueue { by_index: false },
@@ -212,9 +220,11 @@ impl Method {
     const fn kind(self) -> Kind {
         match self {
             Self::GetOpenSubsonicExtensions => Kind::Public,
-            Self::Ping | Self::GetLicense | Self::TokenInfo | Self::GetUser => Kind::Connection,
+            Self::Ping | Self::GetLicense | Self::TokenInfo | Self::GetUser | Self::GetUsers => Kind::Connection,
             Self::GetArtists
             | Self::GetArtist
+            | Self::GetIndexes
+            | Self::GetMusicDirectory
             | Self::GetAlbum
             | Self::GetSong
             | Self::List(_)
@@ -481,6 +491,8 @@ async fn dispatch(
             let albums = svc.library().albums_by_artist(id, Editions::Every).await.map_err(|e| internal(&e))?;
             ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, &st))?))
         }
+        Method::GetIndexes => folders::indexes(svc, p, f, &st).await?,
+        Method::GetMusicDirectory => folders::directory(svc, p, f, &st).await?,
         Method::GetAlbum => album(svc, p, f, &st).await?,
         Method::GetSong => song(svc, p, f, &st).await?,
         Method::List(list) => lists(app, list, p, f, &st, device.map(|d| d.user.id)).await?,
@@ -514,7 +526,8 @@ async fn dispatch(
         Method::GetLyricsBySongId => lyrics::by_song_id(svc, p, f).await?,
         Method::GetLyrics => lyrics::by_name(svc, &app.search, p, f).await?,
         Method::TokenInfo => user::token_info(need_device(device, "tokenInfo needs credentials")?, f)?,
-        Method::GetUser => user::get_user(need_device(device, "getUser needs credentials")?, p, f)?,
+        Method::GetUser => user::get_user(svc, need_device(device, "getUser needs credentials")?, p, f).await?,
+        Method::GetUsers => user::get_users(svc, need_device(device, "getUsers needs credentials")?, f).await?,
         Method::StartScan | Method::GetScanStatus => scans::answer(app, method == Method::StartScan, f).await?,
         Method::GetPlayQueue { .. } | Method::SavePlayQueue { .. } => {
             queue::answer(svc, method, p, f, need_device(device, "the play queue is a user's")?, &st).await?
@@ -609,7 +622,8 @@ async fn random_songs(
 /// `scrobble`: `id` (repeatable), `time` (ms, repeatable, matched to the ids by position),
 /// `submission` (default true). Submissions are listens the app counted, stamped with `time` or,
 /// without it, estimated to have started one track length ago (apps report at the end);
-/// `submission=false` is "now playing" only, as on Navidrome.
+/// `submission=false` is "now playing" only, as on Navidrome. An id that names no song is said so once
+/// the others are stored: one song gone from the library must not lose the plays sent with it.
 async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
     let ids: Vec<&str> = p.all("id");
     if ids.is_empty() {
@@ -628,25 +642,26 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
         warn!(error = %e, "scrobble failed");
         SubsonicError::new(ErrorCode::Generic, "scrobble failed; see the server log")
     };
+    let user = device.user.id;
+    let mut unknown = false;
     for (i, raw) in ids.iter().enumerate() {
         let Some(SubsonicId::Track(track)) = SubsonicId::find(app.svc(), raw).await.map_err(|e| internal(&e))? else {
-            return Err(SubsonicError::not_found("song"));
+            unknown = true;
+            continue;
         };
-        let user = device.user.id;
         if submission {
             let at = times.get(i).copied().flatten().map(chorus_domain::time::UnixMs);
             match app.scrobbles.library_listen(user, device.id, track, at).await {
                 Ok(_) => {}
-                Err(chorus_services::scrobble::ScrobbleError::UnknownTrack(_)) => {
-                    return Err(SubsonicError::not_found("song"));
-                }
+                Err(chorus_services::scrobble::ScrobbleError::UnknownTrack(_)) => unknown = true,
                 Err(e) => return Err(fail(&e)),
             }
         } else {
             let text = match app.scrobbles.track_text(track).await {
                 Ok(t) => t,
                 Err(chorus_services::scrobble::ScrobbleError::UnknownTrack(_)) => {
-                    return Err(SubsonicError::not_found("song"));
+                    unknown = true;
+                    continue;
                 }
                 Err(e) => return Err(fail(&e)),
             };
@@ -655,7 +670,7 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
                 .set_now_playing(user, chorus_services::scrobble::NowPlaying { text, device: device.id, since });
         }
     }
-    Ok(())
+    if unknown { Err(SubsonicError::not_found("song")) } else { Ok(()) }
 }
 
 /// The user's starred albums, one page (by id: the order they were added to the library).

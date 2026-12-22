@@ -92,6 +92,10 @@ async fn error_codes_and_statuses_are_classified() {
         (StatusCode::TOO_MANY_REQUESTS, r#"{"error":29,"message":"Rate limit exceeded"}"#, "rate"),
         (StatusCode::BAD_REQUEST, r#"{"error":6,"message":"Invalid parameters"}"#, "permanent"),
         (StatusCode::BAD_GATEWAY, "<html>bad gateway</html>", "transient"),
+        // The application's fault, or a block page: nobody's session is to blame.
+        (StatusCode::FORBIDDEN, r#"{"error":10,"message":"Invalid API key"}"#, "transient"),
+        (StatusCode::FORBIDDEN, r#"{"error":26,"message":"Suspended API key"}"#, "transient"),
+        (StatusCode::FORBIDDEN, "<html>access denied</html>", "transient"),
     ] {
         let m = Mock::start(move |_| (status, Vec::new(), body.to_owned())).await;
         let out = client(&m, true).submit(&[listen(0), listen(1)]).await;
@@ -135,6 +139,31 @@ async fn now_playing_and_love_and_no_session() {
     let e = client(&m, false).now_playing(&text).await.unwrap_err();
     assert_eq!(e.class, RetryClass::Auth);
     assert!(m.seen().is_empty(), "nothing sent without a session");
+}
+
+#[tokio::test]
+async fn what_last_fm_has_against_the_application_is_kept_apart() {
+    let m = Mock::start(|s| match s.param("method").as_deref() {
+        Some("track.love" | "user.getRecentTracks") => ok(r#"{"error":33,"message":"Pro Required"}"#),
+        Some("track.updateNowPlaying") => ok(r#"{"nowplaying":{}}"#),
+        _ => ok(r#"{"error":13,"message":"Invalid method signature supplied"}"#),
+    })
+    .await;
+    let c = client(&m, true);
+    let text = listen(0).text;
+    assert_eq!(c.set_love(&text, true).await.unwrap_err().class, RetryClass::Permanent);
+    assert!(c.standing().needs_pro().is_some() && c.standing().refusal().is_none());
+    let e = c.recent_tracks_page("u", 1, None, None).await.unwrap_err();
+    assert!(e.message.contains("export file"), "{e}");
+    c.submit(&[listen(0)]).await;
+    let refusal = c.standing().refusal().unwrap();
+    assert!(refusal.reason.contains("error 13"), "{refusal:?}");
+    // The connect flow and a new API account's check are told the truth: refused.
+    assert_eq!(c.get_token().await.unwrap_err().class, RetryClass::Auth);
+    // A write that goes through ends it.
+    c.now_playing(&text).await.unwrap();
+    assert!(c.standing().refusal().is_none());
+    assert!(c.standing().needs_pro().is_some(), "now playing needs no Pro: it says nothing about loves");
 }
 
 #[tokio::test]

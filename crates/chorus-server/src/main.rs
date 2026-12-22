@@ -135,7 +135,7 @@ enum Cmd {
     /// How well the shufflers keep artists and albums apart on this library (read-only; a
     /// developer's measurement, SHUFFLE.md §Measured).
     ShuffleMetrics(chorus_server::shuffle_cmd::ShuffleMetricsArgs),
-    /// Import a listening history (never forwarded to ListenBrainz/Last.fm). Safe to run again:
+    /// Import a listening history. Safe to run again:
     /// listens already stored are recognised and skipped.
     Import {
         /// listenbrainz | lastfm | maloja | spotify
@@ -145,6 +145,10 @@ enum Cmd {
         /// Export files (a Spotify download folder is read whole).
         #[arg(required = true)]
         paths: Vec<PathBuf>,
+        /// Send the listens on to the user's scrobble accounts too (never to the service they came
+        /// from). Last.fm refuses scrobbles older than about two weeks.
+        #[arg(long)]
+        forward: bool,
     },
 }
 
@@ -713,7 +717,7 @@ async fn main() -> anyhow::Result<()> {
             sinks.lastfm.load(&store, &chorus_auth::seal::Sealer::for_sinks(&key)).await?;
             chorus_server::sink_cmd::run(&store, &key, &sinks, cmd).await?;
         }
-        Cmd::Import { format, user, paths } => import_cmd(&store, format, &user, &paths).await?,
+        Cmd::Import { format, user, paths, forward } => import_cmd(&store, format, &user, &paths, forward).await?,
         Cmd::Listens { cmd } => chorus_server::listens_cmd::run(&store, &cli.musicbrainz, cmd).await?,
         Cmd::Metadata { cmd } => {
             let art = beside_db(&cli.db, "art-cache");
@@ -747,20 +751,27 @@ async fn report_cmd(store: &Store, cmd: Cmd) -> anyhow::Result<()> {
     }
 }
 
-async fn import_cmd(store: &Store, format: ImportFormat, user: &str, paths: &[PathBuf]) -> anyhow::Result<()> {
+async fn import_cmd(
+    store: &Store,
+    format: ImportFormat,
+    user: &str,
+    paths: &[PathBuf],
+    forward: bool,
+) -> anyhow::Result<()> {
     let id = store.user_by_name(user).await?.with_context(|| format!("no user `{user}`"))?.id;
     let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
     let (mut stored, mut known) = (0, 0);
     for path in paths {
         for file in import::files_for(format, path)? {
-            let r = import::import_file(&scrobbles, id, format, &file).await.with_context(|| {
+            let r = import::import_file(&scrobbles, id, format, &file, forward).await.with_context(|| {
                 format!("importing {} (listens before the error are kept; run again to finish)", file.display())
             })?;
             import::print_report(&r);
             (stored, known) = (stored + r.inserted, known + r.duplicates);
         }
     }
-    println!("{user}: {stored} listens imported, {known} already there (imports are never forwarded)");
+    let then = if forward { "the running server sends them on" } else { "not forwarded" };
+    println!("{user}: {stored} listens imported, {known} already there ({then})");
     Ok(())
 }
 

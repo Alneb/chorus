@@ -67,6 +67,7 @@ mod sink;
 mod smart;
 mod suggestion;
 mod sync;
+mod title_key;
 mod track_order;
 mod uid;
 mod write;
@@ -239,6 +240,7 @@ impl Store {
             .connect_with(base.clone().create_if_missing(true).optimize_on_close(true, None))
             .await?;
         MIGRATOR.run(&writer).await?;
+        title_key::fill(&writer).await?;
 
         // Readers are opened up front (min = max): a lazily opened connection made the first API
         // request after start-up take ~1 s on the real library (measured 2026-12-08).

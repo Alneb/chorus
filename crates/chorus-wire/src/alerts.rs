@@ -24,6 +24,25 @@ pub enum AlertDto {
         /// When the service refused it, if known.
         since: Option<UnixMs>,
     },
+    /// The service takes no loves from this server, because the owner of its API key has no Last.fm
+    /// Pro [G-234]: loves stay in chorus. Scrobbles are not affected.
+    LovesNeedPro {
+        account: ScrobbleAccountUid,
+        protocol: Sink,
+        /// The account's name at the service.
+        account_name: String,
+        /// When it last refused one.
+        since: Option<UnixMs>,
+    },
+    /// Administrators [G-055]: the service refuses this server's own API account (a wrong or
+    /// suspended key), so nobody's listens reach it until a new one is entered. No user's account
+    /// is at fault.
+    ApiAccountRefused {
+        protocol: Sink,
+        /// What the service said.
+        detail: String,
+        since: UnixMs,
+    },
     /// Every user [G-161] (owner, 2026-12-11: "YouTube is broken right now" is everyone's
     /// business): the extractor is broken, a new extractor environment failed its canary (the
     /// old one keeps running), was rolled back after its swap, or automatic updates are held.
@@ -56,6 +75,14 @@ impl AlertDto {
         match self {
             Self::SinkNeedsCredentials { protocol, account_name, .. } => format!(
                 "{} ({account_name}) refused its credential: nothing is sent until you set a new one (web UI → Settings → Scrobbling)",
+                protocol.as_str()
+            ),
+            Self::LovesNeedPro { protocol, account_name, .. } => format!(
+                "{} ({account_name}) takes loves only from servers with Last.fm Pro: yours stay in chorus, scrobbles still go",
+                protocol.as_str()
+            ),
+            Self::ApiAccountRefused { protocol, detail, .. } => format!(
+                "{} refuses this server's API account, so everyone's scrobbles to it wait (web UI → Settings → Scrobbling): {detail}",
                 protocol.as_str()
             ),
             Self::ExtractorUpdate { event, env, detail, .. } => {

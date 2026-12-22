@@ -148,6 +148,31 @@ pub fn fold(s: &str) -> String {
     normalise(s).nfd().filter(|c| !is_combining_mark(*c)).collect()
 }
 
+/// What titles are looked up by (`recording_alias.title_key`): the normalised title, or the lower-cased
+/// text when nothing is left of it ("!!!" is not "???").
+pub fn title_key(title: &str) -> String {
+    let key = normalise(title);
+    if key.is_empty() { title.trim().to_lowercase() } else { key }
+}
+
+/// Whether a submitted artist is the library's whole credit, or its first part ("Metric" for
+/// "Metric feat. Brie Larson"): scrobblers often send only the main artist. Both normalised.
+pub fn credit_matches(library: &str, submitted: &str) -> bool {
+    !submitted.is_empty()
+        && (library == submitted || library.strip_prefix(submitted).is_some_and(|rest| rest.starts_with(' ')))
+}
+
+/// Whether a submitted artist names guests the library's credit doesn't have: "ALI feat. AKLO" for
+/// "ALI" (services credit the guest, a file's tags may put it in the title or nowhere). Both
+/// normalised. Weaker than [`credit_matches`]: the caller tries it only when that finds nothing.
+pub fn credit_matches_without_guests(library: &str, submitted: &str) -> bool {
+    [" feat ", " ft ", " featuring "]
+        .iter()
+        .filter_map(|cue| submitted.find(cue))
+        .min()
+        .is_some_and(|at| !library.is_empty() && submitted[..at] == *library)
+}
+
 /// The part before decorations: ListenBrainz's detuning. Titles lose "(…)", "[…]", " feat. …",
 /// " - …"; artists also lose everything from the first ",", " & " or " with ". `None` when there
 /// is nothing to cut (or nothing would be left).
@@ -319,6 +344,26 @@ pub fn accepted<'a>(text: &ListenText, hits: &'a [MbRecording]) -> Vec<(&'a MbRe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credits_match_by_their_main_artist() {
+        let (n, feat) = (normalise, credit_matches_without_guests);
+        assert!(credit_matches(&n("Metric feat. Brie Larson"), &n("metric")));
+        assert!(!credit_matches(&n("Metric"), &n("Met")));
+        assert!(!credit_matches(&n("ALI"), &n("ALI feat. AKLO")));
+        for (library, submitted) in [
+            ("ALI", "ALI feat. AKLO"),
+            ("Avantasia", "Avantasia feat. Hansi Kürsch & Jørn Lande"),
+            ("Ladilla Rusa", "Ladilla Rusa (ft. Joan Colomo & Los Ganglios)"),
+        ] {
+            assert!(feat(&n(library), &n(submitted)), "{submitted}");
+        }
+        assert!(!feat(&n("ALI feat. AKLO"), &n("ALI feat. Someone")), "another guest is another recording");
+        assert!(!feat(&n("Ali Farka"), &n("ALI feat. AKLO")));
+        assert!(!feat("", &n("feat. AKLO")));
+        assert_ne!(title_key("!!!"), title_key("???"));
+        assert_eq!(title_key("Hunter\u{2019}s Moon"), title_key("HUNTER'S MOON"));
+    }
 
     fn text(artist: &str, title: &str, release: Option<&str>, secs: Option<u64>) -> ListenText {
         let mut t = ListenText::new(artist, title, release).unwrap();

@@ -9,6 +9,9 @@
 //!   the generation that failed only) and every later delivery is held **without a request**, so
 //!   a revoked token never spins;
 //! * no account, or one that can't be opened (server.key replaced) → held as well;
+//! * Last.fm refused the installation's API account (lfm 10, 13, 26) → nobody's account is marked:
+//!   Last.fm deliveries stop, one tries again each hour, and the administrators get an alert [G-055];
+//! * Last.fm wants Pro for loves (lfm 33) → no love is queued for the account for a week [G-234];
 //! * other failures are recorded for the UI; the outbox does the retrying.
 //!
 //! [`run_outbox`] is the delivery task (a timer, woken early when a listen is stored, stopped on
@@ -16,6 +19,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -24,10 +28,11 @@ use chorus_auth::seal::Sealer;
 use chorus_domain::id::{ScrobbleAccountId, UserId};
 use chorus_domain::like::Feeling;
 use chorus_domain::listen::ListenText;
-use chorus_domain::outbox::{AccountState, FailureClass, Job, Outcome, Sink, delete_lookup_miss};
+use chorus_domain::outbox::{AccountState, FailureClass, Job, LOVES_RETRY_MS, Outcome, Sink, delete_lookup_miss};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::secret::Secret;
 use chorus_domain::settings::ServerSettings;
+use chorus_domain::time::UnixMs;
 use chorus_providers::http::ProviderError;
 use chorus_providers::lastfm::{self, LastFm};
 use chorus_providers::listenbrainz::{self, Feedback, FeedbackTarget, ListenBrainz};
@@ -118,6 +123,14 @@ impl Client {
         }
     }
 
+    /// Whether the service refused a love lately because the API key's owner has no Pro.
+    fn needs_pro(&self, now: UnixMs) -> bool {
+        match self {
+            Self::Lb(_) => false,
+            Self::LastFm(c) => c.standing().needs_pro().is_some_and(|at| now.0.saturating_sub(at.0) < LOVES_RETRY_MS),
+        }
+    }
+
     /// One outbox job. `account_name` is the user's name at the service (LB's listens are read
     /// back by user name to find a listen's MSID).
     async fn run_job(&self, job: &Job, account_name: &str) -> Outcome {
@@ -188,6 +201,8 @@ pub struct AccountSink {
     sealer: Arc<Sealer>,
     config: Arc<SinkConfig>,
     clients: Mutex<HashMap<ScrobbleAccountId, Ready>>,
+    /// The administrators were told that the API account is refused.
+    told: AtomicBool,
 }
 
 /// Why a user's deliveries can't go now: held (`Auth`) or retried later (`Transient`).
@@ -197,7 +212,7 @@ fn refused(class: RetryClass, reason: impl Into<String>) -> Outcome {
 
 impl AccountSink {
     pub fn new(sink: Sink, store: Store, sealer: Arc<Sealer>, config: Arc<SinkConfig>) -> Self {
-        Self { sink, store, sealer, config, clients: Mutex::default() }
+        Self { sink, store, sealer, config, clients: Mutex::default(), told: AtomicBool::new(false) }
     }
 
     /// The account's client, or the outcome every listen gets without one.
@@ -212,6 +227,12 @@ impl AccountSink {
             return Err(refused(RetryClass::Auth, format!("the {} account at {at} needs new credentials", self.sink)));
         }
         let app = self.app();
+        if app.as_ref().is_some_and(|a| a.paused(now())) {
+            return Err(refused(
+                RetryClass::Transient,
+                "Last.fm refuses this server's API account; waiting for a new one",
+            ));
+        }
         let same_app = |r: &Ready| r.app.as_ref().map(Arc::as_ptr) == app.as_ref().map(Arc::as_ptr);
         let cached = self.clients.lock().unwrap_or_else(PoisonError::into_inner).get(&id).cloned();
         if let Some(r) = cached
@@ -246,9 +267,45 @@ impl AccountSink {
         }
     }
 
-    /// Whether it can deliver at all: Last.fm waits for an API account, its listens untouched.
+    /// Whether it can deliver at all: Last.fm waits for an API account it accepts, its listens
+    /// untouched.
     fn available(&self) -> bool {
-        self.sink != Sink::LastFm || self.app().is_some()
+        self.sink != Sink::LastFm || self.app().is_some_and(|a| !a.paused(now()))
+    }
+
+    /// Tell the administrators' clients when Last.fm starts or stops refusing the API account.
+    async fn tell_admins(&self) {
+        let refusal = self.app().and_then(|a| a.refusal());
+        if self.told.swap(refusal.is_some(), Ordering::Relaxed) == refusal.is_some() {
+            return;
+        }
+        if let Some(r) = &refusal {
+            warn!(reason = %r.reason, "Last.fm refuses this server's API account: its deliveries wait");
+        } else {
+            info!("Last.fm accepts this server's API account again");
+        }
+        let res = async {
+            let mut tx = self.store.write().await?;
+            tx.admin_alerts_changed().await?;
+            tx.commit().await
+        }
+        .await;
+        if let Err(e) = res {
+            warn!(error = %e, "could not tell the administrators about the Last.fm API account");
+        }
+    }
+
+    /// Last.fm took or refused a love: whether to queue more for this account.
+    async fn note_loves(&self, account: ScrobbleAccountId, taken: bool) {
+        let res = async {
+            let mut tx = self.store.write().await?;
+            tx.note_loves(account, taken).await?;
+            tx.commit().await
+        }
+        .await;
+        if let Err(e) = res {
+            warn!(sink = %self.sink, error = %e, "could not record whether the account takes loves");
+        }
     }
 
     fn build(&self, account: &SinkAccount, app: Option<&LastFmApp>) -> Result<Client, ProviderError> {
@@ -264,12 +321,10 @@ impl AccountSink {
                     return Err(ProviderError::transient("Last.fm API account not configured"));
                 };
                 let auth = app.auth_url_for(&account.base_url);
-                Ok(Client::LastFm(LastFm::new(
-                    &lastfm_endpoint(&account.base_url),
-                    &auth,
-                    app.account(),
-                    Some(secret),
-                )?))
+                Ok(Client::LastFm(
+                    LastFm::new(&lastfm_endpoint(&account.base_url), &auth, app.account(), Some(secret))?
+                        .sharing(app.standing_for(&account.base_url)),
+                ))
             }
         }
     }
@@ -327,6 +382,7 @@ impl ScrobbleSink for AccountSink {
         let batch: Vec<SinkListen> = listens.iter().map(|l| SinkListen { at: l.at, text: l.text.clone() }).collect();
         let outcomes = ready.client.submit(&batch).await;
         self.note_outcomes(account, ready.generation, &outcomes).await;
+        self.tell_admins().await;
         outcomes
     }
 
@@ -335,7 +391,20 @@ impl ScrobbleSink for AccountSink {
             Ok(r) => r,
             Err(o) => return o,
         };
+        let love = matches!(job, Job::Feedback { .. });
+        if love && ready.client.needs_pro(now()) {
+            // Another account's love found out: this one's needn't ask.
+            self.note_loves(account, false).await;
+            return refused(RetryClass::Permanent, "Last.fm takes loves only with Last.fm Pro");
+        }
         let outcome = ready.client.run_job(job, &ready.account_name).await;
+        if love && matches!(*ready.client, Client::LastFm(_)) {
+            if ready.client.needs_pro(now()) {
+                self.note_loves(account, false).await;
+            } else if outcome == Outcome::Accepted {
+                self.note_loves(account, true).await;
+            }
+        }
         match &outcome {
             Outcome::Accepted => self.write_note(account, ready.generation, &SinkNote::Ok).await,
             // A job refused for its own data (no MBID, nothing to delete) says nothing about the account.
@@ -344,6 +413,7 @@ impl ScrobbleSink for AccountSink {
                 self.note(account, ready.generation, &ProviderError::new(*class, reason.clone())).await;
             }
         }
+        self.tell_admins().await;
         outcome
     }
 
@@ -369,6 +439,7 @@ impl ScrobbleSink for AccountSink {
                 result = Err(e.class);
             }
         }
+        self.tell_admins().await;
         result
     }
 }

@@ -575,9 +575,9 @@ impl ListenOrigin {
         }
     }
 
-    /// Whether a listen from here is forwarded to the outbox's sinks. Imports never are: the history
-    /// already lives where it was exported from (or was never meant to be there), and replaying
-    /// years of it would flood the account. Everything heard live is.
+    /// Whether a listen from here is forwarded to the outbox's sinks by itself. Everything heard live
+    /// is. An import isn't: the history already lives where it was exported from, and replaying years
+    /// of it would flood the account; the person may ask for it, per import.
     pub const fn forwarded(self) -> bool {
         match self {
             Self::Played { .. } | Self::External { .. } => true,

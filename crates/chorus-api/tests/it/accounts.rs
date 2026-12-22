@@ -92,6 +92,7 @@ impl ListenImports for FakeImports {
         _: ImportFormat,
         name: &'a str,
         path: &'a Path,
+        _: bool,
     ) -> BoxFuture<'a, Result<ImportFileReport, String>> {
         Box::pin(async move {
             if name == "boom" {
@@ -460,7 +461,7 @@ async fn an_interrupted_import_continues_after_a_restart() {
     // The state a crash leaves: a running job, file 0 read, file 1 not, both still spooled.
     let mut tx = w.store.write().await.unwrap();
     let names = vec!["a.json".to_owned(), "b.json".to_owned()];
-    let (job, uid) = tx.create_import_job(alice, ImportFormat::LastFm, &names).await.unwrap();
+    let (job, uid) = tx.create_import_job(alice, ImportFormat::LastFm, &names, false).await.unwrap();
     let first = ImportFileReport { name: "a.json".into(), rows: 99, ..ImportFileReport::default() };
     tx.import_file_done(job, 0, &serde_json::to_string(&first).unwrap()).await.unwrap();
     tx.commit().await.unwrap();

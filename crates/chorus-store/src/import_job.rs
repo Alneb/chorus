@@ -61,6 +61,8 @@ pub struct ImportJobRow {
     pub error: Option<String>,
     pub started_at: UnixMs,
     pub finished_at: Option<UnixMs>,
+    /// Its listens are sent on to the user's scrobble accounts.
+    pub forward: bool,
     pub files: Vec<ImportFileRow>,
 }
 
@@ -81,6 +83,7 @@ struct JobHead {
     error: Option<String>,
     started_at: i64,
     finished_at: Option<i64>,
+    forward: i64,
 }
 
 impl Store {
@@ -89,7 +92,7 @@ impl Store {
         let (u, n) = (user.raw(), i64::from(limit));
         let heads = sqlx::query_as!(
             JobHead,
-            r#"SELECT id AS "id!: i64", uuid, user_id, format, state, error, started_at, finished_at
+            r#"SELECT id AS "id!: i64", uuid, user_id, format, state, error, started_at, finished_at, forward
                FROM import_job WHERE user_id = ? ORDER BY id DESC LIMIT ?"#,
             u,
             n
@@ -104,7 +107,7 @@ impl Store {
         let (u, id) = (user.raw(), uid.to_string());
         let head = sqlx::query_as!(
             JobHead,
-            r#"SELECT id AS "id!: i64", uuid, user_id, format, state, error, started_at, finished_at
+            r#"SELECT id AS "id!: i64", uuid, user_id, format, state, error, started_at, finished_at, forward
                FROM import_job WHERE user_id = ? AND uuid = ?"#,
             u,
             id
@@ -118,7 +121,7 @@ impl Store {
     pub async fn running_import_jobs(&self) -> Result<Vec<ImportJobRow>> {
         let heads = sqlx::query_as!(
             JobHead,
-            r#"SELECT id AS "id!: i64", uuid, user_id, format, state, error, started_at, finished_at
+            r#"SELECT id AS "id!: i64", uuid, user_id, format, state, error, started_at, finished_at, forward
                FROM import_job WHERE state = 'running' ORDER BY id"#
         )
         .fetch_all(self.reader())
@@ -151,6 +154,7 @@ impl Store {
                 error: h.error,
                 started_at: UnixMs(h.started_at),
                 finished_at: h.finished_at.map(UnixMs),
+                forward: h.forward != 0,
                 files,
             });
         }
@@ -161,21 +165,24 @@ impl Store {
 impl WriteTx {
     /// Start an import of `names` (in upload order) for `user`. A user has at most one running
     /// import: a second is `Conflict` (the unique index decides, so two uploads finishing at once
-    /// can't both start).
+    /// can't both start). `forward`: its listens go on to the user's scrobble accounts.
     pub async fn create_import_job(
         &mut self,
         user: UserId,
         format: ImportFormat,
         names: &[String],
+        forward: bool,
     ) -> Result<(ImportJobId, ImportJobUid)> {
-        let (u, f, now) = (user.raw(), format.as_str(), self.now().0);
+        let (u, f, now, fwd) = (user.raw(), format.as_str(), self.now().0, i64::from(forward));
         let uuid = crate::library::public_id();
         let id = match sqlx::query_scalar!(
-            r#"INSERT INTO import_job (uuid, user_id, format, started_at) VALUES (?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            r#"INSERT INTO import_job (uuid, user_id, format, started_at, forward) VALUES (?, ?, ?, ?, ?)
+               RETURNING id AS "id!: i64""#,
             uuid,
             u,
             f,
-            now
+            now,
+            fwd
         )
         .fetch_one(self.conn())
         .await
@@ -236,17 +243,17 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         let alice = tx.create_user(&chorus_domain::user::UserName::parse("alice").unwrap(), false).await.unwrap();
         let names = vec!["a.json".to_owned(), "b.json".to_owned()];
-        let (job, uid) = tx.create_import_job(alice, ImportFormat::Spotify, &names).await.unwrap();
+        let (job, uid) = tx.create_import_job(alice, ImportFormat::Spotify, &names, true).await.unwrap();
         // One running import per user.
         assert!(matches!(
-            tx.create_import_job(alice, ImportFormat::Spotify, &names).await,
+            tx.create_import_job(alice, ImportFormat::Spotify, &names, true).await,
             Err(StoreError::Conflict(_))
         ));
         tx.import_file_done(job, 0, r#"{"name":"a.json"}"#).await.unwrap();
         tx.commit().await.unwrap();
 
         let running = store.running_import_jobs().await.unwrap();
-        assert_eq!(running.len(), 1);
+        assert_eq!((running.len(), running[0].forward), (1, true), "resumed as it was asked for");
         let files: Vec<_> = running[0].files.iter().map(|f| (f.name.as_str(), f.report.is_some())).collect();
         assert_eq!(files, [("a.json", true), ("b.json", false)], "the second file is still to do");
 

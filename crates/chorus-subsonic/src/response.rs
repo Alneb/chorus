@@ -126,6 +126,7 @@ fn escape(s: &str, out: &mut String) {
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&apos;"),
             // Characters XML 1.0 forbids (control codes in messy tags) are dropped, not escaped.
+            '\u{FFFE}' | '\u{FFFF}' => {}
             c if (c as u32) < 0x20 && !matches!(c, '\t' | '\n' | '\r') => {}
             c => out.push(c),
         }

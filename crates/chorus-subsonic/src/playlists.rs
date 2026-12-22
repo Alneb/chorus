@@ -86,7 +86,7 @@ fn tracks_of(entries: Vec<(PlaylistEntryId, TrackRow)>) -> Vec<TrackRow> {
 /// `getPlaylists`: the caller's own and shared playlists. `username` may only name the caller
 /// (another user's playlists are theirs; Subsonic reserves it for admins, chorus for nobody).
 async fn list(svc: Services<'_>, p: &Params, f: Format, device: &DeviceRow) -> Result<Response, SubsonicError> {
-    if p.get("username").is_some_and(|u| u != device.user.name) {
+    if p.get("username").is_some_and(|u| !u.eq_ignore_ascii_case(&device.user.name)) {
         return Err(SubsonicError::new(ErrorCode::NotAuthorized, "only your own playlists are listed"));
     }
     let user = device.user.id;

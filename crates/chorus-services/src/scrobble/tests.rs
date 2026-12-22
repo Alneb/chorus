@@ -66,7 +66,7 @@ fn external(w: &World, at: i64, artist: &str, title: &str) -> NewListen {
 #[tokio::test]
 async fn a_play_counts_once_however_its_events_arrive() {
     let w = world().await;
-    let start = 1_700_000_000_000;
+    let start = now().0;
     // The library track is 200 s long; 60 s heard is not a listen yet.
     let first = [ev(&w, 0, start, PlayEventKind::Started { at: Position(0) })];
     let r = w.s.play_events(w.user, w.phone, play(), w.track, &first).await.unwrap();
@@ -87,6 +87,30 @@ async fn a_play_counts_once_however_its_events_arrive() {
     assert_eq!(listens.len(), 1);
     assert_eq!((listens[0].at, listens[0].recording), (UnixMs(start), Some(w.recording)));
     assert_eq!(listens[0].origin, ListenOrigin::Played { device: w.phone });
+}
+
+/// A phone back online sends last week's play, cut off without its end: it isn't playing now, here
+/// or at the services, and doesn't replace what is.
+#[tokio::test]
+async fn an_old_play_sent_late_is_not_playing_now() {
+    let w = world().await;
+    let mut playing = w.s.forward_now_playing(4);
+    let current = ListenText::new("Burial", "Near Dark", None).unwrap();
+    w.s.set_now_playing(w.user, NowPlaying { text: current.clone(), device: w.pano, since: now() });
+    let old = now().0 - 7 * 86_400_000;
+    let r = w
+        .s
+        .play_events(w.user, w.phone, play(), w.track, &[ev(&w, 0, old, PlayEventKind::Started { at: Position(0) })])
+        .await
+        .unwrap();
+    assert!(!r.ended);
+    assert_eq!(w.s.now_playing(w.user, now()).map(|np| np.text), Some(current));
+    assert_eq!(playing.recv().await.unwrap().text.title(), "Near Dark");
+    assert!(playing.try_recv().is_err(), "the old play is not reported to the services");
+    // Resumed a week later, it is.
+    let resumed = [ev(&w, 1, now().0, PlayEventKind::Resumed { at: Position(1_000) })];
+    w.s.play_events(w.user, w.phone, play(), w.track, &resumed).await.unwrap();
+    assert_eq!(playing.recv().await.unwrap().text.title(), "Archangel");
 }
 
 #[tokio::test]
@@ -124,7 +148,7 @@ async fn the_resolver_links_by_mbid_then_text_and_leaves_ambiguity_alone() {
     assert_eq!(near.map(|l| l.method), Some(LinkMethod::LibraryText));
     let arch = store.link_of(w.user, &by_mbid.text.key()).await.unwrap().unwrap();
     assert_eq!((arch.recording, arch.method), (w.recording, LinkMethod::Mbid));
-    assert_eq!(store.unlinked_keys(w.user, 10).await.unwrap().len(), 1);
+    assert_eq!(store.unlinked_keys(w.user, None, 10).await.unwrap().len(), 1);
     assert_eq!(resolve::link_unlinked(store, w.user, 10).await.unwrap(), 0);
     // Q28: "Archangel" first linked by its text; a later listen of the same text carrying the
     // recording MBID upgrades the link to `mbid`.
@@ -149,6 +173,59 @@ async fn the_resolver_links_by_mbid_then_text_and_leaves_ambiguity_alone() {
     assert!(found.is_none());
 }
 
+/// research/11's misses: a service credits the guest and the file doesn't [G-085], the title's
+/// apostrophe is the typographic one, or its capitals aren't ASCII [G-083].
+#[tokio::test]
+async fn guests_apostrophes_and_foreign_capitals_find_the_library() {
+    let w = world().await;
+    let store = w.s.store();
+    let add = async |path: &str, artist: &str, title: &str, n: u32| {
+        let mut f = file(path, title, n, Codec::Opus);
+        f.tags.artists = vec![chorus_store::testutil::artist(artist)];
+        add_file(store, &f).await.0
+    };
+    let find = async |artist: &str, title: &str| {
+        let text = ListenText::new(artist, title, None).unwrap();
+        resolve::find(store, &text).await.unwrap().map(|l| l.found.target)
+    };
+    let ali = add("Sync/ali.opus", "ALI", "LOST IN PARADISE", 5).await;
+    assert_eq!(find("ALI feat. AKLO", "Lost in Paradise").await, Some(ali));
+    assert_eq!(find("Alison feat. AKLO", "Lost in Paradise").await, None);
+    // Once the library has the credited one, that is the one.
+    let with_guest = add("Sync/aklo.opus", "ALI feat. AKLO", "LOST IN PARADISE", 6).await;
+    assert_eq!(find("ALI feat. AKLO", "Lost in Paradise").await, Some(with_guest));
+    let moon = add("Sync/moon.opus", "Ghost", "Hunter\u{2019}s Moon", 7).await;
+    assert_eq!(find("Ghost", "Hunter's Moon").await, Some(moon));
+    let ather = add("Sync/ather.opus", "Die Ärzte", "ÄTHER", 8).await;
+    assert_eq!(find("die ärzte", "äther").await, Some(ather));
+}
+
+/// Texts the library never gets must not keep newer ones from being tried after a scan.
+#[tokio::test]
+async fn relinking_looks_past_the_first_page() {
+    let w = world().await;
+    let text = |i: i64, title: &str| external(&w, 1_000_000_000_000 + i * 1_000_000, "Kode9", title);
+    let mut listens: Vec<NewListen> = (0..5).map(|i| text(i, &format!("Nowhere {i}"))).collect();
+    listens.push(text(9, "Black Sun"));
+    w.s.submit(&listens).await.unwrap();
+    for l in &listens {
+        w.s.set_like(w.user, LikeTarget::Text(Box::new(l.text.clone())), Some(Feeling::Love)).await.unwrap();
+    }
+    let mut f = file("Sync/black.opus", "Black Sun", 3, Codec::Opus);
+    f.tags.artists = vec![chorus_store::testutil::artist("Kode9")];
+    let (black, _) = add_file(w.s.store(), &f).await;
+    assert_eq!(resolve::link_unlinked(w.s.store(), w.user, 2).await.unwrap(), 1);
+    assert_eq!(w.s.store().feeling_about(w.user, black).await.unwrap(), Some(Feeling::Love), "the like followed");
+    // A like without a listen is reached too.
+    let alone = ListenText::new("Kode9", "Bacteria", None).unwrap();
+    w.s.set_like(w.user, LikeTarget::Text(Box::new(alone)), Some(Feeling::Love)).await.unwrap();
+    f.path = file("Sync/bacteria.opus", "Bacteria", 4, Codec::Opus).path;
+    f.tags.title = "Bacteria".into();
+    f.tags.track = Some(4);
+    add_file(w.s.store(), &f).await;
+    assert_eq!(super::likes::link_unlinked_likes(w.s.store(), w.user, 2).await.unwrap(), 1);
+}
+
 #[tokio::test]
 async fn imports_are_stored_but_never_forwarded() {
     let w = world().await;
@@ -158,6 +235,27 @@ async fn imports_are_stored_but_never_forwarded() {
     let sink = FakeSink::new(Sink::ListenBrainz, vec![]);
     let r = deliver_due(w.s.store(), &sink, UnixMs(i64::MAX / 2)).await.unwrap();
     assert_eq!(r.claimed, 0);
+}
+
+#[tokio::test]
+async fn an_import_is_forwarded_when_asked_but_not_to_where_it_came_from() {
+    let w = world().await;
+    let mut l = external(&w, 1_000_000_000_000, "Burial", "Archangel");
+    l.origin = ListenOrigin::Imported { source: ImportSource::LastFm };
+    // Heard live: queued by itself.
+    w.s.submit(&[external(&w, 1_000_100_000_000, "Burial", "Untrue")]).await.unwrap();
+    // First imported without asking, then again asking.
+    w.s.submit(std::slice::from_ref(&l)).await.unwrap();
+    let wake = w.s.outbox_wake();
+    wake.notified().await;
+    let r = w.s.submit_import(&[l], &mut resolve::FindCache::default(), true).await.unwrap();
+    assert!(matches!(r[..], [ListenInsert::Duplicate(_)]));
+    tokio::time::timeout(std::time::Duration::from_secs(1), wake.notified()).await.expect("woken");
+    let at = UnixMs(i64::MAX / 2);
+    let lb = FakeSink::new(Sink::ListenBrainz, vec![]);
+    assert_eq!(deliver_due(w.s.store(), &lb, at).await.unwrap().sent, 2);
+    let lastfm = FakeSink::new(Sink::LastFm, vec![]);
+    assert_eq!(deliver_due(w.s.store(), &lastfm, at).await.unwrap().sent, 1, "Last.fm has its own history");
 }
 
 /// A sink that answers from a script, one answer per call, and records what it was sent.
@@ -317,7 +415,7 @@ async fn unstar_leaves_a_hate_and_text_likes_find_the_library() {
     let text = ListenText::new("Kode9", "Black Sun", None).unwrap();
     let r = w.s.set_like(w.user, LikeTarget::Text(Box::new(text)), Some(Feeling::Love)).await.unwrap();
     assert_eq!(r.recording, None);
-    assert_eq!(w.s.store().unlinked_likes(w.user, 10).await.unwrap().len(), 1);
+    assert_eq!(w.s.store().unlinked_likes(w.user, 0, 10).await.unwrap().len(), 1);
     let lfm = FakeSink::new(Sink::LastFm, vec![]);
     let rep = deliver_due(w.s.store(), &lfm, UnixMs(now().0 + 1_000)).await.unwrap();
     assert_eq!(rep.jobs, 3);
@@ -329,7 +427,7 @@ async fn unstar_leaves_a_hate_and_text_likes_find_the_library() {
     })
     .await;
     assert_eq!(super::likes::link_unlinked_likes(w.s.store(), w.user, 100).await.unwrap(), 1);
-    assert_eq!(w.s.store().unlinked_likes(w.user, 10).await.unwrap().len(), 0);
+    assert_eq!(w.s.store().unlinked_likes(w.user, 0, 10).await.unwrap().len(), 0);
 }
 
 #[tokio::test]
@@ -379,6 +477,106 @@ async fn a_deleted_listen_is_deleted_at_listenbrainz_only_if_it_had_it() {
     assert_eq!(near, [ListenInsert::Tombstoned]);
     let later = w.s.submit(&[external(&w, 1_700_000_300_000, "Burial", "Archangel")]).await.unwrap();
     assert!(matches!(later[..], [ListenInsert::Inserted(_)]), "{later:?}");
+}
+
+/// What happens to the account or the listen while a request to the service is on the wire.
+#[derive(Clone, Copy)]
+enum Meanwhile {
+    /// The person deletes the listen being sent.
+    Deleted,
+    /// The person stores a new credential.
+    NewCredential,
+}
+
+/// A sink during whose request something happens, and which then answers `answer`.
+struct SlowSink<'a> {
+    w: &'a World,
+    meanwhile: Meanwhile,
+    answer: Outcome,
+    jobs: Mutex<Vec<Job>>,
+}
+
+impl SlowSink<'_> {
+    async fn happen(&self) {
+        match self.meanwhile {
+            Meanwhile::Deleted => {
+                let sent = self.w.s.store().recent_listens(self.w.user, ListenRange::Latest, 1).await.unwrap();
+                let done = self.w.s.delete_listen(self.w.user, sent[0].id).await.unwrap().unwrap();
+                assert!(done.deleting_at.is_empty(), "no acknowledgement yet");
+            }
+            Meanwhile::NewCredential => {
+                let mut tx = self.w.s.store().write().await.unwrap();
+                chorus_store::sink_test_support::add_account(&mut tx, self.w.user, Sink::ListenBrainz).await;
+                tx.commit().await.unwrap();
+            }
+        }
+    }
+}
+
+impl ScrobbleSink for SlowSink<'_> {
+    fn sink(&self) -> Sink {
+        Sink::ListenBrainz
+    }
+
+    async fn submit(
+        &self,
+        _account: chorus_domain::id::ScrobbleAccountId,
+        listens: &[chorus_store::OutgoingListen],
+    ) -> Vec<Outcome> {
+        self.happen().await;
+        vec![self.answer.clone(); listens.len()]
+    }
+
+    async fn now_playing(&self, _user: UserId, _text: &ListenText) -> Result<(), RetryClass> {
+        self.happen().await;
+        Ok(())
+    }
+
+    async fn run_job(&self, _account: chorus_domain::id::ScrobbleAccountId, job: &Job) -> Outcome {
+        self.jobs.lock().unwrap().push(job.clone());
+        if matches!(self.meanwhile, Meanwhile::NewCredential) {
+            self.happen().await;
+        }
+        self.answer.clone()
+    }
+}
+
+/// A listen deleted while ListenBrainz is taking it is deleted there too [G-048], and the next
+/// listen (which would get the deleted one's row id again) still goes out.
+#[tokio::test]
+async fn a_listen_deleted_while_being_sent_is_deleted_there_too() {
+    let w = world().await;
+    let old = w.s.submit(&[external(&w, 1_700_000_000_000, "Burial", "Archangel")]).await.unwrap();
+    let slow = SlowSink { w: &w, meanwhile: Meanwhile::Deleted, answer: Outcome::Accepted, jobs: Mutex::default() };
+    let r = deliver_due(w.s.store(), &slow, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.claimed, r.stale, r.jobs, r.sent), (2, 1, 1, 1), "the listen, then its delete");
+    assert!(matches!(&slow.jobs.lock().unwrap()[..], [Job::DeleteListen { title, .. }] if title == "Archangel"));
+    let new = w.s.submit(&[external(&w, 1_700_000_900_000, "Burial", "Untrue")]).await.unwrap();
+    assert_ne!(new[0].id(), old[0].id(), "a listen's id is never used again");
+    let lb = FakeSink::new(Sink::ListenBrainz, vec![]);
+    let r = deliver_due(w.s.store(), &lb, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.claimed, r.sent), (1, 1));
+}
+
+/// The service refuses the old token after the person already stored a new one: the delivery goes
+/// again with the new one, instead of waiting for a credential nobody will be asked for.
+#[tokio::test]
+async fn an_answer_about_a_replaced_credential_holds_nothing() {
+    let w = world().await;
+    w.s.submit(&[external(&w, 1_700_000_000_000, "Burial", "Archangel")]).await.unwrap();
+    let refused = Outcome::Refused { class: RetryClass::Auth, reason: "bad token".into() };
+    let slow = SlowSink { w: &w, meanwhile: Meanwhile::NewCredential, answer: refused, jobs: Mutex::default() };
+    let r = deliver_due(w.s.store(), &slow, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.claimed, r.held, r.retrying), (1, 0, 1));
+    let lb = FakeSink::new(Sink::ListenBrainz, vec![]);
+    let r = deliver_due(w.s.store(), &lb, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.claimed, r.sent), (1, 1));
+    // Jobs follow the same rule.
+    w.s.star_track(w.user, w.track, true).await.unwrap();
+    let r = deliver_due(w.s.store(), &slow, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.jobs, r.held, r.retrying), (1, 0, 1));
+    let r = deliver_due(w.s.store(), &lb, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.jobs, r.sent), (1, 1));
 }
 
 /// Open question 25: an import resolves each distinct text once (`FindCache`), and that gives
