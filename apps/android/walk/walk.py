@@ -252,7 +252,8 @@ def a_playlist(p: Phone) -> None:
 def a_smart_playlist(p: Phone) -> None:
     library(p)
     p.tap("Playlists")
-    p.tap("New smart playlist")
+    p.tap("New")
+    p.tap("New smart playlist, filled by rules")
     p.type("Name", "By year")
     p.tap("Make it")
     p.see("Love: loved")
@@ -337,10 +338,15 @@ def discover(p: Phone) -> None:
 def settings(p: Phone) -> None:
     p.tap("Settings")
     look(p, "settings")
-    p.scroll_tap("6 seconds")
-    p.scroll_tap("More bass")
+    p.scroll_tap("Songs run into each other")
+    look(p, "settings-choice")
+    p.tap("6 seconds")
+    p.see("6 seconds")
+    p.scroll_tap("Equalizer")
+    p.tap("More bass")
+    p.see("More bass")
     look(p, "settings-sound")
-    for row in ("How music is sent", "When a song has several files", "In your library", "Your devices"):
+    for row in ("How music is sent", "When a song has several files", "Your devices", "In your library"):
         p.reach(row)
         look(p, "settings-" + row.split()[0].lower())
     p.scroll_tap("Bring in your listens")
@@ -385,14 +391,27 @@ def kept_songs_play_offline(p: Phone) -> None:
         p.start()
         p.see("Shuffle what is here", 30)
         # The library lists by itself what can be heard.
+        p.see("Bone Dry")
+        look(p, "home-offline")
         library(p)
         p.gone("First Light")
+        # A playlist made without the server is there at once.
+        p.tap("Playlists")
+        p.tap("New")
+        p.tap("New playlist")
+        p.type("Name", "Tunnel")
+        p.tap("Make it")
+        p.see("More about Tunnel")
+        look(p, "playlist-made-offline")
+        library(p)
+        p.tap("Albums")
         look(p, "library-offline")
         play_album(p, "Bone Dry", "Drift")
         look(p, "offline")
     finally:
         p.shell("svc wifi enable; svc data enable")
         time.sleep(3)
+    p.gone("No network", 40)
 
 
 def sign_in(p: Phone, url: str) -> None:

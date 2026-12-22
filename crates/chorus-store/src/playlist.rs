@@ -534,7 +534,8 @@ impl WriteTx {
     }
 
     /// [`Self::create_playlist`] with the public id a client chose. A replay is harmless (MIRROR.md
-    /// §Writes): the owner's own playlist of that id is returned as it is; anyone else's is refused.
+    /// §Writes): the owner's own playlist of that id is returned as it is; anyone else's is refused, and so is one
+    /// deleted since, which a replay must not bring back.
     pub async fn create_playlist_as(
         &mut self,
         owner: UserId,
@@ -550,8 +551,21 @@ impl WriteTx {
         match found {
             Some(f) if f.owner == owner.raw() => Ok(Id::from_raw(f.id)),
             Some(_) => Err(StoreError::Refused(format!("playlist id {uuid} is already used"))),
+            None if self.playlist_is_gone(&text).await? => {
+                Err(StoreError::Refused(format!("playlist {uuid} was deleted")))
+            }
             None => self.insert_playlist(owner, folder, name, None, Some(uuid)).await,
         }
+    }
+
+    async fn playlist_is_gone(&mut self, uuid: &str) -> Result<bool> {
+        let gone = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM retired_uid WHERE entity = 'playlist' AND uuid = ?) AS "gone!: bool""#,
+            uuid
+        )
+        .fetch_one(self.conn())
+        .await?;
+        Ok(gone)
     }
 
     /// A new, empty playlist mirroring one made elsewhere (`kind = 'external'`), e.g. a
@@ -1301,6 +1315,12 @@ mod tests {
         assert!(matches!(theirs, Err(StoreError::Refused(_))), "{theirs:?}");
         tx.commit().await.unwrap();
         assert_eq!(w.store.playlist(w.owner, made).await.unwrap().uid, id);
+
+        // Deleted elsewhere before the phone sent it once more: it stays deleted.
+        let mut tx = w.store.write().await.unwrap();
+        tx.delete_playlist(w.owner, made).await.unwrap();
+        let again = tx.create_playlist_as(w.owner, None, "Night", id).await;
+        assert!(matches!(again, Err(StoreError::Refused(_))), "{again:?}");
     }
 
     #[tokio::test]

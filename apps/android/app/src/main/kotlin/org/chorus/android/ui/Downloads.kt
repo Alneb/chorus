@@ -136,8 +136,8 @@ private fun KeepChoices(d: Downloads, choose: (KeepChoice) -> Unit) {
     Text("How music is kept", Modifier.padding(top = 18.dp), style = Type.heading)
     Toggle("Keep every loved song", "New hearts too", loved) { model.keep(Place.Loved, it) }
     Toggle("Keep what plays", "Songs played lately and the next ones: ${d.loose} now. The oldest make room.", d.smart) { choose(KeepChoice.Smart(it)) }
-    if (d.smart) Pick("They take at most", d.limits, d.limit.toInt()) { choose(KeepChoice.Limit(it.toUInt())) }
-    Pick("New downloads", d.qualities, d.quality.toInt()) { choose(KeepChoice.Quality(it.toUInt())) }
+    if (d.smart) Choose("They take at most", d.limits, d.limit.toInt()) { choose(KeepChoice.Limit(it.toUInt())) }
+    Choose("New downloads", d.qualities, d.quality.toInt()) { choose(KeepChoice.Quality(it.toUInt())) }
   }
 }
 

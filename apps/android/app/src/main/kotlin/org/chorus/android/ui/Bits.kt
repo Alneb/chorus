@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
@@ -58,7 +59,34 @@ fun <T : Any> Answered(ask: suspend () -> T, wait: String, page: @Composable (T,
   }
 }
 
-/** A choice of one, all of them in sight. */
+/** A setting of several choices: what it is now, and a tap away the others. */
+@Composable
+fun Choose(title: String, all: List<String>, now: Int, choose: (Int) -> Unit) {
+  val menus = LocalMenus.current
+  Entry(title, all.getOrElse(now) { "" }, { menus.pick(title, all, now, choose) })
+}
+
+/** The way to another page. */
+@Composable
+fun Goes(title: String, note: String = "", go: () -> Unit) =
+  Entry(title, note, go) { Drawn(Glyph.FORTH, null, size = 18.dp, tint = LocalColours.current.soft) }
+
+@Composable
+private fun Entry(title: String, note: String, act: () -> Unit, end: @Composable () -> Unit = {}) {
+  Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = act).heightIn(min = 48.dp).padding(vertical = 8.dp),
+    Arrangement.spacedBy(12.dp),
+    Alignment.CenterVertically,
+  ) {
+    Column(Modifier.weight(1f)) {
+      Text(title, style = Type.strong)
+      if (note != "") Text(note, style = Type.small, color = LocalColours.current.soft)
+    }
+    end()
+  }
+}
+
+/** A choice of one, all of them in sight: for a few short ones. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Pick(title: String, all: List<String>, now: Int, choose: (Int) -> Unit) {

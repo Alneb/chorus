@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -18,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,13 +84,33 @@ fun LibraryScreen() {
       if (seen == null || seen.offset < 0 || seen.offset + seen.size > chips.layoutInfo.viewportEndOffset) chips.animateScrollToItem(at)
     }
     LazyRow(state = chips, contentPadding = PaddingValues(GUTTER, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      item("here") { Quiet("On this phone", on = only, glyph = Glyph.KEEP) { model.onlyHere.value = !only } }
+      item("here") { OnlyHere(only) { model.onlyHere.value = it } }
       itemsIndexed(kinds) { i, says -> Quiet(says, on = i == kind) { kind = i } }
     }
     if (lists.empty) return@Column Empty()
     val shown = if (only) lists.here() else lists
     if (only && shown.songs.isEmpty() && shown.albums.isEmpty()) return@Column Message("Nothing is on this phone yet", "Open an album, an artist or a playlist and tap the arrow: its songs then play without a connection.", null) {}
     places.SaveableStateProvider("$kind $only") { Kind(kind, shown, if (only) Place.Here else Place.Songs) }
+  }
+}
+
+/** Narrows whichever list is open, so it doesn't look like one of them. */
+@Composable
+private fun OnlyHere(on: Boolean, flip: (Boolean) -> Unit) {
+  val colours = LocalColours.current
+  val ink = if (on) colours.accent else colours.ink
+  Row(
+    Modifier
+      .heightIn(min = 40.dp)
+      .clip(RoundedCornerShape(20.dp))
+      .border(if (on) 2.dp else 1.dp, if (on) colours.accent else colours.soft, RoundedCornerShape(20.dp))
+      .toggleable(on, role = Role.Switch, onValueChange = flip)
+      .padding(horizontal = 14.dp),
+    Arrangement.spacedBy(6.dp),
+    Alignment.CenterVertically,
+  ) {
+    Drawn(if (on) Glyph.CHECK else Glyph.KEEP, null, size = 16.dp, tint = ink)
+    Text("On this phone", style = Type.strong, color = ink, maxLines = 1)
   }
 }
 
@@ -102,7 +125,8 @@ fun onlyHere(): Boolean {
 private fun Lists.here() = copy(
   albums = albums.filter { it.here > 0u },
   artists = artists.filter { it.here > 0u },
-  playlists = playlists.filter { it.here > 0u },
+  // One without songs was just made, perhaps right here.
+  playlists = playlists.filter { it.here > 0u || it.songs == 0u },
   songs = songs.filter { it.here },
 )
 
@@ -129,15 +153,17 @@ fun Empty() {
 private fun Kind(kind: Int, lists: Lists, songs: Place) {
   val model = LocalModel.current
   val nav = LocalNav.current
+  val menus = LocalMenus.current
   when (kind) {
     0 -> {
       val order by model.order.collectAsStateWithLifecycle()
+      val now = ORDERS.indexOfFirst { it.first == order }
       Albums(lists.albums) {
         Text(
-          "Sorted by: ${ORDERS.first { it.first == order }.second}",
+          "Sorted by: ${ORDERS[now].second}",
           Modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClickLabel = "Sort another way", role = Role.Button) { model.order(ORDERS[(ORDERS.indexOfFirst { it.first == order } + 1) % ORDERS.size].first) }
+            .clickable(onClickLabel = "Sort another way", role = Role.Button) { menus.pick("Sort albums by", ORDERS.map { it.second }, now, { model.order(ORDERS[it].first) }) }
             .padding(vertical = 8.dp),
           style = Type.small,
           color = LocalColours.current.soft,
@@ -166,21 +192,14 @@ private fun Lists(lists: Lists) {
   val here = lists.folders.find { it.id == inside }
   LazyColumn(Modifier.fillMaxSize()) {
     if (here == null) {
+      item("acts") {
+        Row(Modifier.fillMaxWidth().padding(horizontal = GUTTER, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+          Text(if (lists.playlists.size == 1) "1 playlist" else "${lists.playlists.size} playlists", Modifier.weight(1f), style = Type.small, color = LocalColours.current.soft)
+          Quiet("New", glyph = Glyph.PLUS) { menus.open("New", "", null, model.newPlaylists(nav, menus)) }
+        }
+      }
       item("loved") {
         Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, lead = { Cover(null, "♥", 52.dp) })
-      }
-      item("new") {
-        NewPlaylistLine { menus.ask(naming { name -> model.makePlaylist(name, null) { nav.open(Place.Playlist(it)) } }) }
-      }
-      item("smart") {
-        Line("New smart playlist", "Rules fill it", {
-          menus.ask(Question.Name("New smart playlist", "Make it", "") { name ->
-            model.makeSmartPlaylist(name) {
-              nav.open(Place.Playlist(it))
-              nav.go(Screen.Aside(Side.RULES, it))
-            }
-          })
-        }, lead = { Cover(null, "+", 52.dp) })
       }
     } else item("up") { Line(here.name, "Back to where it is", { inside = here.within }, lead = { Cover(null, "‹", 52.dp) }) }
     items(lists.folders.filter { it.within == here?.id }, { "folder ${it.id}" }) { f ->
@@ -188,9 +207,23 @@ private fun Lists(lists: Lists) {
       Line(f.name, if (n == 1) "1 playlist" else "$n playlists", { inside = f.id }, onHold = { menus.open(f.name, "", null, model.folderChoices(f, menus)) }, lead = { Cover(null, "▤", 52.dp) })
     }
     items(lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id }, { it.id }) { PlaylistLine(it) { nav.open(Place.Playlist(it.id)) } }
-    if (here == null) item("deleted") { Line("Deleted imports", "Playlists an import leaves out", { nav.go(Screen.Aside(Side.DELETED)) }, lead = { Cover(null, "×", 52.dp) }) }
+    if (here == null) item("deleted") {
+      Quiet("Deleted imports", Modifier.padding(GUTTER)) { nav.go(Screen.Aside(Side.DELETED)) }
+    }
   }
 }
+
+private fun Model.newPlaylists(nav: Nav, menus: MenuHost) = listOf(
+  Choice(Glyph.PLUS, "New playlist") { menus.ask(naming { name -> makePlaylist(name, null) { nav.open(Place.Playlist(it)) } }) },
+  Choice(Glyph.SETTINGS, "New smart playlist, filled by rules") {
+    menus.ask(Question.Name("New smart playlist", "Make it", "") { name ->
+      makeSmartPlaylist(name) {
+        nav.open(Place.Playlist(it))
+        nav.go(Screen.Aside(Side.RULES, it))
+      }
+    })
+  },
+)
 
 private fun Model.folderChoices(f: Folder, menus: MenuHost) = listOf(
   Choice(Glyph.EDIT, "Rename") { menus.ask(Question.Name("Rename the folder", "Rename", f.name) { attempt { core.renameFolder(f.id, it) } }) },

@@ -56,9 +56,9 @@ fun SoundSettings() {
   Column(Modifier.padding(horizontal = GUTTER)) {
     Text("Sound", Modifier.padding(top = 18.dp), style = Type.heading)
     Text("For what plays on this phone.", style = Type.small, color = LocalColours.current.soft)
-    Pick("Loudness", s.levels, s.level.toInt()) { choose(SoundChoice.Level(it.toUInt())) }
-    Pick("Songs run into each other", s.crossfades, s.crossfade.toInt()) { choose(SoundChoice.Crossfade(it.toUInt())) }
-    Pick("Equalizer", s.equalisers, s.equaliser.toInt()) { choose(SoundChoice.Equaliser(it.toUInt())) }
+    Choose("Loudness", s.levels, s.level.toInt()) { choose(SoundChoice.Level(it.toUInt())) }
+    Choose("Songs run into each other", s.crossfades, s.crossfade.toInt()) { choose(SoundChoice.Crossfade(it.toUInt())) }
+    Choose("Equalizer", s.equalisers, s.equaliser.toInt()) { choose(SoundChoice.Equaliser(it.toUInt())) }
   }
 }
 
@@ -69,7 +69,7 @@ private fun Files() {
   Answered({ model.core.copyRules(null) }, "Reading your rules…") { read, _ ->
     var now by remember(read) { mutableStateOf(read) }
     Column(Modifier.padding(horizontal = GUTTER)) {
-      Pick("When a song has several files", now.choices, now.now.toInt()) { model.attempt { now = model.core.setCopyRule(null, it.toUInt()) } }
+      Choose("When a song has several files", now.choices, now.now.toInt()) { model.attempt { now = model.core.setCopyRule(null, it.toUInt()) } }
       now.narrower.forEach { r ->
         Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
@@ -87,26 +87,21 @@ private fun Files() {
 fun MenuHost.files(model: Model, place: Place, name: String) = model.attempt {
   val rules = model.core.copyRules(place)
   withContext(Dispatchers.Main) {
-    open(
-      "Which files play", name, null,
-      rules.choices.mapIndexed { i, says ->
-        val on = i == rules.now.toInt()
-        Choice(if (on) Glyph.GOT else Glyph.DISC, if (i == 0) "As for everything" else says, fill = on) { if (!on) model.attempt { model.core.setCopyRule(place, i.toUInt()) } }
-      },
-    )
+    val choices = listOf("As for everything") + rules.choices.drop(1)
+    pick("Which files play", choices, rules.now.toInt(), { model.attempt { model.core.setCopyRule(place, it.toUInt()) } }, name)
   }
 }
 
 @Composable
 private fun Chosen(s: Settings, set: (Setting) -> Unit) {
-  Column(Modifier.padding(horizontal = GUTTER), Arrangement.spacedBy(4.dp)) {
-    Text("How music is sent", style = Type.heading)
+  Column(Modifier.padding(horizontal = GUTTER)) {
+    Text("How music is sent", Modifier.padding(top = 18.dp), style = Type.heading)
     Text("Lower quality loads less. Songs kept on this phone stay as they are.", style = Type.small, color = LocalColours.current.soft)
-    Pick("On Wi-Fi", s.qualities, s.wifi.toInt()) { set(Setting.Wifi(it.toUInt())) }
-    Pick("On mobile data", s.qualities, s.mobile.toInt()) { set(Setting.Mobile(it.toUInt())) }
-    Pick("This phone", listOf("As above") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }
+    Choose("On Wi-Fi", s.qualities, s.wifi.toInt()) { set(Setting.Wifi(it.toUInt())) }
+    Choose("On mobile data", s.qualities, s.mobile.toInt()) { set(Setting.Mobile(it.toUInt())) }
+    Choose("On this phone only", listOf("As above") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }
     Text("Playing", Modifier.padding(top = 18.dp), style = Type.heading)
-    Pick("Shuffle", s.shufflers, s.shuffler.toInt()) { set(Setting.Shuffler(it.toUInt())) }
+    Choose("Shuffle", s.shufflers, s.shuffler.toInt()) { set(Setting.Shuffler(it.toUInt())) }
     Toggle("Show what I hid", "Hidden songs, albums and artists stay in the lists.", s.showHidden) { set(Setting.ShowHidden(it)) }
     Toggle("ListenBrainz’s weekly playlists", "They appear among your playlists.", s.weeklies) { set(Setting.Weeklies(it)) }
     Toggle("Download what I love", "The server gets the file of a streamed song you love.", s.loveOwns) { set(Setting.LoveOwns(it)) }

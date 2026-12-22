@@ -49,4 +49,6 @@ Titles: Hanken Grotesk 800. Text: Figtree. Both are SIL OFL, and chorusd serves 
 The waveform is the position control. It needs peaks from the server [G-344]; without them it is a plain bar.
 
 ## 7. The phone
+**In the Kotlin app (2026-12-22, after "the UI is just weird and it just feels off"):** a setting is one row that says what it is now, its choices a tap away in a sheet, never all at once; lists hold things, and what makes a thing is a button over them; a filter doesn't look like a tab; without the server Home opens with what is on the phone. An album's page and the player take their colours from the cover.
+
 Three tabs: Home, Search, Library. Home opens with one large "carry on" button and four tiles. The player is a full screen: cover, waveform, controls within the thumb's reach, then lyrics and the next songs by scrolling. Elsewhere a small bar with play and next. The owner hasn't commented on it; it is settled with the phone app [G-341].
