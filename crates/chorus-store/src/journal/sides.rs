@@ -74,20 +74,20 @@ impl Store {
         let r = sqlx::query!(
             r#"SELECT rec.uuid AS "uuid!: String", a.text AS "title!: String", rec.duration_ms,
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)
-                         FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist: String",
+                         FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist?: String",
                       (SELECT MIN(rel.date_year) FROM track t JOIN release rel ON rel.id = t.release_id
-                         WHERE t.recording_id = rec.id) AS "year: i64",
+                         WHERE t.recording_id = rec.id) AS "year?: i64",
                       (SELECT json_group_array(title) FROM (SELECT DISTINCT ra.text AS title FROM track t
                          JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1
                          WHERE t.recording_id = rec.id ORDER BY ra.text LIMIT ?2)) AS "albums!: String",
                       (SELECT COUNT(*) FROM copy WHERE copy.recording_id = rec.id) AS "files!: i64",
-                      rec.version AS "version: String", rec.isrc AS "isrc: String", rec.mbid AS "mbid: String",
+                      rec.version AS "version?: String", rec.isrc AS "isrc?: String", rec.mbid AS "mbid?: String",
                       (SELECT json_group_array(codec) FROM (SELECT codec FROM copy WHERE copy.recording_id = rec.id
                          AND copy.status = 'present' GROUP BY codec ORDER BY MAX(pick_rank) DESC)) AS "codecs!: String",
                       (SELECT f.path FROM copy JOIN file f ON f.id = copy.file_id WHERE copy.recording_id = rec.id
-                         AND copy.status = 'present' ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "path: String",
+                         AND copy.status = 'present' ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "path?: String",
                       (SELECT copy.provider FROM copy WHERE copy.recording_id = rec.id AND copy.status = 'present'
-                         ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "provider: String"
+                         ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "provider?: String"
                FROM recording rec JOIN recording_alias a ON a.recording_id = rec.id AND a.is_primary = 1
                WHERE rec.id = ?1"#,
             id,
@@ -118,24 +118,24 @@ impl Store {
 
     async fn release_side(&self, id: i64) -> Result<Option<SideFacts>> {
         let r = sqlx::query!(
-            r#"SELECT rel.uuid AS "uuid!: String", a.text AS "title!: String", rel.date_year AS "year: i64",
+            r#"SELECT rel.uuid AS "uuid!: String", a.text AS "title!: String", rel.date_year AS "year?: i64",
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)
-                         FROM artist_credit_part c WHERE c.credit_id = rel.credit_id) AS "artist: String",
+                         FROM artist_credit_part c WHERE c.credit_id = rel.credit_id) AS "artist?: String",
                       (SELECT SUM(rec.duration_ms) FROM track t JOIN recording rec ON rec.id = t.recording_id
-                         WHERE t.release_id = rel.id) AS "duration_ms: i64",
+                         WHERE t.release_id = rel.id) AS "duration_ms?: i64",
                       (SELECT COUNT(*) FROM track t WHERE t.release_id = rel.id) AS "tracks!: i64",
-                      rel.disambiguation AS "version: String", rel.barcode AS "barcode: String",
-                      rel.mbid AS "mbid: String",
+                      rel.disambiguation AS "version?: String", rel.barcode AS "barcode?: String",
+                      rel.mbid AS "mbid?: String",
                       (SELECT json_group_array(codec) FROM (SELECT copy.codec FROM track t
                          JOIN copy ON copy.recording_id = t.recording_id AND copy.status = 'present'
                          WHERE t.release_id = rel.id AND (copy.track_id IS NULL OR copy.track_id = t.id)
                          GROUP BY copy.codec ORDER BY COUNT(*) DESC)) AS "codecs!: String",
                       (SELECT f.path FROM track t JOIN copy ON copy.track_id = t.id AND copy.status = 'present'
                          JOIN file f ON f.id = copy.file_id
-                         WHERE t.release_id = rel.id ORDER BY t.id LIMIT 1) AS "path: String",
+                         WHERE t.release_id = rel.id ORDER BY t.id LIMIT 1) AS "path?: String",
                       (SELECT copy.provider FROM track t JOIN copy ON copy.recording_id = t.recording_id
                          AND copy.status = 'present' WHERE t.release_id = rel.id
-                         ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "provider: String"
+                         ORDER BY copy.pick_rank DESC, copy.id LIMIT 1) AS "provider?: String"
                FROM release rel JOIN release_alias a ON a.release_id = rel.id AND a.is_primary = 1
                WHERE rel.id = ?"#,
             id
@@ -165,12 +165,12 @@ impl Store {
     /// A release group, named and dated by its default release.
     async fn group_side(&self, id: i64) -> Result<Option<SideFacts>> {
         let r = sqlx::query!(
-            r#"SELECT g.uuid AS "uuid!: String", a.text AS "title!: String", rel.date_year AS "year: i64",
+            r#"SELECT g.uuid AS "uuid!: String", a.text AS "title!: String", rel.date_year AS "year?: i64",
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)
-                         FROM artist_credit_part c WHERE c.credit_id = g.credit_id) AS "artist: String",
+                         FROM artist_credit_part c WHERE c.credit_id = g.credit_id) AS "artist?: String",
                       (SELECT COUNT(*) FROM track t JOIN release r2 ON r2.id = t.release_id
                          WHERE r2.release_group_id = g.id) AS "tracks!: i64",
-                      g.mbid AS "mbid: String"
+                      g.mbid AS "mbid?: String"
                FROM release_group g JOIN release rel ON rel.id = g.default_release_id
                JOIN release_alias a ON a.release_id = rel.id AND a.is_primary = 1
                WHERE g.id = ?"#,

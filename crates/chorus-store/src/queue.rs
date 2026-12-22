@@ -568,7 +568,8 @@ mod tests {
         edit(&mut tx, QueueOp::Replace { tracks: vec![b, a], start: 0 }).await;
         assert!(store.past_queues(user).await.unwrap().is_empty());
         edit(&mut tx, play(album.clone(), vec![a, b])).await;
-        edit(&mut tx, QueueOp::Jump { entry: chorus_domain::queue::EntryId(5) }).await;
+        let second = store.queue(user).await.unwrap().entries()[1].id;
+        edit(&mut tx, QueueOp::Jump { entry: second }).await;
         edit(&mut tx, play(ContextRef::Tracks, vec![a])).await;
         edit(&mut tx, QueueOp::Clear).await;
         tx.commit().await.unwrap();

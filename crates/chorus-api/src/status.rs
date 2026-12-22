@@ -123,7 +123,7 @@ fn disk_problems(disks: &[DiskSpace]) -> Vec<Problem> {
         .filter(|d| d.total_bytes > 0 && d.free_bytes.saturating_mul(100) / d.total_bytes < LOW_DISK_PERCENT)
         .map(|d| Problem {
             title: format!("Little space left ({})", d.label),
-            detail: format!("{} MB free of {} MB.", d.free_bytes / 1_000_000, d.total_bytes / 1_000_000),
+            detail: format!("{} GB free of {} GB.", d.free_bytes / 1_000_000_000, d.total_bytes / 1_000_000_000),
             tab: ServerTab::Library,
         })
         .collect()

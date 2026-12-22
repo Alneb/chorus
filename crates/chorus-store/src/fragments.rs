@@ -21,7 +21,7 @@ use chorus_domain::entity::Recording;
 use chorus_domain::id::Id;
 use chorus_domain::matching::fold;
 use chorus_domain::title::{Title, mentions_remaster};
-use chorus_metadata::rules::{self as identity, Evidence};
+use chorus_metadata::rules::Evidence;
 
 use crate::identify::{IdentifyReport, subjects};
 use crate::merge::{Decision, MergeKind};

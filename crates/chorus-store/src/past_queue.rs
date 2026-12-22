@@ -42,11 +42,14 @@ impl Store {
         let rows = sqlx::query!(
             r#"SELECT q.id AS "id!: i64", q.left_at, q.source, q.tracks, q.at,
                  CASE json_extract(q.source, '$.kind')
-                   WHEN 'album' THEN (SELECT r.title FROM release r WHERE r.uuid = json_extract(q.source, '$.id'))
-                   WHEN 'album_group' THEN (SELECT g.title FROM release_group g WHERE g.uuid = json_extract(q.source, '$.id'))
+                   WHEN 'album' THEN (SELECT n.text FROM release r JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1
+                     WHERE r.uuid = json_extract(q.source, '$.id'))
+                   WHEN 'album_group' THEN (SELECT n.text FROM release_group g JOIN release_alias n ON n.release_id = g.default_release_id AND n.is_primary = 1
+                     WHERE g.uuid = json_extract(q.source, '$.id'))
                    WHEN 'playlist' THEN (SELECT p.name FROM playlist p WHERE p.uuid = json_extract(q.source, '$.id'))
-                   WHEN 'artist' THEN (SELECT a.name FROM artist a WHERE a.uuid = json_extract(q.source, '$.id'))
-                 END AS "name: String"
+                   WHEN 'artist' THEN (SELECT n.text FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1
+                     WHERE a.uuid = json_extract(q.source, '$.id'))
+                 END AS "name?: String"
                FROM past_queue q WHERE q.user_id = ? ORDER BY q.left_at DESC, q.id DESC"#,
             user
         )

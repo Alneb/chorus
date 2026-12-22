@@ -243,8 +243,8 @@ fn leads_on(rest: &str) -> bool {
 /// The parts of what stands behind a title, without their marks and the picture's quality.
 fn segments(rest: &str) -> Vec<String> {
     let marks = |c: char| matches!(c, '(' | ')' | '[' | ']' | '【' | '】' | '|' | '·' | '•' | '~' | '"' | '“' | '”');
+    let rest = [" - ", " – ", " — ", " / "].iter().fold(rest.to_owned(), |text, dash| text.replace(dash, "|"));
     rest.split(marks)
-        .flat_map(|s| s.split([" - ", " – ", " — ", " / "]))
         .map(|s| {
             let ends = |c: char| c.is_whitespace() || matches!(c, '-' | '–' | '—' | '/' | ':' | ',' | '.' | '@');
             let words: Vec<&str> =

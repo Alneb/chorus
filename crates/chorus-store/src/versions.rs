@@ -151,9 +151,9 @@ impl Store {
     pub(crate) async fn versions_here(&self, recordings: &str, hidden: bool) -> Result<HashMap<i64, Vec<VersionHere>>> {
         let rows = sqlx::query!(
             r#"WITH asked AS (
-                 SELECT j.value AS asked, ifnull((SELECT x.to_recording FROM recording_relation x
-                   WHERE x.from_recording = j.value AND x.kind = 'version_of' ORDER BY x.source = 'auto', x.to_recording LIMIT 1), j.value) AS song
-                 FROM json_each(?1) j),
+                 SELECT o.id AS asked, ifnull((SELECT x.to_recording FROM recording_relation x
+                   WHERE x.from_recording = o.id AND x.kind = 'version_of' ORDER BY x.source = 'auto', x.to_recording LIMIT 1), o.id) AS song
+                 FROM recording o WHERE o.id IN (SELECT value FROM json_each(?1))),
                kin AS (
                  SELECT asked, song, song AS id FROM asked
                  UNION SELECT a.asked, a.song, x.from_recording FROM asked a
