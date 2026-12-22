@@ -4,11 +4,13 @@
 
 use chorus_domain::entity::{Recording, Release, ReleaseGroup};
 use chorus_domain::id::{Id, LibraryDirId};
+use chorus_domain::path::FileLoc;
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryType};
 use chorus_domain::time::UnixMs;
 use serde::Deserialize;
 
 use crate::library::FileFingerprint;
+use crate::library_dir::stored_at;
 use crate::{Result, Store, StoreError};
 
 /// What a person means by "these files".

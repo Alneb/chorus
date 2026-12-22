@@ -24,7 +24,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{ListItem, Paragraph, Wrap};
 
-use super::{Theme, bold, dim, list, marked_items, marked_line, text, truncate};
+use super::{Theme, bold, dim, list, marked_items, marked_line, text, truncate, window, windowed};
 use crate::app::{App, SettingRow, View};
 use crate::config::{Art, Theme as ThemeChoice};
 use crate::hit::Target;

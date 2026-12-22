@@ -4,12 +4,12 @@
 
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, LibraryDirId};
-use chorus_domain::path::FileLoc;
+use chorus_domain::path::{FileLoc, LibPath};
 use chorus_domain::time::UnixMs;
 
 use crate::library::FileFingerprint;
 use crate::library_dir::stored_at;
-use crate::{Result, Store, StoreError, WriteTx};
+use crate::{Result, Store, WriteTx};
 
 /// A present audio file whose audio was not read at its current size and mtime.
 #[derive(Debug, Clone, PartialEq, Eq)]

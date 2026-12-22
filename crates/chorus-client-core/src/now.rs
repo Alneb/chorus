@@ -213,7 +213,7 @@ impl Drop for Names {
 pub async fn follow(mut stage: Stage, mut tell: impl FnMut(&Now) + Send) {
     let (learnt, mut facts) = mpsc::unbounded_channel::<Facts>();
     let mut names = Names { session: stage.session.clone(), learnt, known: None, asking: None, until: Instant::now() };
-    let mut shown: Option<(Now, Instant)> = None;
+    let mut last: Option<(Now, Instant)> = None;
     loop {
         let loaded = loaded(&stage);
         if let Some(track) = loaded {
@@ -223,9 +223,9 @@ pub async fn follow(mut stage: Stage, mut tell: impl FnMut(&Now) + Send) {
         let waits = loaded.is_some() && named.is_none() && Instant::now() < names.until;
         if !waits {
             let now = now(&stage, loaded.is_some(), named);
-            if shown.as_ref().is_none_or(|s| !now.follows(s)) {
+            if last.as_ref().is_none_or(|l| !now.follows(l)) {
                 tell(&now);
-                shown = Some((now, Instant::now()));
+                last = Some((now, Instant::now()));
             }
         }
         let until = names.until;
