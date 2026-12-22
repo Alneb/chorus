@@ -50,7 +50,7 @@ use ratatui::style::Color;
 use ratatui::widgets::ListState;
 
 pub use self::lookup::Lookup;
-pub use self::sort::SortMenu;
+pub use self::sort::{SortMenu, orders};
 use crate::accounts::{Accounts, Removal};
 use crate::action::{Action, Key, Keymap, Resolved, Scope};
 use crate::art::{Art, Detection, Request};

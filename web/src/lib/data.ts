@@ -12,7 +12,7 @@ export type Artist = Schemas["ArtistDto"];
 export type Group = Schemas["ReleaseGroupDto"];
 export type Playlist = Schemas["PlaylistDto"];
 export type Entry = Schemas["EntryDto"];
-export type Order = "newest" | "name" | "artist" | "random";
+export type Order = "newest" | "name" | "artist" | "random" | "year" | "length" | "plays" | "rating";
 
 /** The server refused, or could not be reached. The message is fit to show. */
 export class Refused extends Error {

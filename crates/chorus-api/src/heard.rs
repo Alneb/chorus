@@ -6,7 +6,7 @@ use axum::extract::State;
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{HeardOrder, HeardQuery, StatsQuery, StatsStep as Step};
-use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenStats, StatsPoint, StatsStep};
+use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenStats, SongPlays, StatsPoint, StatsStep};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
@@ -131,6 +131,18 @@ pub async fn heard_artists(
         last_at: h.last,
     });
     Ok(Json(heard.collect()))
+}
+
+/// How often the user played each song they played: for sorting a list an app has already.
+#[utoipa::path(get, path = "/api/listens/counts", tag = "scrobbles", operation_id = "play_counts",
+    security(("device_key" = ["scrobble"]), ("session" = [])),
+    responses((status = 200, body = [SongPlays]), (status = 403, body = ErrorBody)))]
+pub async fn play_counts(
+    auth: Authed<ScrobbleScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<Vec<SongPlays>>, ApiError> {
+    let rows = state.svc().per_user().plays_by_song(auth.principal.user().id).await.map_err(|e| store_err(&e))?;
+    Ok(Json(rows.into_iter().map(|(recording, plays)| SongPlays { recording, plays }).collect()))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

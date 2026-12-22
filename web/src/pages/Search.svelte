@@ -20,8 +20,7 @@
   import SortBy from "../lib/ui/SortBy.svelte";
   import TopResult from "../lib/ui/TopResult.svelte";
   import { words } from "../lib/ui/words.svelte";
-  import { sorts } from "../lib/ui/sorting.svelte";
-  import { trackKeys } from "../lib/view";
+  import { songKeys, sorts } from "../lib/ui/sorting.svelte";
 
   /** A search is worth showing without the playlists too. */
   const found = async (q: string) => {
@@ -51,7 +50,7 @@
       {#snippet children(r)}
         {@const here = arrangedFor(q, r)}
         {@const lists = namedLists(q, r.playlists)}
-        {@const tracks = sorts.arrange("search", here.tracks, trackKeys)}
+        {@const tracks = sorts.arrange("search", here.tracks, songKeys)}
         {@const play = (list: typeof tracks, i: number): void => { player.play({ kind: "search", query: q }, list.map((t) => t.id), i); }}
         {#if here.top !== undefined}
           <div class="first" class:alone={here.tracks.length === 0}>

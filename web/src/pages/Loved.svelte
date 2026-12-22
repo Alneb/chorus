@@ -16,8 +16,7 @@
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
-  import { sorts } from "../lib/ui/sorting.svelte";
-  import { trackKeys } from "../lib/view";
+  import { songKeys, sorts } from "../lib/ui/sorting.svelte";
 
   const only = $derived(prefs.ownedOnly && !standing.guest);
 
@@ -35,7 +34,7 @@
 </LibraryHead>
 <Load on={changes.library} load={loved}>
   {#snippet children({ tracks: all, named })}
-    {@const tracks = sorts.arrange("loved", only ? all.filter((t) => streams(t) === undefined) : all, trackKeys)}
+    {@const tracks = sorts.arrange("loved", only ? all.filter((t) => streams(t) === undefined) : all, songKeys)}
     {@const ids = tracks.map((t) => t.id)}
     <p class="acts">
       <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "tracks" }, ids, player.shuffled ? undefined : 0); }}><Icon name="play" fill />Play</button>

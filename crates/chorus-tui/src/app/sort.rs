@@ -18,10 +18,15 @@ pub struct SortMenu {
     pub rows: ListState,
 }
 
+/// The orders the terminal offers: those whose values its library carries (no plays, no ratings).
+pub fn orders(list: ListKind) -> Vec<Order> {
+    list.orders().iter().copied().filter(|o| !matches!(o, Order::Plays | Order::Rating)).collect()
+}
+
 impl SortMenu {
     /// How many orders the list has.
     pub fn count(&self) -> usize {
-        self.list.map_or(0, |l| l.orders().len())
+        self.list.map_or(0, |l| orders(l).len())
     }
 }
 
@@ -45,7 +50,7 @@ impl App {
 
     pub fn sort_choice(&self, list: ListKind) -> Choice {
         // An order this list no longer has (an edited file) is its default.
-        let kept = self.config.sort.get(&list).filter(|c| list.orders().contains(&c.by));
+        let kept = self.config.sort.get(&list).filter(|c| orders(list).contains(&c.by));
         kept.copied().unwrap_or_else(|| Choice::default_of(list))
     }
 
@@ -69,14 +74,14 @@ impl App {
         };
         let now = self.sort_choice(list).by;
         self.sort_menu.list = Some(list);
-        self.sort_menu.rows.select(list.orders().iter().position(|o| *o == now));
+        self.sort_menu.rows.select(orders(list).iter().position(|o| *o == now));
         self.overlay = Some(Overlay::Sort);
     }
 
     /// Enter in the menu. It stays open on a second press of the same order, to turn it round.
     pub(super) fn choose_sort(&mut self) {
         let Some(list) = self.sort_menu.list else { return };
-        let Some(by) = self.sort_menu.rows.selected().and_then(|i| list.orders().get(i)).copied() else { return };
+        let Some(by) = self.sort_menu.rows.selected().and_then(|i| orders(list).get(i)).copied() else { return };
         let before = self.sort_choice(list);
         let choice = before.choose(by);
         self.config.sort.insert(list, choice);
@@ -120,6 +125,8 @@ impl App {
                 let keys: Vec<Keys> = self.discover.ranked.iter().map(discover_keys).collect();
                 answer.rows = order(&keys, choice).into_iter().map(|i| self.discover.ranked[i].clone()).collect();
             }
+            // The terminal shows these in their own order (`sortable`).
+            ListKind::Album | ListKind::History | ListKind::Loved | ListKind::Device | ListKind::Downloads => {}
         }
     }
 

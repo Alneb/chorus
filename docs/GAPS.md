@@ -56,20 +56,20 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 62 | 9 | 0 | 71 |
 | B: discovery (M8 stream tier) | 21 | 18 | 22 | 61 |
-| C: TUI (rest of M3) | 43 | 10 | 16 | 69 |
-| D: web (M6) | 30 | 11 | 12 | 53 |
+| C: TUI (rest of M3) | 44 | 9 | 16 | 69 |
+| D: web (M6) | 34 | 11 | 7 | 52 |
 | E: clean and complete (M4 + M5) | 20 | 12 | 28 | 60 |
 | F: later milestones (M7, M9–M14) | 6 | 9 | 33 | 48 |
-| **all** | 182 | 69 | 111 | 362 |
+| **all** | 187 | 68 | 106 | 361 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 38 | 5 | 12 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
-| M3 | 43 | 11 | 7 | 61 |
+| M3 | 44 | 10 | 7 | 61 |
 | M4 | 21 | 9 | 16 | 46 |
 | M5 | 2 | 4 | 14 | 20 |
-| M6 | 25 | 10 | 13 | 48 |
+| M6 | 29 | 10 | 8 | 47 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 19 | 17 | 23 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
@@ -191,7 +191,7 @@ would belong to.
 | G-115 | done | M3 | C | Vanilla parity: a sleep timer **Done (session 017):** client-core `sleep::SleepTimer`; `Z` in the TUI (15–90 minutes, end of track, off) | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-116 | done | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4). **Built:** `GET /api/listens/albums` and `/songs` (last or most played first, optionally of the last days), Subsonic `recent` and `frequent`, client-core, the web's Home. The TUI: Most played and Last 30 days in the Listens popup | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-117 | done | M6 | C | Vanilla parity: smart playlists (rules over the library and listens, Navidrome `.nsp`-style; owner's order: step 5). **Built:** 14 kinds of rule, 11 orders and a limit (`chorus_domain::smart`), kept as ordinary entries so Subsonic, files and offline play have them, filled again every 10 minutes; edited in the web, the Kotlin app and the TUI (`B`, `b`) with a count of what they hold. Navidrome's `.nsp` files in the library become smart playlists (`playlist_files/nsp.rs`; one that asks for more than our rules say is refused, with the reason in the log). | [STORE](design/STORE.md), [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
-| G-118 | partial | M3 | C | Vanilla parity: sort options on every list in every client (owner's order: step 3) **Built (session 016):** the TUI Library's sorts (G-226); other lists and clients still to do | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
+| G-118 | done | M3 | C | Vanilla parity: sort options on every list in every client (owner's order: step 3) **Built (session 016):** the TUI Library's sorts (G-226); other lists and clients still to do **Done (2026-12-22):** Every list on the web and the phone has its orders [G-320, G-392 to G-395, G-399]. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-119 | done | M6 | D | Vanilla parity: browse by composer (the credit roles exist in the schema) **Built (session 017):** composers read from the files' tags; web, TUI (`g c`). Left to MusicBrainz sources: other roles. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-120 | done | M6 | D | Vanilla parity: browse by year and decade **Built (session 017):** every client and Subsonic `byYear`. | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
 | G-121 | missing | M3 | C | Vanilla parity: playback speed | [ROADMAP](ROADMAP.md), [AUDIT](history/AUDIT-owner-requests.md) |
@@ -388,14 +388,14 @@ would belong to.
 | G-336 | missing | M5 | E | The scanner recognises a file moved outside chorus from one library directory to another (today a missing file plus a new one) | [FINGERPRINTS](design/FINGERPRINTS.md) |
 | G-390 | done | M6 | D | A listen doesn't say on which device it was played (`ListenDto` has no device), so History names the device only for what plays now **Done (2026-12-22):** the listen names its device; History shows it (web: beside the time; phone: when it is another device) | [WEB](design/WEB.md) |
 | G-391 | done | M6 | D | A listen doesn't say whether it was skipped or heard to the end (nor how much was heard), so History can't show it **Done (2026-12-22):** a listen chorus counted says how its play ended and how much was heard; History marks the skipped ones | [WEB](design/WEB.md) |
-| G-392 | missing | M6 | D | client-core's `ListKind` has no album, history or loved list: the web borrows the nearest kind and renames its first order (`sorting.svelte.ts`); add them to `sorting.rs` and `view-examples.json` | [WEB](design/WEB.md) |
-| G-393 | missing | M6 | D | Sorting by plays and by rating: no album or song list carries either, so neither is an order anywhere | [WEB](design/WEB.md) |
-| G-394 | missing | M6 | D | The server-paged library lists (Albums, Artists, Songs) sort only by name, artist, newest and random: year, length, plays need server sort parameters | [WEB](design/WEB.md) |
-| G-395 | missing | M6 | D | An album page with songs that aren't here (the full album from the services) ignores the chosen sort | [WEB](design/WEB.md) |
+| G-392 | done | M6 | D | client-core's `ListKind` has no album, history or loved list: the web borrows the nearest kind and renames its first order (`sorting.svelte.ts`); add them to `sorting.rs` and `view-examples.json` **Done (2026-12-22):** `ListKind` has album, history, loved, device and downloads, with their own names for their own order; the web borrows none any more. | [WEB](design/WEB.md) |
+| G-393 | done | M6 | D | Sorting by plays and by rating: no album or song list carries either, so neither is an order anywhere **Done (2026-12-22):** Plays and stars are orders of every list of songs on the web (`/api/listens/counts`, read when a list is first sorted by plays); stars on the phone's songs too. The phone keeps no plays offline, so it has no order by them; the terminal is frozen. | [WEB](design/WEB.md) |
+| G-394 | done | M6 | D | The server-paged library lists (Albums, Artists, Songs) sort only by name, artist, newest and random: year, length, plays need server sort parameters **Done (2026-12-22):** `order=year|length|plays|rating` on albums, songs and `track-ids`: worked out once over the whole list and kept (`services/listing.rs`, which the Jellyfin side uses too). | [WEB](design/WEB.md) |
+| G-395 | done | M6 | D | An album page with songs that aren't here (the full album from the services) ignores the chosen sort **Done (2026-12-22):** The full list follows the chosen order too, and plays in it, the songs that aren't here in their places. | [WEB](design/WEB.md) |
 | G-396 | missing | M6 | D | The source mark shows the copy that plays by default; a song with both a file and a stream doesn't say it has both, and a listen shows its song's source today, not what played then | [WEB](design/WEB.md) |
 | G-397 | partial | M6 | D | The phone layout checked on a real phone and in the Android app (only headless screenshots so far); swipe gestures (down to close the player, sideways on a song row) **Checked 2026-12-16:** tried by the owner on a phone since 0.0.1; the player has its swipes. Left: sideways on a song row. | [WEB](design/WEB.md) |
 | G-398 | done | M6 | D | Connect on the phone: the picker, the mini player's device button and the Now page's "Playing on" are built; moving playback back to the phone depends on the server listing it as a device after a handoff **Done (session 020):** devices outlive a broken connection and handoffs are answered; to be confirmed on the owner's phone | [WEB](design/WEB.md) |
-| G-399 | missing | M6 | D | Sorting History orders only the listens loaded so far (the newest 500 and each "Show older"): a sort over all of them needs a server order | [WEB](design/WEB.md) |
+| G-399 | done | M6 | D | Sorting History orders only the listens loaded so far (the newest 500 and each "Show older"): a sort over all of them needs a server order **Done (2026-12-22):** `/api/listens?order=…&reversed=&offset=`: History in another order than time shows every listen, a page at a time. | [WEB](design/WEB.md) |
 | G-400 | done | M12 | F | The desktop Flatpak's CI job (`release.yml` `flatpak`) has not run on GitHub yet; after its first green run its bundle becomes a required release file **Checked 2026-12-16:** green, part of 0.0.3. | [APP](design/APP.md) |
 | G-401 | done | M12 | F | The desktop app turns on client-core's `media-keys` (MPRIS, media keys); the Flatpak already grants `org.mpris.MediaPlayer2.chorus` **Done (session 020):** `apps/chorus/src/desktop.rs`, with the cover | [APP](design/APP.md) |
 | G-402 | missing | M12 | F | A signed Flatpak repository (GitHub Pages, as Atlas's `flatpak-repo.yml`) so `flatpak update` brings each release; today a bundle is installed by hand | [APP](design/APP.md) |

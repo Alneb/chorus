@@ -12,12 +12,11 @@
   import { href } from "../router.svelte";
   import { plain } from "../search";
   import type { SortPlace } from "../sortMemory";
-  import { trackKeys } from "../view";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
   import SongTable from "./SongTable.svelte";
   import SortBy from "./SortBy.svelte";
-  import { sorts } from "./sorting.svelte";
+  import { songKeys, sorts } from "./sorting.svelte";
 
   interface Props {
     tracks: readonly Track[];
@@ -63,7 +62,7 @@
   const groups = $derived(view === "songs" ? [] : grouped(matching, view));
   const group = $derived(groups.find((g) => g.key === picked));
   const shown = $derived.by(() => {
-    if (group === undefined) return sorts.arrange(order, matching, trackKeys);
+    if (group === undefined) return sorts.arrange(order, matching, songKeys);
     return group.songs.toSorted((a, b) => a.album.localeCompare(b.album) || (a.disc ?? 1) - (b.disc ?? 1) || (a.number ?? 0) - (b.number ?? 0));
   });
   const listed = $derived(view === "songs" || group !== undefined);

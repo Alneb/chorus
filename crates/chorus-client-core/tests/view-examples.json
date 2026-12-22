@@ -2,10 +2,15 @@
   "orders": {
     "library": [["artist", "artist"], ["added", "when it was added"], ["year", "year"]],
     "playlists": [["title", "name"], ["added", "last song added"], ["made", "when it was made"], ["songs", "number of songs"], ["owner", "owner"]],
-    "playlist": [["own", "the playlist's order"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["year", "year"], ["length", "length"], ["added", "when it was added"]],
+    "playlist": [["own", "the playlist's order"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["year", "year"], ["length", "length"], ["added", "when it was added"], ["plays", "how often you played it"], ["rating", "your rating"]],
     "artist": [["year", "year"], ["title", "title"], ["added", "when it was added"], ["songs", "number of songs"]],
-    "search": [["own", "best match"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["year", "year"], ["length", "length"]],
-    "discover": [["own", "best match"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["length", "length"]]
+    "search": [["own", "best match"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["year", "year"], ["length", "length"], ["plays", "how often you played it"], ["rating", "your rating"]],
+    "discover": [["own", "best match"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["length", "length"]],
+    "album": [["own", "the album's order"], ["title", "title"], ["artist", "artist"], ["length", "length"], ["plays", "how often you played it"], ["rating", "your rating"]],
+    "history": [["own", "when you played it"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["length", "length"]],
+    "loved": [["own", "when you loved it"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["year", "year"], ["length", "length"], ["plays", "how often you played it"], ["rating", "your rating"]],
+    "device": [["own", "as it came here"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["year", "year"], ["length", "length"], ["plays", "how often you played it"], ["rating", "your rating"]],
+    "downloads": [["own", "newest first"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["year", "year"], ["length", "length"], ["plays", "how often you played it"], ["rating", "your rating"]]
   },
   "lines": [
     { "list": "playlist", "by": "own", "reversed": false, "line": null },
@@ -24,6 +29,9 @@
     { "list": "playlists", "by": "title", "reversed": true, "line": "by name, Z–A" },
     { "list": "playlists", "by": "owner", "reversed": false, "line": "by owner, A–Z" },
     { "list": "search", "by": "title", "reversed": false, "line": "by title, A–Z" },
+    { "list": "history", "by": "own", "reversed": true, "line": "by when you played it, reversed" },
+    { "list": "loved", "by": "plays", "reversed": false, "line": "by how often you played it, most first" },
+    { "list": "album", "by": "rating", "reversed": true, "line": "by your rating, lowest first" },
     { "list": "search", "by": "artist", "reversed": true, "line": "by artist, Z–A" },
     { "list": "search", "by": "album", "reversed": false, "line": "by album, A–Z" }
   ],
@@ -41,6 +49,8 @@
     { "why": "shortest first", "by": "length", "reversed": false, "rows": [{ "length": 900 }, { "length": 1000 }, { "length": 80 }], "order": [2, 0, 1] },
     { "why": "added, newest first", "by": "added", "reversed": false, "rows": [{ "added": 1 }, { "added": 3 }, { "added": 2 }], "order": [1, 2, 0] },
     { "why": "most songs first", "by": "songs", "reversed": false, "rows": [{ "songs": 1 }, { "songs": 30 }, { "songs": 4 }], "order": [1, 2, 0] },
+    { "why": "the best first, what has no stars last", "by": "rating", "reversed": false, "rows": [{ "rating": 2 }, {}, { "rating": 5 }], "order": [2, 0, 1] },
+    { "why": "played least first", "by": "plays", "reversed": true, "rows": [{ "plays": 7 }, { "plays": 1 }], "order": [1, 0] },
     { "why": "an artist's article doesn't count; signs only sort as written", "by": "artist", "reversed": false, "rows": [{ "artist": "The Cure" }, { "artist": "Dido" }, { "artist": "!!!" }, { "artist": "Beatles, The" }, { "artist": "The The" }], "order": [2, 3, 0, 1, 4] },
     { "why": "a title's article does", "by": "title", "reversed": false, "rows": [{ "title": "The Cure" }, { "title": "Dido" }, { "title": "!!!" }], "order": [2, 1, 0] },
     { "why": "accents and case don't count: all equal", "by": "title", "reversed": false, "rows": [{ "title": "Órbita" }, { "title": "orbita" }, { "title": "ORBITA" }, { "title": "Nada" }], "order": [3, 0, 1, 2] },

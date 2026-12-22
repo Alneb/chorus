@@ -401,6 +401,7 @@ async fn serve(
             .with_metadata(metadata.clone()),
         server_settings: settings.clone(),
         discover: discover.clone(),
+        lists: chorus_services::listing::Lists::default(),
         background: chorus_services::background::Background::new(store.clone()),
     });
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));

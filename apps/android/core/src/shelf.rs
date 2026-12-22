@@ -279,7 +279,10 @@ impl Shelf {
 
     pub fn songs(&self, how: &Sorting) -> Vec<Song> {
         let all: Vec<_> = self.songs.iter().filter_map(|t| self.library.track(*t)).collect();
-        let keys = |t: &&library::Track| Keys::of_track(t, &self.library);
+        let keys = |t: &&library::Track| {
+            let stars = self.marks.ratings.get(&TargetRef::Recording(t.recording));
+            Keys { rating: stars.map(|s| i64::from(s.get())), ..Keys::of_track(t, &self.library) }
+        };
         let rows = Browsed::Songs.sorted(how, &all, keys, |t, letter| Some(Song { letter, ..self.song(t.id)? }));
         rows.into_iter().flatten().collect()
     }

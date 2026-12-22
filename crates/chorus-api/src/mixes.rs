@@ -15,7 +15,7 @@ use utoipa::IntoParams;
 
 use crate::extract::{Json, Query};
 use crate::found::live;
-use crate::library::{AlbumSort, store_err, track_dto, track_order};
+use crate::library::{AlbumSort, ordered_tracks, store_err, track_dto};
 use crate::media::Urls;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -144,12 +144,12 @@ pub struct IdsQuery {
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = TrackIds), (status = 400, body = ErrorBody)))]
 pub async fn track_ids(
-    _auth: Authed<LibraryScope>,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<IdsQuery>,
 ) -> Result<Json<TrackIds>, ApiError> {
-    let order = track_order(q.order.unwrap_or(AlbumSort::Name))?;
     let most = u32::try_from(chorus_domain::queue::MAX_ENTRIES).unwrap_or(u32::MAX);
-    let rows = state.svc().library().tracks_ordered(order, most, q.offset).await.map_err(|e| store_err(&e))?;
+    let (user, sort) = (auth.principal.user().id, q.order.unwrap_or(AlbumSort::Name));
+    let rows = ordered_tracks(&state, user, sort, (q.offset, most)).await?;
     Ok(Json(TrackIds { tracks: rows.iter().map(|t| t.uid).collect() }))
 }

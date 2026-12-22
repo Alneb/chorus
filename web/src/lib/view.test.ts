@@ -5,7 +5,7 @@ import { test } from "node:test";
 import examples from "../../../crates/chorus-client-core/tests/view-examples.json" with { type: "json" };
 import { arranged, choiceLine, choose, clock, coverEdge, lineAt, lineStart, orderName, orders, pictureOf, sameSong, type Choice, type ListKind, type Order } from "./view.ts";
 
-const LISTS: readonly ListKind[] = ["library", "playlists", "playlist", "artist", "search", "discover"];
+const LISTS: readonly ListKind[] = ["library", "playlists", "playlist", "artist", "search", "discover", "album", "history", "loved", "device", "downloads"];
 
 /** JSON gives plain strings: look the name up, so that an unknown one fails. */
 function one<T extends string>(all: readonly T[], name: string): T {

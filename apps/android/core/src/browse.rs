@@ -58,6 +58,7 @@ impl Browsed {
                 (Order::Added, "Date added"),
                 (Order::Year, "Year"),
                 (Order::Length, "Length"),
+                (Order::Rating, "Your rating"),
             ],
         }
     }

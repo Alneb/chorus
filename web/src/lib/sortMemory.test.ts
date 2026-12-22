@@ -16,8 +16,8 @@ void test("each playlist remembers its own order (owner, 2026-12-15)", () => {
 });
 
 void test("other views keep one choice per kind", () => {
-  const kept = withChoice({}, "album", byYear);
-  assert.deepEqual(chosen(kept, "album"), byYear);
+  const kept = withChoice({}, "loved", byYear);
+  assert.deepEqual(chosen(kept, "loved"), byYear);
   assert.deepEqual(chosen(kept, { playlist: "a" }), own);
 });
 
@@ -26,8 +26,8 @@ void test("the order all playlists used to share is not read", () => {
 });
 
 void test("the usual order is no choice, and a kept one that isn't an order any more is ignored", () => {
-  const kept = withChoice({ "playlist:a": byYear, album: byYear }, { playlist: "a" }, own);
-  assert.deepEqual(kept, { album: byYear });
+  const kept = withChoice({ "playlist:a": byYear, loved: byYear }, { playlist: "a" }, own);
+  assert.deepEqual(kept, { loved: byYear });
   assert.ok(isUsual(kept, { playlist: "a" }));
   const odd: Kept = { album: { by: "added", reversed: false }, search: "x" };
   assert.deepEqual(chosen(odd, "album"), own, "an album's songs have no date added");

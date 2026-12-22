@@ -2162,6 +2162,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listens/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How often the user played each song they played: for sorting a list an app has already. */
+        get: operations["play_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listens/links/{key}": {
         parameters: {
             query?: never;
@@ -7707,6 +7724,12 @@ export interface components {
             kind: "unknown";
             lookup?: components["schemas"]["StreamLookup"] | null;
         };
+        /** @description How often the user played a song (`GET /api/listens/counts`). */
+        SongPlays: {
+            /** Format: int32 */
+            plays: number;
+            recording: components["schemas"]["RecordingUid"];
+        };
         /** @enum {string} */
         Source: "user" | "file_tag" | "file_path" | "sidecar" | "audio" | "cd" | "musicbrainz" | "discogs" | "wikidata" | "catalogue" | "spotify" | "deezer" | "itunes" | "bandcamp" | "acoustid" | "songrec" | "listenbrainz" | "lastfm" | "scrobble" | "ytmusic" | "youtube" | "soundcloud" | "bandcamp_stream" | "mixcloud" | "soulseek" | "chorus_peer" | "lrclib" | "musixmatch" | "genius" | "netease" | "qq" | "coverart_archive" | "fanart" | "provider" | "inferred" | "auto";
         /** @description `GET /api/admin/sources`: each outside service chorus talked to since it started. */
@@ -8861,6 +8884,7 @@ export type SchemaSnapshotPageRecordingPage = components['schemas']['SnapshotPag
 export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['SnapshotPage_ReleaseGroupPage'];
 export type SchemaSongFound = components['schemas']['SongFound'];
 export type SchemaSongIs = components['schemas']['SongIs'];
+export type SchemaSongPlays = components['schemas']['SongPlays'];
 export type SchemaSource = components['schemas']['Source'];
 export type SchemaSourceHealth = components['schemas']['SourceHealth'];
 export type SchemaSourceLinkDto = components['schemas']['SourceLinkDto'];
@@ -12727,7 +12751,7 @@ export interface operations {
                 /** @description Default 50, capped at 500. */
                 limit?: number;
                 /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
-                order?: "newest" | "name" | "artist" | "random";
+                order?: "newest" | "name" | "artist" | "random" | "year" | "length" | "plays" | "rating";
                 /**
                  * @description Albums only: the ones the caller loves that no file of is here, the latest heart first.
                  *     Excludes `order` and `after`.
@@ -12813,7 +12837,7 @@ export interface operations {
                 /** @description Default 50, capped at 500. */
                 limit?: number;
                 /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
-                order?: "newest" | "name" | "artist" | "random";
+                order?: "newest" | "name" | "artist" | "random" | "year" | "length" | "plays" | "rating";
                 /**
                  * @description Albums only: the ones the caller loves that no file of is here, the latest heart first.
                  *     Excludes `order` and `after`.
@@ -13519,7 +13543,7 @@ export interface operations {
                 /** @description Default 50, capped at 500. */
                 limit?: number;
                 /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
-                order?: "newest" | "name" | "artist" | "random";
+                order?: "newest" | "name" | "artist" | "random" | "year" | "length" | "plays" | "rating";
                 /**
                  * @description Albums only: the ones the caller loves that no file of is here, the latest heart first.
                  *     Excludes `order` and `after`.
@@ -13952,7 +13976,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description As for `/api/library/tracks`; by title when left out. */
-                order?: "newest" | "name" | "artist" | "random";
+                order?: "newest" | "name" | "artist" | "random" | "year" | "length" | "plays" | "rating";
                 offset?: number;
             };
             header?: never;
@@ -13991,7 +14015,7 @@ export interface operations {
                 /** @description Default 50, capped at 500. */
                 limit?: number;
                 /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
-                order?: "newest" | "name" | "artist" | "random";
+                order?: "newest" | "name" | "artist" | "random" | "year" | "length" | "plays" | "rating";
                 /**
                  * @description Albums only: the ones the caller loves that no file of is here, the latest heart first.
                  *     Excludes `order` and `after`.
@@ -14411,6 +14435,11 @@ export interface operations {
                 before?: number;
                 /** @description At most this many (default 50, at most 1000). */
                 limit?: number;
+                /** @description All of them in this order, page by page with `offset`; excludes `before`. */
+                order?: "time" | "title" | "artist" | "album" | "length";
+                /** @description The order turned round. */
+                reversed?: boolean;
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -14502,6 +14531,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HeardArtist"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    play_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongPlays"][];
                 };
             };
             403: {

@@ -22,8 +22,7 @@
   import SongTable from "../lib/ui/SongTable.svelte";
   import Stars from "../lib/ui/Stars.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
-  import { sorts } from "../lib/ui/sorting.svelte";
-  import { trackKeys } from "../lib/view";
+  import { listedKeys, songKeys, sorts } from "../lib/ui/sorting.svelte";
   const { id }: { id: Schemas["ReleaseUid"] } = $props();
 
   /** Marks are on the album as a whole, whichever edition is open. */
@@ -31,15 +30,15 @@
   /** Every song of the album, once known: Play and Shuffle take those that aren't here too. */
   let listed: { of: typeof id; at: string | undefined; tracks: readonly Listed[] } | undefined = $state.raw();
   const known = $derived(listed?.of === id ? listed : undefined);
-  const partly = $derived(listed?.of === id && !listed.tracks.every(onFile) ? listed.tracks : undefined);
+  const partly = $derived(listed?.of === id && !listed.tracks.every(onFile) ? sorts.arrange("album", listed.tracks, listedKeys) : undefined);
   function start(ids: readonly Track["id"][], shuffled: boolean): void {
     if (partly !== undefined) notices.attempt(playListed(partly, { source: { kind: "album", id }, shuffled }));
     else if (shuffled) player.shuffle({ kind: "album", id }, ids);
     else player.play({ kind: "album", id }, ids, 0);
   }
-  /** From one of the rows: in the album's own order the songs that aren't here play in their places too. */
+  /** From one of the rows: the songs that aren't here play in their places too. */
   function from(ids: readonly Track["id"][], i: number): void {
-    const at = sorts.usual("album") ? partly?.findIndex((t) => t.play.kind === "ours" && t.play.track.id === ids[i]) ?? -1 : -1;
+    const at = partly?.findIndex((t) => t.play.kind === "ours" && t.play.track.id === ids[i]) ?? -1;
     if (partly !== undefined && at >= 0) notices.attempt(playListed(partly, { source: { kind: "album", id }, from: at }));
     else player.play({ kind: "album", id }, ids, i);
   }
@@ -68,7 +67,7 @@
 
 <Load on={changes.library} load={() => album(id)} last={() => album.last(id)}>
   {#snippet children({ album: a, tracks: inOrder })}
-    {@const tracks = sorts.arrange("album", inOrder, trackKeys)}
+    {@const tracks = sorts.arrange("album", inOrder, songKeys)}
     {@const ids = tracks.map((t) => t.id)}
     {@const mixed = tracks.some((t) => t.artist !== a.artist)}
     {@const by = a.artist_id}
@@ -99,7 +98,7 @@
         {@const w = got.of === id ? got.whole : undefined}
         {@const missing = w?.tracks.filter((t) => !onFile(t)) ?? []}
         {#if w !== undefined && missing.length > 0 && remembered === id}
-          <ListedSongs source={{ kind: "album", id }} tracks={w.tracks} cover={w.cover_url ?? a.cover_url} />
+          <ListedSongs source={{ kind: "album", id }} tracks={sorts.arrange("album", w.tracks, listedKeys)} cover={w.cover_url ?? a.cover_url} />
         {:else}
           {@render here()}
         {/if}
@@ -110,7 +109,7 @@
           {:else if w.list_from !== "ours"}Every song of it is here, by the list of {source(w.list_from)}.{/if}
         </p>
         {#if w !== undefined && missing.length > 0 && remembered !== id}
-          <ListedSongs source={{ kind: "album", id }} tracks={w.tracks} only={(t) => !onFile(t)} cover={w.cover_url ?? a.cover_url} />
+          <ListedSongs source={{ kind: "album", id }} tracks={sorts.arrange("album", w.tracks, listedKeys)} only={(t) => !onFile(t)} cover={w.cover_url ?? a.cover_url} />
         {/if}
       {/snippet}
     </Load>

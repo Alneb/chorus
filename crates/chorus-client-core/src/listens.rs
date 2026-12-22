@@ -7,7 +7,7 @@ use chorus_wire::library::SearchResult;
 use chorus_wire::likes::ListenDeleted;
 use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedDto, UnlinkedPage};
 use chorus_wire::playlists::EntryFound;
-use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenStats, NowOut};
+use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenStats, NowOut, SongPlays};
 use chorus_wire::romanise::{RomaniseIn, RomaniseOut};
 use reqwest::Method;
 
@@ -43,6 +43,11 @@ impl Api {
     /// The songs one played, as [`Self::heard_albums`].
     pub async fn heard_songs(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardSong>, Failure> {
         self.with_query::<(), _>(Method::GET, "api/listens/songs", &heard(most, days, limit), None).await
+    }
+
+    /// How often one played each song.
+    pub async fn play_counts(&self) -> Result<Vec<SongPlays>, Failure> {
+        self.get("api/listens/counts").await
     }
 
     /// The songs one skipped before they counted, the most often first: `plays` is how often.

@@ -125,6 +125,8 @@ pub struct ApiState {
     /// The stream providers and the extractor (chorus-services `discover`; `Discover::none()`
     /// when this server runs no discovery).
     pub discover: chorus_services::discover::Discover,
+    /// Lists in the orders that are worked out rather than read from an index (year, length, plays, stars).
+    pub lists: chorus_services::listing::Lists,
     /// What the server does by itself, and how each job last went.
     pub background: chorus_services::background::Background,
 }
@@ -192,6 +194,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(heard::heard_albums))
         .routes(routes!(heard::heard_songs))
         .routes(routes!(heard::heard_artists))
+        .routes(routes!(heard::play_counts))
         .routes(routes!(heard::listen_stats))
         .routes(routes!(likes::list))
         .routes(routes!(likes::put, likes::delete))

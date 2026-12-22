@@ -25,16 +25,9 @@
   import { standing } from "../lib/standing.svelte";
   import { words } from "../lib/ui/words.svelte";
   import To from "../lib/ui/To.svelte";
-  import type { Keys } from "../lib/view";
   type Listen = Schemas["ListenDto"];
 
   const ORIGINS = { played: "Played in chorus", external: "Played elsewhere, sent by a scrobbler", imported: "Imported from an export" } as const;
-
-  /** What a listen can be sorted by: its song's, else its own words. */
-  const keys = (l: Listen): Keys => {
-    const t = trackOf(l.song);
-    return { title: l.title, artist: l.artist, album: l.release ?? t?.album ?? null, year: t?.year ?? null, length: t?.duration_ms ?? null };
-  };
 
   const services = { listenbrainz: "ListenBrainz", lastfm: "Last.fm" } as const;
 
@@ -61,9 +54,30 @@
 
   let older: Listen[] = $state.raw([]);
   let end = $state(false);
+  const PAGE = 200;
 
-  async function more(before: number): Promise<void> {
-    const next = must(await api.GET("/api/listens", { params: { query: { before, limit: 200 } } }));
+  /** Another order than time is the server's, over every listen there is; it pages by place. */
+  const order = $derived(sorts.of("history"));
+  const byTime = $derived(sorts.usual("history"));
+  async function sorted(offset: number): Promise<Listen[]> {
+    const { by, reversed } = order;
+    const named = by === "title" || by === "artist" || by === "album" || by === "length" ? by : "time";
+    const page = must(await api.GET("/api/listens", { params: { query: { order: named, reversed, offset, limit: PAGE } } }));
+    learn(page.flatMap((l) => trackOf(l.song) ?? []));
+    return page;
+  }
+  $effect(() => {
+    void order;
+    older = [];
+    end = false;
+  });
+
+  async function more(all: readonly Listen[]): Promise<void> {
+    const of = order;
+    const last = all.at(-1);
+    if (last === undefined) return;
+    const next = byTime ? must(await api.GET("/api/listens", { params: { query: { before: last.at, limit: PAGE } } })) : await sorted(all.length);
+    if (of !== order) return;
     older = [...older, ...next];
     end = next.length === 0;
   }
@@ -147,7 +161,7 @@
 
 {#snippet when(l: Listen)}
   {@const at = new Date(l.at)}
-  <time class="figures soft" datetime={at.toISOString()} title={[at.toLocaleString("en-GB"), heard(l)].filter((x) => x !== "").join("\n")}>{sorts.usual("history") ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : day(l.at)}</time>
+  <time class="figures soft" datetime={at.toISOString()} title={[at.toLocaleString("en-GB"), heard(l)].filter((x) => x !== "").join("\n")}>{byTime ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : day(l.at)}</time>
 {/snippet}
 
 <!-- One listen: when, its cover (plays it), its names (each goes to its page), where it played from,
@@ -201,12 +215,12 @@
     {/snippet}
   </Load>
 {/if}
-<Load on={changes.history} load={recent}>
+<Load on={`${changes.history} ${order.by} ${String(order.reversed)}`} load={byTime ? recent : () => sorted(0)}>
   {#snippet children(newest)}
     {@const all = [...newest, ...older]}
     {#if all.length === 0}
       <p>Songs you play show up here.</p>
-    {:else if sorts.usual("history")}
+    {:else if byTime}
       {#each days(all) as [name, listens] (name)}
         <section>
           <h2>{name} <small>{count(listens.length, "song")}</small></h2>
@@ -215,13 +229,12 @@
       {/each}
     {:else}
       <section>
-        <h2>{count(all.length, "listen")} <small>the newest {all.length} only; “Show older” brings more</small></h2>
-        <ol>{#each sorts.arrange("history", all, keys) as l (l.id)}{@render row(l)}{/each}</ol>
+        <h2>Every listen <small>{count(all.length, "song")} shown</small></h2>
+        <ol>{#each all as l (l.id)}{@render row(l)}{/each}</ol>
       </section>
     {/if}
-    {@const last = all.at(-1)}
-    {#if last !== undefined && !end}
-      <p><button type="button" class="quiet" onclick={() => { notices.attempt(more(last.at)); }}>Show older</button></p>
+    {#if all.length > 0 && !end}
+      <p><button type="button" class="quiet" onclick={() => { notices.attempt(more(all)); }}>{byTime ? "Show older" : "Show more"}</button></p>
     {/if}
   {/snippet}
 </Load>

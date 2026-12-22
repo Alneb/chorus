@@ -6,14 +6,14 @@
 use std::collections::HashMap;
 
 use chorus_domain::entity::Recording;
-use chorus_domain::id::{ArtistId, Id, ListenId, ReleaseGroupId, ReleaseId, TrackId, UserId};
+use chorus_domain::id::{ArtistId, Id, ListenId, RecordingUid, ReleaseGroupId, ReleaseId, TrackId, UserId};
 use chorus_domain::link::StreamLookup;
 use chorus_domain::listen::MessyKey;
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
-    AlbumRow, ArtistRow, GuestTrack, Heard, HeardQuery, KeptGuess, ListenDelivery, ListenRange, ListenStats, Mark,
-    MarkEvent, Personal, StatsQuery, StoredLike, StoredListen, TrackRow,
+    AlbumRow, ArtistRow, GuestTrack, Heard, HeardQuery, KeptGuess, ListenDelivery, ListenOrder, ListenRange,
+    ListenStats, Mark, MarkEvent, Personal, StatsQuery, StoredLike, StoredListen, TrackRow,
 };
 
 use crate::services::{area, pass, pass_write};
@@ -75,6 +75,10 @@ impl PerUser<'_> {
         fn listen_stats(user: UserId, q: StatsQuery) -> ListenStats;
         /// The user's listens in `range`, newest first.
         fn recent_listens(user: UserId, range: ListenRange, count: u32) -> Vec<StoredListen>;
+        /// One page of all the user's listens in another order (`true`: turned round) [G-399].
+        fn listens_by(user: UserId, by: (ListenOrder, bool), offset: u32, count: u32) -> Vec<StoredListen>;
+        /// How often the user played each song [G-393].
+        fn plays_by_song(user: UserId) -> Vec<(RecordingUid, u32)>;
         /// How these listens stand with their user's scrobble accounts.
         fn listen_deliveries(listens: &[ListenId]) -> Vec<ListenDelivery>;
         /// How the last stream lookup of each of `user`'s listen texts ended, by text key.

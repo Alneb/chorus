@@ -26,6 +26,15 @@ pub enum ListKind {
     Artist,
     Search,
     Discover,
+    /// The songs of one album.
+    Album,
+    /// One's listens.
+    History,
+    /// The songs one loves.
+    Loved,
+    /// What was downloaded: on the device in hand (`Device`), or by the server.
+    Device,
+    Downloads,
 }
 
 /// What a list is sorted by.
@@ -43,6 +52,10 @@ pub enum Order {
     Made,
     Owner,
     Songs,
+    /// How often one played it.
+    Plays,
+    /// One's stars.
+    Rating,
 }
 
 impl ListKind {
@@ -51,11 +64,30 @@ impl ListKind {
         match self {
             Self::Library => &[Order::Artist, Order::Added, Order::Year],
             Self::Playlists => &[Order::Title, Order::Added, Order::Made, Order::Songs, Order::Owner],
-            Self::Playlist => {
-                &[Order::Own, Order::Title, Order::Artist, Order::Album, Order::Year, Order::Length, Order::Added]
-            }
+            Self::Playlist => &[
+                Order::Own,
+                Order::Title,
+                Order::Artist,
+                Order::Album,
+                Order::Year,
+                Order::Length,
+                Order::Added,
+                Order::Plays,
+                Order::Rating,
+            ],
             Self::Artist => &[Order::Year, Order::Title, Order::Added, Order::Songs],
-            Self::Search => &[Order::Own, Order::Title, Order::Artist, Order::Album, Order::Year, Order::Length],
+            Self::Search | Self::Loved | Self::Device | Self::Downloads => &[
+                Order::Own,
+                Order::Title,
+                Order::Artist,
+                Order::Album,
+                Order::Year,
+                Order::Length,
+                Order::Plays,
+                Order::Rating,
+            ],
+            Self::Album => &[Order::Own, Order::Title, Order::Artist, Order::Length, Order::Plays, Order::Rating],
+            Self::History => &[Order::Own, Order::Title, Order::Artist, Order::Album, Order::Length],
             Self::Discover => &[Order::Own, Order::Title, Order::Artist, Order::Album, Order::Length],
         }
     }
@@ -64,6 +96,11 @@ impl ListKind {
         match (self, order) {
             (Self::Playlist, Order::Own) => "the playlist's order",
             (Self::Search | Self::Discover, Order::Own) => "best match",
+            (Self::Album, Order::Own) => "the album's order",
+            (Self::History, Order::Own) => "when you played it",
+            (Self::Loved, Order::Own) => "when you loved it",
+            (Self::Device, Order::Own) => "as it came here",
+            (Self::Downloads, Order::Own) => "newest first",
             (_, Order::Own) => "its own order",
             (Self::Playlists, Order::Title) => "name",
             (_, Order::Title) => "title",
@@ -76,6 +113,8 @@ impl ListKind {
             (_, Order::Made) => "when it was made",
             (_, Order::Owner) => "owner",
             (_, Order::Songs) => "number of songs",
+            (_, Order::Plays) => "how often you played it",
+            (_, Order::Rating) => "your rating",
         }
     }
 
@@ -87,6 +126,11 @@ impl ListKind {
             Self::Artist => "this artist's albums",
             Self::Search => "search results",
             Self::Discover => "Discover results",
+            Self::Album => "this album",
+            Self::History => "the history",
+            Self::Loved => "loved songs",
+            Self::Device => "songs on this device",
+            Self::Downloads => "downloads",
         }
     }
 }
@@ -94,7 +138,7 @@ impl ListKind {
 impl Order {
     /// Which way an order starts: text A–Z, numbers and dates from the biggest or newest.
     const fn starts_descending(self) -> bool {
-        matches!(self, Self::Year | Self::Added | Self::Made | Self::Songs)
+        matches!(self, Self::Year | Self::Added | Self::Made | Self::Songs | Self::Plays | Self::Rating)
     }
 
     /// "A–Z", "newest first": what the direction means.
@@ -108,8 +152,10 @@ impl Order {
             (Self::Year | Self::Added | Self::Made, true) => "oldest first",
             (Self::Length, false) => "shortest first",
             (Self::Length, true) => "longest first",
-            (Self::Songs, false) => "most first",
-            (Self::Songs, true) => "fewest first",
+            (Self::Songs | Self::Plays, false) => "most first",
+            (Self::Songs | Self::Plays, true) => "fewest first",
+            (Self::Rating, false) => "best first",
+            (Self::Rating, true) => "lowest first",
         }
     }
 }
@@ -165,6 +211,8 @@ pub struct Keys {
     pub added: Option<i64>,
     pub made: Option<i64>,
     pub songs: Option<i64>,
+    pub plays: Option<i64>,
+    pub rating: Option<i64>,
 }
 
 impl Keys {
@@ -230,6 +278,8 @@ pub fn order(rows: &[Keys], choice: Choice) -> Vec<usize> {
         Order::Added => number(|k| k.added),
         Order::Made => number(|k| k.made),
         Order::Songs => number(|k| k.songs),
+        Order::Plays => number(|k| k.plays),
+        Order::Rating => number(|k| k.rating),
     };
     let descending = choice.by.starts_descending() != choice.reversed;
     at.sort_by(|a, b| missing_last(values[*a].as_ref(), values[*b].as_ref(), descending));
@@ -244,7 +294,14 @@ pub fn letter(row: &Keys, by: Order) -> Option<String> {
         Order::Artist => (&row.artist, KeyKind::Artist),
         Order::Album => (&row.album, KeyKind::Text),
         Order::Owner => (&row.owner, KeyKind::Text),
-        Order::Own | Order::Year | Order::Length | Order::Added | Order::Made | Order::Songs => return None,
+        Order::Own
+        | Order::Year
+        | Order::Length
+        | Order::Added
+        | Order::Made
+        | Order::Songs
+        | Order::Plays
+        | Order::Rating => return None,
     };
     let first = name.as_deref().and_then(|s| text_key(s, kind))?.chars().next()?;
     Some(match first {

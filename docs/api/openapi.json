@@ -5551,12 +5551,16 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "How `/api/library/albums` is ordered.",
+              "description": "How the library's albums and songs are ordered.",
               "enum": [
                 "newest",
                 "name",
                 "artist",
-                "random"
+                "random",
+                "year",
+                "length",
+                "plays",
+                "rating"
               ]
             }
           },
@@ -5720,12 +5724,16 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "How `/api/library/albums` is ordered.",
+              "description": "How the library's albums and songs are ordered.",
               "enum": [
                 "newest",
                 "name",
                 "artist",
-                "random"
+                "random",
+                "year",
+                "length",
+                "plays",
+                "rating"
               ]
             }
           },
@@ -6895,12 +6903,16 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "How `/api/library/albums` is ordered.",
+              "description": "How the library's albums and songs are ordered.",
               "enum": [
                 "newest",
                 "name",
                 "artist",
-                "random"
+                "random",
+                "year",
+                "length",
+                "plays",
+                "rating"
               ]
             }
           },
@@ -7611,12 +7623,16 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "How `/api/library/albums` is ordered.",
+              "description": "How the library's albums and songs are ordered.",
               "enum": [
                 "newest",
                 "name",
                 "artist",
-                "random"
+                "random",
+                "year",
+                "length",
+                "plays",
+                "rating"
               ]
             }
           },
@@ -7709,12 +7725,16 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "How `/api/library/albums` is ordered.",
+              "description": "How the library's albums and songs are ordered.",
               "enum": [
                 "newest",
                 "name",
                 "artist",
-                "random"
+                "random",
+                "year",
+                "length",
+                "plays",
+                "rating"
               ]
             }
           },
@@ -8459,6 +8479,42 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "All of them in this order, page by page with `offset`; excludes `before`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What all the listens can be sorted by.",
+              "enum": [
+                "time",
+                "title",
+                "artist",
+                "album",
+                "length"
+              ]
+            }
+          },
+          {
+            "name": "reversed",
+            "in": "query",
+            "description": "The order turned round.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -8665,6 +8721,49 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/HeardArtist"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/listens/counts": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "How often the user played each song they played: for sorting a list an app has already.",
+        "operationId": "play_counts",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SongPlays"
                   }
                 }
               }
@@ -28378,6 +28477,24 @@
           }
         ],
         "description": "Which song a named row is."
+      },
+      "SongPlays": {
+        "type": "object",
+        "description": "How often the user played a song (`GET /api/listens/counts`).",
+        "required": [
+          "recording",
+          "plays"
+        ],
+        "properties": {
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "recording": {
+            "$ref": "#/components/schemas/RecordingUid"
+          }
+        }
       },
       "Source": {
         "type": "string",

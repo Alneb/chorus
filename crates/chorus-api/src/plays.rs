@@ -5,7 +5,7 @@
 //!   week). Each play is judged by the server (`chorus_domain::listen::judge`); the answer says
 //!   what each play is worth so far and which listens this batch created. Resending a batch is
 //!   harmless: events are keyed by (play, seq).
-//! * `GET /api/listens`: the user's listens, newest first, paged by time.
+//! * `GET /api/listens`: the user's listens, newest first, paged by time; or all of them in another order.
 //!
 //! The device is part of every event (and of the listen's origin): the key's device, or for a
 //! browser session the user's one "Web browser" device.
@@ -20,13 +20,13 @@ use chorus_domain::id::{DeviceId, TrackUid};
 use chorus_domain::listen::{EventSeq, PlayEvent, PlayId, check_listen_time};
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
-use chorus_services::model::ListenRange;
+use chorus_services::model::{ListenOrder, ListenRange};
 use chorus_services::scrobble::ScrobbleError;
 use chorus_wire::plays::{ListenDelivery, ListenDto, NowOut, PlayEventsIn, PlayEventsOut, PlayOut, PlayingNow};
 use chorus_wire::song::SongIs;
 use serde::Deserialize;
 use tracing::warn;
-use utoipa::IntoParams;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::found::{resolve, uid_map};
 use crate::media::Urls;
@@ -131,6 +131,19 @@ pub async fn post_events(
     Ok(Json(PlayEventsOut { plays: out }))
 }
 
+/// What all the listens can be sorted by.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ListenSort {
+    /// The newest first.
+    Time,
+    Title,
+    Artist,
+    Album,
+    /// The shortest first.
+    Length,
+}
+
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ListensQuery {
@@ -138,6 +151,14 @@ pub struct ListensQuery {
     pub before: Option<i64>,
     /// At most this many (default 50, at most 1000).
     pub limit: Option<u32>,
+    /// All of them in this order, page by page with `offset`; excludes `before`.
+    #[param(inline)]
+    pub order: Option<ListenSort>,
+    /// The order turned round.
+    #[serde(default)]
+    pub reversed: bool,
+    #[serde(default)]
+    pub offset: u32,
 }
 
 /// What the user is playing now, on whichever client reports it.
@@ -173,9 +194,25 @@ pub async fn listens(
     State(state): State<Arc<ApiState>>,
     Query(q): Query<ListensQuery>,
 ) -> Result<Json<Vec<ListenDto>>, ApiError> {
-    let range = q.before.map_or(ListenRange::Latest, |b| ListenRange::Before(UnixMs(b)));
-    let limit = q.limit.unwrap_or(50).min(1_000);
-    let rows = state.svc().per_user().recent_listens(auth.principal.user().id, range, limit).await.map_err(|e| {
+    let (user, limit) = (auth.principal.user().id, q.limit.unwrap_or(50).min(1_000));
+    let rows = match (q.order, q.before) {
+        (Some(_), Some(_)) => return Err(ApiError::BadRequest("`order` pages with `offset`, not with `before`")),
+        (Some(order), None) => {
+            let order = match order {
+                ListenSort::Time => ListenOrder::Time,
+                ListenSort::Title => ListenOrder::Title,
+                ListenSort::Artist => ListenOrder::Artist,
+                ListenSort::Album => ListenOrder::Album,
+                ListenSort::Length => ListenOrder::Length,
+            };
+            state.svc().per_user().listens_by(user, (order, q.reversed), q.offset, limit).await
+        }
+        (None, before) => {
+            let range = before.map_or(ListenRange::Latest, |b| ListenRange::Before(UnixMs(b)));
+            state.svc().per_user().recent_listens(user, range, limit).await
+        }
+    }
+    .map_err(|e| {
         warn!(error = %e, "reading listens failed");
         ApiError::Internal
     })?;
@@ -187,7 +224,6 @@ pub async fn listens(
     }
     let recordings: Vec<_> = rows.iter().filter_map(|l| l.recording).collect();
     let uids = uid_map(&state, &recordings).await?;
-    let user = auth.principal.user().id;
     let open: Vec<_> = rows.iter().filter(|l| l.recording.is_none()).map(|l| &l.key).collect();
     let lookups = state.svc().per_user().text_lookups(user, &open).await.map_err(service_err)?;
     let guesses = state.svc().per_user().text_guesses(user, &open).await.map_err(service_err)?;

@@ -36,6 +36,8 @@ pub struct ListScope {
     /// Credited on the album the song is on.
     pub album_artists: Option<Vec<i64>>,
     pub genres: Option<Vec<i64>>,
+    /// Albums only: one edition of each (its default).
+    pub front: bool,
 }
 
 /// The library item a public id names, whatever its kind.
@@ -58,7 +60,7 @@ fn list(ids: Option<&Vec<i64>>) -> Result<Option<String>> {
 impl ListScope {
     /// Its sides as the queries take them: albums, artists, album artists, genres.
     fn sides(&self) -> Result<[Option<String>; 4]> {
-        let Self { albums, artists, album_artists, genres } = self;
+        let Self { albums, artists, album_artists, genres, front: _ } = self;
         Ok([list(albums.as_ref())?, list(artists.as_ref())?, list(album_artists.as_ref())?, list(genres.as_ref())?])
     }
 }
@@ -115,7 +117,9 @@ impl Store {
             ListFacts,
             r#"SELECT r.id AS "id!: i64", ra.text AS "name!: String", ifnull(c.credited_as, '') AS "artist!: String",
                       ra.text AS "album!: String", 0 AS "disc!: i64", 0 AS "number!: i64",
-                      y.year AS "year?: i64", r.created_at AS "added!: i64", 0 AS "duration_ms!: i64"
+                      y.year AS "year?: i64", r.created_at AS "added!: i64",
+                      ifnull((SELECT sum(rec.duration_ms) FROM track t JOIN recording rec ON rec.id = t.recording_id
+                              WHERE t.release_id = r.id), 0) AS "duration_ms!: i64"
                FROM release r
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                LEFT JOIN release_year y ON y.release_id = r.id
@@ -125,11 +129,13 @@ impl Store {
                  AND (?2 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?2)))
                       OR r.id IN (SELECT t.release_id FROM track t JOIN artist_credit_part p ON p.credit_id = t.credit_id WHERE p.artist_id IN (SELECT value FROM json_each(?2))))
                  AND (?3 IS NULL OR r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id IN (SELECT value FROM json_each(?3))))
-                 AND (?4 IS NULL OR r.id IN (SELECT t.release_id FROM track_genre g JOIN track t ON t.id = g.track_id WHERE g.genre_id IN (SELECT value FROM json_each(?4))))"#,
+                 AND (?4 IS NULL OR r.id IN (SELECT t.release_id FROM track_genre g JOIN track t ON t.id = g.track_id WHERE g.genre_id IN (SELECT value FROM json_each(?4))))
+                 AND (NOT ?5 OR r.id IN (SELECT f.release_id FROM album_front f))"#,
             albums,
             artists,
             album_artists,
-            genres
+            genres,
+            scope.front
         )
         .fetch_all(self.reader())
         .await?)

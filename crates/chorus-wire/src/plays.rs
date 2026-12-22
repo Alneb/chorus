@@ -184,6 +184,14 @@ pub struct StatsPoint {
     pub listens: u32,
 }
 
+/// How often the user played a song (`GET /api/listens/counts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SongPlays {
+    pub recording: RecordingUid,
+    pub plays: u32,
+}
+
 /// A song the user played, and how often.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

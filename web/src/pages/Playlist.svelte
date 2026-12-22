@@ -23,9 +23,8 @@
   import Sharing from "../lib/ui/Sharing.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
-  import { sorts } from "../lib/ui/sorting.svelte";
+  import { songKeys, sorts } from "../lib/ui/sorting.svelte";
   import { standing } from "../lib/standing.svelte";
-  import { trackKeys } from "../lib/view";
   import { chooseGuess, guessed, trackOf, unasked } from "../lib/song";
   const { id }: { id: Schemas["PlaylistUid"] } = $props();
 
@@ -53,7 +52,7 @@
       const track = playing(entry);
       return track === undefined ? [] : [{ entry, track }];
     });
-    return sorts.arrange({ playlist: id }, held, ({ track, entry }) => ({ ...trackKeys(track), added: entry.added_at }));
+    return sorts.arrange({ playlist: id }, held, ({ track, entry }) => ({ ...songKeys(track), added: entry.added_at }));
   }
 
   /** The “?” of a row that is the best guess; the answer is kept when the list is one's own. */

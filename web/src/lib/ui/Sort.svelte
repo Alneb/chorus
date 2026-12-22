@@ -3,8 +3,8 @@
   import Icon from "./Icon.svelte";
   import { menu } from "./menu.svelte";
   const { order, change }: { order: Order; change: (o: Order) => void } = $props();
-  const NAMES: Record<Order, string> = { name: "Title", artist: "Artist", newest: "Newly added", random: "Random" };
-  const ORDERS: Order[] = ["name", "artist", "newest", "random"];
+  const NAMES: Record<Order, string> = { name: "Title", artist: "Artist", newest: "Newly added", year: "Year", length: "Length", plays: "Most played", rating: "Your rating", random: "Random" };
+  const ORDERS: Order[] = ["name", "artist", "newest", "year", "length", "plays", "rating", "random"];
 </script>
 
 <button

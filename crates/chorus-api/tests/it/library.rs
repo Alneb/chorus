@@ -85,6 +85,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
         search: chorus_services::search::Search::once(store.clone()).await.unwrap(),
         scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
         scans: chorus_services::scans::Scans::new(store.clone()),
+        lists: chorus_services::listing::Lists::default(),
         background: chorus_services::background::Background::new(store.clone()),
         store: store.clone(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
@@ -254,6 +255,21 @@ async fn keyset_pages_walk_by_id(app: &axum::Router, key: &str) {
     assert_eq!(st, StatusCode::BAD_REQUEST);
     let refusal: Value = serde_json::from_slice(&body).expect("a malformed query is refused in JSON too");
     assert!(refusal["error"].is_string(), "{refusal}");
+    // The orders that are worked out page like the others.
+    for order in ["year", "length", "plays", "rating"] {
+        for list in ["albums", "tracks"] {
+            let read = async |page: &str| -> Vec<Value> {
+                let uri = format!("/api/library/{list}?order={order}&{page}");
+                let (st, body) = get(app, &uri, Some(key), None).await;
+                assert_eq!(st, StatusCode::OK, "{uri}");
+                serde_json::from_slice::<Value>(&body).unwrap()["items"].as_array().unwrap().clone()
+            };
+            let all = read("limit=500").await;
+            assert!(!all.is_empty(), "{list} by {order}");
+            assert_eq!(read("limit=1").await[0]["id"], all[0]["id"], "{list} by {order}");
+            assert!(read("offset=500").await.is_empty());
+        }
+    }
     let (_, body) = get(app, "/api/library/tracks?offset=0", Some(key), None).await;
     let page: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!((page["items"][0]["title"].as_str(), page.get("next")), (Some("Odessa"), None), "offset mode");

@@ -124,6 +124,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("playing_now", "what another client plays now is only known online"),
     ("heard_albums", "counted from the listens, which aren't mirrored"),
     ("heard_songs", "see heard_albums"),
+    ("play_counts", "see heard_albums"),
     ("heard_artists", "see heard_albums"),
     ("listen_stats", "see heard_albums"),
     ("suspicious", "listens and link management: online-only"),

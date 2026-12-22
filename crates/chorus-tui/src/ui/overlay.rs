@@ -328,7 +328,7 @@ pub fn add_to(f: &mut Frame, app: &mut App, theme: Theme) {
 /// The open list's orders [G-320], the current one marked with its direction.
 pub fn sort(f: &mut Frame, app: &mut App, theme: Theme) {
     let Some(list_kind) = app.sort_menu.list else { return };
-    let (orders, now) = (list_kind.orders(), app.sort_choice(list_kind));
+    let (orders, now) = (crate::app::orders(list_kind), app.sort_choice(list_kind));
     let n = u16::try_from(orders.len()).unwrap_or(10);
     let title = format!("Sort {}", list_kind.title());
     let Some((rows_area, note)) = list_popup(f, app, theme, (n, 1), &title, None) else { return };

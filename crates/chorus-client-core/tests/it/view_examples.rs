@@ -72,7 +72,7 @@ fn examples() -> Examples {
 #[test]
 fn every_lists_orders_and_their_names() {
     let orders = examples().orders;
-    assert_eq!(orders.len(), 6, "a list without an example");
+    assert_eq!(orders.len(), 11, "a list without an example");
     for (list, expected) in orders {
         let ours: Vec<_> = list.orders().iter().map(|o| (*o, list.label(*o).to_owned())).collect();
         assert_eq!(ours, expected, "{list:?}");

@@ -144,10 +144,10 @@ art and the choices are in [REFACTOR-phone-ui.md](../history/REFACTOR-phone-ui.m
   `streamed`, so it shows the copy that plays by default [G-396].
 - **One sort control** (item 12): `SortBy.svelte` over `sorting.svelte.ts`, remembered per view (each playlist its own)
   in this browser. Album, playlist, artist, search, loved and history lists sort on the client;
-  views client-core has no list kind for borrow the nearest one [G-392]. Plays and rating are no
-  order yet, since no list carries them [G-393]; the server-paged library lists keep their own
-  four orders [G-394]; an album with songs that aren't here ignores the order [G-395]; history
-  sorts the listens loaded so far [G-399].
+  each list's orders and names are client-core's (`ListKind`). Plays and stars are orders too
+  (`songKeys`: plays are read when a list is first sorted by them). The server-paged library lists
+  and History in another order than time are sorted by the server, over everything there is; an
+  album with songs that aren't here keeps them in the chosen order and plays in it.
 - **Page headers in one order** (item 4): `PageHead` takes `acts` (Play, Shuffle, love, keep here,
   "···") and `views` (only yours, sort), the views apart on the right, on their own line on a phone.
 - **History** (item 1): what plays now on top (on which device, since when, its cover and links

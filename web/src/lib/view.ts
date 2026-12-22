@@ -3,15 +3,21 @@
 // crates/chorus-client-core/tests/view-examples.json: change a rule there first.
 import type { Track } from "./data";
 
-export type ListKind = "library" | "playlists" | "playlist" | "artist" | "search" | "discover";
-export type Order = "own" | "title" | "artist" | "album" | "year" | "length" | "added" | "made" | "owner" | "songs";
+export type ListKind = "library" | "playlists" | "playlist" | "artist" | "search" | "discover" | "album" | "history" | "loved" | "device" | "downloads";
+export type Order = "own" | "title" | "artist" | "album" | "year" | "length" | "added" | "made" | "owner" | "songs" | "plays" | "rating";
 export interface Choice {
   by: Order;
   reversed: boolean;
 }
 /** What a row can be sorted by. Leave out what it doesn't have. */
 export type Keys = Partial<Record<"title" | "artist" | "album" | "owner", string | null>> &
-  Partial<Record<"year" | "length" | "added" | "made" | "songs", number | null | undefined>>;
+  Partial<Record<"year" | "length" | "added" | "made" | "songs" | "plays" | "rating", number | null | undefined>>;
+
+/** What any list of songs can be sorted by, after its own order. */
+const SONGS: readonly (readonly [Order, string])[] = [
+  ["title", "title"], ["artist", "artist"], ["album", "album"],
+  ["year", "year"], ["length", "length"], ["plays", "how often you played it"], ["rating", "your rating"],
+];
 
 /** Each list's orders under their names, its default first. */
 const ORDERS: Record<ListKind, readonly (readonly [Order, string])[]> = {
@@ -20,13 +26,19 @@ const ORDERS: Record<ListKind, readonly (readonly [Order, string])[]> = {
   playlist: [
     ["own", "the playlist's order"], ["title", "title"], ["artist", "artist"], ["album", "album"],
     ["year", "year"], ["length", "length"], ["added", "when it was added"],
+    ["plays", "how often you played it"], ["rating", "your rating"],
   ],
   artist: [["year", "year"], ["title", "title"], ["added", "when it was added"], ["songs", "number of songs"]],
-  search: [
-    ["own", "best match"], ["title", "title"], ["artist", "artist"], ["album", "album"],
-    ["year", "year"], ["length", "length"],
-  ],
+  search: [["own", "best match"], ...SONGS],
   discover: [["own", "best match"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["length", "length"]],
+  album: [
+    ["own", "the album's order"], ["title", "title"], ["artist", "artist"], ["length", "length"],
+    ["plays", "how often you played it"], ["rating", "your rating"],
+  ],
+  history: [["own", "when you played it"], ["title", "title"], ["artist", "artist"], ["album", "album"], ["length", "length"]],
+  loved: [["own", "when you loved it"], ...SONGS],
+  device: [["own", "as it came here"], ...SONGS],
+  downloads: [["own", "newest first"], ...SONGS],
 };
 
 /** What an order's two directions mean, the one it starts in first. */
@@ -41,8 +53,10 @@ const WAYS: Record<Order, readonly [string, string]> = {
   made: ["newest first", "oldest first"],
   length: ["shortest first", "longest first"],
   songs: ["most first", "fewest first"],
+  plays: ["most first", "fewest first"],
+  rating: ["best first", "lowest first"],
 };
-const STARTS_DESCENDING: ReadonlySet<Order> = new Set<Order>(["year", "added", "made", "songs"]);
+const STARTS_DESCENDING: ReadonlySet<Order> = new Set<Order>(["year", "added", "made", "songs", "plays", "rating"]);
 
 /** The order a list starts in. */
 export const OWN: Choice = { by: "own", reversed: false };

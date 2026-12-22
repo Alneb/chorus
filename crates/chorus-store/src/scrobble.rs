@@ -262,6 +262,19 @@ pub enum ListenRange {
     After(UnixMs),
 }
 
+chorus_domain::wire_enum! {
+    /// What all of one's listens can be sorted by ([`Store::listens_by`]).
+    pub enum ListenOrder {
+        /// When it was played, the newest first.
+        Time = "time",
+        Title = "title",
+        Artist = "artist",
+        Album = "album",
+        /// The shortest first.
+        Length = "length",
+    }
+}
+
 /// A key with listens but no link yet, with one of its texts (for the resolver).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnlinkedKey {
@@ -440,21 +453,66 @@ impl Store {
             ListenRange::After(t) => (t.0, i64::MAX),
         };
         let (u, count) = (user.raw(), i64::from(count));
+        let ids = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM listen WHERE user_id = ?1 AND listened_at > ?2 AND listened_at < ?3
+               ORDER BY listened_at DESC, id DESC LIMIT ?4"#,
+            u,
+            min,
+            max,
+            count
+        )
+        .fetch_all(self.reader())
+        .await?;
+        self.listen_rows(&ids).await
+    }
+
+    /// One page of all the user's listens in another order than time [G-399]. Those without the value
+    /// come last whichever way it is turned; equals the newest first.
+    pub async fn listens_by(
+        &self,
+        user: UserId,
+        (order, reversed): (ListenOrder, bool),
+        offset: u32,
+        count: u32,
+    ) -> Result<Vec<StoredListen>> {
+        let (user, order, offset, count) = (user.raw(), order.as_str(), i64::from(offset), i64::from(count));
+        let ids = sqlx::query_scalar!(
+            r#"WITH keyed AS MATERIALIZED (
+                   SELECT l.id, l.listened_at AS at,
+                          CASE ?2 WHEN 'title' THEN l.title WHEN 'artist' THEN l.artist WHEN 'album' THEN l.release
+                                  WHEN 'length' THEN ifnull(l.duration_ms, c.duration_ms) ELSE -l.listened_at END AS k
+                   FROM listen l
+                   LEFT JOIN listen_link n ON n.user_id = l.user_id AND n.messy_key = l.messy_key
+                   LEFT JOIN recording c ON c.id = n.recording_id
+                   WHERE l.user_id = ?1)
+               SELECT id AS "id!: i64" FROM keyed
+               ORDER BY k IS NULL, CASE WHEN NOT ?3 THEN k END COLLATE NOCASE, CASE WHEN ?3 THEN k END COLLATE NOCASE DESC,
+                        at DESC, id DESC LIMIT ?4 OFFSET ?5"#,
+            user,
+            order,
+            reversed,
+            count,
+            offset
+        )
+        .fetch_all(self.reader())
+        .await?;
+        self.listen_rows(&ids).await
+    }
+
+    /// These listens, in the order given.
+    async fn listen_rows(&self, ids: &[i64]) -> Result<Vec<StoredListen>> {
+        let ids = crate::browse::id_list(ids)?;
         let rows = sqlx::query!(
             r#"SELECT l.id AS "id!: i64", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,
                       l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client,
                       l.origin, l.device_id, l.import_source, l.page, l.service, k.recording_id,
                       d.name AS "device?: String", p.ended AS "ended?: String", p.heard_ms AS "heard_ms?: i64"
-               FROM listen l
+               FROM json_each(?1) j JOIN listen l ON l.id = j.value
                LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
                LEFT JOIN device d ON d.id = l.device_id
                LEFT JOIN play p ON p.id = l.play_id
-               WHERE l.user_id = ?1 AND l.listened_at > ?2 AND l.listened_at < ?3
-               ORDER BY l.listened_at DESC, l.id DESC LIMIT ?4"#,
-            u,
-            min,
-            max,
-            count
+               ORDER BY j.key"#,
+            ids
         )
         .fetch_all(self.reader())
         .await?;
@@ -1496,6 +1554,16 @@ mod tests {
         assert_eq!(all.len(), 3);
         assert_eq!(w.store.recent_listens(w.user, ListenRange::Before(UnixMs(1_200_000)), 10).await.unwrap().len(), 2);
         assert_eq!(w.store.recent_listens(w.user, ListenRange::After(UnixMs(1_000_000)), 10).await.unwrap().len(), 1);
+        let by = async |order, reversed, offset| -> Vec<String> {
+            let rows = w.store.listens_by(w.user, (order, reversed), offset, 10).await.unwrap();
+            rows.iter().map(|l| format!("{} {}", l.text.title(), l.at.0)).collect()
+        };
+        let (new, old, other) = ("Archangel 1200000", "Archangel 1000000", "Ghost Hardware 1000000");
+        assert_eq!(by(ListenOrder::Title, false, 0).await, [new, old, other]);
+        assert_eq!(by(ListenOrder::Title, true, 0).await, [other, new, old], "equals stay the newest first");
+        assert_eq!(by(ListenOrder::Title, false, 2).await, [other]);
+        assert_eq!(by(ListenOrder::Time, false, 0).await[0], new);
+        assert_eq!(by(ListenOrder::Time, true, 0).await[2], new);
     }
 
     #[tokio::test]

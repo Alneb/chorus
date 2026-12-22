@@ -15,9 +15,12 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use chorus_domain::entity::{Artist, Release, Track};
-use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
+use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid, UserId};
 use chorus_domain::scope::{LibraryScope, StreamScope};
-use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, Editions, PlaySource, RowSource, TrackOrder, TrackRow};
+use chorus_services::listing::{ListKind, ListSort, ListWish};
+use chorus_services::model::{
+    AlbumOrder, AlbumRow, ArtistRow, Editions, ListScope, PlaySource, RowSource, TrackOrder, TrackRow,
+};
 use chorus_wire::genres::YearDto;
 use chorus_wire::library::{
     AlbumDto, AlbumPage, ArtistDto, ArtistPage, LookUpClientDto, LookUpDto, Page, SearchResult, SkipDto, TrackDto,
@@ -58,7 +61,7 @@ pub struct Paging {
     pub to: Option<i32>,
 }
 
-/// How `/api/library/albums` is ordered.
+/// How the library's albums and songs are ordered.
 #[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AlbumSort {
@@ -66,17 +69,87 @@ pub enum AlbumSort {
     Name,
     Artist,
     Random,
+    /// The latest first.
+    Year,
+    /// The shortest first.
+    Length,
+    /// What the caller played most first.
+    Plays,
+    /// What the caller gave most stars first.
+    Rating,
 }
 
-impl From<AlbumSort> for AlbumOrder {
-    fn from(s: AlbumSort) -> Self {
-        match s {
-            AlbumSort::Newest => Self::Newest,
-            AlbumSort::Name => Self::AlphabeticalByName,
-            AlbumSort::Artist => Self::AlphabeticalByArtist,
-            AlbumSort::Random => Self::Random,
+/// Where a list in some order comes from.
+enum Way<Indexed> {
+    /// An index has it.
+    Read(Indexed),
+    /// It is worked out over the whole list and kept (`listing.rs`).
+    Worked(Vec<(ListSort, bool)>),
+}
+
+impl AlbumSort {
+    /// `None`: an index has this order.
+    fn worked<T>(self) -> Option<Way<T>> {
+        let first = match self {
+            Self::Year => (ListSort::Year, true),
+            Self::Length => (ListSort::Length, false),
+            Self::Plays => (ListSort::Plays, true),
+            Self::Rating => (ListSort::Rating, true),
+            Self::Newest | Self::Name | Self::Artist | Self::Random => return None,
+        };
+        Some(Way::Worked(vec![first, (ListSort::Name, false)]))
+    }
+
+    fn of_albums(self) -> Way<AlbumOrder> {
+        self.worked().unwrap_or(Way::Read(match self {
+            Self::Name => AlbumOrder::AlphabeticalByName,
+            Self::Artist => AlbumOrder::AlphabeticalByArtist,
+            Self::Random => AlbumOrder::Random,
+            _ => AlbumOrder::Newest,
+        }))
+    }
+
+    fn of_tracks(self) -> Result<Way<TrackOrder>, ApiError> {
+        Ok(self.worked().unwrap_or(Way::Read(match self {
+            Self::Random => {
+                return Err(ApiError::BadRequest("a random order has no pages; use `/api/library/random-tracks`"));
+            }
+            Self::Name => TrackOrder::ByTitle,
+            Self::Artist => TrackOrder::ByArtist,
+            _ => TrackOrder::Newest,
+        })))
+    }
+}
+
+/// One page of a list worked out for `user`, as row ids.
+async fn worked_page(
+    state: &ApiState,
+    user: UserId,
+    kind: ListKind,
+    sorts: Vec<(ListSort, bool)>,
+    (offset, limit): (u32, u32),
+) -> Result<Vec<i64>, ApiError> {
+    let wish = ListWish { sorts, scope: ListScope { front: true, ..ListScope::default() }, ..ListWish::default() };
+    let all = state.lists.ids(state.svc(), user, kind, wish).await.map_err(service_err)?;
+    Ok(all.iter().skip(offset as usize).take(limit as usize).copied().collect())
+}
+
+/// One page of the library's songs in the order asked for.
+pub(crate) async fn ordered_tracks(
+    state: &ApiState,
+    user: UserId,
+    sort: AlbumSort,
+    (offset, limit): (u32, u32),
+) -> Result<Vec<TrackRow>, ApiError> {
+    let library = state.svc().library();
+    match sort.of_tracks()? {
+        Way::Read(order) => library.tracks_ordered(order, limit, offset).await,
+        Way::Worked(sorts) => {
+            let ids = worked_page(state, user, ListKind::Songs, sorts, (offset, limit)).await?;
+            library.track_rows(&ids).await
         }
     }
+    .map_err(|e| store_err(&e))
 }
 
 impl Paging {
@@ -215,16 +288,16 @@ pub async fn albums(
         let rows = state.svc().library().albums_of_years(years, Editions::Front, p.offset, p.limit()).await;
         (rows.map_err(|e| store_err(&e))?, None)
     } else {
-        let order = p.order.map_or(AlbumOrder::Newest, AlbumOrder::from);
-        (
-            state
-                .svc()
-                .library()
-                .albums(order, Editions::Front, p.offset, p.limit())
-                .await
-                .map_err(|e| store_err(&e))?,
-            None,
-        )
+        let library = state.svc().library();
+        let rows = match p.order.unwrap_or(AlbumSort::Newest).of_albums() {
+            Way::Read(order) => library.albums(order, Editions::Front, p.offset, p.limit()).await,
+            Way::Worked(sorts) => {
+                let user = auth.principal.user().id;
+                let ids = worked_page(&state, user, ListKind::Albums, sorts, (p.offset, p.limit())).await?;
+                library.album_rows(&ids).await
+            }
+        };
+        (rows.map_err(|e| store_err(&e))?, None)
     };
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(p.page(rows.iter().map(|r| album_dto(&state, &urls, r)).collect(), next)))
@@ -260,15 +333,6 @@ pub async fn album(
     }))
 }
 
-pub(crate) const fn track_order(sort: AlbumSort) -> Result<TrackOrder, ApiError> {
-    match sort {
-        AlbumSort::Newest => Ok(TrackOrder::Newest),
-        AlbumSort::Name => Ok(TrackOrder::ByTitle),
-        AlbumSort::Artist => Ok(TrackOrder::ByArtist),
-        AlbumSort::Random => Err(ApiError::BadRequest("a random order has no pages; use `/api/library/random-tracks`")),
-    }
-}
-
 /// List tracks, in storage order unless `order` says otherwise (`random` is refused). With `after`,
 /// keyset paging for full copies.
 #[utoipa::path(get, path = "/api/library/tracks", tag = "library", params(Paging),
@@ -284,11 +348,11 @@ pub async fn tracks(
         let k = library.tracks_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
         (k.items, k.next)
     } else {
-        let rows = match p.order.map(track_order).transpose()? {
-            Some(order) => library.tracks_ordered(order, p.limit(), p.offset).await,
-            None => library.tracks_page(p.limit(), p.offset).await,
+        let rows = match p.order {
+            Some(sort) => ordered_tracks(&state, auth.principal.user().id, sort, (p.offset, p.limit())).await?,
+            None => library.tracks_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?,
         };
-        (rows.map_err(|e| store_err(&e))?, None)
+        (rows, None)
     };
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(p.page(rows.iter().map(|t| track_dto(&state, &urls, t)).collect(), next)))
