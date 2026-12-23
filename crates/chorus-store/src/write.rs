@@ -7,7 +7,7 @@
 //! the `change` table inside the same transaction: either the data and its change rows land
 //! together, or neither does. Dropping a `WriteTx` without committing rolls everything back.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chorus_domain::change::{Change, Visibility};
 use chorus_domain::time::UnixMs;
@@ -24,11 +24,12 @@ pub struct WriteTx {
     /// When this transaction started; every row it stamps uses this one instant.
     now: UnixMs,
     /// Changes to append on commit, de-duplicated (a scan touching one artist 40 times logs it once).
-    changes: Vec<Change>,
-    /// The same changes as a set, for the dedup in [`WriteTx::record`]: a `Vec::contains` there
+    /// `None`: it was recorded again further on.
+    changes: Vec<Option<Change>>,
+    /// Where each of them stands there, for the dedup in [`WriteTx::record`]: a `Vec::contains` there
     /// was quadratic, and a moved library root records ~200k changes in one transaction
     /// (research/16 finding 1). The `Vec` keeps the order the change log is written in.
-    seen: HashSet<Change>,
+    seen: HashMap<Change, usize>,
     /// Fields whose claims changed: their shown values are recomputed on commit (`claim.rs`).
     touched: HashSet<(FieldId, i64)>,
     signals: Signals,
@@ -48,7 +49,7 @@ pub(crate) struct Signals {
 
 impl WriteTx {
     pub(crate) fn new(tx: Transaction<'static, Sqlite>, now: UnixMs, signals: Signals) -> Self {
-        let (changes, seen, touched) = (Vec::new(), HashSet::new(), HashSet::new());
+        let (changes, seen, touched) = (Vec::new(), HashMap::new(), HashSet::new());
         Self { tx, now, changes, seen, touched, signals, downloads: false }
     }
 
@@ -62,11 +63,18 @@ impl WriteTx {
         self.now
     }
 
-    /// Record that `change` happened in this transaction. Idempotent within a transaction.
+    /// Record that `change` happened in this transaction. Idempotent within a transaction,
+    /// except that what was taken back in between is said again after it: the last word is the true one.
     pub(crate) fn record(&mut self, change: Change) {
-        if self.seen.insert(change) {
-            self.changes.push(change);
+        if let Some(&at) = self.seen.get(&change) {
+            let taken_back = change.opposite().and_then(|o| self.seen.get(&o)).is_some_and(|&o| o > at);
+            if !taken_back {
+                return;
+            }
+            self.changes[at] = None;
         }
+        self.seen.insert(change, self.changes.len());
+        self.changes.push(Some(change));
     }
 
     /// Tell whoever shows the download list, once this transaction commits.
@@ -85,7 +93,7 @@ impl WriteTx {
 
     /// How many distinct changes are pending (for tests and progress logs).
     pub fn pending_changes(&self) -> usize {
-        self.changes.len()
+        self.seen.len()
     }
 
     /// Append the recorded changes to the change log and commit. Returns the newest sequence
@@ -94,7 +102,7 @@ impl WriteTx {
         self.settle_claims().await?;
         let mut last = None;
         let changes = std::mem::take(&mut self.changes);
-        for change in &changes {
+        for change in changes.iter().flatten() {
             let user = match change.visibility() {
                 Visibility::Shared => None,
                 Visibility::Private { user } => Some(user.raw()),
@@ -155,6 +163,23 @@ mod tests {
         assert_eq!(row.entity, "artist");
         assert_eq!(row.user_id, None);
         assert_eq!(row.body, r#"{"entity":"artist","id":7,"op":"upsert"}"#);
+    }
+
+    /// A client that reads the log up to its end must not be left with the opposite of what is true.
+    #[tokio::test]
+    async fn what_happened_last_is_logged_last() {
+        let (store, _dir) = store().await;
+        let artist = |op| Change::Artist { id: Id::from_raw(7), op };
+        let mut tx = store.write().await.unwrap();
+        for op in [Op::Upsert, Op::Delete, Op::Upsert] {
+            tx.record(artist(op));
+        }
+        assert_eq!(tx.pending_changes(), 2);
+        tx.commit().await.unwrap();
+        let log: Vec<String> =
+            sqlx::query_scalar("SELECT body FROM change ORDER BY seq").fetch_all(store.reader()).await.unwrap();
+        let said = [Op::Delete, Op::Upsert].map(|op| serde_json::to_string(&artist(op)).unwrap());
+        assert_eq!(log, said);
     }
 
     #[tokio::test]

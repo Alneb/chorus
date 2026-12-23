@@ -6,7 +6,8 @@
 //! * a URL that stopped working (403, 404, 410: expired early, or the server's address changed) is
 //!   forgotten and resolved again, also in the middle of a song;
 //! * YouTube slows one long download: the body is asked for in ranges of [`PART`] bytes;
-//! * a connection cut half-way goes on from the byte it stopped at.
+//! * a connection cut half-way goes on from the byte it stopped at;
+//! * a file whose length nobody says is read part after part until nothing comes after it.
 //!
 //! Nothing is stored here (the cache is B4's).
 
@@ -189,24 +190,26 @@ impl RemoteAudio {
         }
         let content_type = content_type(&self.resolved, &first);
         let (tx, body) = mpsc::channel(BUFFER);
-        tokio::spawn(async move { self.pump(first, start, end, &tx).await });
+        tokio::spawn(async move { self.pump(first, start, (end, place.total), &tx).await });
         Ok(Opened { start, end, total: place.total, content_type, body })
     }
 
-    /// Send the bytes from `pos` to `end`, asking for part after part.
+    /// Send the bytes from `pos` to `end`, asking for part after part of the file of `total` bytes.
     async fn pump(
         mut self,
         first: Response,
         mut pos: u64,
-        end: Option<u64>,
+        (end, total): (Option<u64>, Option<u64>),
         tx: &mpsc::Sender<std::io::Result<Bytes>>,
     ) {
         let mut answer = first;
         let mut fruitless = 0;
         loop {
             let before = pos;
+            // A server that ignores ranges sends the whole file: where it stops is the end.
+            let whole = answer.status() != StatusCode::PARTIAL_CONTENT;
             let Ok(clean) = copy_part(answer, &mut pos, end, tx).await else { return }; // the listener left
-            if end.is_some_and(|e| pos >= e) || (end.is_none() && clean) {
+            if end.is_some_and(|e| pos >= e) || (total.is_none() && whole && clean) {
                 return;
             }
             fruitless = if pos > before { 0 } else { fruitless + 1 };
@@ -214,15 +217,29 @@ impl RemoteAudio {
                 let _ = tx.send(Err(std::io::Error::other("the provider stopped sending the stream"))).await;
                 return;
             }
-            answer = match self.ask(&part(pos, end)).await {
-                Ok(r) => r,
+            answer = match self.go_on(pos, end, total).await {
+                Ok(Some(r)) => r,
+                Ok(None) => return,
                 Err(e) => {
                     tracing::warn!(stream = %self.resolved.stream, pos, "stream broke off: {e}");
-                    let _ = tx.send(Err(e.into())).await;
+                    let _ = tx.send(Err(e)).await;
                     return;
                 }
             };
         }
+    }
+
+    /// The answer that goes on from `pos`; `None`: nothing comes after it.
+    async fn go_on(&mut self, pos: u64, end: Option<u64>, total: Option<u64>) -> std::io::Result<Option<Response>> {
+        let answer = match self.ask(&part(pos, end)).await {
+            Err(FetchError::PastEnd { .. }) if total.is_none() => return Ok(None),
+            answer => answer?,
+        };
+        // A fresh address may lead to another file (another format): its bytes don't go on where these stopped.
+        if Place::of(&answer).total.zip(total).is_some_and(|(now, then)| now != then) {
+            return Err(std::io::Error::other("the provider gives another file now"));
+        }
+        Ok(Some(answer))
     }
 
     /// One request, with a fresh URL when this one has stopped working.

@@ -158,6 +158,12 @@ struct Run<'a> {
     page_type: Option<&'a str>,
 }
 
+impl Run<'_> {
+    fn is_artist(&self) -> bool {
+        self.page_type == Some("MUSIC_PAGE_TYPE_ARTIST")
+    }
+}
+
 fn runs(column: &Value) -> Vec<Run<'_>> {
     let list = column
         .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
@@ -215,7 +221,7 @@ fn is_joiner(t: &str) -> bool {
 
 fn artists(g: &[Run<'_>]) -> Vec<ItemArtist> {
     g.iter()
-        .filter(|r| !is_joiner(r.text))
+        .filter(|r| r.is_artist() || !is_joiner(r.text))
         .map(|r| ItemArtist { name: r.text.trim().to_owned(), id: r.browse_id.map(str::to_owned) })
         .collect()
 }
@@ -260,6 +266,33 @@ pub(crate) fn plays(s: &str) -> Option<u64> {
 
 const TYPE_WORDS: &[&str] = &["Album", "Single", "EP", "Artist", "Song", "Video", "Playlist", "Episode", "Podcast"];
 
+/// What a row's second column says: artists, album, length, year, type, plays, in groups that only their
+/// links and their form tell apart.
+fn credits(item: &mut Item, meta: &[Run<'_>]) {
+    let mut artists_seen = false;
+    for g in groups(meta) {
+        let text = group_text(g);
+        if let Some(album) = g.iter().find(|x| x.page_type == Some("MUSIC_PAGE_TYPE_ALBUM")) {
+            item.album = Some(ItemAlbum { name: album.text.trim().to_owned(), id: album.browse_id.map(str::to_owned) });
+        } else if !artists_seen && g.iter().any(Run::is_artist) {
+            // Before the others: an artist may be named like a year, a type or a length.
+            artists_seen = true;
+            item.artists = artists(g);
+        } else if let Some(s) = clock(&text) {
+            item.duration_s = Some(s);
+        } else if let Some(y) = year(&text) {
+            item.year = Some(y);
+        } else if TYPE_WORDS.contains(&text.as_str()) {
+            item.album_type = Some(text);
+        } else if !artists_seen {
+            artists_seen = true;
+            item.artists = artists(g);
+        } else if item.plays.is_none() {
+            item.plays = plays(&text);
+        }
+    }
+}
+
 fn row(r: &Value, scope: SearchScope) -> Option<Item> {
     let cols: Vec<Vec<Run<'_>>> = r.get("flexColumns")?.as_array()?.iter().map(runs).collect();
     let title = cols.first().map(|c| c.iter().map(|r| r.text).collect::<String>())?.trim().to_owned();
@@ -278,24 +311,7 @@ fn row(r: &Value, scope: SearchScope) -> Option<Item> {
         album_type: None,
         plays: None,
     };
-    let mut artists_seen = false;
-    for g in groups(meta) {
-        let text = group_text(g);
-        if let Some(album) = g.iter().find(|x| x.page_type == Some("MUSIC_PAGE_TYPE_ALBUM")) {
-            item.album = Some(ItemAlbum { name: album.text.trim().to_owned(), id: album.browse_id.map(str::to_owned) });
-        } else if let Some(s) = clock(&text) {
-            item.duration_s = Some(s);
-        } else if let Some(y) = year(&text) {
-            item.year = Some(y);
-        } else if TYPE_WORDS.contains(&text.as_str()) {
-            item.album_type = Some(text);
-        } else if !artists_seen {
-            artists_seen = true;
-            item.artists = artists(g);
-        } else if item.plays.is_none() {
-            item.plays = plays(&text);
-        }
-    }
+    credits(&mut item, meta);
     // The third column, when there is one, says how often it was played.
     if let Some(c) = cols.get(2) {
         item.plays = item.plays.or_else(|| plays(&c.iter().map(|r| r.text).collect::<String>()));
@@ -341,6 +357,41 @@ mod tests {
     fn fixture(name: &str) -> Value {
         let path = format!("{}/tests/data/innertube/{name}.json", env!("CARGO_MANIFEST_DIR"));
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    /// A song by `credit`: (name, artist page) of each run, then the album and the length.
+    fn song_by(credit: &[(&str, Option<&str>)]) -> Item {
+        let to = |id: &str, page: &str| {
+            json!({"browseEndpoint": {"browseId": id, "browseEndpointContextSupportedConfigs":
+                {"browseEndpointContextMusicConfig": {"pageType": page}}}})
+        };
+        let mut runs: Vec<Value> = credit
+            .iter()
+            .map(|(name, id)| match id {
+                Some(id) => json!({"text": name, "navigationEndpoint": to(id, "MUSIC_PAGE_TYPE_ARTIST")}),
+                None => json!({"text": name}),
+            })
+            .collect();
+        runs.push(json!({"text": " • "}));
+        runs.push(json!({"text": "Album", "navigationEndpoint": to("MPREb_1", "MUSIC_PAGE_TYPE_ALBUM")}));
+        runs.push(json!({"text": " • "}));
+        runs.push(json!({"text": "3:07"}));
+        let column = |runs: Value| json!({"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": runs}}});
+        let r = json!({"playlistItemData": {"videoId": "4IJI6soiQhI"},
+            "flexColumns": [column(json!([{"text": "Song"}])), column(json!(runs))]});
+        row(&r, SearchScope::Songs).unwrap()
+    }
+
+    #[test]
+    fn an_artist_named_like_a_year_a_type_or_a_joiner_is_an_artist() {
+        for name in ["1349", "Single", "X"] {
+            let item = song_by(&[(name, Some("UC1")), (" & ", None), ("Burial", Some("UC2"))]);
+            let names: Vec<_> = item.artists.iter().map(|a| a.name.as_str()).collect();
+            assert_eq!(names, [name, "Burial"]);
+            let item = song_by(&[(name, Some("UC1"))]);
+            assert_eq!((item.artists.len(), item.year, item.album_type), (1, None, None), "{name}");
+            assert_eq!((item.artists[0].id.as_deref(), item.duration_s), (Some("UC1"), Some(187)));
+        }
     }
 
     #[test]

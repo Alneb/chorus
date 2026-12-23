@@ -512,6 +512,20 @@ mod tests {
             all.into_iter().map(|p| (p.hash[..2].to_owned(), p.source)).collect()
         };
         assert_eq!(kept().await, [("03".to_owned(), Source::Sidecar), ("02".to_owned(), Source::Fanart)]);
+        // The address says which one is shown, or a browser goes on with the one it has.
+        let mark = async || store.artist(artist).await.unwrap().unwrap().image_mark;
+        let before = mark().await;
+        let mut tx = store.write().await.unwrap();
+        tx.put_picture(of, Source::User, &picture(2)).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(kept().await, [("02".to_owned(), Source::User), ("03".to_owned(), Source::Sidecar)]);
+        assert_ne!(mark().await, before);
+        let row = store.artist_rows(&[artist.raw()]).await.unwrap().remove(0);
+        assert_eq!((row.has_image, row.image_mark), (true, mark().await));
+        let mut tx = store.write().await.unwrap();
+        tx.put_picture(of, Source::Sidecar, &picture(3)).await.unwrap();
+        tx.drop_picture(of, Source::User).await.unwrap();
+        tx.commit().await.unwrap();
         // A service that has a person's own picture doesn't take it.
         let mut tx = store.write().await.unwrap();
         tx.put_picture(of, Source::Wikidata, &picture(3)).await.unwrap();

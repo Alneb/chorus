@@ -111,7 +111,7 @@ impl WriteTx {
                  SELECT id, ?1, 'waiting', 0, ?2, ?2, ?4 FROM recording WHERE id = ?3
                    AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = ?3 AND c.kind = 'local' AND c.status = 'present')
                    AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = ?3 AND c.kind = 'remote' AND c.status = 'present')
-                 ON CONFLICT (recording_id) DO UPDATE SET state = 'waiting', attempts = 0, reason = NULL, path = NULL,
+                 ON CONFLICT (recording_id) DO UPDATE SET user_id = excluded.user_id, state = 'waiting', attempts = 0, reason = NULL, path = NULL,
                    dir_id = NULL, file_path = NULL, service = NULL,
                    next_at = excluded.next_at, asked_at = excluded.asked_at, format = excluded.format,
                    finished_at = NULL
@@ -417,6 +417,18 @@ mod tests {
         let opus = Some(DownloadFormat::Opus);
         assert_eq!(tx.ask_downloads(user, &[streamed], opus).await.unwrap(), 1, "asked again");
         tx.commit().await.unwrap();
+        let by = async || store.download_facts().await.unwrap().remove(&streamed).unwrap().by;
+        assert_eq!(by().await.as_deref(), Some("me"));
+        let mut tx = store.write().await.unwrap();
+        let other = tx.create_user(&chorus_domain::user::UserName::parse("other").unwrap(), false).await.unwrap();
+        assert_eq!(tx.ask_downloads(other, &[streamed], opus).await.unwrap(), 0, "it waits already");
+        tx.commit().await.unwrap();
+        assert_eq!(by().await.as_deref(), Some("me"), "who asked first");
+        let mut tx = store.write().await.unwrap();
+        tx.download_failed(streamed, "gone", None).await.unwrap();
+        assert_eq!(tx.ask_downloads(other, &[streamed], opus).await.unwrap(), 1);
+        tx.commit().await.unwrap();
+        assert_eq!(by().await.as_deref(), Some("other"), "who asked again after it failed");
         let again = Download { recording: streamed, attempts: 0, format: opus };
         assert_eq!(store.next_download(far).await.unwrap(), Some(again));
         let mut tx = store.write().await.unwrap();

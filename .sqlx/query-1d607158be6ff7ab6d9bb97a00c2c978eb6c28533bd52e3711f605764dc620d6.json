@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT al.artist_id AS \"id!: i64\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\",\n                      (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0 AND r.owned = 1) AS \"albums!: i64\",\n                      (SELECT group_concat(substr(lower(hex(i.image_hash)), 1, 8), '') FROM artist_image i WHERE i.artist_id = al.artist_id) AS \"pictured: String\"\n               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0\n               WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))",
+  "query": "SELECT al.artist_id AS \"id!: i64\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\",\n                      (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0 AND r.owned = 1) AS \"albums!: i64\",\n                      (SELECT group_concat(substr(lower(hex(i.image_hash)), 1, 8) || substr(i.source, 1, 2), '') FROM artist_image i WHERE i.artist_id = al.artist_id) AS \"pictured: String\"\n               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0\n               WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       true
     ]
   },
-  "hash": "ef185e3a4ca4a22a6c730e49fcab7abe26293142902631960d61dfca7a58c4e5"
+  "hash": "1d607158be6ff7ab6d9bb97a00c2c978eb6c28533bd52e3711f605764dc620d6"
 }

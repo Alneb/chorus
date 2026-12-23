@@ -40,6 +40,13 @@ impl Op {
     pub const fn set(on: bool) -> Self {
         if on { Self::Upsert } else { Self::Delete }
     }
+
+    const fn other(self) -> Self {
+        match self {
+            Self::Upsert => Self::Delete,
+            Self::Delete => Self::Upsert,
+        }
+    }
 }
 
 /// One entry of the change log. Deserialisable because the store reads its own log back
@@ -196,6 +203,31 @@ impl Change {
             Self::Listen { .. } => Scope::Scrobble,
             Self::Request { .. } => Scope::Capture,
         }
+    }
+
+    /// The change that takes this one back (the same entity, the other [`Op`]); `None` for a kind that only
+    /// ever says "look again".
+    pub const fn opposite(self) -> Option<Self> {
+        Some(match self {
+            Self::Artist { id, op } => Self::Artist { id, op: op.other() },
+            Self::Release { id, op } => Self::Release { id, op: op.other() },
+            Self::Recording { id, op } => Self::Recording { id, op: op.other() },
+            Self::Playlist { user, id, op } => Self::Playlist { user, id, op: op.other() },
+            Self::Like { user, recording, op } => Self::Like { user, recording, op: op.other() },
+            Self::AlbumStar { user, group, op } => Self::AlbumStar { user, group, op: op.other() },
+            Self::ArtistStar { user, artist, op } => Self::ArtistStar { user, artist, op: op.other() },
+            Self::Rating { user, target, op } => Self::Rating { user, target, op: op.other() },
+            Self::Exclusion { user, target, op } => Self::Exclusion { user, target, op: op.other() },
+            Self::Listen { user, id, op } => Self::Listen { user, id, op: op.other() },
+            Self::Device { user, id, op } => Self::Device { user, id, op: op.other() },
+            Self::Request { user, id, op } => Self::Request { user, id, op: op.other() },
+            Self::Assets { .. }
+            | Self::Queue { .. }
+            | Self::Settings { .. }
+            | Self::CopyPin { .. }
+            | Self::CopyRules { .. }
+            | Self::Alerts { .. } => return None,
+        })
     }
 
     /// The stable wire name of the entity kind, stored in the `change` table's `entity` column.

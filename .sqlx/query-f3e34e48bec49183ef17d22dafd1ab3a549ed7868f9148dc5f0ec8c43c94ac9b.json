@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO download (recording_id, user_id, state, attempts, next_at, asked_at, format)\n                 SELECT id, ?1, 'waiting', 0, ?2, ?2, ?4 FROM recording WHERE id = ?3\n                   AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = ?3 AND c.kind = 'local' AND c.status = 'present')\n                   AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = ?3 AND c.kind = 'remote' AND c.status = 'present')\n                 ON CONFLICT (recording_id) DO UPDATE SET user_id = excluded.user_id, state = 'waiting', attempts = 0, reason = NULL, path = NULL,\n                   dir_id = NULL, file_path = NULL, service = NULL,\n                   next_at = excluded.next_at, asked_at = excluded.asked_at, format = excluded.format,\n                   finished_at = NULL\n                 WHERE state IN ('failed','done') OR (state = 'waiting' AND attempts > 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "f3e34e48bec49183ef17d22dafd1ab3a549ed7868f9148dc5f0ec8c43c94ac9b"
+}

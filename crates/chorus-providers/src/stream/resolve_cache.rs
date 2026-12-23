@@ -81,7 +81,8 @@ impl ResolveCache {
 
     /// Whether somebody resolves `r` right now.
     pub fn in_flight(&self, r: &StreamRef) -> bool {
-        self.lock().flights.contains_key(r)
+        // One dropped half-way leaves its lock behind: held by nobody, it says nothing.
+        self.lock().flights.get(r).is_some_and(|f| Arc::strong_count(f) > 1)
     }
 
     /// Drop `r`'s lock once nobody holds it.
@@ -155,5 +156,10 @@ mod tests {
         drop((a, b));
         c.land(&r);
         assert!(c.lock().flights.is_empty());
+        // Whoever resolved it was dropped half-way and landed nothing.
+        let left = c.flight(&r);
+        assert!(c.in_flight(&r));
+        drop(left);
+        assert!(!c.in_flight(&r));
     }
 }

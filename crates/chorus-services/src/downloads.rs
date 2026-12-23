@@ -10,7 +10,7 @@
 //! it is, and stops it when it is cancelled. Who shows any of it is told when it changes
 //! ([`Downloads::changes`], [`Board::subscribe`]; docs/REFACTOR-downloads-live.md).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -603,9 +603,12 @@ impl Fetcher {
             warn!(stage = "download", file = %f.path, "a downloaded file is gone before a scan saw it");
             tx.download_failed(f.song, "its file was moved or deleted before a scan saw it", None).await?;
         }
+        // A song joined with another here is that other one for the rest of the list.
+        let mut joined: HashMap<Id<Recording>, Id<Recording>> = HashMap::new();
         for f in found {
-            tx.download_done(f.song).await?;
-            if let Some(file) = f.found.filter(|file| *file != f.song) {
+            let song = now_in(&joined, f.song);
+            tx.download_done(song).await?;
+            if let Some(file) = f.found.map(|file| now_in(&joined, file)).filter(|file| *file != song) {
                 let why = Decision {
                     actor: Actor::Auto,
                     evidence: vec![Evidence::Download],
@@ -613,7 +616,8 @@ impl Fetcher {
                     scorer: None,
                     features: None,
                 };
-                tx.merge(MergeKind::Recording, f.song.raw(), file.raw(), &why).await?;
+                tx.merge(MergeKind::Recording, song.raw(), file.raw(), &why).await?;
+                joined.insert(song, file);
             }
         }
         tx.commit().await?;
@@ -777,6 +781,14 @@ fn tag(
     tag.save_to_path(path, WriteOptions::default()).map_err(later)
 }
 
+/// The song `song` is after these joins.
+fn now_in(joined: &HashMap<Id<Recording>, Id<Recording>>, mut song: Id<Recording>) -> Id<Recording> {
+    while let Some(into) = joined.get(&song) {
+        song = *into;
+    }
+    song
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -833,6 +845,56 @@ mod tests {
         assert_eq!(placed(None), format!("{folder}/04 What is Life.opus"));
         assert_eq!(placed(Some(1)), format!("{folder}/04 What is Life.opus"));
         assert_eq!(placed(Some(2)), format!("{folder}/1-04 What is Life.opus"), "the first disc of two");
+    }
+
+    /// A scan took a downloaded file for a song whose own downloaded file it took for a third one:
+    /// the first join takes away what the second one was to join with, and every later pass did the same.
+    #[tokio::test]
+    async fn filed_songs_found_as_one_another_all_come_in() {
+        use chorus_domain::audio::Codec;
+        use chorus_store::testutil::{DIR, add_file, artist, file, store};
+
+        let (store, dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("me").unwrap(), false).await.unwrap();
+        let mut songs = Vec::new();
+        for (id, title) in [("4IJI6soiQhI", "Middle"), ("tIOBLlehkpA", "First")] {
+            let new = chorus_store::NewStream {
+                stream: format!("ytmusic:{id}").parse().unwrap(),
+                title: title.into(),
+                artists: vec![artist("Nobody")],
+                album: None,
+                year: None,
+                duration: None,
+                place: chorus_store::TrackPlace::default(),
+            };
+            songs.push(tx.materialise_stream(&new).await.unwrap().recording);
+        }
+        assert_eq!(tx.ask_downloads(user, &songs, None).await.unwrap(), 2);
+        tx.commit().await.unwrap();
+        let (middle, first) = (songs[0], songs[1]);
+        let (taken, _) = add_file(&store, &file("a.opus", "One", 1, Codec::Opus)).await;
+        let (third, _) = add_file(&store, &file("b.opus", "Two", 2, Codec::Opus)).await;
+        let mut tx = store.write().await.unwrap();
+        let why = Decision { actor: Actor::Auto, evidence: Vec::new(), confidence: None, scorer: None, features: None };
+        tx.merge(MergeKind::Recording, taken.raw(), middle.raw(), &why).await.unwrap();
+        for (song, name) in [(middle, "b.opus"), (first, "a.opus")] {
+            let path = dir.path().join(name).to_string_lossy().into_owned();
+            let at = FiledAt { dir: DIR, file: LibPath::existing(name).unwrap(), path, service: Service::YouTubeMusic };
+            assert!(tx.download_filed(song, &at).await.unwrap());
+        }
+        tx.commit().await.unwrap();
+        let found = store.filed_downloads().await.unwrap().into_iter().map(|f| (f.song, f.found));
+        assert_eq!(found.collect::<Vec<_>>(), [(middle, Some(third)), (first, Some(middle))]);
+
+        let transcoder = Transcoder::new("ffmpeg", dir.path().join("transcodes"), 0).unwrap();
+        let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+        let fetcher =
+            Fetcher::new(store.clone(), Discover::new(Vec::new(), None), transcoder, art, Scans::new(store.clone()));
+        fetcher.take_in().await.unwrap();
+        assert_eq!(store.filed_downloads().await.unwrap(), []);
+        let rows = store.downloads(10).await.unwrap();
+        assert!(rows.iter().all(|r| (r.recording, r.state) == (third, DownloadState::Done)), "{rows:?}");
     }
 
     fn dir(path: &Path, enabled: bool) -> LibraryDirRow {

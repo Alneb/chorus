@@ -62,8 +62,41 @@ async fn cut(State(asked): State<Asked>, headers: HeaderMap) -> Response {
         .into_response()
 }
 
+/// Longer than one request asks for.
+fn long_song() -> Vec<u8> {
+    (0..=fetch::PART + 70_000).map(|i| u8::try_from(i % 251).unwrap()).collect()
+}
+
+/// The bytes asked for, without saying how long the file is.
+async fn untold(headers: HeaderMap) -> Response {
+    let song = long_song();
+    let Some(ByteRange::From { start, end: Some(end) }) =
+        headers.get(header::RANGE).and_then(|r| ByteRange::parse(r.to_str().unwrap()))
+    else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let (start, end) = (usize::try_from(start).unwrap(), usize::try_from(end).unwrap().min(song.len() - 1));
+    if start >= song.len() {
+        return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, "bytes */*")]).into_response();
+    }
+    let range = format!("bytes {start}-{end}/*");
+    (StatusCode::PARTIAL_CONTENT, [(header::CONTENT_RANGE, range)], song[start..=end].to_vec()).into_response()
+}
+
+/// The first 30,000 bytes of the song, then nothing more under this address.
+async fn half(headers: HeaderMap) -> Response {
+    if headers.get(header::RANGE).is_none_or(|r| !r.to_str().unwrap().starts_with("bytes=0-")) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let range = format!("bytes 0-29999/{LEN}");
+    (StatusCode::PARTIAL_CONTENT, [(header::CONTENT_RANGE, range)], song()[..30_000].to_vec()).into_response()
+}
+
 async fn serve(asked: Asked) -> String {
     let app = Router::new()
+        .route("/untold", get(untold))
+        .route("/half", get(half))
+        .route("/another", get(|| async { vec![7u8; LEN + 5_000] }))
         .route("/cut", get(cut))
         .route("/gone", get(|| async { StatusCode::FORBIDDEN }))
         .route("/whole", get(|| async { song() }))
@@ -184,4 +217,28 @@ async fn a_url_is_not_asked_before_it_is_available() {
     let o = open_at(url.clone(), url, ByteRange::WHOLE, Some(UnixMs(now().0 + 400))).await.unwrap();
     assert!(t.elapsed() >= Duration::from_millis(350));
     assert_eq!(read(o).await.unwrap().len(), LEN);
+}
+
+#[tokio::test]
+async fn a_song_whose_length_nobody_says_comes_to_its_end() {
+    let url = format!("{}/untold", serve(Asked::default()).await);
+    let o = open(url.clone(), url.clone(), ByteRange::WHOLE).await.unwrap();
+    assert_eq!((o.start, o.end, o.total), (0, None, None));
+    let got = read(o).await.unwrap();
+    assert!(got == long_song(), "{} bytes of {}", got.len(), long_song().len());
+    let past = ByteRange::From { start: 100, end: Some(fetch::PART * 3) };
+    let got = read(open(url.clone(), url, past).await.unwrap()).await.unwrap();
+    assert!(got == long_song()[100..], "{} bytes", got.len());
+}
+
+/// The address that takes over from a dead one may lead to another file (another format): its bytes
+/// don't go on where the first one's stopped.
+#[tokio::test]
+async fn two_files_are_never_joined_into_one_song() {
+    let base = serve(Asked::default()).await;
+    let half = format!("{base}/half");
+    let same = open(half.clone(), format!("{base}/cut"), ByteRange::WHOLE).await.unwrap();
+    assert_eq!(read(same).await.unwrap(), song());
+    let other = open(half, format!("{base}/another"), ByteRange::WHOLE).await.unwrap();
+    assert!(read(other).await.is_err());
 }
