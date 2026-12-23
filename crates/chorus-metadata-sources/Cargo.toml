@@ -34,6 +34,8 @@ fanart = ["web"]
 # Similar artists.
 listenbrainz = ["web"]
 wikidata = ["web"]
+# The map of music, a file (docs/design/RADIO.md).
+map = ["dep:sqlx"]
 
 [dev-dependencies]
 tempfile = "3"

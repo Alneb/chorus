@@ -14,6 +14,9 @@ pub mod discogs;
 pub mod fanart;
 #[cfg(feature = "listenbrainz")]
 pub mod listenbrainz;
+/// The map of music around an artist, from a file.
+#[cfg(feature = "map")]
+pub mod music_map;
 #[cfg(feature = "musicbrainz")]
 pub mod musicbrainz;
 #[cfg(feature = "web")]

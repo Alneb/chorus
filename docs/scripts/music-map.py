@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""Make the map of music a radio uses (docs/design/RADIO.md): who is played by the same people.
+
+    music-map.py listens WORK --files 60     # ListenBrainz's public dump: what people play (0.5 GB each, one at a time)
+    music-map.py artists WORK                # MusicBrainz's public dump: genres and countries (streamed, ~2 GB)
+    music-map.py build WORK map.db           # the map: about 100 MB
+    chorusd serve --music-map map.db
+
+Each step can be stopped and started again. Nothing of this server or its users goes in: the map holds counts
+over many thousands of strangers, and no person of the dump can be told from it (an artist needs 8 listeners, a
+nearness 4 in common).
+
+Needs python3 with numpy, scipy and pyarrow; about 4 GB of memory for 60 files.
+Data: ListenBrainz (CC0) and MusicBrainz (CC0; tags CC BY-NC-SA 3.0), https://metabrainz.org/datasets
+"""
+
+import argparse
+import importlib.util
+import json
+import os
+import random
+import re
+import sqlite3
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.request
+from pathlib import Path
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "3")
+
+SCHEMA_VERSION = "1"
+AGENT = "chorus-music-map/1 (a public dataset reader)"
+DUMPS = "https://data.metabrainz.org/pub/musicbrainz"
+# A song counts for somebody who played it twice: once is an accident.
+PLAYED = 2
+# People with fewer artists than this say nothing about who belongs together.
+PERSON_ARTISTS = 30
+# An artist needs this many listeners, a pair this many in common, and more than chance gives.
+LISTENERS, IN_COMMON, ABOVE_CHANCE = 8, 4, 2.5
+FACTORS = 96
+# How near two artists are: by the songs people share, and by the pattern behind them (which also finds pairs few
+# people share). Chosen on people who were left out.
+BY_SONGS, BY_PATTERN = 0.65, 0.35
+NEAR_KEPT, SONGS_KEPT = 80, 12
+
+LANGUAGE_OF_COUNTRY = {
+    "es": "ES MX AR CL CO PE VE UY CU DO EC GT BO PY CR PA PR NI HN SV", "it": "IT SM", "fr": "FR", "de": "DE AT",
+    "pt": "BR PT AO", "en": "US GB AU NZ IE", "sv": "SE", "no": "NO", "da": "DK", "fi": "FI", "nl": "NL", "pl": "PL",
+    "ru": "RU", "ja": "JP", "ko": "KR", "zh": "CN TW HK", "tr": "TR", "el": "GR", "hu": "HU", "cs": "CZ", "ro": "RO",
+}  # fmt: skip
+COUNTRY = {c: language for language, all_ in LANGUAGE_OF_COUNTRY.items() for c in all_.split()}
+# Tags that name what is sung in, said by people: they beat the country.
+TAG_LANGUAGE = {
+    "spanish": "es", "rock en español": "es", "rock urbano": "es", "cantautor": "es", "italian": "it",
+    "canzone d'autore": "it", "cantautori": "it", "french": "fr", "chanson": "fr", "chanson française": "fr",
+    "german": "de", "deutschrock": "de", "neue deutsche welle": "de", "portuguese": "pt", "mpb": "pt", "fado": "pt",
+    "catalan": "ca", "basque": "eu", "galician": "gl", "english": "en", "japanese": "ja", "korean": "ko", "k-pop": "ko",
+    "j-pop": "ja", "instrumental": "", "swedish": "sv", "russian": "ru", "polish": "pl",
+}  # fmt: skip
+OTHER_VERSION = re.compile(
+    r"\b(live|vivo|directo|demo|remix|karaoke|instrumental|interlude|skit|intro|outro|commentary|edit|dal vivo|version|versión)\b",
+    re.IGNORECASE,
+)
+
+
+def say(*what: object) -> None:
+    print(time.strftime("%H:%M:%S"), *what, flush=True)
+
+
+def ask(url: str, start: int | None = None, end: int | None = None) -> bytes:
+    headers = {"User-Agent": AGENT}
+    if start is not None:
+        headers["Range"] = f"bytes={start}-{end}"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
+        return r.read()
+
+
+def name_keys():
+    """chorus's own name rules (catalogue-prepare.py), so that the map finds an artist by name as the library does."""
+    path = Path(__file__).with_name("catalogue-prepare.py")
+    spec = importlib.util.spec_from_file_location("catalogue_prepare", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["catalogue_prepare"] = module
+    spec.loader.exec_module(module)
+    return module.artist_key, module.text_key
+
+
+# ── listens: people × songs, one file of the dump after another ───────────────────────────────────
+
+
+def dump_url() -> str:
+    """The newest full export for Spark: one tar of Parquet files, each with some hundred people's whole history."""
+    root = f"{DUMPS}/listenbrainz/fullexport/"
+    folders = sorted(re.findall(r'href="(listenbrainz-dump-[^"/]+-full)/"', ask(root).decode()))
+    for folder in reversed(folders):
+        files = re.findall(r'href="(listenbrainz-spark-dump-[^"]+\.tar)"', ask(f"{root}{folder}/").decode())
+        if files:
+            return f"{root}{folder}/{files[0]}"
+    raise SystemExit("no full export found")
+
+
+def files_of(url: str) -> list[tuple[str, int, int]]:
+    """The tar's files, by their headers alone: name, where it begins, its size."""
+    out, at = [], 0
+    while True:
+        head = ask(url, at, at + 511)
+        if len(head) < 512 or not head.strip(b"\0"):
+            return out
+        info = tarfile.TarInfo.frombuf(head, "utf-8", "surrogateescape")
+        if info.isreg() and info.name.endswith(".parquet"):
+            out.append((Path(info.name).name, at + 512, info.size))
+        at += 512 + (info.size + 511) // 512 * 512
+
+
+def listens(work: Path, files: int, room: float) -> None:
+    index = work / "files.json"
+    if not index.exists():
+        url = dump_url()
+        index.write_text(json.dumps({"url": url, "files": files_of(url)}))
+    known = json.loads(index.read_text())
+    order = list(known["files"])
+    random.Random(7).shuffle(order)
+    for n, (name, at, size) in enumerate(order[:files], 1):
+        stem = name.removesuffix(".parquet")
+        if (work / f"song-{stem}.parquet").exists():
+            continue
+        disk = os.statvfs(work)
+        if disk.f_bavail * disk.f_frsize < room * 1e9:
+            raise SystemExit(f"less than {room} GB free: stopped after {n - 1} files")
+        raw = work / f"raw-{name}"
+        for _ in range(8):
+            have = raw.stat().st_size if raw.exists() else 0
+            if have >= size:
+                break
+            with raw.open("ab") as f:
+                reach = f"{at + have}-{at + size - 1}"
+                slow = ["--speed-limit", "20000", "--speed-time", "30"]
+                subprocess.run(["curl", "-sf", "-A", AGENT, *slow, "-r", reach, known["url"]], stdout=f, check=False)
+        if raw.stat().st_size != size:
+            raise SystemExit(f"{name} did not arrive whole: start again to go on")
+        # In its own process: Arrow keeps the memory of what it read.
+        subprocess.run([sys.executable, __file__, "count", str(work), stem], check=True)
+        raw.unlink()
+        say(f"{n} of {files} files")
+
+
+def count(work: Path, stem: str) -> None:
+    """One file of listens -> song-<k> (person, song, plays) and art-<k> (song, artist, names)."""
+    import numpy as np
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    pa.set_memory_pool(pa.system_memory_pool())
+    file = pq.ParquetFile(work / f"raw-{stem}.parquet")
+    columns = ["user_id", "recording_mbid", "artist_credit_mbids", "artist_name", "recording_name"]
+    songs, pairs = None, []
+    seen: dict[str, int] = {}
+    for group in range(file.metadata.num_row_groups):
+        t = file.read_row_group(group, columns=columns)
+        credited = pc.greater(pc.fill_null(pc.list_value_length(t["artist_credit_mbids"]), 0), 0)
+        t = t.filter(pc.and_(pc.is_valid(t["recording_mbid"]), credited))
+        r = t["recording_mbid"].combine_chunks().dictionary_encode()
+        place = np.fromiter((seen.setdefault(x, len(seen)) for x in r.dictionary.to_pylist()), np.int64)
+        first = np.unique(r.indices.to_numpy(), return_index=True)[1]
+        few = t.take(pa.array(first))
+        few = pa.table({"r": few["recording_mbid"], "a": pc.list_element(few["artist_credit_mbids"], 0),
+                        "n": few["artist_name"], "t": few["recording_name"],
+                        "s": pa.array(place[r.indices.to_numpy()[first]])})  # fmt: skip
+        songs = few if songs is None else pa.concat_tables([songs, few])
+        key = (t["user_id"].to_numpy().astype(np.int64) << 32) | place[r.indices.to_numpy()]
+        pairs.append(np.unique(key, return_counts=True))
+    s = songs["s"].to_numpy()
+    songs = songs.take(pa.array(np.unique(s, return_index=True)[1])).drop_columns(["s"])
+    key, plays = (np.concatenate(x) for x in zip(*pairs, strict=True))
+    key, back = np.unique(key, return_inverse=True)
+    plays = np.bincount(back, plays).astype(np.int32)
+    counted = pa.table({"u": (key >> 32).astype(np.int32), "s": (key & 0xFFFFFFFF).astype(np.int32), "p": plays})
+    for kind, table in (("art", songs), ("song", counted)):
+        pq.write_table(table, work / f"{kind}-{stem}.tmp", compression="zstd")
+        (work / f"{kind}-{stem}.tmp").rename(work / f"{kind}-{stem}.parquet")
+
+
+# ── artists: genres and languages, by MusicBrainz's people ─────────────────────────────────────────
+
+
+def language(tags: list[str], country: str) -> list[str]:
+    said = {TAG_LANGUAGE[t] for t in tags if t in TAG_LANGUAGE}
+    if said:
+        return sorted(said - {""})
+    return [COUNTRY[country]] if country in COUNTRY else []
+
+
+def strongest(votes: dict[str, int]) -> list[str]:
+    """What several people say; one vote among many is a joke or a mistake."""
+    top = max(votes.values(), default=0)
+    return [g for g, n in sorted(votes.items(), key=lambda g: (-g[1], g[0])) if n * 4 >= top][:6]
+
+
+def artists(work: Path) -> None:
+    root = f"{DUMPS}/data/json-dumps"
+    latest = ask(f"{root}/LATEST").decode().strip()
+    fetch = subprocess.Popen(["curl", "-sfL", "-A", AGENT, f"{root}/{latest}/artist.tar.xz"], stdout=subprocess.PIPE)
+    lines = subprocess.Popen(["tar", "xJO", "mbdump/artist"], stdin=fetch.stdout, stdout=subprocess.PIPE)
+    kept = 0
+    with (work / "artists.tmp").open("w") as out:
+        for line in lines.stdout:
+            a = json.loads(line)
+            votes = {g["name"]: g["count"] for g in a.get("genres") or [] if g["count"] > 0}
+            tags = [t["name"] for t in a.get("tags") or [] if t["count"] > 0]
+            area = a.get("area") or {}
+            where = area.get("iso-3166-1-codes") or [c[:2] for c in area.get("iso-3166-2-codes") or []] or [a.get("country") or ""]
+            genres, languages = strongest(votes), language(tags, where[0])
+            if genres or languages:
+                kept += 1
+                print(a["id"], "|".join(genres), "|".join(languages), sep="\t", file=out)
+    if lines.wait() or fetch.wait():
+        raise SystemExit("the artists did not arrive whole")
+    (work / "artists.tmp").rename(work / "artists.tsv")
+    say(kept, "artists with a genre or a language")
+
+
+# ── build ──────────────────────────────────────────────────────────────────────────────────────────
+
+
+def read_people(work: Path, stems: list[str]):
+    """People × artists: how much of each they play, the logarithm of every song's plays summed up."""
+    import numpy as np
+    import pyarrow.parquet as pq
+    import scipy.sparse as sp
+
+    ids: dict[str, int] = {}
+    names: dict[int, str] = {}
+    rows, people = [], 0
+    for stem in stems:
+        art = pq.read_table(work / f"art-{stem}.parquet", columns=["a", "n"])
+        a = art["a"].combine_chunks().dictionary_encode()
+        lut = np.fromiter((ids.setdefault(x or "", len(ids)) for x in a.dictionary.to_pylist()), np.int64)
+        artist = lut[a.indices.to_numpy(zero_copy_only=False)]
+        first = np.unique(artist, return_index=True)[1]
+        for i, name in zip(artist[first].tolist(), art["n"].take(first).to_pylist(), strict=True):
+            names.setdefault(i, name or "")
+        t = pq.read_table(work / f"song-{stem}.parquet")
+        u, s, p = (t[c].to_numpy() for c in "usp")
+        u, s, p = (x[p >= PLAYED] for x in (u, s, p))
+        who, u = np.unique(u, return_inverse=True)
+        key = (u.astype(np.int64) + people) * (1 << 32) + artist[s]
+        key, back = np.unique(key, return_inverse=True)
+        rows.append((key, np.bincount(back, np.log1p(p)).astype(np.float32)))
+        people += len(who)
+    key, weight = (np.concatenate(x) for x in zip(*rows, strict=True))
+    x = sp.csr_matrix((weight, (key >> 32, key & 0xFFFFFFFF)), (people, len(ids)))
+    return x[np.diff(x.indptr) >= PERSON_ARTISTS], ids, names
+
+
+def called(work: Path, stems: list[str], place: dict[str, int]) -> dict[int, str]:
+    """What most songs of an artist call them, without whom a song has along."""
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    songs: dict[tuple[int, str], int] = {}
+    for stem in stems:
+        t = pq.read_table(work / f"art-{stem}.parquet", columns=["a", "n"])
+        t = t.set_column(1, "n", pc.replace_substring_regex(t["n"], r"(?i)\s+[(\[]?(feat|ft|featuring)\b.*", ""))
+        for row in t.group_by(["a", "n"]).aggregate([([], "count_all")]).to_batches():
+            for a, n, count_ in zip(*(row.column(c).to_pylist() for c in ("a", "n", "count_all")), strict=True):
+                if n and a in place:
+                    songs[place[a], n] = songs.get((place[a], n), 0) + count_
+    best: dict[int, tuple[int, str]] = {}
+    for (i, n), count_ in songs.items():
+        best[i] = max(best.get(i, (0, "")), (count_, n))
+    return {i: n for i, (_, n) in best.items()}
+
+
+def best_songs(db: sqlite3.Connection, work: Path, stems: list[str], place: dict[str, int]) -> None:
+    """How many people play each song, by artist and title; the takes on stage and the like are left out."""
+    import numpy as np
+    import pyarrow.parquet as pq
+
+    count_ = "INSERT INTO heard VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET listeners = listeners + excluded.listeners"
+    for stem in stems:
+        art = pq.read_table(work / f"art-{stem}.parquet", columns=["a", "t"])
+        t = pq.read_table(work / f"song-{stem}.parquet", columns=["s", "p"])
+        s = t["s"].to_numpy()[t["p"].to_numpy() >= PLAYED]
+        heard = np.bincount(s, minlength=art.num_rows)
+        some = np.flatnonzero(heard)
+        few = art.take(some)
+        rows = zip(few["a"].to_pylist(), few["t"].to_pylist(), heard[some].tolist(), strict=True)
+        known = ((place[a], re.sub(r"\s*[(\[].*|\s+-\s+.*", "", t).strip() or t, n)
+                 for a, t, n in rows if a in place and t and not OTHER_VERSION.search(t))  # fmt: skip
+        db.executemany(count_, known)
+        db.commit()
+
+
+def songs_of(db: sqlite3.Connection, artist: int, text_key) -> list[str]:
+    """The artist's songs with the most listeners, one of each name."""
+    merged: dict[str, list] = {}
+    for title, n in db.execute("SELECT title, listeners FROM heard WHERE artist = ? ORDER BY listeners DESC", (artist,)):
+        merged.setdefault(text_key(title), [title, 0])[1] += n
+    best = sorted(merged.values(), key=lambda x: (-x[1], x[0]))[:SONGS_KEPT]
+    return [t for t, n in best if n >= 2]
+
+
+def nearest(x):
+    """For each artist the nearest others and how near they are, 1 being as near as a very near one is."""
+    import numpy as np
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import svds
+
+    people, artists = x.shape
+    listeners = np.diff(x.tocsc().indptr).astype(np.float32)
+    # Nobody's taste counts for more because they play much.
+    much = 1 / np.sqrt(np.maximum(np.diff(x.indptr), 1) / PERSON_ARTISTS)
+    y = x.tocsc()
+    length = np.sqrt(np.asarray(y.multiply(y).sum(0)).ravel())
+    y = (y @ sp.diags(1 / (length + 0.6))).tocsc().astype(np.float32)
+    _, strength, v = svds((sp.diags(much.astype(np.float32)) @ y).tocsr(), k=min(FACTORS, artists - 1), random_state=1)
+    v = v.T * np.sqrt(strength)
+    v = (v / (np.linalg.norm(v, axis=1, keepdims=True) + 1e-9)).astype(np.float32)
+    ones = x.tocsc().copy()
+    ones.data[:] = 1
+    yt, ones_t = y.T.tocsr(), ones.T.tocsr()
+
+    def of_best(z):
+        z = np.maximum(z, 0)
+        best = np.partition(z, -15, axis=0)[-15]
+        return z / np.maximum(best, 1e-6)
+
+    for at in range(0, artists, 200):
+        these = np.arange(at, min(at + 200, artists))
+        if at % 10_000 == 0:
+            say(f"{at} of {artists} artists")
+        songs = (yt @ y[:, these]).toarray()
+        both = (ones_t @ ones[:, these]).toarray()
+        chance = np.outer(listeners, listeners[these] / np.float32(people))
+        sure = (both >= IN_COMMON) & ((both - 1.3 * np.sqrt(both)) / (chance + 0.3) >= ABOVE_CHANCE)
+        near = of_best(songs) * np.float32(BY_SONGS) + of_best(v @ v[these].T) * np.float32(BY_PATTERN)
+        near[~sure] = 0
+        near[these, np.arange(len(these))] = 0
+        for i, a in enumerate(these.tolist()):
+            row = near[:, i]
+            top = np.argpartition(-row, NEAR_KEPT)[:NEAR_KEPT] if artists > NEAR_KEPT else np.arange(artists)
+            top = top[np.argsort(-row[top])]
+            top = top[row[top] > 0.05]
+            yield a, top.astype(np.int32), row[top]
+
+
+def build(work: Path, out: Path, most: int | None, least: int = LISTENERS) -> None:
+    import numpy as np
+
+    artist_key, text_key = name_keys()
+    stems = sorted(p.stem.removeprefix("song-") for p in work.glob("song-*.parquet"))
+    stems = [s for s in stems if (work / f"art-{s}.parquet").exists()][:most]
+    x, ids, names = read_people(work, stems)
+    listeners = np.diff(x.tocsc().indptr)
+    kept = np.flatnonzero(listeners >= least)
+    by_place = {i: a for a, i in ids.items()}
+    kept = np.array([i for i in kept.tolist() if by_place[i] and artist_key(names.get(i, "")) not in ("", "various artists")])
+    x = x[:, kept].tocsr()
+    say(len(stems), "files:", x.shape[0], "people,", x.shape[1], "artists")
+    mbids = [by_place[i] for i in kept.tolist()]
+    place = {a: i for i, a in enumerate(mbids)}
+    known = {}
+    if (work / "artists.tsv").exists():
+        for line in (work / "artists.tsv").open():
+            a, genres, languages = line.rstrip("\n").split("\t")
+            if a in place:
+                known[place[a]] = ([g for g in genres.split("|") if g], [w for w in languages.split("|") if w])
+    say(len(known), "of them with a genre or a language")
+    near = {a: (others, shares) for a, others, shares in nearest(x)}
+    people, listeners = x.shape[0], listeners[kept]
+    del x
+    say(sum(len(others) for others, _ in near.values()), "nearnesses")
+
+    new = out.with_suffix(".tmp")
+    new.unlink(missing_ok=True)
+    db = sqlite3.connect(new)
+    db.executescript("""
+        PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA temp_store = FILE;
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+        CREATE TABLE artist (id INTEGER PRIMARY KEY, mbid TEXT NOT NULL, key TEXT NOT NULL, name TEXT NOT NULL,
+            listeners INTEGER NOT NULL, genres TEXT NOT NULL, languages TEXT NOT NULL);
+        CREATE TABLE near (artist INTEGER NOT NULL, place INTEGER NOT NULL, other INTEGER NOT NULL, share REAL NOT NULL,
+            PRIMARY KEY (artist, place)) WITHOUT ROWID;
+        CREATE TABLE song (artist INTEGER NOT NULL, place INTEGER NOT NULL, title TEXT NOT NULL,
+            PRIMARY KEY (artist, place)) WITHOUT ROWID;
+        CREATE TEMP TABLE heard (artist INTEGER NOT NULL, title TEXT NOT NULL, listeners INTEGER NOT NULL,
+            PRIMARY KEY (artist, title)) WITHOUT ROWID;""")
+    best_songs(db, work, stems, place)
+    say("songs counted")
+    names = {i: names[k] for i, k in enumerate(kept.tolist())} | called(work, stems, place)
+    many = lambda x: json.dumps(x, ensure_ascii=False)
+    for i, mbid in enumerate(mbids):
+        genres, languages = known.get(i, ([], []))
+        if not genres:
+            # What several of the nearest are, most likely it is too.
+            votes: dict[str, int] = {}
+            for b in near[i][0][:14].tolist():
+                for g in known.get(b, ([], []))[0]:
+                    votes[g] = votes.get(g, 0) + 1
+            genres = [g for g, n in sorted(votes.items(), key=lambda g: (-g[1], g[0])) if n >= 4][:3]
+        name = names[i]
+        row = (i + 1, mbid, artist_key(name), name, int(listeners[i]), many(genres), many(languages))
+        db.execute("INSERT INTO artist VALUES (?, ?, ?, ?, ?, ?, ?)", row)
+        db.executemany("INSERT INTO near VALUES (?, ?, ?, ?)", [(i + 1, p, b + 1, round(n, 3)) for p, (b, n) in enumerate(zip(near[i][0].tolist(), near[i][1].tolist(), strict=True))])
+        db.executemany("INSERT INTO song VALUES (?, ?, ?)", [(i + 1, p, t) for p, t in enumerate(songs_of(db, i, text_key))])
+    meta = {"schema_version": SCHEMA_VERSION, "artists": len(mbids), "listeners": people, "files": len(stems),
+            "made": time.strftime("%Y-%m-%d"), "from": "ListenBrainz, MusicBrainz"}  # fmt: skip
+    db.executemany("INSERT INTO meta VALUES (?, ?)", [(k, str(v)) for k, v in meta.items()])
+    db.executescript("CREATE UNIQUE INDEX artist_by_mbid ON artist(mbid); CREATE INDEX artist_by_key ON artist(key); ANALYZE;")
+    db.commit()
+    db.execute("VACUUM")
+    db.close()
+    new.rename(out)
+    say(out, round(out.stat().st_size / 1e6), "MB")
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    step = p.add_subparsers(dest="step", required=True)
+    one = step.add_parser("listens", help="fetch and count what people play")
+    one.add_argument("work", type=Path)
+    one.add_argument("--files", type=int, default=60, help="of 256; each has some hundred people (default 60)")
+    one.add_argument("--room", type=float, default=10, help="stop when less than this many GB are free")
+    two = step.add_parser("artists", help="fetch genres and countries")
+    two.add_argument("work", type=Path)
+    three = step.add_parser("build", help="make the map")
+    three.add_argument("work", type=Path)
+    three.add_argument("out", type=Path)
+    three.add_argument("--files", type=int, help="use only so many")
+    three.add_argument("--listeners", type=int, default=LISTENERS, help="leave out artists with fewer: 40 makes it in minutes")
+    inner = step.add_parser("count")
+    inner.add_argument("work", type=Path)
+    inner.add_argument("stem")
+    a = p.parse_args()
+    if a.step != "build":
+        a.work.mkdir(parents=True, exist_ok=True)
+    match a.step:
+        case "listens":
+            listens(a.work, a.files, a.room)
+        case "count":
+            count(a.work, a.stem)
+        case "artists":
+            artists(a.work)
+        case "build":
+            build(a.work, a.out, a.files, a.listeners)
+
+
+if __name__ == "__main__":
+    main()
