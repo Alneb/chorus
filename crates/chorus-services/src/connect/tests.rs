@@ -259,6 +259,18 @@ fn a_device_that_does_not_answer_leaves_playback_where_it_was() {
 }
 
 #[test]
+fn a_player_that_leaves_during_a_handoff_leaves_its_position() {
+    let hub = Hub::new();
+    let (phone, desk, _) = phone_plays(&hub);
+    phone.pick(&hub, &desk, 2_000);
+    hub.leave(U, phone.conn, Departure::Closed, UnixMs(3_000));
+    hub.tick(U, UnixMs(2_000 + ANSWER_WITHIN_MS));
+    let after = view(&hub, 60_000);
+    assert_eq!((after.active, after.moving_to), (None, None));
+    assert_eq!((after.playing, after.position_ms), (false, 2_000), "nobody plays, so it stays where it was left");
+}
+
+#[test]
 fn music_goes_back_when_the_new_device_can_not_play_it() {
     let hub = Hub::new();
     let (mut phone, mut desk, _) = phone_plays(&hub);

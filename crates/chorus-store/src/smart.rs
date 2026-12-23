@@ -69,9 +69,17 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        rows.into_iter()
-            .map(|r| Ok(SmartPlaylist { id: Id::from_raw(r.id), owner: Id::from_raw(r.owner), rules: read(&r.rules)? }))
-            .collect()
+        // One playlist's rules that can't be read (written by a newer chorus) don't keep the others from filling.
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| match read(&r.rules) {
+                Ok(rules) => Some(SmartPlaylist { id: Id::from_raw(r.id), owner: Id::from_raw(r.owner), rules }),
+                Err(e) => {
+                    tracing::warn!(playlist = r.id, error = %e, "a smart playlist stays as it is");
+                    None
+                }
+            })
+            .collect())
     }
 
     /// The songs a person's smart playlists draw from, with what a rule can ask: the library's, and the
@@ -340,6 +348,28 @@ mod tests {
     use super::*;
     use crate::Place;
     use crate::testutil::{add_file, file, store};
+
+    #[tokio::test]
+    async fn rules_that_cannot_be_read_keep_only_their_own_playlist_from_filling() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user(&UserName::parse("owner").unwrap(), true).await.unwrap();
+        let rules = SmartRules {
+            rules: vec![Rule::Title { how: Text::Is, text: "archangel".into() }],
+            ..SmartRules::default()
+        };
+        let odd = tx.create_smart_playlist(user, None, "Odd", &rules).await.unwrap();
+        let good = tx.create_smart_playlist(user, None, "Good", &rules).await.unwrap();
+        sqlx::query("UPDATE playlist SET rules = '{\"rules\":[{\"field\":\"from tomorrow\"}]}' WHERE id = ?")
+            .bind(odd.raw())
+            .execute(tx.conn())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        assert!(store.smart_rules(odd).await.is_err());
+        let all = store.smart_playlists().await.unwrap();
+        assert_eq!(all.iter().map(|p| p.id).collect::<Vec<_>>(), [good]);
+    }
 
     #[tokio::test]
     async fn its_rules_fill_it_and_a_song_that_stays_keeps_its_entry() {

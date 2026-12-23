@@ -257,8 +257,11 @@ async fn deliver_somehow(
     let wanted = stand_in::Song { title: &song.title, artist: &song.artist, duration_ms: song.duration_ms };
     let Some(other) = media.discover.find_stand_in(&stream.stream, wanted).await else { return Err(refused.into()) };
     info!(refused = %stream.stream, by = %other, why = %refused, "another service plays the song");
-    // The first refusal says more than the second service's.
-    by(other).await.map_err(|_| refused.into())
+    by(other).await.map_err(|_| {
+        media.discover.stand_in_failed(&stream.stream, wanted);
+        // The first refusal says more than the second service's.
+        refused.into()
+    })
 }
 
 /// Plan the delivery of one chosen copy (the format selector), with the same wishes and rules.
