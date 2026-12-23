@@ -57,7 +57,7 @@ fun SettingsScreen() {
         }
       }
       Text("In your library", Modifier.padding(top = 18.dp, bottom = 8.dp), style = Type.heading)
-      Facts(asked<List<Told>>(Unit, emptyList()) { model.core.totals() }, 0.dp)
+      Facts(asked<List<Told>>(Unit, emptyList(), "totals") { model.core.totals() }, 0.dp)
       Text("chorus ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 18.dp), style = Type.small, color = soft)
     }
   }

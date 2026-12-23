@@ -29,7 +29,7 @@ fun Heaps(by: By) {
   val nav = LocalNav.current
   var way by rememberSaveable { mutableStateOf(BY_NAME) }
   var turned by rememberSaveable { mutableStateOf(false) }
-  Answered({ core.heaps(by) }, "Reading them…") { heaps, _ ->
+  Answered({ core.heaps(by) }, "Reading them…", "heaps $by") { heaps, _ ->
     val rows = remember(heaps, way, turned) {
       val sorted = if (way == BY_SONGS) heaps.sortedByDescending { it.size } else heaps
       if (turned) sorted.reversed() else sorted

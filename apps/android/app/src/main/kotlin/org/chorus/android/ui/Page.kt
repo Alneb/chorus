@@ -111,19 +111,21 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   val album = place is Place.Album || place is Place.Edition
   val nav = LocalNav.current
   val menus = LocalMenus.current
-  var all by remember { mutableStateOf(false) }
+  var all by rememberSaveable { mutableStateOf(false) }
   var words by rememberSaveable { mutableStateOf("") }
   val shown = remember(page, words) { rows(page, words) }
   val core = model.core
   val artist = (place as? Place.Artist)?.id
-  val known = asked<List<Listed>>(place, emptyList()) { artist?.let { core.popular(it) }.orEmpty() }
-  val elsewhere = asked<List<Cards>>(place, emptyList()) { artist?.let { core.elsewhere(it) }.orEmpty() }
-  val near = asked<List<Card>>(place, emptyList()) { artist?.let { core.related(it) }.orEmpty() }
-  val full = asked<WholeAlbum?>(page, null) { (place as? Place.Album)?.let { core.wholeAlbum(it.id) } }
+  // Under this name what the server says of it is kept until one comes back.
+  val id = Screen.Open(place).text()
+  val known = asked<List<Listed>>(place, emptyList(), "popular $id") { artist?.let { core.popular(it) }.orEmpty() }
+  val elsewhere = asked<List<Cards>>(place, emptyList(), "elsewhere $id") { artist?.let { core.elsewhere(it) }.orEmpty() }
+  val near = asked<List<Card>>(place, emptyList(), "near $id") { artist?.let { core.related(it) }.orEmpty() }
+  val full = asked<WholeAlbum?>(page, null, "whole $id") { (place as? Place.Album)?.let { core.wholeAlbum(it.id) } }
   val whole = full?.songs.orEmpty()
-  val about = asked<About?>(place, null) { if (place is Place.Album || artist != null) core.about(place) else null }
-  val editions = asked<List<Edition>>(place, emptyList()) { (place as? Place.Album)?.let { core.editions(it.id) }.orEmpty() }
-  val wrote = asked<Heap?>(place, null) { artist?.let { core.wrote(it) } }
+  val about = asked<About?>(place, null, "about $id") { if (place is Place.Album || artist != null) core.about(place) else null }
+  val editions = asked<List<Edition>>(place, emptyList(), "editions $id") { (place as? Place.Album)?.let { core.editions(it.id) }.orEmpty() }
+  val wrote = asked<Heap?>(place, null, "wrote $id") { artist?.let { core.wrote(it) } }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, PaddingValues(bottom = 20.dp)) {

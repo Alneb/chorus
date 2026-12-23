@@ -36,16 +36,20 @@ fun Top(title: String) {
   }
 }
 
-/** Something the page is about, asked of the server: the page itself once it came, else why not. */
+/** Something the page is about, asked of the server: the page itself once it came, else why not. Kept under the name
+ *  `keep`, it is there at once the next time. */
 @Composable
-fun <T : Any> Answered(ask: suspend () -> T, wait: String, page: @Composable (T, again: () -> Unit) -> Unit) {
-  var got by remember { mutableStateOf<T?>(null) }
+fun <T : Any> Answered(ask: suspend () -> T, wait: String, keep: String? = null, page: @Composable (T, again: () -> Unit) -> Unit) {
+  val answers = LocalModel.current.answers
+  var got by remember { mutableStateOf<T?>(keep?.let { answers.of<T>(it) }) }
   var why by remember { mutableStateOf<String?>(null) }
   var turn by remember { mutableIntStateOf(0) }
   LaunchedEffect(turn) {
     try {
       why = null
-      got = ask()
+      val answer = ask()
+      got = answer
+      if (keep != null) answers.keep(keep, answer)
     } catch (e: Trouble) {
       why = e.said()
     }

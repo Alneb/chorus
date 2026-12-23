@@ -84,7 +84,7 @@ private fun thousands(n: UInt): String = String.format(Locale.ENGLISH, "%,d", n.
 @Composable
 fun PlayedOften(place: Place) {
   val model = LocalModel.current
-  val times = asked<PlayedTimes?>(place, null) { model.core.played(place) }
+  val times = asked<PlayedTimes?>(place, null, "played ${Screen.Open(place).text()}") { model.core.played(place) }
   Text(times?.let { playedLine(it, LocalDate.now(), ZoneId.systemDefault()) }.orEmpty(), style = Type.small, color = LocalColours.current.soft)
 }
 

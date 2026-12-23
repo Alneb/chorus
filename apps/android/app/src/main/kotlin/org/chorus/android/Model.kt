@@ -149,6 +149,7 @@ class Model(private val context: Context) : Listener {
   val past = MutableStateFlow(Past())
   val offer = MutableStateFlow(Offer())
   @Volatile var sought = Sought()
+  val answers = Answers()
 
   /** Moves when pages should be read again. */
   val turn = MutableStateFlow(0)
@@ -239,6 +240,7 @@ class Model(private val context: Context) : Listener {
     pages.withLock { past.value = Past() }
     offer.value = Offer()
     sought = Sought()
+    answers.forget()
     Searched.forget(context)
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut

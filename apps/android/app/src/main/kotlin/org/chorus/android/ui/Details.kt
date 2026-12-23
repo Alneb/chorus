@@ -37,9 +37,9 @@ fun DetailsScreen(song: String) {
   val model = LocalModel.current
   Column(Modifier.fillMaxSize()) {
     Top("About this song")
-    Answered({ model.core.details(song) }, "Reading it…") { read, _ ->
+    Answered({ model.core.details(song) }, "Reading it…", "details $song") { read, _ ->
       var now by remember(read) { mutableStateOf(read) }
-      Whole(song, now) { copy -> model.attempt { now = model.core.chooseCopy(song, copy) } }
+      Whole(song, now) { copy -> model.attempt { now = model.core.chooseCopy(song, copy).also { model.answers.keep("details $song", it) } } }
     }
   }
 }
@@ -49,7 +49,7 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val playing = playingSong()
-  val versions = asked<List<Listed>>(song, emptyList()) { model.core.versions(song) }
+  val versions = asked<List<Listed>>(song, emptyList(), "versions $song") { model.core.versions(song) }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item("name") {
       Column(Modifier.padding(horizontal = GUTTER)) {
