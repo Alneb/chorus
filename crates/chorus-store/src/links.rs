@@ -419,6 +419,33 @@ impl WriteTx {
     /// The resolver found a better answer for `key` than `from`: the link moves, and likes that followed it
     /// too. Nothing changes when the link isn't the resolver's own any more, or no longer points at `from`.
     pub async fn move_link(&mut self, user: UserId, key: &MessyKey, from: RecordingId, link: &Link) -> Result<bool> {
+        if !self.take_own_link(user, key, from).await? {
+            return Ok(false);
+        }
+        self.move_key_likes(user, key, from, Some(link.found.target)).await?;
+        self.link_key(user, key, link).await
+    }
+
+    /// The resolver no longer takes `from` for `key`'s song: the link goes, the likes that followed it are
+    /// unlinked likes again, and the text is looked up anew. Nothing changes as in [`Self::move_link`].
+    pub async fn drop_link(&mut self, user: UserId, key: &MessyKey, from: RecordingId) -> Result<bool> {
+        if !self.take_own_link(user, key, from).await? {
+            return Ok(false);
+        }
+        self.move_key_likes(user, key, from, None).await?;
+        sqlx::query("DELETE FROM listen_lookup WHERE user_id = ? AND messy_key = ?")
+            .bind(user.raw())
+            .bind(key.as_str())
+            .execute(self.conn())
+            .await?;
+        for id in self.listen_ids(user, key).await? {
+            self.record(Change::Listen { user, id: Id::from_raw(id), op: Op::Upsert });
+        }
+        Ok(true)
+    }
+
+    /// Delete the link of `key` to `from`, when the resolver made it.
+    async fn take_own_link(&mut self, user: UserId, key: &MessyKey, from: RecordingId) -> Result<bool> {
         let gone = sqlx::query(
             "DELETE FROM listen_link WHERE user_id = ? AND messy_key = ? AND recording_id = ?
                AND method NOT IN ('manual', 'library')",
@@ -428,11 +455,7 @@ impl WriteTx {
         .bind(from.raw())
         .execute(self.conn())
         .await?;
-        if gone.rows_affected() == 0 {
-            return Ok(false);
-        }
-        self.move_key_likes(user, key, from, Some(link.found.target)).await?;
-        self.link_key(user, key, link).await
+        Ok(gone.rows_affected() > 0)
     }
 
     /// A person removes `key`'s link. With `keep`, the key is also kept unlinked (the resolver

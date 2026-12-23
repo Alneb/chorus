@@ -138,6 +138,39 @@ fn lost_slashes_bilingual_titles_credit_groups_and_numbers() {
     assert!(!upload_names("Moth", Some("Live Wire Dreams"), "Ember"));
 }
 
+/// "Starless - Live" was found as "Epitaph - Live": both have a "Live" behind a dash.
+#[test]
+fn two_songs_that_share_what_follows_the_dash_are_two() {
+    let by = vec!["Kite".to_owned(), "The Harbour Tapes".to_owned()];
+    let place = "Live at the Harbour Hall, Tidewater, MO - May 1, 1990";
+    let (tide, moss) = (format!("Tide - {place}"), format!("Moss and Stone ({place})"));
+    for (want, offer) in [
+        ("Tide - Live", "Moss and Stone - Live"),
+        ("Tide - movie ver.", "Moss and Stone - movie ver."),
+        ("Kite - Tide", "Kite - Moss and Stone"),
+        (tide.as_str(), moss.as_str()),
+        ("Harbour Suite - I. Allegro", "Harbour Suite - II. Andante"),
+    ] {
+        assert!(!same_title(want, offer, &by), "{want} / {offer}");
+        assert!(title_score(want, offer, &by) < 0.7, "{want} / {offer}: {}", title_score(want, offer, &by));
+    }
+    assert!(only_ends_alike("Tide - Live", "Moss and Stone (Live)", &by));
+    assert!(only_ends_alike(&tide, &moss, &by));
+    // One of them is the whole title of the other, or what is beside it is the artist or a decoration.
+    for (want, offer) in [
+        ("Tide", "Tide - Tangos"),
+        ("Tide - Remastered 2012", "Tide - Kite"),
+        ("Tide - Live", "Kite - Tide (Live)"),
+        ("Kite - Tide (Live)", "Kite - Tide (Live) [Official Video]"),
+        (tide.as_str(), "Tide (Live at the Harbour Hall, Tidewater, MO - May 1, 1990)"),
+    ] {
+        assert!(same_title(want, offer, &by), "{want} / {offer}");
+        assert!(!only_ends_alike(want, offer, &by), "{want} / {offer}");
+    }
+    let (one, other) = ("Suite No. 3 in F: 1. Allegro - Tempo I", "Suite No. 3 in F Major: I. Allegro - Tempo I");
+    assert!(!only_ends_alike(one, other, &by), "one movement, numbered in two ways");
+}
+
 /// The shapes of soundtrack uploads: the game, the title and "OST" between bars, a track number in front.
 #[test]
 fn an_uploads_title_is_read_between_its_bars() {

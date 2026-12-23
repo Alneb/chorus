@@ -6,7 +6,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{Mbid, RecordingId};
 use chorus_domain::like::{Feeling, LikeTarget};
-use chorus_domain::link::LinkMethod;
+use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{EndReason, EventSeq, ImportSource, PlayEventKind};
 use chorus_domain::outbox::{DeliveryState, Job, Outcome, Sink};
 use chorus_domain::retry::RetryClass;
@@ -291,6 +291,59 @@ async fn an_id_of_another_version_gives_way_to_the_song_that_was_played() {
         let text = said(0, "Raver - Tide Hall Sessions", ms).text;
         assert_eq!(resolve::find(store, &text).await.unwrap().unwrap().found.target, album);
     }
+}
+
+/// A slowed upload and a song that only shares "- Live" were taken for the one heard.
+#[tokio::test]
+async fn a_song_found_that_is_another_one_is_let_go_and_looked_up_again() {
+    let w = world().await;
+    let store = w.s.store();
+    let mut linked = Vec::new();
+    for (at, (id, heard, ms, found, found_ms)) in [
+        ("4IJI6soiQhI", "Raver", None, "Raver (Slowed + Reverb)", 240_000),
+        ("aaaaaaaaaaa", "Etched - Live", None, "Untold Story - Live", 300_000),
+        // What was heard was this very upload.
+        ("tIOBLlehkpA", "Endorphin", Some(180_000), "Endorphin (Tide Mashup)", 181_000),
+        ("ccccccccccc", "Homeless - Live", None, "Homeless (Live at Tide Hall)", 200_000),
+        ("ddddddddddd", "Shell of Light", None, "Shell Of Light", 280_000),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut l = external(&w, 1_000_000_000_000 + i64::try_from(at).unwrap() * 1_000_000, "Burial", heard);
+        l.text.duration = ms.map(DurationMs);
+        w.s.submit(std::slice::from_ref(&l)).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let song = tx
+            .materialise_stream(&chorus_store::NewStream {
+                stream: format!("ytmusic:{id}").parse().unwrap(),
+                title: found.into(),
+                artists: vec![chorus_store::testutil::artist("Burial")],
+                album: None,
+                year: None,
+                duration: Some(DurationMs(found_ms)),
+                place: chorus_store::TrackPlace::default(),
+            })
+            .await
+            .unwrap();
+        let link = Link::new(song.recording, LinkMethod::Provider, "found").unwrap();
+        assert!(tx.link_key(w.user, &l.text.key(), &link).await.unwrap(), "{heard}");
+        tx.note_text_lookup(w.user, &l.text.key(), chorus_domain::link::StreamLookup::Found).await.unwrap();
+        tx.commit().await.unwrap();
+        linked.push(l.text);
+    }
+    assert_eq!(resolve::drop_other_songs(store, w.user).await.unwrap(), 2);
+    let mut kept = Vec::new();
+    for text in &linked {
+        if store.link_of(w.user, &text.key()).await.unwrap().is_some() {
+            kept.push(text.title());
+        }
+    }
+    assert_eq!(kept, ["Endorphin", "Homeless - Live", "Shell of Light"]);
+    let never = chorus_store::RetryBefore { answered: UnixMs(0), failed: UnixMs(0) };
+    let due = store.texts_to_look_up(never, 10).await.unwrap();
+    assert_eq!(due.len(), 2, "looked up anew, though both were found before");
+    assert_eq!(resolve::drop_other_songs(store, w.user).await.unwrap(), 0, "settled");
 }
 
 /// Texts the library never gets must not keep newer ones from being tried after a scan.

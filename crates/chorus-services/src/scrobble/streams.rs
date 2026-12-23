@@ -11,10 +11,12 @@ use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_domain::matching::fold;
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream_match::{AliasRelation, AliasSource, Aliases};
+use chorus_providers::stream::RemoteHit;
 use chorus_store::{MbCached, RetryBefore};
 use tracing::warn;
 
 use super::Scrobbles;
+use super::resolve::is_another_song;
 use crate::discover::hits::Wished;
 use crate::discover::identify::{Identified, NotFound, add_library_names};
 use crate::error::{Result, ServiceError};
@@ -114,6 +116,10 @@ impl Scrobbles {
                 let recording = place(&self.store, with, &hit, wanted)
                     .await?
                     .ok_or_else(|| ServiceError::Refused("the provider's row is not a song".into()))?;
+                // The place it got may be another version's than its row says, or an old one's.
+                if is_another_song(&self.store, text, known.as_ref(), recording).await? {
+                    return self.unsure(user, key, &[*hit], wanted, with).await;
+                }
                 let why = format!("found at a stream provider: “{}” by {}", hit.title, hit.artists.join(", "));
                 let link = Link::new(recording, LinkMethod::Provider, why)
                     .map_err(|e| ServiceError::Refused(e.to_string()))?;
@@ -142,6 +148,24 @@ impl Scrobbles {
         };
         self.note(user, key, outcome).await?;
         Ok(found)
+    }
+
+    /// Keep the best of `hits` as a guess for the text, linked to nothing.
+    async fn unsure(
+        &self,
+        user: UserId,
+        key: &MessyKey,
+        hits: &[RemoteHit],
+        wanted: Wished<'_>,
+        with: Finder<'_>,
+    ) -> Result<FoundEntry> {
+        if let Some(guess) = best_guess(&self.store, with, hits, wanted).await? {
+            let mut tx = self.store.write().await?;
+            tx.keep_text_guess(user, key, &guess).await?;
+            tx.commit().await?;
+        }
+        self.note(user, key, StreamLookup::Unsure).await?;
+        Ok(FoundEntry::Unsure { hits: hits.to_vec(), partly: false })
     }
 
     async fn note(&self, user: UserId, key: &MessyKey, outcome: StreamLookup) -> Result<()> {

@@ -25,8 +25,10 @@ use chorus_domain::identity::{REVIEW_LENGTH_MS, SAME_LENGTH_MS};
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{ListenText, MessyKey, normalise};
 use chorus_domain::matching::{credit_matches, credit_matches_without_guests, title_key};
+use chorus_domain::stream_match::{only_ends_alike, wanted_version};
 use chorus_domain::time::DurationMs;
-use chorus_store::{RecordingNames, Store};
+use chorus_domain::title::{RecordingVersion, Title};
+use chorus_store::{MbCached, RecordingFacts, RecordingNames, Store, StoreError};
 use tracing::{debug, info};
 
 use super::ScrobbleError;
@@ -223,12 +225,79 @@ pub async fn relink_by_id(store: &Store, user: UserId) -> Result<u32, ScrobbleEr
     Ok(moved)
 }
 
+/// Whether `song` can't be what was heard, whatever row of a provider it was found by: another version of it
+/// by its own title (a slowed upload, a cover, a concert), or a song that shares only the end of its title.
+/// `said`: what the text calls it, and what MusicBrainz does. One of the very length is what was heard.
+pub(crate) fn another_song(
+    said: &[(&str, Option<&str>)],
+    artist: &str,
+    length: Option<DurationMs>,
+    song: &RecordingFacts,
+) -> bool {
+    let names = &song.names;
+    let credits: Vec<String> = [artist, names.artist.as_str()]
+        .into_iter()
+        .chain(names.releases.iter().map(String::as_str))
+        .map(str::to_owned)
+        .collect();
+    let named = |title: &str| names.titles.iter().any(|t| !only_ends_alike(title, t, &credits));
+    if !names.titles.is_empty() && !said.iter().any(|(title, _)| named(title)) {
+        return true;
+    }
+    if let (Some(said), Some(has)) = (length, song.length)
+        && said.0.abs_diff(has.0) <= REVIEW_LENGTH_MS
+    {
+        return false;
+    }
+    let version = names.titles.first().map_or(RecordingVersion::Original, |t| Title::parse(t).version());
+    version != RecordingVersion::Original
+        && said.iter().all(|(title, release)| wanted_version(title, *release) != version)
+}
+
+/// [`another_song`] for `text`, with what MusicBrainz said of it.
+pub(crate) async fn is_another_song(
+    store: &Store,
+    text: &ListenText,
+    known: Option<&MbCached>,
+    song: RecordingId,
+) -> Result<bool, StoreError> {
+    let Some(song) = store.recording_facts(song).await? else { return Ok(false) };
+    let mut said = vec![(text.title(), text.release())];
+    if let Some(MbCached::Matched { hit, .. }) = known {
+        said.push((hit.title.as_str(), None));
+    }
+    Ok(another_song(&said, text.artist(), text.duration, &song))
+}
+
+/// Look again at the songs `user`'s texts were found as at the providers: one that is another song or
+/// version ([`another_song`]) is let go, and the text looked up anew. Returns how many were.
+pub async fn drop_other_songs(store: &Store, user: UserId) -> Result<u32, ScrobbleError> {
+    let mut dropped = 0;
+    for l in store.links_for_review(user).await? {
+        if l.method != LinkMethod::Provider {
+            continue;
+        }
+        let known = store.mb_cached(&l.key).await?;
+        if !is_another_song(store, &l.text, known.as_ref(), l.recording).await? {
+            continue;
+        }
+        let mut tx = store.write().await?;
+        dropped += u32::from(tx.drop_link(user, &l.key, l.recording).await?);
+        tx.commit().await?;
+    }
+    Ok(dropped)
+}
+
 /// [`link_unlinked`] for every user with listens: run after each finished scan, as new
 /// recordings may match texts that found nothing before; unlinked likes too, and links by an id that
-/// names another version ([`relink_by_id`]). Returns how many keys and likes were linked.
+/// names another version ([`relink_by_id`]); links to another song go first ([`drop_other_songs`]). Returns how many keys and likes were linked.
 pub async fn link_unlinked_all(store: &Store, page: u32) -> Result<u32, ScrobbleError> {
     let mut linked = 0;
     for user in store.users_with_listens().await? {
+        let dropped = drop_other_songs(store, user).await?;
+        if dropped > 0 {
+            info!(dropped, "resolver: listens let go of a song that wasn't the one heard");
+        }
         linked += link_unlinked(store, user, page).await?;
         let moved = relink_by_id(store, user).await?;
         if moved > 0 {

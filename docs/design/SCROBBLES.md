@@ -127,6 +127,10 @@ have brought their song.
 of the submitted artist and title that is as long as the listen says (within 2 s), and the id's song is more than 5 s off,
 the named song is meant. Links made before are looked at again after a scan that changed the library.
 
+**A found song has to be the one heard.** A song found at a stream service is let go, and the text looked up again, when
+its own title says another version than the text (a slowed upload, a remix, a cover, a concert) and it isn't as long as
+the listen says, or when the two titles share only their end ("Tide - Live" and "Moss and Stone - Live").
+
 ### Matching
 
 For texts the library cannot link, a background task asks MusicBrainz: by id, by ISRC, then by a search. The answers are

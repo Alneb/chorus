@@ -68,7 +68,12 @@ const TABLE: &[(Says, Words)] = &[
     ]),
     // Different mixes; the word "mix" in them is not a remix.
     (Says::Version(Is::Other), &["mono", "stereo"]),
-    (Says::Version(Is::Remix), &["remix*", "rmx", "mix", "dub", "remezcla", "ремикс", "リミックス", "리믹스"]),
+    (Says::Version(Is::Remix), &[
+        "remix*", "rmx", "mix", "dub", "remezcla", "ремикс", "リミックス", "리믹스",
+        "bootleg", "mashup", "mash up", "rework", "reworked", "reedit", "re edit",
+        "slowed", "reverb", "reverbed", "sped up", "speed up", "nightcore", "daycore", "pitched", "raised pitch",
+        "8d audio", "bass boosted",
+    ]),
     (Says::Version(Is::Edit), &["edit", "radio version", "single version", "version radio", "version single", "radioversion"]),
     (Says::Remaster, &["remaster*", "ремастер*", "リマスター", "리마스터"]),
     (Says::Edition, &[
@@ -107,6 +112,9 @@ const GOES_ON: Words = &[
     "and", "to", "for", "forever", "your", "my", "it", "like", "fast", "free", "wire", "is", "al", "a", "hacia",
     "till", "until", "through", "without", "the",
 ];
+
+/// Beside "bootleg" they tell of a concert somebody taped or of a series, and not of a remix.
+const TAPED: &[&str] = &["official", "series"];
 
 /// A text by its words, with accents and without, to look them up in.
 pub(crate) struct Text {
@@ -147,6 +155,9 @@ impl Text {
     fn has(&self, word: &str) -> bool {
         if unspaced(word) {
             return self.marked.contains(word);
+        }
+        if word == "bootleg" && self.words().iter().any(|w| TAPED.contains(w)) {
+            return false;
         }
         let sought = match word.strip_suffix('*') {
             Some(start) => format!(" {start}"),
@@ -275,6 +286,19 @@ mod tests {
         ] {
             assert_eq!(Text::of(t).says(), Some(Says::Version(v)), "{t}");
         }
+    }
+
+    #[test]
+    fn what_uploaders_make_of_a_song_is_no_longer_the_song() {
+        for t in
+            ["Slowed + Reverb", "Slowed & Reverbed", "Sped Up", "Nightcore", "DJ Kite Bootleg", "Kite Mashup", "Rework"]
+        {
+            assert_eq!(Text::of(t).says(), Some(Says::Version(Is::Remix)), "{t}");
+        }
+        for t in ["Official Bootleg", "The Bootleg Series Vol. 5", "Reverberation", "Slow", "Speed"] {
+            assert_eq!(Text::of(t).says(), None, "{t}");
+        }
+        assert_eq!(Text::of("Live Bootleg").says(), Some(Says::Version(Is::Live)));
     }
 
     #[test]

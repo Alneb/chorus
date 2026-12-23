@@ -252,25 +252,80 @@ fn is_part_of(group: &str, album: &str) -> bool {
     group.split(' ').count() >= 3 && group.split(' ').all(|w| words.contains(&bare(w)))
 }
 
-/// The forms a title is compared in: its core, the whole text, and, for "A - B" titles, each
-/// side's core (a bilingual "星 - Hoshi", a style suffix "Name - Tangos"); then the same for the
-/// title without its upload wrapper ([`without_wrapper`]) and without a trailing source-name group
-/// ([`without_source_group`]); and each part of an upload's "Work | Title | OST" ([`piped`]).
-fn title_forms(t: &str, artists: &[String]) -> Vec<String> {
-    let mut forms = Vec::new();
+/// The forms a title is compared in.
+#[derive(Debug, Default)]
+struct Forms {
+    /// The title: its core, also without the segments that name an artist or the album ("The Clash" of "Rock
+    /// the Casbah - The Clash"), and the same without its upload wrapper ([`without_wrapper`]) and without a
+    /// trailing source-name group ([`without_source_group`]).
+    whole: Vec<String>,
+    /// The same with every decoration: only ever compared for equality, or two songs of one concert would be
+    /// alike by its long name.
+    printed: Vec<String>,
+    /// What may be the title and may be something beside it: each side of "A - B" (a bilingual "星 - Hoshi", a
+    /// style suffix "Name - Tangos") and each part of an upload's "Work | Title | OST" ([`piped`]).
+    parts: Vec<String>,
+}
+
+fn title_forms(t: &str, artists: &[String]) -> Forms {
+    let credits: Vec<String> = artists.iter().flat_map(|a| credit_parts(a)).collect();
+    let mut f = Forms::default();
     for v in [Some(t), without_wrapper(t), without_source_group(t)].into_iter().flatten() {
-        forms.extend([core(v, artists), text_key(v)]);
+        f.whole.extend([core(v, artists), core(Title::parse(v).plain(), artists)]);
+        f.printed.push(text_key(v));
         let segments: Vec<&str> = v.split(" - ").collect();
         if segments.len() > 1 {
-            forms.extend(segments.iter().map(|seg| core(seg, artists)));
+            f.parts.extend(segments.iter().map(|seg| core(seg, artists)));
+            let own: Vec<&str> = segments.iter().copied().filter(|s| !credits.contains(&text_key(s))).collect();
+            if own.len() < segments.len() {
+                f.whole.push(core(&own.join(" - "), artists));
+            }
         }
     }
     for part in piped(t, artists) {
-        forms.extend([Some(part), without_track_number(part)].into_iter().flatten().map(|v| core(v, artists)));
+        f.parts.extend([Some(part), without_track_number(part)].into_iter().flatten().map(|v| core(v, artists)));
     }
-    forms.retain(|f| !f.is_empty());
-    forms.dedup();
-    forms
+    for forms in [&mut f.whole, &mut f.printed, &mut f.parts] {
+        forms.retain(|k| !k.is_empty());
+        forms.dedup();
+    }
+    f
+}
+
+impl Forms {
+    /// The pairs that may be compared by likeness: a part counts against the other's whole title only. Two
+    /// parts that agree say nothing: "Starless - Live" and "Epitaph - Live" share one, and so do two songs
+    /// of a film and two movements of a symphony.
+    fn pairs<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = (&'a str, &'a str)> {
+        let ours = self.whole.iter().flat_map(|a| other.whole.iter().chain(&other.parts).map(move |b| (a, b)));
+        let theirs = self.parts.iter().flat_map(|a| other.whole.iter().map(move |b| (a, b)));
+        ours.chain(theirs).map(|(a, b)| (a.as_str(), b.as_str()))
+    }
+
+    /// Whether the titles are the same, without edit distance.
+    fn same(&self, other: &Self) -> bool {
+        let printed = |a: &Self, b: &Self| {
+            a.printed.iter().any(|p| b.printed.iter().chain(&b.whole).chain(&b.parts).any(|o| same_key(p, o)))
+        };
+        self.pairs(other).any(|(a, b)| same_key(a, b)) || printed(self, other) || printed(other, self)
+    }
+}
+
+/// Below this no title is another's misspelling.
+const ANOTHER_NAME: f64 = 0.6;
+
+/// Whether two titles end alike and are otherwise nothing like each other: "Starless - Live" and "Epitaph
+/// (Live)", or two songs of one concert. The numbers in them are not asked, as the movements of a work are
+/// numbered in more than one way.
+pub fn only_ends_alike(one: &str, other: &str, artists: &[String]) -> bool {
+    fn end(t: &str) -> Option<String> {
+        let group = t.trim_end().strip_suffix([')', ']']).and_then(|t| t.rsplit_once(['(', '[']));
+        let end = t.rsplit_once(" - ").map(|(_, end)| end).or(group.map(|(_, inner)| inner))?;
+        Some(text_key(end)).filter(|k| !k.is_empty())
+    }
+    let ends = end(one).zip(end(other)).is_some_and(|(a, b)| a == b);
+    let (one, other) = (title_forms(one, artists), title_forms(other, artists));
+    ends && !one.same(&other) && one.pairs(&other).all(|(a, b)| sim(a, b) < ANOTHER_NAME)
 }
 
 /// The parts of an upload's title that may be the song's: "<work> | <title> | OST", "|<artist>| <title>",
@@ -411,23 +466,21 @@ pub fn credit_parts(credit: &str) -> Vec<String> {
     out
 }
 
-/// Title similarity: the cores, or the whole texts, whichever agree better. `artists` are both
+/// Title similarity: 1 for the same title, else how much the cores have in common. `artists` are both
 /// sides' credits (for a composer prefix).
 fn title_score(want: &str, offer: &str, artists: &[String]) -> f64 {
-    let (wf, of) = (title_forms(want, artists), title_forms(offer, artists));
-    wf.iter()
-        .flat_map(|a| of.iter().map(move |b| (a, b)))
-        .map(|(a, b)| {
-            let s = if same_key(a, b) { 1.0 } else { sim(a, b) };
-            if digits(a) == digits(b) { s } else { s * OTHER_NUMBER_FACTOR }
-        })
+    let (want, offer) = (title_forms(want, artists), title_forms(offer, artists));
+    if want.same(&offer) {
+        return 1.0;
+    }
+    want.pairs(&offer)
+        .map(|(a, b)| if digits(a) == digits(b) { sim(a, b) } else { sim(a, b) * OTHER_NUMBER_FACTOR })
         .fold(0.0, f64::max)
 }
 
 /// The titles are the same, by the strict rule the evaluation judges with (no edit distance).
 pub fn same_title(want: &str, offer: &str, artists: &[String]) -> bool {
-    let (wf, of) = (title_forms(want, artists), title_forms(offer, artists));
-    wf.iter().any(|a| of.iter().any(|b| same_key(a, b)))
+    title_forms(want, artists).same(&title_forms(offer, artists))
 }
 
 /// The version wanted: the title's, or a live album's when the title names none (a track of

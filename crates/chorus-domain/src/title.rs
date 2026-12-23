@@ -112,6 +112,11 @@ impl Title {
         &self.core
     }
 
+    /// The core without what an upload adds to a title ("(Official Video)").
+    pub(crate) fn plain(&self) -> &str {
+        self.bare.as_deref().unwrap_or(&self.core)
+    }
+
     /// The name key of the core: equal keys are candidates for one song or one album.
     pub fn core_key(&self) -> NameKey {
         NameKey::text(&part_numbers(&self.core))
@@ -121,7 +126,7 @@ impl Title {
     /// written in two scripts or twice.
     pub fn names(&self) -> Vec<NameKey> {
         let mut names = vec![self.core_key()];
-        let bare = self.bare.as_deref().unwrap_or(&self.core);
+        let bare = self.plain();
         let halves = halves(bare).map(|(one, other)| [one, other]);
         for text in [bare].into_iter().chain(halves.into_iter().flatten()) {
             let name = NameKey::text(&part_numbers(text));
