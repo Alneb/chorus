@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.chorus.android.said
+import uniffi.chorus.About
 import uniffi.chorus.Far
 import uniffi.chorus.Trouble
 
@@ -82,6 +83,7 @@ private fun Opened(screen: Screen.Far, far: Far, list: LazyListState, changed: (
   val model = LocalModel.current
   val playing = playingSong()
   var all by rememberSaveable { mutableStateOf(false) }
+  val about = asked<About?>(screen, null, "about ${screen.text()}") { model.core.aboutFar(screen.at, screen.album) }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 20.dp)) {
@@ -95,6 +97,7 @@ private fun Opened(screen: Screen.Far, far: Far, list: LazyListState, changed: (
         popular(far.songs, all, playing, { all = true }) { model.playListed(far.songs, it, false) }
       }
       items(far.shelves, { "shelf ${it.title}" }) { CardShelf(it, tile) }
+      about?.let { item("about") { AboutIt(it) } }
       if (far.foot != "") item("foot") { Text(far.foot, Modifier.padding(GUTTER), style = Type.small, color = LocalColours.current.soft) }
     }
   }

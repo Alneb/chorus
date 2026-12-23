@@ -312,6 +312,17 @@ impl Chorus {
         .await
     }
 
+    /// [`Self::about`] of an album (`album`) or an artist the library doesn't have, by its [`Far::at`].
+    pub async fn about_far(self: Arc<Self>, at: String, album: bool) -> Result<Option<About>, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let api = live.session.client.api();
+            let info = if album { api.found_album_info(&at).await } else { api.found_artist_info(&at).await };
+            Ok(about(info.map_err(Trouble::of)?))
+        })
+        .await
+    }
+
     /// Play a list, whole, from one of its songs. Those with a known stream start at once as one list; those
     /// still to be looked for join it where the list has them, as they are found. Answers what to tell the
     /// person at the end, if anything. `place`: what the queue says it plays from.
