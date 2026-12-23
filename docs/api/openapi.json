@@ -7342,6 +7342,84 @@
         ]
       }
     },
+    "/api/library/recordings/{id}/copies/split": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Split copies off a recording that play another song, also when they share its track: they become a new\nrecording under the name given, with their plays and what is pinned to them. A file stays on its album, a\nstream gets a single of its own. Likes and ratings stay. Kept apart from now on; undo joins them again.",
+        "operationId": "split_copies",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitCopies"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the new recording",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/recordings/{id}/lyrics": {
       "get": {
         "tags": [
@@ -15889,6 +15967,94 @@
         ]
       }
     },
+    "/api/sync/sums/{kind}": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Every document of one kind by the sum of its content, in the pages of that kind's bulk snapshot: a client\nthat kept them compares, and fetches again only what it holds otherwise.",
+        "operationId": "sync_sums",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SumKind"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The previous page's `next` (`0`, or absent, for the first page). An opaque cursor.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotPage_DocSum"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/tag-writes": {
       "get": {
         "tags": [
@@ -16737,7 +16903,7 @@
         "tags": [
           "media"
         ],
-        "summary": "`GET /cover/{album}?s&exp&sig`.",
+        "summary": "`GET /cover/{album}?s&exp&sig`. `v` in the address is only there to make it another one when the picture\nchanges.",
         "operationId": "cover",
         "parameters": [
           {
@@ -17817,7 +17983,7 @@
               "string",
               "null"
             ],
-            "description": "Signed; `None` when no picture of them is kept (or the caller lacks the `stream` scope)."
+            "description": "Signed: their portrait, else the cover of one of their albums. `None` when there is neither (or the caller lacks the `stream` scope)."
           }
         }
       },
@@ -20307,6 +20473,25 @@
           }
         }
       },
+      "DocSum": {
+        "type": "object",
+        "description": "One document, by the number its content comes to ([`sum`]).",
+        "required": [
+          "id",
+          "sum"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The uuid of what it is about."
+          },
+          "sum": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "DownloadDto": {
         "type": "object",
         "required": [
@@ -21477,6 +21662,21 @@
                 "type": "string",
                 "enum": [
                   "same_album"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Two streamed albums of one name with the very same picture.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "same_cover"
                 ]
               }
             }
@@ -25709,7 +25909,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "Signed; `None` when no picture of them is kept (or the caller lacks the `stream` scope)."
+                  "description": "Signed: their portrait, else the cover of one of their albums. `None` when there is neither (or the caller lacks the `stream` scope)."
                 }
               }
             }
@@ -31209,6 +31409,54 @@
           }
         }
       },
+      "SnapshotPage_DocSum": {
+        "type": "object",
+        "description": "One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the\ndetail route's answers, in keyset order.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One document, by the number its content comes to ([`sum`]).",
+              "required": [
+                "id",
+                "sum"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The uuid of what it is about."
+                },
+                "sum": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The `after` of the next page; absent on the last page. An opaque cursor, not an id."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "On the first page (`after` = 0) only: how many of this kind the caller sees, for a\nprogress display (\"albums 120/823\"). Rows added or removed during the walk make it a\nclose estimate, not a promise.",
+            "minimum": 0
+          }
+        }
+      },
       "SnapshotPage_EditionPage": {
         "type": "object",
         "description": "One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the\ndetail route's answers, in keyset order.",
@@ -31826,6 +32074,33 @@
           }
         }
       },
+      "SplitCopies": {
+        "type": "object",
+        "description": "`POST /api/library/recordings/{id}/copies/split`: these copies play another song, which becomes a recording\nof its own. At least one copy stays. Undoable while nothing new uses the new song.",
+        "required": [
+          "copies",
+          "title"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreditPartIn"
+            },
+            "description": "Who it is by, as printed; left out: the same artists as this song."
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CopyUid"
+            }
+          },
+          "title": {
+            "type": "string",
+            "description": "What the other song is called."
+          }
+        }
+      },
       "SplitEditions": {
         "type": "object",
         "description": "`POST /api/library/release-groups/{id}/split`: these editions become their own album. At least\none edition stays. Undoable while nothing new uses the new album.",
@@ -32160,6 +32435,16 @@
             "description": "Who proposed them: `listenbrainz`, `musicbrainz`."
           }
         }
+      },
+      "SumKind": {
+        "type": "string",
+        "enum": [
+          "release-groups",
+          "releases",
+          "artists",
+          "recordings",
+          "recording-copies"
+        ]
       },
       "SuspectDto": {
         "type": "object",

@@ -1869,6 +1869,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/recordings/{id}/copies/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Split copies off a recording that play another song, also when they share its track: they become a new
+         *     recording under the name given, with their plays and what is pinned to them. A file stays on its album, a
+         *     stream gets a single of its own. Likes and ratings stay. Kept apart from now on; undo joins them again.
+         */
+        post: operations["split_copies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/recordings/{id}/lyrics": {
         parameters: {
             query?: never;
@@ -3923,6 +3944,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sync/sums/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every document of one kind by the sum of its content, in the pages of that kind's bulk snapshot: a client
+         *     that kept them compares, and fetches again only what it holds otherwise.
+         */
+        get: operations["sync_sums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tag-writes": {
         parameters: {
             query?: never;
@@ -4136,7 +4177,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** `GET /cover/{album}?s&exp&sig`. */
+        /**
+         * `GET /cover/{album}?s&exp&sig`. `v` in the address is only there to make it another one when the picture
+         *     changes.
+         */
         get: operations["cover"];
         put?: never;
         post?: never;
@@ -4394,7 +4438,7 @@ export interface components {
             album_count: number;
             id: components["schemas"]["ArtistUid"];
             name: string;
-            /** @description Signed; `None` when no picture of them is kept (or the caller lacks the `stream` scope). */
+            /** @description Signed: their portrait, else the cover of one of their albums. `None` when there is neither (or the caller lacks the `stream` scope). */
             picture_url?: string | null;
         };
         ArtistEdit: {
@@ -5167,6 +5211,13 @@ export interface components {
             dismissed: boolean;
             mbid: string;
         };
+        /** @description One document, by the number its content comes to ([`sum`]). */
+        DocSum: {
+            /** @description The uuid of what it is about. */
+            id: string;
+            /** Format: int32 */
+            sum: number;
+        };
         DownloadDto: {
             /** Format: int64 */
             asked_at: number;
@@ -5514,6 +5565,9 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "same_album";
+        } | {
+            /** @enum {string} */
+            kind: "same_cover";
         } | {
             /** @enum {string} */
             kind: "album_title";
@@ -6856,7 +6910,7 @@ export interface components {
                 album_count: number;
                 id: components["schemas"]["ArtistUid"];
                 name: string;
-                /** @description Signed; `None` when no picture of them is kept (or the caller lacks the `stream` scope). */
+                /** @description Signed: their portrait, else the cover of one of their albums. `None` when there is neither (or the caller lacks the `stream` scope). */
                 picture_url?: string | null;
             }[];
             /** Format: int32 */
@@ -8512,6 +8566,30 @@ export interface components {
          * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
          *     detail route's answers, in keyset order.
          */
+        SnapshotPage_DocSum: {
+            items: {
+                /** @description The uuid of what it is about. */
+                id: string;
+                /** Format: int32 */
+                sum: number;
+            }[];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+             */
+            next?: number | null;
+            /**
+             * Format: int32
+             * @description On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+             *     progress display ("albums 120/823"). Rows added or removed during the walk make it a
+             *     close estimate, not a promise.
+             */
+            total?: number | null;
+        };
+        /**
+         * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+         *     detail route's answers, in keyset order.
+         */
         SnapshotPage_EditionPage: {
             items: {
                 edition: components["schemas"]["EditionDto"];
@@ -8710,6 +8788,17 @@ export interface components {
             disambiguation: string;
         };
         /**
+         * @description `POST /api/library/recordings/{id}/copies/split`: these copies play another song, which becomes a recording
+         *     of its own. At least one copy stays. Undoable while nothing new uses the new song.
+         */
+        SplitCopies: {
+            /** @description Who it is by, as printed; left out: the same artists as this song. */
+            artists?: components["schemas"]["CreditPartIn"][];
+            copies: components["schemas"]["CopyUid"][];
+            /** @description What the other song is called. */
+            title: string;
+        };
+        /**
          * @description `POST /api/library/release-groups/{id}/split`: these editions become their own album. At least
          *     one edition stays. Undoable while nothing new uses the new album.
          */
@@ -8830,6 +8919,8 @@ export interface components {
             /** @description Who proposed them: `listenbrainz`, `musicbrainz`. */
             sources?: string[];
         };
+        /** @enum {string} */
+        SumKind: "release-groups" | "releases" | "artists" | "recordings" | "recording-copies";
         /** @description A link that may be wrong. */
         SuspectDto: {
             /**
@@ -9522,6 +9613,7 @@ export type SchemaDiscoverHome = components['schemas']['DiscoverHome'];
 export type SchemaDiscoverSearch = components['schemas']['DiscoverSearch'];
 export type SchemaDiskSpace = components['schemas']['DiskSpace'];
 export type SchemaDismissArtist = components['schemas']['DismissArtist'];
+export type SchemaDocSum = components['schemas']['DocSum'];
 export type SchemaDownloadDto = components['schemas']['DownloadDto'];
 export type SchemaDownloadFormat = components['schemas']['DownloadFormat'];
 export type SchemaDownloadNowDto = components['schemas']['DownloadNowDto'];
@@ -9837,6 +9929,7 @@ export type SchemaSmartPreview = components['schemas']['SmartPreview'];
 export type SchemaSmartRules = components['schemas']['SmartRules'];
 export type SchemaSnapshotPageArtistProfile = components['schemas']['SnapshotPage_ArtistProfile'];
 export type SchemaSnapshotPageCopyList = components['schemas']['SnapshotPage_CopyList'];
+export type SchemaSnapshotPageDocSum = components['schemas']['SnapshotPage_DocSum'];
 export type SchemaSnapshotPageEditionPage = components['schemas']['SnapshotPage_EditionPage'];
 export type SchemaSnapshotPageRecordingPage = components['schemas']['SnapshotPage_RecordingPage'];
 export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['SnapshotPage_ReleaseGroupPage'];
@@ -9852,6 +9945,7 @@ export type SchemaSourceState = components['schemas']['SourceState'];
 export type SchemaSourceStatus = components['schemas']['SourceStatus'];
 export type SchemaSpeed = components['schemas']['Speed'];
 export type SchemaSplitAlbums = components['schemas']['SplitAlbums'];
+export type SchemaSplitCopies = components['schemas']['SplitCopies'];
 export type SchemaSplitEditions = components['schemas']['SplitEditions'];
 export type SchemaSplitTracks = components['schemas']['SplitTracks'];
 export type SchemaStanding = components['schemas']['Standing'];
@@ -9871,6 +9965,7 @@ export type SchemaStreamQuality = components['schemas']['StreamQuality'];
 export type SchemaStreamsDto = components['schemas']['StreamsDto'];
 export type SchemaSuggestedAlbumDto = components['schemas']['SuggestedAlbumDto'];
 export type SchemaSuggestedArtistDto = components['schemas']['SuggestedArtistDto'];
+export type SchemaSumKind = components['schemas']['SumKind'];
 export type SchemaSuspectDto = components['schemas']['SuspectDto'];
 export type SchemaSyncChange = components['schemas']['SyncChange'];
 export type SchemaSyncPage = components['schemas']['SyncPage'];
@@ -14819,6 +14914,56 @@ export interface operations {
             };
             /** @description merged: `Location` names the survivor */
             308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    split_copies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitCopies"];
+            };
+        };
+        responses: {
+            /** @description the new recording */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20033,6 +20178,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SnapshotPage_EditionPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sync_sums: {
+        parameters: {
+            query?: {
+                /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
+                after?: number;
+                /** @description Default 100, capped at 500. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kind: components["schemas"]["SumKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotPage_DocSum"];
                 };
             };
             400: {
