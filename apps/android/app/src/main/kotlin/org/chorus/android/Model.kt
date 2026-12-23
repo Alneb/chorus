@@ -291,7 +291,7 @@ class Model(private val context: Context) : Listener {
   }
 
   /** Something the server may take a moment for: after a blink of silence `waits` is said, until it is done. */
-  fun slowly(waits: String, work: suspend () -> Unit) = attempt {
+  fun slowly(waits: String = "Asking the server…", work: suspend () -> Unit) = attempt {
     val says = scope.launch {
       delay(300)
       said.value = waits
@@ -312,7 +312,7 @@ class Model(private val context: Context) : Listener {
   }
 
   /** Something that may fail, and what follows on the screen when it didn't. */
-  fun then(work: suspend () -> Unit, done: () -> Unit) = attempt {
+  fun then(work: suspend () -> Unit, done: () -> Unit) = slowly {
     work()
     withContext(Dispatchers.Main) { done() }
   }

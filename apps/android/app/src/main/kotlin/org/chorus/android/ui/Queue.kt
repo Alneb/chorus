@@ -119,7 +119,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
       if (!shown && !back) item("on") { GoOn() }
       if (shown && past.isNotEmpty()) item("past") { Section("Earlier queues") }
       if (shown) items(past, { "past ${it.id}" }) { p ->
-        Line(p.name, listOfNotNull(songs(p.songs.toInt()), p.song?.let { "at ${it.title}" }, ago(System.currentTimeMillis() - p.leftMs)).joinToString(" · "), { back = false; model.attempt { model.core.goBackTo(p.id) } }, lead = { Cover(p.song?.cover, p.name, 44.dp) })
+        Line(p.name, listOfNotNull(songs(p.songs.toInt()), p.song?.let { "at ${it.title}" }, ago(System.currentTimeMillis() - p.leftMs)).joinToString(" · "), { back = false; model.slowly { model.core.goBackTo(p.id) } }, lead = { Cover(p.song?.cover, p.name, 44.dp) })
       }
     }
   }
@@ -190,6 +190,6 @@ private fun GoOn() {
   var on by remember { mutableStateOf<Boolean?>(null) }
   LaunchedEffect(Unit) { on = try { model.core.settings().goOn } catch (_: Trouble) { null } }
   Column(Modifier.padding(horizontal = GUTTER, vertical = 8.dp)) {
-    on?.let { Toggle("Go on when the queue ends", "Songs like the last one follow it.", it) { to -> model.attempt { on = model.core.changeSetting(Setting.GoOn(to)).goOn } } }
+    on?.let { Toggle("Go on when the queue ends", "Songs like the last one follow it.", it) { to -> model.slowly { on = model.core.changeSetting(Setting.GoOn(to)).goOn } } }
   }
 }

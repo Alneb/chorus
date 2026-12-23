@@ -106,11 +106,11 @@ private fun Model.folderChoices(f: Folder, menus: MenuHost) = listOf(
 
 /** Which folder a playlist goes into. */
 fun MenuHost.folder(model: Model, playlist: String, name: String) {
-  fun put(folder: String?) = model.attempt { model.core.putInFolder(playlist, folder) }
+  fun put(folder: String?) = model.slowly { model.core.putInFolder(playlist, folder) }
   open(
     "Put in a folder", name, null,
     listOf(
-      Choice(Glyph.PLUS, "New folder") { ask(Question.Name("New folder", "Make it", "") { model.attempt { model.core.putInFolder(playlist, model.core.makeFolder(it, null)) } }) },
+      Choice(Glyph.PLUS, "New folder") { ask(Question.Name("New folder", "Make it", "") { model.slowly { model.core.putInFolder(playlist, model.core.makeFolder(it, null)) } }) },
       Choice(Glyph.LIST, "In no folder") { put(null) },
     ) + model.core.folders().map { f -> Choice(Glyph.ALBUMS, f.name) { put(f.id) } },
   )
