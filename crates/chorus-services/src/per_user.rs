@@ -12,9 +12,9 @@ use chorus_domain::listen::MessyKey;
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
-    AlbumRow, ArtistRow, GuestTrack, Heard, HeardQuery, KeptGuess, ListenDelivery, ListenOrder, ListenRange,
-    ListenStats, Mark, MarkEvent, Personal, Played, PlayedOf, Recap, RecapQuery, StatsQuery, StoredLike, StoredListen,
-    TrackRow,
+    AlbumRow, ArtistRow, GuestTrack, Heard, HeardFamily, HeardQuery, KeptGuess, ListenDelivery, ListenOrder,
+    ListenRange, ListenStats, Mark, MarkEvent, Personal, Played, PlayedOf, Recap, RecapQuery, StatsQuery, StoredLike,
+    StoredListen, TrackRow,
 };
 
 use crate::services::{area, pass, pass_write};

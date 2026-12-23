@@ -125,6 +125,7 @@
           </form>
         {:else if v === undefined}
           <p class="none">No lyrics found for this song.</p>
+          {#if !standing.guest}<button type="button" class="quiet own" onclick={() => { writing = { of: track.recording, text: "" }; }}>Write them yourself</button>{/if}
         {:else if v.content.type === "instrumental"}
           <p class="none">Instrumental.</p>
         {:else if v.content.type === "plain"}
@@ -141,16 +142,16 @@
             {/each}
           </div>
         {/if}
-        {#if writing?.of !== track.recording && (!standing.guest || (v !== undefined && (v.content.type === "synced" || all.length > 1)))}
+        {#if writing?.of !== track.recording && v !== undefined && (!standing.guest || v.content.type === "synced" || all.length > 1)}
           <div class="say">
             {#if adjusting}
-              {#if !standing.guest}<button type="button" class="quiet" onclick={() => { writing = { of: track.recording, text: writable(own ?? v) }; }}>{own === undefined ? (v === undefined ? "Write the words" : "Correct the words") : "Edit yours"}</button>{/if}
-              {#if v?.content.type === "synced"}
+              {#if !standing.guest}<button type="button" class="quiet" onclick={() => { writing = { of: track.recording, text: writable(own ?? v) }; }}>{own === undefined ? "Correct the words" : "Edit yours"}</button>{/if}
+              {#if v.content.type === "synced"}
                 <button type="button" class="round" aria-label="The lines come later" onclick={() => { say(all, v, v.offset_ms - 250, v.first === true); }}><Icon name="minus" size={18} /></button>
                 <button type="button" class="quiet" title="As written" disabled={v.offset_ms === 0} aria-live="polite" onclick={() => { say(all, v, 0, v.first === true); }}>{moved(v.offset_ms)}</button>
                 <button type="button" class="round" aria-label="The lines come sooner" onclick={() => { say(all, v, v.offset_ms + 250, v.first === true); }}><Icon name="plus" size={18} /></button>
               {/if}
-              {#if v !== undefined && all.length > 1}
+              {#if all.length > 1}
                 <button type="button" class="quiet" aria-haspopup="menu" onclick={(e) => { menu.open(e, all.map((x) => ({ label: versionName(x), checked: x.id === v.id, act: () => { say(all, x, x.offset_ms, true); } }))); }}>{versionName(v)}</button>
               {/if}
             {/if}
@@ -177,6 +178,11 @@
   .none {
     padding: 12px 0;
     color: var(--ink-soft);
+    font: inherit;
+    font-size: var(--size-text);
+  }
+  /* The words' own buttons are lines of the song. */
+  .own {
     font: inherit;
     font-size: var(--size-text);
   }

@@ -227,9 +227,7 @@ impl World {
                 self.ask(method, &format!("/api/copy-pins/{song}"), on.then(|| json!({"copy": copy}))).await;
             }
             6 => {
-                // Left open: with "show hidden" on, the mirror counts hidden albums and songs in an
-                // artist's and a composer's numbers, which the server's lists don't.
-                let body = json!({"show_hidden": false});
+                let body = json!({"show_hidden": on});
                 self.ask("PATCH", "/api/me/settings", Some(body)).await;
             }
             _ => {
@@ -314,7 +312,8 @@ async fn random_edits_reach_the_mirror() {
         let mut d = compare(&api, &mirror, &ever).await;
         d.extend(routes_agree(&api, &mirror, &ever).await);
         d.extend(flat_pages_agree(&api, &mirror, false).await);
-        let last = &w.said[w.said.len().saturating_sub(12)..];
+        let some = if std::env::var_os("PARITY_LOUD").is_some() { w.said.len() } else { 12 };
+        let last = &w.said[w.said.len().saturating_sub(some)..];
         assert!(d.is_empty(), "round {round}, after\n  {}\n{}", last.join("\n  "), d.join("\n"));
     }
     if std::env::var_os("PARITY_LOUD").is_some() {

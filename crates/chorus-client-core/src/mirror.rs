@@ -392,13 +392,12 @@ impl MirrorTx {
         Ok(())
     }
 
-    /// Remove a document (and, by cascade, its references).
+    /// Remove a document (and, by cascade, its references), and where it once led: a merge that was undone
+    /// leaves nothing to follow.
     pub async fn delete(&mut self, key: DocKey) -> Result<()> {
-        sqlx::query("DELETE FROM doc WHERE kind = ? AND id = ?")
-            .bind(key.kind().as_str())
-            .bind(key.id())
-            .execute(&mut *self.tx)
-            .await?;
+        for sql in ["DELETE FROM doc WHERE kind = ? AND id = ?", "DELETE FROM doc_moved WHERE kind = ? AND id = ?"] {
+            sqlx::query(sql).bind(key.kind().as_str()).bind(key.id()).execute(&mut *self.tx).await?;
+        }
         Ok(())
     }
 
@@ -529,6 +528,23 @@ mod tests {
             "groups": []
         });
         Doc::Artist(serde_json::from_value::<ArtistProfile>(v).unwrap())
+    }
+
+    /// A merge was undone, and what came back then went: its page doesn't lead to the artist it was once merged into.
+    #[tokio::test]
+    async fn what_is_gone_leads_nowhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = open(dir.path()).await;
+        let (old, kept) = (DocKey::Artist(n(1)), DocKey::Artist(n(2)));
+        let mut tx = m.write().await.unwrap();
+        tx.put(&artist(2, "Four Tet", &[])).await.unwrap();
+        tx.moved(old, kept).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(m.get::<ArtistProfile>(old).await.unwrap().is_some(), "merged: it leads on");
+        let mut tx = m.write().await.unwrap();
+        tx.delete(old).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(m.get::<ArtistProfile>(old).await.unwrap().is_none());
     }
 
     /// "A play event could not be stored" in 0.0.8 too (owner, 2026-12-17): while the library is copied one

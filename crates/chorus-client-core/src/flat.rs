@@ -15,7 +15,7 @@ use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
 use chorus_domain::key::{KeyKind, sort_key};
 use chorus_domain::stream::ProviderId;
 use chorus_wire::catalog::{
-    ArtistProfile, CopyDto, EditionPage, EditionTrackDto, MediumDto, RecordingPage, ReleaseGroupPage,
+    ArtistProfile, CopyDto, EditionPage, EditionTrackDto, MediumDto, RecordingPage, ReleaseGroupDto, ReleaseGroupPage,
 };
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, SearchResult, TrackDto};
 use chorus_wire::settings::UserSettingsDto;
@@ -182,7 +182,7 @@ pub async fn artist(mirror: &Mirror, id: ArtistUid) -> ReadResult<ArtistPage> {
     if profile.hidden {
         return Err(ReadError::NotFound);
     }
-    let shown = profile.groups.iter().filter(|g| g.owned || !profile.owned);
+    let shown = profile.groups.iter().filter(|g| !g.hidden && (g.owned || !profile.owned));
     let mut albums = Vec::new();
     for group in shown {
         if let Some(page) = mirror.get::<ReleaseGroupPage>(DocKey::Group(group.id)).await? {
@@ -196,7 +196,7 @@ pub async fn artist(mirror: &Mirror, id: ArtistUid) -> ReadResult<ArtistPage> {
 /// The albums with a file on the server, one edition of each.
 async fn albums(mirror: &Mirror, order: Order, offset: u32, limit: Option<u32>) -> ReadResult<Page<AlbumDto>> {
     let mut groups: Vec<ReleaseGroupPage> = mirror.list_all(DocKind::Group).await?;
-    groups.retain(|g| g.group.owned);
+    groups.retain(|g| listed(&g.group));
     match order {
         // The mirror breaks a tie by the album, the server by the edition it shows.
         Order::Name => groups.sort_by_cached_key(|g| (g.group.title.to_ascii_lowercase(), shown(g))),
@@ -213,11 +213,22 @@ async fn albums(mirror: &Mirror, order: Order, offset: u32, limit: Option<u32>) 
 
 async fn artists(mirror: &Mirror, offset: u32, limit: Option<u32>) -> ReadResult<Page<ArtistDto>> {
     let mut all: Vec<ArtistProfile> = mirror.list_all(DocKind::Artist).await?;
-    all.retain(|a| a.owned && !a.hidden && a.groups.iter().any(|g| g.owned));
+    all.retain(|a| a.owned && !a.hidden && a.groups.iter().any(listed));
     all.sort_by_cached_key(|a| (sort_key(&a.name, KeyKind::Artist), a.id));
     let limit = page_size(limit);
     let items = all.iter().skip(offset as usize).take(limit as usize).map(artist_dto).collect();
     Ok(Page { items, offset, limit, next: None })
+}
+
+/// Whether the lists of albums name it.
+fn listed(album: &ReleaseGroupDto) -> bool {
+    album.owned && !album.hidden
+}
+
+/// Whether this mirror holds what somebody hid too.
+async fn holds_hidden(mirror: &Mirror) -> ReadResult<bool> {
+    let settings: Option<UserSettingsDto> = mirror.get(DocKey::Settings).await?;
+    Ok(settings.is_some_and(|s| s.show_hidden))
 }
 
 /// The edition an album is shown by.
@@ -233,7 +244,7 @@ async fn front(mirror: &Mirror, group: &ReleaseGroupPage) -> ReadResult<Option<A
 }
 
 fn artist_dto(a: &ArtistProfile) -> ArtistDto {
-    let albums = a.groups.iter().filter(|g| g.owned).count();
+    let albums = a.groups.iter().filter(|g| listed(g)).count();
     ArtistDto {
         id: a.id,
         name: a.name.clone(),
@@ -248,8 +259,7 @@ async fn edition(mirror: &Mirror, id: ReleaseUid) -> ReadResult<Option<EditionPa
     if page.edition.hidden {
         return Ok(None);
     }
-    let settings: Option<UserSettingsDto> = mirror.get(DocKey::Settings).await?;
-    if settings.is_some_and(|s| s.show_hidden) {
+    if holds_hidden(mirror).await? {
         for medium in &mut page.media {
             let mut shown = Vec::new();
             for track in std::mem::take(&mut medium.tracks) {

@@ -75,10 +75,9 @@
       </section>
     {/if}
     <div class="parts">
-      <section>
+      {#if said(r.version) !== "" || r.roles.length > 0 || (r.isrc ?? null) !== null || (r.mbid ?? null) !== null}<section>
         <h2>Details</h2>
         <dl>
-          <dt>Length</dt><dd>{clock(r.duration_ms)}</dd>
           {#if said(r.version) !== ""}<dt>Version</dt><dd>{said(r.version)}</dd>{/if}
           {#each r.roles as p, i (i)}<dt class="role">{p.role.replaceAll("_", " ")}</dt><dd><a href={href({ page: "artist", id: p.artist })}>{p.credited_as ?? p.name}</a></dd>{/each}
           {#if r.isrc !== null && r.isrc !== undefined}<dt>ISRC</dt><dd class="figures">{r.isrc}</dd>{/if}
@@ -86,7 +85,7 @@
             <dt>MusicBrainz</dt><dd><a href="https://musicbrainz.org/recording/{r.mbid}" target="_blank" rel="noreferrer">Its page</a></dd>
           {/if}
         </dl>
-      </section>
+      </section>{/if}
       <section>
         <h2>On these albums</h2>
         <ul>

@@ -8,7 +8,7 @@ import { mute } from "./mute.svelte";
 
 /** How far the arrow keys go in a song. */
 const STEP_MS = 10_000;
-const LOUDER = 5;
+export const LOUDER = 5;
 
 class Sheet {
   open = $state(false);
@@ -75,9 +75,22 @@ export const OTHERS: readonly (readonly [string, readonly (readonly [string, str
   ["In the next songs", [["Alt ↑ ↓", "Move what is picked"]]],
 ];
 
+/** The button last pressed with the mouse. It keeps the focus, but Space is the player's then, not the same press again. */
+let hit: Element | undefined;
+export function pointed(e: PointerEvent): void {
+  hit = e.target instanceof Element ? (e.target.closest("button, a, summary") ?? undefined) : undefined;
+  if (hit?.closest("[role=menu], [role=dialog]")) hit = undefined;
+}
+
 /** The key's own work, unless what has the focus needs that key itself. */
 export function keyFor(e: KeyboardEvent, on: Element | undefined): Key | undefined {
   const pressed = e.key.toLowerCase();
+  if (pressed === "tab") hit = undefined;
+  if (pressed === " " && on !== undefined && on === hit) {
+    // Out of its reach: some browsers press a button when the key comes up.
+    if (on instanceof HTMLElement) on.blur();
+    return KEYS.find((k) => k.on.includes(pressed));
+  }
   const own = pressed === " " ? "button, a, input, summary, [role=menu]" : pressed.startsWith("arrow") ? "input, [role=menu], [role=slider], [role=tablist], [role=radiogroup]" : "[role=menu]";
   return on?.closest(own) ? undefined : KEYS.find((k) => k.on.includes(pressed));
 }

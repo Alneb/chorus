@@ -2,15 +2,18 @@
   // What plays after this song: first what the user queued, then the rest of the list, as long as it
   // is. Rows go anywhere among them: by their handle with a finger or a mouse, several at once when
   // picked, or dragged to a playlist with a mouse. A finger swipes one out of the queue.
+  import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { Schemas } from "../api/client";
   import { clip } from "../clip.svelte";
+  import { live } from "../live.svelte";
   import { track as fetchTrack, type Track } from "../data";
   import { clock, count, span } from "../format";
   import { notices } from "../notices.svelte";
   import { player, type EntryId, type QueueEntry } from "../player";
   import type { Place, Subject } from "../actions/model";
   import { newPlaylist, openMenu } from "./actions";
+  import { menu } from "./menu.svelte";
   import { drag, songDrop } from "./drag.svelte";
   import Cover from "./Cover.svelte";
   import GoOn from "./GoOn.svelte";
@@ -97,6 +100,12 @@
 
   // --- Rows --------------------------------------------------------------------------------------
   let known: ReadonlyMap<string, Track> = $state.raw(new Map());
+  /** Songs whose names couldn't be read: not asked for again until somebody does, or the server is back. */
+  let failed: ReadonlySet<string> = $state.raw(new Set());
+  const retry = (): void => { failed = new Set(); };
+  $effect(() => {
+    if (live.connected) untrack(retry);
+  });
   /** What played before this song, the last one first and one played again at once only once: shown in
    *  place of what is next when asked for. */
   let back = $state(false);
@@ -112,12 +121,14 @@
   });
   const wanted = $derived([...before, ...round, ...drawn.flatMap(({ row }) => ("entry" in row ? [row.entry] : [])), ...chosen]);
   $effect(() => {
-    const missing = [...new Set(wanted.map((e) => e.track))].filter((id) => !known.has(id));
+    const missing = [...new Set(wanted.map((e) => e.track))].filter((id) => !known.has(id) && !failed.has(id));
     if (missing.length === 0) return;
     let current = true;
     void Promise.all(missing.map((id) => fetchTrack(id).catch(() => undefined))).then((all) => {
       const got = all.flatMap((t, i) => (t === undefined ? [] : [[missing[i] ?? t.id, t] as const]));
-      if (current && got.length > 0) known = new Map([...known, ...got]);
+      if (!current) return;
+      if (got.length < all.length) failed = new Set([...failed, ...missing.filter((_, i) => all[i] === undefined)]);
+      if (got.length > 0) known = new Map([...known, ...got]);
     });
     return () => {
       current = false;
@@ -151,7 +162,13 @@
   }
 
   function more(ev: MouseEvent, e: QueueEntry): void {
-    if (!known.has(e.track)) return;
+    if (!known.has(e.track) && (!picked.has(e.id) || chosen.length === 1)) {
+      menu.open(ev, [
+        { label: "Try again", icon: "repeat", act: retry },
+        { label: "Remove from the queue", icon: "minus", act: () => { player.remove([e.id]); } },
+      ]);
+      return;
+    }
     openMenu(ev, subject(picked.has(e.id) ? chosen : [e]));
   }
 
@@ -217,7 +234,7 @@
 
 {#snippet song(e: Schemas["Entry"], t: Track | undefined)}
   <button type="button" class="pic" tabindex="-1" aria-label="Play {t?.title ?? ''}" disabled={t === undefined || picking} onclick={(ev) => { ev.stopPropagation(); player.jump(e.id); }}><Cover url={t?.cover_url} name={t?.album ?? " "} size={40} /></button>
-  {#if t === undefined}<b>…</b>{:else}<SongNames {t} album={false} from={t} />{/if}
+  {#if t !== undefined}<SongNames {t} album={false} from={t} />{:else if failed.has(e.track)}<span class="names unread"><b class="cut">This song’s name couldn’t be read</b><button type="button" onclick={(ev) => { ev.stopPropagation(); retry(); }}>Try again</button></span>{:else}<b class="names">…</b>{/if}
   <small class="figures">{clock(t?.duration_ms)}</small>
 {/snippet}
 
@@ -429,6 +446,15 @@
     inset-inline: 0;
     grid-template-columns: 40px 1fr auto auto auto;
     gap: 0 2px;
+  }
+  .unread {
+    display: grid;
+    justify-items: start;
+    min-width: 0;
+  }
+  .unread button {
+    color: var(--accent);
+    font-size: var(--size-small);
   }
   .place :global(.names) {
     margin-inline: 9px 6px;

@@ -13,6 +13,7 @@
   import { router } from "./lib/router.svelte";
   import type { Me } from "./lib/session";
   import { standing } from "./lib/standing.svelte";
+  import { isUndoKey } from "./lib/undoing";
   import Icon from "./lib/ui/Icon.svelte";
   import type { IconName } from "./lib/ui/icons";
   import AppsHost from "./lib/ui/AppsHost.svelte";
@@ -20,7 +21,7 @@
   import AskHost from "./lib/ui/AskHost.svelte";
   import { ask } from "./lib/ui/ask.svelte";
   import { whereabouts } from "./lib/ui/devices";
-  import { frame, keyFor, sheet } from "./lib/ui/keys.svelte";
+  import { frame, keyFor, pointed, sheet } from "./lib/ui/keys.svelte";
   import KeySheet from "./lib/ui/KeySheet.svelte";
   import MenuHost from "./lib/ui/MenuHost.svelte";
   import CommandPalette from "./lib/ui/CommandPalette.svelte";
@@ -128,7 +129,7 @@
       palette.open = !palette.open;
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing) {
+    if (isUndoKey(e, typing)) {
       if (notices.undo()) e.preventDefault();
       return;
     }
@@ -148,7 +149,7 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} onclick={router.follow} />
+<svelte:window onkeydown={keys} onpointerdowncapture={pointed} onclick={router.follow} />
 <svelte:head>
   <title>{player.playing && player.track !== undefined ? `${player.track.title} · ${player.track.artist}` : pageName.text === "" ? "chorus" : `${pageName.text} · chorus`}</title>
 </svelte:head>

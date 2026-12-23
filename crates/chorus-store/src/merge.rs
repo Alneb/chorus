@@ -15,8 +15,6 @@
 //! objects (BLOB columns as hex, which STRICT tables make unambiguous), and a row is found again
 //! by its primary key (or rowid). Only names from the lists above are ever put into SQL text.
 
-use std::collections::BTreeSet;
-
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
@@ -538,6 +536,11 @@ impl WriteTx {
                     value: format!("merge {from} into itself"),
                 });
             }
+            // Before tracks merge: an album that had both songs has one less then.
+            let touched_releases = match kind {
+                MergeKind::Recording => self.releases_of(&[from, into]).await?,
+                _ => Vec::new(),
+            };
             if kind == MergeKind::Recording {
                 self.merge_colliding_tracks(from, into, event, steps).await?;
                 self.keep_tag_key(from, into, steps).await?;
@@ -545,10 +548,6 @@ impl WriteTx {
             }
             if kind == MergeKind::Release {
                 self.prepare_release_merge(from, into, event, steps).await?;
-            }
-            let mut touched_releases = BTreeSet::new();
-            if kind == MergeKind::Recording {
-                touched_releases.extend(self.release_ids_where("recording_id", from).await?);
             }
             for rf in kind.refs() {
                 self.move_refs(rf, from, into, steps).await?;
@@ -889,7 +888,7 @@ impl WriteTx {
                     self.touch_claimed(kind.claimed(), id).await?;
                 }
             }
-            self.record_unmerge(&payload);
+            self.record_unmerge(&payload).await?;
             self.record_artist_unmerge(&payload).await?;
             self.record_split(&steps).await?;
         }
@@ -1072,19 +1071,35 @@ impl WriteTx {
         Ok(())
     }
 
-    fn record_unmerge(&mut self, payload: &Value) {
+    async fn record_unmerge(&mut self, payload: &Value) -> Result<()> {
         let (from, into) = (payload["from"].as_i64().unwrap_or_default(), payload["into"].as_i64().unwrap_or_default());
         if payload["entity"] == "recording" {
             for id in [from, into] {
                 self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
                 self.record(Change::Assets { recording: Id::from_raw(id) });
             }
-        }
-        if payload["entity"] == "release" {
-            for id in [from, into] {
-                self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
+            for album in self.releases_of(&[from, into]).await? {
+                self.record(Change::Release { id: Id::from_raw(album), op: Op::Upsert });
             }
         }
+        // Each album shows its editions, so all of them hear that one came or went.
+        let albums = match payload["entity"].as_str() {
+            Some("release") => {
+                sqlx::query_scalar("SELECT DISTINCT release_group_id FROM release WHERE id IN (?, ?)")
+                    .bind(from)
+                    .bind(into)
+                    .fetch_all(self.conn())
+                    .await?
+            }
+            Some("release_group") => vec![into],
+            _ => Vec::new(),
+        };
+        for album in albums {
+            for edition in self.release_ids_where("release_group_id", album).await? {
+                self.record(Change::Release { id: Id::from_raw(edition), op: Op::Upsert });
+            }
+        }
+        Ok(())
     }
 
     /// After an undone artist merge: both artists and what they are credited on.
@@ -1415,6 +1430,31 @@ pub(crate) mod tests {
         assert_eq!(kept, 0, "the kept MBID goes with the undo");
     }
 
+    /// Two songs of one album are one, and two again: devices hear that the album has a song less, and more.
+    #[tokio::test]
+    async fn an_album_whose_songs_merge_is_told_and_told_again_when_undone() {
+        let (store, _dir) = store().await;
+        let (a, _) = add_file(&store, &file("Sync/Untrue/1.opus", "One", 1, Codec::Opus)).await;
+        let (b, _) = add_file(&store, &file("Sync/Untrue/2.opus", "Two", 2, Codec::Opus)).await;
+        let last = async || {
+            sqlx::query_scalar::<_, i64>("SELECT max(seq) FROM change").fetch_one(store.reader()).await.unwrap()
+        };
+        let albums = async |since: i64| {
+            let sql = "SELECT count(*) FROM change WHERE seq > ? AND entity = 'release'";
+            sqlx::query_scalar::<_, i64>(sql).bind(since).fetch_one(store.reader()).await.unwrap()
+        };
+        let before = last().await;
+        let mut tx = store.write().await.unwrap();
+        let event = tx.merge(MergeKind::Recording, b.raw(), a.raw(), &by_scan()).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(albums(before).await, 1);
+        let before = last().await;
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(albums(before).await, 1);
+    }
+
     /// The edition an album shows goes into one of another album: the album shows what it has left.
     #[tokio::test]
     async fn an_album_does_not_show_an_edition_that_went_to_another() {
@@ -1441,10 +1481,17 @@ pub(crate) mod tests {
         let strays = "SELECT g.id FROM release_group g JOIN release r ON r.id = g.default_release_id
                       WHERE r.release_group_id <> g.id";
         assert_eq!(of(strays).await, [0; 0]);
+        let since = of("SELECT max(seq) FROM change").await[0];
         let mut tx = store.write().await.unwrap();
         tx.undo_event(event, &Actor::Scan).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(dump(&store).await, before);
+        let told: i64 = sqlx::query_scalar("SELECT count(*) FROM change WHERE seq > ? AND entity = 'release'")
+            .bind(since)
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        assert_eq!(told, 3, "both albums show their editions: the two that moved, and the one that stayed");
 
         // A library where that happened before: the next scan's end puts it right.
         let mut tx = store.write().await.unwrap();

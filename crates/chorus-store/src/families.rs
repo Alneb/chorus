@@ -129,6 +129,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec;
+    use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
     use chorus_domain::time::UnixMs;
     use chorus_metadata::lookup::{Record, Related, RelatedRecord};
     use chorus_metadata::model::{RecordKind, RecordRef, Share, Source};
@@ -136,7 +137,6 @@ mod tests {
     use super::*;
     use crate::artist_graph::tests::{ACTRESS, BURIAL, KODE9, says};
     use crate::testutil::{add_file, artist, file, scrobbler, store};
-    use crate::{ListenOrigin, ListenText, NewListen};
 
     fn played(id: i64, name: &str) -> Played {
         Played { id, name: name.into(), mbid: Some(name.into()) }
