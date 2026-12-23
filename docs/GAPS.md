@@ -68,6 +68,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-186 | partial | M8 | B | The terminal app's Discover view has search only: no shelves, no reasons and no feedback on suggestions. | [TUI](design/TUI.md) |
 | G-219 | missing | M8 | B | Music bought on Bandcamp cannot be downloaded from the user's Bandcamp account. | [DISCOVERY](design/DISCOVERY.md) |
 | G-307 | missing | M8 | B | What the stream search learns about songs does not flow back into the metadata, or the other way round. | [METADATA](design/METADATA.md) |
+| G-312 | partial | M8 | B | Streamed songs that nobody kept stay in the database: the rule for deleting them exists, but is not run, since the server isn't told what a phone keeps. | [DISCOVERY](design/DISCOVERY.md) |
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
 | G-318 | partial | M8 | B | There is no overview, by cause, of the playlist entries that stay unrecognised. | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose provider names no album is shown as a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
@@ -366,7 +367,6 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-305 | done | M6 | D | The web app compares releases from different sources side by side. | [METADATA](design/METADATA.md) |
 | G-310 | done | M8 | B | A stream that one user keeps does not appear in the library of the others. | [DISCOVERY](design/DISCOVERY.md) |
 | G-311 | done | M8 | B | Streamed songs keep the provider's cover. | [DISCOVERY](design/DISCOVERY.md) |
-| G-312 | done | M8 | B | Streamed songs that nobody listened to or kept are deleted after two weeks. | [DISCOVERY](design/DISCOVERY.md) |
 | G-313 | done | M8 | B | Additions such as "(Official Video)" are removed from the titles of streamed videos. | [DISCOVERY](design/DISCOVERY.md) |
 | G-314 | done | M8 | B | Discover opens on shelves of suggestions, with search as one part of it. | [DISCOVERY](design/DISCOVERY.md) |
 | G-316 | done | M3 | C | In the terminal app a search box takes the keyboard only when the user asks for it. | [TUI](design/TUI.md) |
@@ -452,12 +452,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 64 | 8 | 0 | 72 |
-| B: discovery and streaming | 34 | 17 | 11 | 62 |
+| B: discovery and streaming | 33 | 18 | 11 | 62 |
 | C: terminal app and shared client | 50 | 12 | 7 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 31 | 18 | 13 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 239 | 69 | 58 | 366 |
+| **all** | 238 | 70 | 58 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -468,7 +468,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 6 | 9 | 6 | 21 |
 | M6 | 41 | 4 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 35 | 17 | 10 | 62 |
+| M8 | 34 | 18 | 10 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

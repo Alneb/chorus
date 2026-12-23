@@ -248,13 +248,8 @@ The same job does this for listens that name a song the library lacks ([SCROBBLE
 
 ### Songs nobody kept
 
-Looking at a song or guessing one puts it into the database. Every hour chorus deletes what nobody came back to:
-
-- A best guess goes 14 days after it was made when its playlist entry or listen has its song by then.
-- A streamed song goes 14 days after it was found when nothing names it: no listen, play, love, rating, playlist, queue
-  (present or past), guess, download, edit or own lyrics.
-- Its album and its artist go with it when nothing else is on them.
-- A song stays when it is on an album of the library, or on one that somebody loves, rated or edited.
+Looking at a song or guessing one puts it into the database. A best guess is deleted 14 days after it was made when its
+playlist entry or listen has its song by then. The streamed songs themselves stay [G-312].
 
 ## 7. The stream cache and owning a song
 
@@ -601,6 +596,7 @@ Rules:
 - Songs heard in other apps can't be captured into chorus [G-185].
 - A YouTube Music account can't be connected [G-188].
 - Purchases on Bandcamp can't be downloaded from the user's account [G-219].
+- Streamed songs that nobody kept are never cleaned up from the database [G-312].
 - Playlist songs that stay unrecognised aren't listed by cause [G-318].
 - A song whose service names no album is a single until an album that lists it is opened [G-362].
 - The terminal app has no Downloads screen [G-420].

@@ -2,7 +2,7 @@
 //! expired browser sessions are deleted, and playlist entries without a recording are matched
 //! again (a scan or a merge may have brought their song), and pictures kept in heavier formats become
 //! WebP. The artists' own pictures are read from their folders. Streamed songs without a picture get
-//! their provider's; those nobody listened to or kept go. Changes too old for any client to catch up from
+//! their provider's. Guesses that have their song go. Changes too old for any client to catch up from
 //! are dropped from the log. A failed pass is logged and tried next time.
 
 use std::path::{Path, PathBuf};
@@ -31,8 +31,8 @@ pub struct Swept {
     pub entries_matched: u32,
     /// Songs found at YouTube or SoundCloud whose title and artist were swapped.
     pub renamed: u32,
-    /// Streamed songs nobody kept, deleted.
-    pub unkept: u64,
+    /// Guesses for texts and playlist entries that have their song by now, deleted.
+    pub guesses: u64,
     /// Old rows of the change log deleted.
     pub changes: u64,
 }
@@ -42,8 +42,8 @@ const CHANGES_KEPT_FOR: Duration = Duration::from_secs(60 * 24 * 3600);
 /// But this many of the newest changes always stay.
 const CHANGES_KEPT: i64 = 50_000;
 
-/// How long a streamed song nobody listened to or kept stays.
-const UNKEPT_FOR: Duration = Duration::from_secs(14 * 24 * 3600);
+/// How long a guess stays once its text or entry has its song.
+const GUESSES_KEPT_FOR: Duration = Duration::from_secs(14 * 24 * 3600);
 
 /// One pass.
 pub async fn pass(store: &Store, tried: &mut Tried) -> anyhow::Result<Swept> {
@@ -56,9 +56,9 @@ pub async fn pass(store: &Store, tried: &mut Tried) -> anyhow::Result<Swept> {
         info!(artists = named, "housekeeping: artists got the name their songs print");
     }
     let renamed = chorus_services::upload_names::repair(store).await?;
-    let unkept = store.drop_unkept(UNKEPT_FOR).await?;
+    let guesses = store.drop_spent_guesses(GUESSES_KEPT_FOR).await?;
     let changes = store.compact_changes(CHANGES_KEPT_FOR, CHANGES_KEPT).await?;
-    Ok(Swept { sessions, entries_matched, renamed, unkept, changes })
+    Ok(Swept { sessions, entries_matched, renamed, guesses, changes })
 }
 
 async fn lighten(art: &ArtCache) {
@@ -79,9 +79,9 @@ pub fn job(store: Store, art: ArtCache) -> Job {
                     sessions = s.sessions,
                     entries = s.entries_matched,
                     renamed = s.renamed,
-                    unkept = s.unkept,
+                    guesses = s.guesses,
                     changes = s.changes,
-                    "housekeeping: sessions purged, playlist entries matched, swapped names put right, songs nobody kept and old changes dropped"
+                    "housekeeping: sessions purged, playlist entries matched, swapped names put right, used guesses and old changes dropped"
                 ),
             }
             lighten(&art).await;

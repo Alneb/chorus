@@ -51,19 +51,29 @@ const UNKEPT: &str = "
       AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.uuid IN (SELECT uuid FROM in_use))";
 
 impl Store {
-    /// Drop what was kept only in case, once it is older than `kept_for`: the guesses for texts and playlist
-    /// entries that have their song by now, and the streamed songs nobody listened to or kept. How many songs went.
-    pub async fn drop_unkept(&self, kept_for: Duration) -> Result<u64> {
+    /// Drop the guesses older than `kept_for` for texts and playlist entries that have their song by now.
+    pub async fn drop_spent_guesses(&self, kept_for: Duration) -> Result<u64> {
         let mut tx = self.write().await?;
         let before = tx.now().0 - i64::try_from(kept_for.as_millis()).unwrap_or(i64::MAX);
+        let mut dropped = 0;
         for guesses in [
             "DELETE FROM text_guess WHERE guessed_at < ?1 AND EXISTS (
                  SELECT 1 FROM listen_link l WHERE l.user_id = text_guess.user_id AND l.messy_key = text_guess.messy_key)",
             "DELETE FROM entry_guess WHERE guessed_at < ?1 AND EXISTS (
                  SELECT 1 FROM playlist_entry e WHERE e.id = entry_guess.entry_id AND e.recording_id IS NOT NULL)",
         ] {
-            sqlx::query(guesses).bind(before).execute(tx.conn()).await?;
+            dropped += sqlx::query(guesses).bind(before).execute(tx.conn()).await?.rows_affected();
         }
+        tx.commit().await?;
+        Ok(dropped)
+    }
+
+    /// Drop the streamed songs older than `kept_for` that nobody listened to or kept. How many went. Not run by
+    /// housekeeping yet: a song kept on a phone and never played looks like one of these, since the server
+    /// isn't told what a phone keeps [G-312].
+    pub async fn drop_unkept(&self, kept_for: Duration) -> Result<u64> {
+        let mut tx = self.write().await?;
+        let before = tx.now().0 - i64::try_from(kept_for.as_millis()).unwrap_or(i64::MAX);
         let songs: Vec<i64> = sqlx::query_scalar(UNKEPT).bind(before).fetch_all(tx.conn()).await?;
         if !songs.is_empty() {
             // Without its streams a song is a leftover like any other, and goes with its album and artist.
@@ -168,6 +178,7 @@ mod tests {
             "UPDATE recording SET created_at = 0; UPDATE copy SET added_at = 0; UPDATE text_guess SET guessed_at = 0",
         )
         .await;
+        assert_eq!(store.drop_spent_guesses(FORTNIGHT).await.unwrap(), 1);
         assert_eq!(store.drop_unkept(FORTNIGHT).await.unwrap(), 2);
         assert_eq!(left(&store).await, ["Linked", "Loved", "On a loved album", "Open guess", "Queued"]);
         assert_eq!(store.drop_unkept(FORTNIGHT).await.unwrap(), 0);
