@@ -126,7 +126,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   val wrote = asked<Heap?>(place, null) { artist?.let { core.wrote(it) } }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
-    LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 20.dp)) {
+    LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, PaddingValues(bottom = 20.dp)) {
       item("head") { Head(place, page, full, arrange) { shuffle -> if (whole.isEmpty()) core.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
       if (editions.isNotEmpty()) item("editions") {
         LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

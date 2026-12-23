@@ -241,7 +241,7 @@ private fun Lists(lists: Lists) {
     inside = null
     at.animateScrollToItem(0)
   }
-  LazyColumn(Modifier.fillMaxSize(), at) {
+  LazyColumn(Modifier.fillMaxSize().keyboardAway(), at) {
     if (here == null && lists.playlists.size >= MANY_PLAYLISTS) item("find") { Find(words, "Find a playlist", Modifier.padding(vertical = 6.dp)) { words = it } }
     // By name they are found in every folder.
     if (named != null && here == null) {

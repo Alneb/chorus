@@ -27,7 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -118,7 +122,7 @@ fun SearchScreen() {
     Chips(Among.entries.map { it.says }, kind.ordinal, Modifier.padding(bottom = 8.dp)) { kind = Among.entries[it] }
     // Other words or another kind: from the top.
     val list = key(words.trim(), kind) { rememberLazyListState() }
-    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
+    LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
       if (none) item("none") { Text(if (kind == Among.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
       items(artists, { "a ${it.id}" }) { ArtistLine(it) { led { nav.open(Place.Artist(it.id)) } } }
       items(albums, { "g ${it.id}" }) { a ->
@@ -152,6 +156,21 @@ private fun LazyListScope.elsewhere(streams: Streams?, asking: Boolean, playing:
     else -> null
   }
   if (word != null) item("word") { Text(word, Modifier.padding(GUTTER, 8.dp), style = Type.small, color = LocalColours.current.soft) }
+}
+
+/** On a list under a [Find]: the keyboard goes once the list is moved by hand, and what was found has the screen. */
+@Composable
+fun Modifier.keyboardAway(): Modifier {
+  val focus = LocalFocusManager.current
+  val watch = remember(focus) {
+    object : NestedScrollConnection {
+      override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput && available.y != 0f) focus.clearFocus()
+        return Offset.Zero
+      }
+    }
+  }
+  return nestedScroll(watch)
 }
 
 /** Where words are typed to find something. */

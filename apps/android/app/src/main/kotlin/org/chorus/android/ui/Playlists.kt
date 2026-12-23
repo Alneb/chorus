@@ -72,7 +72,7 @@ private fun Which(question: Question.Which, next: (Question) -> Unit, close: () 
     Column(Modifier.navigationBarsPadding()) {
       Text("Add ${question.what} to", Modifier.padding(GUTTER, 0.dp, GUTTER, 8.dp), style = Type.heading)
       if (open.size >= MANY_PLAYLISTS) Find(words, "Find a playlist", Modifier.padding(bottom = 8.dp)) { words = it }
-      LazyColumn {
+      LazyColumn(Modifier.keyboardAway()) {
         item("new") { NewPlaylistLine { next(naming { name -> model.makePlaylist(name, question.place) }) } }
         items(shown, { it.playlist.id }) { (playlist, has) ->
           Line(playlist.name, if (has) "Has it already" else songs(playlist.songs.toInt()), {

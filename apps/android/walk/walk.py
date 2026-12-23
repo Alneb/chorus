@@ -373,7 +373,11 @@ def search(p: Phone) -> None:
     p.tap("All")
     look(p, "search")
     # What a search led to makes it worth offering again.
-    p.shell("input keyevent 66")
+    # Moving the list by hand sends the keyboard away.
+    p.shell("input swipe 540 1200 540 1000 300")
+    time.sleep(1)
+    if "mInputShown=true" in p.shell("dumpsys input_method"):
+        raise Missing("the keyboard stays over what was found")
     p.tap("Marrow")
     p.tap("Clear")
     p.see("Searched lately")
