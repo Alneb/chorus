@@ -806,6 +806,12 @@
   ],
   "query": "UPDATE artist SET hidden = 1 - hidden WHERE hidden <> ifnull((SELECT min(r.hidden) FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id WHERE p.artist_id = artist.id), 0) RETURNING id AS \"id!: i64\", hidden AS \"hidden!: bool\""
  },
+ "ae780c4d4f2a": {
+  "plan": [
+   "scan artist"
+  ],
+  "query": "SELECT a.id AS \"id!: i64\", a.mbid, (SELECT p.credited_as FROM artist_credit_part p WHERE p.artist_id = a.id LIMIT 1) AS \"name: String\" FROM artist a WHERE NOT EXISTS (SELECT 1 FROM artist_alias n WHERE n.artist_id = a.id) ORDER BY a.id"
+ },
  "afb22c443a49": {
   "plan": [
    "sort"
