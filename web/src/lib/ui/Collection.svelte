@@ -14,6 +14,7 @@
   import type { SortPlace } from "../sortMemory";
   import { openMenu } from "./actions";
   import Cover from "./Cover.svelte";
+  import FindBox from "./FindBox.svelte";
   import Icon from "./Icon.svelte";
   import SongTable from "./SongTable.svelte";
 
@@ -83,7 +84,7 @@
   <div class="segments" role="group" aria-label="Show as">
     {#each VIEWS as [v, name] (v)}<button type="button" aria-pressed={v === view} onclick={() => { show(v); }}>{name}</button>{/each}
   </div>
-  <input class="field" type="search" placeholder="Search {what}" aria-label="Search {what}" bind:value={words} />
+  <FindBox bind:words {what} />
   {#if view === "songs"}<SortBy view={order} />{/if}
 </div>
 
@@ -129,7 +130,7 @@
   .group h2 {
     flex: 1;
   }
-  .field {
+  .acts :global(.find) {
     flex: 1 1 180px;
     max-width: 320px;
   }
