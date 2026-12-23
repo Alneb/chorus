@@ -65,7 +65,8 @@ fun Playlists(lists: Lists) {
       }
       if (lists.playlists.size > 1) item("tools") { Tools(Browsed.PLAYLISTS, Modifier.padding(start = GUTTER, end = 4.dp), hearts = false) }
       item("loved") {
-        Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, lead = { Cover(null, "♥", 52.dp) })
+        val picking = LocalPicking.current
+        Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, onHold = { menus.place(Place.Loved, model, nav, picking) }, lead = { Cover(null, "♥", 52.dp) }) { MoreOf(Place.Loved, "Loved songs") }
       }
     } else item("up") { Line(here.name, "Back to where it is", { inside = here.within }, lead = { Cover(null, "‹", 52.dp) }) { Quiet("New", Modifier.padding(end = 12.dp), glyph = Glyph.PLUS) { menus.open("New", "In ${here.name}", null, model.newPlaylists(nav, menus, here)) } } }
     items(folders, { "folder ${it.id}" }) { f ->

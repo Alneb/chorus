@@ -68,7 +68,8 @@ private fun Which(question: Question.Which, next: (Question) -> Unit, close: () 
   val open = remember(lists) { model.core.takers(question.place) }
   var words by remember { mutableStateOf("") }
   val shown = remember(open, words) { open.filter { words.isBlank() || hasWords(words, it.playlist.name) } }
-  ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(), containerColor = LocalColours.current.panel, contentColor = LocalColours.current.ink) {
+  // One pull closes it, as every other sheet: never half open first.
+  ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = LocalColours.current.panel, contentColor = LocalColours.current.ink) {
     Column(Modifier.navigationBarsPadding()) {
       Text("Add ${question.what} to", Modifier.padding(GUTTER, 0.dp, GUTTER, 8.dp), style = Type.heading)
       if (open.size >= MANY_PLAYLISTS) Find(words, "Find a playlist", Modifier.padding(bottom = 8.dp)) { words = it }

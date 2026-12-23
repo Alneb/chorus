@@ -2,6 +2,7 @@ package org.chorus.android.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -224,7 +225,7 @@ private fun Headed(says: String, acts: @Composable RowScope.() -> Unit) =
 
 @Composable
 private fun Link(says: String, onClick: () -> Unit) =
-  Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp), Alignment.Center) {
+  Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp), Alignment.Center) {
     Text(says, style = Type.small.copy(fontWeight = Type.strong.fontWeight), color = LocalColours.current.accent)
   }
 
@@ -241,22 +242,8 @@ private fun MonthHead() {
 @Composable
 private fun OftenLine(often: Often, at: Int) {
   val model = LocalModel.current
-  val menus = LocalMenus.current
   val song = often.song
-  val playing = playingSong() == song.id
-  val soft = LocalColours.current.soft
-  // As every other song: held, it is picked; its button opens its menu.
-  Picked(Place.Song(song.id)) { mark, tap, hold ->
-    Line(
-      song.title, song.artist, tap { model.play(Place.Month, At(at.toUInt(), song.id), false) }, mark.faint(if (song.here) 1u else 0u),
-      strong = if (playing) LocalColours.current.accent else null,
-      onHold = hold,
-      lead = { Cover(song.cover, song.album, 46.dp) },
-    ) {
-      Text(plays(often.plays), style = Type.number, color = soft)
-      Press(Glyph.MORE, "More about ${song.title}", { menus.song(song) }, size = 20.dp, tint = soft)
-    }
-  }
+  SongLine(song, playingSong() == song.id, { model.play(Place.Month, At(at.toUInt(), song.id), false) }, said = plays(often.plays))
 }
 
 @Composable
@@ -274,13 +261,15 @@ private fun Again(albums: List<Album>) {
   Column(Modifier.padding(horizontal = GUTTER), Arrangement.spacedBy(8.dp)) {
     for (pair in albums.chunked(2)) {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (album in pair) {
+        for (album in pair) Picked(Place.Album(album.id)) { mark, tap, hold ->
           Row(
             Modifier
               .weight(1f)
+              .faint(album.here)
               .clip(RoundedCornerShape(8.dp))
               .background(colours.hover)
-              .clickable(role = Role.Button) { nav.open(Place.Album(album.id)) },
+              .then(mark)
+              .combinedClickable(role = Role.Button, onLongClick = hold, onClick = tap { nav.open(Place.Album(album.id)) }),
             Arrangement.spacedBy(8.dp),
             Alignment.CenterVertically,
           ) {

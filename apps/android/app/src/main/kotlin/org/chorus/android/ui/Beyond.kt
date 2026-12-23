@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -39,6 +41,7 @@ import uniffi.chorus.About
 import uniffi.chorus.Card
 import uniffi.chorus.Cards
 import uniffi.chorus.Listed
+import uniffi.chorus.Place
 import uniffi.chorus.To
 
 // What the library doesn't hold, drawn the same on every page that shows it.
@@ -46,9 +49,9 @@ import uniffi.chorus.To
 /** `gone`: what the person did away with; a tap takes that back. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CardTile(card: Card, size: Dp, round: Boolean, gone: Boolean = false, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
+fun CardTile(card: Card, size: Dp, round: Boolean, modifier: Modifier = Modifier, gone: Boolean = false, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
   Column(
-    Modifier.width(size).clip(RoundedCornerShape(8.dp)).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = onClick),
+    modifier.width(size).clip(RoundedCornerShape(8.dp)).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = onClick),
     Arrangement.spacedBy(2.dp),
     if (round) Alignment.CenterHorizontally else Alignment.Start,
   ) {
@@ -64,23 +67,34 @@ fun CardShelf(shelf: Cards, tile: Dp) {
   val nav = LocalNav.current
   Section(shelf.title)
   LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-    items(shelf.cards) { card -> CardTile(card, tile, shelf.round) { nav.follow(card.to) } }
+    items(shelf.cards) { card ->
+      val here = (card.to as? To.Here)?.place?.takeIf { it.pickable() }
+      if (here == null) CardTile(card, tile, shelf.round) { nav.follow(card.to) }
+      else Picked(here) { mark, tap, hold -> CardTile(card, tile, shelf.round, mark, onHold = hold, onClick = tap { nav.follow(card.to) }) }
+    }
   }
 }
 
-/** A song, here or not. One that isn't gets its place when its menu is opened. */
+/** A song, here or not. One that isn't gets its place when its menu is opened, or when it is picked. */
 @Composable
 fun ListedLine(listed: Listed, playing: String?, number: Boolean = false, under: String = listed.artist, onClick: () -> Unit) {
-  val song = listed.song
+  val picking = LocalPicking.current
+  val song = listed.song ?: picking.placed[listed.play]?.copy(number = listed.number?.toString())
   if (song != null) return SongLine(song, song.id == playing, onClick, number = number, under = under)
   val model = LocalModel.current
   val menus = LocalMenus.current
   val colours = LocalColours.current
   val menu = { model.place(listed) { menus.song(it) } }
+  val pick = {
+    model.place(listed) {
+      picking.placed[listed.play] = it
+      if (!picking.has(Place.Song(it.id))) picking.toggle(it)
+    }
+  }
   Line(
-    listed.title, under, onClick,
+    listed.title, under, { if (picking.on) pick() else onClick() },
     Modifier.alpha(if (LocalAway.current) 0.45f else 1f),
-    onHold = menu,
+    onHold = pick,
     lead = {
       if (number) Box(Modifier.size(28.dp), Alignment.Center) { Text(listed.number?.toString() ?: "–", style = Type.number, color = colours.soft) }
       else Cover(listed.cover, listed.title, 46.dp)
@@ -117,11 +131,11 @@ fun AboutIt(about: About) {
     if (about.text != "") {
       Text(about.text, Modifier.clickable(onClickLabel = if (whole) "Show less" else "Show all of it") { whole = !whole }, maxLines = if (whole) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis)
       val page = about.page
-      Text("From ${about.from}", if (page == null) Modifier else Modifier.clickable(role = Role.Button) { open(page) }, style = Type.small, color = if (page == null) colours.soft else colours.accent)
+      Text("From ${about.from}", if (page == null) Modifier else Modifier.presses { open(page) }, style = Type.small, color = if (page == null) colours.soft else colours.accent)
     }
     for ((what, who) in listOf("Members" to about.members, "Member of" to about.bands)) if (who.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(what, Modifier.padding(vertical = 8.dp), color = colours.soft)
-      for (one in who) Text(withLatin(one.name), Modifier.clickable(role = Role.Button) { nav.follow(one.to) }.padding(vertical = 8.dp), style = Type.strong)
+      Text(what, Modifier.heightIn(min = 48.dp).wrapContentHeight(), color = colours.soft)
+      for (one in who) Text(withLatin(one.name), Modifier.presses { nav.follow(one.to) }, style = Type.strong)
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       for (link in about.links) Quiet(link.name) { open(link.url) }

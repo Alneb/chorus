@@ -71,7 +71,7 @@ fun PositionBar(heard: Heard, song: Song) {
   Canvas(
     Modifier
       .fillMaxWidth()
-      .height(44.dp)
+      .height(48.dp)
       .pointerInput(song.id, length) { if (length > 0) detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) } }
       .pointerInput(song.id, length) {
         if (length > 0) detectHorizontalDragGestures(

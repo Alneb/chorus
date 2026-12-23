@@ -290,7 +290,7 @@ fun Picked(place: Place, row: @Composable (mark: Modifier, tap: (() -> Unit) -> 
   row(mark, { act -> { if (picking.on) picking.toggle(place) else act() } }, { picking.toggle(place) })
 }
 
-/** The menu of an album, an artist or a playlist, at the end of its row. */
+/** The menu of a song, an album, an artist or a playlist, at the end of its row. */
 @Composable
 fun MoreOf(place: Place, name: String) {
   val menus = LocalMenus.current

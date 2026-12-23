@@ -57,7 +57,7 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
         Text(d.artist, color = LocalColours.current.soft)
         PlayedOften(Place.Song(song))
         d.song?.let { of ->
-          Text("${d.versionOf} ${of.title}", Modifier.clickable(role = Role.Button) { nav.go(Screen.Aside(Side.DETAILS, of.id)) }.padding(vertical = 8.dp), color = LocalColours.current.accent)
+          Text("${d.versionOf} ${of.title}", Modifier.presses { nav.go(Screen.Aside(Side.DETAILS, of.id)) }, color = LocalColours.current.accent)
         }
       }
     }
@@ -73,7 +73,9 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
     if (d.albums.isNotEmpty()) {
       item("on") { Section(if (d.albums.size == 1) "On the album" else "On these albums") }
       items(d.albums, { "on ${it.name} ${it.place}" }) { on ->
-        Line(on.name, on.under, { nav.open(on.place) }, lead = { Cover(on.cover, on.name, 52.dp) })
+        Picked(on.place) { mark, tap, hold ->
+          Line(on.name, on.under, tap { nav.open(on.place) }, mark, onHold = hold, lead = { Cover(on.cover, on.name, 52.dp) }) { MoreOf(on.place, on.name) }
+        }
       }
     }
     if (d.copies.isNotEmpty()) {
@@ -104,7 +106,7 @@ private fun By(c: Did) {
   val nav = LocalNav.current
   val to = c.place
   val tap = if (to == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Open") { nav.open(to) }
-  Row(Modifier.fillMaxWidth().then(tap).heightIn(min = if (to == null) 0.dp else 44.dp).padding(horizontal = GUTTER, vertical = 2.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth().then(tap).heightIn(min = if (to == null) 0.dp else 48.dp).padding(horizontal = GUTTER, vertical = 2.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     Text(c.told.label, Modifier.width(110.dp), style = Type.small, color = LocalColours.current.soft)
     Text(c.told.value, Modifier.weight(1f), style = Type.small)
     if (to != null) Drawn(Glyph.FORTH, null, size = 16.dp, tint = LocalColours.current.soft)

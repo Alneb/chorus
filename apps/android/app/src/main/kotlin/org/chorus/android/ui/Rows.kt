@@ -109,9 +109,9 @@ fun withLatin(name: String): AnnotatedString {
   }
 }
 
-/** A song in a list. `lead`: its cover, or on an album its number. */
+/** A song in a list. `number`: with its number on the album instead of its cover; `said`: what stands at its end. */
 @Composable
-fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, number: Boolean = false, under: String = song.artist, more: List<Choice> = emptyList()) {
+fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, number: Boolean = false, under: String = song.artist, said: String = clock(song.durationMs.toLong()), more: List<Choice> = emptyList()) {
   val colours = LocalColours.current
   val menus = LocalMenus.current
   val away = LocalAway.current
@@ -143,7 +143,7 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
   ) {
     if (song.loved) Drawn(Glyph.HEART, "Loved", fill = true, size = 15.dp, tint = colours.accent)
     From(song)
-    Text(clock(song.durationMs.toLong()), style = Type.number, color = colours.soft)
+    Text(said, style = Type.number, color = colours.soft)
     Press(Glyph.MORE, "More about ${song.title}", { menus.song(song, more) }, size = 20.dp, tint = colours.soft)
   } }
 }

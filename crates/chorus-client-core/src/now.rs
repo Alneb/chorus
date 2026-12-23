@@ -317,7 +317,8 @@ async fn learn(session: Session, track: TrackUid, learnt: mpsc::UnboundedSender<
                 let _ = learnt.send(facts);
                 return;
             }
-            Ok(None) => return,
+            // A new song's comes a little after the song.
+            Ok(None) => {}
             Err(e) => tracing::debug!(%track, error = %e, "the system's player: no cover yet"),
         }
         again().await;

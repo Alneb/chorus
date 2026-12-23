@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.delay
 
 private data class Tinting(val cover: String, val ground: Int, val ink: Int, val accent: Int)
 
@@ -43,9 +44,13 @@ fun coloursOf(cover: String?, base: Colours): Colours {
   var panel by remember(key) { mutableStateOf(seen[key]) }
   LaunchedEffect(key) {
     if (key !in seen) {
-      panel = core.tint(cover, base.panel.rgb(), base.ink.rgb(), base.accent.rgb())
-      // One that couldn't be had now is asked for again.
-      panel?.let { seen[key] = it }
+      // A new song's cover comes a little after the song. A grey one never has a colour.
+      for (wait in listOf(0L, 6_000L, 30_000L)) {
+        delay(wait)
+        panel = core.tint(cover, base.panel.rgb(), base.ink.rgb(), base.accent.rgb()) ?: continue
+        seen[key] = panel
+        break
+      }
     }
   }
   return panel?.let { base.copy(panel = solid(it.toLong())) } ?: base

@@ -181,10 +181,16 @@ internal fun Top(title: String, rows: List<Ranked>, round: Boolean = false, over
         else -> nav.open(place)
       }
     }
-    Column {
-      Line(row.name, row.by, open, lead = { Cover(row.cover, row.name, 46.dp, round = round) }) {
-        Text("${row.plays}", Modifier.padding(end = 12.dp), style = Type.number, color = colours.soft)
+    val place = row.place?.takeIf { it.pickable() }
+    val line = @Composable { tap: (() -> Unit), hold: (() -> Unit)? ->
+      Line(row.name, row.by, tap, onHold = hold, lead = { Cover(row.cover, row.name, 46.dp, round = round) }) {
+        Text("${row.plays}", Modifier.padding(end = if (place == null) 12.dp else 0.dp), style = Type.number, color = colours.soft)
+        if (place != null) MoreOf(place, row.name)
       }
+    }
+    Column {
+      if (place == null) line(open, null)
+      else Picked(place) { mark, tap, hold -> Box(mark) { line(tap(open), hold) } }
       Box(Modifier.padding(horizontal = GUTTER).fillMaxWidth(row.plays.toFloat() / most).height(2.dp).clip(RoundedCornerShape(1.dp)).background(colours.accent))
     }
   }

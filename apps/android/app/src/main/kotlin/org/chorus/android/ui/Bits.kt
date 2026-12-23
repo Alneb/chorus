@@ -179,6 +179,6 @@ fun ChangeLine(change: Change, undo: () -> Unit) {
       Text(change.text, color = if (change.stands) LocalColours.current.ink else LocalColours.current.soft)
       Text(ago(System.currentTimeMillis() - change.atMs), style = Type.small, color = LocalColours.current.soft)
     }
-    if (change.stands) Text("Undo", Modifier.clickable(role = Role.Button, onClick = undo).padding(12.dp), style = Type.strong, color = LocalColours.current.accent)
+    if (change.stands) Text("Undo", Modifier.presses(act = undo).padding(horizontal = 12.dp), style = Type.strong, color = LocalColours.current.accent)
   }
 }
