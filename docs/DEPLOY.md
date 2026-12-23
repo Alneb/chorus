@@ -208,7 +208,8 @@ The steps:
            authorization_policy: two_factor      # or one_factor, or a policy of yours that denies others
            redirect_uris: [https://music.example.org/auth/oidc/callback]
            scopes: [openid, profile, groups]
-           consent_mode: implicit                # no question at each sign-in
+           consent_mode: pre-configured          # asks once, then remembers the answer
+           pre_configured_consent_duration: 1 year
    ```
 4. **chorus.** Add the settings and restart:
 
@@ -227,11 +228,16 @@ it in `CHORUS_OIDC_ALLOWED_GROUP`: guests need to be in it, too.
 
 **When a group changes, or somebody is removed.** chorus hears of it when the person signs in; a sign-in counts at
 once for all their browsers, apps and app tokens. So with a guest group **everybody signs in anew every 7 days**
-(`CHORUS_OIDC_SIGN_IN_AGAIN_DAYS`; 0 turns it off). After that their browsers are signed out and their apps wait,
-within the hour. Signing in in a browser lets the same apps go on; nothing needs setting up again. If Authelia still
-remembers the person, it is one click. Somebody removed from LLDAP can't sign in any more, so everything of theirs
-stops after 7 days at the latest, and also when Authelia is down for that long. To stop somebody **now**: People →
-Lock out, or Make them a guest (that one lasts if their group says the same).
+(`CHORUS_OIDC_SIGN_IN_AGAIN_DAYS`; 0 turns it off). After that their browsers and apps wait. Signing in in a browser
+lets the same ones go on; nothing needs setting up again. If Authelia still remembers the person, it is one click.
+Somebody removed from LLDAP can't sign in any more, so everything of theirs stops after 7 days at the latest. To stop
+somebody **now**: People → Lock out, or Make them a guest (that one lasts if their group says the same).
+
+**While Authelia is down nobody is asked to sign in**, and whoever was waiting goes on, within 5 minutes. chorus asks
+Authelia itself whether it answers. Once it does, whoever is due is asked, again within 5 minutes. So somebody you
+removed could come back for the length of an outage: lock out on the People page whom you want out in any case; that
+holds always. If Authelia answers but LLDAP behind it doesn't, chorus can't see that, and who is due waits until
+LLDAP is back.
 
 Accounts chorus made itself (`chorusd user add`) and that never signed in through Authelia are not touched by any of
 this.

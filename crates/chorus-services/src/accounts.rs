@@ -5,7 +5,7 @@
 
 use std::net::IpAddr;
 
-use chorus_auth::oidc::{Identity, OidcError, OidcPolicy, Resolved, resolve_user};
+use chorus_auth::oidc::{Identity, OidcError, OidcPolicy, Resolved, reachable, resolve_user};
 use chorus_auth::password::{LoginRefusal, PasswordLogins};
 use chorus_auth::{AuthError, NewDevice, device_for_api_key, register_device};
 use chorus_domain::device::DeviceKind;
@@ -71,10 +71,23 @@ impl Accounts<'_> {
         write(self.store, async |tx| tx.follow_groups(user, Some(says), false).await).await
     }
 
-    /// End the sessions of whom the identity provider let in at `before` or earlier; their apps wait until they
-    /// sign in again.
-    pub async fn pause_unseen(&self, before: UnixMs) -> Result<Vec<Id<User>>> {
-        write(self.store, async |tx| tx.pause_unseen(before).await).await
+    /// Have everybody the identity provider let in at `before` or earlier sign in there again: until then their
+    /// sessions and apps are refused. Only while `issuer` answers this server; while it doesn't, whoever waits goes
+    /// on (owner, 2026-12-13: chorus works while the sign-in service is down). Whether anything changed.
+    pub async fn ask_to_sign_in_again(&self, issuer: &str, before: UnixMs) -> Result<bool> {
+        if !self.store.sign_ins_due(before).await? {
+            return Ok(false);
+        }
+        if let Err(e) = reachable(issuer).await {
+            let waited = write(self.store, async |tx| tx.let_go_on().await).await?;
+            tracing::info!(error = %e, people = waited, "nobody must sign in again while the sign-in service is down");
+            return Ok(waited > 0);
+        }
+        let paused = write(self.store, async |tx| tx.pause_unseen(before).await).await?;
+        if !paused.is_empty() {
+            tracing::info!(people = paused.len(), "must sign in at the identity provider again");
+        }
+        Ok(!paused.is_empty())
     }
 
     /// Check a username and password (rate limited per username and peer by `logins`).

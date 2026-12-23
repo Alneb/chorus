@@ -170,7 +170,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Merge and split (songs, editions, albums) | web only: curating the library stays on the web |  |  |
 | Credit rules (how artist credits are split) | web only: curating the library stays on the web |  |  |
 | Library scans (start one, see its progress, end it) | web only: administration stays on the web |  |  |
-| Users (create, admin, curator, guest, disable, password, log out) | web only: administration stays on the web |  |  |
+| Users (create, admin, curator, guest, disable, delete, bring back, password, log out) | web only: administration stays on the web |  |  |
 | Every user's devices (admin) | web only: administration stays on the web |  |  |
 | The extractor's automatic updates: status, history, hold, check now (admin) | web only: administration stays on the web |  |  |
 | The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) | web only: administration stays on the web |  |  |

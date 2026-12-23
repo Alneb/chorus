@@ -17,6 +17,6 @@ export function placesFor<P extends { to?: Route }>(places: readonly P[], who: {
   return places.filter(({ to }) => {
     if (to === undefined) return !who.guest;
     if ((to.page === "downloads" || to.page === "tidy") && !who.curate) return false;
-    return !who.guest || forGuest(to, false) === to;
+    return !who.guest || forGuest(to) === to;
   });
 }

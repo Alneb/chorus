@@ -44,7 +44,7 @@ fun SettingsScreen() {
   val guest = LocalGuest.current
   SettingsPage("Settings") {
     Subject("This phone") {
-      Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
+      if (!guest) Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
       Goes("Sound", "Loudness, equalizer, speed, and how songs follow each other") { nav.go(Screen.Aside(Side.SOUND)) }
     }
     LookSettings()

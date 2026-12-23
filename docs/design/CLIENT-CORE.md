@@ -538,6 +538,7 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 - **Smart cache:** recently played and the next N queued tracks, owned or streamed, within a byte budget (2 GB unless changed), evicted least-recently-played; pins never evicted. **On by default** (owner, 2026-12-13: "cache music, both owned and not owned, with a budget, so that the latest music is always available even when offline").
 - A bounded worker pool (tuna's yt-dlp lesson), resumable with Range requests also after a restart (`<track>.part`, and `<track>.of`: which bytes it is the beginning of), checked by size (and a hash once the server exposes one).
 - `TrackSource` prefers a local file, so offline playback needs no change in the player.
+- A guest keeps nothing ([GUESTS](GUESTS.md) §No downloads): the worker asks `/api/me` before it downloads, and deletes what a member had kept once they are one.
 
 ## Connect client (`connect`) — built; rebuilt in session 020 by CONNECT.md
 

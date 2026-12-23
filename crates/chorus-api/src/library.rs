@@ -499,9 +499,10 @@ pub async fn track_look_up(
     Found { id, uid }: Found<Track>,
 ) -> Result<Json<LookUpDto>, ApiError> {
     guests::guests_track(&state, &auth.principal, id, uid).await?;
-    let user = auth.principal.user().id;
+    let user = auth.principal.user();
     let device = if let Principal::Device(d) = &auth.principal { Some(d.id) } else { None };
-    let found = state.svc().library().look_up(&state.discover, id, user, device).await.map_err(service_err)?;
+    let who = (user.id, user.standing);
+    let found = state.svc().library().look_up(&state.discover, id, who, device).await.map_err(service_err)?;
     let (video, clients) = found.map_or((None, Vec::new()), |l| (Some(l.video.as_str().to_owned()), l.clients));
     let clients = clients
         .into_iter()

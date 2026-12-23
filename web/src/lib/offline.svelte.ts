@@ -1,9 +1,10 @@
 // Music kept on this device, in the app only (docs/design/APP.md §6): the core's offline module
-// over IPC (`offline_*` in apps/chorus). In the browser `offline.available` is false and nothing
-// here is shown.
+// over IPC (`offline_*` in apps/chorus). In the browser, and for a guest (docs/design/GUESTS.md),
+// `offline.available` is false and nothing here is shown.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Schemas } from "./api/client";
 import { inApp } from "./app";
+import { standing } from "./standing.svelte";
 
 export type PinKind = "album" | "artist" | "playlist" | "track" | "loved";
 /** A pinned album is the album as a whole, whichever edition is open. */
@@ -55,7 +56,9 @@ export async function offlineSongs(ids: readonly string[]): Promise<Schemas["Tra
 }
 
 class Offline {
-  readonly available = inApp;
+  get available(): boolean {
+    return inApp && !standing.guest;
+  }
   view: View | undefined = $state.raw();
   /** The songs that play without the server. */
   readonly #here = $derived(new Set(this.view?.here));
@@ -64,7 +67,7 @@ class Offline {
   #started = false;
 
   start(): void {
-    if (!this.available || this.#started) return;
+    if (!inApp || this.#started) return;
     this.#started = true;
     const views = new Channel<View>();
     views.onmessage = (v) => {

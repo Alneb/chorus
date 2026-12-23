@@ -1,6 +1,7 @@
 //! What a guest is told of songs they never reached (docs/design/GUESTS.md §Two leaks to close): the same as of
 //! songs that are nowhere. And that what is theirs stays theirs when others touch the same rows.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use axum::Router;
@@ -34,7 +35,7 @@ struct World {
     kept: StreamCache,
     /// The library's songs the provider doesn't have.
     hidden: [(Id<Recording>, Id<Track>); 2],
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 impl World {
@@ -63,7 +64,7 @@ impl World {
         state.discover = Discover::new(vec![Arc::new(Canned::ytmusic(songs).playing(url, "webm", Vec::new()))], None);
         let kept = StreamCache::new(dir.path().join("kept"), 1_000_000).unwrap();
         state.discover.keep_streams(kept.clone());
-        Self { app: router(Arc::new(state)), store, owner, guest, guest_id, kept, hidden, _dir: dir }
+        Self { app: router(Arc::new(state)), store, owner, guest, guest_id, kept, hidden, dir }
     }
 
     async fn ask(&self, who: &str, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
@@ -89,6 +90,12 @@ impl World {
     async fn open(&self, who: &str, title: &str) -> Value {
         let hit = self.hit(who, title).await;
         self.ok(who, "POST", "/api/discover/materialise", Some(hit)).await["track"].clone()
+    }
+
+    /// The library's one album.
+    async fn owners_album(&self) -> String {
+        let track = self.store.track(self.hidden[0].1).await.unwrap().unwrap();
+        self.store.uid_of(track.album_id).await.unwrap().unwrap().to_string()
     }
 
     async fn merge(&self, kind: MergeKind, from: i64, into: i64) {
@@ -245,6 +252,72 @@ async fn a_stream_does_not_say_when_it_came_here() {
     let (status, headers) = play(&theirs, Some("Fri, 31 Dec 2099 23:59:59 GMT")).await;
     assert_eq!(status, StatusCode::OK, "asked with a date, it answers as ever");
     assert!(!headers.contains_key(header::LAST_MODIFIED) && !headers.contains_key(header::ETAG), "{headers:?}");
+}
+
+/// A second of quiet, as a WAV file.
+fn quiet() -> Vec<u8> {
+    let data = vec![0_u8; 88_200];
+    let (rate, size) = (44_100_u32, u32::try_from(data.len()).unwrap());
+    let mut wav = Vec::new();
+    wav.extend(b"RIFF");
+    wav.extend((size + 36).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16_u32.to_le_bytes());
+    wav.extend([1_u16, 1].iter().flat_map(|n| n.to_le_bytes()));
+    wav.extend([rate, rate * 2].iter().flat_map(|n| n.to_le_bytes()));
+    wav.extend([2_u16, 16].iter().flat_map(|n| n.to_le_bytes()));
+    wav.extend(b"data");
+    wav.extend(size.to_le_bytes());
+    wav.extend(data);
+    wav
+}
+
+/// A guest hears the owner's file of a song, and nothing about the answer says so: it is a stream like the next
+/// one, which the library doesn't have. One of another length isn't the song they were shown.
+#[tokio::test]
+async fn the_owners_file_plays_for_a_guest_like_any_stream() {
+    const WEBM: [u8; 4] = [0x1a, 0x45, 0xdf, 0xa3];
+    let play = async |w: &World, track: &Value, range: Option<&str>| {
+        let mut r = Request::builder().uri(track["stream_url"].as_str().unwrap());
+        if let Some(range) = range {
+            r = r.header(header::RANGE, range);
+        }
+        let answer = w.app.clone().oneshot(r.body(Body::empty()).unwrap()).await.unwrap();
+        let (status, headers) = (answer.status(), answer.headers().clone());
+        (status, headers, answer.into_body().collect().await.unwrap().to_bytes().to_vec())
+    };
+    let file_in = |w: &World| {
+        let at = w.dir.path().join("lib/Sync/Burial/Untrue");
+        std::fs::create_dir_all(&at).unwrap();
+        std::fs::write(at.join("02.opus"), quiet()).unwrap();
+    };
+    let w = World::new().await;
+    file_in(&w);
+    let (held, not) = (w.open(&w.guest, "Archangel").await, w.open(&w.guest, "Karma Police").await);
+    let fields = |t: &Value| t.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(fields(&held), fields(&not));
+    for field in ["streamed", "codec", "codec_known", "bitrate_kbps", "loudness", "artist_id", "number"] {
+        assert_eq!(held[field], not[field], "{field}");
+    }
+    assert_ne!(held["album_id"], json!(w.owners_album().await), "nor which album of the library it is on");
+
+    for range in [None, Some("bytes=0-"), Some("bytes=10-19"), Some("bytes=99999999-")] {
+        let (ours, theirs) = (play(&w, &held, range).await, play(&w, &not, range).await);
+        assert_eq!(ours.0, theirs.0, "{range:?}");
+        let names = |h: &axum::http::HeaderMap| h.keys().map(ToString::to_string).collect::<BTreeSet<_>>();
+        assert_eq!(names(&ours.1), names(&theirs.1), "{range:?}");
+        assert_eq!(ours.1.get(header::CONTENT_TYPE), theirs.1.get(header::CONTENT_TYPE), "{range:?}");
+    }
+    let (_, headers, bytes) = play(&w, &held, None).await;
+    assert!(bytes.starts_with(&WEBM), "{:?}", bytes.get(..4));
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert!(w.kept.kept(&"ytmusic:4IJI6soiQhI".parse().unwrap()).is_none(), "the provider wasn't asked");
+    assert_eq!(play(&w, &held, None).await.2, bytes, "made once");
+
+    let w = World::of(&[("4IJI6soiQhI", "Archangel", "Burial", 203)]).await;
+    file_in(&w);
+    let other = w.open(&w.guest, "Archangel").await;
+    assert!(!play(&w, &other, None).await.2.starts_with(&WEBM), "the provider's own bytes");
 }
 
 /// A guest's app signs itself out like anybody's.

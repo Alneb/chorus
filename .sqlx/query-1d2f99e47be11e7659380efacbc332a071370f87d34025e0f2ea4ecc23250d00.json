@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation, s.expires_at, s.last_used_at\n               FROM session s JOIN user u ON u.id = s.user_id\n               WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ?",
+  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation, s.expires_at, s.last_used_at\n               FROM session s JOIN user u ON u.id = s.user_id\n               WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ? AND u.paused_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -125,5 +125,5 @@
       false
     ]
   },
-  "hash": "7923d8683fefe32f95c49bbe64b5d6824cd4cfb4b1991e45636aa0cd0c631da4"
+  "hash": "1d2f99e47be11e7659380efacbc332a071370f87d34025e0f2ea4ecc23250d00"
 }

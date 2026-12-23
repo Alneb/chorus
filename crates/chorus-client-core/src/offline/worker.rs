@@ -5,8 +5,12 @@
 //! or a retry. A server that can't be reached pauses everything for [`PAUSE`]; a song it can't send (a
 //! broken file) waits that long by itself; one it refuses (gone, no `stream` scope) is left alone until the
 //! library changes.
+//!
+//! A guest keeps nothing (docs/design/GUESTS.md). The server is asked what kind of account this is before
+//! anything is downloaded, and again when the library changed or the server came back.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -102,6 +106,8 @@ struct Worker {
     words: Option<tokio::task::JoinHandle<()>>,
     /// The words of what earlier runs kept were asked for.
     looked: bool,
+    /// The account is a guest's, as the server said last; `None` until it has, and nothing downloads before.
+    guest: Option<bool>,
     /// The smart cache's next songs (empty while it is off).
     ahead: Vec<TrackUid>,
     /// Songs that couldn't be fetched, and why.
@@ -125,6 +131,7 @@ impl Worker {
             covers: None,
             words: None,
             looked: false,
+            guest: None,
             ahead: Vec::new(),
             skipped: BTreeMap::new(),
             waiting: HashMap::new(),
@@ -146,6 +153,7 @@ impl Worker {
         loop {
             if reread {
                 self.skipped.clear();
+                self.guest = None;
             }
             if let Err(e) = self.turn(reread, &news.feeds).await {
                 warn!(error = %e, "offline: this turn failed");
@@ -183,6 +191,7 @@ impl Worker {
                 r.ok()?;
                 if !matches!(*news.reach.borrow_and_update(), Reach::Away(_)) {
                     self.paused = None;
+                    self.guest = None;
                 }
             }
             () = sleep_until(self.paused), if self.paused.is_some() => self.paused = None,
@@ -194,7 +203,7 @@ impl Worker {
     }
 
     /// Match the table with the directory: a row without its file, and a file without its row
-    /// (a crash between the two), both go. Only names this module writes are touched.
+    /// (a crash between the two), both go.
     async fn open(&mut self) -> Result<(), DownloadError> {
         std::fs::create_dir_all(self.parts.files.dir())?;
         for f in self.parts.mirror.offline_files().await? {
@@ -204,50 +213,126 @@ impl Worker {
                 self.parts.mirror.delete_offline_file(f.track).await?;
             }
         }
+        self.clear(old)
+    }
+
+    /// Delete the files no row is about, and what was begun of a song when `begun` says so. Only names this
+    /// module writes are touched.
+    fn clear(&self, begun: fn(&Path) -> bool) -> Result<(), DownloadError> {
         for e in std::fs::read_dir(self.parts.files.dir())? {
             let path = e?.path();
             let Some(track) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| TrackUid::parse(s).ok()) else {
                 continue;
             };
-            let ours = match path.extension().and_then(|e| e.to_str()) {
-                Some("part" | "of") => old(&path),
+            let goes = match path.extension().and_then(|e| e.to_str()) {
+                Some("part" | "of") => begun(&path),
                 Some("audio") => !self.here.contains_key(&track),
                 _ => false,
             };
-            if ours {
+            if goes {
                 std::fs::remove_file(&path)?;
             }
         }
         Ok(())
     }
 
-    async fn turn(&mut self, reread: bool, feeds: &Feeds) -> Result<(), DownloadError> {
-        if reread {
-            let pins = self.parts.mirror.pins().await?;
-            let settings = self.parts.mirror.offline_settings().await?;
-            (self.pins, self.wanted) = (Vec::new(), Vec::new());
-            let first = !std::mem::replace(&mut self.looked, true);
-            if !pins.is_empty() || (first && !self.here.is_empty()) {
-                let lib = Library::load(&self.parts.mirror).await?;
-                self.pins = pins.iter().map(|p| (*p, p.title(&lib), p.tracks(&lib))).collect();
-                let mut seen = HashSet::new();
-                self.wanted = self.pins.iter().flat_map(|p| &p.2).filter(|t| seen.insert(**t)).copied().collect();
-                self.keep_covers(&lib);
-                self.keep_words(&lib);
+    /// Ask what kind of account this is, when that isn't known and the server is there.
+    async fn ask_guest(&mut self) {
+        if self.guest.is_some() || self.paused.is_some() || self.parts.api.line().away().is_some() {
+            return;
+        }
+        match self.parts.api.me().await {
+            Ok(me) => self.guest = Some(me.standing.is_guest()),
+            Err(e) => {
+                debug!(error = %e, "offline: can't ask whose account this is; nothing downloads for now");
+                self.paused = Some(Instant::now() + PAUSE);
             }
-            self.view.send_modify(|v| (v.pins, v.settings) = (pins, settings));
+        }
+    }
+
+    /// A guest's device: nothing is asked for, and what was kept before goes, but for the song that plays from
+    /// its file (it goes after).
+    async fn keep_nothing(&mut self, playing: Option<TrackUid>) -> Result<(), DownloadError> {
+        self.jobs.shutdown().await;
+        self.running.clear();
+        for task in [self.covers.take(), self.words.take()].into_iter().flatten() {
+            task.abort();
+        }
+        let pins = self.parts.mirror.pins().await?;
+        for pin in &pins {
+            self.parts.mirror.set_pin(*pin, false).await?;
+        }
+        (self.pins, self.wanted, self.ahead) = (Vec::new(), Vec::new(), Vec::new());
+        self.waiting.clear();
+        self.problem = None;
+        self.view.send_modify(|v| v.pins = Vec::new());
+        let songs: Vec<_> = self.here.keys().copied().filter(|t| Some(*t) != playing).collect();
+        for track in &songs {
+            self.forget(*track).await?;
+        }
+        self.clear(|_| true)?;
+        if !songs.is_empty() || !pins.is_empty() {
+            info!(songs = songs.len(), "offline: a guest's account keeps no music");
+        }
+        Ok(())
+    }
+
+    /// Delete the kept file of `track`.
+    async fn forget(&mut self, track: TrackUid) -> Result<(), DownloadError> {
+        self.parts.mirror.delete_offline_file(track).await?;
+        remove(&self.parts.files.path(track))?;
+        self.here.remove(&track);
+        Ok(())
+    }
+
+    async fn turn(&mut self, reread: bool, feeds: &Feeds) -> Result<(), DownloadError> {
+        self.ask_guest().await;
+        let playing = feeds.snapshots.borrow().queue.current_track();
+        if self.guest == Some(true) {
+            // Positions change constantly: once nothing is left, there is nothing to look for.
+            let kept = self.here.keys().any(|t| Some(*t) != playing);
+            if reread || kept || !self.wanted.is_empty() || !self.jobs.is_empty() {
+                self.keep_nothing(playing).await?;
+            }
+            return Ok(());
+        }
+        if reread {
+            self.read_pins().await?;
         }
         let settings = self.view.borrow().settings;
         self.ahead = if settings.smart { feeds.snapshots.borrow().up_next(AHEAD) } else { Vec::new() };
         if reread {
             self.settle(settings.smart).await?;
         }
-        let playing = feeds.snapshots.borrow().queue.current_track();
         self.evict(if settings.smart { settings.smart_bytes } else { 0 }, playing).await?;
         // Away nothing arrives; the line says when that changes.
-        if self.paused.is_some() || self.parts.api.line().away().is_some() {
+        if self.guest.is_none() || self.paused.is_some() || self.parts.api.line().away().is_some() {
             return Ok(());
         }
+        self.start_next(settings.quality);
+        Ok(())
+    }
+
+    /// What the pins and the settings say now.
+    async fn read_pins(&mut self) -> Result<(), DownloadError> {
+        let pins = self.parts.mirror.pins().await?;
+        let settings = self.parts.mirror.offline_settings().await?;
+        (self.pins, self.wanted) = (Vec::new(), Vec::new());
+        let first = !std::mem::replace(&mut self.looked, true);
+        if !pins.is_empty() || (first && !self.here.is_empty()) {
+            let lib = Library::load(&self.parts.mirror).await?;
+            self.pins = pins.iter().map(|p| (*p, p.title(&lib), p.tracks(&lib))).collect();
+            let mut seen = HashSet::new();
+            self.wanted = self.pins.iter().flat_map(|p| &p.2).filter(|t| seen.insert(**t)).copied().collect();
+            self.keep_covers(&lib);
+            self.keep_words(&lib);
+        }
+        self.view.send_modify(|v| (v.pins, v.settings) = (pins, settings));
+        Ok(())
+    }
+
+    /// Start as many downloads as there is room for.
+    fn start_next(&mut self, quality: Quality) {
         // Songs about to play first, then the pins in order.
         let next: Vec<TrackUid> = self
             .ahead
@@ -261,10 +346,9 @@ impl Worker {
         for track in next {
             if self.running.insert(track) {
                 let (parts, pinned) = (self.parts.clone(), self.wanted.contains(&track));
-                self.jobs.spawn(async move { (track, download(&parts, track, settings.quality, pinned).await) });
+                self.jobs.spawn(async move { (track, download(&parts, track, quality, pinned).await) });
             }
         }
-        Ok(())
     }
 
     /// Fetch the covers the pins need that aren't here, one at a time beside the downloads. One
@@ -361,9 +445,7 @@ impl Worker {
             if Some(track) == playing || self.ahead.contains(&track) {
                 continue;
             }
-            self.parts.mirror.delete_offline_file(track).await?;
-            remove(&self.parts.files.path(track))?;
-            self.here.remove(&track);
+            self.forget(track).await?;
             total -= bytes;
         }
         Ok(())
@@ -430,7 +512,7 @@ impl Worker {
 }
 
 /// Whether nobody wrote it for [`PARTS_KEPT`].
-fn old(path: &std::path::Path) -> bool {
+fn old(path: &Path) -> bool {
     let written = std::fs::metadata(path).and_then(|m| m.modified()).ok();
     written.and_then(|w| w.elapsed().ok()).is_some_and(|age| age > PARTS_KEPT)
 }

@@ -59,6 +59,48 @@ async fn what_is_kept_plays_with_no_network() {
     session.shutdown().await;
 }
 
+/// GUESTS.md: a guest takes no files. What a member kept goes when they become one, and asking for more keeps nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_guests_device_keeps_no_music() {
+    let server = support::start().await;
+    crate::audio::write_tracks(&server, 48_000, 96_000);
+    let mut tx = server.store.write().await.unwrap();
+    let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let kind = chorus_domain::device::DeviceKind::ChorusApp;
+    let phone = chorus_auth::register_device(&server.store, friend, "phone", kind).await.unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let (mut account, opts) = setting(&server, data.path());
+    account.stored.user = "friend".into();
+    account.stored.api_key = phone.api_key.expose().clone();
+    let (session, streams) = session::start(&account, &opts).await.unwrap();
+    until(&streams.sync, "the first sync", SyncView::synced).await;
+    let song = server.tracks[1].0;
+    session.offline.pin(Pin::Track(song), true).await.unwrap();
+    until(&session.offline.view(), "a member's song here", |v| v.here.contains(&song)).await;
+
+    let mut tx = server.store.write().await.unwrap();
+    assert!(tx.set_guest(friend, true).await.unwrap());
+    tx.commit().await.unwrap();
+    session.offline.retry();
+    let view = session.offline.view();
+    until(&view, "nothing here", |v| v.here.is_empty() && v.pins.is_empty() && v.bytes == 0).await;
+    let files = session.mirror_path.parent().unwrap().join("files");
+    assert_eq!(std::fs::read_dir(&files).unwrap().count(), 0);
+
+    let mirror = session.client.reads();
+    session.offline.pin(Pin::Track(song), true).await.unwrap();
+    for _ in 0..100 {
+        if mirror.pins().await.unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(mirror.pins().await.unwrap().is_empty(), "it isn't even remembered");
+    assert_eq!(std::fs::read_dir(&files).unwrap().count(), 0);
+    session.shutdown().await;
+}
+
 /// Two songs whose files the server can't read: asked for again and again, they kept every song after them away.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_song_the_server_cannot_send_holds_up_no_other() {

@@ -89,7 +89,7 @@ val LocalMenus = staticCompositionLocalOf<MenuHost> { error("no Menus") }
 /** What can be done with a song, wherever it stands. */
 private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, ask: (Question) -> Unit): List<Choice> {
   val place = Place.Song(song.id)
-  // A guest has no library to go to, and marks nothing in it but what they love or hate.
+  // A guest has no library to go to, and marks nothing in it but what they love or hate. Nor do they keep songs on the phone.
   val member = !model.guest.value
   return listOfNotNull(
     Choice(Glyph.HEART, if (song.loved) "Loved" else "Love", fill = song.loved, group = Group.QUICK) { model.love(song) },
@@ -99,7 +99,7 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) }.takeIf { member },
     Choice(Glyph.MINUS, if (song.hidden) "Back into shuffle" else "Keep out of shuffle", fill = song.hidden, group = Group.PLAY) { model.hide(place, !song.hidden, song.title) }.takeIf { member },
     ownChoice(listOf(song)) { model.own(place) },
-    keepChoice(song, model),
+    keepChoice(song, model).takeIf { member },
     Choice(Glyph.STAR, rated(song.stars.toInt()), fill = song.stars > 0u, group = Group.LIBRARY) { ask(Question.Rate(song.title, place, song.stars.toInt())) }.takeIf { member },
     Choice(Glyph.CLOSE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, group = Group.LIBRARY) { model.hate(song) },
     song.albumId?.takeIf { member }?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", group = Group.GO) { nav.open(Place.Album(id)) } },

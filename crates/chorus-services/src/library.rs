@@ -13,6 +13,7 @@ use chorus_domain::key::{KeyKind, sort_key};
 use chorus_domain::shuffle::{self, Algorithm, Seed};
 use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
+use chorus_domain::user::Standing;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
     AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, HoledAlbum, Keyset, ListScope, Materialised, MixCandidate,
@@ -34,6 +35,13 @@ pub const GUEST_SONGS_AN_HOUR: u64 = 60;
 
 /// Held from counting a guest's songs to adding one: asked for all at once, they are counted all the same.
 static COUNTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Start resolving a stream about to play; not YouTube's for an app that `looks_up` those by itself.
+fn prepare(discover: &Discover, stream: StreamRef, looks_up: bool) {
+    if !(looks_up && stream.video().is_some()) {
+        discover.prepare(vec![stream], Ahead::Playing);
+    }
+}
 
 area!(
     /// Browse reads and media delivery.
@@ -96,10 +104,7 @@ impl Library<'_> {
         looks_up: bool,
     ) -> Result<Materialised> {
         let done = discover.materialise(self.store, key, hit, now).await?;
-        let stream = open_hit(key, hit, now)?.stream;
-        if !(looks_up && stream.video().is_some()) {
-            discover.prepare(vec![stream], Ahead::Playing);
-        }
+        prepare(discover, open_hit(key, hit, now)?.stream, looks_up);
         Ok(done)
     }
 
@@ -116,14 +121,19 @@ impl Library<'_> {
         guest: UserId,
     ) -> Result<Materialised> {
         let song = guest_song(key, hit, now)?;
+        let stream = open_hit(key, hit, now)?.stream;
         let _counting = COUNTING.lock().await;
-        let known = self.store.guest_has(guest, &open_hit(key, hit, now)?.stream).await?;
+        let known = self.store.guest_has(guest, &stream).await?;
         let hour_ago = UnixMs(now.0 - 3_600_000);
         if !known && self.store.guest_songs_since(guest, hour_ago).await? >= GUEST_SONGS_AN_HOUR {
             return Err(ServiceError::Conflict("many new songs in the last hour: try again in a while".into()));
         }
-        let done = self.materialise(discover, key, hit, now, looks_up).await?;
+        let done = discover.materialise(self.store, key, hit, now).await?;
         write(self.store, async |tx| tx.add_guest_song(guest, done.recording, &song).await).await?;
+        // The owner's file plays: the provider needn't be asked.
+        if self.store.guest_file(guest, done.track).await?.is_none() {
+            prepare(discover, stream, looks_up);
+        }
         Ok(done)
     }
 
@@ -140,12 +150,14 @@ impl Library<'_> {
         Ok(self.store.best_source(track, user, Network::Any).await?)
     }
 
-    /// The streams among what these tracks play from (files need no preparing).
+    /// The streams among what these tracks play from (files need no preparing, a guest's stand-ins either).
     pub async fn streams_of(&self, tracks: &[Uid<Track>], user: UserId) -> Result<Vec<StreamRef>> {
         let mut out = Vec::new();
         for uid in tracks {
             let Some(id) = Services::new(self.store).ids().live(*uid).await? else { continue };
-            if let Some(PlaySource::Stream(s)) = self.source_of(id, Some(user)).await? {
+            if let Some(PlaySource::Stream(s)) = self.source_of(id, Some(user)).await?
+                && self.store.guest_file(user, id).await?.is_none()
+            {
                 out.push(s.stream);
             }
         }
@@ -157,10 +169,10 @@ impl Library<'_> {
         &self,
         discover: &Discover,
         track: Id<Track>,
-        user: UserId,
+        who: (UserId, Standing),
         device: Option<DeviceId>,
     ) -> Result<Option<LookUp>> {
-        Ok(playback::look_up(self.store, discover, track, user, device).await?)
+        Ok(playback::look_up(self.store, discover, track, who, device).await?)
     }
 
     /// Plan the delivery of `track`: its best file for `user`, original or transcoded.
@@ -172,6 +184,17 @@ impl Library<'_> {
         wish: StreamWish<'_>,
     ) -> Result<Planned, PlaybackError> {
         playback::plan(self.store, media, track, user, wish).await
+    }
+
+    /// [`Self::plan_stream`] for a guest ([`playback::plan_for_guest`]).
+    pub async fn plan_for_guest(
+        &self,
+        media: Media<'_>,
+        track: Id<Track>,
+        guest: UserId,
+        wish: StreamWish<'_>,
+    ) -> Result<Planned, PlaybackError> {
+        playback::plan_for_guest(self.store, media, track, guest, wish).await
     }
 
     /// What [`Self::plan_stream`] would play of `track`, for an app that says what it can play.

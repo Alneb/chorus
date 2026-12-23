@@ -17,10 +17,11 @@ use chorus_domain::entity::{self, Track};
 use chorus_domain::id::{DeviceId, Id, UserId};
 use chorus_domain::quality::{Quality, StreamFormat};
 use chorus_domain::stream::{StreamRef, VideoId};
+use chorus_domain::user::Standing;
 use chorus_store::{CopyRow, PlaySource, PlayableStream, Store, StoreError};
 use thiserror::Error;
 use tokio::sync::mpsc;
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::discover::{Discover, LookUpClient, StreamAudio, StreamError, Transport, stand_in};
 use crate::stream_status::Watch;
@@ -131,9 +132,76 @@ pub async fn plan(
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
     let file = store.best_source(track, user, wish.network).await?.ok_or(PlaybackError::NotFound)?;
-    let watch = matches!(file, PlaySource::Stream(_)).then(|| media.discover.streams_board().watch(user, track));
-    let result = match &file {
-        PlaySource::File(_) => deliver(store, media, &file, user, wish, None).await,
+    send(store, media, track, &file, user, wish).await
+}
+
+/// As [`plan`], for a guest, who can't tell whether the library has the song (design/GUESTS.md §The owner's files).
+/// Their copy is a stream always; a file of the library is sent in its place, made into what the provider sends.
+pub async fn plan_for_guest(
+    store: &Store,
+    media: Media<'_>,
+    track: Id<Track>,
+    user: UserId,
+    wish: StreamWish<'_>,
+) -> Result<Planned, PlaybackError> {
+    let Some(PlaySource::Stream(s)) = store.best_source(track, Some(user), wish.network).await? else {
+        return Err(PlaybackError::NotFound);
+    };
+    let s = as_usual(s);
+    if let Some(planned) = from_the_library(store, media, track, &s, user, wish).await? {
+        return Ok(planned);
+    }
+    send(store, media, track, &PlaySource::Stream(s), Some(user), wish).await
+}
+
+/// `s` as its provider's streams usually are. A stream's own bitrate is known once it was played from its provider,
+/// and what is sent follows from it: a guest would see which songs never were.
+fn as_usual(s: PlayableStream) -> PlayableStream {
+    let codec = s.stream.provider().usual_codec();
+    PlayableStream { codec, bitrate_kbps: Some(StreamFormat::Opus.default_kbps()), ..s }
+}
+
+/// The library's file of the song, as the stream `s` would arrive. `None`: the stream itself has to play.
+async fn from_the_library(
+    store: &Store,
+    media: Media<'_>,
+    track: Id<Track>,
+    s: &PlayableStream,
+    user: UserId,
+    wish: StreamWish<'_>,
+) -> Result<Option<Planned>, PlaybackError> {
+    let Some(file) = store.guest_file(user, track).await? else { return Ok(None) };
+    let (abs, provider) = (file.at.abs(), s.stream.provider());
+    let path = abs.to_string_lossy();
+    let key = SourceKey { path: &path, size: file.size, mtime_ms: file.mtime_ms };
+    // Said to be coming, as a stream is, until it can be sent.
+    let _coming = media.discover.streams_board().watch(Some(user), track);
+    let made = match choose(s.codec, s.bitrate_kbps, &wish, preset(store, Some(user), &wish).await?) {
+        Delivery::Original => media
+            .transcoder
+            .like_a_stream(&abs, key, provider)
+            .await
+            .map(|path| Planned::File { path, content_type: Some(provider.content_type()) }),
+        Delivery::Transcode(p) => {
+            media.transcoder.open(Source::File(&abs), key, p, wish.offset_secs).map(|opened| transcoded(opened, p))
+        }
+    };
+    // A disk that is away, a file ffmpeg can't read: the song still streams.
+    Ok(made.inspect_err(|e| warn!(error = %e, "a file can't stand in for its stream")).ok())
+}
+
+/// Deliver what plays for `track`, its place on the board noted.
+async fn send(
+    store: &Store,
+    media: Media<'_>,
+    track: Id<Track>,
+    source: &PlaySource,
+    user: Option<UserId>,
+    wish: StreamWish<'_>,
+) -> Result<Planned, PlaybackError> {
+    let watch = matches!(source, PlaySource::Stream(_)).then(|| media.discover.streams_board().watch(user, track));
+    let result = match source {
+        PlaySource::File(_) => deliver(store, media, source, user, wish, None).await,
         PlaySource::Stream(s) => deliver_somehow(store, media, track, s, user, wish, watch.as_ref()).await,
     };
     if let (Some(w), Err(e)) = (&watch, &result) {
@@ -150,17 +218,22 @@ pub struct LookUp {
 }
 
 /// What `user`'s app may get by itself when `track` plays. `None` where the server does better: a
-/// file or a kept stream plays, the listener's quality wants a transcode, or no light client works.
+/// file or a kept stream plays, the listener's quality wants a transcode, or no light client works. A guest isn't
+/// told of the first two: `who` they are decides.
 pub async fn look_up(
     store: &Store,
     discover: &Discover,
     track: Id<Track>,
-    user: UserId,
+    (user, who): (UserId, Standing),
     device: Option<DeviceId>,
 ) -> Result<Option<LookUp>, StoreError> {
     let Some(PlaySource::Stream(s)) = store.best_source(track, Some(user), Network::Any).await? else {
         return Ok(None);
     };
+    if !who.is_guest() && discover.kept(&s.stream).is_some() {
+        return Ok(None);
+    }
+    let s = if who.is_guest() { as_usual(s) } else { s };
     let Some(video) = s.stream.video() else { return Ok(None) };
     let preset = store.stream_quality(user, device).await?.on(Network::Any);
     let wish = StreamWish { device, ..StreamWish::default() };
@@ -201,10 +274,7 @@ pub async fn playing(
 ) -> Result<Option<Playing>, StoreError> {
     let Some(source) = store.best_source(track, user, wish.network).await? else { return Ok(None) };
     let (codec, bitrate_kbps) = (source.codec(), source.bitrate_kbps());
-    let preset = match user {
-        Some(u) if !wish.says_how() => Some(store.stream_quality(u, wish.device).await?.on(wish.preset_network)),
-        _ => None,
-    };
+    let preset = preset(store, user, &wish).await?;
     let quality = match choose(codec, bitrate_kbps, &wish, preset) {
         Delivery::Original => None,
         Delivery::Transcode(p) => Some((p.format, p.kbps)),
@@ -280,6 +350,14 @@ pub async fn plan_copy(
     deliver(store, media, &file, user, wish, None).await
 }
 
+/// The listener's stream quality for this request; `None`: nobody listens, or it says how itself.
+async fn preset(store: &Store, user: Option<UserId>, wish: &StreamWish<'_>) -> Result<Option<Quality>, StoreError> {
+    Ok(match user {
+        Some(u) if !wish.says_how() => Some(store.stream_quality(u, wish.device).await?.on(wish.preset_network)),
+        _ => None,
+    })
+}
+
 /// The original or a transcode of `source`: as the request says, else as the listener's stream
 /// quality says for the network (the device's override, else the person's setting).
 async fn deliver(
@@ -290,10 +368,7 @@ async fn deliver(
     wish: StreamWish<'_>,
     watch: Option<&Watch>,
 ) -> Result<Planned, PlaybackError> {
-    let preset = match user {
-        Some(u) if !wish.says_how() => Some(store.stream_quality(u, wish.device).await?.on(wish.preset_network)),
-        _ => None,
-    };
+    let preset = preset(store, user, &wish).await?;
     match (source, choose(source.codec(), source.bitrate_kbps(), &wish, preset)) {
         (PlaySource::File(file), Delivery::Original) => Ok(Planned::File { path: file.at.abs(), content_type: None }),
         (PlaySource::File(file), Delivery::Transcode(profile)) => {

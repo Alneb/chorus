@@ -41,6 +41,7 @@ void test("a guest's menus have nothing the server would refuse", () => {
   assert.deepEqual(actionsFor(songs([song(1, false)]), guest), ["love", "playNext", "enqueue", "addToPlaylist", "play", "hate", "goArtist", "copySongs"]);
   assert.deepEqual(actionsFor({ kind: "playlist", playlist: list() }, guest), ["play", "playNext", "enqueue", "shuffle", "rename", "putInFolder", "saveCopy", "undoChange", "deletePlaylist"]);
   assert.deepEqual(actionsFor({ kind: "listen", listen: { id: id("x"), title: "Song", key: "k" } }, guest), ["deleteListen"]);
+  assert.ok(!actionsFor(songs([song(1, false)]), { ...guest, kept: false }).includes("keepHere"), "nor keeps songs on a device");
 });
 
 void test("many songs: no per-song actions, but shuffle", () => {

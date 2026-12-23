@@ -2,14 +2,12 @@ package org.chorus.android.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,13 +31,9 @@ val GUEST_PAGES: List<Screen> = GUEST_TABS.map { it.first }
 /** The Library of a guest: their playlists. */
 @Composable
 fun GuestLists() {
-  val nav = LocalNav.current
   val part by LocalModel.current.part.collectAsStateWithLifecycle()
   Column(Modifier.fillMaxSize()) {
-    Row(Modifier.padding(start = GUTTER, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text("Playlists", Modifier.weight(1f), style = Type.title)
-      Press(Glyph.KEEP, "Downloads", { nav.go(Screen.Aside(Side.DOWNLOADS)) })
-    }
+    Text("Playlists", Modifier.padding(horizontal = GUTTER, vertical = 12.dp), style = Type.title)
     Kind(PLAYLISTS, part.lists, part.at)
   }
 }

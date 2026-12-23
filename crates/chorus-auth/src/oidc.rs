@@ -351,6 +351,16 @@ pub(crate) async fn top_up(
     }
 }
 
+/// Whether the provider answers now, asked by this server itself: its discovery document and its keys, which every
+/// sign-in needs. Not known from here: whether the provider's own user directory answers.
+pub async fn reachable(issuer: &str) -> Result<(), OidcError> {
+    let url = IssuerUrl::new(issuer.to_owned()).map_err(|e| OidcError::Config(format!("issuer URL: {e}")))?;
+    CoreProviderMetadata::discover_async(url, &back_channel()?)
+        .await
+        .map_err(|e| OidcError::Discovery { issuer: issuer.to_owned(), reason: e.to_string() })?;
+    Ok(())
+}
+
 /// The HTTP client for the IdP's back channel: never follows redirects (SSRF hardening, crate
 /// advice), 15 s timeout. Shared with the device flow (`device_flow.rs`).
 pub(crate) fn back_channel() -> Result<openidconnect::reqwest::Client, OidcError> {
