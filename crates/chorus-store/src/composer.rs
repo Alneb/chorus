@@ -1,5 +1,6 @@
 //! Who wrote a song, as its files' tags say (`credit_role`), and the library by composer [G-119].
 
+use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Id, Uid};
@@ -29,15 +30,20 @@ impl WriteTx {
                 return Ok(());
             }
         }
-        sqlx::query!(
-            "DELETE FROM credit_role WHERE recording_id = ? AND role = 'composer' AND source = 'file_tag'",
-            recording
+        let mut before: Vec<i64> = sqlx::query_scalar(
+            "DELETE FROM credit_role WHERE recording_id = ? AND role = 'composer' AND source = 'file_tag'
+             RETURNING artist_id",
         )
-        .execute(self.conn())
+        .bind(recording)
+        .fetch_all(self.conn())
         .await?;
+        before.sort_unstable();
         let mut named = self.resolve_artists(composers, AliasSource::FileTag).await?;
         named.sort_unstable_by_key(|a| a.raw());
         named.dedup();
+        if !named.iter().map(|a| a.raw()).eq(before) {
+            self.record(Change::Recording { id: Id::from_raw(recording), op: Op::Upsert });
+        }
         for artist in named {
             let artist = artist.raw();
             sqlx::query!(
@@ -65,6 +71,7 @@ impl Store {
                JOIN track t ON t.recording_id = rec.id
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                WHERE c.role = 'composer'
+                 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)
                GROUP BY a.id ORDER BY al.sort_key COLLATE NOCASE, a.id"#
         )
         .fetch_all(self.reader())
@@ -117,8 +124,16 @@ mod tests {
         assert_eq!(songs.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["Vexations"]);
         assert!(store.artists().await.unwrap().iter().all(|a| a.name != "Erik Satie"));
 
+        let told = async |f: &_| {
+            let before: i64 =
+                sqlx::query_scalar("SELECT ifnull(max(seq), 0) FROM change").fetch_one(store.reader()).await.unwrap();
+            add_file(&store, f).await;
+            let sql = "SELECT COUNT(*) FROM change WHERE seq > ? AND entity = 'recording'";
+            sqlx::query_scalar::<_, i64>(sql).bind(before).fetch_one(store.reader()).await.unwrap()
+        };
+        assert_eq!(told(&f).await, 0, "the same composers");
         f.tags.composers.clear();
-        add_file(&store, &f).await;
+        assert_eq!(told(&f).await, 1, "a song's page names who wrote it: devices hear of it");
         assert_eq!(store.composers().await.unwrap(), [], "the tag was taken out");
     }
 }

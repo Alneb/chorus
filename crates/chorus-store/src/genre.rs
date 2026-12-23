@@ -238,6 +238,7 @@ impl Store {
                JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                WHERE g.hidden = 0
+                 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)
                GROUP BY g.id ORDER BY g.name COLLATE NOCASE, g.id"#
         )
         .fetch_all(self.reader())
