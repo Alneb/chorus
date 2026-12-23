@@ -1206,6 +1206,53 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "End the running scan: it stops at its next file or batch. What it read stays and nothing is marked missing;\nthe next scan goes on from there.",
+        "operationId": "cancel_scan",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no scan is running (files being moved are not a scan)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/admin/settings": {

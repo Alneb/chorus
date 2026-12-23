@@ -311,7 +311,11 @@ export interface paths {
          *     route's `GET` and pushed over `/api/events`.
          */
         post: operations["start_scan"];
-        delete?: never;
+        /**
+         * End the running scan: it stops at its next file or batch. What it read stays and nothing is marked missing;
+         *     the next scan goes on from there.
+         */
+        delete: operations["cancel_scan"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10396,6 +10400,42 @@ export interface operations {
                 };
             };
             /** @description a scan is already running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancel_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no scan is running (files being moved are not a scan) */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -17,6 +17,7 @@ the journal underneath: [IDENTITY.md](IDENTITY.md), [STORE.md](STORE.md).
 | POST | `/api/history/{id}/undo` | `curate` | undo a merge; answers the `split` event that records it |
 | POST | `/api/merges` `{from, into}` | `curate` | merge two recordings, releases or release groups by hand (201 + the event) |
 | POST | `/api/admin/scans` | `curate` | start a scan of the library root in the background (202; 409 while one runs) |
+| DELETE | `/api/admin/scans` | `curate` | end the running scan at its next file or batch (202; 409 when none runs, or while files are moved) |
 | GET | `/api/admin/scans` | `curate` | the running scan's progress and the last scan's report, with what it identified |
 | GET | `/api/library/stats` | `library` | what `chorusd stats` prints: artists, releases, recordings, files, files per codec |
 | GET | `/api/admin/jobs` | `admin` | read-only background jobs: MusicBrainz lookup cache counts, deliveries per account/sink/queue/state, the scan |

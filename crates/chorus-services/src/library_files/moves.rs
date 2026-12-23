@@ -701,7 +701,7 @@ impl Scans {
         let (store, _) = self.parts();
         let op = begin(store, OpKind::FileMove, uuid, plan_hash).await?;
         let (this, begun) = (self.clone(), op.clone());
-        let started = self.launch(async move {
+        let started = self.launch(None, async move {
             let (store, _) = this.parts();
             if let Err(e) = run(store, &begun, || this.stopping()).await {
                 warn!(op = %begun.uuid, error = %e, "moving files ended early");

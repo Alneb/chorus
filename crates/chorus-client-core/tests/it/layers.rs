@@ -180,6 +180,19 @@ impl DecodeFailure for LoginError {
     }
 }
 
+async fn call_scans(api: &chorus_client_core::api::Api, seen: &mut Seen) {
+    // The library is so small that a scan may be over before it is cancelled.
+    for _ in 0..200 {
+        seen.note(&api.start_scan().await);
+        let cancelled = api.cancel_scan().await;
+        seen.note(&cancelled);
+        if cancelled.is_ok() {
+            break;
+        }
+    }
+    seen.note(&api.scan_status().await);
+}
+
 /// Call every client-core method once against `server` (answers mostly don't matter: a 403 or
 /// 404 still reached the route); what each call failed with is kept, to find decode failures.
 #[allow(clippy::too_many_lines)] // one call per client method, in one place on purpose
@@ -301,8 +314,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.entity_history(de(json!("recording")), &rec.to_string(), 10).await);
     seen.note(&api.undo_event(fake.cast()).await);
     seen.note(&api.merge(LibraryRef::Recording(rec), LibraryRef::Recording(rec)).await);
-    seen.note(&api.start_scan().await);
-    seen.note(&api.scan_status().await);
+    // Boxed: this function's calls fill a test thread's stack in a debug build.
+    Box::pin(call_scans(&api, &mut seen)).await;
 
     // Personal marks and settings.
     seen.note(&api.set_like(rec, Some(de(json!("love")))).await);

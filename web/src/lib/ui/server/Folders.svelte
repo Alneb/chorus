@@ -29,6 +29,11 @@
     curation.scan = must(await api.POST("/api/admin/scans")).running ?? null;
   }
 
+  // It ends at its next file; the events say when.
+  async function stop(): Promise<void> {
+    curation.scan = must(await api.DELETE("/api/admin/scans")).running ?? null;
+  }
+
   async function add(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     must(await api.POST("/api/admin/library-dirs", { body: { path: path.trim() } }));
@@ -89,6 +94,7 @@
         {@const s = curation.scan}
         <p role="status">{STAGES[s.stage]}{#if s.total !== null && s.total !== undefined}: {s.done.toLocaleString()} of {s.total.toLocaleString()}{:else if s.done > 0}: {s.done.toLocaleString()}{/if}</p>
         <progress max={s.total ?? undefined} value={s.total === null || s.total === undefined ? undefined : s.done} aria-label="Scan"></progress>
+        <button type="button" class="quiet small" onclick={() => { notices.attempt(stop()); }}>Stop</button>
       {:else}
         <button type="button" class="quiet" onclick={() => { notices.attempt(scan()); }}>Scan now</button>
         {#if last !== null && last !== undefined}<small>{told(last)}</small>{/if}

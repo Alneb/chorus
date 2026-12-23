@@ -100,6 +100,7 @@ const CURATE_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/merges"),
     ("POST", "/api/admin/scans"),
     ("GET", "/api/admin/scans"),
+    ("DELETE", "/api/admin/scans"),
 ];
 
 fn body_for(method: &str, path: &str) -> Option<Value> {
@@ -289,6 +290,9 @@ async fn scans_run_in_the_background_and_report() {
     let last = &status_now["last"];
     assert_eq!((&last["state"], &last["seen"]), (&json!("finished"), &json!(0)), "{status_now}");
     assert_eq!(last["identify"]["reviews_opened"], json!(0), "{status_now}");
+
+    let (status, none) = w.call("DELETE", "/api/admin/scans", &w.admin, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "nothing to end: {none}");
 
     let (status, totals) = w.call("GET", "/api/library/stats", &w.scrobbler, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "stats need `library`: {totals}");

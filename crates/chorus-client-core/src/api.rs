@@ -799,6 +799,11 @@ impl Api {
         self.send::<(), _>(Method::POST, "api/admin/scans", None).await
     }
 
+    /// End the running scan at its next file (409 when none runs).
+    pub async fn cancel_scan(&self) -> Result<ScanStatus, Failure> {
+        self.send::<(), _>(Method::DELETE, "api/admin/scans", None).await
+    }
+
     pub async fn scan_status(&self) -> Result<ScanStatus, Failure> {
         self.get("api/admin/scans").await
     }

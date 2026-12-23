@@ -2,7 +2,7 @@
 //! with live progress. `chorusd scan` and the `--scan` start-up use [`scan_and_relink`] directly;
 //! the curation API starts scans through [`Scans`], so a request never waits for one.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use chorus_domain::id::UserId;
@@ -176,6 +176,11 @@ async fn oldest_admin(store: &Store) -> Result<Option<UserId>, StoreError> {
 #[error("a scan is already running")]
 pub struct AlreadyRunning;
 
+/// Nothing to cancel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("no scan is running")]
+pub struct NotScanning;
+
 /// The server's scan handle (cheap to clone).
 #[derive(Debug, Clone)]
 pub struct Scans {
@@ -190,6 +195,8 @@ struct Inner {
     progress: watch::Sender<Option<ScanProgress>>,
     /// Cancelled when the server stops ([`Scans::stop`]).
     stop: CancellationToken,
+    /// Ends the running scan alone ([`Scans::cancel`]); `None` while files are moved, which is not cut off.
+    current: Mutex<Option<CancellationToken>>,
 }
 
 /// How long [`Scans::stop`] waits: a scan ends between two files or batches, but a merge of
@@ -203,7 +210,13 @@ impl Scans {
 
     /// [`Self::new`], reading audio with the server's own programs.
     pub fn with_ears(store: Store, ears: Ears) -> Self {
-        let inner = Inner { store, ears, progress: watch::Sender::new(None), stop: CancellationToken::new() };
+        let inner = Inner {
+            store,
+            ears,
+            progress: watch::Sender::new(None),
+            stop: CancellationToken::new(),
+            current: Mutex::default(),
+        };
         Self { inner: Arc::new(inner) }
     }
 
@@ -218,7 +231,20 @@ impl Scans {
     /// [`AlreadyRunning`].
     pub fn start(&self) -> Result<(), AlreadyRunning> {
         let this = self.clone();
-        self.launch(async move { this.run().await })
+        self.launch(Some(self.inner.stop.child_token()), async move { this.run().await })
+    }
+
+    /// End the running scan at its next file or batch; the server goes on. What it read stays and nothing
+    /// is swept, as in [`Self::stop`].
+    ///
+    /// # Errors
+    /// [`NotScanning`], also while files are being moved: that is taken back, not cut off.
+    pub fn cancel(&self) -> Result<(), NotScanning> {
+        self.current().as_ref().map(CancellationToken::cancel).ok_or(NotScanning)
+    }
+
+    fn current(&self) -> std::sync::MutexGuard<'_, Option<CancellationToken>> {
+        self.inner.current.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// End the running scan and wait for it, a few seconds at most; one started later ends at
@@ -232,8 +258,13 @@ impl Scans {
         }
     }
 
-    /// Run `scan` in the background as the one scan; refused while one runs.
-    pub(crate) fn launch(&self, scan: impl Future<Output = ()> + Send + 'static) -> Result<(), AlreadyRunning> {
+    /// Run `scan` in the background as the one scan; refused while one runs. `stop` is what
+    /// [`Self::cancel`] ends it by, from now on; `None`: it can't be cancelled.
+    pub(crate) fn launch(
+        &self,
+        stop: Option<CancellationToken>,
+        scan: impl Future<Output = ()> + Send + 'static,
+    ) -> Result<(), AlreadyRunning> {
         let starting = ScanProgress {
             started_at: chorus_domain::time::UnixMs(now_ms()),
             stage: chorus_domain::curation::ScanStage::Walk,
@@ -252,11 +283,12 @@ impl Scans {
         if !claimed {
             return Err(AlreadyRunning);
         }
-        let inner = Arc::clone(&self.inner);
+        *self.current() = stop;
+        let this = self.clone();
         tokio::spawn(async move {
             // The slot is given back however the scan ends, a panic included: a slot left taken
             // would refuse every later scan, and the library watcher would wait on it forever.
-            let _slot = Slot(&inner.progress);
+            let _slot = Slot(&this);
             scan.await;
         });
         Ok(())
@@ -269,11 +301,13 @@ impl Scans {
 
     pub(crate) async fn run(&self) {
         let inner = &self.inner;
-        match scan_dirs_and_relink(&inner.store, Some(&inner.progress), &inner.ears, &inner.stop).await {
+        // After a move there is none yet: the scan that follows it can be ended.
+        let stop = self.current().get_or_insert_with(|| inner.stop.child_token()).clone();
+        match scan_dirs_and_relink(&inner.store, Some(&inner.progress), &inner.ears, &stop).await {
             // What they found is stored with them.
             Ok(_) => {}
             Err(ScanAndRelinkError::Scan(ScanError::Stopped)) => {
-                info!("the scan was stopped with the server; the next one goes on from what it kept");
+                info!("the scan was stopped; the next one goes on from what it kept");
             }
             Err(e) => warn!(error = %e, "the requested scan failed"),
         }
@@ -291,11 +325,12 @@ impl Scans {
 }
 
 /// The running scan's claim on the progress slot ([`Scans::start`]), released when dropped.
-struct Slot<'a>(&'a watch::Sender<Option<ScanProgress>>);
+struct Slot<'a>(&'a Scans);
 
 impl Drop for Slot<'_> {
     fn drop(&mut self) {
-        self.0.send_replace(None);
+        *self.0.current() = None;
+        self.0.inner.progress.send_replace(None);
     }
 }
 
@@ -320,11 +355,12 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let scans = Scans::new(Store::open(&tmp.path().join("c.db"), &StoreOptions::default()).await.unwrap());
         let mut progress = scans.subscribe();
-        scans.launch(async { panic!("a scan's bug") }).unwrap();
+        scans.launch(Some(CancellationToken::new()), async { panic!("a scan's bug") }).unwrap();
         assert_eq!(scans.start(), Err(AlreadyRunning), "the slot is taken");
         // A bool, not the channel's read guard: held over the next start, it would lock it out.
         let freed = tokio::time::timeout(Duration::from_secs(5), progress.wait_for(Option::is_none)).await.is_ok();
         assert!(freed, "the slot was never given back");
+        assert_eq!(scans.cancel(), Err(NotScanning));
         assert_eq!(scans.start(), Ok(()));
     }
 
@@ -334,9 +370,34 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let scans = Scans::new(Store::open(&tmp.path().join("c.db"), &StoreOptions::default()).await.unwrap());
         let stop = scans.inner.stop.clone();
-        scans.launch(async move { stop.cancelled().await }).unwrap();
+        scans.launch(None, async move { stop.cancelled().await }).unwrap();
         scans.stop().await;
         assert_eq!(scans.progress(), None);
+    }
+
+    /// An admin ends one scan; the next one runs whole.
+    #[tokio::test]
+    async fn a_cancelled_scan_leaves_the_next_one_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open(&tmp.path().join("c.db"), &StoreOptions::default()).await.unwrap();
+        let dir = tmp.path().join("Music");
+        wav(&dir.join("Artist/Album/01 Alpha.wav"));
+        store.seed_library_dir(&dir.to_string_lossy()).await.unwrap();
+        let scans = Scans::new(store.clone());
+        assert_eq!(scans.cancel(), Err(NotScanning));
+        let ended = async || {
+            let mut progress = scans.subscribe();
+            let ended = tokio::time::timeout(Duration::from_secs(5), progress.wait_for(Option::is_none)).await.is_ok();
+            assert!(ended);
+        };
+        scans.start().unwrap();
+        assert_eq!(scans.cancel(), Ok(()), "from the moment it is started");
+        ended().await;
+        assert_eq!(store.library_dirs().await.unwrap()[0].files, 0, "it ended before the first file");
+        assert_eq!(scans.cancel(), Err(NotScanning));
+        scans.start().unwrap();
+        ended().await;
+        assert_eq!(store.library_dirs().await.unwrap()[0].files, 1);
     }
 
     /// A scan stopped part-way knows only some of the files: none is marked missing.

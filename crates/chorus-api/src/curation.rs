@@ -436,6 +436,20 @@ pub async fn start_scan(
     Ok((StatusCode::ACCEPTED, Json(scan_status(&state).await?)))
 }
 
+/// End the running scan: it stops at its next file or batch. What it read stays and nothing is marked missing;
+/// the next scan goes on from there.
+#[utoipa::path(delete, path = "/api/admin/scans", tag = "curation", operation_id = "cancel_scan",
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 202, body = ScanStatus), (status = 403, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "no scan is running (files being moved are not a scan)")))]
+pub async fn cancel_scan(
+    _auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<(StatusCode, Json<ScanStatus>), ApiError> {
+    state.scans.cancel().map_err(|e| ApiError::Conflict(e.to_string()))?;
+    Ok((StatusCode::ACCEPTED, Json(scan_status(&state).await?)))
+}
+
 /// The running scan's progress and the last scan's report.
 #[utoipa::path(get, path = "/api/admin/scans", tag = "curation", operation_id = "scan_status",
     security(("device_key" = ["curate"]), ("session" = [])),
