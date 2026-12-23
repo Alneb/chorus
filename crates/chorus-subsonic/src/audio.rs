@@ -10,7 +10,7 @@ use chorus_services::model::DeviceRow;
 use chorus_services::playback::{self, Media, PlaybackError, StreamWish};
 use tracing::warn;
 
-use crate::ids::SubsonicId;
+use crate::ids::{self, SubsonicId};
 use crate::response::{ErrorCode, SubsonicError};
 use crate::{Params, SubsonicState, internal, need_device, playlists};
 
@@ -60,10 +60,7 @@ pub async fn stream(
     download: bool,
     who: Option<Who>,
 ) -> Result<Response, SubsonicError> {
-    let Some(SubsonicId::Track(id)) = SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))?
-    else {
-        return Err(SubsonicError::not_found("song"));
-    };
+    let id = ids::song(app.svc(), p.require("id")?).await?;
     // `download` is always the original file (spec); `stream` may transcode.
     let wish = StreamWish {
         format: p.get("format"),

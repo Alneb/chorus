@@ -786,6 +786,42 @@ async fn the_play_queue_is_saved_and_read_flat() {
     assert_eq!(q["playQueue"]["entry"], json!([]), "no ids: cleared ({q})");
 }
 
+/// Bookmarks [G-030]: one a song and user; a second one replaces it.
+#[tokio::test]
+async fn a_bookmark_keeps_the_users_own_place_in_a_song() {
+    let (app, dir, auth, pano, scrobbles) = fixture_with_scrobbles().await;
+    let (tr, _, _) = ids(&app, &auth).await;
+    let list =
+        async |who: &str| json(&app, &format!("/rest/getBookmarks?{who}")).await["bookmarks"]["bookmark"].clone();
+    assert_eq!(json(&app, &format!("/rest/getBookmarks?{pano}")).await["error"]["code"], 50, "needs `playlists`");
+    assert_eq!(list(&auth).await, json!([]));
+
+    let put = |at: &str| format!("/rest/createBookmark?{auth}&id={tr}&position={at}");
+    assert_eq!(json(&app, &format!("{}&comment=the%20bridge", put("61000"))).await["status"], "ok");
+    let all = list(&auth).await;
+    let b = &all[0];
+    assert_eq!((&b["position"], &b["comment"], &b["username"]), (&json!(61000), &json!("the bridge"), &json!("owner")));
+    assert_eq!((&b["entry"]["id"], &b["entry"]["title"]), (&json!(tr), &json!("Odessa")), "{all}");
+    assert_eq!(json(&app, &put("90000")).await["status"], "ok");
+    let all = list(&auth).await;
+    assert_eq!(
+        (all.as_array().map(Vec::len), &all[0]["position"], all[0].get("comment")),
+        (Some(1), &json!(90000), None)
+    );
+
+    let bob = second_user(scrobbles.store(), dir.path()).await;
+    assert_eq!(list(&bob).await, json!([]), "each has their own");
+    assert_eq!(json(&app, &format!("/rest/deleteBookmark?{bob}&id={tr}")).await["status"], "ok");
+    assert_eq!(list(&auth).await.as_array().map(Vec::len), Some(1), "another's stays");
+
+    assert_eq!(json(&app, &put("soon")).await["error"]["code"], 0);
+    assert_eq!(json(&app, &format!("/rest/createBookmark?{auth}&id={tr}")).await["error"]["code"], 10);
+    let unknown = json(&app, &format!("/rest/createBookmark?{auth}&id={NO_TRACK}&position=1")).await;
+    assert_eq!(unknown["error"]["code"], 70, "{unknown}");
+    assert_eq!(json(&app, &format!("/rest/deleteBookmark?{auth}&id={tr}")).await["status"], "ok");
+    assert_eq!(list(&auth).await, json!([]));
+}
+
 /// An entry without a playable file (an import that matched nothing) is left out of Subsonic
 /// answers and survives a `createPlaylist` replace.
 /// `download` of an album or a playlist is its files in one ZIP; of a song still the file itself.

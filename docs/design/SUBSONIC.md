@@ -63,6 +63,7 @@ The route is `/rest/{method}`, with or without `.view`. Scopes are those of the 
 | `setRating` | Songs, albums and artists |
 | `getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist` | See [Playlists](#playlists) |
 | `getPlayQueue`, `savePlayQueue`, `getPlayQueueByIndex`, `savePlayQueueByIndex` | See [The queue](#the-queue) |
+| `getBookmarks`, `createBookmark`, `deleteBookmark` | A place in a song, one for each song and person. chorus's own apps don't show them |
 
 ### Plays (`scrobble`)
 

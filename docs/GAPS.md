@@ -166,7 +166,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
-| G-030 | missing | M1 | F | OpenSubsonic bookmarks are not supported. | [SUBSONIC](design/SUBSONIC.md) |
+| G-030 | done | M1 | F | Subsonic apps can keep a place in a song (`crates/chorus-subsonic/src/bookmarks.rs`). | [SUBSONIC](design/SUBSONIC.md) |
 | G-031 | missing | M14 | F | Public share links (`createShare`) are not supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-036 | missing | M9 | F | Mixes do not use audio analysis or embeddings of the songs' sound. | [DISCOVERY](design/DISCOVERY.md) |
 | G-037 | done | M10 | F | Discover shows what the artists a user likes announced for the next three months (`crates/chorus-services/src/releases.rs`). | [DISCOVERY](design/DISCOVERY.md) |
@@ -458,12 +458,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 31 | 19 | 12 | 62 |
-| F: later | 14 | 10 | 24 | 48 |
-| **all** | 244 | 68 | 53 | 365 |
+| F: later | 15 | 10 | 23 | 48 |
+| **all** | 245 | 68 | 52 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 44 | 5 | 6 | 55 |
+| M1 | 45 | 5 | 5 | 55 |
 | M2 | 22 | 1 | 2 | 25 |
 | M3 | 46 | 11 | 4 | 61 |
 | M4 | 31 | 10 | 5 | 46 |

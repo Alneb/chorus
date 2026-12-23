@@ -25,6 +25,7 @@ mod artist_taste;
 mod audio_facts;
 mod auth;
 mod background_run;
+mod bookmark;
 mod browse;
 mod browser_device;
 mod catalog;
@@ -133,6 +134,7 @@ pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
 pub use background_run::BackgroundRun;
+pub use bookmark::Bookmark;
 pub use browse::{AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource, TrackRow};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,

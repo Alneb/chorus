@@ -150,7 +150,8 @@ pub(crate) const CREDIT_REFS: &[Ref] = &[
 const OTHER_MOVES: &[Ref] = &[r("track", "medium_id"), r("release", "release_group_id")];
 
 /// Everything that points at a track (two tracks of one release merge with their recordings).
-pub(crate) const TRACK_REFS: &[Ref] = &[r("claim", "track_id"), r("copy", "track_id"), r("credit_role", "track_id")];
+pub(crate) const TRACK_REFS: &[Ref] =
+    &[r("bookmark", "track_id"), r("claim", "track_id"), r("copy", "track_id"), r("credit_role", "track_id")];
 
 chorus_domain::wire_enum! {
     /// What can be merged (`redirect.entity`).

@@ -9,6 +9,9 @@ use chorus_domain::id::{Id, Uid};
 use chorus_services::model::HasUid;
 use chorus_services::{ServiceError, Services};
 
+use crate::internal;
+use crate::response::SubsonicError;
+
 /// A Subsonic id, resolved to the row that holds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubsonicId {
@@ -52,6 +55,14 @@ impl SubsonicId {
             Some(Parsed::Playlist(u)) => live(svc, u).await?.map(Self::Playlist),
             None => None,
         })
+    }
+}
+
+/// The song an id names, or that there is none.
+pub(crate) async fn song(svc: Services<'_>, raw: &str) -> Result<Id<Track>, SubsonicError> {
+    match SubsonicId::find(svc, raw).await.map_err(|e| internal(&e))? {
+        Some(SubsonicId::Track(id)) => Ok(id),
+        _ => Err(SubsonicError::not_found("song")),
     }
 }
 

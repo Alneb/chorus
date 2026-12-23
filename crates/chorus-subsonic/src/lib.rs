@@ -23,6 +23,7 @@
 //! and needs the `curate` scope no Subsonic app has by default.
 
 mod audio;
+mod bookmarks;
 mod deciding;
 mod folders;
 mod genres;
@@ -186,6 +187,10 @@ enum Method {
     SavePlayQueue {
         by_index: bool,
     },
+    /// Places in songs [G-030].
+    GetBookmarks,
+    CreateBookmark,
+    DeleteBookmark,
 }
 
 impl Method {
@@ -244,6 +249,9 @@ impl Method {
             "getPlayQueueByIndex" => Self::GetPlayQueue { by_index: true },
             "savePlayQueue" => Self::SavePlayQueue { by_index: false },
             "savePlayQueueByIndex" => Self::SavePlayQueue { by_index: true },
+            "getBookmarks" => Self::GetBookmarks,
+            "createBookmark" => Self::CreateBookmark,
+            "deleteBookmark" => Self::DeleteBookmark,
             _ => return None,
         })
     }
@@ -282,8 +290,12 @@ impl Method {
             | Self::GetPlaylists
             | Self::UpdatePlaylist
             | Self::DeletePlaylist
+            | Self::CreateBookmark
+            | Self::DeleteBookmark
             | Self::SavePlayQueue { .. } => Kind::Personal,
-            Self::GetPlaylist | Self::CreatePlaylist | Self::GetPlayQueue { .. } => Kind::PersonalSongs,
+            Self::GetPlaylist | Self::CreatePlaylist | Self::GetPlayQueue { .. } | Self::GetBookmarks => {
+                Kind::PersonalSongs
+            }
             Self::Stream
             | Self::GetTranscodeDecision
             | Self::GetTranscodeStream
@@ -617,6 +629,15 @@ async fn dispatch(
         Method::StartScan | Method::GetScanStatus => scans::answer(app, method == Method::StartScan, f).await?,
         Method::GetPlayQueue { .. } | Method::SavePlayQueue { .. } => {
             queue::answer(svc, method, p, f, need_device(device, "the play queue is a user's")?, &st).await?
+        }
+        Method::GetBookmarks => bookmarks::list(svc, f, need_device(device, "bookmarks are a user's")?, &st).await?,
+        Method::CreateBookmark => {
+            bookmarks::put(svc, p, need_device(device, "bookmarks are a user's")?).await?;
+            ok(f, None, None)
+        }
+        Method::DeleteBookmark => {
+            bookmarks::remove(svc, p, need_device(device, "bookmarks are a user's")?).await?;
+            ok(f, None, None)
         }
     })
 }

@@ -12,7 +12,7 @@ use chorus_domain::listen::MessyKey;
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
-    AlbumRow, ArtistRow, GuestTrack, Heard, HeardFamily, HeardQuery, KeptGuess, ListenDelivery, ListenOrder,
+    AlbumRow, ArtistRow, Bookmark, GuestTrack, Heard, HeardFamily, HeardQuery, KeptGuess, ListenDelivery, ListenOrder,
     ListenRange, ListenStats, Mark, MarkEvent, Personal, Played, PlayedOf, Recap, RecapQuery, StatsQuery, StoredLike,
     StoredListen, TrackRow,
 };
@@ -64,6 +64,8 @@ impl PerUser<'_> {
         fn stars(user: UserId) -> Vec<(Target, UnixMs)>;
         fn ratings(user: UserId) -> Vec<(Target, Stars, UnixMs)>;
         fn exclusions(user: UserId, scope: ExclusionScope) -> Vec<Target>;
+        /// The places in songs they keep [G-030], the last one changed first.
+        fn bookmarks(user: UserId) -> Vec<Bookmark>;
         fn likes(user: UserId, limit: u32) -> Vec<StoredLike>;
         fn likes_after(user: UserId, skip: u32, limit: u32) -> Vec<StoredLike>;
         /// Those of these songs a guest reached, as they play for them.
@@ -114,5 +116,8 @@ impl PerUser<'_> {
         fn star_release_group(user: UserId, group: ReleaseGroupId, on: bool) -> bool;
         fn star_artist(user: UserId, artist: ArtistId, on: bool) -> bool;
         fn set_exclusion(user: UserId, scope: ExclusionScope, target: Target, on: bool) -> bool;
+        /// Keep a place in a song, instead of the one they had there.
+        fn put_bookmark(user: UserId, track: TrackId, position_ms: u32, comment: Option<&str>) -> ();
+        fn delete_bookmark(user: UserId, track: TrackId) -> bool;
     }
 }
