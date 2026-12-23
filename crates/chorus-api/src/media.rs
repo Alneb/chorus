@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, picture_expiry, signed_path, verify_signature};
 use chorus_domain::entity::{Playlist, Release};
@@ -209,6 +209,12 @@ pub async fn stream(
     let mut answer = respond(planned, "track", req).await;
     for tells in [header::LAST_MODIFIED, header::ETAG] {
         answer.headers_mut().remove(tells);
+    }
+    // Past the end, a file and a stream say so in different headers.
+    if answer.status() == StatusCode::RANGE_NOT_SATISFIABLE {
+        for tells in [header::CONTENT_TYPE, header::ACCEPT_RANGES] {
+            answer.headers_mut().remove(tells);
+        }
     }
     // Nor does a browser keep the song.
     answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
