@@ -188,7 +188,7 @@ pub struct Page {
     pub title: String,
     /// Under the title: the artist of an album, the owner of a playlist.
     pub by: String,
-    /// The artist's page, where `by` is one that has one.
+    /// The artist's page, where `by` is one that has one; a composer's own.
     pub by_id: Option<String>,
     /// "2007 · 13 songs · 52 min".
     pub facts: String,

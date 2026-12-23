@@ -281,6 +281,12 @@ impl Shelf {
         })
     }
 
+    /// The composer of `place`, when the library has albums of their own too.
+    fn sings(&self, place: &Place) -> Option<String> {
+        let Place::Composer { id } = place else { return None };
+        self.library.artist(id.parse().ok()?).filter(|a| !a.albums.is_empty()).map(|a| a.id.to_string())
+    }
+
     fn artist(&self, a: &library::Artist) -> Artist {
         Artist {
             id: a.id.to_string(),
@@ -553,7 +559,8 @@ impl Shelf {
                 let group = self.groups.get(place)?;
                 let mut seen = HashSet::new();
                 let on = tracks.iter().filter_map(|t| self.library.track(*t)?.album).filter(|a| seen.insert(*a));
-                Page { title: group.name.clone(), albums: on.filter_map(|a| self.album(a)).collect(), ..page }
+                let albums = on.filter_map(|a| self.album(a)).collect();
+                Page { title: group.name.clone(), albums, by_id: self.sings(place), ..page }
             }
             Place::Edition { album, id } => {
                 let of = self.album(album.parse().ok()?)?;
@@ -818,6 +825,14 @@ pub mod tests {
         s.groups = Arc::new(HashMap::from([(genre.clone(), Group { name: "Ambient".into(), tracks })]));
         let page = s.page(&genre).unwrap();
         assert_eq!((page.title.as_str(), page.albums.len(), page.songs.len()), ("Ambient", 2, 3));
+        assert_eq!(page.by_id, None);
+        // A composer leads to their page as an artist only where they have one.
+        let (sings, writes) = (n::<()>(1).to_string(), n::<()>(77).to_string());
+        let wrote = |id: &String| Place::Composer { id: id.clone() };
+        let of = |name: &str| Group { name: name.into(), tracks: vec![n(1)] };
+        s.groups = Arc::new(HashMap::from([(wrote(&sings), of("Someone")), (wrote(&writes), of("Nobody"))]));
+        assert_eq!(s.page(&wrote(&sings)).unwrap().by_id, Some(sings));
+        assert_eq!(s.page(&wrote(&writes)).unwrap().by_id, None);
     }
 
     #[test]
