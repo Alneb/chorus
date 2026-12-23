@@ -68,10 +68,12 @@ export function source(from: string): string {
   return names[from] ?? from;
 }
 
+/** The midnight a moment's day began with, here. */
+export const dayStart = (at: number): number => new Date(at).setHours(0, 0, 0, 0);
+
 /** "Today", "Yesterday", "Thursday", "3 December". */
 export function day(at: number, now = Date.now()): string {
-  const start = (t: number): number => new Date(t).setHours(0, 0, 0, 0);
-  const days = Math.round((start(now) - start(at)) / 86_400_000);
+  const days = Math.round((dayStart(now) - dayStart(at)) / 86_400_000);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   const d = new Date(at);

@@ -4,7 +4,7 @@
   import { apps } from "../lib/apps.svelte";
   import AppPlays from "../lib/ui/AppPlays.svelte";
   import { menuAt } from "../lib/ui/actions";
-  import { clock, count, day } from "../lib/format";
+  import { clock, count, day, dayStart } from "../lib/format";
   import { placed } from "../lib/found";
   import { days, identify } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
@@ -21,6 +21,7 @@
   import { playingOn } from "../lib/ui/devices";
   import { router } from "../lib/router.svelte";
   import { albumTo, artistTo, songTo } from "../lib/ui/links";
+  import { near } from "../lib/ui/near";
   import SongNames from "../lib/ui/SongNames.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import { sorts } from "../lib/ui/sorting.svelte";
@@ -55,10 +56,18 @@
     return () => { clearInterval(timer); };
   });
 
+  /** When today began: the days are named anew once it is over. */
+  const today = $derived.by(() => { void turn; return dayStart(Date.now()); });
+
   /** Every row on screen when older ones were last asked for, and those. */
   let older: Listen[] = $state.raw([]);
   let end = $state(false);
   const PAGE = 200;
+  /** What the first read brings, newest first (`recentListens`). */
+  const NEWEST = 500;
+  /** Nothing is left to ask for: the first read was not even full, or a later one brought the last. (A guest's
+   *  pages have gaps, for what they may not see: only an empty one is the end.) */
+  const allRead = (shown: number): boolean => end || (!standing.guest && shown < (byTime ? NEWEST : PAGE));
 
   /** Another order than time is the server's, over every listen there is; it pages by place. */
   const order = $derived(sorts.of("history"));
@@ -76,14 +85,23 @@
     end = false;
   });
 
+  let asking = $state(false);
   async function more(all: readonly Listen[]): Promise<void> {
-    const of = order;
     const last = all.at(-1);
-    if (last === undefined) return;
+    if (last === undefined || asking) return;
+    asking = true;
+    try {
+      await readMore(all, last);
+    } finally {
+      asking = false;
+    }
+  }
+  async function readMore(all: readonly Listen[], last: Listen): Promise<void> {
+    const of = order;
     const next = byTime ? must(await api.GET("/api/listens", { params: { query: { before: last.at, limit: PAGE } } })) : await sorted(all.length);
     if (of !== order) return;
     older = joined(all, next);
-    end = next.length === 0;
+    end = next.length < (standing.guest ? 1 : PAGE);
   }
 
   const gone = (l: Listen) => (): void => { older = older.filter((x) => x.id !== l.id); };
@@ -225,23 +243,26 @@
 <Load on={`${changes.history} ${order.by} ${String(order.reversed)}`} load={byTime ? recent : () => sorted(0)}>
   {#snippet children(newest)}
     {@const all = joined(newest, older)}
+    {@const whole = allRead(all.length)}
     {#if all.length === 0}
       <p>Songs you play show up here.</p>
     {:else if byTime}
-      {#each days(all) as [name, listens] (name)}
+      {@const named = days(all, today)}
+      {#each named as [name, listens], i (name)}
         <section>
-          <h2>{name} <small>{count(listens.length, "song")}</small></h2>
+          <!-- The last day shown may go on below what was read: no count until it is whole. -->
+          <h2>{name} {#if i < named.length - 1 || whole}<small>{count(listens.length, "song")}</small>{/if}</h2>
           <ol>{#each listens as l (l.id)}{@render row(l)}{/each}</ol>
         </section>
       {/each}
     {:else}
       <section>
-        <h2>Every listen <small>{count(all.length, "song")} shown</small></h2>
+        <h2>Every listen <small>{count(all.length, "song")}{whole ? "" : " shown"}</small></h2>
         <ol>{#each all as l (l.id)}{@render row(l)}{/each}</ol>
       </section>
     {/if}
-    {#if all.length > 0 && !end}
-      <p><button type="button" class="quiet" onclick={() => { notices.attempt(more(all)); }}>{byTime ? "Show older" : "Show more"}</button></p>
+    {#if all.length > 0 && !whole}
+      <p><button type="button" class="quiet" disabled={asking} {@attach near(() => { notices.attempt(more(all)); })} onclick={() => { notices.attempt(more(all)); }}>{byTime ? "Show older" : "Show more"}</button></p>
     {/if}
   {/snippet}
 </Load>
