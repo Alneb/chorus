@@ -13,6 +13,7 @@
   import { router } from "./lib/router.svelte";
   import type { Me } from "./lib/session";
   import { standing } from "./lib/standing.svelte";
+  import { isUndoKey } from "./lib/undoing";
   import Icon from "./lib/ui/Icon.svelte";
   import type { IconName } from "./lib/ui/icons";
   import AppsHost from "./lib/ui/AppsHost.svelte";
@@ -128,7 +129,7 @@
       palette.open = !palette.open;
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing) {
+    if (isUndoKey(e, typing)) {
       if (notices.undo()) e.preventDefault();
       return;
     }
