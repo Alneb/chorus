@@ -358,3 +358,66 @@ fn a_faster_song_ends_sooner_at_its_own_end() {
     let BackendEvent::Ended { at, .. } = rig.seen.last().unwrap() else { panic!("{:?}", rig.seen) };
     assert!(at.0.abs_diff(2_000) <= 2, "{at:?}");
 }
+
+/// The music ran out on a connection that went dead: whatever is asked next is answered at once.
+#[test]
+fn a_dead_connection_holds_nothing_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "wav", 0, 480_000);
+    let bytes = std::fs::read(&a).unwrap();
+    let starved = || {
+        let server = test_audio::stalling(bytes.clone(), bytes.len() / 3);
+        let mut rig = Rig::new(STEREO_48K);
+        rig.engine.load(LoadId(1), Source::Url(server.url.into()), Position(0), true);
+        rig.pull_frames(96_000);
+        let mut last = Instant::now();
+        while last.elapsed() < Duration::from_millis(200) {
+            let mut buf = vec![0.0; rig.renderer.available() / 2 * 2];
+            rig.renderer.render(&mut buf);
+            if buf.is_empty() {
+                std::thread::sleep(Duration::from_millis(1));
+            } else {
+                last = Instant::now();
+            }
+        }
+        rig
+    };
+    // Far less than the half minute such a read takes to fail, and enough for a busy computer.
+    let soon = |begun: Instant, what: &str| assert!(begun.elapsed() < Duration::from_secs(2), "{what}");
+    let well = |rig: &mut Rig| {
+        while let Ok(e) = rig.events.try_recv() {
+            rig.seen.push(e);
+        }
+        assert!(!rig.seen.iter().any(|e| matches!(e, BackendEvent::Failed { .. })), "{:?}", rig.seen);
+    };
+
+    let mut rig = starved();
+    let begun = Instant::now();
+    rig.engine.seek(Position(8_000));
+    let s = rig.pull_frames(4_800);
+    soon(begun, "a seek");
+    assert!(max_error(&s, 384_000) < 1e-3);
+    well(&mut rig);
+
+    let mut rig = starved();
+    let begun = Instant::now();
+    rig.engine.load(LoadId(2), file(&a), Position(0), true);
+    let s = rig.pull_frames(4_800);
+    soon(begun, "a skip");
+    assert!(max_error(&s, 0) < 1e-3);
+    well(&mut rig);
+
+    let mut rig = starved();
+    let begun = Instant::now();
+    rig.engine.stop();
+    while rig.engine.shared.overtaken() {
+        soon(begun, "a stop");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    well(&mut rig);
+
+    let rig = starved();
+    let begun = Instant::now();
+    drop(rig.engine);
+    soon(begun, "the end");
+}

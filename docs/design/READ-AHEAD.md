@@ -1,6 +1,6 @@
 # Reading ahead: a song goes on when the network doesn't
 
-**Status: planned, not built.** Gap [G-421]. The coordinator's order (2026-12-23): design first, build later.
+**Status: step 1 of the order below is built (2026-12-23), the rest is planned.** Gap [G-421]. The coordinator's order (2026-12-23): design first, build later.
 
 ## What is so today
 - `HttpSource` (`audio/source.rs`) asks for a byte when the decoder wants it. The engine decodes 0.5 s
@@ -8,7 +8,10 @@
 - A network that is away longer than that is heard. After three tries without a byte (about 1.2 s of
   pauses, `FRUITLESS`) the spare address is taken, then the load fails and the player asks for the song once
   more (`mend`).
-- The read happens on the decode thread. While it waits, a seek or a skip waits with it.
+- The stream is read on a thread of its own (`Wakeable` in `audio/source.rs`), and the decode thread waits for it. A load, a
+  seek or a stop ends that wait within 10 ms (`Shared::overtaken` in `audio/engine.rs`). A read from the same place waits on for
+  the answer already asked for; from another place the old request is left, without further tries, so nothing is asked
+  more often than before.
 - So there is no buffered part to show in a position bar.
 
 ## What changes
@@ -76,7 +79,7 @@ All without a sound card and without waiting: the tests' server (`source.rs`) ge
 - By hand, on the owner's phone: airplane mode for 30 s, Wi-Fi to mobile, and an hour of battery beside today's.
 
 ## In which order
-1. A read that can be woken. It is worth having alone: a skip no longer waits for a dead connection.
+1. **Built.** A read that can be woken. It is worth having alone: a skip no longer waits for a dead connection.
 2. `Ahead` with its window and seeks.
 3. The slower giving up while the window lasts.
 4. `buffered`, and the phone's bar. Closes G-421.
@@ -86,6 +89,4 @@ All without a sound card and without waiting: the tests' server (`source.rs`) ge
 - A setting for the size. If mobile data turns out to matter, the window can be shorter there.
 
 ## Open
-- Whether `symphonia` gives a woken read's error back at once or tries again. `ErrorKind::Interrupted` is
-  retried by the standard library's `read_exact`, so another kind is needed; to be proven by the first test.
 - What a mobile provider does to a connection left alone for a minute between two bursts.

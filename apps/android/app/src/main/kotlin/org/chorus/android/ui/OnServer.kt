@@ -1,6 +1,7 @@
 package org.chorus.android.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,7 @@ import uniffi.chorus.Place
 @Composable
 fun OnServer() {
   val model = LocalModel.current
+  val nav = LocalNav.current
   val turn by model.fetchTurn.collectAsStateWithLifecycle()
   Answered({ model.core.fetches() }, "Asking the server…") { f, again ->
     LaunchedEffect(turn) { if (turn > 0) again() }
@@ -52,6 +54,9 @@ fun OnServer() {
     val turnOpen = { key: String -> open = if (key in open) open - key else open + key }
     LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
       item("summary") { Text(summary(f, waiting, failed), Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft) }
+      item("holes") {
+        Box(Modifier.padding(horizontal = GUTTER)) { Goes("Missing songs", "What the albums here lack") { nav.go(Screen.Aside(Side.HOLES)) } }
+      }
       if (f.readOnly) item("read only") {
         Soft("Nothing is downloaded now: the server can’t write to its music folders. An admin changes that on the web.")
       }

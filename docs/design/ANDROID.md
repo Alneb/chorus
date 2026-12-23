@@ -102,7 +102,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Browse by genre | `heaps`, `gather` |  |  |
 | Browse by composer (the files' tags) | `heaps`, `gather` |  |  |
 | Browse by year and decade | `heaps`, `sort` |  |  |
-| Albums some of whose songs have no file here | web only: tidying the library up stays on the web |  |  |
+| Albums some of whose songs have no file here | `holed_albums`, `own_edition` |  |  |
 | Search the library | `search` |  |  |
 | Search the stream providers (YouTube Music, YouTube) through the server | `search_streams` |  |  |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |
@@ -116,6 +116,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Waveform in the position bar | `waveform` |  |  |
 | Skip the parts of a stream that aren't music (SponsorBlock) | `start` |  |  |
 | Play a track (its preferred copy, a signed stream URL) | `play` |  |  |
+| Play one chosen copy of a song | `choose_copy` |  |  |
 | Cover art | `cover` |  |  |
 | Artist and album information | `about` |  |  |
 | Lyrics (synced when the file has timings) | `words` |  |  |

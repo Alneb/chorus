@@ -130,14 +130,17 @@ fun StatisticsView() {
       sum = got
       model.answers.keep("statistics $time $families", got)
     } catch (e: Trouble) {
-      sum = null
+      sum = model.answers.of("statistics $time $families")
       problem = e.said()
+      // The switch is among the numbers: without any it couldn't be put back.
+      if (sum == null && model.answers.of<Statistics>("statistics $time ${!families}") != null) families = !families
     }
   }
   Column(Modifier.fillMaxSize()) {
     Chips(TIMES.map { it.second }, time) { time = it }
-    problem?.let { return@Column Message("The statistics aren't here", it, "Try again") { again++ } }
-    val s = sum ?: return@Column Soft("Adding it up…")
+    val why = problem
+    val s = sum ?: return@Column if (why == null) Soft("Adding it up…") else Message("The statistics aren't here", why, "Try again") { again++ }
+    if (why != null) Earlier(why) { again++ }
     if (s.listens.toLong() == 0L) return@Column Message("Nothing was played then", "Choose a longer time, or play something.", null) {}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
       FlowRow(Modifier.padding(GUTTER), Arrangement.spacedBy(28.dp), Arrangement.spacedBy(12.dp)) {
