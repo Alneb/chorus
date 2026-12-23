@@ -79,6 +79,15 @@ impl Discover {
         self.inner.stand_ins.get(stream)
     }
 
+    /// What was found for `stream` doesn't play either. It would stand in the way of the stream itself, which
+    /// is often refused for a minute only; nor is it looked for again soon.
+    pub fn stand_in_failed(&self, stream: &StreamRef, song: Song<'_>) {
+        self.inner.stand_ins.found.lock().unwrap_or_else(PoisonError::into_inner).remove(stream);
+        if let Some(ms) = song.duration_ms {
+            self.inner.stand_ins.put_nobody((stream.clone(), ms));
+        }
+    }
+
     /// Look for `song` at the services other than the one that refused `stream`.
     pub async fn find_stand_in(&self, stream: &StreamRef, song: Song<'_>) -> Option<StreamRef> {
         let wanted = Wanted {
@@ -136,5 +145,9 @@ mod tests {
         assert_eq!(both.stand_in(&refused), None);
         assert_eq!(both.find_stand_in(&refused, song(264_500)).await, Some(by.clone()));
         assert_eq!(both.stand_in(&refused), Some(by));
+        // It doesn't play either: the stream itself is tried again, and nobody else looked for.
+        both.stand_in_failed(&refused, song(264_500));
+        assert_eq!(both.stand_in(&refused), None);
+        assert_eq!(both.find_stand_in(&refused, song(264_500)).await, None);
     }
 }
