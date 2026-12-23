@@ -208,7 +208,7 @@ private fun Listened(listen: Listen) {
     if (song != null) menus.song(song, listOf(forget))
     else menus.open(listen.title, listen.artist, null, listOf(Choice(Glyph.SEARCH, "Find and play this song") { model.play(listen) }, forget))
   }
-  val row = @Composable { mark: Modifier, tap: (() -> Unit), hold: (() -> Unit) ->
+  val row: @Composable (Modifier, () -> Unit, () -> Unit) -> Unit = { mark, tap, hold ->
     Line(
       listen.title,
       listOfNotNull(listen.artist, listen.album.ifEmpty { null }, "best guess".takeIf { listen.guess }, listen.how, listen.late).joinToString(" · "),
