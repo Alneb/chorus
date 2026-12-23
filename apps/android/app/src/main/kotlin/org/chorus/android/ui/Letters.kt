@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -27,10 +28,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** A letter, and the first row that stands under it. */
 data class Jump(val letter: String, val at: Int)
@@ -45,13 +55,26 @@ fun jumps(letters: List<String>): List<Jump> {
   return first.takeIf { it.size > 1 }.orEmpty()
 }
 
+/** Which of the letters the list stands at when `row` is the first one seen; the first also above it. */
+fun letterAt(jumps: List<Jump>, row: Int): Int = jumps.indexOfLast { it.at <= row }.coerceAtLeast(0)
+
+/** Which of the letters, up to `last`, a screen reader goes to from `now`. It asks for a place on a scale, and by what
+ *  part of the scale it steps is its own affair: less than a letter is still the next one. */
+fun letterTo(now: Int, to: Float, last: Int): Int = when {
+  to > now && to < now + 1 -> now + 1
+  to < now && to > now - 1 -> now - 1
+  else -> to.roundToInt()
+}.coerceIn(0, last)
+
 /** The room a list leaves for them at its end. */
 val RAIL = 24.dp
 
-/** The letters along the edge of a list: a finger on one goes to its rows, and on it goes with the finger. */
+/** The letters along the edge of a list: a finger on one goes to its rows, and on it goes with the finger. To a screen
+ *  reader it is one control that says the letter and goes to the next or the one before. `row`: the first one seen. */
 @Composable
-fun Letters(jumps: List<Jump>, go: suspend (Int) -> Unit, list: @Composable () -> Unit) {
-  Box(Modifier.fillMaxSize()) {
+fun Letters(jumps: List<Jump>, row: () -> Int, go: suspend (Int) -> Unit, list: @Composable () -> Unit) {
+  // Read before the list, or one would have to pass every row to come to it.
+  Box(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
     list()
     if (jumps.isEmpty()) return@Box
     var under by remember { mutableStateOf<Jump?>(null) }
@@ -63,7 +86,26 @@ fun Letters(jumps: List<Jump>, go: suspend (Int) -> Unit, list: @Composable () -
       }
     }
     under?.let { Big(it.letter, Modifier.align(Alignment.Center)) }
-    Rail(jumps, under, Modifier.align(Alignment.CenterEnd)) { under = it }
+    val scope = rememberCoroutineScope()
+    val first by rememberUpdatedState(row)
+    // The letter gone to, and the row seen first then: the last ones can't come to the top.
+    var chosen by remember(jumps) { mutableStateOf<Pair<Int, Int>?>(null) }
+    fun now(): Int = first().let { at -> chosen?.takeIf { it.second == at }?.first ?: letterAt(jumps, at) }
+    val spoken = Modifier.clearAndSetSemantics {
+      contentDescription = "Letters"
+      traversalIndex = -1f
+      stateDescription = jumps[now()].letter
+      progressBarRangeInfo = ProgressBarRangeInfo(now().toFloat(), 0f..jumps.lastIndex.toFloat(), jumps.size - 2)
+      setProgress { to ->
+        val next = letterTo(now(), to, jumps.lastIndex)
+        if (next != now()) scope.launch {
+          go(jumps[next].at)
+          chosen = next to first()
+        }
+        next != now()
+      }
+    }
+    Rail(jumps, under, Modifier.align(Alignment.CenterEnd).then(spoken)) { under = it }
   }
 }
 
@@ -76,7 +118,6 @@ private fun Rail(jumps: List<Jump>, under: Jump?, modifier: Modifier, touch: (Ju
       .width(RAIL)
       .fillMaxHeight()
       .padding(vertical = 8.dp)
-      .clearAndSetSemantics { contentDescription = "Letters" }
       .pointerInput(Unit) {
         awaitEachGesture {
           var finger = awaitFirstDown()

@@ -222,7 +222,7 @@ private fun Artists(artists: List<Artist>) {
   val at = rememberLazyListState()
   ToTop { at.animateScrollToItem(0) }
   val jumps = remember(artists) { jumps(artists.map { it.letter }) }
-  Letters(jumps, { at.scrollToItem(it + 1) }) {
+  Letters(jumps, { at.firstVisibleItemIndex - 1 }, { at.scrollToItem(it + 1) }) {
     LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
       item("tools") { Tools(Browsed.ARTISTS, Modifier.padding(start = GUTTER, end = 4.dp)) }
       if (artists.isEmpty()) item("none") { NoHearts() }
@@ -262,7 +262,7 @@ private fun Songs(songs: List<Song>, at: Where) {
   val rows = rememberLazyListState()
   ToTop { rows.animateScrollToItem(0) }
   val jumps = remember(songs) { jumps(songs.map { it.letter }) }
-  Letters(jumps, { rows.scrollToItem(it + 2) }) {
+  Letters(jumps, { rows.firstVisibleItemIndex - 2 }, { rows.scrollToItem(it + 2) }) {
     LazyColumn(Modifier.fillMaxSize(), rows, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
       item("acts") { Acts(place, songs.isNotEmpty(), songs(songs.size)) }
       item("tools") { Tools(Browsed.SONGS, Modifier.padding(start = GUTTER, end = 4.dp)) }

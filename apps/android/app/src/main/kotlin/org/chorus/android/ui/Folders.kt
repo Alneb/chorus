@@ -48,7 +48,7 @@ fun Playlists(lists: Lists) {
   val jumps = remember(rows, named == null) { if (named == null || here != null) jumps(rows.map { it.letter }) else emptyList() }
   // The lines over the first playlist: at the top the field, the count, the order and the loved songs; in a folder the way up.
   val before = folders.size + if (here != null) 1 else 2 + listOf(lists.playlists.size >= MANY_PLAYLISTS, lists.playlists.size > 1).count { it }
-  Letters(jumps, { at.scrollToItem(it + before) }) { LazyColumn(Modifier.fillMaxSize().keyboardAway(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
+  Letters(jumps, { at.firstVisibleItemIndex - before }, { at.scrollToItem(it + before) }) { LazyColumn(Modifier.fillMaxSize().keyboardAway(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
     if (here == null && lists.playlists.size >= MANY_PLAYLISTS) item("find") { Find(words, "Find a playlist", Modifier.padding(vertical = 6.dp)) { words = it } }
     // By name they are found in every folder.
     if (named != null && here == null) {

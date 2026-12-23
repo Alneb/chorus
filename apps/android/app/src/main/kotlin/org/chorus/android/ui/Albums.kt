@@ -49,7 +49,7 @@ fun Albums(albums: List<Album>, part: Where) {
   if (lines) {
     val at = rememberLazyListState()
     ToTop { at.animateScrollToItem(0) }
-    Letters(jumps, { at.scrollToItem(it + 1) }) {
+    Letters(jumps, { at.firstVisibleItemIndex - 1 }, { at.scrollToItem(it + 1) }) {
       LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(end = end)) {
         item("tools") { tools(Modifier.padding(start = GUTTER, end = 4.dp)) }
         if (albums.isEmpty()) item("none") { NoHearts() }
@@ -60,7 +60,7 @@ fun Albums(albums: List<Album>, part: Where) {
     val (columns, size) = tiles(maxWidth - (end - GUTTER).coerceAtLeast(0.dp))
     val at = rememberLazyGridState()
     ToTop { at.animateScrollToItem(0) }
-    Letters(jumps, { at.scrollToItem(it + 1) }) {
+    Letters(jumps, { at.firstVisibleItemIndex - 1 }, { at.scrollToItem(it + 1) }) {
       LazyVerticalGrid(
         GridCells.Fixed(columns),
         Modifier.fillMaxSize(),
