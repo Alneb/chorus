@@ -115,21 +115,27 @@ fun QueueScreen(player: Player, sheet: Sheet) {
             ReorderableItem(order, line.key, enabled = line.toCome()) { lifted ->
               fun out() = model.unqueue(q.entry, q.song.title)
               fun step(by: Int): (() -> Unit)? = stepped(lines, lines.indexOf(line), by)?.let { { core.arrange(it.what, it.beside, it.after) } }
+              val menu = {
+                menus.song(q.song, if (line.toCome()) listOf(Choice(Glyph.TRASH, "Take out of the queue", group = Group.LAST) { out() }) else emptyList())
+              }
               val rise by animateDpAsState(if (lifted) 6.dp else 0.dp, label = "rise")
               Surface(color = colours.panel, contentColor = colours.ink, shadowElevation = rise) {
                 Swiped(line.toCome() && dragged == null, ::out, ::out, Glyph.TRASH to Glyph.TRASH) { Line(
                   q.song.title, q.song.artist, { model.jump(q.entry) },
                   if (line.toCome()) Modifier.moves(step(-1), step(1), "Take out of the queue" to ::out) else Modifier,
                   strong = if (q.part == Part.NOW) colours.accent else null,
-                  onHold = {
-                    menus.song(q.song, if (line.toCome()) listOf(Choice(Glyph.TRASH, "Take out of the queue", group = Group.LAST) { out() }) else emptyList())
-                  },
+                  onHold = menu,
                   lead = { Cover(q.song.cover, q.song.album, 44.dp) },
                 ) {
-                  From(q.song)
+                  // Beside the menu and the handle a narrow phone has no room for more.
+                  if (!line.toCome()) {
+                    From(q.song)
+                    Text(clock(q.song.durationMs.toLong()), style = Type.number, color = colours.soft)
+                  }
+                  Press(Glyph.MORE, "More about ${q.song.title}", menu, size = 20.dp, tint = colours.soft)
                   if (line.toCome()) {
                     Box(
-                      Modifier.size(52.dp).draggableHandle(
+                      Modifier.size(48.dp).draggableHandle(
                         onDragStarted = {
                           dragged = line.key
                           haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
@@ -141,8 +147,6 @@ fun QueueScreen(player: Player, sheet: Sheet) {
                       ),
                       Alignment.Center,
                     ) { Drawn(Glyph.GRIP, "Drag to move ${q.song.title}", tint = colours.soft) }
-                  } else {
-                    Text(clock(q.song.durationMs.toLong()), Modifier.padding(end = 12.dp), style = Type.number, color = colours.soft)
                   }
                 } }
               }
