@@ -420,6 +420,14 @@ What `library_files::{moves, company, disk}` do. Points marked † are written, 
 - **Unknown artist** †: the name that stands in for a missing artist is neither written into a file nor made a
   folder of; a rule that needs the artist refuses the file.
 - **Half an undo** †: one that met a file it couldn't change can be asked for again and does the rest.
+- **Downloads** †: `when downloaded: as downloads`, the first of the default rules, puts what chorus downloaded
+  where a download of it would go now (`downloads::place`, the same code), so a fresh one stays, an album
+  spread over two services comes together, and a file named before its number was known gets it. A file its
+  owner put in a folder of their own is not `downloaded`; one with ` (2)` in its name stays.
+- **Characters** †: `characters keep`, above the rules and the default, leaves a name alone that differs only in
+  capitals, in dots at the end or in characters not every disk takes (`:` `?` `"` …), whatever stands for
+  them. A song that comes to such a folder joins it instead of making a second one. `characters change`
+  makes every name safe on FAT.
 - **Circles** (A↔B) are refused, naming the other file, not moved through a third name.
 
 Measured on 2026-12-23 with a scan of silent files that carry a real library's tags (2,743 files):
