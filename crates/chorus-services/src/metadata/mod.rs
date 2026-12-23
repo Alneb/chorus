@@ -9,10 +9,14 @@
 //! * [`numbers`]: which place each song has on its album.
 //! * [`identify`]: which recording a file sounds like.
 //! * [`pictures`]: articles, covers and portraits.
+//! * [`about`]: who and what a page outside the library is, and the text about it.
 //!
 //! Sources arrive as [`AnySource`]: the port of `chorus_metadata::lookup` made object-safe, so a
 //! list can hold different ones.
 
+pub mod about;
+#[cfg(test)]
+mod about_tests;
 pub mod albums;
 pub mod catalogue;
 pub use chorus_metadata::hearing::Heard;
@@ -140,6 +144,8 @@ pub struct Metadata {
     identifier: Option<identify::Identifier>,
     /// Lists of albums and editions, which no source document holds.
     lists: Arc<AnswerCache<RecordRef, Vec<Record>>>,
+    /// Whose the pages outside the library are, by [`about`]'s keys.
+    known: Arc<AnswerCache<String, RecordRef>>,
 }
 
 impl std::fmt::Debug for Metadata {
@@ -151,7 +157,7 @@ impl std::fmt::Debug for Metadata {
 
 impl Metadata {
     pub fn new(store: Store, sources: Vec<Arc<dyn AnySource>>) -> Self {
-        Self { store, sources, gallery: None, identifier: None, lists: Arc::default() }
+        Self { store, sources, gallery: None, identifier: None, lists: Arc::default(), known: Arc::default() }
     }
 
     /// The sources that are on, the picture and sound ones included.

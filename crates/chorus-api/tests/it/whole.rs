@@ -12,8 +12,8 @@ use chorus_domain::id::{Id, Mbid};
 use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef};
 use chorus_domain::time::UnixMs;
-use chorus_metadata::lookup::{Record, Related, RelatedRecord};
-use chorus_metadata::model::{Facts, RecordKind, RecordRef, Share, Source};
+use chorus_metadata::lookup::{Record, Related, RelatedRecord, Stated};
+use chorus_metadata::model::{ArtistField, Facts, FieldId, RecordKind, RecordRef, Share, Source};
 use chorus_services::Services;
 use chorus_services::discover::{Canned, Discover, RemoteAlbum, RemoteArtist, RemoteHit};
 use chorus_services::lyrics_fetch::{Fetched, LookupError, LookupNow, LyricsLookup, SongFacts, lookup_now};
@@ -366,6 +366,64 @@ async fn an_unknown_artist_stands_near_those_of_the_library() {
     assert_eq!(w.call("GET", page, None).await["near"], json!([]), "whose library it is, isn't told");
 }
 
+/// A source that knows one artist, who has these fields.
+fn knows(reference: RecordRef, says: &[(ArtistField, &str)]) -> Arc<FixedSource> {
+    let say = |(field, value): &(ArtistField, &str)| Stated {
+        field: FieldId::Artist(*field),
+        value: (*value).into(),
+        share: Share::FULL,
+    };
+    let (facts, stated) = (Facts::default(), says.iter().map(say).collect());
+    let record = Record { reference, facts, tracks: vec![], stated, related: vec![], payload: "{}".into() };
+    Arc::new(FixedSource { record })
+}
+
+/// The text about an artist nobody here has, where MusicBrainz's record leads to one; everywhere else
+/// there is quietly nothing, and no provider is asked for a page nobody opened.
+#[tokio::test]
+async fn an_artist_who_is_not_here_has_a_text() {
+    let w = World::new(false).await;
+    let artist = |source, id| RecordRef::new(source, RecordKind::Artist, id).unwrap();
+    let page = "wikipedia https://en.wikipedia.org/wiki/Kode9";
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = common::state(w.state.store.clone(), dir.path(), Deployment::local(), false);
+    state.discover = w.state.discover.clone();
+    state.ports = Ports::none().with_metadata(Metadata::new(
+        w.state.store.clone(),
+        vec![
+            knows(
+                artist(Source::MusicBrainz, MBID),
+                &[(ArtistField::Link, "wikidata https://www.wikidata.org/wiki/Q9")],
+            ),
+            knows(
+                artist(Source::Wikidata, "Q9"),
+                &[(ArtistField::Biography, "Runs Hyperdub."), (ArtistField::Link, page)],
+            ),
+        ],
+    ));
+    let app = router(Arc::new(state));
+    let ask = async |uri: &str| common::call(&app, req("GET", uri, &w.key, None)).await;
+
+    let (status, info) = ask(&format!("/api/discover/artist/info?at=musicbrainz:{MBID}")).await;
+    assert_eq!(status, StatusCode::OK, "{info}");
+    let info = json_of(&info);
+    let text = &info["text"];
+    assert_eq!((&text["text"], &text["source"]), (&json!("Runs Hyperdub."), &json!("wikidata")), "{info}");
+    assert_eq!((&text["page"], &text["licence"]), (&json!(page.split(' ').nth(1)), &json!("CC BY-SA 4.0")));
+    assert_eq!((&info["mbid"], &info["links"][0]["kind"]), (&json!(MBID), &json!("wikipedia")));
+
+    for uri in [
+        "/api/discover/artist/info?at=ytmusic:UCburial0000000000000000",
+        "/api/discover/album/info?at=ytmusic:MPREb_other001",
+        "/api/discover/album/info?at=musicbrainz:22222222-2222-4222-8222-222222222222",
+    ] {
+        let (status, none) = ask(uri).await;
+        let none = json_of(&none);
+        assert_eq!((status, &none["text"], &none["links"]), (StatusCode::OK, &Value::Null, &json!([])), "{uri}");
+    }
+    assert_eq!(ask("/api/discover/artist/info?at=nonsense").await.0, StatusCode::BAD_REQUEST);
+}
+
 /// The owner has Untrue and Burial; to a guest these pages are the provider's and the source's alone,
 /// and so are the words of a song both reached.
 #[tokio::test]
@@ -400,6 +458,8 @@ async fn a_guests_pages_know_nothing_of_the_library() {
         format!("/api/discover/album?at=chorus:{album}"),
         format!("/api/discover/artist?at={artist}"),
         format!("/api/discover/artist/songs?at={artist}"),
+        format!("/api/discover/artist/info?at={artist}"),
+        format!("/api/discover/album/info?at=chorus:{album}"),
     ] {
         assert_eq!(w.try_call("GET", &uri, None).await.0, StatusCode::NOT_FOUND, "{uri}");
     }

@@ -2,13 +2,14 @@
   // An artist with every album, wherever the albums are.
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { artistSongs, fullArtist } from "../lib/data";
+  import { artistSongs, foundArtistInfo, fullArtist } from "../lib/data";
   import { count } from "../lib/format";
   import { others } from "../lib/discography";
   import { artistCard, playListed, remembered, type Listed } from "../lib/found";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
   import { parse, router } from "../lib/router.svelte";
+  import About from "../lib/ui/About.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Discography from "../lib/ui/Discography.svelte";
   import FoundCards from "../lib/ui/FoundCards.svelte";
@@ -58,6 +59,8 @@
       <Popular at={a.at} />
       <Discography name={a.name} albums={[]} elsewhere={others(a.albums)} />
       <FoundCards title="Near artists you have" cards={(a.near ?? []).map((n) => artistCard(n))} row round />
+      <!-- Once their page is answered, not remembered: by its albums the server tells them from a namesake. -->
+      <Load extra load={() => fullArtist(at).then((w) => foundArtistInfo(w.at)).catch(() => foundArtistInfo.last(a.at))} last={() => foundArtistInfo.last(a.at)}>{#snippet children(info)}{#if info !== undefined}<About {info} />{/if}{/snippet}</Load>
     {/key}
   {/snippet}
 </Load>

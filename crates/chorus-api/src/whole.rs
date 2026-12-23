@@ -13,6 +13,7 @@ use chorus_services::whole::{
     AlbumAt, AlbumCard, ArtistAt, FullAlbum, FullArtist, FullTrack, ListFrom, PlayWith, SaveState, Whole,
 };
 use chorus_wire::discover::{DiscoverArtist, RemoteHitDto};
+use chorus_wire::info::InfoDto;
 use chorus_wire::playlists::EntryLookup;
 use chorus_wire::whole::{
     AlbumCardDto, AlbumSaved, AlbumSavingDto, ArtistSongsDto, CreditedArtistDto, FindSong, FullAlbumDto, FullArtistDto,
@@ -23,6 +24,7 @@ use utoipa::IntoParams;
 
 use crate::discover::hit_dto;
 use crate::extract::{Json, Query};
+use crate::info::info_dto;
 use crate::library::track_dto;
 use crate::media::{SignedKind, Urls};
 use crate::service_call::service_err;
@@ -217,6 +219,37 @@ pub async fn artist_songs(
         song_dto(&state, &urls, song, cover)
     });
     Ok(Json(ArtistSongsDto { songs: songs.collect(), list_from: list_from(known.list) }))
+}
+
+/// What there is to read about an artist, wherever their page is: a text with its source, and links.
+/// Empty when nobody has anything. No stream provider is asked.
+#[utoipa::path(get, path = "/api/discover/artist/info", tag = "discover", operation_id = "discover_artist_info",
+    params(PageAt),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = InfoDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "no source can answer now: ask again later")))]
+pub async fn artist_info(
+    auth: Open<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<PageAt>,
+) -> Result<Json<InfoDto>, ApiError> {
+    let about = whole_for(&state, &auth.principal).about_artist(&page(&p.at)?).await.map_err(service_err)?;
+    Ok(Json(info_dto(about, None)))
+}
+
+/// What there is to read about an album, as `discover_artist_info` says it of an artist.
+#[utoipa::path(get, path = "/api/discover/album/info", tag = "discover", operation_id = "discover_album_info",
+    params(PageAt),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = InfoDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "no source can answer now: ask again later")))]
+pub async fn album_info(
+    auth: Open<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<PageAt>,
+) -> Result<Json<InfoDto>, ApiError> {
+    let about = whole_for(&state, &auth.principal).about_album(&page(&p.at)?).await.map_err(service_err)?;
+    Ok(Json(info_dto(about, None)))
 }
 
 /// Look for a listed song at the stream providers. It changes nothing, and never chooses when it

@@ -21,7 +21,7 @@ use crate::media::{Signed, SignedKind, Urls, check_signed};
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
-fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
+pub(crate) fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
     InfoDto {
         mbid: a.mbid,
         text: a.text.map(|t| InfoTextDto {

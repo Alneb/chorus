@@ -269,6 +269,16 @@ impl Discover {
         Ok(album)
     }
 
+    /// A provider's album read a moment ago; nobody is asked.
+    pub(crate) fn seen_album(&self, at: &AlbumRef) -> Option<RemoteAlbum> {
+        self.inner.albums.get(at)
+    }
+
+    /// A provider's artist page read a moment ago; nobody is asked.
+    pub(crate) fn seen_artist(&self, at: &ArtistRef) -> Option<RemoteArtist> {
+        self.inner.artists.get(at)
+    }
+
     /// A provider's artist page.
     pub async fn artist(&self, at: &ArtistRef) -> Result<RemoteArtist, StreamError> {
         if let Some(known) = self.inner.artists.get(at) {
