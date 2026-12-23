@@ -27,6 +27,20 @@ export function grouped(rows: readonly Row[], all: readonly Row[]): Group[] {
   return [...groups.values()];
 }
 
+/** The list in its parts; the song being fetched `now` stands apart. `cancellable`: what isn't being filed yet;
+    `retriable`: failed songs that are still known. */
+export function parts(all: readonly Row[], now: Row["recording"] | undefined): { queue: Row[]; cancellable: Row[]; failed: Row[]; retriable: Row[]; done: Row[] } {
+  const queue = all.filter((d) => (d.state === "waiting" && d.recording !== now) || d.state === "filed");
+  const failed = all.filter((d) => d.state === "failed");
+  return {
+    queue,
+    cancellable: queue.filter((d) => d.state === "waiting"),
+    failed,
+    retriable: failed.filter((d) => d.track !== null && d.track !== undefined),
+    done: all.filter((d) => d.state === "done"),
+  };
+}
+
 /** "about 12 min" for `waiting` songs of `each` ms, or nothing when it can't be said honestly. */
 export function left(waiting: number, each: number | null | undefined, held: boolean): string | undefined {
   if (held || waiting === 0 || each === null || each === undefined || each <= 0) return undefined;

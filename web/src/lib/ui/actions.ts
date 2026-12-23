@@ -17,6 +17,7 @@ import { guestLink } from "../guest";
 import { identify } from "../listening";
 import { marks, STARS, type Target } from "../marks.svelte";
 import { notices, type Offer } from "../notices.svelte";
+import { turned } from "../undoing";
 import { offline, type PinKind } from "../offline.svelte";
 import { player, type Shuffler, type Source } from "../player";
 import { add, create, createSmart, move, remove } from "../playlists";
@@ -209,7 +210,10 @@ async function saveFiles(s: Subject): Promise<void> {
 
 async function copyLink(s: Subject): Promise<void> {
   const to = routeOf(s);
-  if (to === undefined) return;
+  if (to !== undefined) await copyAddress(to);
+}
+
+export async function copyAddress(to: Route): Promise<void> {
   await navigator.clipboard.writeText(new URL(href(to), location.origin).href);
   notices.say("Link copied");
 }
@@ -226,9 +230,7 @@ async function deleteListen(l: Pick<Schemas["ListenDto"], "id" | "title">, gone:
 /** Love them all, or (when all are loved already) none of them. */
 function loveAll(tracks: readonly Track[]): void {
   const songs = tracks.map((t): Target => ({ kind: "recording", id: t.recording }));
-  const on = !songs.every((t) => marks.loved(t));
-  // Those loved before stay loved after an undo.
-  const changed = songs.filter((t) => marks.loved(t) !== on);
+  const { on, changed } = turned(songs, marks.loved);
   for (const t of changed) marks.love(t, on);
   if (songs.length > 1) notices.say(on ? `Loved ${count(changed.length, "song")}` : `No longer loved: ${count(changed.length, "song")}`, back(() => { for (const t of changed) marks.love(t, !on); }));
 }

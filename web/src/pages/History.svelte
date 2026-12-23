@@ -303,6 +303,10 @@
     gap: 8px;
     min-width: 0;
   }
+  /* The field gives way first: an order cut in the middle says nothing. */
+  .tools > span {
+    flex: none;
+  }
   .away {
     visibility: hidden;
   }

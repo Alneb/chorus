@@ -2,11 +2,11 @@
 import { curation } from "../curation.svelte";
 import { player } from "../player";
 import { FRAME_NAMES, FRAMES, LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../prefs.svelte";
-import { forGuest } from "../guest";
 import { router, type Route } from "../router.svelte";
 import { standing } from "../standing.svelte";
 import type { IconName } from "./icons";
 import { openPanel, sheet } from "./keys.svelte";
+import { placesFor } from "./matching";
 import { mute } from "./mute.svelte";
 
 export interface Command {
@@ -65,23 +65,12 @@ export function commands(): Command[] {
     ...player.devices
       .filter((d) => !d.chosen)
       .map((d): Command => ({ label: `Play on ${d.name}`, icon: "device", act: () => { player.transfer(d.id); } })),
-    ...PLACES.filter((p) => curation.allowed || (p.to?.page !== "downloads" && p.to?.page !== "tidy")).filter((p) => !standing.guest || (p.to !== undefined && forGuest(p.to, false) === p.to)),
+    ...placesFor(PLACES, { guest: standing.guest, curate: curation.allowed }),
     ...THEMES.map((t): Command => ({ label: `Colours: ${THEME_NAMES[t]}`, icon: "settings", act: () => { prefs.theme = t; } })),
     ...MODES.map((m): Command => ({ label: `Light or dark: ${MODE_NAMES[m]}`, icon: "settings", act: () => { prefs.mode = m; } })),
     ...FRAMES.map((f): Command => ({ label: `Style: ${FRAME_NAMES[f]}`, icon: "settings", act: () => { prefs.frame = f; } })),
     ...LAYOUTS.map((l): Command => ({ label: `Layout: ${LAYOUT_NAMES[l]}`, icon: "settings", act: () => { prefs.layout = l; } })),
   ];
-}
-
-const plain = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-
-/** Those whose name has every typed word at the start of one of its own. */
-export function matching(all: readonly Command[], typed: string): Command[] {
-  const asked = plain(typed).split(/\s+/).filter((w) => w !== "");
-  return all.filter((c) => {
-    const words = plain(c.label).split(/[\s:]+/);
-    return asked.every((a) => words.some((w) => w.startsWith(a)));
-  });
 }
 
 class Palette {

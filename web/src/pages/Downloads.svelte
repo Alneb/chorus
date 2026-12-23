@@ -5,7 +5,7 @@
   import { api, type Schemas } from "../lib/api/client";
   import { must } from "../lib/data";
   import { again, clear, formatLabel, forget, STEPS } from "../lib/downloads";
-  import { amount, elapsed, left, progress } from "../lib/downloadProgress";
+  import { amount, elapsed, left, parts, progress } from "../lib/downloadProgress";
   import { downloading } from "../lib/downloading.svelte";
   import { count, size } from "../lib/format";
   import { live } from "../lib/live.svelte";
@@ -90,10 +90,8 @@
 <DownloadTabs />
 <Load waiting="Loading…" on={key} {load}>
   {#snippet children(all)}
-    {@const done = all.items.filter((d) => d.state === "done")}
     {@const now = live.connected ? downloading.now : (all.now ?? undefined)}
-    {@const queue = all.items.filter((d) => (d.state === "waiting" && d.recording !== now?.recording) || d.state === "filed")}
-    {@const failed = all.items.filter((d) => d.state === "failed")}
+    {@const { queue, cancellable, failed, retriable, done } = parts(all.items, now?.recording)}
     <div class="settings downloads">
       <p class="soft">{summary(all, queue.length, failed.length, now !== undefined)}</p>
       {#if all.read_only}
@@ -121,11 +119,10 @@
         </section>
       {/if}
       {#if queue.length > 0}
-        {@const waiting = queue.filter((d) => d.state === "waiting")}
         <section aria-label="Waiting">
           <div class="head">
             <h2>Waiting ({queue.length.toLocaleString()})</h2>
-            {#if waiting.length > 1}<button type="button" class="quiet small" onclick={() => { notices.attempt(cancelAll(waiting)); }}>Cancel all</button>{/if}
+            {#if cancellable.length > 1}<button type="button" class="quiet small" onclick={() => { notices.attempt(cancelAll(cancellable)); }}>Cancel all</button>{/if}
           </div>
           <DownloadRows rows={queue} all={all.items} tries={all.most_tries ?? 0} acts={waitingActs} />
         </section>
@@ -134,7 +131,7 @@
         <section aria-label="Failed downloads">
           <div class="head">
             <h2>Failed ({failed.length.toLocaleString()})</h2>
-            {#if failed.length > 1 && failed.some((d) => d.track)}<button type="button" class="quiet small" onclick={() => { notices.attempt(retry(failed)); }}>Try all again</button>{/if}
+            {#if retriable.length > 1}<button type="button" class="quiet small" onclick={() => { notices.attempt(retry(retriable)); }}>Try all again</button>{/if}
             <button type="button" class="quiet small" onclick={() => { notices.attempt(wipe("failed")); }}>Clear</button>
           </div>
           <DownloadRows rows={failed} all={all.items} tries={all.most_tries ?? 0} acts={failedActs} />

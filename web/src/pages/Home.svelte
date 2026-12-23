@@ -124,7 +124,21 @@
 </Load>
 
 <Load extra on={changes.library} load={() => albumShelf("newest")} last={() => albumShelf.last("newest")}>
-  {#snippet children(albums)}<Shelf title="Newly added" {albums} />{/snippet}
+  {#snippet children(albums)}
+    <Shelf title="Newly added" {albums} />
+    {#if albums.length === 0}
+      <section class="start">
+        <h2>There is no music here yet</h2>
+        {#if me.manage === true}
+          <p>Tell the server which folder your music is in. Until then, Search finds songs on the streaming services.</p>
+          <p class="ways"><a class="go" href={href({ page: "server", tab: "library" })}><Icon name="folder" />Add a music folder</a><a class="quiet" href="/search"><Icon name="search" />Search</a></p>
+        {:else}
+          <p>Whoever runs this server can add some. Until then, Search finds songs on the streaming services.</p>
+          <p class="ways"><a class="go" href="/search"><Icon name="search" />Search</a></p>
+        {/if}
+      </section>
+    {/if}
+  {/snippet}
 </Load>
 <Load extra load={() => albumShelf("random")}>
   {#snippet children(albums)}
@@ -149,6 +163,22 @@
     align-items: baseline;
     justify-content: space-between;
     margin-bottom: 8px;
+  }
+  .start {
+    display: grid;
+    gap: 14px;
+    max-width: 60ch;
+    padding: 14px 28px;
+    color: var(--ink-soft);
+  }
+  .start h2 {
+    margin: 0;
+    color: var(--ink);
+  }
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
   }
   .these {
     /* A thumb's height, without moving the line. */

@@ -9,7 +9,8 @@
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
   import PlaylistPicture from "./PlaylistPicture.svelte";
-  import { commands, matching, palette } from "./palette.svelte";
+  import { matching } from "./matching";
+  import { commands, palette } from "./palette.svelte";
 
   type Found = Awaited<ReturnType<typeof search>>;
   let typed = $state("");

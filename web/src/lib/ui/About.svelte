@@ -3,6 +3,12 @@
   import type { Schemas } from "../api/client";
   const { info }: { info: Schemas["InfoDto"] } = $props();
   let open = $state(false);
+  let block: HTMLElement | undefined = $state();
+  /** Closed again from far down, its beginning is on screen. */
+  function turn(): void {
+    open = !open;
+    if (!open) block?.scrollIntoView({ block: "nearest" });
+  }
   const text = $derived(info.text?.text ?? "");
   const long = $derived(text.length > 480);
   const PAGES: Record<string, string> = { "official homepage": "Home page", allmusic: "AllMusic", imdb: "IMDb", youtube: "YouTube", soundcloud: "SoundCloud", lastfm: "Last.fm" };
@@ -10,14 +16,14 @@
 </script>
 
 {#if text !== "" || info.links.length > 0}
-  <section>
+  <section bind:this={block}>
     <h2>About</h2>
     {#if text !== ""}
       <div class="text" class:short={long && !open}>
         {#each text.split("\n").filter((p) => p.trim() !== "") as p, i (i)}<p>{p}</p>{/each}
       </div>
       <p class="from">
-        {#if long}<button type="button" onclick={() => (open = !open)}>{open ? "Show less" : "Read on"}</button>{/if}
+        {#if long}<button type="button" aria-expanded={open} onclick={turn}>{open ? "Show less" : "Read on"}</button>{/if}
         <small>From {#if info.text?.page === null || info.text?.page === undefined}{name(info.text?.source ?? "")}{:else}<a href={info.text.page} target="_blank" rel="noreferrer">{name(info.text.source)}</a>{/if}{#if info.text?.licence !== null && info.text?.licence !== undefined}, {info.text.licence}{/if}</small>
       </p>
     {/if}
@@ -39,9 +45,16 @@
     line-height: 1.6;
     user-select: text;
   }
+  /* Whole lines, the last one with "…"; the paragraphs follow each other for that. */
   .short {
-    max-height: 8em;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
     overflow: hidden;
+  }
+  .short p + p {
+    margin-top: 10px;
   }
   .from {
     display: flex;
@@ -54,6 +67,11 @@
   a {
     font-weight: 600;
     text-decoration: underline;
+  }
+  .from button {
+    /* A thumb's height, without moving the line. */
+    padding: 12px 8px;
+    margin: -12px -8px;
   }
   ul {
     display: flex;

@@ -73,8 +73,8 @@
           <PlayedOften of={{ kind: "artist", id }} />
           <Stars {of} title={a.name} />
           {#snippet acts()}
-            <button type="button" class="go" onclick={() => { notices.attempt(play(playing, false)); }}><Icon name="play" fill />Play</button>
-            <button type="button" class="quiet" onclick={() => { notices.attempt(play(playing, true)); }}><Icon name="shuffle" />Shuffle</button>
+            <button type="button" class="go" disabled={playing.length === 0} onclick={() => { notices.attempt(play(playing, false)); }}><Icon name="play" fill />Play</button>
+            <button type="button" class="quiet" disabled={playing.length === 0} onclick={() => { notices.attempt(play(playing, true)); }}><Icon name="shuffle" />Shuffle</button>
             <Heart {of} title={a.name} />
             <KeepHere kind="artist" {id} title={a.name} />
             <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "artist", artist: { id, name: a.name } }); }}><Icon name="more" /></button>
