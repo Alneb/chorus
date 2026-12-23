@@ -409,7 +409,7 @@ impl Facts for ShuffleFacts {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use chorus_domain::audio::Codec;
     use chorus_domain::queue::ContextRef;
 
@@ -417,7 +417,7 @@ mod tests {
     use crate::testutil::{file, store};
 
     /// Two tracks of a real album shape, returning their ids.
-    async fn two_tracks(store: &Store) -> (Id<User>, Uid<Track>, Uid<Track>) {
+    pub(crate) async fn two_tracks(store: &Store) -> (Id<User>, Uid<Track>, Uid<Track>) {
         let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
@@ -547,40 +547,6 @@ mod tests {
         assert_eq!((tb.done, tb.skips), (0, 0));
         assert!(tb.heard_ago_ms.is_some_and(|h| (59_000..120_000).contains(&h)), "{tb:?}");
         assert!(ta.weight().get() > 1.0 && tb.weight().get() < 0.1, "{ta:?} {tb:?}");
-    }
-
-    /// G-477: the queue another took the place of is kept with the song it was at; not one that lives on in the
-    /// new one, nor a song alone. The same album's comes once.
-    #[tokio::test]
-    async fn a_queue_that_was_replaced_can_be_gone_back_to() {
-        let (store, _dir) = store().await;
-        let (user, a, b) = two_tracks(&store).await;
-        let mut tx = store.write().await.unwrap();
-        let mut version = 0;
-        let mut edit = async |tx: &mut WriteTx, op| {
-            tx.edit_queue(user, QueueVersion(version), op).await.unwrap().unwrap();
-            version += 1;
-        };
-        let play = |source, tracks| QueueOp::PlayContext { source, tracks, start: Some(0), seed: 1 };
-        let album: String = sqlx::query_scalar("SELECT uuid FROM release_group").fetch_one(tx.conn()).await.unwrap();
-        let album = ContextRef::AlbumGroup { id: Uid::parse(&album).unwrap() };
-        edit(&mut tx, play(album.clone(), vec![a, b])).await;
-        edit(&mut tx, QueueOp::Replace { tracks: vec![b, a], start: 0 }).await;
-        assert_eq!(store.past_queues(user).await.unwrap(), []);
-        edit(&mut tx, play(album.clone(), vec![a, b])).await;
-        let second = serde_json::from_str("5").unwrap();
-        edit(&mut tx, QueueOp::Jump { entry: second }).await;
-        edit(&mut tx, play(ContextRef::Tracks, vec![a])).await;
-        edit(&mut tx, QueueOp::Clear).await;
-        tx.commit().await.unwrap();
-
-        let past = store.past_queues(user).await.unwrap();
-        assert_eq!(past.len(), 1, "{past:?}");
-        let q = &past[0];
-        assert_eq!((&q.source, &q.tracks, q.at), (&album, &vec![a, b], 1));
-        assert_eq!(q.name.as_deref(), Some("Untrue"));
-        assert_eq!(store.past_queue(user, q.id).await.unwrap().as_ref(), Some(q));
-        assert_eq!(store.past_queue(user, 99).await.unwrap(), None);
     }
 
     /// G-246: a mix draws from playable tracks within the years asked, never one hidden from
