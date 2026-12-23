@@ -229,7 +229,7 @@ fn versions_artists_and_shared_releases_keep_recordings_apart() {
     let a = rec("Red", Some(388_000));
     assert_eq!(verdict(&a, &rec("Red - Live", Some(388_500))), Verdict::Distinct);
     let mut other_artist = rec("Red", Some(388_000));
-    other_artist.artists = vec![2];
+    (other_artist.artists, other_artist.lead) = (vec![2], Some(2));
     assert_eq!(verdict(&a, &other_artist), Verdict::Distinct);
     let (mut x, mut y) = (rec("Untitled", Some(60_000)), rec("Untitled", Some(60_500)));
     x.releases = vec![Placement::at(7, Some((1, 1)))];
