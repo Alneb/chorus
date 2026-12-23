@@ -2,17 +2,25 @@
 
 use chorus_domain::id::GenreUid;
 use chorus_wire::catalog::EditionPage;
-use chorus_wire::genres::{GenreDto, GenreSongs};
+use chorus_wire::genres::{GenreDto, GenreSongs, shown_album};
 use chorus_wire::library::{AlbumDto, Page, TrackDto};
 
 use super::{head, tracks, year};
 use crate::mirror::{DocKey, Mirror};
 use crate::reads::{ReadError, ReadResult, page_size};
 
-/// Every genre, by name.
+/// Every genre, by name, with the cover of one of its albums.
 pub async fn genres(mirror: &Mirror) -> ReadResult<Vec<GenreDto>> {
     let all = mirror.genres().await?.ok_or(ReadError::NotFound)?;
-    Ok(all.into_iter().map(|g| g.genre).collect())
+    let mut list = Vec::with_capacity(all.len());
+    for mut g in all {
+        if let Some(album) = shown_album(g.genre.id, &g.albums) {
+            let page = mirror.get::<EditionPage>(DocKey::Edition(album)).await?;
+            g.genre.cover_url = page.and_then(|p| p.edition.cover_url);
+        }
+        list.push(g.genre);
+    }
+    Ok(list)
 }
 
 async fn one(mirror: &Mirror, genre: GenreUid) -> ReadResult<GenreSongs> {
