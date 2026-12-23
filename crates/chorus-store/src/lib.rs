@@ -81,6 +81,7 @@ mod sink;
 mod smart;
 mod suggestion;
 mod sync;
+mod taste;
 mod title_key;
 mod track_order;
 mod uid;
@@ -152,7 +153,7 @@ pub use playlist::{
     DeletedImport, EntryRow, EntryToLookUp, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy,
 };
 pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
-pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years, one_each};
+pub use queue::{QueueRefusal, StoredQueue};
 pub use recap::{Recap, RecapQuery, Streak};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace, read_as_known};
@@ -168,6 +169,7 @@ pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSum
 pub use smart::{Asked, SmartPlaylist};
 pub use suggestion::{Suggestion, SuggestionKind};
 pub use sync::{ChangeEntry, SyncWindow, Waiting};
+pub use taste::{MixCandidate, Years, one_each};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
 pub use versions::VersionHere;
