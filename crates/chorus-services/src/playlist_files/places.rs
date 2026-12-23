@@ -106,13 +106,10 @@ impl Places {
     /// directory by its public uuid, so it may reach the API. Used for an entry's song location
     /// and for an import tombstone's source (the store's `delete_playlist` writes the same form).
     pub fn portable(&self, abs: &Path) -> String {
-        self.dirs
-            .iter()
-            .find_map(|d| {
-                let rel = abs.strip_prefix(&d.path).ok()?;
-                (!rel.as_os_str().is_empty()).then(|| format!("{IN_DIR}{}/{}", d.uid, rel.to_string_lossy()))
-            })
-            .unwrap_or_else(|| abs.to_string_lossy().into_owned())
+        match self.within(abs) {
+            Some((d, rel)) => format!("{IN_DIR}{}/{rel}", d.uid),
+            None => abs.to_string_lossy().into_owned(),
+        }
     }
 
     /// A portable location ([`Self::portable`]) as an absolute path; `None` when its
@@ -128,9 +125,14 @@ impl Places {
 
     /// The library directory holding `abs`, and the path inside it.
     pub fn locate(&self, abs: &Path) -> Option<(LibraryDirId, String)> {
+        self.within(abs).map(|(d, rel)| (d.id, rel))
+    }
+
+    /// The deepest directory holding `abs`, and the path inside it.
+    fn within(&self, abs: &Path) -> Option<(&Dir, String)> {
         self.dirs.iter().find_map(|d| {
             let rel = abs.strip_prefix(&d.path).ok()?;
-            (!rel.as_os_str().is_empty()).then(|| (d.id, rel.to_string_lossy().into_owned()))
+            (!rel.as_os_str().is_empty()).then(|| (d, rel.to_string_lossy().into_owned()))
         })
     }
 

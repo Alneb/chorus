@@ -61,6 +61,47 @@ pub struct EntryLookups {
     pub more: bool,
 }
 
+/// How one lookup of a pass ended ([`EntryLookups::pass`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Looked {
+    Found,
+    Nothing,
+    /// No source answers: the pass ends, and the next one tries this again.
+    NoProvider,
+}
+
+impl EntryLookups {
+    /// One pass over what is `due` (at most `budget` of them), with `pause` between two for the sources'
+    /// rate limits, until a source has had enough of us or none answers.
+    pub(crate) async fn pass<T, F: Future<Output = Result<Looked>>>(
+        due: Vec<T>,
+        budget: u32,
+        pause: std::time::Duration,
+        look: impl Fn(T) -> F,
+    ) -> Result<Self> {
+        let mut done = Self { more: u32::try_from(due.len()).unwrap_or(u32::MAX) >= budget, ..Self::default() };
+        for (i, one) in due.into_iter().enumerate() {
+            if i > 0 {
+                tokio::time::sleep(pause).await;
+            }
+            if !chorus_providers::stream::budget::may_look() {
+                done.more = false;
+                break;
+            }
+            match look(one).await? {
+                Looked::Found => done.found += 1,
+                Looked::Nothing => {}
+                Looked::NoProvider => {
+                    done.more = false;
+                    break;
+                }
+            }
+            done.tried += 1;
+        }
+        Ok(done)
+    }
+}
+
 /// What [`Playlists::find_entry`] found.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FoundEntry {
@@ -280,33 +321,20 @@ impl Playlists<'_> {
         budget: u32,
         pause: std::time::Duration,
     ) -> Result<EntryLookups> {
-        let mut done = EntryLookups::default();
         let due = self.store.entries_to_look_up(retry, budget).await?;
-        done.more = u32::try_from(due.len()).unwrap_or(u32::MAX) >= budget;
-        for (i, e) in due.iter().enumerate() {
-            if i > 0 {
-                tokio::time::sleep(pause).await;
-            }
-            if !chorus_providers::stream::budget::may_look() {
-                done.more = false;
-                break;
-            }
+        EntryLookups::pass(due, budget, pause, move |e| async move {
             match self.find_entry(e.owner, e.playlist, e.entry, with).await {
-                Ok(FoundEntry::Plays { kept: true, .. }) => done.found += 1,
-                Ok(FoundEntry::NotFound(NotFound::NoProvider)) => {
-                    // No source answered: stop here and try again next pass.
-                    done.more = false;
-                    break;
-                }
-                Ok(_) => {}
+                Ok(FoundEntry::Plays { kept: true, .. }) => Ok(Looked::Found),
+                Ok(FoundEntry::NotFound(NotFound::NoProvider)) => Ok(Looked::NoProvider),
+                Ok(_) => Ok(Looked::Nothing),
                 Err(err) => {
                     tracing::warn!(entry = %e.entry.raw(), error = %err, "looking up a playlist song failed");
                     self.store.note_entry_lookup(e.entry, with.now, StreamLookup::Failed).await?;
+                    Ok(Looked::Nothing)
                 }
             }
-            done.tried += 1;
-        }
-        Ok(done)
+        })
+        .await
     }
 
     /// The entries a player sees, in order: those whose recording has a playable track.
