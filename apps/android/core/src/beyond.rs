@@ -6,7 +6,6 @@ use std::sync::Arc;
 use chorus_client_core::api::Failure;
 use chorus_client_core::discover;
 use chorus_client_core::format::{capital, plural, sort_key};
-use chorus_client_core::whole;
 use chorus_domain::id::{ArtistUid, Mbid, ReleaseUid};
 use chorus_domain::stream::RemoteKind;
 use chorus_wire::discover::{ArtistRelation, DiscoverArtist, RemoteHitDto, SearchOutcome, Shelf as Offered};
@@ -347,11 +346,8 @@ impl Chorus {
             .on_core(async move { live.session.client.api().mix_around(&id, 100).await.map_err(Trouble::of) })
             .await?;
         let ids: Vec<String> = around.items.iter().map(|t| t.id.to_string()).collect();
-        if ids.is_empty() {
-            return Ok(false);
-        }
         // From its first, a song's own mix begins with that song, also while shuffle is on.
-        let first = At { index: 0, song: ids[0].clone() };
+        let Some(first) = ids.first().map(|song| At { index: 0, song: song.clone() }) else { return Ok(false) };
         self.play(Place::Picked { ids }, Some(first), false);
         Ok(true)
     }
