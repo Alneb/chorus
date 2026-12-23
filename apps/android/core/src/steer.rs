@@ -286,10 +286,10 @@ mod tests {
 
     #[test]
     fn without_the_server_the_next_song_that_is_here_begins_and_that_is_said() {
-        let tracks: Vec<_> = (1..=4).map(Uid::from_u128).collect();
+        let tracks: Vec<TrackUid> = (1..=4).map(Uid::from_u128).collect();
         let begun = |at, anywhere, here: &[usize]| {
-            let here = here.iter().map(|i| tracks[*i]).collect();
-            let title = |t| tracks.iter().position(|o| *o == t).map(|i| format!("Song {i}"));
+            let here: HashSet<TrackUid> = here.iter().map(|i| tracks[*i]).collect();
+            let title = |t: TrackUid| tracks.iter().position(|o| *o == t).map(|i| format!("Song {i}"));
             begin_among(&tracks, at, anywhere, &here, title)
         };
         let quiet = |at| Begun { at, nothing: false, says: None };
