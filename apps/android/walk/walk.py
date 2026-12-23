@@ -450,6 +450,25 @@ def a_playlist_with_a_song_nobody_could_tell(p: Phone) -> None:
 
 
 @step
+def a_best_guess_is_said_to_be_right(p: Phone) -> None:
+    library(p)
+    p.tap("Playlists")
+    p.tap("From elsewhere")
+    p.see("Best guess")
+    look(p, "playlist-guess")
+    p.tap("More about From elsewhere")
+    p.scroll_tap("Songs to check (2)")
+    p.see("Best guesses (1)")
+    look(p, "songs-to-check")
+    p.tap("Lantern is the best guess")
+    p.see("Is this the song?")
+    look(p, "playlist-guess-menu")
+    p.tap("Yes, it’s right")
+    p.gone("Best guesses")
+    p.see("Slow Tide")
+
+
+@step
 def a_smart_playlist(p: Phone) -> None:
     library(p)
     p.tap("Playlists")
