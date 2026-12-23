@@ -202,8 +202,7 @@ const OF_A_TAKE: &[&str] = &[
 /// A title without what an upload adds to it: "(Official Video)" at its end, or the "Topic - " some players
 /// put before what a channel "Artist - Topic" plays.
 fn unposted(core: &str) -> Option<String> {
-    let text = core.strip_prefix("Topic - ").unwrap_or(core);
-    let clean = crate::upload::without_noise(text);
+    let clean = crate::upload::unposted(core);
     (!clean.is_empty() && clean != core).then_some(clean)
 }
 

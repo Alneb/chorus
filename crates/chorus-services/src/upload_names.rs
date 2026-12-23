@@ -2,15 +2,16 @@
 //! 2026-12-16 every "X - Y" was the song Y by X, so "Touch Off - UVERworld" was a song "UVERworld".
 //! The text each was found for says which is the artist ([`chorus_domain::upload`]). Those cut inside
 //! their brackets ("Remaster)" by "Push (2019") become whole, and what only tells of the upload
-//! ("(Official Video)") leaves the titles that arrived before 2026-12-22, and a text that holds one of
-//! its artist's known songs is read as that song.
+//! ("(Official Video)", "Topic - ") leaves the titles that arrived before 2026-12-22, and a text that holds one of
+//! its artist's known songs is read as that song. Until 2026-12-23 a track's number ("04 - Fairy Flying") and
+//! YouTube's own channels ("Somebody - Topic") were artists.
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use chorus_domain::matching::fold;
 use chorus_domain::stream::{RemoteRef, TrackKind};
-use chorus_domain::upload::{cut_apart, unbalanced, without_noise};
+use chorus_domain::upload::{cut_apart, of_topic, unbalanced, unposted, without_noise};
 use chorus_store::{FoundStream, NewStream, Store, TrackPlace, read_as_known};
 
 use crate::discover::hits::{Wished, credit, kept_hits, names};
@@ -27,8 +28,12 @@ fn renamed(s: &FoundStream) -> Option<(String, Vec<String>)> {
         names(kind, h.title, h.artists, Some(wanted))
     } else {
         // The upload's text, as it was cut.
+        if let Some(artist) = of_topic(&s.artist) {
+            return Some((unposted(&s.title), vec![artist.to_owned()]));
+        }
         let text = format!("{} - {}", s.artist, s.title);
-        names(TrackKind::Video, text, vec![s.artist.clone()], Some(wanted))
+        // Whose channel it was isn't known any more, and what is called the artist here may be the song.
+        names(TrackKind::Video, text, vec![], Some(wanted))
     };
     let artist = artists.first()?;
     if !artist.trim().is_empty() && !title.trim().is_empty() && fold(artist) != fold(&s.artist) {
@@ -72,17 +77,21 @@ pub async fn repair(store: &Store) -> Result<u32> {
     let mut songs: HashMap<String, Vec<String>> = HashMap::new();
     for mut noisy in store.lone_uploads().await? {
         let Some(artist) = noisy.artists.first().map(|a| a.name.clone()) else { continue };
-        let known = match songs.entry(artist) {
+        let known = match songs.entry(artist.clone()) {
             Entry::Occupied(e) => e.into_mut(),
             Entry::Vacant(e) => {
                 let known = store.songs_known_of(e.key()).await?;
                 e.insert(known)
             }
         };
-        let clean = without_noise(&noisy.title);
+        let clean = unposted(&noisy.title);
         let clean = read_as_known(&clean, known).unwrap_or(clean);
-        if clean == noisy.title.trim() {
+        let own = of_topic(&artist).map(str::to_owned);
+        if clean == noisy.title.trim() && own.is_none() {
             continue;
+        }
+        if let Some(own) = own {
+            noisy.artists = credit(&[own]);
         }
         noisy.title = clean;
         let moved = crate::services::write(store, async |tx| tx.replace_stream(&noisy).await).await?;
@@ -123,5 +132,24 @@ mod tests {
         // Without the row, the two halves give it back.
         assert_eq!(found("Push (2019", "Remaster)", ("Push", "Dio"), None), pair("Push (2019 - Remaster)", "Dio"));
         assert_eq!(found("Push (2019", "Remaster)", ("Holy Diver", "Dio"), None), None);
+        // The wish needn't call the song exactly so.
+        assert_eq!(
+            found("Tubular Bells Pt. 1 (101 Edit)", "Mike Oldfield", ("Tubular Bells - Pt. I", "Mike Oldfield"), None),
+            pair("Tubular Bells Pt. 1 (101 Edit)", "Mike Oldfield")
+        );
+    }
+
+    #[test]
+    fn a_number_or_a_topic_channel_gives_way_to_the_artist() {
+        let pair = |t: &str, a: &str| Some((t.to_owned(), a.to_owned()));
+        assert_eq!(
+            found("04", "Fairy Flying", ("Fairy Flying", "Moth Choir"), None),
+            pair("Fairy Flying", "Moth Choir")
+        );
+        assert_eq!(found("04", "Fairy Flying", ("Fairy Flying", "04"), None), None, "nobody is known");
+        let row = r#"[{"s":"youtube:4IJI6soiQhI","k":"video","t":"04 - Fairy Flying","a":["Paper Moth"],"i":0}]"#;
+        assert_eq!(found("04", "Fairy Flying", ("Fairy Flying", "04"), Some(row)), pair("Fairy Flying", "Paper Moth"));
+        assert_eq!(found("Moth Choir - Topic", "Amber", ("Amber", "Somebody"), None), pair("Amber", "Moth Choir"));
+        assert_eq!(found("311", "Amber", ("Amber", "311"), None), None);
     }
 }

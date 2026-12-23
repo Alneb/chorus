@@ -57,9 +57,74 @@ fn same(a: &str, b: &str) -> bool {
     !a.is_empty() && !b.is_empty() && (a.contains(&b) || b.contains(&a))
 }
 
+/// "Artist - Topic" is the channel YouTube itself makes for an artist's records: the artist's name in it.
+pub fn of_topic(channel: &str) -> Option<&str> {
+    channel.trim().strip_suffix(" - Topic").map(str::trim).filter(|a| !a.is_empty())
+}
+
+/// `title` without the "Topic - " some players put before what such a channel plays, and without what only
+/// tells of the upload.
+pub fn unposted(title: &str) -> String {
+    without_noise(title.strip_prefix("Topic - ").filter(|t| !t.trim().is_empty()).unwrap_or(title))
+}
+
+/// "04", "128": digits and nothing else.
+pub fn is_number(part: &str) -> bool {
+    (1..=3).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `part` without the track number written before it: "02. Nujabes", "08 Darude".
+fn unnumbered(part: &str) -> &str {
+    let digits = part.bytes().take_while(u8::is_ascii_digit).count();
+    let rest = &part[digits..];
+    let name = match rest.strip_prefix(['.', ')']) {
+        Some(name) if (1..=3).contains(&digits) => name,
+        None if digits == 2 && part.starts_with('0') => rest,
+        _ => return part,
+    };
+    // "1.5x" and "05th" are words of their own.
+    let clean = name.trim_start_matches([' ', '-', '–']).trim_end();
+    if name.starts_with(' ') && !clean.is_empty() { clean } else { part }
+}
+
+/// The text's parts without the number of the track before them: "04 - Fairy Flying", "1 - 02 Awakening" (disc
+/// and track), "08 Darude - Sandstorm". A number may be somebody's name ("311 - Amber"): one that a person or
+/// the channel is called stays, and so does one no zero, no second number and no third part shows to be a
+/// track's. Whether a part of its own went, too.
+fn without_number<'a>(mut parts: Vec<&'a str>, names: &[&str]) -> (Vec<&'a str>, bool) {
+    if parts.len() < 2 {
+        return (parts, false);
+    }
+    let first = parts[0];
+    if names.iter().any(|n| fold(n) == fold(first) && !(is_number(n) && n.starts_with('0'))) {
+        return (parts, false);
+    }
+    if !is_number(first) {
+        parts[0] = unnumbered(first);
+        return (parts, false);
+    }
+    let digits = parts[1].bytes().take_while(u8::is_ascii_digit).count();
+    let second = (1..=2).contains(&digits) && parts[1][digits..].starts_with(' ');
+    if !(first.starts_with('0') || second || parts.len() > 2) {
+        return (parts, false);
+    }
+    parts.remove(0);
+    if second && !first.starts_with('0') {
+        parts[0] = parts[0][digits..].trim();
+    }
+    (parts, true)
+}
+
+/// The whole of it stands in one pair of brackets: it is about the song, and nobody's name.
+fn in_brackets(part: &str) -> bool {
+    let mut inside = part.chars();
+    let (first, last) = (inside.next(), inside.next_back());
+    first.and_then(shut).is_some_and(|c| last == Some(c)) && !inside.as_str().contains(['(', ')', '[', ']', '【', '】'])
+}
+
 /// `text` as the song `title` by `artist` that was looked for; `None` when it doesn't name both.
 pub fn as_wanted(text: &str, title: &str, artist: &str) -> Option<Named> {
-    let parts = parts(text);
+    let (parts, _) = without_number(parts(text), &[artist]);
     if parts.len() < 2 {
         return None;
     }
@@ -74,21 +139,40 @@ pub fn as_wanted(text: &str, title: &str, artist: &str) -> Option<Named> {
 }
 
 /// `text` as its uploader wrote it: the part the channel (or the artist looked for) is called is the
-/// artist, else the one that isn't the title looked for, else the first. `wanted`: title and artist.
+/// artist, else the one that isn't the title looked for, else the first. After a track's number the custom
+/// is not to be trusted, and a text that names nobody is by who was looked for, if it is that song, or by
+/// the channel. `wanted`: title and artist.
 pub fn as_written(text: &str, channel: &[String], wanted: Option<(&str, &str)>) -> Option<Named> {
     // "Song - Live at Wembley" names no artist, "Song - Artist - Live at Wembley" does.
-    let mut parts = parts(text);
+    let known: Vec<&str> = channel.iter().map(String::as_str).chain(wanted.map(|(_, artist)| artist)).collect();
+    let (mut parts, numbered) = without_number(parts(text), &known);
     let mut tail = Vec::new();
-    while let Some(p) = parts.pop_if(|p| Text::of(p).is_about_upload() || classify(p).is_some()) {
+    while parts.len() > 1 {
+        let more = numbered || parts.len() > 2;
+        let about = |p: &mut &str| Text::of(p).is_about_upload() || classify(p).is_some() || more && in_brackets(p);
+        let Some(p) = parts.pop_if(about) else { break };
         tail.insert(0, p);
     }
-    let [first, .., last] = parts[..] else { return None };
     let with = |song: &[&str]| song.iter().chain(&tail).copied().collect::<Vec<_>>().join(" - ");
+    let nobodys = |song: &[&str]| {
+        let title = with(song);
+        let looked_for = wanted.filter(|(t, a)| same(&title, t) && !a.trim().is_empty() && !is_number(a));
+        let artist =
+            looked_for.map(|(_, a)| a).or_else(|| channel.iter().map(String::as_str).find(|c| !is_number(c)))?;
+        Some(Named { artist: artist.trim().to_owned(), title })
+    };
+    let [first, .., last] = parts[..] else { return if numbered { nobodys(&parts) } else { None } };
     let is = |name: &str, p: &str| fold(name) == fold(p) && !fold(p).is_empty();
     let own = |p: &str| channel.iter().any(|c| is(c, p)) || wanted.is_some_and(|(_, artist)| is(artist, p));
     let song = |p: &str| wanted.is_some_and(|(title, _)| is(title, p));
-    let turned = if own(first) || own(last) { own(last) && !own(first) } else { song(first) && !song(last) };
-    Some(if turned {
+    if numbered && !own(first) && !own(last) && !song(first) && !song(last) {
+        return nobodys(&parts);
+    }
+    if !own(first) && !own(last) && song(first) && !song(last) {
+        // "Dark Land - A Game - Its Sequel": all that follows the song says whose it is.
+        return Some(Named { artist: parts[1..].join(" - "), title: with(&parts[..1]) });
+    }
+    Some(if own(last) && !own(first) {
         Named { artist: last.to_owned(), title: with(&parts[..parts.len() - 1]) }
     } else {
         Named { artist: first.to_owned(), title: with(&parts[1..]) }
@@ -348,6 +432,65 @@ mod tests {
     }
 
     #[test]
+    fn a_tracks_number_is_nobodys_name() {
+        let of = |text: &str, channel: &str, wanted: Option<(&str, &str)>| {
+            let channel: Vec<String> = Some(channel.to_owned()).filter(|c| !c.is_empty()).into_iter().collect();
+            as_written(text, &channel, wanted).map(|n| (n.artist, n.title))
+        };
+        let pair = |a: &str, t: &str| Some((a.to_owned(), t.to_owned()));
+        for (text, channel, wish, want) in [
+            ("04 - Fairy Flying", "Paper Moth", None, pair("Paper Moth", "Fairy Flying")),
+            ("04 - Fairy Flying", "", None, None),
+            ("04 - Fairy Flying", "", Some(("Fairy Flying", "Moth Choir")), pair("Moth Choir", "Fairy Flying")),
+            ("1 - 02 目覚め", "Uploader", Some(("目覚め", "Moth Choir")), pair("Moth Choir", "目覚め")),
+            (
+                "01 - Moth Choir - Too Late",
+                "Uploader",
+                Some(("Too Late", "Moth Choir")),
+                pair("Moth Choir", "Too Late"),
+            ),
+            ("08 Darude - Sandstorm", "Uploader", None, pair("Darude", "Sandstorm")),
+            ("02. Nujabes - Ordinary Joe", "Uploader", None, pair("Nujabes", "Ordinary Joe")),
+            (
+                "068 - The Last Gate - (A Game - Its Sequel)",
+                "",
+                Some(("The Last Gate", "Moth Choir")),
+                pair("Moth Choir", "The Last Gate - (A Game - Its Sequel)"),
+            ),
+            // Which of two is the artist can't be told, so it is the channel's.
+            (
+                "05 - Song For a Son - Somebody Else",
+                "Paper Moth",
+                None,
+                pair("Paper Moth", "Song For a Son - Somebody Else"),
+            ),
+            // These numbers are names.
+            ("311 - Amber", "Uploader", None, pair("311", "Amber")),
+            ("311 - Amber - Something", "311", None, pair("311", "Amber - Something")),
+            ("2 Mello - Getaway", "Uploader", None, pair("2 Mello", "Getaway")),
+            ("100 gecs - Hollywood Baby", "Uploader", None, pair("100 gecs", "Hollywood Baby")),
+        ] {
+            assert_eq!(of(text, channel, wish), want, "{text}");
+        }
+        assert_eq!(
+            wanted("01 - Moth Choir - Too Late", "Too Late", "Moth Choir"),
+            Some(("Moth Choir".to_owned(), "Too Late".to_owned()))
+        );
+        assert_eq!(wanted("04 - Too Late", "Too Late", "04"), None);
+    }
+
+    #[test]
+    fn youtubes_own_channels_name_the_artist() {
+        assert_eq!(
+            (of_topic("Moth Choir - Topic"), of_topic("Hot Topic"), of_topic(" - Topic")),
+            (Some("Moth Choir"), None, None)
+        );
+        assert_eq!(unposted("Topic - Paper Moon (Official Audio)"), "Paper Moon");
+        assert_eq!(unposted("Topic - "), "Topic");
+        assert_eq!(unposted("Off Topic - Song"), "Off Topic - Song");
+    }
+
+    #[test]
     fn a_wish_it_does_not_quite_name_still_tells_the_artist_from_the_song() {
         let of = |text: &str, title: &str, artist: &str| {
             as_written(text, &[], Some((title, artist))).map(|n| (n.artist, n.title))
@@ -360,6 +503,10 @@ mod tests {
         assert_eq!(
             of("Nighttime - Europa Universalis 4", "Nighttime", "Andreas Waldetoft"),
             pair("Europa Universalis 4", "Nighttime")
+        );
+        assert_eq!(
+            of("Dark Land - The Moth Game - A Sequel (SNES)", "Dark Land", "Moth Choir"),
+            pair("The Moth Game - A Sequel (SNES)", "Dark Land")
         );
         assert_eq!(of("Dio - Push", "Nothing alike", "Nobody"), pair("Dio", "Push"));
     }

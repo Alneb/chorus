@@ -368,6 +368,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-305 | done | M6 | D | The web app compares releases from different sources side by side. | [METADATA](design/METADATA.md) |
 | G-310 | done | M8 | B | A stream that one user keeps does not appear in the library of the others. | [DISCOVERY](design/DISCOVERY.md) |
 | G-311 | done | M8 | B | Streamed songs keep the provider's cover. | [DISCOVERY](design/DISCOVERY.md) |
+| G-312 | done | M8 | B | Streamed songs that nobody listened to or kept are deleted after two weeks. | [DISCOVERY](design/DISCOVERY.md) |
 | G-313 | done | M8 | B | Additions such as "(Official Video)" are removed from the titles of streamed videos. | [DISCOVERY](design/DISCOVERY.md) |
 | G-314 | done | M8 | B | Discover opens on shelves of suggestions, with search as one part of it. | [DISCOVERY](design/DISCOVERY.md) |
 | G-316 | done | M3 | C | In the terminal app a search box takes the keyboard only when the user asks for it. | [TUI](design/TUI.md) |
@@ -450,12 +451,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 63 | 9 | 0 | 72 |
-| B: discovery and streaming | 32 | 17 | 12 | 61 |
+| B: discovery and streaming | 33 | 17 | 11 | 61 |
 | C: terminal app and shared client | 50 | 11 | 8 | 69 |
 | D: web app | 46 | 5 | 2 | 53 |
 | E: library quality | 28 | 18 | 16 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 232 | 70 | 63 | 365 |
+| **all** | 233 | 70 | 62 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -466,7 +467,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 4 | 10 | 7 | 21 |
 | M6 | 40 | 5 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 33 | 16 | 12 | 61 |
+| M8 | 34 | 16 | 11 | 61 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

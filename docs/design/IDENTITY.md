@@ -76,6 +76,9 @@ The rules are tried in this order. The first that applies decides.
   different guests do.
 - **Uploads that name no album:** uploads of one artist and title are one song when their lengths are within 5 s. One
   without a length joins the song that is there.
+- **What an upload is called:** the text looked for, else the channel, tells the artist from the song in "X - Y". A track's
+  number ("04 - Song", "1 - 02 Song") is nobody's name: the song is then by who was looked for or by the channel. YouTube's
+  own channels ("Somebody - Topic") give the artist's name. Songs read otherwise before are read again every hour.
 
 ## 4. Albums and their editions
 

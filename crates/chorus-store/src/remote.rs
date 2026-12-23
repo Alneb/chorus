@@ -650,9 +650,10 @@ impl Store {
     /// Songs that are one stream and nothing else, found for a text somebody listened to or put in a
     /// playlist: one row per text, the most listened first. Their names were read from an upload, so
     /// the text tells whether rightly. Left out: what a person edited and what MusicBrainz knows.
+    /// `CROSS JOIN`: the texts lead, else every stream reads all of them (minutes of work for 7,000 songs).
     pub async fn found_streams(&self) -> Result<Vec<FoundStream>> {
         let rows = sqlx::query!(
-            r#"WITH wish AS (
+            r#"WITH wish AS MATERIALIZED (
                  SELECT g.recording_id, l.title, l.artist, g.others, COUNT(*) AS n
                  FROM text_guess g JOIN listen l ON l.user_id = g.user_id AND l.messy_key = g.messy_key
                  GROUP BY g.user_id, g.messy_key
@@ -669,8 +670,8 @@ impl Store {
                SELECT c.provider AS "provider!: String", c.provider_ref AS "key!: String",
                       a.text AS "title!: String", p.credited_as AS "artist!: String", r.duration_ms,
                       w.title AS "wanted_title!: String", w.artist AS "wanted_artist!: String", w.others AS "others?: String"
-               FROM wish w JOIN recording r ON r.id = w.recording_id
-               JOIN copy c ON c.recording_id = r.id
+               FROM wish w CROSS JOIN recording r ON r.id = w.recording_id
+               CROSS JOIN copy c ON c.recording_id = r.id
                JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
                JOIN artist_credit_part p ON p.credit_id = r.credit_id
                WHERE r.mbid IS NULL AND r.owned = 0 AND c.kind = 'remote' AND c.provider <> 'bandcamp'
