@@ -12,8 +12,10 @@ use crate::artist_graph::mbid;
 use crate::{Result, Store, WriteTx};
 
 /// The length of the periods [`Store::artists_heard`] counts in: fine enough for a taste that fades
-/// over a year, coarse enough to stay one row per artist and season.
-pub const HEARD_PERIOD_MS: i64 = 90 * 86_400_000;
+/// over half a year, coarse enough to stay one row per artist and season.
+pub const HEARD_PERIOD_MS: i64 = HEARD_PERIOD_DAYS * DAY_MS;
+const HEARD_PERIOD_DAYS: i64 = 90;
+const DAY_MS: i64 = 86_400_000;
 
 /// How often a user played an artist in one period.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +24,8 @@ pub struct ArtistHeard {
     /// Periods of [`HEARD_PERIOD_MS`] ago; 0 is the current one.
     pub periods_ago: u32,
     pub listens: u32,
+    /// On how many days (of 24 hours, back from now).
+    pub days: u32,
 }
 
 /// What a user said about an artist of the library.
@@ -59,18 +63,18 @@ impl WriteTx {
 
 impl Store {
     /// How often the user played each artist, by period (module docs). A listen counts for the
-    /// first artist it credits. The listens are counted per song and period first, so the four
+    /// first artist it credits. The listens are counted per song and day first, so the four
     /// joins run once per song heard rather than once per listen (a slow statement on the
     /// Discover home with a long imported history).
     pub async fn artists_heard(&self, user: UserId, now: UnixMs) -> Result<Vec<ArtistHeard>> {
         let user = user.raw();
         let rows = sqlx::query!(
             r#"WITH heard AS (
-                   SELECT messy_key, artist_mbids ->> 0 AS listed, max(0, ?2 - listened_at) / ?3 AS ago,
+                   SELECT messy_key, artist_mbids ->> 0 AS listed, max(0, ?2 - listened_at) / ?3 AS day,
                           count(*) AS n
                    FROM listen WHERE user_id = ?1 GROUP BY 1, 2, 3)
-               SELECT coalesce(a.mbid, h.listed) AS "mbid: String", h.ago AS "ago!: i64",
-                      sum(h.n) AS "listens!: i64"
+               SELECT coalesce(a.mbid, h.listed) AS "mbid: String", h.day / ?4 AS "ago!: i64",
+                      sum(h.n) AS "listens!: i64", count(DISTINCT h.day) AS "days!: i64"
                FROM heard h
                LEFT JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = h.messy_key
                LEFT JOIN recording c ON c.id = k.recording_id
@@ -79,7 +83,8 @@ impl Store {
                GROUP BY 1, 2"#,
             user,
             now.0,
-            HEARD_PERIOD_MS
+            DAY_MS,
+            HEARD_PERIOD_DAYS
         )
         .fetch_all(self.reader())
         .await?;
@@ -89,7 +94,7 @@ impl Store {
             .into_iter()
             .filter_map(|r| {
                 let artist = Mbid::parse(r.mbid?.as_str()).ok()?;
-                Some(ArtistHeard { artist, periods_ago: count(r.ago), listens: count(r.listens) })
+                Some(ArtistHeard { artist, periods_ago: count(r.ago), listens: count(r.listens), days: count(r.days) })
             })
             .collect())
     }
@@ -207,7 +212,7 @@ mod tests {
         let who = scrobbler(&mut tx).await;
         let (user, now) = (who.0, UnixMs(1_700_000_000_000));
         // The library's song, though the client named somebody else; then an artist it doesn't have,
-        // twice long ago; then nobody known.
+        // twice on one day long ago; then nobody known.
         listen(&mut tx, who, "Archangel", Some(recording), Some(ACTRESS), now.0 - 1_000).await;
         listen(&mut tx, who, "9 Samurai", None, Some(KODE9), now.0 - HEARD_PERIOD_MS * 2 - 5).await;
         listen(&mut tx, who, "Black Sun", None, Some(KODE9), now.0 - HEARD_PERIOD_MS * 2 - 9).await;
@@ -216,8 +221,8 @@ mod tests {
 
         let mut heard = store.artists_heard(user, now).await.unwrap();
         heard.sort_by_key(|h| h.periods_ago);
-        let heard: Vec<_> = heard.into_iter().map(|h| (h.artist, h.periods_ago, h.listens)).collect();
-        assert_eq!(heard, [(id(BURIAL), 0, 1), (id(KODE9), 2, 2)]);
+        let heard: Vec<_> = heard.into_iter().map(|h| (h.artist, h.periods_ago, h.listens, h.days)).collect();
+        assert_eq!(heard, [(id(BURIAL), 0, 1, 1), (id(KODE9), 2, 2, 1)]);
         assert_eq!(
             store.artists_to_relate(Source::ListenBrainz, now, 9).await.unwrap(),
             [id(BURIAL)],

@@ -137,7 +137,7 @@ impl Recommend<'_> {
     pub async fn artist_taste(&self, user: UserId, now: UnixMs) -> Result<HashMap<Mbid<Artist>, ArtistTaste>> {
         let mut taste: HashMap<Mbid<Artist>, ArtistTaste> = HashMap::new();
         for h in self.store.artists_heard(user, now).await? {
-            taste.entry(h.artist).or_default().hear(h.periods_ago, h.listens);
+            taste.entry(h.artist).or_default().hear(h.periods_ago, h.listens, h.days);
         }
         for m in self.store.artist_marks(user).await? {
             let t = taste.entry(m.artist).or_default();

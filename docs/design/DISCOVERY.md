@@ -847,14 +847,28 @@ one household, so CF comes from ListenBrainz and the *personal* part is ours.
 **The radar as built** [G-182] (`chorus-services` `releases.rs`, `chorus-providers` `fresh.rs`): once a
 day the server asks ListenBrainz for everything that came out in the last 30 days (one request for
 everybody, without an account and without a word about anyone here; `--similar-artists false` turns it
-off with the rest). For each person it keeps the albums, EPs and singles of the artists they like:
-loved a song of, starred, rated above three, or played ten times. Artists they refused never come, nor
+off with the rest). For each person it keeps the albums, EPs and singles of the artists they
+[follow](#who-one-likes). Artists they refused never come, nor
 compilations, mixes and spoken word, nor what the library has; three of one artist at most, thirty in
-all, the newest first. They are the first shelf of the Discover home (`new_releases`) and the
+all, the artists they like most first. They are the first shelf of the Discover home (`new_releases`) and the
 playlist "Release Radar": the first two songs of each (a single's one), looked up like any song from
-outside, refilled only when the list changes. Deleting the playlist keeps it away; the web's
+outside, refilled when a release comes or goes. Deleting the playlist keeps it away; the web's
 Playlists page brings it back like any deleted import. Not built: MusicBrainz' and YouTube Music's
 own lists (for artists ListenBrainz misses), upcoming releases, following by hand.
+
+<a id="who-one-likes"></a>
+**Who one likes** (`chorus-domain` `recommend.rs`, `ArtistTaste`): the days somebody was heard on count,
+not the plays, and a day counts half after half a year. One evening with a soundtrack is one day. That
+weight orders the new releases and says which artists the suggestions start from.
+- **Followed:** loved a song of, starred or rated above three; else heard on three days, with one day's
+  worth left after fading. Somebody dropped three years ago needs some 64 days with them back then.
+- **Known** (never suggested as a discovery) stays at ten plays, however they fell: known isn't liked.
+- **Measured** on seven years of one listener, at ten past dates: of the artists played ten times (the rule
+  before), 21 % were heard again on three days of the next 180; of the followed, 30 %, from a third fewer
+  artists and without missing more (95 % of those who came back, before 93 %). Nobody dropped for two
+  years came back. Among the first hundred the order matters little (80 % against 78 %).
+- That recency with frequency predicts relistening best is also what the ACT-R studies found
+  (Reiter-Haas et al., RecSys 2021).
 
 ### The personal ranker
 A linear score over named features, the same style as SEARCH.md and the weighted shuffle, with
