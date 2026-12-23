@@ -62,8 +62,6 @@ fun opens(at: Float, was: Boolean, velocity: Float): Boolean {
 fun leaves(aside: Float, velocity: Float): Boolean =
   abs(aside) >= SLIP && (if (abs(velocity) > FLICK) velocity * aside > 0 else abs(aside) > ENOUGH)
 
-private fun now(): Long = System.nanoTime() / 1_000_000
-
 /** How fast something is pulled, in pixels a second, by how far it went. */
 class Pace {
   private val speed = VelocityTracker()
@@ -91,7 +89,8 @@ class Sheet(private val scope: CoroutineScope, private val density: Float) {
   /** Pixels to the side, while it is pushed out that way. */
   val aside = Animatable(0f)
   private var size = IntSize(1, 1)
-  private val pace = Pace()
+  /** Pixels a second, downwards, of the finger that has just let go (`paced`). */
+  internal var flick = 0f
   val shown: Boolean get() = at.value > 0f
   /** Where it stands, or goes once it is let go of; a pull alone doesn't change it. */
   var open by mutableStateOf(false)
@@ -105,13 +104,13 @@ class Sheet(private val scope: CoroutineScope, private val density: Float) {
 
   /** At once, so that what scrolls in it knows how much was taken. */
   fun drag(pixels: Float) {
-    pace.moved(pixels, now())
     scope.launch(start = CoroutineStart.UNDISPATCHED) { at.snapTo((at.value - pixels / size.height).coerceIn(0f, 1f)) }
   }
 
   /** Let go of. What reads touches says the finger's speed over the sheet, which moves along with it: so next to none. */
   fun settle(velocity: Float) {
-    val own = pace.letGo(now())
+    val own = flick
+    flick = 0f
     go(opens(at.value, open, (if (abs(own) > abs(velocity)) own else velocity) / density))
   }
 
@@ -152,11 +151,36 @@ fun Modifier.unread(below: Sheet): Modifier = if (below.open) clearAndSetSemanti
 /** It stands where its sheet is. */
 fun Modifier.follows(sheet: Sheet): Modifier = offset { sheet.place() }
 
+/** Tells the sheet how fast the finger went, by when it was where: a phone busy drawing hears of it late, and all at
+ *  once. Takes nothing from whoever scrolls or presses. */
+private fun Modifier.paced(sheet: Sheet): Modifier = pointerInput(sheet) {
+  awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    val pace = Pace()
+    sheet.flick = 0f
+    pace.moved(0f, down.uptimeMillis)
+    while (true) {
+      val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+      if (!change.pressed) {
+        sheet.flick = pace.letGo(change.uptimeMillis)
+        break
+      }
+      var from = change.previousPosition.y
+      for (before in change.historical) {
+        pace.moved(before.position.y - from, before.uptimeMillis)
+        from = before.position.y
+      }
+      pace.moved(change.position.y - from, change.uptimeMillis)
+    }
+  }
+}
+
 /** Pulled down, or up, from anywhere on it. A list in it scrolls first: only a pull that begins with the list at its
  *  top takes the sheet along. */
 @Composable
 fun Modifier.pulls(sheet: Sheet): Modifier =
-  nestedScroll(remember(sheet) { PulledList(sheet) })
+  paced(sheet)
+    .nestedScroll(remember(sheet) { PulledList(sheet) })
     .draggable(rememberDraggableState(sheet::drag), Orientation.Vertical, onDragStopped = { sheet.settle(it) })
 
 /** Pulled down by its sides, wherever a list in it stands: for one that is seldom at its top. Up, or anywhere else, a

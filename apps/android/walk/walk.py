@@ -554,6 +554,9 @@ def lists_with_nothing_in_them(p: Phone) -> None:
 @step
 def search(p: Phone) -> None:
     p.tap("Search", last=True)
+    # The search is as it was left.
+    if p.find("Clear"):
+        p.tap("Clear")
     p.type("Songs, albums, artists", "Lantern")
     p.see("Marrow", 20)
     p.tap("Albums")
