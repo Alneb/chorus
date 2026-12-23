@@ -97,7 +97,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Write the library's values into the files' tags (preview, write, take back) (curating the library stays on the web)
 - Put the files where the naming rules say (rules, preview, move, take back) (curating the library stays on the web)
 - Edit the library (artist, album, edition, song, copy; move a track) (curating the library stays on the web)
-- Merge and split (songs, editions, albums) (curating the library stays on the web)
+- Merge and split (songs, editions, albums, artists) (curating the library stays on the web)
 - Credit rules (how artist credits are split) (curating the library stays on the web)
 - Library scans (start one, see its progress, end it) (administration stays on the web)
 - Users (create, admin, curator, guest, disable, delete, bring back, password, log out) (administration stays on the web)
