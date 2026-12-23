@@ -117,9 +117,10 @@ impl Recommend<'_> {
         let same = before.iter().eq(list.iter().map(|(s, _)| &s.item));
         let kept: Vec<Suggestion> = list.iter().map(|(s, _)| s.clone()).collect();
         // The playlist first: were it to fail, the next pass finds the day not prepared and tries again.
-        if !list.is_empty() && (!same || self.store.generated_playlist(user, Generator::ReleaseRadar).await?.is_none())
-        {
-            self.refresh_radar(whole, user, now, &list).await?;
+        let there = if same { self.radar_albums(user).await? } else { HashSet::new() };
+        // The songs of some weren't known yet: they come when they are.
+        if list.iter().any(|(_, r)| !there.contains(&r.title)) {
+            self.refresh_radar(whole, user, now, &list, &there).await?;
         }
         let n = self.keep(user, SuggestionKind::Release, now, &kept).await?;
         info!(user = user.raw(), releases = n, "new releases of artists they like");
@@ -128,6 +129,14 @@ impl Recommend<'_> {
 
     async fn releases_shown(&self, user: UserId) -> Result<Vec<String>> {
         Ok(self.store.suggestions(user, SuggestionKind::Release).await?.into_iter().map(|s| s.item).collect())
+    }
+
+    /// The releases the user's playlist has songs of, by title.
+    async fn radar_albums(&self, user: UserId) -> Result<HashSet<String>> {
+        let Some(radar) = self.store.generated_playlist(user, Generator::ReleaseRadar).await? else {
+            return Ok(HashSet::new());
+        };
+        Ok(self.store.playlist_entries(user, radar).await?.into_iter().filter_map(|e| e.hints.album).collect())
     }
 
     /// Whether the library has a release of this name by the artist, under the credit's name or their own.
@@ -143,13 +152,15 @@ impl Recommend<'_> {
         Ok(false)
     }
 
-    /// Put the first songs of each release into the user's playlist.
+    /// Put the first songs of each release into the user's playlist, unless it has songs of all that have
+    /// any: it is `there`.
     async fn refresh_radar(
         &self,
         whole: &Whole<'_>,
         user: UserId,
         now: UnixMs,
         list: &[(Suggestion, &FreshRelease)],
+        there: &HashSet<String>,
     ) -> Result<()> {
         if self.store.generated_deleted(user, Generator::ReleaseRadar).await? {
             return Ok(());
@@ -173,7 +184,7 @@ impl Recommend<'_> {
                 ..EntryHints::default()
             }));
         }
-        if songs.is_empty() {
+        if songs.iter().all(|s| s.album.as_ref().is_some_and(|a| there.contains(a))) {
             return Ok(());
         }
         match made::refresh(self.store, user, Generator::ReleaseRadar, PLAYLIST, songs).await {
@@ -237,5 +248,40 @@ mod tests {
         let found: Vec<_> = of_liked(&fresh, &taste).into_iter().map(|(a, r)| (a, r.title.as_str())).collect();
         assert_eq!(found, [(id(LOVED), "New"), (id(LOVED), "Newer still")]);
         assert_eq!((stands_for(Some("Single")), stands_for(Some("EP")), stands_for(None)), (1, 2, 2));
+    }
+
+    /// A record is often announced before anybody has its songs.
+    #[tokio::test]
+    async fn songs_known_later_come_into_the_playlist_then() {
+        use chorus_providers::stream::canned::Canned;
+        let (store, dir) = chorus_store::testutil::store().await;
+        let me = chorus_domain::user::UserName::parse("me").unwrap();
+        let me = crate::services::write(&store, async |tx| tx.create_user(&me, false).await).await.unwrap();
+        let art = crate::art::ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+        let key = chorus_auth::ServerKey::load_or_create(&dir.path().join("key")).unwrap();
+        let at = chorus_domain::stream::AlbumRef::parse(chorus_domain::stream::ProviderId::YtMusic, "MPREb_new00001");
+        let at = at.unwrap();
+        let (svc, new) = (crate::Services::new(&store), release("New", "g1", &[LOVED]));
+        let item = AlbumAt::Provider(at.clone()).to_string();
+        let list = [(Suggestion { item, artist: None, shown: String::new(), sources: Vec::new() }, &new)];
+        let refresh = async |discover: &crate::discover::Discover| {
+            let there = svc.recommend().radar_albums(me).await.unwrap();
+            let whole = svc.whole(discover, None, &art, &key);
+            svc.recommend().refresh_radar(&whole, me, UnixMs(1), &list, &there).await.unwrap();
+            svc.recommend().radar_albums(me).await.unwrap()
+        };
+        assert_eq!(refresh(&crate::discover::Discover::none()).await, HashSet::new());
+        let mut canned = Canned::ytmusic(&[("4IJI6soiQhI", "First", "Somebody", 200)]);
+        canned.album = Some(chorus_providers::stream::RemoteAlbum {
+            target: at,
+            title: "New".into(),
+            artists: vec!["Somebody".into()],
+            year: None,
+            album_type: None,
+            thumbnail: None,
+            tracks: canned.rows.clone(),
+        });
+        let known = crate::discover::Discover::new(vec![std::sync::Arc::new(canned)], None);
+        assert_eq!(refresh(&known).await, HashSet::from(["New".to_owned()]));
     }
 }

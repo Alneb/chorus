@@ -40,7 +40,7 @@ use chorus_metadata::model::{Facts, FieldId, RecordKind, RecordRef, ReleaseField
 use chorus_metadata::normal::{Length, NameKey};
 use chorus_metadata::rules::release::align;
 use chorus_providers::stream::{Kinds, RemoteAlbum, RemoteHit, StreamError};
-use chorus_store::{AlbumList, ListedSong, ReleaseFacts, RowSource, Store, TrackRow};
+use chorus_store::{AlbumList, ListedSong, MixedAlbum, ReleaseFacts, RowSource, Store, TrackRow};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
@@ -49,6 +49,7 @@ use crate::discover::Discover;
 use crate::discover::cover::Picture;
 use crate::discover::hits::{Listing, sign_listed};
 use crate::discover::identify::{Identified, Versions};
+use crate::discover::search::{ProviderOutcome, SearchStatus};
 use crate::error::{Result, ServiceError};
 use crate::metadata::albums::album_key;
 use crate::metadata::{Metadata, MetadataError};
@@ -432,6 +433,57 @@ impl Whole<'_> {
         listed.has_half(&ours.tracks).then_some(listed)
     }
 
+    /// Part the albums of ours that streams of another album of the same name stand on ([`MixedAlbum`]). One
+    /// listing for each at a time; without an answer nothing is changed or remembered.
+    pub async fn part_mixed(&self) -> Result<u32> {
+        let mut left = 0;
+        for mixed in self.store.mixed_albums().await? {
+            let Some(found) = self.unasked(&mixed).await? else { continue };
+            let done = match found {
+                Some(at) => {
+                    let Ok(album) = self.discover.album(&at).await else { continue };
+                    let songs: Vec<&str> = album.tracks.iter().map(|t| t.title.as_str()).collect();
+                    let name = AlbumAt::Provider(at).to_string();
+                    crate::services::write(self.store, async |tx| {
+                        tx.part_album(mixed.release, Some((&name, &songs))).await
+                    })
+                    .await?
+                }
+                None => crate::services::write(self.store, async |tx| tx.part_album(mixed.release, None).await).await?,
+            };
+            left += done;
+        }
+        Ok(left)
+    }
+
+    /// The next album of that name to ask for, one of another year first. `None`: the provider didn't
+    /// answer; `Some(None)`: there is none left.
+    async fn unasked(&self, mixed: &MixedAlbum) -> Result<Option<Option<AlbumRef>>> {
+        let kinds = Kinds { tracks: false, albums: true, artists: false };
+        let words = format!("{} {}", mixed.artist, mixed.title);
+        let answer = self.discover.search(&words, kinds, 5, SEARCH_WAIT).await?;
+        let answered =
+            |p: &ProviderOutcome| p.provider.as_str() == mixed.provider && matches!(p.status, SearchStatus::Ok { .. });
+        if !answer.providers.iter().any(answered) {
+            return Ok(None);
+        }
+        let artist = NameKey::artist(&mixed.artist);
+        let mut named: Vec<(bool, AlbumRef)> = Vec::new();
+        for h in answer.hits {
+            let same = album_key(&h.title) == album_key(&mixed.title)
+                && h.artists.iter().any(|a| NameKey::artist(a) == artist);
+            if let RemoteRef::Album(at) = h.target
+                && same
+                && at.provider().as_str() == mixed.provider
+                && !mixed.asked.contains(&AlbumAt::Provider(at.clone()).to_string())
+            {
+                named.push((h.year == mixed.year, at));
+            }
+        }
+        named.sort_by_key(|n| n.0);
+        Ok(Some(named.into_iter().next().map(|n| n.1)))
+    }
+
     /// The list with what is here in place. `ours` is the album here.
     async fn joined(&self, at: AlbumAt, listed: Listed, ours: Option<Ours>, now: UnixMs) -> Result<FullAlbum> {
         let mut here = self.here(&listed, Vec::new()).await?;
@@ -783,5 +835,63 @@ fn unanswered(e: StreamError) -> ServiceError {
     match e {
         StreamError::NotFound => ServiceError::NotFound("page"),
         e => ServiceError::Conflict(e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use chorus_domain::audio::Codec;
+    use chorus_domain::stream::StreamRef;
+    use chorus_domain::time::DurationMs;
+    use chorus_providers::stream::canned::Canned;
+    use chorus_store::testutil::{add_file, artist, file, store};
+    use chorus_store::{NewStream, TrackPlace};
+
+    use super::*;
+
+    /// An album streamed first, and then the files of another one with its name: the provider's listing
+    /// parts them. While nobody answers, nothing changes and it is asked for again.
+    #[tokio::test]
+    async fn a_providers_listing_parts_two_albums_of_one_name() {
+        let (store, dir) = store().await;
+        let songs = [("4IJI6soiQhI", "Sweet Daisy", "Burial", 201), ("tIOBLlehkpA", "Rivers", "Burial", 201)];
+        for (n, (id, title, by, secs)) in (1..).zip(songs) {
+            let stream = NewStream {
+                stream: StreamRef::parse(ProviderId::YtMusic, id).unwrap(),
+                title: title.into(),
+                artists: vec![artist(by)],
+                album: Some("Untrue".into()),
+                year: Some(2024),
+                duration: Some(DurationMs(secs * 1000)),
+                place: TrackPlace { disc: Some(1), number: Some(n) },
+            };
+            crate::services::write(&store, async |tx| tx.materialise_stream(&stream).await).await.unwrap();
+        }
+        add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
+        let (_, ours) = add_file(&store, &file("a/2.mp3", "Near Dark", 2, Codec::Mp3)).await;
+        crate::services::write(&store, async |tx| tx.settle_library().await).await.unwrap();
+        let album = store.track(ours).await.unwrap().unwrap().album_id;
+        assert_eq!(store.album_tracks(album).await.unwrap().len(), 4);
+
+        let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+        let key = ServerKey::load_or_create(&dir.path().join("key")).unwrap();
+        let nobody = Discover::none();
+        assert_eq!(Services::new(&store).whole(&nobody, None, &art, &key).part_mixed().await.unwrap(), 0);
+        let mut canned = Canned::ytmusic(&songs);
+        canned.album = Some(RemoteAlbum {
+            target: AlbumRef::parse(ProviderId::YtMusic, "MPREb_untrue01").unwrap(),
+            title: "Untrue".into(),
+            artists: vec!["Burial".into()],
+            year: Some(2024),
+            album_type: None,
+            thumbnail: None,
+            tracks: canned.rows.clone(),
+        });
+        let discover = Discover::new(vec![Arc::new(canned)], None);
+        assert_eq!(Services::new(&store).whole(&discover, None, &art, &key).part_mixed().await.unwrap(), 2);
+        let left: Vec<_> = store.album_tracks(album).await.unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(left, ["Archangel", "Near Dark"]);
     }
 }

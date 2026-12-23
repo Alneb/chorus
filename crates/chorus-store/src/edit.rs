@@ -746,6 +746,9 @@ impl WriteTx {
         }
         self.touch_named(entity, payload["field"].as_str().unwrap_or_default(), id);
         self.record_releases(payload);
+        if entity == "release" && payload["field"] == "numbers" {
+            self.note_numbered(Id::from_raw(id)).await?;
+        }
         if payload.get("copy").is_some() {
             self.record(Change::Assets { recording: Id::from_raw(id) });
         }

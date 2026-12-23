@@ -270,7 +270,7 @@ impl WriteTx {
     /// Where the file's tags (and what was done by hand since) put it, each part created if new.
     async fn place_by_tags(&mut self, dir: i64, f: &NewLocalFile) -> Result<Placed> {
         let path = path_str(&f.path)?;
-        let release = self.resolve_release(&f.tags, Some((dir, path))).await?;
+        let release = self.resolve_release(&f.tags, Some((dir, path)), release_key(&f.tags)).await?;
         // The credit as printed on this track; a new recording takes it as its own.
         let artists = self.resolve_artists(&f.tags.artists, AliasSource::FileTag).await?;
         let credit = self.credit_for(&f.tags.artists, &artists).await?;
@@ -603,13 +603,9 @@ impl WriteTx {
     }
 
     /// The release these facts name, created if new. `place`: where the file lies, so one folder is
-    /// one album ([`Self::release_in_folder`]); a stream lies nowhere.
-    pub(crate) async fn resolve_release(&mut self, t: &TagFacts, place: Option<(i64, &str)>) -> Result<Id<Release>> {
-        self.resolve_release_as(t, place, release_key(t)).await
-    }
-
-    /// As [`Self::resolve_release`], known by `key`.
-    pub(crate) async fn resolve_release_as(
+    /// one album ([`Self::release_in_folder`]); a stream lies nowhere. `key`: [`release_key`], but for
+    /// another album of the name.
+    pub(crate) async fn resolve_release(
         &mut self,
         t: &TagFacts,
         place: Option<(i64, &str)>,
