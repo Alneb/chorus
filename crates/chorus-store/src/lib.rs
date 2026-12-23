@@ -80,6 +80,7 @@ mod scan;
 mod scrobble;
 mod search;
 mod settings;
+mod settle;
 mod sink;
 mod smart;
 mod suggestion;

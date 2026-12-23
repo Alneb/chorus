@@ -93,7 +93,7 @@ impl Store {
                    UNION SELECT recording_id FROM listen_link WHERE user_id = ?1)
                SELECT rec.id AS "id!: i64", t.title AS "title!: String", t.credit_id AS "credit!: i64",
                       r.credit_id AS "album_credit!: i64", ra.text AS "album!: String",
-                      ifnull(r.date_year, CAST(substr(g.first_date, 1, 4) AS INTEGER)) AS "year?: i64",
+                      (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS "year?: i64",
                       m.position AS "disc!: i64", t.position AS number, rec.duration_ms, rec.owned AS "owned!: bool",
                       rec.created_at AS "added!: i64",
                       EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = rec.id AND c.playable = 1 AND c.lossless = 1) AS "lossless!: bool"

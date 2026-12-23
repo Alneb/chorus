@@ -19,7 +19,7 @@ use chorus_domain::loudness::Loudness;
 use chorus_domain::path::FileLoc;
 use chorus_domain::stream::{ProviderId, StreamRef};
 
-use crate::{Editions, Result, Store, StoreError};
+use crate::{Result, Store, StoreError};
 
 /// An artist with how many releases credit them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -296,28 +296,6 @@ impl Store {
         .transpose()
     }
 
-    /// The artist's albums here, oldest first; of an artist with none here, those somebody streamed. An album
-    /// is theirs when one of its editions is, also if the one in front names others.
-    pub async fn albums_by_artist(&self, id: Id<Artist>, editions: Editions) -> Result<Vec<AlbumRow>> {
-        let (raw, every) = (id.raw(), editions == Editions::Every);
-        let ids = sqlx::query_scalar!(
-            r#"SELECT r.id AS "id!: i64" FROM release r
-               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               WHERE r.hidden = 0 AND (r.owned = 1 OR EXISTS (SELECT 1 FROM artist a WHERE a.id = ?1 AND a.owned = 0))
-                 AND r.release_group_id IN (SELECT o.release_group_id FROM artist_credit_part c JOIN release o ON o.credit_id = c.credit_id
-                                            WHERE c.artist_id = ?1 AND o.hidden = 0
-                                              AND (o.owned = 1 OR EXISTS (SELECT 1 FROM artist a WHERE a.id = ?1 AND a.owned = 0)))
-                 AND ((?2 AND r.credit_id IN (SELECT c.credit_id FROM artist_credit_part c WHERE c.artist_id = ?1))
-                      OR (NOT ?2 AND r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id)))
-               ORDER BY r.date_year, ra.text COLLATE NOCASE, r.id"#,
-            raw,
-            every
-        )
-        .fetch_all(self.reader())
-        .await?;
-        self.album_rows(&ids).await
-    }
-
     pub async fn album(&self, id: Id<Release>) -> Result<Option<AlbumRow>> {
         Ok(self.album_rows(&[id.raw()]).await?.into_iter().next())
     }
@@ -331,7 +309,7 @@ impl Store {
         let list = id_list(ids)?;
         let mut genres = self.genres_of_albums(&list).await?;
         let rows = sqlx::query!(
-            r#"SELECT r.id AS "id!: i64", r.uuid AS "uid!: String", ra.text AS "name!: String", ifnull(r.date_year, (SELECT CAST(substr(g.first_date, 1, 4) AS INTEGER) FROM release_group g WHERE g.id = r.release_group_id)) AS "year?: i64", r.created_at AS "created!: i64",
+            r#"SELECT r.id AS "id!: i64", r.uuid AS "uid!: String", ra.text AS "name!: String", (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS "year?: i64", r.created_at AS "created!: i64",
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS "artist?: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid?: String",
@@ -372,7 +350,7 @@ impl Store {
         let list = id_list(ids)?;
         let mut genres = self.genres_of_tracks(&list).await?;
         let rows = sqlx::query!(
-            r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", t.recording_id AS "recording!: i64", rec.uuid AS "recording_uid!: String", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.uuid AS "album_uid!: String", ifnull(r.date_year, (SELECT CAST(substr(g.first_date, 1, 4) AS INTEGER) FROM release_group g WHERE g.id = r.release_group_id)) AS "year?: i64",
+            r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", t.recording_id AS "recording!: i64", rec.uuid AS "recording_uid!: String", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.uuid AS "album_uid!: String", (SELECT y.year FROM release_year y WHERE y.release_id = r.id) AS "year?: i64",
                       t.title AS "title!: String", rec.duration_ms,
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist?: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
@@ -856,9 +834,9 @@ mod tests {
     }
 
     use super::*;
-    use crate::AlbumOrder;
     use crate::library::{EditionFacts, NewLocalFile, TagArtist, TagFacts};
     use crate::testutil::store;
+    use crate::{AlbumOrder, Editions};
     use chorus_domain::path::LibPath;
 
     fn file(path: &str, title: &str, track: u32, bitrate: u32) -> NewLocalFile {
@@ -891,32 +869,6 @@ mod tests {
                 composers: Vec::new(),
                 genres: Vec::new(),
             },
-        }
-    }
-
-    /// Two albums joined into one, by different artists: it stays an album of both.
-    #[tokio::test]
-    async fn an_album_with_an_edition_of_the_artist_is_theirs() {
-        use crate::merge::{Actor, Decision, MergeKind};
-        use crate::testutil::{add_file, artist, file};
-        let (store, _dir) = store().await;
-        for name in ["Ana", "Berta"] {
-            let mut song = file(&format!("Sync/{name}/1.opus"), "One", 1, Codec::Opus);
-            song.tags.album = format!("By {name}");
-            (song.tags.artists, song.tags.album_artists) = (vec![artist(name)], vec![artist(name)]);
-            add_file(&store, &song).await;
-        }
-        let groups: Vec<i64> =
-            sqlx::query_scalar("SELECT id FROM release_group ORDER BY id").fetch_all(store.reader()).await.unwrap();
-        let mut tx = store.write().await.unwrap();
-        let why = Decision::by_hand(&Actor::Scan);
-        tx.merge(MergeKind::ReleaseGroup, groups[1], groups[0], &why).await.unwrap();
-        tx.commit().await.unwrap();
-        for who in store.artists().await.unwrap() {
-            let shown = store.albums_by_artist(who.id, Editions::Front).await.unwrap();
-            assert_eq!((shown.len(), who.album_count), (1, 1), "{}", who.name);
-            let own = store.albums_by_artist(who.id, Editions::Every).await.unwrap();
-            assert_eq!(own.iter().map(|a| a.name.clone()).collect::<Vec<_>>(), [format!("By {}", who.name)]);
         }
     }
 

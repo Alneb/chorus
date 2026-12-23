@@ -969,7 +969,11 @@ impl WriteTx {
                 _ => self.record(Change::Recording { id: Id::from_raw(r.id), op: Op::Upsert }),
             }
         }
-        // A song's page also names who wrote it.
+        self.record_written_by(artist).await
+    }
+
+    /// The songs this artist wrote: a song's page names them.
+    pub(crate) async fn record_written_by(&mut self, artist: i64) -> Result<()> {
         let wrote: Vec<i64> = sqlx::query_scalar(
             "SELECT DISTINCT recording_id FROM credit_role WHERE artist_id = ? AND recording_id IS NOT NULL",
         )
@@ -1086,9 +1090,12 @@ impl WriteTx {
     /// After an undone artist merge: both artists and what they are credited on.
     async fn record_artist_unmerge(&mut self, payload: &Value) -> Result<()> {
         if payload["entity"] == "artist" {
-            for key in ["from", "into"] {
-                self.record_credited(payload[key].as_i64().unwrap_or_default()).await?;
+            let both = ["from", "into"].map(|key| payload[key].as_i64().unwrap_or_default());
+            for artist in both {
+                self.record_credited(artist).await?;
             }
+            // Their albums may have come or gone since the merge.
+            self.settle_artist_marks(Some(&both)).await?;
         }
         Ok(())
     }

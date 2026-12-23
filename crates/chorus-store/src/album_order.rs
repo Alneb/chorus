@@ -1,6 +1,7 @@
 //! The library's albums in a chosen order, page by page.
 
-use chorus_domain::id::UserId;
+use chorus_domain::entity::Artist;
+use chorus_domain::id::{Id, UserId};
 
 use crate::browse::u32_of;
 use crate::{AlbumRow, Result, Store};
@@ -32,6 +33,29 @@ pub struct YearRow {
 }
 
 impl Store {
+    /// The artist's albums here, oldest first; of an artist with none here, those somebody streamed. An album
+    /// is theirs when one of its editions is, also if the one in front names others.
+    pub async fn albums_by_artist(&self, id: Id<Artist>, editions: Editions) -> Result<Vec<AlbumRow>> {
+        let (raw, every) = (id.raw(), editions == Editions::Every);
+        let ids = sqlx::query_scalar!(
+            r#"SELECT r.id AS "id!: i64" FROM release r
+               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
+               JOIN release_year y ON y.release_id = r.id
+               WHERE r.hidden = 0 AND (r.owned = 1 OR EXISTS (SELECT 1 FROM artist a WHERE a.id = ?1 AND a.owned = 0))
+                 AND r.release_group_id IN (SELECT o.release_group_id FROM artist_credit_part c JOIN release o ON o.credit_id = c.credit_id
+                                            WHERE c.artist_id = ?1 AND o.hidden = 0
+                                              AND (o.owned = 1 OR EXISTS (SELECT 1 FROM artist a WHERE a.id = ?1 AND a.owned = 0)))
+                 AND ((?2 AND r.credit_id IN (SELECT c.credit_id FROM artist_credit_part c WHERE c.artist_id = ?1))
+                      OR (NOT ?2 AND r.id = (SELECT f.release_id FROM album_front f WHERE f.release_group_id = r.release_group_id)))
+               ORDER BY y.year, ra.text COLLATE NOCASE, r.id"#,
+            raw,
+            every
+        )
+        .fetch_all(self.reader())
+        .await?;
+        self.album_rows(&ids).await
+    }
+
     /// The years the albums here are from, the latest first.
     pub async fn album_years(&self) -> Result<Vec<YearRow>> {
         let rows = sqlx::query!(
@@ -165,7 +189,7 @@ mod tests {
     use chorus_domain::audio::Codec;
 
     use super::*;
-    use crate::testutil::{add_file, file, store};
+    use crate::testutil::{add_file, artist, file, store};
 
     #[tokio::test]
     async fn albums_are_found_by_their_years() {
@@ -215,5 +239,67 @@ mod tests {
             assert_eq!(of(Editions::Every).await, ids, "{order:?}");
             assert_eq!(of(Editions::Front).await, ids[1..], "{order:?}: the default edition stands for both");
         }
+    }
+
+    /// Two albums joined into one, by different artists: it stays an album of both.
+    #[tokio::test]
+    async fn an_album_with_an_edition_of_the_artist_is_theirs() {
+        use crate::merge::{Actor, Decision, MergeKind};
+        let (store, _dir) = store().await;
+        for name in ["Ana", "Berta"] {
+            let mut song = file(&format!("Sync/{name}/1.opus"), "One", 1, Codec::Opus);
+            song.tags.album = format!("By {name}");
+            (song.tags.artists, song.tags.album_artists) = (vec![artist(name)], vec![artist(name)]);
+            add_file(&store, &song).await;
+        }
+        let groups: Vec<i64> =
+            sqlx::query_scalar("SELECT id FROM release_group ORDER BY id").fetch_all(store.reader()).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let why = Decision::by_hand(&Actor::Scan);
+        tx.merge(MergeKind::ReleaseGroup, groups[1], groups[0], &why).await.unwrap();
+        tx.commit().await.unwrap();
+        for who in store.artists().await.unwrap() {
+            let shown = store.albums_by_artist(who.id, Editions::Front).await.unwrap();
+            assert_eq!((shown.len(), who.album_count), (1, 1), "{}", who.name);
+            let own = store.albums_by_artist(who.id, Editions::Every).await.unwrap();
+            assert_eq!(own.iter().map(|a| a.name.clone()).collect::<Vec<_>>(), [format!("By {}", who.name)]);
+        }
+    }
+
+    /// An album whose edition says no date stands where the year it shows puts it, not before all others.
+    #[tokio::test]
+    async fn an_album_without_a_date_stands_by_the_year_it_shows() {
+        let (store, _dir) = store().await;
+        for name in ["Early", "Late", "Undated"] {
+            let mut song = file(&format!("Sync/{name}/1.opus"), name, 1, Codec::Opus);
+            song.tags.album = name.into();
+            add_file(&store, &song).await;
+        }
+        for (name, year, first) in
+            [("Early", Some(1990), None), ("Late", Some(2020), None), ("Undated", None, Some("2007"))]
+        {
+            sqlx::query(
+                "UPDATE release SET date_year = ?2, date_month = NULL, date_day = NULL
+                 WHERE id = (SELECT release_id FROM release_alias WHERE text = ?1)",
+            )
+            .bind(name)
+            .bind(year)
+            .execute(&store.writer)
+            .await
+            .unwrap();
+            sqlx::query(
+                "UPDATE release_group SET first_date = ?2
+                 WHERE id = (SELECT r.release_group_id FROM release r JOIN release_alias a ON a.release_id = r.id WHERE a.text = ?1)",
+            )
+            .bind(name)
+            .bind(first)
+            .execute(&store.writer)
+            .await
+            .unwrap();
+        }
+        let who = store.artists().await.unwrap()[0].id;
+        let shown = store.albums_by_artist(who, Editions::Front).await.unwrap();
+        let shown: Vec<_> = shown.iter().map(|a| (a.name.as_str(), a.year)).collect();
+        assert_eq!(shown, [("Early", Some(1990)), ("Undated", Some(2007)), ("Late", Some(2020))]);
     }
 }

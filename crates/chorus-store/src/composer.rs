@@ -124,14 +124,27 @@ mod tests {
         assert_eq!(songs.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["Vexations"]);
         assert!(store.artists().await.unwrap().iter().all(|a| a.name != "Erik Satie"));
 
-        let told = async |f: &_| {
+        let told_of = async |entity: &str, f: &_| {
             let before: i64 =
                 sqlx::query_scalar("SELECT ifnull(max(seq), 0) FROM change").fetch_one(store.reader()).await.unwrap();
             add_file(&store, f).await;
-            let sql = "SELECT COUNT(*) FROM change WHERE seq > ? AND entity = 'recording'";
-            sqlx::query_scalar::<_, i64>(sql).bind(before).fetch_one(store.reader()).await.unwrap()
+            let sql = "SELECT COUNT(*) FROM change WHERE seq > ? AND entity = ?";
+            sqlx::query_scalar::<_, i64>(sql).bind(before).bind(entity).fetch_one(store.reader()).await.unwrap()
         };
+        let told = async |f: &_| told_of("recording", f).await;
         assert_eq!(told(&f).await, 0, "the same composers");
+        let mut twin = f.clone();
+        twin.path = chorus_domain::path::LibPath::existing("Satie/again.opus").unwrap();
+        assert_eq!(told_of("release", &twin).await, 1, "an album counts its songs' files");
+        assert_eq!(told_of("release", &twin).await, 0, "the same file again");
+        let mut tx = store.write().await.unwrap();
+        tx.record_written_by(id).await.unwrap();
+        assert_eq!(tx.pending_changes(), 1, "a composer who comes into sight is news of their songs");
+        drop(tx);
+        sqlx::query("DELETE FROM copy WHERE file_id = (SELECT id FROM file WHERE path LIKE '%again%')")
+            .execute(&store.writer)
+            .await
+            .unwrap();
         f.tags.composers.clear();
         assert_eq!(told(&f).await, 1, "a song's page names who wrote it: devices hear of it");
         assert_eq!(store.composers().await.unwrap(), [], "the tag was taken out");

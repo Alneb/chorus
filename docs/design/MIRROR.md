@@ -101,6 +101,10 @@ Fetches are de-duplicated per page of changes and go up to 64 in one request (`P
    - search, which is local full-text with its own ranking, so the test checks the same hits for exact titles;
    - `order=random`.
 
+**Random edits** (`parity_random.rs`, run by hand with `PARITY_SEED`) go further than the story above: merges, splits, retags and
+undos in any order, a sync in between. It still finds rare differences [G-478]: the count of an edition's songs after two of them are
+merged, what an undo of an old merge brings back, an old link to a merged album.
+
 ## What this removes
 - The old `artist`, `album` and `track` mirror tables (a new migration; the mirror is a cache, so it is dropped and re-synced).
 - `/api/library/albums`, `/api/library/tracks` and `/api/library/artists?after` in their old shapes, from the server, once nothing reads them. Subsonic keeps its own album view.

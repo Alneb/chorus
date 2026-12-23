@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "UPDATE artist SET owned = 1 - owned\n               WHERE owned <> EXISTS (SELECT 1 FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id\n                                      WHERE p.artist_id = artist.id AND r.owned = 1 AND (r.hidden = 0 OR artist.hidden = 1))\n               RETURNING id AS \"id!: i64\", owned AS \"owned!: bool\"",
+  "query": "UPDATE artist SET owned = 1 - owned\n               WHERE owned <> EXISTS (SELECT 1 FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id\n                                      WHERE p.artist_id = artist.id AND r.owned = 1 AND (r.hidden = 0 OR artist.hidden = 1))\n                 AND (?1 IS NULL OR id IN (SELECT value FROM json_each(?1)))\n               RETURNING id AS \"id!: i64\", owned AS \"owned!: bool\"",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,12 @@
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
       false,
       false
     ]
   },
-  "hash": "215d34be02be332711b8cb69870f3f0434dd651343c247e79de3d41f0543df53"
+  "hash": "91708d5c2c1013fd8ec815f763305c29e7d54db91fea824aa89d128f35738f8b"
 }

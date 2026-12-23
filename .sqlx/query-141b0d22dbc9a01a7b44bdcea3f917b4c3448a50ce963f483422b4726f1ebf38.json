@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "UPDATE artist SET hidden = 1 - hidden\n               WHERE hidden <> ifnull((SELECT min(r.hidden) FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id\n                                       WHERE p.artist_id = artist.id), 0)\n               RETURNING id AS \"id!: i64\", hidden AS \"hidden!: bool\"",
+  "query": "UPDATE artist SET hidden = 1 - hidden\n               WHERE hidden <> ifnull((SELECT min(r.hidden) FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id\n                                       WHERE p.artist_id = artist.id), 0)\n                 AND (?1 IS NULL OR id IN (SELECT value FROM json_each(?1)))\n               RETURNING id AS \"id!: i64\", hidden AS \"hidden!: bool\"",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,12 @@
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
       false,
       false
     ]
   },
-  "hash": "81fd934ef0e48bb47bd2a81a7e55e2902c5455d64bc7014d213f97e5b4681518"
+  "hash": "141b0d22dbc9a01a7b44bdcea3f917b4c3448a50ce963f483422b4726f1ebf38"
 }

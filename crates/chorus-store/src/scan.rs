@@ -164,6 +164,7 @@ impl WriteTx {
         for c in copies {
             if let Some(track) = c.track {
                 self.own(c.recording, track).await?;
+                self.record_album_of(track).await?;
             }
             self.record(Change::Assets { recording: Id::from_raw(c.recording) });
         }
@@ -176,8 +177,8 @@ impl WriteTx {
     /// [`WriteTx::settle_library`] afterwards. Returns the number of files newly missing.
     pub async fn mark_missing(&mut self, scan: ScanId) -> Result<u64> {
         let id = scan.0;
-        let recs = sqlx::query_scalar!(
-            r#"SELECT DISTINCT c.recording_id AS "rec!: i64" FROM copy c JOIN file f ON f.id = c.file_id
+        let lost = sqlx::query!(
+            r#"SELECT DISTINCT c.recording_id AS "rec!: i64", c.track_id AS "track?: i64" FROM copy c JOIN file f ON f.id = c.file_id
                WHERE f.dir_id = (SELECT dir_id FROM scan WHERE id = ?1) AND f.seen_scan <> ?1 AND f.missing_since IS NULL"#,
             id
         )
@@ -199,8 +200,11 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
-        for rec in recs {
-            self.record(Change::Assets { recording: Id::from_raw(rec) });
+        for copy in lost {
+            self.record(Change::Assets { recording: Id::from_raw(copy.rec) });
+            if let Some(track) = copy.track {
+                self.record_album_of(track).await?;
+            }
         }
         Ok(n)
     }

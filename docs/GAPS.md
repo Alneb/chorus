@@ -54,13 +54,13 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 63 | 8 | 0 | 71 |
+| A: base schema + close-out | 63 | 9 | 0 | 72 |
 | B: discovery (M8 stream tier) | 30 | 17 | 14 | 61 |
 | C: TUI (rest of M3) | 49 | 11 | 9 | 69 |
 | D: web (M6) | 41 | 8 | 4 | 53 |
 | E: clean and complete (M4 + M5) | 25 | 19 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 12 | 10 | 26 | 48 |
-| **all** | 220 | 73 | 69 | 362 |
+| **all** | 220 | 74 | 69 | 363 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -68,7 +68,7 @@ would belong to.
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
 | M4 | 27 | 11 | 8 | 46 |
-| M5 | 4 | 9 | 7 | 20 |
+| M5 | 4 | 10 | 7 | 21 |
 | M6 | 36 | 8 | 4 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 28 | 16 | 15 | 59 |
@@ -454,3 +454,4 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-475 | done | M1 | A | A device whose clock is more than the allowed bit ahead has every play refused and set aside: sent with the device's own time, the server could correct them **Built (2026-12-22):** A batch of plays says when it was sent (`sent_at`); a clock more than a minute off is corrected. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-477 | done | M1 | A | A queue that another takes the place of was gone for good **Built:** the server keeps the last 20 of each user with the song they were at (`past_queue`); the web and the phone list them under "Played before" and go back to one with a tap. | [CONNECT](design/CONNECT.md) |
 | G-476 | missing | M14 | F | Concerts on the artist's page: the owner's own videos (G-141) and full concerts on YouTube. One closed "Concerts" row with a count, absent when there is none, and a "Concerts" filter in search; never among songs, albums, mixes or suggestions. Only whole concerts (long, from the artist's, a venue's or a broadcaster's channel, the title naming a concert), one per event; each one recording with chapters (owner: "careful to not clutter") | [ROADMAP](ROADMAP.md) |
+| G-478 | partial | M5 | A | After rare edits in a row a device's copy of the library differs from the server until its next full sync (`parity_random`): the count of an edition's songs after two are merged, what an undo of an old merge brings back or takes away, an old link to a merged album **Partly built:** composers, years, files counted per album and artists after an undo agree | [MIRROR](design/MIRROR.md) |

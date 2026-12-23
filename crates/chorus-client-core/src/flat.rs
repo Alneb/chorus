@@ -189,7 +189,7 @@ pub async fn artist(mirror: &Mirror, id: ArtistUid) -> ReadResult<ArtistPage> {
             albums.extend(front(mirror, &page).await?);
         }
     }
-    albums.sort_by_key(|a| (a.year, a.name.to_lowercase()));
+    albums.sort_by_key(|a| (a.year, a.name.to_lowercase(), a.id));
     Ok(ArtistPage { artist: artist_dto(&profile), albums })
 }
 
