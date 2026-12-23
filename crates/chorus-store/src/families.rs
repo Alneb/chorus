@@ -128,7 +128,15 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::time::UnixMs;
+    use chorus_metadata::lookup::{Record, Related, RelatedRecord};
+    use chorus_metadata::model::{RecordKind, RecordRef, Share, Source};
+
     use super::*;
+    use crate::artist_graph::tests::{ACTRESS, BURIAL, KODE9, says};
+    use crate::testutil::{add_file, artist, file, scrobbler, store};
+    use crate::{ListenOrigin, ListenText, NewListen};
 
     fn played(id: i64, name: &str) -> Played {
         Played { id, name: name.into(), mbid: Some(name.into()) }
@@ -143,5 +151,76 @@ mod tests {
         // Fito is Platero's, not Extremoduro's through Robe.
         assert_eq!(gather(&all, &related), [(1, 1), (2, 2), (3, 1), (4, 2), (5, 5)]);
         assert_eq!(gather(&all[..1], &[]), [(1, 1)]);
+    }
+
+    /// Two bands of one person count together, a song of both once; the third band stays on its own.
+    #[tokio::test]
+    async fn listens_are_counted_by_family() {
+        let (store, _dir) = store().await;
+        let bands = [("Burial", BURIAL), ("Kode9", KODE9), ("Actress", ACTRESS)];
+        let mut songs = Vec::new();
+        for (n, credit) in [vec![0], vec![1], vec![2], vec![0, 1]].into_iter().enumerate() {
+            let n = u32::try_from(n).unwrap() + 1;
+            let mut song = file(&format!("Sync/{n}.opus"), &format!("Song {n}"), n, Codec::Opus);
+            song.tags.album = format!("Album {n}");
+            song.tags.artists = credit.iter().map(|b: &usize| artist(bands[*b].0)).collect();
+            song.tags.album_artists = vec![artist(bands[credit[0]].0)];
+            if let [first, _] = song.tags.artists.as_mut_slice() {
+                first.join = " & ".into();
+            }
+            let (_, track) = add_file(&store, &song).await;
+            songs.push(store.recording_of_track(track).await.unwrap().unwrap());
+        }
+        let mut tx = store.write().await.unwrap();
+        for (name, mbid) in bands {
+            let sql = "UPDATE artist SET mbid = ? WHERE id = (SELECT artist_id FROM artist_alias WHERE text = ? AND is_primary = 1)";
+            sqlx::query(sql).bind(mbid).bind(name).execute(tx.conn()).await.unwrap();
+        }
+        for (_, band) in &bands[..2] {
+            let member = RelatedRecord {
+                relation: Related::Member,
+                reference: RecordRef::new(
+                    Source::MusicBrainz,
+                    RecordKind::Artist,
+                    "44444444-4444-4444-8444-444444444444",
+                )
+                .unwrap(),
+                name: "Efrim".into(),
+                credited_as: None,
+                share: Share::of(1, 1),
+            };
+            let reference = RecordRef::new(Source::MusicBrainz, RecordKind::Artist, *band).unwrap();
+            let record = Record { reference, related: vec![member], ..says(Source::MusicBrainz, &[]) };
+            tx.put_record(&record).await.unwrap();
+        }
+        let (user, client) = scrobbler(&mut tx).await;
+        for (at, song) in [0, 0, 1, 2, 2, 2, 3].into_iter().enumerate() {
+            let listen = NewListen {
+                user,
+                at: UnixMs(1_700_000_000_000 + i64::try_from(at).unwrap() * 600_000),
+                text: ListenText::new("Somebody", &format!("Song {song}"), None).unwrap(),
+                origin: ListenOrigin::External { client },
+                recording: Some(songs[song]),
+            };
+            tx.insert_listen(&listen, None, None).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+
+        let q = HeardQuery {
+            order: HeardOrder::Most,
+            since: UnixMs(0),
+            until: UnixMs(i64::MAX),
+            owned: None,
+            limit: 10,
+            offset: 0,
+        };
+        let told: Vec<_> = store
+            .heard_families(user, q)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|f| (f.heard.item.name, f.heard.plays, f.with))
+            .collect();
+        assert_eq!(told, [("Burial".to_owned(), 4, vec!["Kode9".to_owned()]), ("Actress".to_owned(), 3, vec![])]);
     }
 }
