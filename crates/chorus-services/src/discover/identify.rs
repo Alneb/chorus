@@ -9,10 +9,11 @@ use chorus_domain::matching::CLEAR_LENGTH_MS;
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::stream_match::{
-    Aliases, ArtistBasis, MatchProfile, Offer, OfferKind, Pick, SongOrigin, StreamScore, VersionAgreement, Wanted,
-    rank_versions, rank_with,
+    AliasRelation, AliasSource, Aliases, ArtistBasis, MatchProfile, Offer, OfferKind, Pick, SongOrigin, StreamScore,
+    VersionAgreement, Wanted, rank_versions, rank_with,
 };
 use chorus_providers::stream::{Kinds, RemoteHit};
+use chorus_store::Store;
 
 use super::{Discover, SearchStatus};
 use crate::error::Result;
@@ -22,6 +23,15 @@ const DEADLINE: Duration = Duration::from_secs(8);
 const ROWS: u8 = 10;
 /// Offered to choose from when none is sure.
 const OFFERED: usize = 6;
+
+/// Tell `names` what else the library calls the artist of this name: a service may write them in another
+/// script, or by a name of before.
+pub(crate) async fn add_library_names(store: &Store, artist: &str, names: &mut Aliases) -> Result<()> {
+    for other in store.artist_names(artist).await? {
+        names.add(artist, &other, AliasRelation::Same, AliasSource::Library);
+    }
+    Ok(())
+}
 
 /// What the providers have for a song.
 #[derive(Debug, Clone, PartialEq)]
@@ -130,11 +140,16 @@ impl Discover {
         Ok(Versions { hits, silent })
     }
 
-    pub async fn identify(&self, hints: &EntryHints) -> Result<Identified> {
-        self.identify_as(hints, &Aliases::default()).await
+    /// Which row is the song `hints` name, knowing what the library calls its artist.
+    pub async fn identify(&self, store: &Store, hints: &EntryHints) -> Result<Identified> {
+        let mut names = Aliases::default();
+        if let Some(artist) = &hints.artist {
+            add_library_names(store, artist, &mut names).await?;
+        }
+        self.identify_as(hints, &names).await
     }
 
-    /// [`Self::identify`], knowing what else the artists are called.
+    /// As [`Self::identify`], with these names for the artists.
     pub async fn identify_as(&self, hints: &EntryHints, names: &Aliases) -> Result<Identified> {
         let text = |t: &Option<String>| t.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
         let (Some(title), Some(artist)) = (text(&hints.title), text(&hints.artist)) else {
@@ -254,7 +269,6 @@ mod tests {
     /// "少年の朝の歌" by 平野義久 (2026-12-22): the service writes the artist in Latin letters.
     #[test]
     fn an_artist_goes_by_every_name_known_for_them() {
-        use chorus_domain::stream_match::{AliasRelation, AliasSource};
         let wanted = Wanted {
             title: "少年の朝の歌",
             artist: "平野義久",

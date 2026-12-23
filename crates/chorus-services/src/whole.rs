@@ -645,7 +645,7 @@ impl Whole<'_> {
         let wanted: Wanted = open_token(self.key, PURPOSE, id)
             .and_then(|p| serde_json::from_slice(&p).ok())
             .ok_or_else(|| ServiceError::Refused("not a song this server listed".into()))?;
-        Ok((self.discover.identify(&wanted.hints).await?, wanted.at))
+        Ok((self.discover.identify(self.store, &wanted.hints).await?, wanted.at))
     }
 }
 

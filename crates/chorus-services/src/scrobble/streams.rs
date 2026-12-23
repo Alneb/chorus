@@ -16,7 +16,7 @@ use tracing::warn;
 
 use super::Scrobbles;
 use crate::discover::hits::Wished;
-use crate::discover::identify::{Identified, NotFound};
+use crate::discover::identify::{Identified, NotFound, add_library_names};
 use crate::error::{Result, ServiceError};
 use crate::guess::{best_guess, place};
 use crate::playlists::{EntryLookups, Finder, FoundEntry, Looked};
@@ -79,9 +79,7 @@ impl Scrobbles {
                 }
             }
         }
-        for other in self.store.artist_names(text.artist()).await? {
-            names.add(text.artist(), &other, AliasRelation::Same, AliasSource::Library);
-        }
+        add_library_names(&self.store, text.artist(), &mut names).await?;
         Ok(names)
     }
 
