@@ -481,8 +481,12 @@ impl Room {
     fn forget(&mut self, id: EndpointId, at: UnixMs) {
         self.devices.remove(&id);
         self.owed.take_if(|o| o.to == id);
+        let played = self.session.player().is_some_and(|s| s.who == id);
         if self.session.gone(id, at) == Gone::Player {
             self.starting = None;
+        }
+        // Also while a handoff goes on without it: nobody's position runs on.
+        if played {
             self.rest_at(at);
             self.tell_player(at);
         }
