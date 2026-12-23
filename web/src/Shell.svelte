@@ -21,7 +21,7 @@
   import AskHost from "./lib/ui/AskHost.svelte";
   import { ask } from "./lib/ui/ask.svelte";
   import { whereabouts } from "./lib/ui/devices";
-  import { frame, keyFor, sheet } from "./lib/ui/keys.svelte";
+  import { frame, keyFor, pointed, sheet } from "./lib/ui/keys.svelte";
   import KeySheet from "./lib/ui/KeySheet.svelte";
   import MenuHost from "./lib/ui/MenuHost.svelte";
   import CommandPalette from "./lib/ui/CommandPalette.svelte";
@@ -149,7 +149,7 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} onclick={router.follow} />
+<svelte:window onkeydown={keys} onpointerdowncapture={pointed} onclick={router.follow} />
 <svelte:head>
   <title>{player.playing && player.track !== undefined ? `${player.track.title} · ${player.track.artist}` : pageName.text === "" ? "chorus" : `${pageName.text} · chorus`}</title>
 </svelte:head>
