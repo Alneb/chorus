@@ -416,6 +416,25 @@ impl WriteTx {
         Ok(Some(Relinked { before, listens: ids.len() as u64, likes }))
     }
 
+    /// The resolver found a better answer for `key` than `from`: the link moves, and likes that followed it
+    /// too. Nothing changes when the link isn't the resolver's own any more, or no longer points at `from`.
+    pub async fn move_link(&mut self, user: UserId, key: &MessyKey, from: RecordingId, link: &Link) -> Result<bool> {
+        let gone = sqlx::query(
+            "DELETE FROM listen_link WHERE user_id = ? AND messy_key = ? AND recording_id = ?
+               AND method NOT IN ('manual', 'library')",
+        )
+        .bind(user.raw())
+        .bind(key.as_str())
+        .bind(from.raw())
+        .execute(self.conn())
+        .await?;
+        if gone.rows_affected() == 0 {
+            return Ok(false);
+        }
+        self.move_key_likes(user, key, from, Some(link.found.target)).await?;
+        self.link_key(user, key, link).await
+    }
+
     /// A person removes `key`'s link. With `keep`, the key is also kept unlinked (the resolver
     /// won't link it again); without, the resolver may find a link on its next pass. Likes that
     /// followed the link become unlinked likes again. `None` when the user has nothing with this

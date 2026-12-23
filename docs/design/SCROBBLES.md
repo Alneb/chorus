@@ -123,6 +123,10 @@ A stronger method replaces a weaker one. The order above decides, not the number
 unlinked: no answer is better than a wrong one. After every scan the unlinked texts are tried again, because the scan may
 have brought their song.
 
+**An id can name another version.** Some clients send the studio song's id with its live take. When the library has a song
+of the submitted artist and title that is as long as the listen says (within 2 s), and the id's song is more than 5 s off,
+the named song is meant. Links made before are looked at again after a scan that changed the library.
+
 ### Matching
 
 For texts the library cannot link, a background task asks MusicBrainz: by id, by ISRC, then by a search. The answers are

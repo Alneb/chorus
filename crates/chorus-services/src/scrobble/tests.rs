@@ -257,6 +257,42 @@ async fn guests_apostrophes_and_foreign_capitals_find_the_library() {
     assert_eq!(find("die ärzte", "äther").await, Some(ather));
 }
 
+/// A client sent the studio song's MBID with its live take: the length tells which was played.
+#[tokio::test]
+async fn an_id_of_another_version_gives_way_to_the_song_that_was_played() {
+    let w = world().await;
+    let store = w.s.store();
+    let studio = Mbid::parse("4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4f").unwrap();
+    let mut f = file("Sync/raver.opus", "Raver", 3, Codec::Opus);
+    f.tags.recording_mbid = Some(studio);
+    let (album, _) = add_file(store, &f).await;
+    let said = |at: i64, title: &str, ms: Option<u64>| {
+        let mut l = external(&w, at, "Burial", title);
+        l.text.recording_mbid = Some(studio);
+        l.text.duration = ms.map(DurationMs);
+        l
+    };
+    let live = said(1_000_000_000_000, "Raver - Tide Hall Sessions", Some(260_000));
+    // Only the studio take is here, so the id is the best there is.
+    w.s.submit(&[live.clone(), said(1_000_100_000_000, "Raver", Some(201_000))]).await.unwrap();
+    assert_eq!(store.link_of(w.user, &live.text.key()).await.unwrap().unwrap().recording, album);
+
+    let mut f = file("Live/raver.opus", "Raver - Tide Hall Sessions", 1, Codec::Opus);
+    f.tags.album = "Tide Hall Sessions".into();
+    f.duration = Some(DurationMs(260_500));
+    let (played, _) = add_file(store, &f).await;
+    assert_eq!(resolve::relink_by_id(store, w.user).await.unwrap(), 1);
+    assert_eq!(store.link_of(w.user, &live.text.key()).await.unwrap().unwrap().recording, played);
+    let plain = said(0, "Raver", None).text;
+    assert_eq!(store.link_of(w.user, &plain.key()).await.unwrap().unwrap().recording, album, "the studio one stays");
+    assert_eq!(resolve::relink_by_id(store, w.user).await.unwrap(), 0, "settled");
+    // Neither length fits, or none is said: the id stands.
+    for ms in [Some(230_000), None] {
+        let text = said(0, "Raver - Tide Hall Sessions", ms).text;
+        assert_eq!(resolve::find(store, &text).await.unwrap().unwrap().found.target, album);
+    }
+}
+
 /// Texts the library never gets must not keep newer ones from being tried after a scan.
 #[tokio::test]
 async fn relinking_looks_past_the_first_page() {

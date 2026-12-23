@@ -10,6 +10,10 @@
 //! 4. MusicBrainz ([`super::musicbrainz`]): not here, as it needs the network; a background
 //!    sweep, off by default, links what these steps leave (docs/design/SCROBBLES.md §Matching).
 //!
+//! An id can name another take: clients keep the studio song's MBID when they send its live version,
+//! and the ISRC beside it is the live one's. So an id's answer gives way to a library recording of the
+//! submitted name that fits the text where the id's own doesn't ([`fits_better`]).
+//!
 //! A link found here never overrides a person's link or a stronger one (`LinkMethod::may_replace`,
 //! enforced by the store), so running the resolver again is always safe.
 
@@ -17,9 +21,11 @@ use std::collections::HashMap;
 
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Isrc, Mbid, RecordingId, UserId};
+use chorus_domain::identity::{REVIEW_LENGTH_MS, SAME_LENGTH_MS};
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{ListenText, MessyKey, normalise};
 use chorus_domain::matching::{credit_matches, credit_matches_without_guests, title_key};
+use chorus_domain::time::DurationMs;
 use chorus_store::{RecordingNames, Store};
 use tracing::{debug, info};
 
@@ -31,6 +37,19 @@ const TEXT_CANDIDATES: u32 = 2_000;
 
 /// Find a link for `text` in the library, without storing it.
 pub async fn find(store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
+    let Some(by_id) = by_id(store, text).await? else { return by_text(store, text).await };
+    if let Some(named) = by_text(store, text).await?
+        && named.found.target != by_id.found.target
+        && fits_better(store, text, named.found.target, by_id.found.target).await?
+    {
+        let why = "artist and title match a library recording, and the submitted id is another version's";
+        return Ok(Some(link(named.found.target, LinkMethod::LibraryText, why.to_owned())?));
+    }
+    Ok(Some(by_id))
+}
+
+/// Steps 1 and 2: the submitted ids.
+async fn by_id(store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
     if let Some(m) = text.recording_mbid
         && let Some(r) = store.recording_by_mbid(m).await?
     {
@@ -41,12 +60,37 @@ pub async fn find(store: &Store, text: &ListenText) -> Result<Option<Link>, Scro
     {
         return Ok(Some(link(*r, LinkMethod::Isrc, format!("ISRC {} is on one library recording", isrc.as_str()))?));
     }
-    by_text(store, text).await
+    Ok(None)
+}
+
+/// Whether the recording a text names is meant, not the one its id gives. The lengths tell: it runs as
+/// long as the text says and the id's doesn't. A text without a length is told by its album and title
+/// together, both of which only the named one has.
+async fn fits_better(
+    store: &Store,
+    text: &ListenText,
+    named: RecordingId,
+    by_id: RecordingId,
+) -> Result<bool, ScrobbleError> {
+    let (Some(named), Some(by_id)) = (store.recording_facts(named).await?, store.recording_facts(by_id).await?) else {
+        return Ok(false);
+    };
+    if let Some(said) = text.duration {
+        let off = |of: Option<DurationMs>| of.map(|d| d.0.abs_diff(said.0));
+        return Ok(off(named.length).is_some_and(|d| d <= SAME_LENGTH_MS)
+            && off(by_id.length).is_some_and(|d| d > REVIEW_LENGTH_MS));
+    }
+    let (title, release) = (title_key(text.title()), text.release().map(normalise));
+    let on_it = |names: &RecordingNames| {
+        release.as_ref().is_some_and(|rel| names.releases.iter().any(|r| normalise(r) == *rel))
+    };
+    let called_so = |names: &RecordingNames| names.titles.iter().any(|t| title_key(t) == title);
+    Ok(on_it(&named.names) && !on_it(&by_id.names) && !called_so(&by_id.names))
 }
 
 /// What [`find`] reads of a text: its key (normalised artist, title and release), the submitted
-/// recording MBID and the ISRC. Texts equal in these get the same answer from the same library.
-type FindKey = (MessyKey, Option<Mbid<Recording>>, Option<Isrc>);
+/// recording MBID, the ISRC and the length. Texts equal in these get the same answer from the same library.
+type FindKey = (MessyKey, Option<Mbid<Recording>>, Option<Isrc>, Option<DurationMs>);
 
 /// Remembered [`find`] answers, for a run that submits many listens of the same texts (an
 /// import: 100k listens are typically a few thousand distinct texts). Semantics are those of
@@ -66,7 +110,7 @@ const CACHE_ENTRIES: usize = 50_000;
 impl FindCache {
     /// [`find`], once per distinct text.
     pub async fn find(&mut self, store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
-        let k: FindKey = (text.key(), text.recording_mbid, text.isrc.clone());
+        let k: FindKey = (text.key(), text.recording_mbid, text.isrc.clone(), text.duration);
         if let Some(found) = self.found.get(&k) {
             self.hits += 1;
             return Ok(found.clone());
@@ -157,13 +201,40 @@ pub async fn link_unlinked(store: &Store, user: UserId, page: u32) -> Result<u32
     Ok(linked)
 }
 
+/// Look again at `user`'s links made by an id whose recording isn't as long as the text says, or whose
+/// text says no length: the version it names may have come into the library since. Returns how many
+/// moved to another recording.
+pub async fn relink_by_id(store: &Store, user: UserId) -> Result<u32, ScrobbleError> {
+    let mut moved = 0;
+    for l in store.links_for_review(user).await? {
+        if !matches!(l.method, LinkMethod::Mbid | LinkMethod::Isrc) {
+            continue;
+        }
+        if let (Some(said), Some(has)) = (l.text.duration, store.recording_duration(l.recording).await?)
+            && said.0.abs_diff(has.0) <= REVIEW_LENGTH_MS
+        {
+            continue;
+        }
+        let Some(found) = find(store, &l.text).await?.filter(|f| f.found.target != l.recording) else { continue };
+        let mut tx = store.write().await?;
+        moved += u32::from(tx.move_link(user, &l.key, l.recording, &found).await?);
+        tx.commit().await?;
+    }
+    Ok(moved)
+}
+
 /// [`link_unlinked`] for every user with listens: run after each finished scan, as new
-/// recordings may match texts that found nothing before; unlinked likes too. Returns how many
-/// keys and likes were linked.
+/// recordings may match texts that found nothing before; unlinked likes too, and links by an id that
+/// names another version ([`relink_by_id`]). Returns how many keys and likes were linked.
 pub async fn link_unlinked_all(store: &Store, page: u32) -> Result<u32, ScrobbleError> {
     let mut linked = 0;
     for user in store.users_with_listens().await? {
         linked += link_unlinked(store, user, page).await?;
+        let moved = relink_by_id(store, user).await?;
+        if moved > 0 {
+            info!(moved, "resolver: listens moved from the version their id names to the one played");
+        }
+        linked += moved;
     }
     // Likes of tracks that weren't in the library (Last.fm loves, LB feedback by MBID).
     for user in store.users_with_unlinked_likes().await? {
