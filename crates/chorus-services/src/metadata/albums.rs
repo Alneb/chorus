@@ -61,19 +61,12 @@ impl Metadata {
     async fn album_by_name(&self, ours: &ReleaseFacts) -> Result<Option<Record>, MetadataError> {
         let facts = &ours.query.facts;
         let (Some(title), Some(artist)) = (&facts.title, facts.artists.first()) else { return Ok(None) };
-        let asked = Facts { title: Some(title.clone()), artists: facts.artists.clone(), ..Facts::default() };
-        let asked = Query { kind: RecordKind::Release, facts: asked, tracks: Vec::new(), partial: false };
         let refused = self.refused(ours, Source::MusicBrainz).await?;
-        let (title, artist) = (album_key(title), NameKey::artist(artist));
         // Each album of that name: whether it is a plain one, and its year.
         let mut named: BTreeMap<String, (bool, RecordRef)> = BTreeMap::new();
-        for hit in self.source(Source::MusicBrainz)?.find(&asked, NAMED_HITS).await? {
+        for hit in self.releases_named(title, &facts.artists).await? {
             let Some(group) = hit.group().filter(|g| !refused.contains(&g.reference)) else { continue };
-            let by_them = hit.facts.artists.iter().any(|a| NameKey::artist(a) == artist)
-                || hit.related(Related::CreditedArtist).any(|a| NameKey::artist(&a.name) == artist);
-            if by_them && hit.facts.title.as_deref().is_some_and(|t| album_key(t) == title) {
-                named.insert(group.reference.external_id().to_owned(), (is_plain_album(&hit), group.reference.clone()));
-            }
+            named.insert(group.reference.external_id().to_owned(), (is_plain_album(&hit), group.reference.clone()));
         }
         let some_plain = named.values().any(|(plain, _)| *plain);
         let mut sure: Vec<Record> = Vec::new();
@@ -91,6 +84,21 @@ impl Metadata {
             sure.retain(|r| r.facts.date.is_some_and(|d| d.year() == year));
         }
         Ok(if sure.len() == 1 { sure.pop() } else { None })
+    }
+
+    /// MusicBrainz's releases of this title that credit the first of these artists.
+    pub(super) async fn releases_named(&self, title: &str, artists: &[String]) -> Result<Vec<Record>, MetadataError> {
+        let Some(artist) = artists.first() else { return Ok(Vec::new()) };
+        let asked = Facts { title: Some(title.to_owned()), artists: artists.to_vec(), ..Facts::default() };
+        let asked = Query { kind: RecordKind::Release, facts: asked, tracks: Vec::new(), partial: false };
+        let mut hits = self.source(Source::MusicBrainz)?.find(&asked, NAMED_HITS).await?;
+        let (title, artist) = (album_key(title), NameKey::artist(artist));
+        hits.retain(|hit| {
+            let by_them = hit.facts.artists.iter().any(|a| NameKey::artist(a) == artist)
+                || hit.related(Related::CreditedArtist).any(|a| NameKey::artist(&a.name) == artist);
+            by_them && hit.facts.title.as_deref().is_some_and(|t| album_key(t) == title)
+        });
+        Ok(hits)
     }
 
     /// The album with this reference and its tracks. A MusicBrainz release group has none of its

@@ -12,7 +12,9 @@ use chorus_domain::scope::{CurateScope, LibraryScope};
 use chorus_services::art::portraits::LARGEST;
 use chorus_services::info::About;
 use chorus_services::playback;
+use chorus_services::whole::ArtistAt;
 use chorus_wire::info::{InfoDto, InfoTextDto, PictureDto, WebLinkDto};
+use chorus_wire::whole::CreditedArtistDto;
 
 use crate::extract::{Json, Path, Query};
 use crate::found::{Found, live};
@@ -21,7 +23,10 @@ use crate::media::{Signed, SignedKind, Urls, check_signed};
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
-fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
+pub(crate) fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
+    let artists = |named: Vec<(String, ArtistAt)>| {
+        named.into_iter().map(|(name, at)| CreditedArtistDto { name, at: Some(at.to_string()) }).collect()
+    };
     InfoDto {
         mbid: a.mbid,
         text: a.text.map(|t| InfoTextDto {
@@ -39,6 +44,8 @@ fn info_dto(a: About, portrait: Option<String>) -> InfoDto {
             credit: p.credit,
             licence: p.licence,
         }),
+        members: artists(a.members),
+        member_of: artists(a.member_of),
     }
 }
 

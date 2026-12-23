@@ -56,6 +56,8 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("list_recording_versions", "asked of the providers each time; those played become copies, which are mirrored"),
     ("discover_album", "the provider's or a source's list; the mirror holds only what is here"),
     ("discover_artist_songs", "the catalogue's or a provider's list; the mirror holds only what is here"),
+    ("discover_artist_info", "asked of the sources about somebody the library, and so the mirror, doesn't have"),
+    ("discover_album_info", "asked of the sources about an album the library, and so the mirror, doesn't have"),
     ("discover_artist", "the provider's or a source's list; the mirror holds only what is here"),
     ("discover_related_artists", "mostly artists the library, and so the mirror, doesn't have"),
     ("track_waveform", "the server measures the file; offline the bar is plain"),

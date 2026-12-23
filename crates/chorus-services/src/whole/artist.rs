@@ -46,6 +46,10 @@ impl Whole<'_> {
                 self.shelf(at.clone(), name, remote_cards(a), from, None, false).await
             }
             ArtistAt::Record(r) => {
+                // An artist the library knows has one page: its own.
+                if let Some(uid) = self.ours_of(r).await? {
+                    return self.artist_of_ours(uid, patience).await;
+                }
                 let Some(m) = self.metadata else { return Err(ServiceError::NotFound("artist")) };
                 let albums = m.albums_of_record(r).await.map_err(unknown)?;
                 let name = albums.iter().find_map(|a| a.facts.artists.first().cloned());

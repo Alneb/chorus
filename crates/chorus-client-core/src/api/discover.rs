@@ -62,6 +62,16 @@ impl Api {
         self.with_query::<(), _>(Method::GET, "api/discover/artist/songs", &[("at", at.to_owned())], None).await
     }
 
+    /// A text about an artist and links, wherever their page is (`at` as in [`Self::full_artist`]). Online only.
+    pub async fn found_artist_info(&self, at: &str) -> Result<chorus_wire::info::InfoDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/artist/info", &[("at", at.to_owned())], None).await
+    }
+
+    /// [`Self::found_artist_info`] of an album (`at` as in [`Self::full_album`]). Online only.
+    pub async fn found_album_info(&self, at: &str) -> Result<chorus_wire::info::InfoDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/album/info", &[("at", at.to_owned())], None).await
+    }
+
     /// Look for a listed song that has no stream yet (its `find` id). Changes nothing.
     pub async fn find_song(&self, id: &str) -> Result<chorus_wire::whole::SongFound, Failure> {
         let body = chorus_wire::whole::FindSong { id: id.to_owned() };

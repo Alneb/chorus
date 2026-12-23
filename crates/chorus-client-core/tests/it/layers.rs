@@ -381,6 +381,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.discover_home().await);
     seen.note(&api.related_artists(artist).await);
     seen.note(&api.artist_songs(&format!("chorus:{artist}")).await);
+    seen.note(&api.found_artist_info(&format!("chorus:{artist}")).await);
+    seen.note(&api.found_album_info("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await);
     seen.note(&api.dismiss_artist(de(json!("8f6bd1e4-fbe1-4f50-aa9b-94c450ec0f11")), true).await);
     // The fixed source lists a song that isn't here, so it has to be found.
     let full = api.full_album("musicbrainz:5b11f4ce-a62d-471e-81fc-a69a8278c7da").await;

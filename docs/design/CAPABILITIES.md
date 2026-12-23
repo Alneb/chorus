@@ -83,7 +83,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Play a track (its preferred copy, a signed stream URL) | `stream` | `stream`, `download` | `track`, `source` | `Activate`, `TogglePlay`, `view:Now` | `Songs`, `Now` | G-201 |
 | Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | `play_copy` | `PlayCopy` | — | G-201 |
 | Cover art | `cover`, `artist_image`, `found_cover`, `playlist_cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | `Album`, `Now` | G-200 |
-| Artist and album information | `artist_info`, `release_group_info` | `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2` | `artist_info`, `release_group_info`, `info_lines` | `Info` | `Artist`, `Album` | G-200, G-333 |
+| Artist and album information | `artist_info`, `release_group_info`, `discover_artist_info`, `discover_album_info` | `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2` | `artist_info`, `release_group_info`, `found_artist_info`, `found_album_info`, `info_lines` | `Info` | `Artist`, `Album`, `FoundArtist`, `Found` | G-200, G-333, G-373 |
 | Lyrics (synced when the file has timings) | `list_recording_lyrics` | `getLyrics`, `getLyricsBySongId` | `recording_lyrics`, `load`, `best`, `current_line` | `view:Now` | `Now` | G-201 |
 | Move a song's lines sooner or later; pick a version of its words | `say_recording_lyrics` | n/a (what was set shows in `getLyricsBySongId`) | `say_recording_lyrics` | n/a (frozen) | `Now` | G-034 |
 | Write a song's words, or correct them, for oneself | `write_own_lyrics` | n/a (what was written shows in `getLyricsBySongId`) | `write_own_lyrics` | n/a (frozen) | `Now` | G-093 |

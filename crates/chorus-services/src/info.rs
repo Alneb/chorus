@@ -1,15 +1,18 @@
 //! Information about an artist or an album [G-247]: a text, links to pages about it, and an
 //! artist's portrait (docs/design/ARTIST-INFO.md). Reads what the metadata sources already said
-//! (claims); nothing is asked here.
+//! (claims); nothing is asked here. Of an artist or album the library doesn't have, the sources' records say
+//! the same ([`About::of_records`], `whole/about.rs`).
 
 use chorus_domain::entity::{Artist, Release, ReleaseGroup};
 use chorus_domain::id::Id;
 use chorus_metadata::consensus::consensus;
-use chorus_metadata::model::{ArtistField, Claim, EntityKind, FieldId, ReleaseGroupField, Source};
+use chorus_metadata::lookup::{Record, Related};
+use chorus_metadata::model::{ArtistField, Claim, EntityKind, FieldId, RecordKind, ReleaseGroupField, Source};
 use chorus_metadata::weblink::WebLink;
 use chorus_store::{KeptPicture, PictureOf};
 
 use crate::error::Result;
+use crate::whole::ArtistAt;
 
 crate::services::area!(
     /// Artist and album information.
@@ -39,6 +42,9 @@ pub struct About {
     pub links: Vec<WebLink>,
     /// An artist's portrait (an album has its cover).
     pub picture: Option<KeptPicture>,
+    /// The members of a band the library doesn't have, and the bands of an artist it doesn't have.
+    pub members: Vec<(String, ArtistAt)>,
+    pub member_of: Vec<(String, ArtistAt)>,
 }
 
 /// The claim fields that make up [`About`] for one kind of entity.
@@ -49,25 +55,47 @@ struct Fields {
     link: FieldId,
 }
 
+const OF_ARTISTS: Fields = Fields {
+    mbid: FieldId::Artist(ArtistField::Mbid),
+    text: FieldId::Artist(ArtistField::Biography),
+    link: FieldId::Artist(ArtistField::Link),
+};
+const OF_ALBUMS: Fields = Fields {
+    mbid: FieldId::ReleaseGroup(ReleaseGroupField::Mbid),
+    text: FieldId::ReleaseGroup(ReleaseGroupField::Description),
+    link: FieldId::ReleaseGroup(ReleaseGroupField::Link),
+};
+
+impl About {
+    /// What `record`, a MusicBrainz artist or album, and the item it names say.
+    pub(crate) fn of_records(record: &Record, item: Option<&Record>) -> Self {
+        let fields = if record.reference.kind == RecordKind::Artist { OF_ARTISTS } else { OF_ALBUMS };
+        let links_of = |r: &Record| r.values(fields.link).filter_map(WebLink::parse).collect::<Vec<_>>();
+        let text = item.and_then(|item| {
+            let page = links_of(item).into_iter().find(|l| l.kind == WebLink::WIKIPEDIA);
+            Some(AboutText::new(item.values(fields.text).next()?, item.reference.source, page))
+        });
+        let links = std::iter::once(record).chain(item).flat_map(links_of);
+        Self {
+            mbid: Some(record.reference.external_id().to_owned()),
+            text,
+            links: in_order(links),
+            picture: None,
+            members: related(record, Related::Member),
+            member_of: related(record, Related::MemberOf),
+        }
+    }
+}
+
 impl Info<'_> {
     pub async fn artist(&self, artist: Id<Artist>) -> Result<About> {
-        let fields = Fields {
-            mbid: FieldId::Artist(ArtistField::Mbid),
-            text: FieldId::Artist(ArtistField::Biography),
-            link: FieldId::Artist(ArtistField::Link),
-        };
         let claims = self.store.claims(EntityKind::Artist, artist.raw()).await?;
         let picture = self.store.pictures(PictureOf::Artist(artist)).await?.into_iter().next();
-        Ok(About { picture, ..about(fields, &claims) })
+        Ok(About { picture, ..about(OF_ARTISTS, &claims) })
     }
 
     pub async fn album(&self, album: Id<ReleaseGroup>) -> Result<About> {
-        let fields = Fields {
-            mbid: FieldId::ReleaseGroup(ReleaseGroupField::Mbid),
-            text: FieldId::ReleaseGroup(ReleaseGroupField::Description),
-            link: FieldId::ReleaseGroup(ReleaseGroupField::Link),
-        };
-        Ok(about(fields, &self.store.claims(EntityKind::ReleaseGroup, album.raw()).await?))
+        Ok(about(OF_ALBUMS, &self.store.claims(EntityKind::ReleaseGroup, album.raw()).await?))
     }
 
     /// [`Self::album`] of the album an edition belongs to (Subsonic's albums are editions).
@@ -80,8 +108,33 @@ impl Info<'_> {
 }
 
 fn about(fields: Fields, claims: &[Claim]) -> About {
+    let shown = consensus(fields.link, claims).shown;
+    let links = in_order(shown.iter().filter_map(|c| WebLink::parse(&c.value)));
+    let text = consensus(fields.text, claims).shown.first().map(|c| text_of(c, fields.link, claims));
+    About {
+        mbid: consensus(fields.mbid, claims).shown.first().map(|c| c.value.clone()),
+        text,
+        links,
+        ..About::default()
+    }
+}
+
+/// Each artist once, however often they came and went.
+fn related(record: &Record, relation: Related) -> Vec<(String, ArtistAt)> {
+    let mut found: Vec<(String, ArtistAt)> = Vec::new();
+    for r in record.related(relation) {
+        let at = ArtistAt::Record(r.reference.clone());
+        if found.iter().all(|(_, known)| *known != at) {
+            found.push((r.name.clone(), at));
+        }
+    }
+    found
+}
+
+/// Each page once: the home page first, then Wikipedia, then the rest by kind.
+fn in_order(all: impl IntoIterator<Item = WebLink>) -> Vec<WebLink> {
     let mut links: Vec<WebLink> = Vec::new();
-    for link in consensus(fields.link, claims).shown.iter().filter_map(|c| WebLink::parse(&c.value)) {
+    for link in all {
         if links.iter().all(|l| l.url != link.url) {
             links.push(link);
         }
@@ -92,8 +145,7 @@ fn about(fields: Fields, claims: &[Claim]) -> About {
         _ => 2,
     };
     links.sort_by(|a, b| (rank(a), &a.kind, &a.url).cmp(&(rank(b), &b.kind, &b.url)));
-    let text = consensus(fields.text, claims).shown.first().map(|c| text_of(c, fields.link, claims));
-    About { mbid: consensus(fields.mbid, claims).shown.first().map(|c| c.value.clone()), text, links, picture: None }
+    links
 }
 
 /// A text with the page its source read it on.
@@ -103,13 +155,19 @@ fn text_of(text: &Claim, link: FieldId, claims: &[Claim]) -> AboutText {
         .filter(|c| c.is_current() && c.field == link && c.source == text.source)
         .filter_map(|c| WebLink::parse(&c.value))
         .find(|l| l.kind == WebLink::WIKIPEDIA);
-    AboutText {
-        text: text.value.clone(),
-        source: text.source,
-        language: page.as_ref().and_then(WebLink::language).map(str::to_owned),
-        // Wikidata's texts are Wikipedia's.
-        licence: (text.source == Source::Wikidata).then_some("CC BY-SA 4.0"),
-        page: page.map(|l| l.url),
+    AboutText::new(&text.value, text.source, page)
+}
+
+impl AboutText {
+    fn new(text: &str, source: Source, page: Option<WebLink>) -> Self {
+        Self {
+            text: text.to_owned(),
+            source,
+            language: page.as_ref().and_then(WebLink::language).map(str::to_owned),
+            // Wikidata's texts are Wikipedia's.
+            licence: (source == Source::Wikidata).then_some("CC BY-SA 4.0"),
+            page: page.map(|l| l.url),
+        }
     }
 }
 
