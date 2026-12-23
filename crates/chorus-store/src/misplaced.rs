@@ -83,13 +83,13 @@ mod tests {
         let album = [(1, 1, "harbour"), (2, 2, "marea"), (3, 3, "niebla"), (4, 5, "faro")];
         let early = [(11, 1, "marea"), (12, 2, "faro")];
         assert_eq!(found(&[&album[..], &early[..]].concat()), [11, 12]);
-        assert!(found(&album).is_empty());
+        assert_eq!(found(&album), Vec::<i64>::new());
         // Two editions in one row, each with an order of its own: nobody can tell which is right.
-        assert!(found(&[(1, 1, "a"), (2, 2, "b"), (3, 1, "b"), (4, 2, "a")]).is_empty());
+        assert_eq!(found(&[(1, 1, "a"), (2, 2, "b"), (3, 1, "b"), (4, 2, "a")]), Vec::<i64>::new());
         // Two songs called alike are two, each at its place.
-        assert!(found(&[(1, 1, "untitled"), (2, 2, "untitled")]).is_empty());
+        assert_eq!(found(&[(1, 1, "untitled"), (2, 2, "untitled")]), Vec::<i64>::new());
         // Another take at the same place isn't on the album twice.
-        assert!(found(&[(1, 1, "marea"), (2, 1, "marea at sea")]).is_empty());
+        assert_eq!(found(&[(1, 1, "marea"), (2, 1, "marea at sea")]), Vec::<i64>::new());
     }
 
     /// Two files of an album's singles, numbered 1 and 2 before the album was out.

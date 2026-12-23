@@ -228,7 +228,7 @@ mod tests {
         let from = async |id| store.best_source(id, None, Network::Any).await.unwrap();
         assert_eq!(from(songs[1].id).await, from(single).await);
         assert!(from(single).await.is_some());
-        assert!(store.holed_albums().await.unwrap().is_empty());
+        assert_eq!(store.holed_albums().await.unwrap().len(), 0);
     }
 
     #[tokio::test]

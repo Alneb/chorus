@@ -18,8 +18,12 @@ pub struct Says {
     pub guest: Option<bool>,
 }
 
+/// Whether they are an admin, a curator and a guest, and what their groups said last of the first and the last.
+type Rights = (bool, bool, bool, Option<bool>, Option<bool>);
+
 /// A person's rights after a sign-in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "independent facts of an account")]
 pub struct Followed {
     pub admin: bool,
     pub curator: bool,
@@ -62,7 +66,7 @@ impl WriteTx {
         says: Option<Says>,
         signed_in: bool,
     ) -> Result<Option<Followed>> {
-        let was: Option<(bool, bool, bool, Option<bool>, Option<bool>)> =
+        let was: Option<Rights> =
             sqlx::query_as("SELECT is_admin, curator, guest, said_admin, said_guest FROM user WHERE id = ?")
                 .bind(user.raw())
                 .fetch_optional(self.conn())
@@ -231,7 +235,7 @@ mod tests {
         assert!(store.session(&[1; 32], 0, i64::MIN).await.unwrap().is_none());
         assert!(store.session(&[2; 32], 0, i64::MIN).await.unwrap().is_some());
         assert!(store.device_by_key_hash(&[7; 32]).await.unwrap().is_none());
-        assert!(store.legacy_devices("friend").await.unwrap().is_empty());
+        assert_eq!(store.legacy_devices("friend").await.unwrap().len(), 0);
         assert!(store.device(phone).await.unwrap().unwrap().user.disabled, "signed addresses stop, too");
         assert!(!store.user_by_id(friend).await.unwrap().unwrap().disabled, "but they may sign in");
         assert!(store.users().await.unwrap().iter().any(|u| u.user.id == friend && u.paused));
