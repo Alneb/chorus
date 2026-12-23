@@ -1,7 +1,7 @@
 //! Albums with most of their songs here and some missing [G-176]: from the numbers of the songs themselves, and
 //! from the album's kept list where one was looked up (`album_list`). Nothing is asked of anybody.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use chorus_domain::entity::Release;
 use chorus_domain::id::Id;
@@ -118,7 +118,7 @@ impl Store {
             self.album_rows(&ids).await?.into_iter().map(|a| (a.id, a)).collect();
         let full = |e: Edition| {
             let album = rows.remove(&Id::from_raw(e.id))?;
-            Some(HoledAlbum { album, have: crate::browse::u32_of(e.have as i64), holes: e.holes })
+            Some(HoledAlbum { album, have: u32::try_from(e.have).unwrap_or(u32::MAX), holes: e.holes })
         };
         Ok(found.into_iter().filter_map(full).collect())
     }
