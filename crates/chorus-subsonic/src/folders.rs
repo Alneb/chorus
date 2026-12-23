@@ -88,7 +88,7 @@ async fn artist(svc: Services<'_>, id: ArtistId, st: &Personal) -> Result<Direct
 async fn album(svc: Services<'_>, id: ReleaseId, st: &Personal) -> Result<Directory, SubsonicError> {
     let row = svc.library().album(id).await.map_err(|e| internal(&e))?;
     let row = row.ok_or_else(|| SubsonicError::not_found("directory"))?;
-    let songs = svc.library().album_tracks(id).await.map_err(|e| internal(&e))?;
+    let songs = svc.library().album_songs(&row).await.map_err(|e| internal(&e))?;
     Ok(Directory {
         id: ids::album(row.uid),
         parent: row.artist_uid.map(ids::artist),

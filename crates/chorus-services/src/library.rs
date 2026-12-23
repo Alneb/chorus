@@ -137,10 +137,33 @@ impl Library<'_> {
         Ok(done)
     }
 
+    /// An album's songs as it lists them: with those that stand on another release here (`chorus_store::LentSong`),
+    /// each in its place and as a song of this album.
+    pub async fn album_songs(&self, album: &AlbumRow) -> Result<Vec<TrackRow>> {
+        let mut songs = self.album_tracks(album.id).await?;
+        let lent = self.store.lent_songs(&[album.id]).await?.remove(&album.id).unwrap_or_default();
+        for l in lent {
+            let Some(id) = Services::new(self.store).ids().live(l.track).await? else { continue };
+            let Some(row) = self.track(id).await? else { continue };
+            let row = TrackRow {
+                album: album.name.clone(),
+                album_id: album.id,
+                album_uid: album.uid,
+                disc: Some(l.disc),
+                number: Some(l.number),
+                ..row
+            };
+            let after = |t: &TrackRow| (t.disc.unwrap_or(1), t.number.unwrap_or(u32::MAX)) > (l.disc, l.number);
+            let at = songs.iter().position(after).unwrap_or(songs.len());
+            songs.insert(at, row);
+        }
+        Ok(songs)
+    }
+
     /// The songs of `album` that have a file here, as one archive; `None` without any.
     pub async fn archive(&self, user: UserId, album: Id<Release>) -> Result<Option<Archive>> {
         let row = self.album(album).await?.ok_or(ServiceError::NotFound("album"))?;
-        let songs = self.album_tracks(album).await?;
+        let songs = self.album_songs(&row).await?;
         let title = format!("{} - {}", row.artist, row.name);
         Ok(Archive::of(self.store, Some(user), &title, &songs, Numbers::Album).await?.with_songs())
     }
