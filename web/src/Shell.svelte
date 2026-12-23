@@ -22,6 +22,7 @@
   import { ask } from "./lib/ui/ask.svelte";
   import { whereabouts } from "./lib/ui/devices";
   import { frame, keyFor, pointed, sheet } from "./lib/ui/keys.svelte";
+  import { holdPlace } from "./lib/ui/holdPlace";
   import KeySheet from "./lib/ui/KeySheet.svelte";
   import MenuHost from "./lib/ui/MenuHost.svelte";
   import CommandPalette from "./lib/ui/CommandPalette.svelte";
@@ -104,20 +105,18 @@
     notices.attempt(Promise.all([player.start(), marks.load()]));
   });
 
-  // A new page starts at its top; Back returns to where it was left, once its data is there.
+  // A new page starts at its top; Back returns to where it was left.
   $effect(() => {
     void router.path;
     const top = router.top;
-    let tries = 0;
-    let asked: number | undefined;
-    const place = (): void => {
-      if (view === undefined) return;
-      view.scrollTop = top;
-      if (view.scrollTop < top - 1 && tries++ < 40) asked = requestAnimationFrame(place);
-    };
-    void tick().then(place);
+    let left = false;
+    let stop: (() => void) | undefined;
+    void tick().then(() => {
+      if (!left && view !== undefined) stop = holdPlace(view, top, router.placing);
+    });
     return () => {
-      if (asked !== undefined) cancelAnimationFrame(asked);
+      left = true;
+      stop?.();
     };
   });
 

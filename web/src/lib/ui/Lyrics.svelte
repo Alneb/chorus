@@ -14,8 +14,8 @@
   import { lineAt, lineStart } from "../view";
   import Load from "./Load.svelte";
   import Latin from "./Latin.svelte";
-  import Icon from "./Icon.svelte";
-  import { menu } from "./menu.svelte";
+  import { menu, type Item } from "./menu.svelte";
+  import { onlyTaps } from "./tap";
   import { notices } from "../notices.svelte";
   import { standing } from "../standing.svelte";
   import { moved, versionName, writable } from "../words";
@@ -50,8 +50,8 @@
 
   /** What its listener said since it was read, for this recording. */
   let said: { of: string; versions: Version[] } | undefined = $state.raw();
-  /** The timing and the versions are asked for: most songs need neither. */
-  let adjusting = $state(false);
+  /** The song whose timing is being set. */
+  let adjusting: Track["recording"] | undefined = $state();
 
   const turns = new InTurn();
   /** Shown at once; the server's answer follows, or what was there when it fails. */
@@ -89,6 +89,16 @@
     } finally {
       saving = false;
     }
+  }
+
+  /** What most songs never need, in one menu after the last line. */
+  function choices(all: Version[], v: Version, own: Version | undefined): Item[] {
+    const of = track.recording;
+    return [
+      ...(standing.guest ? [] : [{ label: own === undefined ? "Correct the words" : "Edit my words", act: () => { writing = { of, text: writable(own ?? v) }; } }]),
+      ...(v.content.type === "synced" ? [{ label: "The words come too early or too late", act: () => { adjusting = of; } }] : []),
+      ...(all.length > 1 ? all.map((x, i) => ({ label: versionName(x), checked: x.id === v.id, ...(i === 0 ? { group: "Show" } : {}), act: () => { say(all, x, x.offset_ms, true); } })) : []),
+    ];
   }
 
   let box: HTMLElement | undefined = $state();
@@ -134,7 +144,7 @@
           {@const lines = v.content.lines}
           {@const starts = lines.map((l) => l.at_ms)}
           {@const on = lineAt(starts, v.offset_ms, player.position)}
-          <div bind:this={box} class="timed" {@attach () => { follow(on); }}>
+          <div bind:this={box} class="timed" {@attach onlyTaps("[data-lyrics]")} {@attach () => { follow(on); }}>
             {#each lines as line, i (i)}
               <button type="button" class:on={i === on} class:past={i < on} aria-current={i === on} onclick={() => { player.seek(lineStart(line.at_ms, v.offset_ms)); }}>
                 {line.text === "" ? "♪" : line.text}<Latin text={line.text} line />
@@ -142,21 +152,17 @@
             {/each}
           </div>
         {/if}
-        {#if writing?.of !== track.recording && v !== undefined && (!standing.guest || v.content.type === "synced" || all.length > 1)}
-          <div class="say">
-            {#if adjusting}
-              {#if !standing.guest}<button type="button" class="quiet" onclick={() => { writing = { of: track.recording, text: writable(own ?? v) }; }}>{own === undefined ? "Correct the words" : "Edit yours"}</button>{/if}
-              {#if v.content.type === "synced"}
-                <button type="button" class="round" aria-label="The lines come later" onclick={() => { say(all, v, v.offset_ms - 250, v.first === true); }}><Icon name="minus" size={18} /></button>
-                <button type="button" class="quiet" title="As written" disabled={v.offset_ms === 0} aria-live="polite" onclick={() => { say(all, v, 0, v.first === true); }}>{moved(v.offset_ms)}</button>
-                <button type="button" class="round" aria-label="The lines come sooner" onclick={() => { say(all, v, v.offset_ms + 250, v.first === true); }}><Icon name="plus" size={18} /></button>
-              {/if}
-              {#if all.length > 1}
-                <button type="button" class="quiet" aria-haspopup="menu" onclick={(e) => { menu.open(e, all.map((x) => ({ label: versionName(x), checked: x.id === v.id, act: () => { say(all, x, x.offset_ms, true); } }))); }}>{versionName(v)}</button>
-              {/if}
-            {/if}
-            <button type="button" class="round" aria-expanded={adjusting} aria-label="Timing and versions of the words" title="Timing and versions" onclick={() => { adjusting = !adjusting; }}><Icon name="settings" size={18} /></button>
-          </div>
+        {#if writing?.of !== track.recording && v !== undefined}
+          {@const items = choices(all, v, own)}
+          {#if items.length > 0}<button type="button" class="change" aria-haspopup="menu" onclick={(e) => { menu.open(e, items, "Lyrics"); }}>Change the lyrics…</button>{/if}
+          {#if adjusting === track.recording && v.content.type === "synced"}
+            <div class="timing" role="group" aria-label="When the words come">
+              <button type="button" class="quiet small" onclick={() => { say(all, v, v.offset_ms + 250, v.first === true); }}>Sooner</button>
+              <span class="figures" aria-live="polite">{moved(v.offset_ms)}</span>
+              <button type="button" class="quiet small" onclick={() => { say(all, v, v.offset_ms - 250, v.first === true); }}>Later</button>
+              <button type="button" class="go" onclick={() => { adjusting = undefined; }}>Done</button>
+            </div>
+          {/if}
         {/if}
       {/snippet}
     </Load>
@@ -212,28 +218,45 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  .say {
-    position: sticky;
-    bottom: 0;
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 0;
+  .change {
+    margin-top: 20px;
+    padding: 12px 0;
+    color: var(--ink-soft);
     font: inherit;
     font-size: var(--size-text);
-    pointer-events: none;
+    font-weight: 400;
+    text-decoration: underline;
   }
-  .say button {
-    pointer-events: auto;
+  .change:hover {
+    color: var(--ink);
+  }
+  /* The line that sounds can come up to the middle, also the last. */
+  .timed + .change {
+    margin-bottom: 50%;
+  }
+  .timing {
+    position: sticky;
+    bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
     background: var(--panel, var(--ground));
+    font: inherit;
+    font-size: var(--size-text);
+  }
+  .timing span {
+    flex: 1;
+    text-align: center;
   }
   .plain p {
     user-select: text;
     min-height: 0.8em;
     padding: 0.16em 0;
   }
-  .timed {
+  .timed:last-child {
     padding-bottom: 50%;
   }
   .timed button {

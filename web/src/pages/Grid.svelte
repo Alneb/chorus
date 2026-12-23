@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  import type { Order as By } from "../lib/data";
+  /** How the albums are listed stays while the app is open, so Back finds the list it left.
+      `saved`: only the loved albums that aren't here as files. `span`: only these years, the latest first. */
+  const chosen: { order: By; saved: boolean; span: { from: number; to: number } | null } = $state({ order: "name", saved: false, span: null });
+</script>
+
 <script lang="ts">
   import { untrack } from "svelte";
   // Albums or artists in a grid, more as you scroll.
@@ -17,11 +24,7 @@
   import Years from "../lib/ui/Years.svelte";
 
   const { kind }: { kind: "albums" | "artists" } = $props();
-  let order: Order = $state("name");
-  /** Only the loved albums that aren't here as files. */
-  let saved = $state(false);
-  /** Only these years, the latest first. */
-  let span: { from: number; to: number } | null = $state(null);
+  const { order, saved, span } = $derived(chosen);
   let albums: readonly Album[] = $state.raw([]);
   let artists: readonly Artist[] = $state.raw([]);
   let done = $state(false);
@@ -75,7 +78,7 @@
   });
 
   function sortBy(o: Order): void {
-    order = o;
+    chosen.order = o;
     again();
   }
 
@@ -106,11 +109,11 @@
 <LibraryHead page={kind}>
   <Where />
   {#if kind === "albums"}
-    {#if where !== "device"}<button type="button" class="quiet small" aria-pressed={saved} aria-label="Only saved albums" title="Albums you saved that aren’t here as files" onclick={() => { saved = !saved; again(); }}><Icon name="heart" fill={saved} size={18} /><span class="word">Saved</span></button>{/if}
+    {#if where !== "device"}<button type="button" class="quiet small" aria-pressed={saved} aria-label="Only saved albums" title="Albums you saved that aren’t here as files" onclick={() => { chosen.saved = !saved; again(); }}><Icon name="heart" fill={saved} size={18} /><span class="word">Saved</span></button>{/if}
     {#if where === "device" || !saved && span === null}<Sort {order} change={sortBy} />{/if}
   {/if}
 </LibraryHead>
-{#if kind === "albums" && !saved && where !== "device"}<Years {span} choose={(s) => { span = s; again(); }} />{/if}
+{#if kind === "albums" && !saved && where !== "device"}<Years {span} choose={(s) => { chosen.span = s; again(); }} />{/if}
 <div class="grid">
   {#if where === "device"}
     {#if kind === "albums"}{#each here as a (a.id)}<AlbumCard album={a} note={`${a.artist} · ${count(a.songs, "song")}`} />{/each}
