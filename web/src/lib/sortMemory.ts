@@ -2,7 +2,7 @@
 // the answers). One choice per kind of view, except playlists: each remembers its own (owner, 2026-12-15).
 import { orders, type Choice, type ListKind, type Order } from "./view.ts";
 
-export type SortView = "artist" | "album" | "playlist" | "playlists" | "search" | "history" | "loved" | "device" | "downloads";
+export type SortView = "artist" | "album" | "playlist" | "playlists" | "search" | "history" | "loved" | "device" | "downloads" | "genres" | "composers";
 
 /** A list whose order is remembered: a kind of view, or one playlist. */
 export type SortPlace = Exclude<SortView, "playlist"> | { playlist: string };
@@ -11,13 +11,13 @@ export type SortPlace = Exclude<SortView, "playlist"> | { playlist: string };
 export type Kept = Partial<Record<string, unknown>>;
 
 /** The view's list: its orders and their names are client-core's (view.ts, shared with the terminal and the apps). */
-export const listOf = (at: SortPlace): ListKind => (typeof at === "string" ? at : "playlist");
+export const listOf = (at: SortPlace): ListKind => (typeof at !== "string" ? "playlist" : at === "genres" || at === "composers" ? "playlists" : at);
 
 /** Orders whose value the web's rows don't carry. */
-const without = (list: ListKind): readonly Order[] => (list === "artist" ? ["songs"] : []);
+const without = (at: SortPlace): readonly Order[] => (at === "artist" ? ["songs"] : at === "genres" || at === "composers" ? ["added", "made", "owner"] : []);
 
 /** The orders this list offers, its usual one first. */
-export const ordersOf = (at: SortPlace): readonly Order[] => orders(listOf(at)).filter((o) => !without(listOf(at)).includes(o));
+export const ordersOf = (at: SortPlace): readonly Order[] => orders(listOf(at)).filter((o) => !without(at).includes(o));
 
 /** Never `playlist` alone: the choice all playlists shared until 2026-12-15 is left unread. */
 const slot = (at: SortPlace): string => (typeof at === "string" ? at : `playlist:${at.playlist}`);

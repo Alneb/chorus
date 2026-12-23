@@ -133,6 +133,9 @@ struct Refused {
     times: u32,
     /// Nobody asks before then.
     until: Option<UnixMs>,
+    /// One was let through since, to find out whether it answers again.
+    #[serde(default)]
+    trying: bool,
 }
 
 /// The budget at one moment. Pure.
@@ -245,8 +248,9 @@ impl State {
             Who::Itself => count.itself += 1,
         }
         // While it is refused, one at a time finds out whether it answers again.
-        if self.refused(what).times > 0 {
-            self.refused(what).until = Some(after(now, AGAIN_AFTER[0]));
+        let r = self.refused(what);
+        if r.times > 0 {
+            (r.until, r.trying) = (Some(after(now, AGAIN_AFTER[0])), true);
         }
         Says::Go
     }
@@ -258,11 +262,13 @@ impl State {
         }
         self.refused_at = Some(now);
         self.why = Some(crate::http::clip(why));
+        // Calls that were under way together are refused together: one refusal, one pause.
         let r = self.refused(what);
-        let step = usize::try_from(r.times).unwrap_or(usize::MAX).min(AGAIN_AFTER.len() - 1);
-        r.times = r.times.saturating_add(1);
-        r.until = Some(after(now, AGAIN_AFTER[step]));
-        // Calls that were under way together are refused together: one pause.
+        if r.trying || r.until.is_none_or(|t| t <= now) {
+            let step = usize::try_from(r.times).unwrap_or(usize::MAX).min(AGAIN_AFTER.len() - 1);
+            *r =
+                Refused { times: r.times.saturating_add(1), until: Some(after(now, AGAIN_AFTER[step])), trying: false };
+        }
         if self.paused_until.is_none_or(|t| t <= now) {
             let pause = PAUSE.saturating_mul(1 << self.pauses.min(8)).min(PAUSE_MOST);
             self.pauses = self.pauses.saturating_add(1);
@@ -423,6 +429,17 @@ mod tests {
         assert_eq!(s.ask(at(2), Who::Itself, What::Look), Says::No(at(30)), "one pause for calls refused together");
         s.told_off(at(31), What::Play, "not a bot");
         assert_eq!(s.ask(at(40), Who::Itself, What::Look), Says::No(at(91)));
+    }
+
+    #[test]
+    fn plays_refused_together_wait_as_after_one() {
+        let mut s = State::default();
+        for _ in 0..5 {
+            s.told_off(at(0), What::Play, "not a bot");
+        }
+        assert_eq!(s.ask(at(1), Who::Person, What::Play), Says::Go, "a minute, not half an hour");
+        s.told_off(at(1), What::Play, "not a bot");
+        assert_eq!(s.ask(at(2), Who::Person, What::Play), Says::No(at(3)), "the one that tried counts");
     }
 
     #[test]

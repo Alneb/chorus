@@ -264,6 +264,18 @@ def a_playlist(p: Phone) -> None:
 
 
 @step
+def a_playlist_with_a_song_nobody_could_tell(p: Phone) -> None:
+    library(p)
+    p.tap("Playlists")
+    p.tap("From elsewhere")
+    p.see("Slow Tide")
+    look(p, "playlist-gap")
+    p.tap("More about Slow Tide")
+    p.see("Find it and play")
+    look(p, "playlist-gap-menu")
+
+
+@step
 def a_smart_playlist(p: Phone) -> None:
     library(p)
     p.tap("Playlists")
@@ -331,6 +343,11 @@ def how_a_list_is_looked_at(p: Phone) -> None:
     library_tab(p, "Songs")
     p.see("Letters")
     look(p, "library-letters")
+    library_tab(p, "Genres")
+    p.tap("Name, A–Z")
+    p.tap("Number of songs, most first")
+    p.see("Number of songs, most first")
+    look(p, "library-genres-most")
     p.tap("Only what you love")
     look(p, "library-loved")
     p.tap("Only what you love")
@@ -360,7 +377,7 @@ def history_and_statistics(p: Phone) -> None:
     p.see("Statistics")
     look(p, "history")
     p.tap("Statistics")
-    p.see("Listens")
+    p.see("Week")
     look(p, "statistics")
     p.tap("Loved and rated")
     time.sleep(3)

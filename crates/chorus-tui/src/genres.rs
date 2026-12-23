@@ -176,7 +176,8 @@ mod tests {
     use super::*;
 
     fn genre(n: u128, name: &str) -> Group {
-        GenreDto { id: GenreUid::from_u128(0x7e57_0000 + n), name: name.into(), songs: 2, albums: 1 }.into()
+        GenreDto { id: GenreUid::from_u128(0x7e57_0000 + n), name: name.into(), songs: 2, albums: 1, cover_url: None }
+            .into()
     }
 
     #[test]

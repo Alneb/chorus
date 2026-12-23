@@ -5,8 +5,10 @@ use chorus_domain::change::Change;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, UserId};
 use chorus_domain::lyrics::{Language, LyricsKind, LyricsSource};
+use serde_json::{Map, Value, json};
 
 use crate::lyrics::StoredLyrics;
+use crate::merge::Step;
 use crate::{Result, Store, StoreError, WriteTx};
 
 /// The furthest the lines can be moved, either way.
@@ -113,5 +115,78 @@ impl WriteTx {
             .execute(self.conn())
             .await?;
         Ok(())
+    }
+
+    /// Before `from` is merged into `into`: where a person chose a version for both, the survivor's stands
+    /// first, and the other keeps how far its lines were moved.
+    pub(crate) async fn choose_one_lyrics(&mut self, from: i64, into: i64, steps: &mut Vec<Step>) -> Result<()> {
+        let both: Vec<(i64, String, String, String)> = sqlx::query_as(
+            "UPDATE lyrics_say SET chosen = 0 WHERE recording_id = ?1 AND chosen = 1 AND offset_ms <> 0
+               AND user_id IN (SELECT user_id FROM lyrics_say WHERE recording_id = ?2 AND chosen = 1)
+             RETURNING user_id, source, kind, language",
+        )
+        .bind(from)
+        .bind(into)
+        .fetch_all(self.conn())
+        .await?;
+        for (user, source, kind, language) in both {
+            let key = [
+                ("user_id", json!(user)),
+                ("recording_id", json!(from)),
+                ("source", json!(source)),
+                ("kind", json!(kind)),
+                ("language", json!(language)),
+            ];
+            let row = |columns: &[(&str, Value)]| -> Map<String, Value> {
+                columns.iter().map(|(c, v)| ((*c).to_owned(), v.clone())).collect()
+            };
+            steps.push(Step::Updated {
+                table: "lyrics_say".into(),
+                key: row(&key),
+                before: row(&[("chosen", json!(1))]),
+            });
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+
+    use crate::merge::tests::dump;
+    use crate::merge::{Actor, Decision, MergeKind};
+    use crate::testutil::{add_file, file, store};
+
+    #[tokio::test]
+    async fn moved_lines_stay_moved_when_two_songs_become_one() {
+        let (store, _dir) = store().await;
+        let (a, _) = add_file(&store, &file("a/1.opus", "Archangel", 1, Codec::Opus)).await;
+        let (b, _) = add_file(&store, &file("b/2.opus", "Near Dark", 2, Codec::Opus)).await;
+        let mut tx = store.write().await.unwrap();
+        let me = tx.create_user(&chorus_domain::user::UserName::parse("me").unwrap(), false).await.unwrap();
+        for (song, source, offset) in [(a, "file", 0), (b, "lrclib", 700)] {
+            sqlx::query("INSERT INTO lyrics_say VALUES (?, ?, ?, 'original', '', ?, 1)")
+                .bind(me.raw())
+                .bind(song.raw())
+                .bind(source)
+                .bind(offset)
+                .execute(tx.conn())
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+        let before = dump(&store).await;
+        let mut tx = store.write().await.unwrap();
+        let why = Decision::by_hand(&Actor::Auto);
+        let event = tx.merge(MergeKind::Recording, b.raw(), a.raw(), &why).await.unwrap();
+        tx.commit().await.unwrap();
+        let says = store.lyrics_says(me, a).await.unwrap();
+        let says: Vec<_> = says.iter().map(|s| (s.source.as_str(), s.offset_ms, s.chosen)).collect();
+        assert_eq!(says, [("file", 0, true), ("lrclib", 700, false)]);
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(dump(&store).await, before);
     }
 }

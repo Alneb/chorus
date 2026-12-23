@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,10 @@ import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.launch
@@ -167,6 +172,20 @@ fun Quiet(says: String, modifier: Modifier = Modifier, on: Boolean = false, glyp
   }
 }
 
+/** One of a few, in a row that scrolls sideways: the chosen one is brought to where it can be read whole. */
+@Composable
+fun Chips(says: List<String>, on: Int, modifier: Modifier = Modifier, choose: (Int) -> Unit) {
+  val scroll = rememberScrollState()
+  var middle by remember { mutableIntStateOf(0) }
+  LaunchedEffect(on, middle) { if (middle > 0) scroll.animateScrollTo(middle - scroll.viewportSize / 2) }
+  Row(Modifier.horizontalScroll(scroll).padding(horizontal = GUTTER).then(modifier), Arrangement.spacedBy(8.dp)) {
+    says.forEachIndexed { i, it ->
+      val place = if (i == on) Modifier.onPlaced { at -> middle = at.positionInParent().x.toInt() + at.size.width / 2 } else Modifier
+      Quiet(it, place, on = i == on) { choose(i) }
+    }
+  }
+}
+
 /** A row of any list: a picture, two lines, and what is at its end. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -249,7 +268,7 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
 @Composable
 fun From(song: Song) {
   val soft = LocalColours.current.soft
-  if (song.here) Drawn(Glyph.KEEP, "On this phone", size = 15.dp, tint = soft)
+  if (song.here) Drawn(Glyph.KEPT, "On this phone", size = 15.dp, tint = soft)
   else if (song.pinned || song.keptWith != null) Drawn(Glyph.KEEP, "Downloading to this phone", size = 15.dp, tint = LocalColours.current.rest)
   if (song.streams == null) Drawn(Glyph.DISC, "A file on your server", size = 15.dp, tint = soft)
   else if (song.own == Own.COMING) Drawn(Glyph.GET, "Downloading to the server", size = 15.dp, tint = LocalColours.current.accent)
@@ -270,7 +289,7 @@ fun FromMark(song: Song, away: Boolean, says: Boolean) {
   val streams = song.streams != null
   val here = song.here && !away
   Drawn(
-    if (here) Glyph.KEEP else if (streams) Glyph.STREAM else Glyph.DISC,
+    if (here) Glyph.KEPT else if (streams) Glyph.STREAM else Glyph.DISC,
     if (says) "Plays from: ${fromWords(song, away)}" else null,
     size = 15.dp,
     tint = if (streams && !here) LocalColours.current.accent else LocalColours.current.soft,
@@ -318,7 +337,7 @@ fun keepChoice(song: Song, model: Model): Choice {
   val with = song.keptWith
   return when {
     song.pinned -> Choice(Glyph.KEEP, if (song.here) "Remove from this phone" else "Downloading to this phone: stop", fill = true, group = Group.LIBRARY) { model.keep(place, false) }
-    with != null -> Choice(Glyph.KEEP, "On this phone with “$with”", on = false, group = Group.LIBRARY) {}
+    with != null -> Choice(Glyph.KEPT, "On this phone with “$with”", on = false, group = Group.LIBRARY) {}
     else -> Choice(Glyph.KEEP, "Download to this phone", group = Group.LIBRARY) { model.keep(place, true) }
   }
 }

@@ -158,9 +158,10 @@ impl Whole<'_> {
         if alone.is_empty() {
             return Ok(false);
         }
+        let listed: Vec<&str> = album.tracks.iter().map(|t| t.title.as_str()).collect();
         let mut tx = self.store.write().await?;
         for stream in &alone {
-            tx.materialise_stream(stream).await?;
+            tx.materialise_listed(stream, &listed).await?;
         }
         tx.settle_library().await?;
         tx.commit().await?;
@@ -205,9 +206,10 @@ impl Whole<'_> {
     /// Give the streams their place, in one step, and love the album they are on if `love`.
     async fn place(&self, album: &FullAlbum, parts: &Parts, user: UserId, love: bool) -> Result<Option<Id<Release>>> {
         let (title, mut here) = (album_key(&album.title), parts.here);
+        let listed: Vec<&str> = album.tracks.iter().map(|t| t.title.as_str()).collect();
         let mut tx = self.store.write().await?;
         for stream in &parts.streams {
-            let placed = tx.materialise_stream(stream).await?;
+            let placed = tx.materialise_listed(stream, &listed).await?;
             if here.is_none() {
                 let (release, name) = tx.release_of_track(placed.track).await?;
                 here = (album_key(&name) == title).then_some(release);

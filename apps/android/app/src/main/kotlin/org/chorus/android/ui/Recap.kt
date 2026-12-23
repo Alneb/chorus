@@ -1,9 +1,6 @@
 package org.chorus.android.ui
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -68,13 +65,10 @@ fun RecapView() {
     }
   }
   Column(Modifier.fillMaxSize()) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = GUTTER), Arrangement.spacedBy(8.dp)) {
-      for (y in recapYears(first, today.year)) Quiet("$y", on = y == year) { year = y; month = 0 }
-    }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = GUTTER, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-      Quiet("Whole year", on = month == 0) { month = 0 }
-      for (m in recapMonths(year, today)) Quiet(Month.of(m).getDisplayName(TextStyle.SHORT, Locale.ENGLISH), on = m == month) { month = m }
-    }
+    val years = recapYears(first, today.year)
+    if (years.size > 1) Chips(years.map { "$it" }, years.indexOf(year)) { year = years[it]; month = 0 }
+    val months = listOf(0) + recapMonths(year, today)
+    Chips(months.map { if (it == 0) "Whole year" else Month.of(it).getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }, months.indexOf(month), Modifier.padding(vertical = 8.dp)) { month = months[it] }
     problem?.let { return@Column Message("Your year isn't here", it, "Try again") { again++ } }
     val r = recap ?: return@Column
     if (r.says.isEmpty()) return@Column Message("Nothing was played then", "Choose another year or month.", null) {}

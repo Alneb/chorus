@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -138,7 +143,11 @@ private fun Parts(cover: String?, heard: Heard, sheets: PlayerSheets, status: St
   val (above, below) = fading(top.panel) to fading(low.panel)
   // Under the full player, its colours.
   if (sheets.player.open) coloursOf(playing, theme).panel.let { SystemBars(it, it) } else SystemBars(top.panel, tabs.panel)
-  Column(Modifier.fillMaxSize().ground(below).unread(sheets.player)) {
+  // Over the keyboard, so the last row of a search can be reached; the tabs make room for it.
+  val keyboard = WindowInsets.ime
+  val density = LocalDensity.current
+  val typing by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > with(density) { KEYBOARD.roundToPx() } } }
+  Column(Modifier.fillMaxSize().ground(below).unread(sheets.player).imePadding()) {
     val shape = if (lines) RectangleShape else RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
     Column(Modifier.weight(1f).clip(shape).background(theme.panel)) {
       Box(Modifier.fillMaxWidth().ground(above).statusBarsPadding())
@@ -151,7 +160,7 @@ private fun Parts(cover: String?, heard: Heard, sheets: PlayerSheets, status: St
       PickedBar()
       MiniPlayer(heard, sheets)
     }
-    In(tabs) { Tabs(nav, if (lines) Modifier.background(tabs.panel) else Modifier) }
+    if (!typing) In(tabs) { Tabs(nav, if (lines) Modifier.background(tabs.panel) else Modifier) }
   }
 }
 
@@ -224,6 +233,9 @@ private fun Pages(nav: Nav) {
     }
   }
 }
+
+/** Lower than this it is only the bar of a keyboard that is plugged in. */
+private val KEYBOARD = 120.dp
 
 private val TABS = listOf(
   Triple(Screen.Home, Glyph.HOME, "Home"),

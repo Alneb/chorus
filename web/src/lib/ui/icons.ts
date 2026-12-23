@@ -55,6 +55,7 @@ export const ICONS = {
   info: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 11v5M12 8h.01",
   full: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   keep: "M12 3v11M7 9l5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3",
+  kept: "M7 9.5l4 4 7-8M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3",
 } as const;
 
 export type IconName = keyof typeof ICONS;

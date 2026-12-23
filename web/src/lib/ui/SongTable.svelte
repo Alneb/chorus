@@ -17,6 +17,7 @@
   import { all, movedTo, NONE, pick, target, within, type Selection } from "../actions/selection";
   import { can, openMenu, runHere } from "./actions";
   import { drag } from "./drag.svelte";
+  import type { Gap } from "./gap";
   import Beat from "./Beat.svelte";
   import Cover from "./Cover.svelte";
   import Latin from "./Latin.svelte";
@@ -32,7 +33,7 @@
   import To from "./To.svelte";
 
   interface Props {
-    tracks: readonly Track[];
+    tracks: readonly (Track | Gap)[];
     columns?: readonly Column[];
     /** The album's own numbers instead of the place in this list. */
     numbered?: boolean;
@@ -51,6 +52,14 @@
   }
   const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot, place = () => ({ in: "list" }), move, insert, doubt }: Props = $props();
 
+  const isGap = (t: Track | Gap): t is Gap => "gap" in t;
+  const songs = $derived(tracks.filter((t): t is Track => !isGap(t)));
+  function start(i: number): void {
+    const t = tracks[i];
+    if (t !== undefined && isGap(t)) t.play();
+    else play(i);
+  }
+
   let width = $state(0);
   const mouse = new MediaQuery("pointer: fine");
   const narrow = $derived(width > 0 && width < 560);
@@ -58,13 +67,13 @@
   /** The first to go when it gets tight: a song's name comes before its year and its format. */
   const left = $derived<readonly Column[]>(narrow ? ["album", "year", "format"] : width < 680 ? ["year", "format"] : width < 760 ? ["year"] : []);
   const shown = $derived(columns.filter((c) => !left.includes(c)));
-  const playing = $derived(playingRows(tracks, player.track?.id, player.played.at(-1)?.track, player.following[0]?.track));
+  const playing = $derived(playingRows<string>(tracks, player.track?.id, player.played.at(-1)?.track, player.following[0]?.track));
   /** The format every song here has: said once, at the head, instead of on each row. */
   const same = $derived.by(() => {
-    const [one] = tracks;
-    if (one === undefined || tracks.length < 2 || !shown.includes("format")) return undefined;
+    const [one] = songs;
+    if (one === undefined || songs.length < 2 || !shown.includes("format")) return undefined;
     const said = formatFrom(one);
-    return tracks.every((t) => t.streamed === one.streamed && formatFrom(t) === said) ? said : undefined;
+    return songs.every((t) => t.streamed === one.streamed && formatFrom(t) === said) ? said : undefined;
   });
   const has = (c: Column): boolean => shown.includes(c) && (c !== "format" || same === undefined);
   /** Picking by taps, begun from a row's menu; in the user's own order the rows then have handles. */
@@ -95,9 +104,12 @@
 
   /** The songs of these rows as one subject; one row plays from there in its list. */
   function subject(rows: readonly number[]): Extract<Subject, { kind: "songs" }> {
-    const picked = rows.flatMap((i) => (tracks[i] === undefined ? [] : [tracks[i]]));
+    const picked = rows.flatMap((i) => {
+      const t = tracks[i];
+      return t === undefined || isGap(t) ? [] : [t];
+    });
     const one = rows.length === 1 ? rows[0] : undefined;
-    return { kind: "songs", tracks: picked, place: place(rows), ...(one === undefined ? {} : { start: () => { play(one); }, pick: () => { picking = true; chosen = pick(NONE, one, { shift: false, toggle: false }); } }) };
+    return { kind: "songs", tracks: picked, place: place(rows), ...(one === undefined ? {} : { start: () => { start(one); }, pick: () => { picking = true; chosen = pick(NONE, one, { shift: false, toggle: false }); } }) };
   }
 
   /** The menu of a row, or of all picked rows when it is one of them. */
@@ -105,7 +117,9 @@
     const t = target(chosen, i);
     chosen = t.selection;
     active = i;
-    openMenu(e, subject(t.rows));
+    const row = tracks[i];
+    if (row !== undefined && isGap(row) && t.rows.length === 1) row.more?.(e);
+    else openMenu(e, subject(t.rows));
   }
 
   const pickedRows = $derived([...chosen.picked].toSorted((a, b) => a - b));
@@ -128,7 +142,7 @@
   function playOrPick(e: MouseEvent, i: number): void {
     if (picking || e.shiftKey || e.ctrlKey || e.metaKey) return;
     e.stopPropagation();
-    play(i);
+    start(i);
   }
 
   /** A link in the row goes (links.ts). On a phone a tap plays, as every phone player does; Ctrl and
@@ -140,7 +154,7 @@
       return;
     }
     if (narrow && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
-      play(i);
+      start(i);
       return;
     }
     chosen = pick(chosen, i, mods(e));
@@ -184,6 +198,10 @@
       return;
     }
     const s = subject(chosen.picked.size > 0 ? pickedRows : [active]);
+    if (s.tracks.length === 0) {
+      if (e.key === "Enter") start(active);
+      return;
+    }
     const key = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && (key === "c" || key === "x")) {
       e.preventDefault();
@@ -253,7 +271,7 @@
   }
 
   $effect(() => {
-    learn(tracks);
+    learn(songs);
   });
 </script>
 
@@ -284,7 +302,7 @@
       <div
         class="row song-row"
         class:now
-        class:away={offline.available && !live.connected && !offline.has(t.id)}
+        class:away={offline.available && !live.connected && (isGap(t) || !offline.has(t.id))}
         class:picked={chosen.picked.has(i)}
         class:dragged={dragged.includes(i) || (order.from !== undefined && order.from !== i && chosen.picked.has(order.from) && chosen.picked.has(i))}
         class:row-held={order.from === i}
@@ -299,26 +317,37 @@
         style:translate={order.from === undefined ? undefined : `0 ${String(order.aside(i))}px`}
         onclick={(e) => { rowClick(e, i); }}
         oncontextmenu={(e) => { menuAt(e, i); }}
-        ondblclick={() => { if (!picking) play(i); }}
+        ondblclick={() => { if (!picking) start(i); }}
         onfocus={() => { active = i; }}
         onkeydown={keys}
-        {@attach swipe({ ways: { right: () => { queue(t); } }, share: 0.5, off: () => picking })}
+        {@attach swipe({ ways: { right: () => { if (!isGap(t)) queue(t); } }, share: 0.5, off: () => picking || isGap(t) })}
       >
         {#if !narrow || !has("cover")}
           <button type="button" class="no" tabindex="-1" aria-label="Play {t.title}" onclick={(e) => { playOrPick(e, i); }}>
             {#if now}
               <span class="sign"><Beat /></span>
             {:else}
-              <span class="n figures">{numbered ? (t.number ?? "–") : i + 1}</span>
+              <span class="n figures">{numbered && !isGap(t) ? (t.number ?? "–") : i + 1}</span>
             {/if}
             <span class="p"><Icon name="play" fill size={15} /></span>
           </button>
         {/if}
         {#if has("cover")}
           <button type="button" tabindex="-1" aria-label="Play {t.title}" onclick={(e) => { playOrPick(e, i); }}>
-            <Cover url={t.cover_url} name={t.album} size={40} />
+            <Cover url={isGap(t) ? undefined : t.cover_url} name={t.album === "" ? t.title : t.album} size={40} />
           </button>
         {/if}
+        {#if isGap(t)}
+          <span class="names">
+            <b class="title cut soft"><Title text={t.title} /></b>
+            <small class="cut">{[t.busy ? "Looking for it…" : "Not found", t.artist].filter((x) => x !== "").join(" · ")}</small>
+          </span>
+          {#if has("album")}<span class="soft cut">{t.album}</span>{/if}
+          {#if has("year")}<span></span>{/if}
+          {#if has("format")}<span></span>{/if}
+          <span></span>
+          {#if !narrow}<span class="end figures">{t.duration_ms === null ? "" : clock(t.duration_ms)}</span>{/if}
+        {:else}
         <span class="names">
           <span class="first">
             <To to={songTo(t.recording)} cut><b class="title"><Title text={t.title} /></b></To>
@@ -339,9 +368,12 @@
         {/if}
         <Heart of={{ kind: "recording", id: t.recording }} title={t.title} />
         {#if !narrow}<span class="end figures">{clock(t.duration_ms)}</span>{/if}
-        <button type="button" class="round dots" aria-label="More about {t.title}" tabindex="-1" onclick={(e) => { menuAt(e, i); }}>
-          <Icon name="more" />
-        </button>
+        {/if}
+        {#if isGap(t) && t.more === undefined}<span></span>{:else}
+          <button type="button" class="round dots" aria-label="More about {t.title}" tabindex="-1" onclick={(e) => { menuAt(e, i); }}>
+            <Icon name="more" />
+          </button>
+        {/if}
         {#if grips}<button type="button" class="grip" data-grip tabindex="-1" aria-label="Move {t.title}" onpointerdown={(e) => { order.grab(e, i); }} onclick={(e) => { e.stopPropagation(); }}><Icon name="grip" /></button>{/if}
       </div>
     {/each}

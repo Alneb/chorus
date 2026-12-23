@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use chorus_client_core::details::{self, Fact, SongPage, song_page};
+use chorus_client_core::details::{self, CopyDetail, Fact, SongPage, song_page};
 use chorus_domain::id::RecordingUid;
 use chorus_wire::catalog::OtherVersion;
 
@@ -95,12 +95,22 @@ impl Chorus {
     }
 }
 
+/// What each copy is called: several are told apart by the album each is from.
+fn copy_names(p: &SongPage) -> Vec<String> {
+    let name = |c: &CopyDetail| {
+        let on = p.appearances.iter().find(|a| Some(a.edition) == c.edition);
+        on.filter(|_| p.copies.len() > 1).map_or_else(|| c.label.clone(), |a| format!("{} · {}", c.label, a.label))
+    };
+    p.copies.iter().map(name).collect()
+}
+
 fn of(shelf: &Shelf, p: SongPage) -> Details {
     let here = |v: &OtherVersion| shelf.song(v.track?);
     let version = p.version.as_deref().unwrap_or("another");
     let told = |facts: Vec<Fact>| -> Vec<Told> {
-        facts.into_iter().map(|f| Told { label: f.label, value: f.value }).collect()
+        facts.into_iter().map(|f| Told { label: capital(&f.label), value: f.value }).collect()
     };
+    let names = copy_names(&p);
     Details {
         version_of: format!("{} version of", capital(version)),
         song: p.versions.iter().find(|v| v.is_song).and_then(here),
@@ -112,12 +122,53 @@ fn of(shelf: &Shelf, p: SongPage) -> Details {
         copies: p
             .copies
             .into_iter()
-            .map(|c| SongCopy { id: c.id.to_string(), name: c.label, facts: told(c.facts), chosen: c.pinned })
+            .zip(names)
+            .map(|(c, name)| SongCopy { id: c.id.to_string(), name, facts: told(c.facts), chosen: c.pinned })
             .collect(),
         albums: p
             .appearances
             .into_iter()
             .map(|a| Appears { place: Place::Album { id: a.group.to_string() }, name: a.label })
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_client_core::details::Appearance;
+    use chorus_domain::id::Uid;
+
+    use super::*;
+
+    #[test]
+    fn copies_of_one_format_are_told_apart_by_their_album() {
+        let copy = |n: u128, edition: Option<u128>| CopyDetail {
+            id: Uid::from_u128(n),
+            track: None,
+            pinned: false,
+            edition: edition.map(Uid::from_u128),
+            pinned_on_edition: false,
+            label: "FLAC".into(),
+            facts: Vec::new(),
+        };
+        let on = |n: u128, label: &str| Appearance {
+            group: Uid::from_u128(n),
+            edition: Uid::from_u128(n),
+            label: label.into(),
+        };
+        let mut page = SongPage {
+            id: Uid::from_u128(1),
+            title: "Morning".into(),
+            credit: "Someone".into(),
+            facts: Vec::new(),
+            credits: Vec::new(),
+            copies: vec![copy(1, Some(1)), copy(2, Some(2)), copy(3, None)],
+            appearances: vec![on(1, "Days · track 1"), on(2, "Best of · track 9")],
+            version: None,
+            versions: Vec::new(),
+        };
+        assert_eq!(copy_names(&page), ["FLAC · Days · track 1", "FLAC · Best of · track 9", "FLAC"]);
+        page.copies.truncate(1);
+        assert_eq!(copy_names(&page), ["FLAC"], "alone it needs no album");
     }
 }

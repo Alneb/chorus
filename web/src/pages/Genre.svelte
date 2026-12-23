@@ -1,10 +1,12 @@
 <script lang="ts">
   // A genre, or what a composer wrote.
   import { api, type Schemas } from "../lib/api/client";
-  import { composers, everything, genres, must, type Track } from "../lib/data";
+  import { artist, composers, everything, genres, must, type Track } from "../lib/data";
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
+  import { href } from "../lib/router.svelte";
+  import Cover from "../lib/ui/Cover.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
@@ -15,7 +17,7 @@
   const SIZE = 200;
   let tracks: Track[] = $state.raw([]);
   let done = false;
-  let loading = false;
+  let reading: Promise<void> | undefined;
   const page = async (offset: number): Promise<Track[]> => {
     const query = { limit: SIZE, offset };
     return of.page === "genre"
@@ -23,35 +25,43 @@
       : must(await api.GET("/api/composers/{id}/tracks", { params: { path: { id: of.id }, query } })).items;
   };
 
+  async function next(): Promise<void> {
+    const items = await page(tracks.length);
+    tracks = [...tracks, ...items];
+    done = items.length < SIZE;
+  }
+
+  /** The next page; whoever asks while it is read waits for the same one. */
   async function more(): Promise<void> {
-    if (loading || done) return;
-    loading = true;
-    try {
-      const items = await page(tracks.length);
-      tracks = [...tracks, ...items];
-      done = items.length < SIZE;
-    } finally {
-      loading = false;
-    }
+    if (!done) await (reading ??= next().finally(() => (reading = undefined)));
+  }
+
+  /** All of them, also those not read yet. */
+  async function play(): Promise<void> {
+    while (!done) await more();
+    player.play({ kind: "library" }, tracks.map((t) => t.id));
   }
 
   async function mix(genre: Schemas["GenreUid"]): Promise<void> {
     player.play({ kind: "mix" }, await everything(genre));
   }
 
-  const named = async (): Promise<{ name: string; songs: number; albums: number }> => {
+  /** `sings`: they have a page as an artist too. */
+  interface Head { name: string; songs: number; albums: number; picture_url?: string | null; sings: boolean }
+  const named = async (): Promise<Head> => {
     const g = of.page === "genre" ? (await genres()).find((x) => x.id === of.id) : (await composers()).find((x) => x.id === of.id);
     if (g === undefined) throw new Error(`no such ${of.page}`);
-    return g;
+    return { ...g, sings: of.page === "composer" && (await artist(of.id).then((a) => a.albums.length > 0, () => false)) };
   };
   const albums = async (id: Schemas["GenreUid"]): Promise<Schemas["AlbumDto"][]> => must(await api.GET("/api/genres/{id}/albums", { params: { path: { id }, query: { limit: 60 } } })).items;
 </script>
 
 <Load load={named}>
   {#snippet children(g)}
-    <PageHead title={g.name.charAt(0).toUpperCase() + g.name.slice(1)}>
+    {#snippet portrait()}<Cover url={g.picture_url} name={g.name} size={216} round />{/snippet}
+    <PageHead picture={g.picture_url ? portrait : undefined} title={g.name.charAt(0).toUpperCase() + g.name.slice(1)}>
       <p class="soft">{count(g.songs, "song")} · {count(g.albums, "album")}</p>
-      {#snippet acts()}<button type="button" class="go" onclick={() => { if (of.page === "genre") notices.attempt(mix(of.id)); else player.play({ kind: "library" }, tracks.map((t) => t.id)); }}><Icon name={of.page === "genre" ? "shuffle" : "play"} />{of.page === "genre" ? "Play a mix" : "Play"}</button>{/snippet}
+      {#snippet acts()}<button type="button" class="go" onclick={() => { notices.attempt(of.page === "genre" ? mix(of.id) : play()); }}><Icon name={of.page === "genre" ? "shuffle" : "play"} fill={of.page === "composer"} />{of.page === "genre" ? "Play a mix" : "Play"}</button>{#if of.page === "composer" && g.sings}<a class="quiet" title="Go to the artist" href={href({ page: "artist", id: of.id })}><Icon name="artists" />Go to the artist</a>{/if}{/snippet}
     </PageHead>
   {/snippet}
 </Load>

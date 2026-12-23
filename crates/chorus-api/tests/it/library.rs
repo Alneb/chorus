@@ -362,7 +362,12 @@ async fn a_genre_lists_its_songs_and_albums(app: &axum::Router, key: &str) {
     assert_eq!(read(format!("/api/genres/{id}/albums?limit=1")).await["items"][0]["name"], "Swim");
     let index = read("/api/genres/index".into()).await;
     let one = &index["genres"][0];
-    assert_eq!((&one["genre"], one["tracks"].as_array().map(Vec::len)), (&genres[0], Some(1)), "{index}");
+    assert_eq!((&one["genre"]["id"], one["tracks"].as_array().map(Vec::len)), (&genres[0]["id"], Some(1)), "{index}");
+    let album = &read(format!("/api/genres/{id}/albums")).await["items"][0];
+    let path = |url: &Value| url.as_str().and_then(|u| u.split('?').next()).map(str::to_owned);
+    assert!(path(&genres[0]["cover_url"]).is_some(), "{genres}");
+    assert_eq!(path(&genres[0]["cover_url"]), path(&album["cover_url"]), "a genre shows one of its albums");
+    assert_eq!(one["genre"]["cover_url"], Value::Null, "a signature would go stale in what a device keeps");
     let version = index["version"].as_str().unwrap();
     let same = read(format!("/api/genres/index?version={version}")).await;
     assert_eq!((&same["version"], &same["genres"]), (&index["version"], &Value::Null), "nothing new, nothing sent");

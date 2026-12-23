@@ -59,6 +59,7 @@ mod lyrics_say;
 mod merge;
 mod merge_marks;
 mod nameless;
+mod namesake;
 mod origin;
 mod packed;
 mod past_queue;
@@ -144,6 +145,7 @@ pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent, MergeKind,
     PlaylistEditRow, Separate, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
 };
+pub use namesake::MixedAlbum;
 pub use past_queue::PastQueue;
 pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseToPicture};
 pub use playlist::{

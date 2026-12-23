@@ -241,7 +241,7 @@ impl OfflineView {
     /// "120 songs · 4.1 GB · 12 to download".
     pub fn line(&self) -> String {
         if self.pins.is_empty() && self.here.is_empty() {
-            return "nothing kept on this device".to_owned();
+            return "nothing kept here yet".to_owned();
         }
         let plural = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
         let mut parts = vec![plural(self.here.len(), "song"), size_label(self.bytes)];
@@ -429,7 +429,7 @@ mod tests {
     #[test]
     fn the_line_counts_what_is_here_and_what_is_coming() {
         let mut v = OfflineView::default();
-        assert_eq!(v.line(), "nothing kept on this device");
+        assert_eq!(v.line(), "nothing kept here yet");
         v.pins.push(Pin::Loved);
         v.here = Arc::new([TrackUid::from_u128(1), TrackUid::from_u128(2)].into());
         v.bytes = 4_400_000_000;

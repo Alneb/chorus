@@ -1,61 +1,80 @@
 <script lang="ts">
-  // A playlist's song that has no place here yet, in the row of any other: playing it finds it. A
-  // best guess says so, and a person may say which song it really is.
+  // Which song a line of a playlist is, when nobody could tell: what the services have, or one of the library.
+  import { Dialog } from "bits-ui";
   import type { Schemas } from "../api/client";
-  import type { Entry, Track } from "../data";
+  import type { Entry } from "../data";
   import { clock, provider } from "../format";
   import { placed } from "../found";
   import { notices } from "../notices.svelte";
   import { find, match } from "../playlists";
   import Choose from "./tidy/Choose.svelte";
-  import StreamRow from "./StreamRow.svelte";
-  const { id, entry, mine }: { id: Schemas["PlaylistUid"]; entry: Entry; mine: boolean } = $props();
   type Offer = Schemas["RemoteHitDto"];
+  type Found = Awaited<ReturnType<typeof find>>;
+  /** `found`: what was asked already, else it is asked now. */
+  const { id, entry, found, mine, close }: { id: Schemas["PlaylistUid"]; entry: Entry; found?: Found | undefined; mine: boolean; close: () => void } = $props();
 
   const h = $derived(entry.hints);
-  let open = $state(false);
-  let offers: readonly Offer[] = $state.raw([]);
-  let said = $state("");
   const words = $derived([h.artist, h.title].filter((x) => typeof x === "string").join(" "));
+  const answer = $derived(found ?? find(id, entry.id));
 
   const ANSWERS: Record<Schemas["EntryLookup"], string> = {
-    found: "", unsure: "This is the best guess. Is it one of these?", no_name: "It has no title to look for: choose the song.",
+    found: "This is the best guess. Is it one of these?", unsure: "This is the best guess. Is it one of these?", no_name: "It has no title to look for: choose the song.",
     no_result: "No service has it: choose another song in its place.", no_provider: "No service answered. Try again later.",
   };
 
-  async function fetch(): Promise<Track | undefined> {
-    const found = await find(id, entry.id);
-    said = ANSWERS[found.outcome];
-    offers = found.offers;
-    if (found.track !== null && found.track !== undefined) return found.track;
-    const best = found.offers[0]?.hit;
-    if (best !== null && best !== undefined) return placed(best);
-    open = true;
-    return undefined;
+  async function take(o: Offer): Promise<void> {
+    if (o.hit === null || o.hit === undefined) return;
+    await match(id, entry.id, (await placed(o.hit)).recording);
+    close();
   }
 
-  async function take(o: Offer): Promise<void> {
-    if (o.hit !== null && o.hit !== undefined) await match(id, entry.id, (await placed(o.hit)).recording);
+  async function choose(song: Schemas["RecordingUid"]): Promise<void> {
+    await match(id, entry.id, song);
+    close();
   }
 </script>
 
-<StreamRow title={h.title ?? h.location ?? "Unnamed"} artists={h.artist ? [h.artist] : []} album={h.album} mark="some" cover={undefined}
-  length={h.duration_ms} {fetch} doubt={mine && said !== "" ? () => { open = !open; } : undefined} />
-{#if open}
-  <li>
-    <p role="status">{said}</p>
-    {#each offers as o (o.provider + o.provider_ref)}
-      <button type="button" class="pick" onclick={() => { notices.attempt(take(o)); }}><b class="cut">{o.title}</b><small class="cut">{o.artists.join(", ")} · {provider(o.provider)} · {clock(o.duration_ms)}</small></button>
-    {/each}
-    {#if mine}<Choose kind="recording" start={words} choose={(song) => { if (song.kind === "recording") notices.attempt(match(id, entry.id, song.id)); }} />{/if}
-  </li>
-{/if}
+<Dialog.Root bind:open={() => true, (open) => { if (!open) close(); }}>
+  <Dialog.Portal>
+    <Dialog.Overlay class="palette-behind" />
+    <Dialog.Content class="ask-dialog" aria-describedby={undefined}>
+      <div class="match">
+        <Dialog.Title level={2} class="ask-title">Which song is it?</Dialog.Title>
+        <p><b>{h.title ?? h.location ?? "Unnamed"}</b>{#if h.artist}<br />{h.artist}{/if}</p>
+        {#await answer}
+          <p class="soft" role="status">Looking for it…</p>
+        {:then f}
+          <p class="soft" role="status">{ANSWERS[f.outcome]}</p>
+          {#if mine && f.offers.length > 0}
+            <ul>
+              {#each f.offers as o (o.provider + o.provider_ref)}
+                <li><button type="button" class="pick" onclick={() => { notices.attempt(take(o)); }}><b class="cut">{o.title}</b><small class="cut">{o.artists.join(", ")} · {provider(o.provider)} · {clock(o.duration_ms)}</small></button></li>
+              {/each}
+            </ul>
+          {/if}
+        {:catch}
+          <p class="soft" role="status">The services can’t be asked now.</p>
+        {/await}
+        {#if mine}<Choose kind="recording" start={words} choose={(song) => { if (song.kind === "recording") notices.attempt(choose(song.id)); }} />{/if}
+        <div class="acts"><button type="button" class="quiet" onclick={close}>Close</button></div>
+      </div>
+    </Dialog.Content>
+  </Dialog.Portal>
+</Dialog.Root>
 
 <style>
-  li {
-    padding: 4px 10px 12px 64px;
+  .match {
+    display: grid;
+    gap: 14px;
+    max-height: 66vh;
+    padding: 24px;
+    overflow-y: auto;
   }
-  p {
+  .soft {
     color: var(--ink-soft);
+  }
+  .acts {
+    display: flex;
+    justify-content: flex-end;
   }
 </style>

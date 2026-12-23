@@ -21,7 +21,7 @@ use chorus_metadata::rules::release::{TrackFit, align};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::library::{AlbumFrom, EditionFacts, TagArtist, TagFacts};
+use crate::library::{AlbumFrom, EditionFacts, TagArtist, TagFacts, release_key};
 use crate::merge::{Actor, Decision, Step};
 use crate::{Result, Store, WriteTx};
 
@@ -86,25 +86,26 @@ pub struct Numbered {
 }
 
 #[derive(sqlx::FromRow)]
-struct Row {
-    id: i64,
-    recording: i64,
-    medium: i64,
-    disc: i64,
-    position: Option<i64>,
-    number: Option<String>,
-    title: String,
-    ms: Option<i64>,
-    mbid: Option<String>,
-    isrc: Option<String>,
-    credit: i64,
-    artist: Option<i64>,
+pub(crate) struct Row {
+    pub(crate) id: i64,
+    pub(crate) recording: i64,
+    pub(crate) medium: i64,
+    pub(crate) disc: i64,
+    pub(crate) position: Option<i64>,
+    pub(crate) number: Option<String>,
+    pub(crate) title: String,
+    pub(crate) ms: Option<i64>,
+    pub(crate) mbid: Option<String>,
+    pub(crate) isrc: Option<String>,
+    pub(crate) credit: i64,
+    pub(crate) artist: Option<i64>,
     /// No file, and nobody corrected it by hand.
-    loose: bool,
+    pub(crate) loose: bool,
+    pub(crate) filed: bool,
 }
 
 impl Row {
-    fn is_numbered(&self) -> bool {
+    pub(crate) fn is_numbered(&self) -> bool {
         self.position.is_some() || self.number.is_some()
     }
 
@@ -125,7 +126,7 @@ impl Row {
     }
 }
 
-fn same_title(a: &str, b: &str) -> bool {
+pub(crate) fn same_title(a: &str, b: &str) -> bool {
     let (a, b) = (Title::parse(a), Title::parse(b));
     a.core_key() == b.core_key() && a.version() == b.version()
 }
@@ -187,7 +188,7 @@ impl WriteTx {
             "INSERT INTO album_list (release_id, source, album, songs, asked_with, misses, looked_up_at, check_again_at)
              VALUES (?1, ?2, ?3, ?4, {SONGS_KEY} ?1), ?5, ?6, CASE WHEN ?5 = 0 THEN NULL ELSE ?6 + ?7 END)
              ON CONFLICT (release_id) DO UPDATE SET source = excluded.source, album = excluded.album, songs = excluded.songs,
-               asked_with = excluded.asked_with, numbered_with = NULL, looked_up_at = excluded.looked_up_at,
+               asked_with = excluded.asked_with, numbered_with = CASE WHEN excluded.songs IS NULL THEN album_list.numbered_with END, looked_up_at = excluded.looked_up_at,
                misses = CASE WHEN ?5 = 0 THEN 0 ELSE album_list.misses + 1 END,
                check_again_at = CASE WHEN ?5 = 0 THEN NULL ELSE ?6 + (?7 << min(album_list.misses, 3)) END"
         );
@@ -213,18 +214,21 @@ impl WriteTx {
         if rows.iter().all(Row::is_numbered) {
             return Ok(done);
         }
-        let kept: Option<(Option<String>, Option<String>)> =
-            sqlx::query_as("SELECT source, songs FROM album_list WHERE release_id = ?")
-                .bind(raw)
-                .fetch_optional(self.conn())
-                .await?;
+        let sql = format!(
+            "SELECT source, songs, numbered_with IS {SONGS_KEY} album_list.release_id) FROM album_list WHERE release_id = ?"
+        );
+        let kept: Option<(Option<String>, Option<String>, bool)> =
+            sqlx::query_as(audited(sql)).bind(raw).fetch_optional(self.conn()).await?;
+        if kept.as_ref().is_some_and(|k| k.2) {
+            return Ok(done);
+        }
         let mut steps = Vec::new();
         let discs: BTreeSet<i64> = rows.iter().map(|r| r.medium).collect();
+        let list: Vec<ListedSong> =
+            kept.as_ref().and_then(|k| k.1.as_deref()).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
         let gone = self.doubles_off(&rows, &mut steps).await?;
         done.moved = u32::try_from(gone.len()).unwrap_or(u32::MAX);
         let rows: Vec<Row> = rows.into_iter().filter(|r| !gone.contains(&r.id)).collect();
-        let list: Vec<ListedSong> =
-            kept.as_ref().and_then(|k| k.1.as_deref()).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
         for (row, disc, position) in places(&rows, &list) {
             let medium =
                 if i64::from(disc) == row.disc { row.medium } else { self.disc_of(raw, disc, &mut steps).await? };
@@ -250,26 +254,41 @@ impl WriteTx {
             let why =
                 Decision { actor: Actor::Auto, evidence: Vec::new(), confidence: None, scorer: None, features: None };
             let payload = json!({"entity": "release", "id": raw, "field": "numbers", "numbered": done.numbered,
-                "moved": done.moved, "unknown": done.unknown, "from": kept.and_then(|k| k.0)});
+                "moved": done.moved, "unknown": done.unknown, "from": kept.as_ref().and_then(|k| k.0.as_deref())});
             let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
             self.write_event(&crate::library::public_id(), "set_override", &why.actor, &payload, &why, Some(&undo))
                 .await?;
             self.record(Change::Release { id: release, op: Op::Upsert });
         }
-        // Undone by hand, it isn't done again until the album's songs change.
-        let sql =
-            format!("UPDATE album_list SET numbered_with = {SONGS_KEY} album_list.release_id) WHERE release_id = ?");
-        sqlx::query(audited(sql)).bind(raw).execute(self.conn()).await?;
+        if kept.is_some() {
+            self.note_numbered(release).await?;
+        }
         Ok(done)
     }
 
-    async fn rows_to_number(&mut self, release: i64) -> Result<Vec<Row>> {
+    /// The album's songs are as they should be for its list: nothing is done again, not even what somebody
+    /// undid, until they change or another list is known.
+    pub(crate) async fn note_numbered(&mut self, release: Id<Release>) -> Result<()> {
+        let raw = release.raw();
+        let sql = format!(
+            "INSERT OR IGNORE INTO album_list (release_id, asked_with, misses, looked_up_at, check_again_at)
+             SELECT id, {SONGS_KEY} release.id), 0, ?2, ?2 FROM release WHERE id = ?1"
+        );
+        sqlx::query(audited(sql)).bind(raw).bind(self.now().0).execute(self.conn()).await?;
+        let sql =
+            format!("UPDATE album_list SET numbered_with = {SONGS_KEY} album_list.release_id) WHERE release_id = ?");
+        sqlx::query(audited(sql)).bind(raw).execute(self.conn()).await?;
+        Ok(())
+    }
+
+    pub(crate) async fn rows_to_number(&mut self, release: i64) -> Result<Vec<Row>> {
         Ok(sqlx::query_as(
             "SELECT t.id, t.recording_id AS recording, t.medium_id AS medium, m.position AS disc, t.position, t.number, t.title,
                     ifnull(t.duration_ms, rec.duration_ms) AS ms, rec.mbid, rec.isrc, t.credit_id AS credit,
                     (SELECT p.artist_id FROM artist_credit_part p WHERE p.credit_id = t.credit_id AND p.position = 0) AS artist,
                     NOT EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind <> 'remote')
-                      AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'track' AND o.id = t.id) AS loose
+                      AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'track' AND o.id = t.id) AS loose,
+                    EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind <> 'remote') AS filed
              FROM track t JOIN medium m ON m.id = t.medium_id JOIN recording rec ON rec.id = t.recording_id
              WHERE t.release_id = ?
                AND NOT EXISTS (SELECT 1 FROM recording_relation x WHERE x.from_recording = t.recording_id AND x.kind = 'medley_of')
@@ -326,26 +345,11 @@ impl WriteTx {
             .fetch_all(self.conn())
             .await?;
             let artists = parts.into_iter().map(|(name, join)| TagArtist { name, join, mbid: None }).collect();
-            let single = self.resolve_release(&single(&r.title, artists), None).await?;
-            let medium = self.disc_of(single.raw(), 1, steps).await?;
-            let moved = sqlx::query(
-                "UPDATE OR IGNORE track SET release_id = ?1, medium_id = ?2 WHERE id = ?3 AND release_id <> ?1",
-            )
-            .bind(single.raw())
-            .bind(medium)
-            .bind(r.id)
-            .execute(self.conn())
-            .await?;
-            if moved.rows_affected() == 0 {
+            let single = single(&r.title, artists);
+            let single = self.resolve_release(&single, None, release_key(&single)).await?;
+            if !self.stands_on(r, single, 1, steps).await? {
                 continue;
             }
-            let was: i64 = sqlx::query_scalar("SELECT release_id FROM medium WHERE id = ?")
-                .bind(r.medium)
-                .fetch_one(self.conn())
-                .await?;
-            let mut before = one("release_id", was);
-            before.insert("medium_id".into(), json!(r.medium));
-            steps.push(Step::Updated { table: "track".into(), key: one("id", r.id), before });
             let (other, of) = (Id::from_raw(r.recording), Id::from_raw(song.recording));
             if self.relate_other(other, of).await? {
                 let mut key = one("from_recording", r.recording);
@@ -358,6 +362,36 @@ impl WriteTx {
             gone.insert(r.id);
         }
         Ok(gone)
+    }
+
+    /// The track `r` goes to `release`. `false`: that has its song already.
+    pub(crate) async fn stands_on(
+        &mut self,
+        r: &Row,
+        release: Id<Release>,
+        disc: u32,
+        steps: &mut Vec<Step>,
+    ) -> Result<bool> {
+        let medium = self.disc_of(release.raw(), disc, steps).await?;
+        let moved = sqlx::query(
+            "UPDATE OR IGNORE track SET release_id = ?1, medium_id = ?2 WHERE id = ?3 AND release_id <> ?1",
+        )
+        .bind(release.raw())
+        .bind(medium)
+        .bind(r.id)
+        .execute(self.conn())
+        .await?;
+        if moved.rows_affected() == 0 {
+            return Ok(false);
+        }
+        let was: i64 = sqlx::query_scalar("SELECT release_id FROM medium WHERE id = ?")
+            .bind(r.medium)
+            .fetch_one(self.conn())
+            .await?;
+        let mut before = one("release_id", was);
+        before.insert("medium_id".into(), json!(r.medium));
+        steps.push(Step::Updated { table: "track".into(), key: one("id", r.id), before });
+        Ok(true)
     }
 
     async fn disc_of(&mut self, release: i64, disc: u32, steps: &mut Vec<Step>) -> Result<i64> {
@@ -380,7 +414,7 @@ impl WriteTx {
 }
 
 /// A stream's own single.
-fn single(title: &str, artists: Vec<TagArtist>) -> TagFacts {
+pub(crate) fn single(title: &str, artists: Vec<TagArtist>) -> TagFacts {
     TagFacts {
         title: title.to_owned(),
         album: title.to_owned(),
@@ -485,5 +519,40 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(count(&store, "SELECT COUNT(*) FROM track WHERE position IS NULL").await, 2);
         assert_eq!(count(&store, "SELECT COUNT(*) FROM medium").await, 1);
+    }
+
+    /// A stream sent off its album comes back when somebody undoes it, and stays.
+    #[tokio::test]
+    async fn a_double_somebody_took_back_stays() {
+        use chorus_domain::stream::{ProviderId, StreamRef};
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        tx.materialise_stream(&crate::NewStream {
+            stream: StreamRef::parse(ProviderId::YtMusic, "4IJI6soiQhI").unwrap(),
+            title: "Cloudbusting".into(),
+            artists: vec![crate::testutil::artist("Kate Bush")],
+            album: Some("Hounds of Love".into()),
+            year: None,
+            duration: Some(chorus_domain::time::DurationMs(420_000)),
+            place: crate::TrackPlace::default(),
+        })
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        add_file(&store, &kate("L/3.opus", "Hounds of Love", "Cloudbusting", 309_000)).await;
+        let on_it = "SELECT COUNT(*) FROM track WHERE release_id = (SELECT MIN(id) FROM release)";
+        assert_eq!(count(&store, on_it).await, 2);
+        let release = Id::from_raw(count(&store, "SELECT MIN(id) FROM release").await);
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.number_from_list(release).await.unwrap().moved, 1);
+        tx.commit().await.unwrap();
+        let event = count(&store, "SELECT MAX(id) FROM event WHERE kind = 'set_override'").await;
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Auto).await.unwrap();
+        assert_eq!(tx.number_from_list(release).await.unwrap().moved, 0);
+        tx.put_album_list(release, None).await.unwrap();
+        assert_eq!(tx.number_from_list(release).await.unwrap().moved, 0, "nobody knows its list");
+        tx.commit().await.unwrap();
+        assert_eq!(count(&store, on_it).await, 2);
     }
 }

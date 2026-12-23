@@ -24,7 +24,7 @@ use chorus_domain::time::DurationMs;
 use chorus_domain::title::{Title, album_key, mentions_remaster};
 use chorus_domain::upload;
 
-use crate::library::{AlbumFrom, EditionFacts, TagArtist, TagFacts, public_id};
+use crate::library::{AlbumFrom, EditionFacts, TagArtist, TagFacts, public_id, release_key};
 use crate::merge::{Actor, Decision, MergeKind};
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -124,15 +124,21 @@ impl NewStream {
 impl WriteTx {
     /// Give a stream its place in the library (see the module docs).
     pub async fn materialise_stream(&mut self, s: &NewStream) -> Result<Materialised> {
+        self.materialise_listed(s, &[]).await
+    }
+
+    /// As [`Self::materialise_stream`], for a stream of an album whose songs are `listed`, by title. They
+    /// tell an album of ours from another one of the same artist and name.
+    pub async fn materialise_listed(&mut self, s: &NewStream, listed: &[&str]) -> Result<Materialised> {
         if s.artists.is_empty() {
             return Err(StoreError::Uncredited(s.stream.to_string()));
         }
         if let Some(known) = self.stream_copy(&s.stream).await? {
-            let track = self.onto_listed(s, known.track, false).await?;
+            let track = self.onto_listed(s, known.track, false, listed).await?;
             self.number_stream(s, track).await?;
             return Ok(Materialised { track, ..known });
         }
-        let (recording, track, placed) = self.place_stream(s, None).await?;
+        let (recording, track, placed) = self.place_stream(s, None, listed).await?;
         let copy = self.insert_stream_copy(s, recording, track).await?;
         self.record(Change::Assets { recording });
         self.number_stream(s, Id::from_raw(track)).await?;
@@ -145,6 +151,7 @@ impl WriteTx {
         &mut self,
         s: &NewStream,
         but: Option<Id<Recording>>,
+        listed: &[&str],
     ) -> Result<(Id<Recording>, i64, Placed)> {
         // An upload's text is read by the songs its artist is known to have, whatever its language.
         let read = match (&s.album, s.artists.first()) {
@@ -173,12 +180,12 @@ impl WriteTx {
             (self.resolve_recording(&facts, credit, s.duration).await?, Placed::New)
         };
         let track = if let Some(track) = self.track_of(recording).await? {
-            let track = self.onto_listed(s, Id::from_raw(track), true).await?;
+            let track = self.onto_listed(s, Id::from_raw(track), true, listed).await?;
             self.number_track(s, track).await?;
             track.raw()
         } else {
             let mut facts = facts;
-            let mut release = self.resolve_release(&facts, None).await?;
+            let mut release = self.release_of_stream(s, &facts, listed).await?;
             // The album has this song already, recorded or cut another way (a video, a single's cut):
             // this one is its version, on a single of its own, and no second song of the album.
             if s.album.is_some()
@@ -186,7 +193,7 @@ impl WriteTx {
                 && let Some(song) = self.has_song_titled(release, &facts.title, artist.raw(), recording).await?
             {
                 facts = NewStream { album: None, place: TrackPlace::default(), ..s.clone() }.facts();
-                release = self.resolve_release(&facts, None).await?;
+                release = self.resolve_release(&facts, None, release_key(&facts)).await?;
                 self.relate_other(recording, song).await?;
             }
             let credit = self.credit_for(&facts.artists, &artists).await?;
@@ -224,7 +231,7 @@ impl WriteTx {
     /// [`WriteTx::settle_library`] then clears what is left empty.
     pub async fn replace_stream(&mut self, s: &NewStream) -> Result<Option<Id<Recording>>> {
         let Some(was) = self.stream_copy(&s.stream).await? else { return Ok(None) };
-        let (recording, track, placed) = self.place_stream(s, Some(was.recording)).await?;
+        let (recording, track, placed) = self.place_stream(s, Some(was.recording), &[]).await?;
         if recording == was.recording {
             return Ok(None);
         }
@@ -260,7 +267,13 @@ impl WriteTx {
     /// the one it usually plays as, the single's the one for who opens the single. So a stream goes
     /// where its list has it, when that is the album and its song stood alone, or (a stream not here
     /// yet) the single of an album's song. Returns its track; a track left without a copy is gone.
-    async fn onto_listed(&mut self, s: &NewStream, track: Id<Track>, is_new: bool) -> Result<Id<Track>> {
+    async fn onto_listed(
+        &mut self,
+        s: &NewStream,
+        track: Id<Track>,
+        is_new: bool,
+        songs: &[&str],
+    ) -> Result<Id<Track>> {
         let Some(listed) = &s.album else { return Ok(track) };
         let raw = track.raw();
         let t = sqlx::query!(
@@ -278,7 +291,7 @@ impl WriteTx {
             return Ok(track);
         }
         let facts = TagFacts { title: t.title.clone(), ..s.facts() };
-        let release = self.resolve_release(&facts, None).await?;
+        let release = self.release_of_stream(s, &facts, songs).await?;
         if release == stands_on {
             return Ok(track);
         }

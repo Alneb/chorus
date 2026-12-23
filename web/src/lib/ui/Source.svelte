@@ -22,7 +22,7 @@
 </script>
 
 <span class="source" class:streamed={streamed !== null && streamed !== undefined} title={what} role="img" aria-label={what}>
-  <Icon name={streamed === null || streamed === undefined ? "disc" : "stream"} size={14} />{#if kept}<Icon name="keep" size={13} />{/if}
+  <Icon name={streamed === null || streamed === undefined ? "disc" : "stream"} size={14} />{#if kept}<Icon name="kept" size={13} />{/if}
   {#if named}<span class="cut">{streamed === null || streamed === undefined ? "Your file" : streamed === "some" ? "Streams" : provider(streamed)}</span>{/if}
 </span>
 

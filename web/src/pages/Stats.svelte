@@ -64,6 +64,7 @@
 </div>
   <Load on={changes.history} load={of(days)}>
     {#snippet children(s)}
+      {#if s.listens === 0}<p class="empty">Nothing was played then.</p>{:else}
       <dl>
         <div><dt>Listens</dt><dd>{s.listens.toLocaleString()}</dd></div>
         <div><dt>Time</dt><dd>{span(s.heard_ms)}</dd></div>
@@ -73,6 +74,7 @@
       </dl>
       {@render chart(inMonths(s) ? "Month by month" : "Day by day", dated(s))}
       {@render chart("Time of day", hourly(s))}
+      {/if}
     {/snippet}
   </Load>
   <div class="tops">
