@@ -169,14 +169,7 @@ impl WriteTx {
             (Id::from_raw(id), Placed::Attached)
         } else {
             let credit = self.credit_for(&facts.artists, &artists).await?;
-            let recording = match but {
-                Some(own) if self.goes_by(own, &facts).await? => own,
-                _ if s.album.is_none() && self.another_of_the_name(&facts, s.duration).await? => {
-                    self.new_recording(&facts, credit, s.duration).await?
-                }
-                _ => self.resolve_recording(&facts, credit, s.duration).await?,
-            };
-            (recording, Placed::New)
+            (self.recording_named(s, &facts, credit, but).await?, Placed::New)
         };
         let track = if let Some(track) = self.track_of(recording).await? {
             let track = self.onto_listed(s, Id::from_raw(track), true, listed).await?;
@@ -359,6 +352,26 @@ impl WriteTx {
             self.record(Change::Release { id: release, op: Op::Upsert });
         }
         Ok(())
+    }
+
+    /// The recording of a stream that was judged no song of ours: by its name, or a new one. One read again
+    /// (`but`) stays on its own.
+    async fn recording_named(
+        &mut self,
+        s: &NewStream,
+        facts: &TagFacts,
+        credit: i64,
+        but: Option<Id<Recording>>,
+    ) -> Result<Id<Recording>> {
+        if let Some(own) = but
+            && self.goes_by(own, facts).await?
+        {
+            return Ok(own);
+        }
+        if s.album.is_none() && self.another_of_the_name(facts, s.duration).await? {
+            return self.new_recording(facts, credit, s.duration).await;
+        }
+        self.resolve_recording(facts, credit, s.duration).await
     }
 
     /// Whether this recording has the very name these facts give.
