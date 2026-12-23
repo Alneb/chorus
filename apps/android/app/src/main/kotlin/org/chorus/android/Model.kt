@@ -28,10 +28,8 @@ import uniffi.chorus.Browsed
 import uniffi.chorus.Button
 import uniffi.chorus.Chorus
 import uniffi.chorus.Copying
-import uniffi.chorus.Far
 import uniffi.chorus.Folder
 import uniffi.chorus.Found
-import uniffi.chorus.Listed
 import uniffi.chorus.Listen
 import uniffi.chorus.Listener
 import uniffi.chorus.News
@@ -336,11 +334,6 @@ class Model(private val context: Context) : Listener {
     core.play(place, at, shuffle)?.let { said.value = it }
   }
 
-  /** Go to a row of the queue. */
-  fun jump(entry: ULong) {
-    core.jump(entry)?.let { said.value = it }
-  }
-
   /** Play a listen, looking for its song first when only its name is known. */
   fun play(listen: Listen) {
     val song = listen.song
@@ -378,64 +371,6 @@ class Model(private val context: Context) : Listener {
   fun dismiss(artist: String, on: Boolean) = attempt {
     core.dismiss(artist, on)
     offer.update { it.copy(gone = if (on) it.gone + artist else it.gone - artist) }
-  }
-
-  /** Play a list whose songs may not be here. `from`: the song tapped. */
-  fun playListed(songs: List<Listed>, from: Int?, shuffle: Boolean, place: Place? = null) {
-    val first = songs.getOrNull(from ?: 0) ?: return
-    if (first.play.startsWith("find ")) said.value = "Looking for ${first.title}…"
-    attempt { core.playListed(songs.map { it.play }, from?.toUInt(), shuffle, place)?.let { said.value = it } }
-  }
-
-  /** Give a listed song its place here, then go on with it. */
-  fun place(listed: Listed, then: (Song) -> Unit) = attempt {
-    val song = core.placeListed(listed.play)
-    withContext(Dispatchers.Main) { then(song) }
-  }
-
-  /** All of them that can be had, for the queue or a playlist. */
-  fun placeAll(songs: List<Listed>, then: (Place) -> Unit) = attempt {
-    val far = songs.count { it.song == null }
-    if (far > 0) said.value = "Looking for ${songs(far)}…"
-    var why: Trouble? = null
-    val ids = songs.mapNotNull { s ->
-      s.song?.id ?: try {
-        core.placeListed(s.play).id
-      } catch (e: Trouble) {
-        why = e
-        null
-      }
-    }
-    if (ids.isEmpty()) why?.let { throw it } ?: return@attempt
-    val left = songs.size - ids.size
-    withContext(Dispatchers.Main) { then(Place.Picked(ids)) }
-    if (left > 0) said.value = if (left == 1) "1 song of it couldn’t be found." else "$left songs of it couldn’t be found."
-  }
-
-  fun save(album: Far, then: () -> Unit) = attempt {
-    said.value = "Saving ${album.title}…"
-    said.value = core.saveFar(album.at)
-    withContext(Dispatchers.Main) { then() }
-  }
-
-  /** Play a mix around this song, album or artist. */
-  fun mix(place: Place) = attempt { if (!core.mix(place)) said.value = "Nothing like it is in your library." }
-
-  /** Into the queue, and a word that it is. */
-  fun enqueue(place: Place, next: Boolean, name: String) {
-    core.enqueue(place, next)
-    backTaking(if (next) "Plays next: $name" else "In the queue: $name")
-  }
-
-  /** Out of the queue, and a word with the way back. */
-  fun unqueue(entry: ULong, name: String) {
-    core.unqueue(entry)
-    backTaking("Out of the queue: $name")
-  }
-
-  fun clearQueued() {
-    core.clearQueued()
-    backTaking("What you queued is cleared")
   }
 
   /** Say what was done, and offer to take it back: `undo`, to the queue when nothing else is said. */
