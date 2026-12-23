@@ -12,11 +12,13 @@ use std::collections::HashMap;
 use chorus_domain::asset::{CopyKind, CopyStatus};
 use chorus_domain::audio::Codec;
 use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
+use chorus_domain::key::{KeyKind, sort_key};
 use chorus_domain::stream::ProviderId;
 use chorus_wire::catalog::{
     ArtistProfile, CopyDto, EditionPage, EditionTrackDto, MediumDto, RecordingPage, ReleaseGroupPage,
 };
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, SearchResult, TrackDto};
+use chorus_wire::settings::UserSettingsDto;
 
 use crate::format::credit;
 use crate::mirror::{DocKey, DocKind, Mirror};
@@ -163,7 +165,7 @@ pub async fn tracks(mirror: &Mirror, ids: &[TrackUid]) -> ReadResult<Vec<TrackDt
 
 /// One edition with the songs that can play.
 pub async fn album(mirror: &Mirror, id: ReleaseUid) -> ReadResult<AlbumPage> {
-    let page = mirror.release(id).await?;
+    let page = edition(mirror, id).await?.ok_or(ReadError::NotFound)?;
     let year = year(mirror, &page).await?;
     let mut tracks = Vec::new();
     for medium in &page.media {
@@ -177,6 +179,9 @@ pub async fn album(mirror: &Mirror, id: ReleaseUid) -> ReadResult<AlbumPage> {
 /// An artist with their albums, oldest first: those here, or with none here, those only streamed.
 pub async fn artist(mirror: &Mirror, id: ArtistUid) -> ReadResult<ArtistPage> {
     let profile = mirror.artist_profile(id).await?;
+    if profile.hidden {
+        return Err(ReadError::NotFound);
+    }
     let shown = profile.groups.iter().filter(|g| g.owned || !profile.owned);
     let mut albums = Vec::new();
     for group in shown {
@@ -193,8 +198,8 @@ async fn albums(mirror: &Mirror, order: Order, offset: u32, limit: Option<u32>) 
     let mut groups: Vec<ReleaseGroupPage> = mirror.list_all(DocKind::Group).await?;
     groups.retain(|g| g.group.owned);
     match order {
-        // As the mirror lists them.
-        Order::Name => {}
+        // The mirror breaks a tie by the album, the server by the edition it shows.
+        Order::Name => groups.sort_by_cached_key(|g| (g.group.title.to_ascii_lowercase(), shown(g))),
         Order::Newest => groups.sort_by_key(|g| std::cmp::Reverse(g.group.added_at)),
         Order::Artist => groups.sort_by_cached_key(|g| (credit(&g.group.credit).to_lowercase(), g.group.first_year)),
     }
@@ -208,17 +213,21 @@ async fn albums(mirror: &Mirror, order: Order, offset: u32, limit: Option<u32>) 
 
 async fn artists(mirror: &Mirror, offset: u32, limit: Option<u32>) -> ReadResult<Page<ArtistDto>> {
     let mut all: Vec<ArtistProfile> = mirror.list_all(DocKind::Artist).await?;
-    all.retain(|a| a.owned && a.groups.iter().any(|g| g.owned));
-    all.sort_by_cached_key(|a| a.sort_name.as_ref().unwrap_or(&a.name).to_lowercase());
+    all.retain(|a| a.owned && !a.hidden && a.groups.iter().any(|g| g.owned));
+    all.sort_by_cached_key(|a| (sort_key(&a.name, KeyKind::Artist), a.id));
     let limit = page_size(limit);
     let items = all.iter().skip(offset as usize).take(limit as usize).map(artist_dto).collect();
     Ok(Page { items, offset, limit, next: None })
 }
 
+/// The edition an album is shown by.
+fn shown(group: &ReleaseGroupPage) -> ReleaseUid {
+    group.default.edition.unwrap_or(group.default.rule_pick)
+}
+
 /// An album's card, of the edition it shows; `None` when that hasn't been mirrored yet.
 async fn front(mirror: &Mirror, group: &ReleaseGroupPage) -> ReadResult<Option<AlbumDto>> {
-    let edition = group.default.edition.unwrap_or(group.default.rule_pick);
-    let Some(page) = mirror.get::<EditionPage>(DocKey::Edition(edition)).await? else { return Ok(None) };
+    let Some(page) = edition(mirror, shown(group)).await? else { return Ok(None) };
     let year = year(mirror, &page).await?;
     Ok(Some(head(&page, year)))
 }
@@ -231,6 +240,28 @@ fn artist_dto(a: &ArtistProfile) -> ArtistDto {
         album_count: u32::try_from(albums).unwrap_or(u32::MAX),
         picture_url: None,
     }
+}
+
+/// An edition as these pages show it: without what somebody hid, also for a person whose mirror holds hidden rows.
+async fn edition(mirror: &Mirror, id: ReleaseUid) -> ReadResult<Option<EditionPage>> {
+    let Some(mut page) = mirror.get::<EditionPage>(DocKey::Edition(id)).await? else { return Ok(None) };
+    if page.edition.hidden {
+        return Ok(None);
+    }
+    let settings: Option<UserSettingsDto> = mirror.get(DocKey::Settings).await?;
+    if settings.is_some_and(|s| s.show_hidden) {
+        for medium in &mut page.media {
+            let mut shown = Vec::new();
+            for track in std::mem::take(&mut medium.tracks) {
+                let song = mirror.get::<RecordingPage>(DocKey::Recording(track.recording)).await?;
+                if !song.is_some_and(|s| s.hidden) {
+                    shown.push(track);
+                }
+            }
+            medium.tracks = shown;
+        }
+    }
+    Ok(Some(page))
 }
 
 fn head(page: &EditionPage, year: Option<i32>) -> AlbumDto {

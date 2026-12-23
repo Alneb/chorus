@@ -5,7 +5,7 @@ use chorus_wire::catalog::EditionPage;
 use chorus_wire::genres::{GenreDto, GenreSongs, shown_album};
 use chorus_wire::library::{AlbumDto, Page, TrackDto};
 
-use super::{head, tracks, year};
+use super::{edition, head, tracks, year};
 use crate::mirror::{DocKey, Mirror};
 use crate::reads::{ReadError, ReadResult, page_size};
 
@@ -51,7 +51,7 @@ pub async fn genre_albums(
     let mut items = Vec::new();
     for id in all.into_iter().skip(offset as usize).take(limit as usize) {
         // Taken out since: left out.
-        if let Some(page) = mirror.get::<EditionPage>(DocKey::Edition(id)).await? {
+        if let Some(page) = edition(mirror, id).await? {
             items.push(head(&page, year(mirror, &page).await?));
         }
     }

@@ -38,6 +38,7 @@ use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryTy
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_domain::title::{Title, album_core};
 
+use crate::MergeKind;
 pub use crate::album_from::AlbumFrom;
 use crate::claim::Placed;
 use crate::scan::ScanId;
@@ -482,6 +483,18 @@ impl WriteTx {
         let bitrate = f.bitrate_kbps.map(i64::from);
         let rate = f.sample_rate.map(i64::from);
         let channels = f.channels.map(i64::from);
+        // The album it was on has a song less, also when another file keeps the song there.
+        let left: Option<i64> = sqlx::query_scalar(
+            "SELECT t.release_id FROM copy c JOIN track t ON t.id = c.track_id
+             WHERE c.file_id = ? AND c.segment_start_ms IS NULL AND c.track_id <> ?",
+        )
+        .bind(file)
+        .bind(track)
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(release) = left {
+            self.record(Change::Release { id: Id::from_raw(release), op: Op::Upsert });
+        }
         let updated = sqlx::query!(
             "UPDATE copy SET recording_id = ?, track_id = ?, codec = ?, duration_ms = ?, bitrate_kbps = ?,
                              sample_rate = ?, channels = ?, has_lrc = ?, status = 'present',
@@ -1085,12 +1098,28 @@ impl WriteTx {
                 .execute(self.conn())
                 .await?
                 .rows_affected();
+        // What people marked such an album with goes with it, and their devices hear so.
+        let empty: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM release_group WHERE NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = release_group.id)",
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for group in empty {
+            self.record_marks(MergeKind::ReleaseGroup, group).await?;
+        }
         let groups = sqlx::query!(
             "DELETE FROM release_group WHERE NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = release_group.id)"
         )
         .execute(self.conn())
         .await?
         .rows_affected();
+        // Merging an edition into another album's left the album it came from showing that one (until 0.0.15).
+        sqlx::query(
+            "UPDATE release_group SET default_release_id = NULL, default_pinned = 0
+             WHERE (SELECT r.release_group_id FROM release r WHERE r.id = default_release_id) <> id",
+        )
+        .execute(self.conn())
+        .await?;
         let before: std::collections::HashMap<i64, Option<i64>> =
             sqlx::query!(r#"SELECT id AS "id!: i64", default_release_id AS "pick?: i64" FROM release_group"#)
                 .fetch_all(self.conn())
@@ -1525,6 +1554,26 @@ mod tests {
         tx.upsert_local_file(&first, scan).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(release_changes(&store, user, before).await, vec![]);
+
+        // A second file of a song is tagged as another album's: the song stays, by its first file.
+        let twin = |album: &str, mtime| {
+            let mut twin = file("Sync/a/02 (2).opus", "Two", 2, Codec::Opus);
+            twin.tags.album = album.to_owned();
+            twin.mtime = UnixMs(mtime);
+            twin
+        };
+        let mut tx = store.write().await.unwrap();
+        tx.upsert_local_file(&twin(&first.tags.album, 1), scan).await.unwrap();
+        tx.commit().await.unwrap();
+        let before = *store.subscribe().borrow();
+        let mut tx = store.write().await.unwrap();
+        tx.upsert_local_file(&twin("Elsewhere", 2), scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(release_changes(&store, user, before).await.contains(&upsert), "one file less");
+        let mut tx = store.write().await.unwrap();
+        sqlx::query("DELETE FROM file WHERE path LIKE '%(2).opus'").execute(tx.conn()).await.unwrap();
+        tx.settle_library().await.unwrap();
+        tx.commit().await.unwrap();
 
         // The second file disappears: its track is pruned, the release survives and is logged.
         let before = *store.subscribe().borrow();

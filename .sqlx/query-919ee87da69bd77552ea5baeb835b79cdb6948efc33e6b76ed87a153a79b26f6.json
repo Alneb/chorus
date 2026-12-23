@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT a.uuid AS \"uid!: String\", al.text AS \"name!: String\",\n                      COUNT(DISTINCT t.id) AS \"songs!: i64\", COUNT(DISTINCT t.release_id) AS \"albums!: i64\"\n               FROM credit_role c\n               JOIN artist a ON a.id = c.artist_id AND a.hidden = 0\n               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1\n               JOIN recording rec ON rec.id = c.recording_id AND rec.hidden = 0 AND rec.owned = 1\n               JOIN track t ON t.recording_id = rec.id\n               JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1\n               WHERE c.role = 'composer'\n               GROUP BY a.id ORDER BY al.sort_key COLLATE NOCASE, a.id",
+  "query": "SELECT a.uuid AS \"uid!: String\", al.text AS \"name!: String\",\n                      COUNT(DISTINCT t.id) AS \"songs!: i64\", COUNT(DISTINCT t.release_id) AS \"albums!: i64\"\n               FROM credit_role c\n               JOIN artist a ON a.id = c.artist_id AND a.hidden = 0\n               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1\n               JOIN recording rec ON rec.id = c.recording_id AND rec.hidden = 0 AND rec.owned = 1\n               JOIN track t ON t.recording_id = rec.id\n               JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1\n               WHERE c.role = 'composer'\n                 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)\n               GROUP BY a.id ORDER BY al.sort_key COLLATE NOCASE, a.id",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       false
     ]
   },
-  "hash": "425836859f34daa157d5085342700293caaf1e913f7678fc9f63fa72dadff4ec"
+  "hash": "919ee87da69bd77552ea5baeb835b79cdb6948efc33e6b76ed87a153a79b26f6"
 }

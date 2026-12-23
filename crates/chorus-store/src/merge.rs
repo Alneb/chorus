@@ -645,7 +645,12 @@ impl WriteTx {
             if g.editions == 1 {
                 self.merge_rows(MergeKind::ReleaseGroup, g.from_group, g.into_group, event, steps).await?;
             } else {
+                self.forget_default(g.from_group, &[from], steps).await?;
                 self.move_one(&OTHER_MOVES[1], from, g.from_group, g.into_group, steps).await?;
+                // The album it leaves has an edition less.
+                for left in self.release_ids_where("release_group_id", g.from_group).await? {
+                    self.record(Change::Release { id: Id::from_raw(left), op: Op::Upsert });
+                }
             }
         }
         let pairs = sqlx::query!(
@@ -963,6 +968,16 @@ impl WriteTx {
                 "release" => self.record(Change::Release { id: Id::from_raw(r.id), op: Op::Upsert }),
                 _ => self.record(Change::Recording { id: Id::from_raw(r.id), op: Op::Upsert }),
             }
+        }
+        // A song's page also names who wrote it.
+        let wrote: Vec<i64> = sqlx::query_scalar(
+            "SELECT DISTINCT recording_id FROM credit_role WHERE artist_id = ? AND recording_id IS NOT NULL",
+        )
+        .bind(artist)
+        .fetch_all(self.conn())
+        .await?;
+        for id in wrote {
+            self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
         }
         Ok(())
     }
@@ -1391,6 +1406,51 @@ pub(crate) mod tests {
         let kept: i64 =
             sqlx::query_scalar("SELECT COUNT(*) FROM external_id WHERE namespace = 'mb'").fetch_one(r).await.unwrap();
         assert_eq!(kept, 0, "the kept MBID goes with the undo");
+    }
+
+    /// The edition an album shows goes into one of another album: the album shows what it has left.
+    #[tokio::test]
+    async fn an_album_does_not_show_an_edition_that_went_to_another() {
+        let (store, _dir) = store().await;
+        for name in ["One", "Two", "Else"] {
+            let mut song = file(&format!("Sync/{name}/1.opus"), name, 1, Codec::Opus);
+            song.tags.album = name.into();
+            add_file(&store, &song).await;
+        }
+        let of = async |sql| sqlx::query_scalar::<_, i64>(sql).fetch_all(store.reader()).await.unwrap();
+        let (releases, groups) =
+            (of("SELECT id FROM release ORDER BY id").await, of("SELECT id FROM release_group ORDER BY id").await);
+        let mut tx = store.write().await.unwrap();
+        tx.merge(MergeKind::ReleaseGroup, groups[1], groups[0], &by_scan()).await.unwrap();
+        tx.settle_library().await.unwrap();
+        tx.commit().await.unwrap();
+        let shown = "SELECT default_release_id FROM release_group ORDER BY id";
+        assert_eq!(of(shown).await, [releases[0], releases[2]]);
+        let before = dump(&store).await;
+
+        let mut tx = store.write().await.unwrap();
+        let event = tx.merge(MergeKind::Release, releases[0], releases[2], &by_scan()).await.unwrap();
+        tx.commit().await.unwrap();
+        let strays = "SELECT g.id FROM release_group g JOIN release r ON r.id = g.default_release_id
+                      WHERE r.release_group_id <> g.id";
+        assert_eq!(of(strays).await, [0; 0]);
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(dump(&store).await, before);
+
+        // A library where that happened before: the next scan's end puts it right.
+        let mut tx = store.write().await.unwrap();
+        sqlx::query(
+            "UPDATE release_group SET default_release_id = ?1, default_pinned = 1 WHERE default_release_id <> ?1",
+        )
+        .bind(releases[2])
+        .execute(tx.conn())
+        .await
+        .unwrap();
+        tx.settle_library().await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(of(shown).await, [releases[0], releases[2]]);
     }
 
     /// Two recordings on one release: their tracks merge too, and the copies follow.

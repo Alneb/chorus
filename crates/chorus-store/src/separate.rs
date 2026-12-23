@@ -301,6 +301,23 @@ impl WriteTx {
         .await?;
         let into = self.own_id("release_group", into).await?;
         steps.push(Step::Inserted { table: "release_group".into(), keys: vec![obj(&[("id", json!(into))])] });
+        self.forget_default(from, releases, steps).await?;
+        for &r in releases {
+            let place = Place {
+                table: "release",
+                id: r,
+                entity: "release",
+                field: "release_group",
+                columns: vec![("release_group_id", json!(into))],
+                lock: Some(json!(into)),
+            };
+            self.set_field(&place, event, steps).await?;
+        }
+        Ok(into)
+    }
+
+    /// Before `releases` leave the album `from`: one of them doesn't stay the edition it shows, chosen or not.
+    pub(crate) async fn forget_default(&mut self, from: i64, releases: &[i64], steps: &mut Vec<Step>) -> Result<()> {
         let pinned = sqlx::query!(
             r#"SELECT default_release_id, default_pinned AS "pinned!: i64" FROM release_group WHERE id = ?"#,
             from
@@ -320,18 +337,7 @@ impl WriteTx {
                 .execute(self.conn())
                 .await?;
         }
-        for &r in releases {
-            let place = Place {
-                table: "release",
-                id: r,
-                entity: "release",
-                field: "release_group",
-                columns: vec![("release_group_id", json!(into))],
-                lock: Some(json!(into)),
-            };
-            self.set_field(&place, event, steps).await?;
-        }
-        Ok(into)
+        Ok(())
     }
 
     /// Re-point `table.column` from `from` to `into` on the rows whose `by` is in `ids`, logged.

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT g.id AS \"id!: i64\", g.uuid AS \"uid!: String\", g.name AS \"name!: String\",\n                      COUNT(DISTINCT t.id) AS \"songs!: i64\", COUNT(DISTINCT t.release_id) AS \"albums!: i64\"\n               FROM genre g\n               JOIN track_genre tg ON tg.genre_id = g.id\n               JOIN track t ON t.id = tg.track_id\n               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1\n               JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1\n               WHERE g.hidden = 0\n               GROUP BY g.id ORDER BY g.name COLLATE NOCASE, g.id",
+  "query": "SELECT g.id AS \"id!: i64\", g.uuid AS \"uid!: String\", g.name AS \"name!: String\",\n                      COUNT(DISTINCT t.id) AS \"songs!: i64\", COUNT(DISTINCT t.release_id) AS \"albums!: i64\"\n               FROM genre g\n               JOIN track_genre tg ON tg.genre_id = g.id\n               JOIN track t ON t.id = tg.track_id\n               JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1\n               JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1\n               WHERE g.hidden = 0\n                 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)\n               GROUP BY g.id ORDER BY g.name COLLATE NOCASE, g.id",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       false
     ]
   },
-  "hash": "356af6155258753813e499a70090d1523fcb6436b6e5dade4a11c5b2753b6a03"
+  "hash": "0c73403e3e934f1e89e88bf26f1e085e9dada01c3b6fb11fa7642793019c63df"
 }

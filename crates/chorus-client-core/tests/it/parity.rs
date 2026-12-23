@@ -160,7 +160,8 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
 ];
 
 /// The flat pages the mirror derives say what the server's do, but for what only it knows.
-async fn flat_pages_agree(api: &Api, mirror: &Mirror) -> Vec<String> {
+/// `genres`: also those, which the mirror asks for only now and then.
+pub(super) async fn flat_pages_agree(api: &Api, mirror: &Mirror, genres: bool) -> Vec<String> {
     let ids = ids_of(api, &Ids::default()).await;
     let mut paths: Vec<String> = vec![
         "/api/library/albums?order=name&limit=60".into(),
@@ -168,11 +169,9 @@ async fn flat_pages_agree(api: &Api, mirror: &Mirror) -> Vec<String> {
         "/api/composers".into(),
     ];
     let composers = api.composers().await.unwrap();
-    assert!(!composers.is_empty(), "the fixture has a composer");
     paths.extend(composers.iter().map(|c| format!("/api/composers/{}/tracks?offset=0&limit=50", c.id)));
-    let genres = api.genres().await.unwrap();
-    assert!(genres.len() > 1, "the fixture has genres: {genres:?}");
-    paths.push("/api/genres".into());
+    let genres = if genres { api.genres().await.unwrap() } else { Vec::new() };
+    paths.extend((!genres.is_empty()).then(|| "/api/genres".to_owned()));
     for g in &genres {
         paths.push(format!("/api/genres/{}/tracks?offset=0&limit=50", g.id));
         paths.push(format!("/api/genres/{}/albums?limit=50", g.id));
@@ -197,7 +196,11 @@ async fn flat_pages_agree(api: &Api, mirror: &Mirror) -> Vec<String> {
             Some(Ok(body)) => unsigned(serde_json::from_slice(&body).unwrap()),
             Some(Err(e)) => json!(format!("error: {e}")),
         };
-        if server != local {
+        // A song whose file is gone still has its page offline: this device may have kept it.
+        let kept = server["error"] == "track not found" && local["stream_url"].is_null();
+        // Both say it is not there, each in its own words.
+        let neither = local == "error: not found" && server["error"].as_str().is_some_and(|e| e.ends_with("not found"));
+        if server != local && !kept && !neither {
             d.push(format!("{path}:\n  server: {server}\n  local:  {local}"));
         }
     }
@@ -280,15 +283,15 @@ fn same<T: Serialize + Debug>(what: &str, server: &ReadResult<T>, mirror: &ReadR
 /// Every id the server shows, from its snapshot routes and playlist list, plus `extra` (merged-
 /// away and unknown ids, which must answer the same too).
 #[derive(Debug, Default)]
-struct Ids {
-    groups: BTreeSet<ReleaseGroupUid>,
-    releases: BTreeSet<ReleaseUid>,
-    recordings: BTreeSet<RecordingUid>,
-    artists: BTreeSet<ArtistUid>,
-    playlists: BTreeSet<PlaylistUid>,
+pub(super) struct Ids {
+    pub(super) groups: BTreeSet<ReleaseGroupUid>,
+    pub(super) releases: BTreeSet<ReleaseUid>,
+    pub(super) recordings: BTreeSet<RecordingUid>,
+    pub(super) artists: BTreeSet<ArtistUid>,
+    pub(super) playlists: BTreeSet<PlaylistUid>,
 }
 
-async fn ids_of(api: &Api, extra: &Ids) -> Ids {
+pub(super) async fn ids_of(api: &Api, extra: &Ids) -> Ids {
     let mut ids = Ids::default();
     ids.groups.extend(api.snapshot_release_groups(0, 200).await.unwrap().items.iter().map(|p| p.group.id));
     ids.releases.extend(api.snapshot_releases(0, 200).await.unwrap().items.iter().map(|p| p.edition.id));
@@ -304,7 +307,7 @@ async fn ids_of(api: &Api, extra: &Ids) -> Ids {
 }
 
 /// Every mirrored read, on both sides, for every id. Returns the differences.
-async fn compare(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
+pub(super) async fn compare(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
     let ids = ids_of(api, extra).await;
     let mut d = Vec::new();
     for (offset, limit) in [(0, None), (1, Some(1)), (0, Some(500)), (7, Some(3))] {
@@ -357,7 +360,7 @@ async fn compare(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
 
 /// The app's offline router (`reads::answer`, APP.md §3) answers every mirrored route, by its
 /// URL, as the server does: the same JSON, or a 404 for the same unknown ids.
-async fn routes_agree(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
+pub(super) async fn routes_agree(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
     let ids = ids_of(api, extra).await;
     let mut paths: Vec<String> = [
         "/api/library/release-groups",
@@ -479,7 +482,8 @@ async fn the_mirror_answers_like_the_server() {
     assert!(diffs.is_empty(), "after the snapshot:\n{}", diffs.join("\n"));
     let diffs = routes_agree(&api, &mirror, &none).await;
     assert!(diffs.is_empty(), "the offline router after the snapshot:\n{}", diffs.join("\n"));
-    let diffs = flat_pages_agree(&api, &mirror).await;
+    assert!(api.genres().await.unwrap().len() > 1 && !api.composers().await.unwrap().is_empty(), "the fixture's");
+    let diffs = flat_pages_agree(&api, &mirror, true).await;
     assert!(diffs.is_empty(), "the flat pages after the snapshot:\n{}", diffs.join("\n"));
 
     // Offline search (its own ranking, so no parity): titles, credited names, accents ignored,
