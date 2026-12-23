@@ -238,7 +238,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   }
   if (record || place is Place.Edition) add(Choice(Glyph.ALBUMS, "Which files play", group = Group.PLAY) { menus.files(model, place, page.title) })
   ownChoice(page.songs) { model.own(place) }?.let(::add)
-  if (keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { model.keep(place, !page.kept) })
+  if (keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { menus.keeping(place, page, model) })
   if (record) {
     add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.LIBRARY) { model.star(place, !page.starred) })
     if (place is Place.Artist) add(Choice(Glyph.CLOSE, if (page.refused) "No longer hated" else "Hate this artist", fill = page.refused, group = Group.LIBRARY) { model.refuse(place.id, page.title, !page.refused) })
@@ -270,6 +270,12 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
       menus.ask(Question.Sure("Delete ${page.title}?", "The songs stay in your library.", "Delete") { model.deletePlaylist(list.id) { if ((nav.stack.last() as? Screen.Open)?.place == place) nav.back() } })
     },
   )
+}
+
+/** Keep it on this phone, or no longer: what is here already goes only when that is meant, for getting it back takes the server and time. */
+private fun MenuHost.keeping(place: Place, page: Page, model: Model) {
+  if (!page.kept || page.here == 0u) model.keep(place, !page.kept)
+  else ask(Question.Sure("Remove ${page.title} from this phone?", "It stays in your library, and streams from the server.", "Remove") { model.keep(place, false) })
 }
 
 /** It can be kept on this phone as a whole. */
@@ -304,7 +310,7 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
         if (keepable(place)) Press(
           if (page.kept) Glyph.KEPT else Glyph.KEEP,
           if (page.kept) "Kept on this phone; tap to remove" else "Download to this phone",
-          { model.keep(place, !page.kept) },
+          { menus.keeping(place, page, model) },
           tint = if (page.kept) colours.accent else colours.ink,
           enabled = page.songs.isNotEmpty() || page.kept,
         )
