@@ -235,6 +235,7 @@ fn evidence_word(e: &Evidence) -> String {
         Evidence::Claim { source, .. } => format!("{source}'s value"),
         Evidence::EditionWord
         | Evidence::SameAlbum
+        | Evidence::SameCover
         | Evidence::AlbumTitle
         | Evidence::Single
         | Evidence::Compilation

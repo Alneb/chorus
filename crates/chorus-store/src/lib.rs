@@ -90,6 +90,7 @@ mod relations;
 mod release_facts;
 mod remote;
 mod review;
+mod same_cover;
 mod scan;
 mod scrobble;
 mod search;

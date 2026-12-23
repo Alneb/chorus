@@ -124,6 +124,8 @@ pub enum Evidence {
     },
     /// Both are on one album, where one of them has no track number.
     SameAlbum,
+    /// Two streamed albums of one name with the very same picture.
+    SameCover,
     /// Both are on an album of this name, whichever edition.
     AlbumTitle,
     /// One of them is only on a single named after it, as uploads are filed.
@@ -152,6 +154,7 @@ impl Evidence {
         match self {
             Self::EditionWord => Some("an edition word"),
             Self::SameAlbum => Some("one album, one of them without a number of its own"),
+            Self::SameCover => Some("the same name and the same cover"),
             Self::AlbumTitle => Some("an album of the same name"),
             Self::Single => Some("one of them is a single or an upload of its own"),
             Self::Compilation => Some("one of them is from a compilation"),

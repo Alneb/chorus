@@ -90,6 +90,7 @@ The rules are tried in this order. The first that applies decides.
 | The same album artists and title, and shared recordings or an edition word ("Deluxe", "Remastered") | One album |
 | A version word ("Live", "Remixes") in only one of the titles | Two albums |
 | Two equal plain titles with nothing else in common | A question |
+| Two streamed albums with the same title and the very same picture, by different artists (a soundtrack) | One album, unless the picture is on albums of more than three names, or they have different songs at one place |
 
 An album shows one edition by default. Hidden editions come last; then one with files goes first, then one with lossless
 files, the most songs that can be played, the most tracks, and the oldest entry. A curator can

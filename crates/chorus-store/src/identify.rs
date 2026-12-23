@@ -53,7 +53,7 @@ pub struct IdentifyReport {
     pub recordings_merged: u64,
     pub groups_merged: u64,
     /// Guessed albums (tagless files) joined to their folder's album, each with a review item, and
-    /// editions that are only a part of a full one.
+    /// editions that are only a part of a full one, or parts of one streamed album (`same_cover.rs`).
     pub releases_merged: u64,
     pub reviews_opened: u64,
     /// Open questions the rules don't ask any more.
@@ -369,6 +369,7 @@ impl Store {
         let groups = if generation(tx.conn()).await? == at { groups } else { groups_judged(tx.conn()).await? };
         tx.apply_groups(groups, &mut report).await?;
         tx.identify_tagless(&mut report).await?;
+        tx.join_by_cover(&mut report).await?;
         tx.join_fragments(&mut report).await?;
         tx.commit().await?;
         self.relate_versions().await?;
@@ -388,6 +389,7 @@ impl WriteTx {
         let groups = groups_judged(self.conn()).await?;
         self.apply_groups(groups, &mut report).await?;
         self.identify_tagless(&mut report).await?;
+        self.join_by_cover(&mut report).await?;
         self.join_fragments(&mut report).await?;
         Ok(report)
     }
