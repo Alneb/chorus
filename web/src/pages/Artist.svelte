@@ -5,9 +5,8 @@
   import { prefs } from "../lib/prefs.svelte";
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
   import { count, source } from "../lib/format";
-  import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
-  import { href } from "../lib/router.svelte";
+  import type { Route } from "../lib/router.svelte";
   import { openMenu } from "../lib/ui/actions";
   import KeepHere from "../lib/ui/KeepHere.svelte";
   import About from "../lib/ui/About.svelte";
@@ -18,8 +17,10 @@
   import Load from "../lib/ui/Load.svelte";
   import Discography from "../lib/ui/Discography.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import PlayButtons from "../lib/ui/PlayButtons.svelte";
   import PlayedOften from "../lib/ui/PlayedOften.svelte";
   import Popular from "../lib/ui/Popular.svelte";
+  import Relations from "../lib/ui/Relations.svelte";
   import Stars from "../lib/ui/Stars.svelte";
   import { sorts } from "../lib/ui/sorting.svelte";
   const { id }: { id: Schemas["ArtistUid"] } = $props();
@@ -56,9 +57,9 @@
     collaboration: ["Collaboration of", "Collaborations"], is_person: ["Is", "Also known as"], spin_off: ["Spun off from", "Spin-offs"],
   };
 
-  function related(p: Schemas["ArtistProfile"]): [string, Schemas["RelationDto"][]][] {
+  function related(p: Schemas["ArtistProfile"]): [string, { name: string; to: Route }[]][] {
     const named = p.relations.map((r) => [RELATIONS[r.kind][r.outgoing ? 0 : 1], r] as const);
-    return [...new Set(named.map(([name]) => name))].map((name) => [name, named.filter(([n]) => n === name).map(([, r]) => r)]);
+    return [...new Set(named.map(([name]) => name))].map((name) => [name, named.filter(([n]) => n === name).map(([, r]) => ({ name: r.name, to: { page: "artist", id: r.artist } }))]);
   }
 </script>
 
@@ -73,8 +74,7 @@
           <PlayedOften of={{ kind: "artist", id }} />
           <Stars {of} title={a.name} />
           {#snippet acts()}
-            <button type="button" class="go" disabled={playing.length === 0} onclick={() => { notices.attempt(play(playing, false)); }}><Icon name="play" fill />Play</button>
-            <button type="button" class="quiet" disabled={playing.length === 0} onclick={() => { notices.attempt(play(playing, true)); }}><Icon name="shuffle" />Shuffle</button>
+            <PlayButtons disabled={playing.length === 0} play={(shuffled) => play(playing, shuffled)} />
             <Heart {of} title={a.name} />
             <KeepHere kind="artist" {id} title={a.name} />
             <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "artist", artist: { id, name: a.name } }); }}><Icon name="more" /></button>
@@ -95,13 +95,7 @@
         {:else if now.albums.length > 0}<Discography name={a.name} albums={[]} elsewhere={now.albums} title={owned.length > 0 ? "Not in your library" : "Discography"} from={now.from} />{/if}
       {/if}
     {/key}
-    {#if a.relations.length > 0}
-      <dl>
-        {#each related(a) as [name, who] (name)}
-          <dt>{name}</dt><dd>{#each who as r, i (i)}{i > 0 ? ", " : ""}<a href={href({ page: "artist", id: r.artist })}>{r.name}</a>{/each}</dd>
-        {/each}
-      </dl>
-    {/if}
+    <Relations groups={related(a)} />
     <Load extra still load={() => relatedArtists(id).catch(() => [])} last={() => relatedArtists.last(id)}>
       {#snippet children(near)}<FoundCards title="Related artists" cards={near.map((r) => artistCard(r.artist, nearness(r)))} row round />{/snippet}
     </Load>
@@ -117,17 +111,7 @@
     min-height: 44px;
     padding: 14px 28px;
   }
-  dl {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 9px 22px;
-    padding: 14px 28px;
-  }
-  a:hover {
-    text-decoration: underline;
-  }
   @media (max-width: 720px) {
-    dl,
     .asking {
       padding-inline: 18px;
     }
