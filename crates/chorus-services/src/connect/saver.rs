@@ -14,7 +14,7 @@ use super::SavePosition;
 #[derive(Debug, Default)]
 struct Waiting {
     /// The newest of each user: an older one not written yet isn't worth writing.
-    positions: HashMap<Id<User>, u64>,
+    positions: HashMap<Id<User>, SavePosition>,
     /// A task is writing them.
     writing: bool,
 }
@@ -28,18 +28,18 @@ impl Saver {
     }
 
     /// Write `position` as soon as the store lets us, one after another.
-    pub(super) fn save(&self, store: &Store, user: Id<User>, SavePosition(ms): SavePosition) {
+    pub(super) fn save(&self, store: &Store, user: Id<User>, position: SavePosition) {
         let mut waiting = self.waiting();
-        waiting.positions.insert(user, ms);
+        waiting.positions.insert(user, position);
         if std::mem::replace(&mut waiting.writing, true) {
             return;
         }
         drop(waiting);
         let (saver, store) = (self.clone(), store.clone());
         tokio::spawn(async move {
-            while let Some((user, ms)) = saver.next() {
+            while let Some((user, position)) = saver.next() {
                 // Not fatal: the live state is in the hub; only a restart would lose it.
-                if let Err(e) = write(&store, user, ms).await {
+                if let Err(e) = write(&store, user, position).await {
                     warn!(error = %e, "could not save the playback position");
                 }
             }
@@ -47,7 +47,7 @@ impl Saver {
     }
 
     /// The next one to write; none left ends the task.
-    fn next(&self) -> Option<(Id<User>, u64)> {
+    fn next(&self) -> Option<(Id<User>, SavePosition)> {
         let mut waiting = self.waiting();
         let user = waiting.positions.keys().next().copied();
         let next = user.and_then(|u| waiting.positions.remove_entry(&u));
@@ -56,9 +56,12 @@ impl Saver {
     }
 }
 
-async fn write(store: &Store, user: Id<User>, ms: u64) -> Result<()> {
+async fn write(store: &Store, user: Id<User>, position: SavePosition) -> Result<()> {
     let mut tx = store.write().await?;
-    tx.set_queue_position(user, ms).await?;
+    match position.entry {
+        Some(entry) => tx.set_position_in(user, entry, position.ms).await?,
+        None => tx.set_queue_position(user, position.ms).await?,
+    }
     tx.commit().await?;
     Ok(())
 }

@@ -114,6 +114,20 @@ impl WriteTx {
         Ok(())
     }
 
+    /// [`WriteTx::set_queue_position`], as long as `entry` is the current one: heard before the queue
+    /// moved on, it is no place in the next song.
+    pub async fn set_position_in(&mut self, user: Id<User>, entry: EntryId, position_ms: u64) -> Result<()> {
+        let stored = sqlx::query_scalar::<_, String>("SELECT body FROM play_queue WHERE user_id = ?")
+            .bind(user.raw())
+            .fetch_optional(self.conn())
+            .await?;
+        let Some(body) = stored else { return Ok(()) };
+        if parse(&body)?.current() != Some(entry) {
+            return Ok(());
+        }
+        self.set_queue_position(user, position_ms).await
+    }
+
     async fn save_queue(&mut self, user: Id<User>, queue: &Queue, position_ms: u64) -> Result<()> {
         let body = serde_json::to_string(queue).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
         let version = i64::try_from(queue.version().0).unwrap_or(i64::MAX);
