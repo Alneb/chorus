@@ -103,13 +103,6 @@
   ],
   "query": "SELECT json_group_array(json_array(r.id, c.position, c.artist_id, c.credited_as)) AS \"j!: String\" FROM recording r JOIN artist_credit_part c ON c.credit_id = r.credit_id"
  },
- "139482594640": {
-  "plan": [
-   "scan release_group",
-   "sort"
-  ],
-  "query": "SELECT g.id AS \"id!: i64\" FROM release_group g JOIN release r ON r.id = COALESCE(g.default_release_id, (SELECT MIN(x.id) FROM release x WHERE x.release_group_id = g.id)) JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 WHERE EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.owned = 1 AND (?3 OR v.hidden = 0)) ORDER BY ra.text COLLATE NOCASE, g.uuid LIMIT ?1 OFFSET ?2"
- },
  "146ee3ab1a66": {
   "plan": [
    "sort"
@@ -319,6 +312,13 @@
    "sort"
   ],
   "query": "SELECT l.id AS \"id!: i64\", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, l.origin, l.device_id, l.import_source, l.page, l.service, k.recording_id, d.name AS \"device?: String\", p.ended AS \"ended?: String\", p.heard_ms AS \"heard_ms?: i64\", c.kind AS \"copy_kind?: String\", c.provider AS \"copy_provider?: String\" FROM json_each(?1) j JOIN listen l ON l.id = j.value LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key LEFT JOIN device d ON d.id = l.device_id LEFT JOIN play p ON p.id = l.play_id LEFT JOIN copy c ON c.id = p.copy_id ORDER BY j.key"
+ },
+ "3ff5bfe52b39": {
+  "plan": [
+   "scan release_group",
+   "sort"
+  ],
+  "query": "SELECT g.id AS \"id!: i64\" FROM release_group g JOIN release r ON r.id = COALESCE(g.default_release_id, (SELECT MIN(x.id) FROM release x WHERE x.release_group_id = g.id)) JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 WHERE EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.owned = 1 AND (v.hidden = 0 OR (?3 AND NOT EXISTS (SELECT 1 FROM release o WHERE o.release_group_id = g.id AND o.hidden = 0)))) ORDER BY ra.text COLLATE NOCASE, g.uuid LIMIT ?1 OFFSET ?2"
  },
  "40e16db9203d": {
   "plan": [
@@ -723,6 +723,12 @@
   ],
   "query": "SELECT stars, recording_id, release_group_id, artist_id, rated_at FROM rating WHERE user_id = ? ORDER BY rated_at, rowid"
  },
+ "9ba671bca7fd": {
+  "plan": [
+   "unreadable: no such column: g.default_release_id"
+  ],
+  "query": "SELECT g.id AS \"id!: i64\", g.uuid AS \"uid!: String\", g.mbid, g.credit_id AS \"credit!: i64\", g.primary_type, g.secondary_types AS \"secondary!: String\", g.default_release_id AS \"default_id?: i64\", dr.uuid AS \"default_uid?: String\", g.default_pinned AS \"pinned!: i64\", g.created_at AS \"added!: i64\", (SELECT ra.text FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 WHERE r.release_group_id = g.id ORDER BY (r.id = g.default_release_id) DESC, r.id LIMIT 1) AS \"title!: String\", ifnull(CAST(substr(g.first_date, 1, 4) AS INTEGER), (SELECT MIN(r.date_year) FROM release r WHERE r.release_group_id = g.id)) AS \"first_year?: i64\", (SELECT COUNT(*) FROM release r WHERE r.release_group_id = g.id AND (?2 OR r.hidden = 0)) AS \"editions!: i64\", NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.hidden = 0) AS \"hidden!: bool\", EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.owned = 1 AND (r.hidden = 0 OR NOT EXISTS (SELECT 1 FROM release o WHERE o.release_group_id = g.id AND o.hidden = 0))) AS \"owned!: bool\" FROM release_group g LEFT JOIN release dr ON dr.id = g.default_release_id WHERE g.id IN (SELECT value FROM json_each(?1))"
+ },
  "9bffd38cac3e": {
   "plan": [
    "scan release_group"
@@ -737,12 +743,6 @@
    "scan release by an index"
   ],
   "query": "SELECT (SELECT COUNT(*) FROM artist WHERE hidden = 0 AND owned = 1) AS \"artists!: i64\", (SELECT COUNT(*) FROM release WHERE hidden = 0 AND owned = 1) AS \"releases!: i64\", (SELECT COUNT(*) FROM recording WHERE hidden = 0 AND owned = 1) AS \"recordings!: i64\", (SELECT COUNT(*) FROM file WHERE kind = 'audio' AND missing_since IS NULL) AS \"files!: i64\""
- },
- "9fdcb78fb097": {
-  "plan": [
-   "unreadable: no such column: g.default_release_id"
-  ],
-  "query": "SELECT g.id AS \"id!: i64\", g.uuid AS \"uid!: String\", g.mbid, g.credit_id AS \"credit!: i64\", g.primary_type, g.secondary_types AS \"secondary!: String\", g.default_release_id AS \"default_id?: i64\", dr.uuid AS \"default_uid?: String\", g.default_pinned AS \"pinned!: i64\", g.created_at AS \"added!: i64\", (SELECT ra.text FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 WHERE r.release_group_id = g.id ORDER BY (r.id = g.default_release_id) DESC, r.id LIMIT 1) AS \"title!: String\", ifnull(CAST(substr(g.first_date, 1, 4) AS INTEGER), (SELECT MIN(r.date_year) FROM release r WHERE r.release_group_id = g.id)) AS \"first_year?: i64\", (SELECT COUNT(*) FROM release r WHERE r.release_group_id = g.id AND (?2 OR r.hidden = 0)) AS \"editions!: i64\", NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.hidden = 0) AS \"hidden!: bool\", EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.owned = 1) AS \"owned!: bool\" FROM release_group g LEFT JOIN release dr ON dr.id = g.default_release_id WHERE g.id IN (SELECT value FROM json_each(?1))"
  },
  "a149c5c33aa9": {
   "plan": [
@@ -1058,6 +1058,13 @@
    "sort"
   ],
   "query": "SELECT recording_id AS \"r!: i64\", release_id AS \"e?: i64\", copy_id AS \"c!: i64\" FROM copy_preference WHERE user_id = ? ORDER BY rowid"
+ },
+ "d586a9ab0432": {
+  "plan": [
+   "scan copy by an index",
+   "sort"
+  ],
+  "query": "SELECT r.id AS \"release!: i64\", c.provider AS \"provider!: String\", c.provider_ref AS \"key!: String\", COALESCE((SELECT g.others FROM text_guess g WHERE g.recording_id = c.recording_id LIMIT 1), (SELECT g.others FROM entry_guess g WHERE g.recording_id = c.recording_id LIMIT 1)) AS \"others?: String\" FROM release r JOIN track t ON t.release_id = r.id JOIN copy c ON c.track_id = t.id AND c.kind = 'remote' AND c.status = 'present' WHERE r.hidden = 0 AND r.owned = 0 AND NOT EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id) AND NOT EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id) ORDER BY r.id DESC, c.id"
  },
  "d738ffd8e94d": {
   "plan": [

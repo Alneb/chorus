@@ -222,9 +222,15 @@ impl Store {
 /// list, or NULL for any), `?6` limit.
 const EVENTS_SQL: &str = r"
 WITH ev AS (
-    SELECT e.*, json_extract(e.payload, '$.entity') AS ent,
-           COALESCE(json_extract(e.payload, '$.from'), json_extract(e.payload, '$.id')) AS f,
-           json_extract(e.payload, '$.into') AS t, json_extract(e.payload, '$.undoes') AS u
+    SELECT e.*, json_extract(e.payload, '$.undoes') AS u,
+           -- Two places of a song on an album that became one are a change of that song.
+           CASE json_extract(e.payload, '$.entity') WHEN 'track' THEN 'recording'
+                ELSE json_extract(e.payload, '$.entity') END AS ent,
+           CASE json_extract(e.payload, '$.entity') WHEN 'track' THEN NULL
+                ELSE COALESCE(json_extract(e.payload, '$.from'), json_extract(e.payload, '$.id')) END AS f,
+           CASE json_extract(e.payload, '$.entity')
+                WHEN 'track' THEN (SELECT recording_id FROM track WHERE id = json_extract(e.payload, '$.into'))
+                ELSE json_extract(e.payload, '$.into') END AS t
     FROM event e
     -- A user's own marks are their private journal (mark.rs), never the library's.
     WHERE e.kind NOT IN ('mark', 'setting', 'playlist')
@@ -457,6 +463,22 @@ mod tests {
 
     fn all() -> EventFilter {
         EventFilter { limit: 50, ..EventFilter::default() }
+    }
+
+    /// A stream given its number may join a place its song already had: the whole journal failed on it.
+    #[tokio::test]
+    async fn two_places_of_a_song_that_became_one_are_a_change_of_the_song() {
+        let (store, _dir) = store().await;
+        let add = async |n| add_file(&store, &file(&format!("Sync/B/U/{n}.opus"), "Song", n, Codec::Opus)).await;
+        let ((_, from), (song, into)) = (add(1).await, add(2).await);
+        let mut tx = store.write().await.unwrap();
+        tx.merge(MergeKind::Track, from.raw(), into.raw(), &by_scan()).await.unwrap();
+        tx.commit().await.unwrap();
+        let events = store.events(&all()).await.unwrap();
+        let said: Vec<_> = events.iter().map(|e| (e.kind, e.entity, e.from.as_deref(), e.into.as_deref())).collect();
+        let uuid = uuid_of(&store, song).await;
+        assert_eq!(said, [(EventKind::Merge, Some(LibraryEntity::Recording), None, Some(uuid.as_str()))]);
+        assert_eq!(store.entity_events(LibraryEntity::Recording, &uuid, &all()).await.unwrap().len(), 1);
     }
 
     #[tokio::test]
