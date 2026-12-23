@@ -16,7 +16,8 @@
   import Icon from "./Icon.svelte";
   import { menu } from "./menu.svelte";
   import { notices } from "../notices.svelte";
-  import { moved, versionName } from "../words";
+  import { standing } from "../standing.svelte";
+  import { moved, versionName, writable } from "../words";
 
   const { track, big = false }: { track: Track; big?: boolean } = $props();
   type Version = Schemas["LyricsDto"];
@@ -71,6 +72,22 @@
     notices.attempt(send());
   }
 
+  /** The person's own words while they are written, and the song they are for. */
+  let writing: { of: Track["recording"]; text: string } | undefined = $state();
+  let saving = $state(false);
+
+  async function write(of: Track["recording"], text: string | null): Promise<void> {
+    saving = true;
+    try {
+      const r = must(await api.PUT("/api/library/recordings/{id}/lyrics/own", { params: { path: { id: of } }, body: { text } }));
+      shown.set(of, r.versions);
+      said = { of, versions: r.versions };
+      writing = undefined;
+    } finally {
+      saving = false;
+    }
+  }
+
   let box: HTMLElement | undefined = $state();
   let touched = 0;
 
@@ -91,7 +108,19 @@
       {#snippet children(read)}
         {@const all = said?.of === track.recording ? said.versions : read}
         {@const v = best(all)}
-        {#if v === undefined}
+        {@const own = all.find((x) => x.source === "user")}
+        {#if writing?.of === track.recording}
+          {@const w = writing}
+          <form class="write" onsubmit={(e) => { e.preventDefault(); notices.attempt(write(w.of, w.text)); }}>
+            <textarea class="field" aria-label="Your words for this song" aria-describedby="how-words" spellcheck="false" bind:value={writing.text}></textarea>
+            <p id="how-words">Only you see them. A line that starts with its time, as in [01:23.50], follows the song.</p>
+            <div>
+              <button type="submit" class="go" disabled={saving || w.text.trim() === ""}>Save</button>
+              <button type="button" class="quiet" onclick={() => { writing = undefined; }}>Cancel</button>
+              {#if own !== undefined}<button type="button" class="quiet" disabled={saving} onclick={() => { notices.attempt(write(w.of, null)); }}>Delete yours</button>{/if}
+            </div>
+          </form>
+        {:else if v === undefined}
           <p class="none">No lyrics found for this song.</p>
         {:else if v.content.type === "instrumental"}
           <p class="none">Instrumental.</p>
@@ -109,19 +138,20 @@
             {/each}
           </div>
         {/if}
-        {#if v !== undefined && (v.content.type === "synced" || all.length > 1)}
+        {#if writing?.of !== track.recording && (!standing.guest || (v !== undefined && (v.content.type === "synced" || all.length > 1)))}
           <div class="say">
             {#if adjusting}
-              {#if v.content.type === "synced"}
+              {#if !standing.guest}<button type="button" class="quiet" onclick={() => { writing = { of: track.recording, text: writable(own ?? v) }; }}>{own === undefined ? (v === undefined ? "Write the words" : "Correct the words") : "Edit yours"}</button>{/if}
+              {#if v?.content.type === "synced"}
                 <button type="button" class="round" aria-label="The lines come later" onclick={() => { say(all, v, v.offset_ms - 250, v.first === true); }}><Icon name="minus" size={18} /></button>
                 <button type="button" class="quiet" title="As written" disabled={v.offset_ms === 0} aria-live="polite" onclick={() => { say(all, v, 0, v.first === true); }}>{moved(v.offset_ms)}</button>
                 <button type="button" class="round" aria-label="The lines come sooner" onclick={() => { say(all, v, v.offset_ms + 250, v.first === true); }}><Icon name="plus" size={18} /></button>
               {/if}
-              {#if all.length > 1}
+              {#if v !== undefined && all.length > 1}
                 <button type="button" class="quiet" aria-haspopup="menu" onclick={(e) => { menu.open(e, all.map((x) => ({ label: versionName(x), checked: x.id === v.id, act: () => { say(all, x, x.offset_ms, true); } }))); }}>{versionName(v)}</button>
               {/if}
             {/if}
-            <button type="button" class="round" aria-expanded={adjusting} aria-label="Timing and versions" title="Timing and versions" onclick={() => { adjusting = !adjusting; }}><Icon name="settings" size={18} /></button>
+            <button type="button" class="round" aria-expanded={adjusting} aria-label="Timing and versions of the words" title="Timing and versions" onclick={() => { adjusting = !adjusting; }}><Icon name="settings" size={18} /></button>
           </div>
         {/if}
       {/snippet}
@@ -146,6 +176,30 @@
     color: var(--ink-soft);
     font: inherit;
     font-size: var(--size-text);
+  }
+  .write {
+    display: grid;
+    grid-template-rows: 1fr auto auto;
+    gap: 8px;
+    height: 100%;
+    font: inherit;
+    font-size: var(--size-text);
+  }
+  .write textarea {
+    min-height: 200px;
+    height: auto;
+    padding: 9px 14px;
+    font: 0.9rem/1.5 ui-monospace, monospace;
+    resize: none;
+  }
+  .write p {
+    color: var(--ink-soft);
+    font-weight: 400;
+  }
+  .write div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .say {
     position: sticky;

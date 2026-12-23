@@ -405,6 +405,7 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `list_recording_lyrics` | `GET /api/library/recordings/{id}/lyrics` | online | `recording_lyrics`; `lyrics::LyricsStore` keeps each answer on disk, so a song heard online shows its words offline (LYRICS.md §9) |
 | `fetch_recording_lyrics` | `POST /api/library/recordings/{id}/lyrics/fetch` | online | `fetch_recording_lyrics`; `LyricsStore` asks once per song per session when it has nothing synced (the server's provider looks it up now; G-220) |
 | `say_recording_lyrics` | `PUT /api/library/recordings/{id}/lyrics` | online | `say_recording_lyrics` (`LyricsStore::say` keeps the answer on disk too) |
+| `write_own_lyrics` | `PUT /api/library/recordings/{id}/lyrics/own` | online | `write_own_lyrics` (the desktop app's page keeps the answer on disk through `LyricsStore::heard`) |
 | `choose_artist_picture` | `PUT /api/library/artists/{id}/picture` | online | — (the web's edit page) |
 | `unchoose_artist_picture` | `DELETE /api/library/artists/{id}/picture` | online | — (the web's edit page) |
 | `list_release_groups` | `GET /api/library/release-groups` | mirror | `release_groups, release_groups_after` online; `Reads` answers from the mirror offline |

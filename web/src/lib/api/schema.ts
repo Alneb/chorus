@@ -1802,6 +1802,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/recordings/{id}/lyrics/own": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Keep the caller's own words for a song, plain or LRC (`[mm:ss.xx] line`); without `text`, take theirs
+         *     back. They stand first for the caller until another version is chosen, and nobody else is shown them;
+         *     answers the versions as they stand then.
+         */
+        put: operations["write_own_lyrics"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/recordings/{id}/playlists": {
         parameters: {
             query?: never;
@@ -6107,7 +6128,7 @@ export interface components {
         /** @description One version. */
         LyricsDto: {
             content: components["schemas"]["LyricsContent"];
-            /** @description The caller chose it: it stands first, whatever its kind and source. */
+            /** @description The caller chose it, or wrote it and chose no other: it stands first, whatever its kind and source. */
             first?: boolean;
             /** @description The version's public id (a uuid). */
             id: string;
@@ -6122,6 +6143,8 @@ export interface components {
             offset_ms: number;
             /** @description Which source gave the text (each can be turned off; the UI says which one it was). */
             source: components["schemas"]["LyricsSource"];
+            /** @description The text as the caller wrote it, to go on writing; only for their own words. */
+            text?: string | null;
         };
         /**
          * @description What `POST /api/library/recordings/{id}/lyrics/fetch` did (LYRICS.md §8, G-220).
@@ -6147,6 +6170,11 @@ export interface components {
         LyricsList: {
             recording: components["schemas"]["RecordingUid"];
             versions: components["schemas"]["LyricsDto"][];
+        };
+        /** @description A person's own words for a song. */
+        LyricsOwnIn: {
+            /** @description Plain or LRC, 100 kB at most; left out, what they wrote before is taken back. */
+            text?: string | null;
         };
         /** @description What a person says about one version of a song's words. */
         LyricsSayIn: {
@@ -9333,6 +9361,7 @@ export type SchemaLyricsFetchResult = components['schemas']['LyricsFetchResult']
 export type SchemaLyricsKind = components['schemas']['LyricsKind'];
 export type SchemaLyricsLineDto = components['schemas']['LyricsLineDto'];
 export type SchemaLyricsList = components['schemas']['LyricsList'];
+export type SchemaLyricsOwnIn = components['schemas']['LyricsOwnIn'];
 export type SchemaLyricsSayIn = components['schemas']['LyricsSayIn'];
 export type SchemaLyricsSource = components['schemas']['LyricsSource'];
 export type SchemaLyricsWordDto = components['schemas']['LyricsWordDto'];
@@ -14361,6 +14390,65 @@ export interface operations {
             };
             /** @description merged: `Location` names the survivor */
             308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    write_own_lyrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LyricsOwnIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsList"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no words in the text, or more than 100 kB */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

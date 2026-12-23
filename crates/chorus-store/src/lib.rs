@@ -54,6 +54,7 @@ mod listen_stats;
 mod listing;
 mod loudness;
 mod lyrics;
+mod lyrics_own;
 mod lyrics_say;
 mod merge;
 mod merge_marks;

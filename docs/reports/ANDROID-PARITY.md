@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 58 done, 0 partial, 0 missing, of 58; and 29 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 58 done, 0 partial, 0 missing, of 58; and 30 left to the web on purpose.
 
 ## Missing (0)
 
@@ -72,10 +72,11 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
-## Left to the web (29)
+## Left to the web (30)
 
 - An album or a playlist as one archive (a ZIP is for a computer; the phone keeps songs by itself)
 - Download folder, name pattern preview and format (administration stays on the web)
+- Write a song's words, or correct them, for oneself (long texts are written at a keyboard; the phone shows them)
 - Choose an artist's picture, and take it back (editing the library stays on the web)
 - Where each value came from: every source's claims and the links (sources explorer) (curating the library stays on the web)
 - Open a source's own record (a MusicBrainz release with its tracks, a catalogue album) (curating the library stays on the web)

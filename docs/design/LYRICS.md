@@ -216,7 +216,12 @@ that is the owner's order applied as a gate, not only as a sort.
 - **A person's word on them:** `PUT` on the same path, scope `playlists`: `{ version, offset_ms, first }`;
   the caller's lists then carry their timing and have the chosen version first (`first: true`), over
   Subsonic and Jellyfin too.
-- **Not built:** hiding a version, a user's own lyrics [G-093].
+- **A person's own words** [G-093]: `PUT …/lyrics/own`, scope `playlists`: `{ text }`, plain or LRC, 100 kB at
+  most; without `text` they are taken back. Kept apart from the scan's and the providers' (`lyrics_own`, one text per
+  user and recording), so nothing replaces them and nobody else is shown them. They are a version like any other
+  (source `user`) that stands first until its writer chooses another, over Subsonic and Jellyfin too. The web's
+  lyrics panel starts from the version shown, so a wrong word is corrected where it stands.
+- A version can't be hidden: choosing another one does what is wanted of it.
 
 ## 8. Providers
 

@@ -69,6 +69,7 @@ pub(crate) const RECORDING_REFS: &[Ref] = &[
     r("listen_link", "recording_id"),
     r("lyrics", "recording_id"),
     r("lyrics_lookup", "recording_id"),
+    r("lyrics_own", "recording_id"),
     r("lyrics_say", "recording_id"),
     r("play", "recording_id"),
     r("playlist_entry", "recording_id"),

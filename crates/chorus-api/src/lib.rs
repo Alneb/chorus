@@ -285,6 +285,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(catalog::recording_versions))
         .routes(routes!(lyrics::recording_lyrics, lyrics::say_recording_lyrics))
         .routes(routes!(lyrics::fetch_recording_lyrics))
+        .routes(routes!(lyrics::write_own_lyrics))
         // the sources explorer (METADATA.md §11)
         .routes(routes!(metadata::entity_sources))
         .routes(routes!(metadata::link_entity_source))

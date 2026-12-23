@@ -7149,6 +7149,94 @@
         ]
       }
     },
+    "/api/library/recordings/{id}/lyrics/own": {
+      "put": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Keep the caller's own words for a song, plain or LRC (`[mm:ss.xx] line`); without `text`, take theirs\nback. They stand first for the caller until another version is chosen, and nobody else is shown them;\nanswers the versions as they stand then.",
+        "operationId": "write_own_lyrics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LyricsOwnIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsList"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no words in the text, or more than 100 kB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/recordings/{id}/playlists": {
       "get": {
         "tags": [
@@ -23307,7 +23395,7 @@
           },
           "first": {
             "type": "boolean",
-            "description": "The caller chose it: it stands first, whatever its kind and source."
+            "description": "The caller chose it, or wrote it and chose no other: it stands first, whatever its kind and source."
           },
           "id": {
             "type": "string",
@@ -23331,6 +23419,13 @@
           "source": {
             "$ref": "#/components/schemas/LyricsSource",
             "description": "Which source gave the text (each can be turned off; the UI says which one it was)."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text as the caller wrote it, to go on writing; only for their own words."
           }
         }
       },
@@ -23416,6 +23511,20 @@
             }
           }
         }
+      },
+      "LyricsOwnIn": {
+        "type": "object",
+        "description": "A person's own words for a song.",
+        "properties": {
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Plain or LRC, 100 kB at most; left out, what they wrote before is taken back."
+          }
+        },
+        "additionalProperties": false
       },
       "LyricsSayIn": {
         "type": "object",

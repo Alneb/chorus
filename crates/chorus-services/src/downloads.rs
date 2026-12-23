@@ -370,7 +370,7 @@ pub fn plainly(reason: &str) -> (&'static str, &'static str) {
         ("The service isn't asked for now.", "It goes on by itself.")
     } else if has(&["confirm your age", "age-restricted", "age restricted"]) {
         ("The service only plays this song to people who are signed in.", "Look for another version of it.")
-    } else if has(&["not available in your country", "geo", "in your location"]) {
+    } else if has(&["not available in your country", "geo restrict", "geo-restrict", "in your location"]) {
         ("The song can't be played in this country.", "Look for another version of it.")
     } else if r == "not found" || has(&["video unavailable", "private video", "removed", "nothing plays this song"]) {
         ("The service doesn't have this song any more.", "Look for another version of it.")

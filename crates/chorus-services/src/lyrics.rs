@@ -5,7 +5,7 @@
 use chorus_domain::catalog::HiddenRows;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, UserId};
-use chorus_domain::lyrics::{self, Lyrics as Parsed, LyricsSource};
+use chorus_domain::lyrics::{self, Lyrics as Parsed, LyricsKind, LyricsSource, Version};
 use chorus_store::{LyricsSay, StoredLyrics};
 use tracing::warn;
 
@@ -18,19 +18,22 @@ area!(
     lyrics
 );
 
+/// The longest text a person may write for a song, in bytes.
+const MOST_WRITTEN: usize = 100_000;
+
 /// One version as shown: what the store holds and its parsed text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShownLyrics {
     /// Its `offset_ms` is the caller's, when they moved the lines.
     pub stored: StoredLyrics,
     pub lyrics: Parsed,
-    /// The caller chose it to stand first.
+    /// The caller chose it to stand first, or wrote it and chose no other.
     pub chosen: bool,
 }
 
 impl Lyrics<'_> {
-    /// Every version of a recording the caller may see, the one they chose first, then best first; an
-    /// unknown or hidden recording is `NotFound`, one without lyrics an empty list.
+    /// Every version of a recording the caller may see: the one they chose first, else the one they wrote,
+    /// then best first; an unknown or hidden recording is `NotFound`, one without lyrics an empty list.
     pub async fn of(
         &self,
         recording: Id<Recording>,
@@ -40,9 +43,10 @@ impl Lyrics<'_> {
         if self.store.recording_detail(recording, hidden).await?.is_none() {
             return Err(ServiceError::NotFound("recording"));
         }
-        let shown = order(self.store.lyrics_of(recording).await?);
-        let Some(user) = user else { return Ok(shown) };
-        Ok(as_said(shown, &self.store.lyrics_says(user, recording).await?))
+        let mut stored = self.store.lyrics_of(recording).await?;
+        let Some(user) = user else { return Ok(order(stored)) };
+        stored.extend(self.store.own_lyrics(user, recording).await?);
+        Ok(as_said(order(stored), &self.store.lyrics_says(user, recording).await?))
     }
 
     /// Move the lines of a recording's `version` (its public id) for `user`, and show it first or where
@@ -56,14 +60,39 @@ impl Lyrics<'_> {
         offset_ms: i64,
         chosen: bool,
     ) -> Result<Vec<ShownLyrics>> {
-        let shown = self.of(recording, hidden, None).await?;
+        let shown = self.of(recording, hidden, Some(user)).await?;
         let Some(it) = shown.iter().find(|s| s.stored.uuid == version) else {
             return Err(ServiceError::NotFound("lyrics"));
         };
         let mut tx = self.store.write().await?;
         tx.say_lyrics(user, recording, &it.stored, offset_ms, chosen).await?;
         tx.commit().await?;
-        Ok(as_said(shown, &self.store.lyrics_says(user, recording).await?))
+        self.of(recording, hidden, Some(user)).await
+    }
+
+    /// Keep `text` (plain or LRC) as `user`'s own words for a recording; `None` takes theirs back. How the
+    /// versions stand then. Nobody else is shown them.
+    pub async fn write_own(
+        &self,
+        user: UserId,
+        recording: Id<Recording>,
+        hidden: HiddenRows,
+        text: Option<&str>,
+    ) -> Result<Vec<ShownLyrics>> {
+        // Unknown and hidden songs are refused before anything is written.
+        self.of(recording, hidden, None).await?;
+        let words = match text {
+            Some(t) if t.len() > MOST_WRITTEN => return Err(ServiceError::Refused("the words are too long".into())),
+            Some(t) => Some(
+                Version::from_text(t, LyricsKind::Original, None)
+                    .ok_or_else(|| ServiceError::Refused("there are no words in this text".into()))?,
+            ),
+            None => None,
+        };
+        let mut tx = self.store.write().await?;
+        tx.write_own_lyrics(user, recording, words.as_ref()).await?;
+        tx.commit().await?;
+        self.of(recording, hidden, Some(user)).await
     }
 
     /// What the lyrics providers have for a recording: a guest is shown nothing of the owner's files, nor
@@ -75,13 +104,18 @@ impl Lyrics<'_> {
     }
 }
 
-/// `shown` as a person wants it: their timing on each version, the one they chose first.
+/// `shown` as a person wants it: their timing on each version, the one they chose first, else their own.
 fn as_said(mut shown: Vec<ShownLyrics>, says: &[LyricsSay]) -> Vec<ShownLyrics> {
     for s in &mut shown {
         if let Some(say) = says.iter().find(|say| say.is_of(&s.stored)) {
             s.stored.offset_ms += say.offset_ms;
             s.chosen = say.chosen;
         }
+    }
+    if !shown.iter().any(|s| s.chosen)
+        && let Some(own) = shown.iter_mut().find(|s| s.stored.source == LyricsSource::User)
+    {
+        own.chosen = true;
     }
     shown.sort_by_key(|s| !s.chosen);
     shown
