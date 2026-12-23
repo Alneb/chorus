@@ -204,7 +204,8 @@ async fn call_what_was_heard(
     seen.note(&api.skipped_songs(None, 5).await);
     seen.note(&api.play_counts().await);
     seen.note(&api.song_played(rec).await);
-    seen.note(&api.heard_artists(true, None, 5).await);
+    seen.note(&api.heard_artists(true, None, 5, false).await);
+    seen.note(&api.heard_artists(true, None, 5, true).await);
     seen.note(&api.listen_stats(Some(30), 60).await);
     seen.note(&api.listen_recap(2026, Some(12), 60).await);
 }

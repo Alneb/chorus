@@ -149,14 +149,15 @@ impl Chorus {
         .await
     }
 
-    /// What the last `days` add up to, or all time.
+    /// What the last `days` add up to, or all time. `families`: bands with the same members stand together.
     pub async fn statistics(
         self: Arc<Self>,
         days: Option<u32>,
         utc_offset_minutes: i32,
+        families: bool,
     ) -> Result<Statistics, Trouble> {
         let live = self.signed_in()?;
-        self.on_core(async move { Box::pin(statistics(&live, days, utc_offset_minutes)).await }).await
+        self.on_core(async move { Box::pin(statistics(&live, days, utc_offset_minutes, families)).await }).await
     }
 
     /// A year, or a month of it (1 to 12), told back.
@@ -261,11 +262,16 @@ fn late(deliveries: &[ListenDelivery]) -> Option<String> {
     (!all.is_empty()).then(|| all.join("; "))
 }
 
-async fn statistics(live: &Live, days: Option<u32>, utc_offset_minutes: i32) -> Result<Statistics, Trouble> {
+async fn statistics(
+    live: &Live,
+    days: Option<u32>,
+    utc_offset_minutes: i32,
+    families: bool,
+) -> Result<Statistics, Trouble> {
     let api = live.session.client.api();
     let (sum, artists, albums, songs, skips) = tokio::try_join!(
         api.listen_stats(days, utc_offset_minutes),
-        api.heard_artists(true, days, TOP),
+        api.heard_artists(true, days, TOP, families),
         api.heard_albums(true, days, TOP),
         api.heard_songs(true, days, TOP),
         api.skipped_songs(days, TOP),
@@ -289,12 +295,17 @@ async fn statistics(live: &Live, days: Option<u32>, utc_offset_minutes: i32) -> 
     })
 }
 
+/// The others an artist was counted with: "with Blur, Damon Albarn".
+fn together(others: &[String]) -> String {
+    if others.is_empty() { String::new() } else { format!("with {}", others.join(", ")) }
+}
+
 fn artist(shelf: &Shelf, h: HeardArtist) -> Ranked {
     Ranked {
         place: shelf.library.artist(h.artist.id).map(|a| Place::Artist { id: a.id.to_string() }),
         cover: shelf.cover(Hit::Artist(h.artist.id)),
         name: h.artist.name,
-        by: String::new(),
+        by: together(&h.with),
         plays: h.plays,
     }
 }
@@ -405,6 +416,12 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn an_artist_counted_with_others_names_them() {
+        assert_eq!(together(&[]), "");
+        assert_eq!(together(&["Blur".to_owned(), "Damon Albarn".to_owned()]), "with Blur, Damon Albarn");
+    }
 
     #[test]
     fn a_listen_says_which_service_still_waits_for_it() {
