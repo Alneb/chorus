@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -184,7 +186,11 @@ private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>, read: Boo
 
 private fun LazyListScope.shelf(which: Shelf, home: Home, tile: Dp, others: () -> Unit) {
   when (which) {
-    Shelf.RECENT -> if (home.recent.isNotEmpty()) item("recent") { Again(home.recent.take(AGAIN)) }
+    Shelf.RECENT -> if (home.recent.isNotEmpty()) item("recent") {
+      // Alone under the day it needs no name; after another shelf it does.
+      if (LocalAway.current) Section("Played lately")
+      Again(home.recent.take(AGAIN))
+    }
     Shelf.OFTEN -> if (home.songs.isNotEmpty()) {
       item("often") { MonthHead() }
       itemsIndexed(home.songs, { _, s -> "often ${s.song.id}" }) { i, s -> OftenLine(s, i) }
@@ -221,7 +227,7 @@ private fun Bar() {
   // Without the server: what can be heard.
   val away = LocalAway.current
   Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(greetingNow(), Modifier.weight(1f), style = Type.title)
+    Text(greetingNow(), Modifier.weight(1f).semantics { heading() }, style = Type.title)
     Press(
       Glyph.SHUFFLE, if (away) "Shuffle what is here" else "Shuffle everything",
       { model.play(if (away) Place.Here else Place.Songs, null, true) },
@@ -235,7 +241,7 @@ private fun Bar() {
 @Composable
 private fun Headed(says: String, acts: @Composable RowScope.() -> Unit) =
   Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = 6.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(says, Modifier.weight(1f), style = Type.heading)
+    Text(says, Modifier.weight(1f).semantics { heading() }, style = Type.heading)
     acts()
   }
 

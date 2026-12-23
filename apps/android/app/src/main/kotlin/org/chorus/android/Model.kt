@@ -400,7 +400,7 @@ class Remedy(val about: String, val does: String, val act: () -> Unit)
 /** What a person reads. */
 fun Trouble.said(): String = when (this) {
   is Trouble.Gated -> "A login page answers in front of this server."
-  is Trouble.Failed -> why
+  is Trouble.Failed -> why.replaceFirstChar { it.uppercaseChar() }
 }
 
 internal fun note(text: String) {

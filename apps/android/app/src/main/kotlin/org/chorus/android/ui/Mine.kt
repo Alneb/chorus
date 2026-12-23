@@ -117,7 +117,7 @@ private fun Account(a: Scrobbler, change: (suspend () -> Scrobblers?) -> Unit) {
 @Composable
 fun MyChangesScreen() {
   Column(Modifier.fillMaxSize()) {
-    Top("What you marked")
+    Top("Loved and rated")
     MyChanges()
   }
 }

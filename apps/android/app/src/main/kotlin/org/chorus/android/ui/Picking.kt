@@ -87,8 +87,8 @@ fun PickedBar() {
       menus.open(
         says, "", null,
         listOf(
-          Choice(Glyph.NEXT, "Play next", group = Group.QUICK, act = done { model.enqueue(it, true, says) }),
-          Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK, act = done { model.enqueue(it, false, says) }),
+          Choice(Glyph.QUEUE, "Play next", group = Group.QUICK, act = done { model.enqueue(it, true, says) }),
+          Choice(Glyph.LIST, "Add to queue", group = Group.QUICK, act = done { model.enqueue(it, false, says) }),
           Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { menus.ask(Question.Which(says, songs())) },
           Choice(Glyph.SHUFFLE, "Shuffle", group = Group.PLAY, act = done { model.play(it, null, true) }),
           Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) {

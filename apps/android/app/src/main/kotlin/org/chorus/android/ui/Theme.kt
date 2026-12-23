@@ -6,6 +6,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -109,6 +110,17 @@ object Type {
   val title = heading.copy(fontSize = 30.sp, lineHeight = 34.sp)
 }
 
+/** Material's own words (dialogs, fields, buttons) in the app's letters. */
+private val WORDS by lazy {
+  val plain = Typography()
+  plain.copy(
+    headlineSmall = Type.heading.copy(fontSize = 22.sp, lineHeight = 28.sp),
+    titleLarge = Type.heading.copy(fontSize = 20.sp, lineHeight = 26.sp), titleMedium = plain.titleMedium.merge(Type.strong), titleSmall = plain.titleSmall.merge(Type.strong),
+    bodyLarge = plain.bodyLarge.copy(fontFamily = TEXT), bodyMedium = plain.bodyMedium.copy(fontFamily = TEXT), bodySmall = plain.bodySmall.copy(fontFamily = TEXT),
+    labelLarge = Type.strong, labelMedium = plain.labelMedium.copy(fontFamily = TEXT), labelSmall = plain.labelSmall.copy(fontFamily = TEXT),
+  )
+}
+
 @Composable
 fun Look(looks: Looks, content: @Composable () -> Unit) {
   val dark = when (looks.hours) { Hours.SYSTEM -> isSystemInDarkTheme(); Hours.DARK -> true; Hours.LIGHT -> false }
@@ -122,7 +134,7 @@ fun Look(looks: Looks, content: @Composable () -> Unit) {
     surfaceContainerHighest = colours.panel, outline = colours.rest, outlineVariant = colours.line,
     secondaryContainer = colours.hover, onSecondaryContainer = colours.ink, error = colours.accent, onError = colours.onFill,
   )
-  MaterialTheme(colorScheme = scheme) {
+  MaterialTheme(colorScheme = scheme, typography = WORDS) {
     CompositionLocalProvider(
       LocalLooks provides looks,
       LocalColours provides colours,

@@ -57,9 +57,9 @@ val GUTTER = 16.dp
 
 /** Where the music of the lists is: its mark, and how it is said. */
 private val WHERES = linkedMapOf(
-  Where.ALL to (Glyph.STREAM to "Everything"),
+  Where.ALL to (Glyph.SONGS to "Everything"),
   Where.SERVER to (Glyph.SERVER to "On the server"),
-  Where.PHONE to (Glyph.DEVICE to "On this phone"),
+  Where.PHONE to (Glyph.PHONE to "On this phone"),
 )
 
 @Composable
@@ -195,7 +195,7 @@ fun Sorted(ways: List<SortWay>, now: Sorting, modifier: Modifier = Modifier, mor
       .clip(RoundedCornerShape(8.dp))
       .clickable(onClickLabel = "Sort another way", role = Role.Button) {
         menus.open(
-          "Sort by", "The one in use turns round.", null,
+          "Sort by", "Tap the one in use again to turn it round.", null,
           ways.map { w -> Choice(if (w == way) Glyph.GOT else Glyph.RING, said(w, w == way && now.reversed), chosen = w == way) { pick(w.by) } } + more,
         )
       },

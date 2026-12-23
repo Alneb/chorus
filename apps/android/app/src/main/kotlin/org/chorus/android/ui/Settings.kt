@@ -62,7 +62,7 @@ fun SettingsScreen() {
       if (!guest) Subject("Your listening") {
         Goes("Scrobbling", "Send your listens to ListenBrainz or Last.fm") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
         Goes("Bring in your listens", "From Spotify, Last.fm and others") { nav.go(Screen.Aside(Side.IMPORTS)) }
-        Goes("What you marked", "Hearts, stars and hidden things, with undo") { nav.go(Screen.Aside(Side.MARKS)) }
+        Goes("Loved and rated", "Hearts, stars and hidden things, with undo") { nav.go(Screen.Aside(Side.MARKS)) }
       }
       Subject("Account", "${account.user} on ${account.server}") {
         Goes("Your devices", "Opens in the browser", account.device) { model.webPage(pages, "settings/apps") }

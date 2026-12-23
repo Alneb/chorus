@@ -8,7 +8,7 @@ Open **History**. **Played** lists what you heard, the newest first, from every 
 
 A play counts when you heard at least half of the song, or four minutes of it. Songs of 30 seconds or less never count.
 
-**To remove a play**, open its menu and choose **Delete this listen…**, on Android **Take out of the history**.
+**To remove a play**, open its menu and choose **Delete this listen**.
 ListenBrainz is asked to delete it too. Last.fm can't delete plays for other programs, so take it out there by hand.
 
 **Loved and rated** lists what you loved, hated, rated and hid from shuffle.
