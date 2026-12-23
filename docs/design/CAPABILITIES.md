@@ -81,7 +81,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Get a stream from YouTube by itself, without the server's address | `track_look_up` | n/a (no such call) | `track_look_up` | n/a (frozen) | — | G-450 |
 | Stream provider and extractor health | `discover_providers` | n/a (no such call) | `discover_providers`, `providers`, `providers_line` | `ShowDiscover`, `view:Discover` | — | G-187 |
 | Play a track (its preferred copy, a signed stream URL) | `stream` | `stream`, `download` | `track`, `source` | `Activate`, `TogglePlay`, `view:Now` | `Songs`, `Now` | G-201 |
-| Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | `play_copy` | `PlayCopy` | — | G-201 |
+| Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | `play_copy` | `PlayCopy` | `Song` (chosen for good, not once) | G-201 |
 | Cover art | `cover`, `artist_image`, `found_cover`, `playlist_cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | `Album`, `Now` | G-200 |
 | Artist and album information | `artist_info`, `release_group_info`, `discover_artist_info`, `discover_album_info` | `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2` | `artist_info`, `release_group_info`, `found_artist_info`, `found_album_info`, `info_lines` | `Info` | `Artist`, `Album`, `FoundArtist`, `Found` | G-200, G-333, G-373 |
 | Lyrics (synced when the file has timings) | `list_recording_lyrics` | `getLyrics`, `getLyricsBySongId` | `recording_lyrics`, `load`, `best`, `current_line` | `view:Now` | `Now` | G-201 |
