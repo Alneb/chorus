@@ -124,7 +124,7 @@ would belong to.
 | G-038 | done | M14 | A | DJ mixes and mashups in the schema (`dj_mix`, `mashup_of`, segments on remote copies; session 009) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-039 | missing | M14 | F | Concerts and setlists as their own tables (owner: later) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-040 | missing | — | F | Federation between servers (`domain`, `peer`, activities): interesting, not planned | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
-| G-041 | missing | M1 | F | Per-user library folders (`user_library_dir`; owner: later) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
+| G-041 | missing | M1 | F | Separate libraries: per-user folders (`user_library_dir`); a proposal waits for the owner's answers | [SEPARATE-LIBRARIES](design/SEPARATE-LIBRARIES.md) |
 | G-042 | missing | M1 | F | A retention rule for old `mark` journal events | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-043 | done | M1 | D | Change-log compaction (the sync window's floor) **Built (2026-12-22):** changes older than 60 days go, hourly, the newest 50,000 stay | [STORE](design/STORE.md) |
 | G-044 | done | M1 | A | Safe user deletes in the schema: `AUTOINCREMENT` on `user`, playlist ownership (session 009) | [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
