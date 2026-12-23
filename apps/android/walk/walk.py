@@ -587,6 +587,9 @@ def history_and_statistics(p: Phone) -> None:
     p.tap("Statistics")
     p.see("Week")
     look(p, "statistics")
+    # The demo's plays may be older than a month.
+    p.tap("All time")
+    p.see("Time of day")
     p.scroll_tap("Bands with the same members together")
     look(p, "statistics-families")
     p.tap("Loved and rated")

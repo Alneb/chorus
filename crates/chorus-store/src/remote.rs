@@ -102,7 +102,7 @@ impl NewStream {
             edition: EditionFacts {
                 date: self.year.and_then(PartialDate::year_only),
                 primary_type: self.album.is_none().then_some(PrimaryType::Single),
-                ..single.edition.clone()
+                ..single.edition
             },
             ..single
         }
