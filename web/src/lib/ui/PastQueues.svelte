@@ -26,7 +26,7 @@
 </script>
 
 {#if past.length > 0}
-  <h4>Earlier queues</h4>
+  <h4 aria-level="3">Earlier queues</h4>
   <ul>
     {#each past as { q, t } (q.id)}
       <li>

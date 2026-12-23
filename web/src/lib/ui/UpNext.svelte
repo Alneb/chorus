@@ -244,11 +244,11 @@
 <!-- Songs dragged from any list join the queue here. -->
 <div class="drop" {@attach songDrop((tracks) => { if (dragged === undefined) player.enqueue(tracks.map((x) => x.id)); })}>
 {#if back}
-  <div class="head"><h3>Played before</h3><span class="figures">{count(before.length, "song")}</span>{@render turn()}</div>
+  <div class="head"><h3 aria-level="2">Played before</h3><span class="figures">{count(before.length, "song")}</span>{@render turn()}</div>
   {@render beside(before)}
   <PastQueues />
 {:else if entries.length === 0}
-  <div class="head"><h3>Next</h3>{@render turn()}</div>
+  <div class="head"><h3 aria-level="2">Next</h3>{@render turn()}</div>
   {#if round.length === 0}<p><small>Nothing after this song. Songs you queue come here.</small></p>{/if}
 {:else}
   <div
@@ -261,7 +261,7 @@
       {#if "head" in row}
         <div class="head over" class:first={i === 0} role="row" aria-rowindex={i + 1} style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
           <div class="cell" role="gridcell">
-          <h3>{row.head === "queued" ? "In your queue" : "Next"}</h3><span class="figures cut">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}{lasts !== undefined && rows.length === entries.length + 1 ? ` · ${lasts}` : ""}</span>
+          <h3 aria-level="2">{row.head === "queued" ? "In your queue" : "Next"}</h3><span class="figures cut">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}{lasts !== undefined && rows.length === entries.length + 1 ? ` · ${lasts}` : ""}</span>
           {#if row.head === "queued"}<button type="button" class="small" onclick={player.clearQueued}>Clear</button>{/if}
           {#if i === 0}
             <button type="button" class="small" aria-label="Save as a playlist" title="Save as a playlist" onclick={() => { notices.attempt(save()); }}><Icon name="playlists" size={17} /></button>
@@ -297,7 +297,7 @@
   </div>
 {/if}
 {#if round.length > 0 && !back}
-  <h4>Again from the start<span class="figures">{count(player.again.length, "song")}</span></h4>
+  <h4 aria-level="3">Again from the start<span class="figures">{count(player.again.length, "song")}</span></h4>
   {@render beside(round)}
 {/if}
 {#if !back && round.length === 0}<div class="on switched"><GoOn /></div>{/if}
