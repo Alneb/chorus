@@ -128,6 +128,10 @@
       palette.open = !palette.open;
       return;
     }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing) {
+      if (notices.undo()) e.preventDefault();
+      return;
+    }
     if (palette.open || sheet.open || ask.question !== undefined || e.defaultPrevented) return;
     if (e.key === "Escape" && typing) on.blur();
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -206,7 +210,7 @@
 <AddHost />
 <AppsHost />
 <Press />
-<div class="notice" role="status">{#if notices.text !== ""}<p>{notices.text}{#if notices.offer !== undefined}<button type="button" onclick={notices.accept}>{notices.offer.label}</button>{/if}</p>{/if}</div>
+<div class="notice" role="status">{#if notices.text !== ""}<p onpointerenter={notices.stay} onpointerleave={notices.go} onfocusin={notices.stay} onfocusout={notices.go}>{notices.text}{#if notices.offer !== undefined}<button type="button" onclick={notices.accept}>{notices.offer.label}</button>{/if}</p>{/if}</div>
 
 <style>
   .shell {

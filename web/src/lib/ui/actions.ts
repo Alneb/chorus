@@ -16,7 +16,7 @@ import { downloadAlbum, placed } from "../found";
 import { guestLink } from "../guest";
 import { identify } from "../listening";
 import { marks, STARS, type Target } from "../marks.svelte";
-import { notices } from "../notices.svelte";
+import { notices, type Offer } from "../notices.svelte";
 import { offline, type PinKind } from "../offline.svelte";
 import { player, type Shuffler, type Source } from "../player";
 import { add, create, createSmart, move, remove } from "../playlists";
@@ -227,8 +227,28 @@ async function deleteListen(l: Pick<Schemas["ListenDto"], "id" | "title">, gone:
 function loveAll(tracks: readonly Track[]): void {
   const songs = tracks.map((t): Target => ({ kind: "recording", id: t.recording }));
   const on = !songs.every((t) => marks.loved(t));
-  for (const t of songs) marks.love(t, on);
-  if (songs.length > 1) notices.say(on ? `Loved ${count(songs.length, "song")}` : `No longer loved: ${count(songs.length, "song")}`, { label: "Undo", act: () => { for (const t of songs) marks.love(t, !on); return Promise.resolve(); } });
+  // Those loved before stay loved after an undo.
+  const changed = songs.filter((t) => marks.loved(t) !== on);
+  for (const t of changed) marks.love(t, on);
+  if (songs.length > 1) notices.say(on ? `Loved ${count(changed.length, "song")}` : `No longer loved: ${count(changed.length, "song")}`, back(() => { for (const t of changed) marks.love(t, !on); }));
+}
+
+const back = (act: () => void): Offer => ({ label: "Undo", act: () => { act(); return Promise.resolve(); } });
+
+/** What makes a song or an artist go away is said, and can be taken back: nothing else shows it. */
+function hate(t: Extract<Target, { kind: "recording" }>): void {
+  const [on, loved] = [!marks.hated(t), marks.loved(t)];
+  marks.hate(t, on);
+  if (on) notices.say("Hated", back(() => { if (loved) marks.love(t, true); else marks.hate(t, false); }));
+}
+function hide(t: Target, on: boolean): void {
+  marks.hide(t, on);
+  notices.say(on ? "Kept out of shuffles" : "Back in shuffles", back(() => { marks.hide(t, !on); }));
+}
+function refuse(t: Extract<Target, { kind: "artist" }>, on: boolean): void {
+  const hidden = marks.hidden(t);
+  marks.refuse(t, on);
+  notices.say(on ? "Never suggested, shuffled or put in a mix again." : "Back in suggestions, shuffles and mixes.", back(() => { marks.refuse(t, !on); if (marks.hidden(t) !== hidden) marks.hide(t, hidden); }));
 }
 
 /** Keep these songs on this device, or no longer (those of a kept album or playlist stay). */
@@ -319,18 +339,17 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       else if (of !== undefined) marks.love(of, !marks.loved(of));
       return;
     case "hate":
-      if (of?.kind === "recording") marks.hate(of, !marks.hated(of));
+      if (of?.kind === "recording") hate(of);
       return;
     case "refuse":
       if (of?.kind !== "artist") return;
-      marks.refuse(of, !marks.refused(of));
-      notices.say(marks.refused(of) ? "Never suggested, shuffled or put in a mix again." : "Back in suggestions, shuffles and mixes.");
+      refuse(of, !marks.refused(of));
       return;
     case "rate":
       if (of !== undefined) chooseStars(e, of);
       return;
     case "hide":
-      if (of !== undefined) marks.hide(of, !marks.hidden(of));
+      if (of !== undefined) hide(of, !marks.hidden(of));
       return;
     case "keepHere":
     case "dropHere":
