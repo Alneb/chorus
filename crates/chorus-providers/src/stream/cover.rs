@@ -11,6 +11,10 @@ use crate::http::{self, Answer, ProviderError};
 /// Where the providers keep their pictures; nothing else is asked.
 const HOSTS: [&str; 5] = ["googleusercontent.com", "ggpht.com", "ytimg.com", "sndcdn.com", "bcbits.com"];
 
+/// Parts of the addresses of pictures that show nothing: SoundCloud's grey head, for a song without a picture
+/// by somebody without one.
+pub const PLACEHOLDERS: [&str; 1] = ["sndcdn.com/images/default_avatar"];
+
 /// A picture a provider named, at the size of a cover.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoverUrl {
@@ -19,8 +23,11 @@ pub struct CoverUrl {
 }
 
 impl CoverUrl {
-    /// `None` for an address that is no provider's.
+    /// `None` for an address that is no provider's, and for a picture that shows nothing.
     pub fn parse(url: &str, from: ProviderId) -> Option<Self> {
+        if PLACEHOLDERS.iter().any(|p| url.contains(p)) {
+            return None;
+        }
         let url = Url::parse(&large(url)).ok().filter(|u| u.scheme() == "https" && u.port().is_none())?;
         let host = url.host_str()?;
         let known =
@@ -134,6 +141,7 @@ mod tests {
             "https://127.0.0.1/x",
             "https://evilytimg.com/x",
             "https://i.ytimg.com:8443/x",
+            "https://a1.sndcdn.com/images/default_avatar_large.png",
             "x",
         ] {
             assert_eq!(of(no), None, "{no}");

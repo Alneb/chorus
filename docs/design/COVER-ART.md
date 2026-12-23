@@ -66,7 +66,7 @@ When neither the files nor the folder have a picture, one from outside can stand
 
 A song that is only a stream gets its provider's picture as its cover, fetched when the song gets its place in the
 library. The song waits for it 1.5 seconds at most. Every hour up to 40 streamed editions without a picture are asked for
-again, the newest first.
+again, the newest first. A picture that shows nothing (SoundCloud's grey head) counts as none.
 
 Search results and recommendations show pictures of things that aren't in the library. Their address is
 `/cover/found/{token}`, where the token is signed by the server and names either a provider's picture or a record of a

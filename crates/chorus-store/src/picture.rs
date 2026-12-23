@@ -3,6 +3,8 @@
 //! and what is still to be asked for. The bytes are files of the server's art cache, named by
 //! their hash; embedded and folder covers are found without these tables.
 
+use std::collections::BTreeSet;
+
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Artist, Release, ReleaseGroup};
 use chorus_domain::id::Id;
@@ -185,6 +187,27 @@ impl WriteTx {
             .execute(self.conn())
             .await?;
         Ok(())
+    }
+
+    /// Forget every picture of an edition whose address has `part` in it (a provider's placeholder). Returns
+    /// how many editions had one.
+    pub async fn drop_pictures_at(&mut self, part: &str) -> Result<u64> {
+        let of: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT i.release_id, lower(hex(i.image_hash)) FROM release_image i JOIN image p ON p.hash = i.image_hash
+             WHERE instr(p.page, ?) > 0",
+        )
+        .bind(part)
+        .fetch_all(self.conn())
+        .await?;
+        if of.is_empty() {
+            return Ok(0);
+        }
+        let hashes: BTreeSet<String> = of.iter().map(|(_, hash)| hash.clone()).collect();
+        self.forget_pictures(&hashes.into_iter().collect::<Vec<_>>()).await?;
+        for (id, _) in &of {
+            self.record_pictured(PictureOf::Release(Id::from_raw(*id))).await?;
+        }
+        Ok(of.len() as u64)
     }
 
     /// A link to `source` was lifted: what rested on it goes too. Without its MusicBrainz match an
@@ -522,6 +545,13 @@ mod tests {
         tx.forget_pictures(&["05".repeat(32)]).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(first(store.pictures(PictureOf::Artist(artist)).await.unwrap()), ["03"]);
+
+        // A provider's placeholder goes from the edition, any other picture stays.
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.drop_pictures_at("example.org/9").await.unwrap(), 0);
+        assert_eq!(tx.drop_pictures_at("example.org/2").await.unwrap(), 1);
+        tx.commit().await.unwrap();
+        assert_eq!(first(store.release_pictures(release).await.unwrap()), ["01"]);
     }
 
     /// Review of 2026-12-15, N2: the SQL still named `'folder'`, which nothing can store since

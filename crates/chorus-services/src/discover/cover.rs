@@ -16,10 +16,10 @@ use chorus_domain::source::Source;
 use chorus_domain::stream::{ProviderId, RemoteRef};
 /// What [`record_path`] names, for the adapters (which reach the metadata model through services).
 pub use chorus_metadata::model::{RecordKind, RecordRef, Source as MbSource};
-use chorus_providers::stream::cover::CoverUrl;
+use chorus_providers::stream::cover::{CoverUrl, PLACEHOLDERS};
 use chorus_store::{NewPicture, PictureOf, Store, StreamToPicture};
 use serde::{Deserialize, Serialize};
-use tracing::debug;
+use tracing::{debug, info};
 
 use crate::art::{self, ArtCache};
 use crate::discover::hits::kept_hits;
@@ -258,6 +258,12 @@ fn addresses(s: &StreamToPicture) -> Vec<CoverUrl> {
 /// Give streamed editions without a picture their provider's, the newest first; returns how many got one.
 /// A song without a picture anywhere is asked for once a day.
 pub async fn fill(store: &Store, art: &ArtCache) -> ServiceResult<u32> {
+    for nothing in PLACEHOLDERS {
+        let gone = crate::services::write(store, async |tx| tx.drop_pictures_at(nothing).await).await?;
+        if gone > 0 {
+            info!(gone, "covers that showed nothing are gone");
+        }
+    }
     let (mut asked, mut found, mut done) = (0, 0, HashSet::new());
     for s in store.streams_to_picture().await? {
         let key = format!("stream-cover:{}", s.stream);
