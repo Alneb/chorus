@@ -99,6 +99,10 @@ are left out. Sound is passed on as it comes and is not converted, unless the li
 **Lengths.** Bandcamp's search tells no length; the page of a song does. chorus reads up to 40 such pages an hour and
 keeps the lengths, since two songs of one name are told apart by them. A page without one is read again after a week.
 
+A Bandcamp artist may use a domain of their own, so a link can name any site. The server therefore reads such a page from
+public addresses only, takes a stream only from Bandcamp's own servers, and hands a page it can't read to yt-dlp only when
+it is on bandcamp.com.
+
 **One service never breaks the others.**
 
 - **Pause after failures:** 3 failures within 60 s pause a service for 5 minutes. Then one request tries it again. Playing

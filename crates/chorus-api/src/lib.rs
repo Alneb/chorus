@@ -460,7 +460,19 @@ pub fn router(state: Arc<ApiState>) -> Router {
     });
     let router = router.route("/api/openapi.json", spec_route).with_state(state);
     // What a batch reads from is this same router, without the means to batch again.
-    router.clone().route_layer(axum::Extension(batch::Reads(router)))
+    router.clone().route_layer(axum::Extension(batch::Reads(router))).layer(axum::middleware::from_fn(own_pages_write))
+}
+
+/// Refuse a change that a browser says another site's page asks for. The browser adds the session by
+/// itself; `SameSite=Lax` keeps it from strangers' pages but not from another app on a sibling
+/// subdomain (`same-site`). A device key is sent on purpose, so it may come from anywhere.
+async fn own_pages_write(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let from = req.headers().get("sec-fetch-site").map(axum::http::HeaderValue::as_bytes);
+    let foreign = matches!(from, Some(site) if site != b"same-origin" && site != b"none");
+    if foreign && !req.method().is_safe() && !req.headers().contains_key(header::AUTHORIZATION) {
+        return ApiError::NotAllowed("this is done from chorus's own pages only").into_response();
+    }
+    next.run(req).await
 }
 
 /// Who is calling.

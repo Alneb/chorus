@@ -273,9 +273,21 @@ pub struct Store {
     signals: write::Signals,
 }
 
+/// Make a new database readable by its owner only: it holds everybody's password hashes and history.
+/// `SQLite` gives the files it puts beside it (`-wal`, `-shm`) the same rights. One that exists keeps the
+/// rights it has: a backup may read it as somebody else. What fails here `SQLite` reports on opening.
+fn create_private(path: &Path) {
+    let mut new = std::fs::OpenOptions::new();
+    new.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut new, 0o600);
+    drop(new.open(path));
+}
+
 impl Store {
     /// Open (creating if needed) the database at `path` and run pending migrations.
     pub async fn open(path: &Path, opts: &StoreOptions) -> Result<Self> {
+        create_private(path);
         let base = SqliteConnectOptions::from_str("sqlite:")?
             .filename(path)
             .journal_mode(SqliteJournalMode::Wal)
@@ -364,6 +376,26 @@ impl Store {
 /// The current wall-clock time.
 pub(crate) fn now() -> UnixMs {
     UnixMs::from(std::time::SystemTime::now())
+}
+
+#[cfg(all(test, unix))]
+mod private_tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_new_database_is_its_owners_and_an_old_one_keeps_its_rights() {
+        let dir = tempfile::tempdir().unwrap();
+        let rights = |name: &str| std::fs::metadata(dir.path().join(name)).unwrap().permissions().mode() & 0o777;
+        let at = dir.path().join("chorus.db");
+        let store = Store::open(&at, &StoreOptions::default()).await.unwrap();
+        assert_eq!((rights("chorus.db"), rights("chorus.db-wal")), (0o600, 0o600));
+        drop(store);
+        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o640)).unwrap();
+        Store::open(&at, &StoreOptions::default()).await.unwrap();
+        assert_eq!(rights("chorus.db"), 0o640);
+    }
 }
 
 /// Fixtures for tests, here and in other crates (feature `test-util`).

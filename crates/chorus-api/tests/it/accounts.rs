@@ -176,6 +176,31 @@ impl World {
     }
 }
 
+/// Another app on a sibling subdomain gets the session cookie sent along; it must not change anything.
+#[tokio::test]
+async fn only_chorus_own_pages_change_things_with_a_session() {
+    let w = World::new().await;
+    let ask = async |method: &str, uri: &str, site: Option<&str>, with: (header::HeaderName, &str)| {
+        let mut r = Request::builder().method(method).uri(uri).header(with.0, with.1);
+        if let Some(site) = site {
+            r = r.header("sec-fetch-site", site);
+        }
+        w.send(r.body(Body::empty()).unwrap()).await.0
+    };
+    let session = || (header::COOKIE, w.alice_session.as_str());
+    for site in ["same-site", "cross-site"] {
+        assert_eq!(ask("POST", "/api/listens/resolve", Some(site), session()).await, StatusCode::FORBIDDEN, "{site}");
+    }
+    for site in [Some("same-origin"), Some("none"), None] {
+        assert_eq!(ask("POST", "/api/listens/resolve", site, session()).await, StatusCode::OK, "{site:?}");
+    }
+    // Reading is harmless (the other page can't see the answer), and a key is sent on purpose.
+    assert_eq!(ask("GET", "/api/playlists", Some("same-site"), session()).await, StatusCode::OK);
+    let key = format!("Bearer {}", w.alice);
+    let with_key = (header::AUTHORIZATION, key.as_str());
+    assert_ne!(ask("POST", "/api/listens/resolve", Some("cross-site"), with_key).await, StatusCode::FORBIDDEN);
+}
+
 #[tokio::test]
 async fn devices_are_managed_from_a_session_and_only_ones_own() {
     let w = World::new().await;

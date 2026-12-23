@@ -602,5 +602,6 @@ async fn a_player_in_a_web_page_may_ask_the_players_doors_and_no_other() {
     for door in ["api/me", "auth/login", "1/validate-token"] {
         let r = http.get(format!("{base}/{door}")).header("Origin", page).send().await.unwrap();
         assert!(!allowed(&r), "{door} takes the browser's session");
+        assert_eq!(r.headers()["x-content-type-options"], "nosniff", "{door}");
     }
 }
