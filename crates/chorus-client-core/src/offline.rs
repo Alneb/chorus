@@ -444,7 +444,9 @@ mod tests {
         let mut v = OfflineView::default();
         assert_eq!(v.line(), "nothing kept here yet");
         v.pins.push(Pin::Loved);
-        v.here = Arc::new([TrackUid::from_u128(1), TrackUid::from_u128(2)].into());
+        v.here = Arc::new([1, 2, 3].map(TrackUid::from_u128).into());
+        // Three tracks, two files: one song is on a single and on its album.
+        v.files = 2;
         v.bytes = 4_400_000_000;
         v.waiting = 3;
         assert_eq!(v.line(), "2 songs · 4 GB · 3 to download");

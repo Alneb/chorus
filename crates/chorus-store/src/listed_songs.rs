@@ -220,11 +220,14 @@ mod tests {
         let songs = store.album_tracks(album).await.unwrap();
         let printed: Vec<_> = songs.iter().map(|t| (t.number, t.title.as_str())).collect();
         assert_eq!(printed, [(Some(1), "Faro"), (Some(2), "Marea"), (Some(3), "Niebla")]);
-        let single = store.playable_tracks(&[songs[1].recording]).await.unwrap().remove(&songs[1].recording).unwrap();
-        assert_ne!(single.id, songs[1].id, "each has its own track");
+        let chosen = store.playable_tracks(&[songs[1].recording]).await.unwrap().remove(&songs[1].recording).unwrap();
+        assert_eq!(chosen.id, songs[1].id, "the album stands for the song, before the single");
+        let other = "SELECT id FROM track WHERE recording_id = ?1 AND listed = 0";
+        let single = sqlx::query_scalar(other).bind(songs[1].recording.raw()).fetch_one(store.reader()).await;
+        let single = Id::<chorus_domain::entity::Track>::from_raw(single.unwrap());
         let from = async |id| store.best_source(id, None, Network::Any).await.unwrap();
-        assert_eq!(from(songs[1].id).await, from(single.id).await);
-        assert!(from(single.id).await.is_some());
+        assert_eq!(from(songs[1].id).await, from(single).await);
+        assert!(from(single).await.is_some());
         assert!(store.holed_albums().await.unwrap().is_empty());
     }
 
