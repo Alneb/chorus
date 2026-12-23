@@ -101,6 +101,7 @@ impl World {
 
 const NOWHERE: &str = "01890000-0000-7000-8000-000000000001";
 
+/// An id of the library's and one that is nowhere get the same answer, word for word, from everything that
 /// takes a song's id; so does one that was merged away.
 #[tokio::test]
 async fn a_song_out_of_reach_reads_like_one_that_is_nowhere() {
@@ -280,4 +281,32 @@ async fn a_guests_deleted_playlist_comes_back_to_them_alone() {
         (&back["entries"][0]["track"]["title"], back["entries"].as_array().unwrap().len()),
         (&json!("Archangel"), 1)
     );
+}
+
+/// Made a guest, a member's queue doesn't hold on to songs that play nothing any more; said again, it
+/// takes nothing from them.
+#[tokio::test]
+async fn who_becomes_a_guest_starts_with_an_empty_queue() {
+    let w = World::new().await;
+    let mut tx = w.store.write().await.unwrap();
+    tx.set_guest(w.guest_id, false).await.unwrap();
+    tx.commit().await.unwrap();
+    let hidden = w.store.uid_of(w.hidden[0].1).await.unwrap().unwrap();
+    let play = async |track: Value| {
+        let version = w.ok(&w.guest, "GET", "/api/queue", None).await["version"].clone();
+        let edit = json!({"expect": version, "op": {"op": "replace", "tracks": [track], "start": 0}});
+        w.ok(&w.guest, "POST", "/api/queue", Some(edit)).await["entries"].as_array().unwrap().len()
+    };
+    let queued = async || w.ok(&w.guest, "GET", "/api/queue", None).await["entries"].as_array().unwrap().len();
+    let uid = w.store.user_by_id(w.guest_id).await.unwrap().unwrap().uid;
+    let make = async || {
+        w.ok(&w.owner, "PUT", &format!("/api/admin/users/{uid}/guest"), Some(json!({"guest": true}))).await;
+    };
+    assert_eq!(play(json!(hidden)).await, 1);
+    make().await;
+    assert_eq!(queued().await, 0);
+    let track = w.open(&w.guest, "Karma Police").await;
+    assert_eq!(play(track["id"].clone()).await, 1);
+    make().await;
+    assert_eq!(queued().await, 1);
 }
