@@ -103,7 +103,7 @@ mod tests {
             assert!(names(duo, 1).is_empty(), "{duo}");
         }
         assert!(names("Ana Ríos & Leo", 9).is_empty(), "more songs together than one of them has alone");
-        assert!(names("The Lanterns", 1).is_empty());
+        assert_eq!(names("The Lanterns", 1), [""; 0]);
     }
 
     #[test]
@@ -111,7 +111,7 @@ mod tests {
         assert_eq!(names("Once ft. Nobody Yet", 1), ["Once", "Nobody Yet"]);
         assert_eq!(names("The Lanterns Feat. Hall", 1), ["The Lanterns", "Hall"]);
         assert!(names("Paper Moon (feat. Ana Ríos)", 1).is_empty(), "a title");
-        assert!(names("Nobody ft. Ana Ríos", 1).is_empty());
-        assert!(names("The Lanterns / Ana Ríos", 1).is_empty());
+        assert_eq!(names("Nobody ft. Ana Ríos", 1), [""; 0]);
+        assert_eq!(names("The Lanterns / Ana Ríos", 1), [""; 0]);
     }
 }

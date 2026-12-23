@@ -88,7 +88,7 @@ impl Title {
             let off = core.get(rest.len()..).unwrap_or_default();
             edition |= Text::of(off).says_edition();
             if d == Decoration::Featuring {
-                guests = guests_named(off).to_owned();
+                guests_named(off).clone_into(&mut guests);
             }
             decorations.push(d);
             core = rest;
