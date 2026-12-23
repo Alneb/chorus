@@ -56,6 +56,11 @@
       padding: 0;
       background: none;
     }
+    /* A field to type in has a line of its own: the title was cut to its first letter beside it. */
+    .acts :global(.find) {
+      order: 1;
+      flex: 1 0 100%;
+    }
     .acts :global(.word) {
       display: none;
     }
