@@ -68,7 +68,9 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
     }
     if (d.albums.isNotEmpty()) {
       item("on") { Section(if (d.albums.size == 1) "On the album" else "On these albums") }
-      items(d.albums, { "on ${it.name} ${it.place}" }) { Line(it.name, "", { nav.open(it.place) }) }
+      items(d.albums, { "on ${it.name} ${it.place}" }) { on ->
+        Line(on.name, on.under, { nav.open(on.place) }, lead = { Cover(on.cover, on.name, 52.dp) })
+      }
     }
     if (d.copies.isNotEmpty()) {
       item("copies") { Section(if (d.copies.size == 1) "The copy here" else "Copies") }

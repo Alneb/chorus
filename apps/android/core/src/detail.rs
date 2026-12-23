@@ -11,7 +11,7 @@ use crate::app::{Chorus, recording};
 use crate::beyond::{Listed, offered};
 use crate::live::Live;
 use crate::shelf::{Shelf, capital};
-use crate::views::{Place, Song, Trouble};
+use crate::views::{Album, Place, Song, Trouble};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Told {
@@ -32,7 +32,11 @@ pub struct SongCopy {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Appears {
     pub place: Place,
+    /// "Days · track 1".
     pub name: String,
+    /// "Someone · 1971"; empty when the album isn't in this phone's copy yet.
+    pub under: String,
+    pub cover: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -128,9 +132,17 @@ fn of(shelf: &Shelf, p: SongPage) -> Details {
         albums: p
             .appearances
             .into_iter()
-            .map(|a| Appears { place: Place::Album { id: a.group.to_string() }, name: a.label })
+            .map(|a| appears(a.label, a.group.to_string(), shelf.album(a.group)))
             .collect(),
     }
+}
+
+fn appears(name: String, id: String, album: Option<Album>) -> Appears {
+    let (under, cover) = album.map_or_else(Default::default, |a| {
+        let under = a.year.map_or_else(|| a.artist.clone(), |y| format!("{} · {y}", a.artist));
+        (under, a.cover)
+    });
+    Appears { place: Place::Album { id }, name, under, cover }
 }
 
 #[cfg(test)]
@@ -139,6 +151,28 @@ mod tests {
     use chorus_domain::id::Uid;
 
     use super::*;
+
+    #[test]
+    fn an_album_not_here_yet_is_still_listed() {
+        let mut album = Album {
+            id: "7".into(),
+            title: "Days".into(),
+            artist: "Someone".into(),
+            year: Some(1971),
+            cover: Some("c".into()),
+            songs: 1,
+            files: 1,
+            here: 0,
+            loved: false,
+            letter: String::new(),
+        };
+        let on = |a: Option<Album>| appears("Days · track 1".into(), "7".into(), a);
+        assert_eq!((on(Some(album.clone())).under.as_str(), on(None).under.as_str()), ("Someone · 1971", ""));
+        assert_eq!(on(Some(album.clone())).cover.as_deref(), Some("c"));
+        album.year = None;
+        assert_eq!(on(Some(album)).under, "Someone");
+        assert_eq!(on(None).name, "Days · track 1");
+    }
 
     #[test]
     fn copies_of_one_format_are_told_apart_by_their_album() {
