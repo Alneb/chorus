@@ -778,10 +778,22 @@ impl WriteTx {
 
     /// Rename a playlist (owner only).
     pub async fn rename_playlist(&mut self, user: UserId, playlist: PlaylistId, name: &str) -> Result<()> {
+        let before = self.name_playlist(user, playlist, name).await?;
+        let after = name_ok(name)?.to_owned();
+        if before != after {
+            let edit = crate::merge::EntryEdit::Renamed { before, after };
+            self.journal_playlist(user, playlist, &edit, None).await?;
+        }
+        self.touched(playlist, Op::Upsert).await
+    }
+
+    /// Give a playlist its name (owner only); the one it had.
+    pub(crate) async fn name_playlist(&mut self, user: UserId, playlist: PlaylistId, name: &str) -> Result<String> {
         self.require(user, playlist, Access::manages).await?;
         let (p, name) = (playlist.raw(), name_ok(name)?);
+        let before = sqlx::query_scalar!("SELECT name FROM playlist WHERE id = ?", p).fetch_one(self.conn()).await?;
         sqlx::query!("UPDATE playlist SET name = ? WHERE id = ?", name, p).execute(self.conn()).await?;
-        self.touched(playlist, Op::Upsert).await
+        Ok(before)
     }
 
     /// Put a playlist in one of the owner's folders, or (`None`) at the top (owner only).
@@ -974,6 +986,25 @@ impl WriteTx {
         member: UserId,
         role: Option<Role>,
     ) -> Result<bool> {
+        let before = self.put_member(user, playlist, member, role).await?;
+        if before == role {
+            return Ok(false);
+        }
+        let m = member.raw();
+        let name = sqlx::query_scalar!("SELECT name FROM user WHERE id = ?", m).fetch_one(self.conn()).await?;
+        let edit = crate::merge::EntryEdit::Member { user: m, name, before, after: role };
+        self.journal_playlist(user, playlist, &edit, None).await?;
+        Ok(true)
+    }
+
+    /// Give `member` this role in `playlist`, or (`None`) take them off (owner only); the role they had.
+    pub(crate) async fn put_member(
+        &mut self,
+        user: UserId,
+        playlist: PlaylistId,
+        member: UserId,
+        role: Option<Role>,
+    ) -> Result<Option<Role>> {
         self.require(user, playlist, Access::manages).await?;
         if member == user {
             return Err(StoreError::Refused("the owner is not a member of their own playlist".into()));
@@ -982,7 +1013,15 @@ impl WriteTx {
             return Err(StoreError::Refused(NOT_WITH_A_GUEST.into()));
         }
         let (p, m, now) = (playlist.raw(), member.raw(), self.now().0);
-        let changed = if let Some(role) = role {
+        let before =
+            sqlx::query_scalar!("SELECT role FROM playlist_member WHERE playlist_id = ? AND user_id = ?", p, m)
+                .fetch_optional(self.conn())
+                .await?
+                .and_then(|r| Role::parse(&r));
+        if before == role {
+            return Ok(before);
+        }
+        if let Some(role) = role {
             let r = role.as_str();
             sqlx::query!(
                 "INSERT INTO playlist_member (playlist_id, user_id, role, added_at) VALUES (?, ?, ?, ?)
@@ -993,24 +1032,15 @@ impl WriteTx {
                 now
             )
             .execute(self.conn())
-            .await?
-            .rows_affected()
-                > 0
+            .await?;
         } else {
-            let gone = sqlx::query!("DELETE FROM playlist_member WHERE playlist_id = ? AND user_id = ?", p, m)
+            sqlx::query!("DELETE FROM playlist_member WHERE playlist_id = ? AND user_id = ?", p, m)
                 .execute(self.conn())
-                .await?
-                .rows_affected()
-                > 0;
-            if gone {
-                self.record(Change::Playlist { user: member, id: playlist, op: Op::Delete });
-            }
-            gone
-        };
-        if changed {
-            self.tell_everyone(playlist, Op::Upsert).await?;
+                .await?;
+            self.record(Change::Playlist { user: member, id: playlist, op: Op::Delete });
         }
-        Ok(changed)
+        self.tell_everyone(playlist, Op::Upsert).await?;
+        Ok(before)
     }
 
     /// Hand `playlist` to `to`, by its owner or by an admin for any owner ([`TransferBy`]; owner

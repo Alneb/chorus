@@ -91,16 +91,24 @@ export async function arrange(id: Uid, entries: readonly EntryId[]): Promise<voi
 
 /** The newest edits, each still to be taken back. */
 export async function edits(id: Uid): Promise<Edit[]> {
-  const page = must(await api.GET("/api/playlists/{id}/history", { params: at(id) }));
+  const page = must(await api.GET("/api/playlists/{id}/history", { params: { ...at(id), query: { all: true } } }));
   return page.items.filter((e) => (e.undone_by ?? null) === null && (e.undoes ?? null) === null);
 }
 
-const DID: Record<Edit["op"], string> = { added: "Added", removed: "Removed", moved: "Moved", matched: "Matched" };
+const DID: Record<Edit["op"], string> = { added: "Added", removed: "Removed", moved: "Moved", matched: "Matched", renamed: "Renamed", member: "Shared" };
+
+function did(e: Edit): string {
+  if (e.op === "renamed") return `Renamed to ${e.after ?? "something else"}`;
+  if (e.op !== "member") return `${DID[e.op]} ${count(e.entries, "song")}`;
+  const who = e.member ?? "somebody";
+  if ((e.after ?? null) === null) return `Took ${who} off it`;
+  return e.after === "editor" ? `Let ${who} edit it` : `Let ${who} listen to it`;
+}
 
 /** "Removed 3 songs, yesterday". */
 export function told(e: Edit): string {
   const time = new Date(e.at).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false });
-  return `${DID[e.op]} ${count(e.entries, "song")}, ${day(e.at).toLowerCase()} ${time}`;
+  return `${did(e)}, ${day(e.at).toLowerCase()} ${time}`;
 }
 
 export async function undo(id: Uid, edit: Edit["id"]): Promise<void> {

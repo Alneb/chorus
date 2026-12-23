@@ -57,14 +57,14 @@ would belong to.
 | A: base schema + close-out | 63 | 8 | 0 | 71 |
 | B: discovery (M8 stream tier) | 30 | 16 | 15 | 61 |
 | C: TUI (rest of M3) | 49 | 10 | 10 | 69 |
-| D: web (M6) | 38 | 10 | 5 | 53 |
+| D: web (M6) | 39 | 10 | 4 | 53 |
 | E: clean and complete (M4 + M5) | 24 | 19 | 17 | 60 |
 | F: later milestones (M7, M9–M14) | 11 | 11 | 26 | 48 |
-| **all** | 215 | 74 | 73 | 362 |
+| **all** | 216 | 74 | 72 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 42 | 5 | 8 | 55 |
+| M1 | 43 | 5 | 7 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
 | M4 | 26 | 12 | 8 | 46 |
@@ -106,7 +106,7 @@ would belong to.
 | G-020 | done | M5 | E | Edition facts decided per folder by majority vote (the first file decides today) **Done (2026-12-22):** Each file states its edition's facts as claims and the consensus is shown (`claim.rs`, test `an_albums_files_vote_and_a_retag_supersedes`) | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
 | G-021 | missing | M4 | E | Splitting an artist into two same-name artists (waits for MusicBrainz ids) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-022 | missing | M5 | E | Splitting copies on the same track (the same song in two formats) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
-| G-023 | missing | M1 | D | A playlist's history of renames, folder moves and member changes | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
+| G-023 | done | M1 | D | A playlist's history of its new names and member changes, taken back by the owner (2026-12-23; `?all=true`). Folder moves are left out: they are how the owner arranges their own page | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-024 | done | M6 | D | After a split, list the likes, ratings, stars and entries left on the original so the owner can move any by hand (the owner's chosen option) **Done (2026-12-22):** after a split the web lists what stayed with the first song (love or “don’t like”, stars, kept out of shuffles, places in one’s playlists), each with a button that moves it; one’s own only, as they are private | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-025 | done | M3 | C | Offline playlist editing beyond entries (owner: wanted) **Done (2026-12-22):** made, renamed and put in order offline, in every app; a refused change is taken back and holds nothing up | [MIRROR](design/MIRROR.md) |
 | G-026 | done | M12 | F | Re-signing mirrored URLs for the desktop web UI over IPC **Done (session 020):** covers come from the core's cache by their unsigned URL; sound from the kept files | [MIRROR](design/MIRROR.md) |

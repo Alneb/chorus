@@ -17,7 +17,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, RecordingUid, Uid, UserId};
-use chorus_domain::playlist::FolderContents;
+use chorus_domain::playlist::{FolderContents, Role};
 use chorus_domain::scope::{PlaylistsScope, Scope};
 use chorus_domain::smart::SmartRules;
 use chorus_services::discover::identify::NotFound;
@@ -473,6 +473,9 @@ pub struct HistoryQuery {
     pub before: Option<EventUid>,
     /// At most this many (default 50, at most 200).
     pub limit: Option<u32>,
+    /// New names and members too, not only what happened to the entries (an older app can't read those).
+    #[serde(default)]
+    pub all: bool,
 }
 
 fn edit_dto(e: PlaylistEditRow) -> Result<PlaylistEditDto, ApiError> {
@@ -482,13 +485,25 @@ fn edit_dto(e: PlaylistEditRow) -> Result<PlaylistEditDto, ApiError> {
         EntryEdit::Removed { .. } => PlaylistEditOp::Removed,
         EntryEdit::Moved { .. } | EntryEdit::Arranged { .. } => PlaylistEditOp::Moved,
         EntryEdit::Matched { .. } => PlaylistEditOp::Matched,
+        EntryEdit::Renamed { .. } => PlaylistEditOp::Renamed,
+        EntryEdit::Member { .. } => PlaylistEditOp::Member,
+    };
+    let entries = u32::try_from(e.edit.count()).unwrap_or(u32::MAX);
+    let role = |r: Option<Role>| r.map(|r| r.as_str().to_owned());
+    let (member, before, after) = match e.edit {
+        EntryEdit::Renamed { before, after } => (None, Some(before), Some(after)),
+        EntryEdit::Member { name, before, after, .. } => (Some(name), role(before), role(after)),
+        _ => (None, None, None),
     };
     Ok(PlaylistEditDto {
         id: uid(&e.uuid)?,
         at: e.at,
         by: e.by,
         op,
-        entries: u32::try_from(e.edit.count()).unwrap_or(u32::MAX),
+        entries,
+        member,
+        before,
+        after,
         undoes: e.undoes.as_deref().map(uid).transpose()?,
         undone_by: e.undone_by.as_deref().map(uid).transpose()?,
     })
@@ -499,7 +514,8 @@ async fn event_id(state: &ApiState, uid: EventUid) -> Result<i64, ApiError> {
     Ok(crate::found::named(state, uid, "playlist edit").await?.raw())
 }
 
-/// The playlist's history: every add, removal, move and hand match by a person, newest first
+/// The playlist's history: every add, removal, move and hand match by a person, newest first, and with `all` its
+/// new names and members
 /// (anyone who can read the playlist).
 #[utoipa::path(get, operation_id = "playlist_history", path = "/api/playlists/{id}/history", tag = "playlists",
     params(("id" = PlaylistUid, Path), HistoryQuery), security(("device_key" = ["playlists"]), ("session" = [])),
@@ -518,7 +534,7 @@ pub async fn history(
     let rows = state
         .svc()
         .playlists()
-        .playlist_history(me(&auth.principal), id, before, limit + 1)
+        .playlist_history(me(&auth.principal), id, before, limit + 1, q.all)
         .await
         .map_err(service_err)?;
     let more = rows.len() > limit as usize;
@@ -528,7 +544,7 @@ pub async fn history(
 }
 
 /// Take back one edit of the playlist (owner and editors): removed entries come back in their
-/// places, added ones go, a move or a match is reversed. Refused once undone, or when those
+/// places, added ones go, a move or a match is reversed, and for the owner a name or a member. Refused once undone, or when those
 /// entries changed since. The answer is the playlist as it is now; the undo is itself an edit.
 #[utoipa::path(post, operation_id = "undo_playlist_edit", path = "/api/playlists/{id}/history/{edit}/undo", tag = "playlists",
     params(("id" = PlaylistUid, Path), ("edit" = EventUid, Path)), security(("device_key" = ["playlists"]), ("session" = [])),

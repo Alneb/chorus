@@ -3086,7 +3086,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The playlist's history: every add, removal, move and hand match by a person, newest first
+         * The playlist's history: every add, removal, move and hand match by a person, newest first, and with `all` its
+         *     new names and members
          *     (anyone who can read the playlist).
          */
         get: operations["playlist_history"];
@@ -3109,7 +3110,7 @@ export interface paths {
         put?: never;
         /**
          * Take back one edit of the playlist (owner and editors): removed entries come back in their
-         *     places, added ones go, a move or a match is reversed. Refused once undone, or when those
+         *     places, added ones go, a move or a match is reversed, and for the owner a name or a member. Refused once undone, or when those
          *     entries changed since. The answer is the playlist as it is now; the undo is itself an edit.
          */
         post: operations["undo_playlist_edit"];
@@ -6919,9 +6920,11 @@ export interface components {
             unresolved: number;
             updated_at: components["schemas"]["UnixMs"];
         };
-        /** @description One edit in a playlist's history: who changed which entries, and whether it was taken back. */
+        /** @description One edit in a playlist's history: who changed what, and whether it was taken back. */
         PlaylistEditDto: {
+            after?: string | null;
             at: components["schemas"]["UnixMs"];
+            before?: string | null;
             /** @description Who made it; `null` when the account is gone. */
             by?: string | null;
             /**
@@ -6930,6 +6933,7 @@ export interface components {
              */
             entries: number;
             id: components["schemas"]["EventUid"];
+            member?: string | null;
             op: components["schemas"]["PlaylistEditOp"];
             undoes?: components["schemas"]["EventUid"] | null;
             undone_by?: components["schemas"]["EventUid"] | null;
@@ -6938,7 +6942,7 @@ export interface components {
          * @description What a playlist edit did.
          * @enum {string}
          */
-        PlaylistEditOp: "added" | "removed" | "moved" | "matched";
+        PlaylistEditOp: "added" | "removed" | "moved" | "matched" | "renamed" | "member";
         /**
          * Format: uuid
          * @description A PlaylistEntry's public id (a uuid; a merged-away one answers 308 with the survivor).
@@ -17519,6 +17523,8 @@ export interface operations {
                 before?: components["schemas"]["EventUid"];
                 /** @description At most this many (default 50, at most 200). */
                 limit?: number;
+                /** @description New names and members too, not only what happened to the entries (an older app can't read those). */
+                all?: boolean;
             };
             header?: never;
             path: {

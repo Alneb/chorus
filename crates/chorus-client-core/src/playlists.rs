@@ -176,14 +176,16 @@ impl Api {
         self.send(Method::POST, &format!("api/playlists/{id}/entries/find"), Some(&FindEntry { entry })).await
     }
 
-    /// The playlist's history of entry edits, newest first (`before`: the previous page's `next`).
+    /// The playlist's history, its names and members too, newest first (`before`: the previous page's `next`).
     pub async fn playlist_history(
         &self,
         id: PlaylistUid,
         before: Option<EventUid>,
         limit: Option<u32>,
     ) -> Result<PlaylistHistory, Failure> {
-        self.get(&format!("api/playlists/{id}/history{}", crate::api::page_query(before, limit))).await
+        let page = crate::api::page_query(before, limit);
+        let and = if page.is_empty() { "?" } else { "&" };
+        self.get(&format!("api/playlists/{id}/history{page}{and}all=true")).await
     }
 
     /// Take back one edit of the playlist (refused once undone or when its entries changed since).

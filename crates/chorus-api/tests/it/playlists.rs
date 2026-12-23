@@ -389,8 +389,30 @@ async fn playlist_edits_show_in_its_history_and_undo() {
     assert_eq!(undo(&w.keys.owner, &add).await.0, StatusCode::OK);
     assert_eq!(order().await, ["Shell of Light", "Archangel"]);
 
+    // Its names and members are told to who asks for them, and only the owner takes those back.
+    let all = async || w.call("GET", &format!("{url}/history?all=true"), &w.keys.owner, None).await.1["items"].clone();
+    let named = async |name: &str| w.call("PATCH", &url, &w.keys.owner, Some(json!({"name": name}))).await.0;
+    let entries_only = history(&w.keys.owner).await.len();
+    assert_eq!((named("Late").await, named("Late").await), (StatusCode::OK, StatusCode::OK));
+    let renamed = all().await[0].clone();
+    assert_eq!(
+        (&renamed["op"], &renamed["after"], &renamed["entries"]),
+        (&json!("renamed"), &json!("Late"), &json!(0))
+    );
+    assert_eq!(all().await[1]["op"], "removed", "the same name again is no edit");
+    assert_eq!(history(&w.keys.owner).await.len(), entries_only, "an older app hears of entries only");
+    assert_eq!(undo(&w.keys.friend, &renamed).await.0, StatusCode::FORBIDDEN);
+    let (status, v) = undo(&w.keys.owner, &renamed).await;
+    assert_eq!((status, &v["name"]), (StatusCode::OK, &renamed["before"]), "{v}");
+    named("Later").await;
+    let again = all().await[1].clone();
+    assert_eq!(undo(&w.keys.owner, &again).await.0, StatusCode::BAD_REQUEST, "it has another name since");
+
     // Viewers read, can't undo; strangers see nothing; the library journal never lists these.
     w.share(&url, "viewer").await;
+    let role = all().await[0].clone();
+    let said = (&role["op"], &role["member"], &role["before"], &role["after"]);
+    assert_eq!(said, (&json!("member"), &json!("friend"), &json!("editor"), &json!("viewer")));
     let h = history(&w.keys.friend).await;
     assert!(h.len() >= 7, "{h:?}");
     assert_eq!(undo(&w.keys.friend, &h[0]).await.0, StatusCode::FORBIDDEN);
