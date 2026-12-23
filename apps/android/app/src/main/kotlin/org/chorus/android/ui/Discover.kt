@@ -41,7 +41,7 @@ fun Suggestions() {
   }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 20.dp)) {
       for (shelf in offer.shelves) when (shelf) {
         is Suggested.Things -> item(shelf.cards.title) { Things(shelf.cards, tile, offer.gone) }
         is Suggested.Songs -> {

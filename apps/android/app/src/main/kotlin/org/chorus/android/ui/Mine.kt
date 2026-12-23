@@ -199,7 +199,7 @@ fun MyChangesScreen() {
 fun MyChanges() {
   val scope = rememberCoroutineScope()
   val model = LocalModel.current
-  var all by remember { mutableStateOf<List<Change>?>(null) }
+  var all by remember { mutableStateOf(model.answers.of<List<Change>>("my changes")) }
   var why by remember { mutableStateOf<String?>(null) }
   var end by remember { mutableStateOf(false) }
   suspend fun more(from: List<Change>) {
@@ -213,20 +213,26 @@ fun MyChanges() {
     }
   }
   /** What was read further down stays, and so does one's place in it. */
+  suspend fun afresh() {
+    val fresh = model.core.myChanges(null)
+    all = fresh + all.orEmpty().filter { x -> fresh.none { it.id == x.id } }
+  }
   fun undo(c: Change) = model.attempt {
     model.core.undoMyChange(c.id)
-    val fresh = model.core.myChanges(null)
-    val rest = all.orEmpty().filter { x -> fresh.none { it.id == x.id } }
-    all = fresh + rest.map { if (it.id == c.id) it.copy(stands = false) else it }
+    all = all?.map { if (it.id == c.id) it.copy(stands = false) else it }
+    afresh()
   }
-  LaunchedEffect(Unit) { more(emptyList()) }
+  LaunchedEffect(Unit) {
+    if (all == null) more(emptyList()) else try { afresh() } catch (e: Trouble) { why = e.said() }
+  }
+  LaunchedEffect(all) { all?.let { model.answers.keep("my changes", it) } }
   val list = all
   val problem = why
   when {
     list == null && problem != null -> Message("The server didn’t answer", problem, "Try again") { scope.launch { more(emptyList()) } }
     list == null -> Soft("Reading it…")
     list.isEmpty() -> Message("Nothing yet", "Hearts, ratings, stars and hidden things are listed here.", null) {}
-    else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    else -> LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
       items(list, { it.id }) { c -> ChangeLine(c) { undo(c) } }
       if (problem != null) item("problem") { Quiet("Try again", Modifier.padding(GUTTER, 8.dp)) { scope.launch { more(list) } } }
       else if (!end) item("more ${list.size}") { LaunchedEffect(Unit) { more(list) } }

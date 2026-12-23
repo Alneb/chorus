@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,7 +74,7 @@ fun PageScreen(place: Place) {
   LaunchedEffect(place, turn) {
     if (first) first = false else page = withContext(Dispatchers.Default) { model.core.page(place) }
   }
-  val list = rememberLazyListState()
+  val list = rememberPlace()
   val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
   // A playlist's four covers have no colour in common.
   val cover = page?.covers?.singleOrNull()
@@ -142,7 +141,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
         if (page.songs.isNotEmpty()) item("songs") { Section("Songs") }
       }
       // Some of the album isn't here: all of it, in its order.
-      itemsIndexed(whole, { i, _ -> "whole $i" }) { i, s ->
+      itemsIndexed(whole, { i, _ -> "whole $i" }, { _, _ -> "song" }) { i, s ->
         ListedLine(s, playing, number = true, under = if (s.artist == page.by) "" else s.artist) { model.playListed(whole, i, false, place) }
       }
       if (place is Place.Playlist && page.songs.size > 1) page.order?.let { now ->
@@ -150,7 +149,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       }
       // A playlist may hold a song twice: the place is part of the key.
       if (!album && whole.isEmpty() && page.songs.size >= LONG) item("find") { Find(words, "Find in ${page.title}") { words = it } }
-      if (whole.isEmpty()) items(shown, { it.key }) { row ->
+      if (whole.isEmpty()) items(shown, { it.key }, { if (it is Entry.Is) "song" else "lost" }) { row ->
         val (i, song) = when (row) {
           is Entry.Lost -> { (place as? Place.Playlist)?.let { GapLine(it, row.gap) }; return@items }
           is Entry.Is -> row

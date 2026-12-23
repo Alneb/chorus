@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -126,11 +125,13 @@ private fun Played() {
   }
   var words by rememberSaveable { mutableStateOf("") }
   val seeking = words.isNotBlank()
-  var found by remember(words) { mutableStateOf(Past()) }
+  // Found before: there at once, and asked for again.
+  val keep = "history ${words.trim()}"
+  var found by remember(words) { mutableStateOf(model.answers.of<Past>(keep) ?: Past()) }
   LaunchedEffect(words) {
     if (!seeking) return@LaunchedEffect
     delay(TYPING_MS)
-    found = model.seekPast(words, Past())
+    found = found.under(model.seekPast(words, Past())).also { model.answers.keep(keep, it) }
   }
   val forgotten by model.forgotten.collectAsStateWithLifecycle()
   val shown = if (seeking) found.copy(listens = found.listens.filter { it.id !in forgotten }) else past
@@ -144,7 +145,7 @@ private fun Played() {
   // One place for both lists: the field one types in stays.
   if (seeking || past.listens.isNotEmpty()) {
     Rows(shown, if (seeking) null else now, if (seeking) emptyList() else heard.player.beside, words, { words = it }) {
-      if (seeking) found = model.seekPast(words, found) else model.readOlder()
+      if (seeking) found = model.seekPast(words, found).also { model.answers.keep(keep, it) } else model.readOlder()
     }
   }
 }
@@ -153,7 +154,7 @@ private fun Played() {
 private fun Rows(past: Past, now: Sounding?, beside: List<Beside>, words: String, type: (String) -> Unit, older: suspend () -> Unit) {
   val model = LocalModel.current
   val scope = rememberCoroutineScope()
-  val state = rememberLazyListState()
+  val state = rememberPlace()
   ToTop { state.animateScrollToItem(0) }
   val menus = LocalMenus.current
   val zone = remember { ZoneId.systemDefault() }
@@ -177,7 +178,7 @@ private fun Rows(past: Past, now: Sounding?, beside: List<Beside>, words: String
     }
     for ((day, listens) in days) {
       item(day.toString()) { Section(dayName(day, LocalDate.now(zone))) }
-      items(listens, { it.id }) { Listened(it) }
+      items(listens, { it.id }, { "listen" }) { Listened(it) }
     }
     if (past.problem != null) item("problem") {
       Column(Modifier.padding(GUTTER), Arrangement.spacedBy(8.dp)) {

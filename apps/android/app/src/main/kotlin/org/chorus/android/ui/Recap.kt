@@ -51,13 +51,14 @@ fun RecapView() {
   var month by rememberSaveable { mutableIntStateOf(0) }
   var first by rememberSaveable { mutableIntStateOf(today.year) }
   var again by remember { mutableIntStateOf(0) }
-  var recap by remember { mutableStateOf<Recap?>(null) }
+  var recap by remember { mutableStateOf(model.answers.of<Recap>("recap $year $month")) }
   var problem by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(year, month, again) {
     try {
       problem = null
       val told = model.core.recap(year.toUShort(), month.takeIf { it > 0 }?.toUByte(), utcOffset())
       recap = told
+      model.answers.keep("recap $year $month", told)
       told.firstYear?.let { first = it.toInt() }
     } catch (e: Trouble) {
       recap = null

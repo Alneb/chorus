@@ -71,7 +71,16 @@ data class Lists(
 data class Portion(val at: Where, val lists: Lists)
 
 /** The history as far as it was read, newest first. */
-data class Past(val listens: List<Listen> = emptyList(), val read: Boolean = false, val end: Boolean = false, val problem: String? = null)
+data class Past(val listens: List<Listen> = emptyList(), val read: Boolean = false, val end: Boolean = false, val problem: String? = null) {
+  /** Its first page read again: what was read further down stays under it. */
+  fun under(newest: Past): Past {
+    if (newest.problem != null && listens.isNotEmpty()) return copy(problem = newest.problem)
+    val last = newest.listens.lastOrNull()?.atMs ?: return newest
+    val again = newest.listens.map { it.id }.toSet()
+    val older = listens.filter { it.atMs <= last && it.id !in again }
+    return if (older.isEmpty()) newest else copy(listens = newest.listens + older, read = true, problem = null)
+  }
+}
 
 /** What Discover offers, and the artists sent away since. */
 data class Offer(val shelves: List<Suggested> = emptyList(), val read: Boolean = false, val at: Long = 0, val problem: String? = null, val gone: Set<String> = emptySet())

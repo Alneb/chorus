@@ -50,7 +50,7 @@ fun OnServer() {
     var open by rememberSaveable { mutableStateOf(listOf<String>()) }
     var files by rememberSaveable { mutableStateOf(false) }
     val turnOpen = { key: String -> open = if (key in open) open - key else open + key }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
       item("summary") { Text(summary(f, waiting, failed), Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft) }
       if (f.readOnly) item("read only") {
         Soft("Nothing is downloaded now: the server can’t write to its music folders. An admin changes that on the web.")
