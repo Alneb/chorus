@@ -83,7 +83,7 @@
         <button type="button" class="go" onclick={() => { start(ids, player.shuffled); }}>
           <Icon name="play" fill />Play
         </button>
-        <button type="button" class="quiet" onclick={() => { start(ids, true); }}><Icon name="shuffle" size={26} />Shuffle</button>
+        <button type="button" class="quiet" onclick={() => { start(ids, true); }}><Icon name="shuffle" />Shuffle</button>
         <Load extra load={whole}>{#snippet children(of)}<Heart {of} title={a.name} also={partly?.some((t) => t.play.kind !== "ours") === true && known?.at !== undefined ? () => { notices.attempt(saveAlbum(known.at ?? "")); } : undefined} /><KeepHere kind="album" id={of.id} title={a.name} />{/snippet}</Load>
         {#if known?.at !== undefined}
           <Fetch title={a.name} songs={known.tracks.flatMap((t) => (t.play.kind === "ours" ? [t.play.track.recording] : []))} missing={known.tracks.filter((t) => !onFile(t)).length} start={(format) => downloadAlbum(known.at ?? "", format)} />
