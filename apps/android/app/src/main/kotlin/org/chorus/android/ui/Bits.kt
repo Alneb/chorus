@@ -53,6 +53,15 @@ fun Top(title: String, back: () -> Unit = LocalNav.current::back) {
 @Composable
 fun Soft(says: String) = Text(says, Modifier.padding(GUTTER), color = LocalColours.current.soft)
 
+/** Over numbers read earlier that can't be read again now: that they are old, and why. */
+@Composable
+fun Earlier(why: String, again: () -> Unit) = Row(
+  Modifier.fillMaxWidth().padding(horizontal = GUTTER, vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+  Text("Read earlier. $why", Modifier.weight(1f), style = Type.small, color = LocalColours.current.soft)
+  Quiet("Try again", onClick = again)
+}
+
 /** Something the page is about, asked of the server: the page itself once it came, else why not. Kept under the name
  *  `keep`, it is there at once the next time. */
 @Composable

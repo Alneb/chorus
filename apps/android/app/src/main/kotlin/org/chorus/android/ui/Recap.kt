@@ -63,8 +63,10 @@ fun RecapView() {
       model.answers.keep("recap $year $month $families", told)
       told.firstYear?.let { first = it.toInt() }
     } catch (e: Trouble) {
-      recap = null
+      recap = model.answers.of("recap $year $month $families")
       problem = e.said()
+      // The switch is on the page itself: without one it couldn't be put back.
+      if (recap == null && model.answers.of<Recap>("recap $year $month ${!families}") != null) families = !families
     }
   }
   Column(Modifier.fillMaxSize()) {
@@ -72,8 +74,9 @@ fun RecapView() {
     if (years.size > 1) Chips(years.map { "$it" }, years.indexOf(year)) { year = years[it]; month = 0 }
     val months = listOf(0) + recapMonths(year, today)
     Chips(months.map { if (it == 0) "Whole year" else Month.of(it).getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }, months.indexOf(month), Modifier.padding(vertical = 8.dp)) { month = months[it] }
-    problem?.let { return@Column Message("Your year isn't here", it, "Try again") { again++ } }
-    val r = recap ?: return@Column
+    val why = problem
+    val r = recap ?: return@Column if (why == null) Unit else Message("Your year isn't here", why, "Try again") { again++ }
+    if (why != null) Earlier(why) { again++ }
     if (r.says.isEmpty()) return@Column Message("Nothing was played then", "Choose another year or month.", null) {}
     val ground = LocalColours.current.panel
     // The whole page as it is drawn, also what is scrolled out of sight.
