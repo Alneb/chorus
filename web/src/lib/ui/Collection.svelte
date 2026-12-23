@@ -12,6 +12,7 @@
   import { href } from "../router.svelte";
   import { hasWords } from "../search";
   import type { SortPlace } from "../sortMemory";
+  import { openMenu } from "./actions";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
   import SongTable from "./SongTable.svelte";
@@ -62,6 +63,11 @@
     if (group === undefined) return sorts.arrange(order, matching, songKeys);
     return group.songs.toSorted((a, b) => a.album.localeCompare(b.album) || (a.disc ?? 1) - (b.disc ?? 1) || (a.number ?? UNKNOWN) - (b.number ?? UNKNOWN));
   });
+  /** Only its songs that are in this list. */
+  function more(e: MouseEvent, g: Group): void {
+    openMenu(e, { kind: "songs", tracks: g.songs, place: { in: "list" } });
+  }
+
   const listed = $derived(view === "songs" || group !== undefined);
   const ids = $derived(shown.map((t) => t.id));
 
@@ -96,12 +102,13 @@
 {:else}
   <ul class="grid">
     {#each groups as g (g.key)}
-      <li>
-        <button type="button" onclick={() => { picked = g.key; }}>
+      <li oncontextmenu={(e) => { more(e, g); }}>
+        <button type="button" class="open" onclick={() => { picked = g.key; }}>
           <Cover url={g.cover} name={g.name} size={180} round={view === "artists"} />
           <b class="cut">{g.name}</b>
           <small class="cut">{g.under}</small>
         </button>
+        <button type="button" class="round dots" aria-label="More about {g.name}" onclick={(e) => { more(e, g); }}><Icon name="more" size={18} /></button>
       </li>
     {/each}
   </ul>
@@ -126,10 +133,32 @@
     flex: 1 1 180px;
     max-width: 320px;
   }
-  li button {
+  li {
+    position: relative;
+    min-width: 0;
+  }
+  .open {
     display: block;
     width: 100%;
     text-align: start;
+  }
+  /* Over the cover's corner: the name keeps its whole line. */
+  .dots {
+    position: absolute;
+    inset: 8px 8px auto auto;
+    width: 34px;
+    height: 34px;
+    background: var(--panel);
+    opacity: 0;
+  }
+  li:hover .dots,
+  .dots:focus-visible {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .dots {
+      display: none;
+    }
   }
   li b {
     margin-top: 9px;
