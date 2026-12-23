@@ -16,7 +16,7 @@ use chorus_domain::rating::Target;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
-use crate::{Result, Store};
+use crate::{Result, Store, WriteTx};
 
 /// An entity kind with a `uuid` column: its table, and whether merges redirect it.
 pub trait HasUid: Entity {
@@ -218,6 +218,45 @@ pub(crate) async fn change_uid(conn: &mut SqliteConnection, change: &Change) -> 
         .await?)
 }
 
+impl WriteTx {
+    /// The id of a row just added to `table`, that nothing points at yet: another one when a deleted row had
+    /// it. SQLite hands the highest id out again, and a merge's redirect, its undo and the journal still mean
+    /// the old row by it.
+    pub(crate) async fn own_id(&mut self, table: &'static str, id: i64) -> Result<i64> {
+        let own: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 + max(?2, (SELECT max(id) FROM retired_uid WHERE entity = ?1))
+             WHERE EXISTS (SELECT 1 FROM retired_uid WHERE entity = ?1 AND id = ?2)",
+        )
+        .bind(table)
+        .bind(id)
+        .fetch_optional(self.conn())
+        .await?;
+        let Some(own) = own else { return Ok(id) };
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET id = ? WHERE id = ?")))
+            .bind(own)
+            .bind(id)
+            .execute(self.conn())
+            .await?;
+        Ok(own)
+    }
+
+    /// The redirects that rows once left under these ids, now that other rows have them (see [`Self::own_id`]):
+    /// they go on by their uuids, under an id no row can have.
+    pub(crate) async fn clear_redirects_of(&mut self, entity: &str, ids: [i64; 2]) -> Result<()> {
+        for id in ids {
+            sqlx::query(
+                "UPDATE redirect SET old_id = min(0, (SELECT min(old_id) FROM redirect)) - 1
+                 WHERE entity = ? AND old_id = ?",
+            )
+            .bind(entity)
+            .bind(id)
+            .execute(self.conn())
+            .await?;
+        }
+        Ok(())
+    }
+}
+
 /// Whether `uuid` named a row of `entity` that was deleted.
 pub(crate) async fn is_retired(conn: &mut SqliteConnection, entity: &str, uuid: Uuid) -> Result<bool> {
     let found: Option<i64> = sqlx::query_scalar("SELECT 1 FROM retired_uid WHERE entity = ? AND uuid = ?")
@@ -282,6 +321,56 @@ mod tests {
             .map(|e| e.uid)
             .collect();
         assert_eq!(deleted, [Some(pb.uuid()), Some(pa.uuid())]);
+    }
+
+    /// The newest song goes into another, and the next one that comes too: each keeps its own row id, which the
+    /// redirect, the undo and the journal name it by.
+    #[tokio::test]
+    async fn a_row_id_a_merge_freed_is_not_given_to_the_next_song() {
+        let (store, _dir) = store().await;
+        let (a, _) = add_file(&store, &file("Sync/A/x/1.opus", "One", 1, Codec::Opus)).await;
+        let mut events = Vec::new();
+        let mut uids = Vec::new();
+        for (path, title) in [("Sync/B/y/1.opus", "Two"), ("Sync/C/z/1.opus", "Three")] {
+            let (new, _) = add_file(&store, &file(path, title, 1, Codec::Opus)).await;
+            uids.push(store.uid_of(new).await.unwrap().unwrap());
+            let mut tx = store.write().await.unwrap();
+            events.push(tx.merge(MergeKind::Recording, new.raw(), a.raw(), &by_hand()).await.unwrap());
+            tx.commit().await.unwrap();
+        }
+        for uid in &uids {
+            assert_eq!(store.resolve_uid(*uid).await.unwrap().id(), Some(a), "{uid}");
+        }
+        for (event, uid) in events.into_iter().zip(&uids) {
+            let mut tx = store.write().await.unwrap();
+            tx.undo_event(event, &Actor::Scan).await.unwrap();
+            tx.commit().await.unwrap();
+            assert!(matches!(store.resolve_uid(*uid).await.unwrap(), Resolved::Live(_)));
+        }
+    }
+
+    /// A library where a new song already has the id of one merged away: both still go their way.
+    #[tokio::test]
+    async fn a_song_with_the_id_of_one_merged_away_can_be_merged_too() {
+        let (store, _dir) = store().await;
+        let (a, _) = add_file(&store, &file("Sync/A/x/1.opus", "One", 1, Codec::Opus)).await;
+        let (b, _) = add_file(&store, &file("Sync/B/y/1.opus", "Two", 1, Codec::Opus)).await;
+        let gone = store.uid_of(b).await.unwrap().unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.merge(MergeKind::Recording, b.raw(), a.raw(), &by_hand()).await.unwrap();
+        sqlx::query("DELETE FROM retired_uid").execute(tx.conn()).await.unwrap();
+        tx.commit().await.unwrap();
+        let (same, _) = add_file(&store, &file("Sync/C/z/1.opus", "Three", 1, Codec::Opus)).await;
+        assert_eq!(same, b, "the id is given out again");
+        let mut tx = store.write().await.unwrap();
+        let event = tx.merge(MergeKind::Recording, same.raw(), a.raw(), &by_hand()).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.resolve_uid(gone).await.unwrap().id(), Some(a));
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Scan).await.unwrap();
+        tx.merge(MergeKind::Recording, a.raw(), same.raw(), &by_hand()).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.resolve_uid(gone).await.unwrap().id(), Some(same));
     }
 
     /// A file gone for good: the ids of its track and its copy can still be named.

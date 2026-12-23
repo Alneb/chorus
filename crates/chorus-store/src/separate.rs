@@ -187,6 +187,7 @@ impl WriteTx {
         )
         .fetch_one(self.conn())
         .await?;
+        let into = self.own_id("recording", into).await?;
         steps.push(Step::Inserted { table: "recording".into(), keys: vec![obj(&[("id", json!(into))])] });
         let alias = sqlx::query_scalar!(
             r#"INSERT INTO recording_alias (recording_id, text, source, is_primary)
@@ -254,6 +255,7 @@ impl WriteTx {
         )
         .fetch_one(self.conn())
         .await?;
+        let into = self.own_id("release", into).await?;
         steps.push(Step::Inserted { table: "release".into(), keys: vec![obj(&[("id", json!(into))])] });
         let alias = sqlx::query_scalar!(
             r#"INSERT INTO release_alias (release_id, text, source, is_primary)
@@ -297,6 +299,7 @@ impl WriteTx {
         )
         .fetch_one(self.conn())
         .await?;
+        let into = self.own_id("release_group", into).await?;
         steps.push(Step::Inserted { table: "release_group".into(), keys: vec![obj(&[("id", json!(into))])] });
         let pinned = sqlx::query!(
             r#"SELECT default_release_id, default_pinned AS "pinned!: i64" FROM release_group WHERE id = ?"#,
