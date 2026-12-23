@@ -248,7 +248,8 @@ impl WriteTx {
         .fetch_optional(self.conn())
         .await?;
         let root = self.ensure_root(dir, &f.path).await?;
-        let file = self.upsert_file(f, dir, root.map(|r| r.0), scan).await?;
+        let fp = FileFingerprint { size: f.size, mtime: f.mtime };
+        let file = self.upsert_file(FileKind::Audio, &f.path, fp, (dir, root.map(|r| r.0)), scan).await?;
         if let Some(raw) = &f.raw_tags {
             self.record_tags(file, raw).await?;
         }
@@ -412,11 +413,16 @@ impl WriteTx {
         Ok(Some((id, prov)))
     }
 
-    /// Insert or update the `file` row of a scanned audio file; marks it seen by this scan.
-    async fn upsert_file(&mut self, f: &NewLocalFile, dir: i64, root: Option<i64>, scan: ScanId) -> Result<i64> {
-        let path = path_str(&f.path)?;
-        let kind = FileKind::Audio.as_str();
-        let size = u64_to_i64(f.size);
+    /// Insert or update the `file` row of a scanned file; marks it seen by this scan.
+    pub(crate) async fn upsert_file(
+        &mut self,
+        kind: FileKind,
+        path: &LibPath,
+        fp: FileFingerprint,
+        (dir, root): (i64, Option<i64>),
+        scan: ScanId,
+    ) -> Result<i64> {
+        let (path, kind, size) = (path_str(path)?, kind.as_str(), u64_to_i64(fp.size));
         let (now, seen) = (self.now().0, scan.raw());
         let id = sqlx::query_scalar!(
             r#"INSERT INTO file (dir_id, root_id, path, kind, size, mtime_ms, seen_scan, scanned_at)
@@ -431,7 +437,7 @@ impl WriteTx {
             path,
             kind,
             size,
-            f.mtime.0,
+            fp.mtime.0,
             seen,
             now
         )

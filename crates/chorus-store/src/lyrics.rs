@@ -18,7 +18,7 @@ use chorus_domain::lyrics::{Language, LookupOutcome, LyricsKind, LyricsSource, V
 use chorus_domain::path::LibPath;
 use chorus_domain::time::UnixMs;
 
-use crate::library::{FileFingerprint, public_id};
+use crate::library::{FileFingerprint, path_str, public_id};
 use crate::scan::ScanId;
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -42,14 +42,6 @@ pub struct StoredLyrics {
 pub struct SidecarVersion {
     pub audio: LibPath,
     pub version: Version,
-}
-
-fn lib_path(p: &LibPath) -> Result<&str> {
-    p.as_path().to_str().ok_or_else(|| StoreError::Corrupt {
-        table: "file",
-        column: "path",
-        value: p.as_path().to_string_lossy().into_owned(),
-    })
 }
 
 fn corrupt(column: &'static str, value: String) -> StoreError {
@@ -126,7 +118,7 @@ impl WriteTx {
     /// [`WriteTx::upsert_local_file`] in the same scan). `versions` empty: the tags no longer hold
     /// lyrics, and the old ones go.
     pub async fn replace_embedded_lyrics(&mut self, scan: ScanId, audio: &LibPath, versions: &[Version]) -> Result<()> {
-        let Some((file, rec)) = self.audio_recording(scan, lib_path(audio)?).await? else {
+        let Some((file, rec)) = self.audio_recording(scan, path_str(audio)?).await? else {
             return Ok(());
         };
         self.clear_file_lyrics(file).await?;
@@ -149,31 +141,11 @@ impl WriteTx {
     ) -> Result<u64> {
         let dir = self.scan_dir(scan).await?;
         let root = self.ensure_root(dir, path).await?.map(|r| r.0);
-        let (p, kind, size) = (lib_path(path)?, FileKind::Lyrics.as_str(), i64::try_from(fp.size).unwrap_or(i64::MAX));
-        let (now, seen) = (self.now().0, scan.raw());
-        let file = sqlx::query_scalar!(
-            r#"INSERT INTO file (dir_id, root_id, path, kind, size, mtime_ms, seen_scan, scanned_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT (dir_id, path) DO UPDATE SET
-                  root_id = excluded.root_id, kind = excluded.kind, size = excluded.size,
-                  mtime_ms = excluded.mtime_ms, seen_scan = excluded.seen_scan,
-                  missing_since = NULL, scanned_at = excluded.scanned_at
-               RETURNING id AS "id!: i64""#,
-            dir,
-            root,
-            p,
-            kind,
-            size,
-            fp.mtime.0,
-            seen,
-            now
-        )
-        .fetch_one(self.conn())
-        .await?;
+        let file = self.upsert_file(FileKind::Lyrics, path, fp, (dir, root), scan).await?;
         self.clear_file_lyrics(file).await?;
         let mut attached = 0;
         for a in attach {
-            let Some((_, rec)) = self.audio_recording(scan, lib_path(&a.audio)?).await? else { continue };
+            let Some((_, rec)) = self.audio_recording(scan, path_str(&a.audio)?).await? else { continue };
             self.insert_versions(rec, LyricsSource::File, Some(file), &[&a.version]).await?;
             self.record(Change::Assets { recording: Id::from_raw(rec) });
             attached += 1;
