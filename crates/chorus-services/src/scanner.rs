@@ -337,6 +337,7 @@ impl Scanner {
         info!(
             stage = "identify",
             artists_merged = found.artists_merged,
+            names_parted = found.names_parted,
             recordings_merged = found.recordings_merged,
             releases_merged = found.releases_merged,
             groups_merged = found.groups_merged,

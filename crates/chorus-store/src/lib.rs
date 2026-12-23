@@ -47,6 +47,7 @@ mod identify_artists;
 mod identify_pairs;
 mod import_job;
 mod jobs;
+mod joint_names;
 mod journal;
 mod library;
 mod library_dir;

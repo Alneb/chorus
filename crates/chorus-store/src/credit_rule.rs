@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 
 use super::{ARTIST_REFS, Step, corrupt};
 use crate::library::{NewLocalFile, TagArtist, credit_key_of, public_id};
+use crate::remote::NewStream;
 use crate::{Result, StoreError, WriteTx};
 
 /// One credit's re-reading under a new rule.
@@ -75,7 +76,25 @@ impl crate::Store {
     }
 }
 
+/// A credit as the rules read it; `None` when none of them applies.
+fn read_by(rules: &HashMap<String, Vec<NamePart>>, artists: &[TagArtist]) -> Option<Vec<TagArtist>> {
+    let parts: Vec<NamePart> =
+        artists.iter().map(|a| NamePart { name: a.name.clone(), join: a.join.clone() }).collect();
+    let mbid_of = |name: &str| artists.iter().find(|a| a.name == name).and_then(|a| a.mbid);
+    let new = apply_rules(&parts, |t| rules.get(t).cloned())?;
+    Some(new.into_iter().map(|p| TagArtist { mbid: mbid_of(&p.name), name: p.name, join: p.join }).collect())
+}
+
 impl WriteTx {
+    /// A stream as the rules read its artists.
+    pub(crate) async fn read_stream_credit<'s>(&mut self, s: &'s NewStream) -> Result<Cow<'s, NewStream>> {
+        let rules = self.rules().await?;
+        Ok(match read_by(&rules, &s.artists) {
+            Some(artists) => Cow::Owned(NewStream { artists, ..s.clone() }),
+            None => Cow::Borrowed(s),
+        })
+    }
+
     /// Every rule, by the text it reads (none: an empty map, and the scan skips the work).
     async fn rules(&mut self) -> Result<HashMap<String, Vec<NamePart>>> {
         let rows =
@@ -95,21 +114,7 @@ impl WriteTx {
         if rules.is_empty() {
             return Ok(Cow::Borrowed(f));
         }
-        let read = |artists: &[TagArtist]| -> Option<Vec<TagArtist>> {
-            let parts: Vec<NamePart> =
-                artists.iter().map(|a| NamePart { name: a.name.clone(), join: a.join.clone() }).collect();
-            let new = apply_rules(&parts, |t| rules.get(t).cloned())?;
-            Some(
-                new.into_iter()
-                    .map(|p| TagArtist {
-                        mbid: artists.iter().find(|a| a.name == p.name).and_then(|a| a.mbid),
-                        name: p.name,
-                        join: p.join,
-                    })
-                    .collect(),
-            )
-        };
-        let (artists, album_artists) = (read(&f.tags.artists), read(&f.tags.album_artists));
+        let (artists, album_artists) = (read_by(&rules, &f.tags.artists), read_by(&rules, &f.tags.album_artists));
         if artists.is_none() && album_artists.is_none() {
             return Ok(Cow::Borrowed(f));
         }

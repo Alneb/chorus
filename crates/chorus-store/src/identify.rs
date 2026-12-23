@@ -48,6 +48,8 @@ const TAGLESS_CONFIDENCE: f64 = 0.8;
 pub struct IdentifyReport {
     /// Two spellings of one artist (`identify_artists.rs`).
     pub artists_merged: u64,
+    /// Names of several artists read as each of them (`joint_names.rs`).
+    pub names_parted: u64,
     pub recordings_merged: u64,
     pub groups_merged: u64,
     /// Guessed albums (tagless files) joined to their folder's album, each with a review item, and
@@ -348,6 +350,7 @@ impl Store {
         let mut tx = self.write().await?;
         let artists = if generation(tx.conn()).await? == at { artists } else { artists_judged(tx.conn()).await? };
         tx.apply_artists(artists, &mut report).await?;
+        report.names_parted = tx.part_joint_names().await?;
         tx.commit().await?;
 
         let (at, songs) = {
@@ -380,6 +383,7 @@ impl WriteTx {
         let mut report = IdentifyReport::default();
         let artists = artists_judged(self.conn()).await?;
         self.apply_artists(artists, &mut report).await?;
+        report.names_parted = self.part_joint_names().await?;
         let songs = recordings_judged(self.conn()).await?;
         self.apply_recordings(songs, &mut report).await?;
         let groups = groups_judged(self.conn()).await?;

@@ -53,6 +53,7 @@ pub mod genre;
 pub mod guests;
 pub mod id;
 pub mod identity;
+pub mod joint;
 pub mod key;
 pub mod library_file;
 pub mod library_op;

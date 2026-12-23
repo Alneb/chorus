@@ -134,6 +134,8 @@ impl WriteTx {
         if s.artists.is_empty() {
             return Err(StoreError::Uncredited(s.stream.to_string()));
         }
+        let read = self.read_stream_credit(s).await?;
+        let s: &NewStream = &read;
         if let Some(known) = self.stream_copy(&s.stream).await? {
             let track = self.onto_listed(s, known.track, false, listed).await?;
             self.number_stream(s, track).await?;
@@ -233,6 +235,8 @@ impl WriteTx {
     /// [`WriteTx::settle_library`] then clears what is left empty.
     pub async fn replace_stream(&mut self, s: &NewStream) -> Result<Option<Id<Recording>>> {
         let Some(was) = self.stream_copy(&s.stream).await? else { return Ok(None) };
+        let read = self.read_stream_credit(s).await?;
+        let s: &NewStream = &read;
         let (recording, track, placed) = self.place_stream(s, Some(was.recording), &[]).await?;
         if recording == was.recording {
             return Ok(None);
@@ -832,6 +836,24 @@ mod tests {
         assert!(store.track(wrong.track).await.unwrap().is_none_or(|t| t.recording == right));
         let kept = store.streams_to_keep().await.unwrap();
         assert_eq!(kept.len(), 1, "still loved");
+    }
+
+    /// A credit rule reads what a service names as it reads a file's tags.
+    #[tokio::test]
+    async fn a_streams_artists_are_read_by_the_credit_rules() {
+        let (store, _dir) = store().await;
+        let part = |name: &str, join: &str| chorus_domain::split::NamePart { name: name.into(), join: join.into() };
+        let rule = crate::Edit::CreditRule {
+            text: "Ana Ríos & Leo".into(),
+            parts: vec![part("Ana Ríos", " & "), part("Leo", "")],
+        };
+        let mut tx = store.write().await.unwrap();
+        tx.edit(&rule, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        take(&store, &hit("aIOBLlehkpA", "Ana Ríos & Leo", "Marea", 204_000)).await;
+        let names: Vec<String> =
+            sqlx::query_scalar("SELECT text FROM artist_alias ORDER BY text").fetch_all(store.reader()).await.unwrap();
+        assert_eq!(names, ["Ana Ríos", "Leo"]);
     }
 
     #[tokio::test]
