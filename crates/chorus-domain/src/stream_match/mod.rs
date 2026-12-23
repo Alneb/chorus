@@ -29,7 +29,7 @@
 //! can feed it later (DISCOVERY.md §21); [`Aliases`] is today's in-memory book.
 
 use crate::stream_evidence::Reading;
-use crate::title::{RecordingVersion, Title, mentions_live};
+use crate::title::{Decoration, RecordingVersion, Title, classify, mentions_live};
 
 mod aliases;
 mod pick;
@@ -226,7 +226,10 @@ fn without_credit_groups(t: &str, artists: &[String]) -> String {
         let names = if parts.len() > 1 { &parts[1..] } else { &parts[..] };
         // A group naming the album ("(The Barn Sessions Volume 4)") is a decoration too.
         let inner_key = text_key(inner);
-        let names_album = artists.iter().any(|a| sim(&inner_key, &text_key(a)) >= ALBUM_GROUP_SIM);
+        let names_album = artists
+            .iter()
+            .map(|a| text_key(a))
+            .any(|a| sim(&inner_key, &a) >= ALBUM_GROUP_SIM || is_part_of(&inner_key, &a));
         let only_credits = names_album || (!names.is_empty() && names.iter().all(|p| known.contains(p)));
         out.push_str(&rest[..open]);
         if !only_credits {
@@ -241,10 +244,18 @@ fn without_credit_groups(t: &str, artists: &[String]) -> String {
 /// How close a "(…)" group must be to an album name to be read as one.
 const ALBUM_GROUP_SIM: f64 = 0.75;
 
+/// Whether every word of `group`, three or more, is one of `album`'s: "(Barn Sessions Volume 1)" on "The
+/// Barn Sessions: Volumes 1 and 2".
+fn is_part_of(group: &str, album: &str) -> bool {
+    let bare = |w: &str| w.strip_suffix('s').unwrap_or(w).to_owned();
+    let words: Vec<String> = album.split(' ').map(bare).collect();
+    group.split(' ').count() >= 3 && group.split(' ').all(|w| words.contains(&bare(w)))
+}
+
 /// The forms a title is compared in: its core, the whole text, and, for "A - B" titles, each
 /// side's core (a bilingual "星 - Hoshi", a style suffix "Name - Tangos"); then the same for the
 /// title without its upload wrapper ([`without_wrapper`]) and without a trailing source-name group
-/// ([`without_source_group`]).
+/// ([`without_source_group`]); and each part of an upload's "Work | Title | OST" ([`piped`]).
 fn title_forms(t: &str, artists: &[String]) -> Vec<String> {
     let mut forms = Vec::new();
     for v in [Some(t), without_wrapper(t), without_source_group(t)].into_iter().flatten() {
@@ -254,9 +265,49 @@ fn title_forms(t: &str, artists: &[String]) -> Vec<String> {
             forms.extend(segments.iter().map(|seg| core(seg, artists)));
         }
     }
+    for part in piped(t, artists) {
+        forms.extend([Some(part), without_track_number(part)].into_iter().flatten().map(|v| core(v, artists)));
+    }
     forms.retain(|f| !f.is_empty());
     forms.dedup();
     forms
+}
+
+/// The parts of an upload's title that may be the song's: "<work> | <title> | OST", "|<artist>| <title>",
+/// "034 - <title> | <work> OST". A part that names the album or an artist is not one, or every track of a
+/// game would be its title theme; and one that says another version ("| Live", "| Piano Cover") says it
+/// of the whole row, so nothing is read from that.
+fn piped<'a>(t: &'a str, names: &[String]) -> Vec<&'a str> {
+    let mut parts: Vec<&str> = t.split(['|', '\u{ff5c}']).map(str::trim).filter(|p| !p.is_empty()).collect();
+    if parts.len() < 2 || parts.iter().any(|p| matches!(classify(p), Some(Decoration::Version(_)))) {
+        return Vec::new();
+    }
+    let sources: Vec<String> = names.iter().map(|n| work_key(n)).collect();
+    parts.retain(|p| !sources.iter().any(|s| same_key(s, &work_key(p))));
+    parts
+}
+
+/// The name of the work an album is the music of: "Star Quest (Original Game Soundtrack)" and "Star Quest
+/// OST" are "star quest". Another album's is its title without decorations.
+fn work_key(album: &str) -> String {
+    let title = Title::parse(album);
+    let core = title.core();
+    let says_music = |k: &str| k.rsplit(' ').next().is_some_and(|w| SOUNDTRACK_MARKERS.contains(&w));
+    if let Some((work, group)) = core.strip_suffix([')', ']']).and_then(|b| b.rsplit_once(['(', '[']))
+        && !work.trim().is_empty()
+        && says_music(&text_key(group))
+    {
+        return text_key(work);
+    }
+    let key = text_key(core);
+    if !says_music(&key) {
+        return key;
+    }
+    let words: Vec<&str> = key.split(' ').collect();
+    // "Original Soundtrack", "Original Game Soundtrack", "Original Motion Picture Score".
+    let tail = words.len().saturating_sub(4);
+    let from = words[tail..].iter().position(|w| *w == "original").map_or(words.len() - 1, |i| tail + i);
+    if from == 0 { key } else { words[..from].join(" ") }
 }
 
 /// Words that end a soundtrack's name when uploaders put it in front of a title ("<game> OST:",
@@ -407,10 +458,11 @@ fn offer_version(o: &Offer<'_>) -> RecordingVersion {
 const CONTAINED_ARTIST: f64 = 0.9;
 
 /// A video row (an upload: the artist is a channel) names the wanted artist or album in its
-/// title, the uploaders' convention ("Artist - Title", "Title (Game OST)").
+/// title, the uploaders' convention ("Artist - Title", "Title (Game OST)"). A soundtrack is named by its
+/// work alone: nobody writes "(Original Game Soundtrack)" there.
 pub fn upload_names(want_artist: &str, want_album: Option<&str>, offer_title: &str) -> bool {
     let t = text_key(offer_title);
-    let album = want_album.map(|a| text_key(Title::parse(a).core())).filter(|a| a.contains(' '));
+    let album = want_album.map(work_key).filter(|a| a.contains(' '));
     credit_parts(want_artist).iter().chain(album.iter()).any(|n| contained(n, &t) && n.len() < t.len())
 }
 

@@ -787,6 +787,10 @@ songs page plus the videos page when no song row is sure:
   permit.
 - **Length tolerance kept:** stream max(6 s, 2.5 %), own max(3 s, 1 %).
 - **No channel-name aliases:** `AliasSource::YouTube` removed (the compiler now refuses one).
+- **Between bars** (2026-12-23): "<work> | <title> | OST", "|<artist>| <title>" and "034 - <title> |
+  <work> OST" are read part by part. A part that names the album or an artist is not the title, or every
+  row of a game would be its title theme; a part that says another version leaves the row unread. A
+  soundtrack is named by its work alone, so "(Original Game Soundtrack)" on the album is no hindrance.
 - Also: soundtrack-rip wrappers stripped by shape ("<work> OST: 1-11 <title>", "<work> OST - 2-18
   - <title>", "30 <title>", a wanted title's trailing "(<game title>)"), and the MusicBrainz alias
   gathering completed (277 artists, 263 with aliases or relations).
