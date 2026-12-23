@@ -134,6 +134,24 @@ impl Chorus {
         .await
     }
 
+    /// What the person took out of a playlist last goes back where it was.
+    pub async fn put_back(self: Arc<Self>, playlist: String) -> Result<(), Trouble> {
+        let (live, id) = self.playlist(&playlist)?;
+        let me = self.account().map(|a| a.user).unwrap_or_default();
+        self.on_core(async move {
+            // The server has to know that it went.
+            live.session.client.send_writes().await.map_err(Trouble::of)?;
+            let api = live.session.client.api();
+            let history = api.playlist_history(id, None, Some(100)).await.map_err(Trouble::of)?;
+            let last =
+                last_out(&history.items, &me).ok_or_else(|| Trouble::of("There is nothing left to take back."))?;
+            api.undo_playlist_edit(id, last.id).await.map_err(Trouble::of)?;
+            changed(&live).await;
+            Ok(())
+        })
+        .await
+    }
+
     /// Look for the song of an entry nobody could tell ([`crate::views::Gap`]) at the stream providers; when they are sure, the playlist has it.
     pub async fn seek_entry(self: Arc<Self>, playlist: String, entry: String) -> Result<Sought, Trouble> {
         let (live, id) = self.playlist(&playlist)?;
@@ -216,6 +234,12 @@ pub async fn changed(live: &Live) {
     live.playlists_changed().await;
 }
 
+/// The newest removal by `me` that stands; `edits` are newest first.
+fn last_out<'a>(edits: &'a [PlaylistEditDto], me: &str) -> Option<&'a PlaylistEditDto> {
+    let mine = |e: &PlaylistEditDto| e.by.as_deref().is_some_and(|by| by.eq_ignore_ascii_case(me));
+    edits.iter().find(|e| e.op == PlaylistEditOp::Removed && e.undone_by.is_none() && e.undoes.is_none() && mine(e))
+}
+
 /// "alice added 3 songs".
 fn edit(e: &PlaylistEditDto) -> Change {
     let did = match e.op {
@@ -248,6 +272,28 @@ mod tests {
     use chorus_domain::time::UnixMs;
 
     use super::*;
+
+    #[test]
+    fn the_last_removal_of_mine_is_put_back() {
+        let out = |id: u128, by: &str| PlaylistEditDto {
+            id: Uid::from_u128(id),
+            at: UnixMs(5),
+            by: Some(by.into()),
+            op: PlaylistEditOp::Removed,
+            entries: 1,
+            song: None,
+            member: None,
+            before: None,
+            after: None,
+            undoes: None,
+            undone_by: None,
+        };
+        let added = PlaylistEditDto { op: PlaylistEditOp::Added, ..out(5, "alice") };
+        let undone = PlaylistEditDto { undone_by: Some(Uid::from_u128(9)), ..out(4, "alice") };
+        let edits = [added, undone, out(3, "bob"), out(2, "Alice"), out(1, "alice")];
+        assert_eq!(last_out(&edits, "alice").map(|e| e.id), Some(Uid::from_u128(2)));
+        assert_eq!(last_out(&edits[..3], "alice").map(|e| e.id), None);
+    }
 
     #[test]
     fn a_change_says_who_did_what_and_whether_it_stands() {

@@ -1,15 +1,16 @@
 package org.chorus.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -203,9 +204,16 @@ fun Sorted(ways: List<SortWay>, now: Sorting, modifier: Modifier = Modifier, mor
   }
 }
 
-/** Said in a list the heart left empty. */
+/** Said in a list with nothing in it: the heart's doing, mostly. */
 @Composable
-private fun NoHearts() = Text("Nothing here has a heart yet.", Modifier.padding(GUTTER), style = Type.text, color = LocalColours.current.soft)
+private fun NoHearts() {
+  val model = LocalModel.current
+  val loved by model.onlyLoved.collectAsStateWithLifecycle()
+  Column(Modifier.padding(GUTTER), Arrangement.spacedBy(12.dp)) {
+    Text(if (loved) "Only what you love is listed, and nothing here has a heart yet." else "There is nothing here yet.", style = Type.text, color = LocalColours.current.soft)
+    if (loved) Quiet("Show everything") { model.onlyLoved.value = false }
+  }
+}
 
 @Composable
 private fun Artists(artists: List<Artist>) {
@@ -231,9 +239,10 @@ private fun Lists(lists: Lists) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val menus = LocalMenus.current
-  // Folders open one in another; "back" here is the first line.
+  // Folders open one in another; back goes up, as the first line does.
   var inside by rememberSaveable { mutableStateOf<String?>(null) }
   val here = lists.folders.find { it.id == inside }
+  BackHandler(here != null && !LocalPicking.current.on) { inside = here?.within }
   var words by rememberSaveable { mutableStateOf("") }
   val named = remember(lists, words) { if (words.isBlank()) null else lists.playlists.filter { hasWords(words, it.name) } }
   val at = rememberLazyListState()
@@ -263,7 +272,10 @@ private fun Lists(lists: Lists) {
     } else item("up") { Line(here.name, "Back to where it is", { inside = here.within }, lead = { Cover(null, "‹", 52.dp) }) }
     items(lists.folders.filter { it.within == here?.id }, { "folder ${it.id}" }) { f ->
       val n = lists.playlists.count { it.folder == f.id }
-      Line(f.name, if (n == 1) "1 playlist" else "$n playlists", { inside = f.id }, onHold = { menus.open(f.name, "", null, model.folderChoices(f, menus)) }, lead = { Cover(null, "▤", 52.dp) })
+      val more = { menus.open(f.name, "", null, model.folderChoices(f, menus)) }
+      Line(f.name, if (n == 1) "1 playlist" else "$n playlists", { inside = f.id }, onHold = more, lead = { Cover(null, "▤", 52.dp) }) {
+        Press(Glyph.MORE, "More about ${f.name}", more, size = 20.dp, tint = LocalColours.current.soft)
+      }
     }
     items(lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id }, { it.id }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { nav.open(Place.Playlist(p.id)) }) } }
     if (here == null) item("deleted") {

@@ -28,6 +28,7 @@ import uniffi.chorus.Chorus
 import uniffi.chorus.Copying
 import uniffi.chorus.Far
 import uniffi.chorus.Folder
+import uniffi.chorus.Found
 import uniffi.chorus.KeepChoice
 import uniffi.chorus.Listed
 import uniffi.chorus.Listen
@@ -41,6 +42,7 @@ import uniffi.chorus.Reached
 import uniffi.chorus.Song
 import uniffi.chorus.Sorting
 import uniffi.chorus.Status
+import uniffi.chorus.Streams
 import uniffi.chorus.Suggested
 import uniffi.chorus.Trouble
 import uniffi.chorus.Where
@@ -75,6 +77,12 @@ data class Past(val listens: List<Listen> = emptyList(), val read: Boolean = fal
 
 /** What Discover offers, and the artists sent away since. */
 data class Offer(val shelves: List<Suggested> = emptyList(), val read: Boolean = false, val at: Long = 0, val problem: String? = null, val gone: Set<String> = emptySet())
+
+/** The last search and what came of it: back from a page it led to, it is there as it was left. */
+data class Sought(val words: String = "", val found: Found? = null, val streams: Streams? = null) {
+  /** What is known of these words; nothing yet, when they are others. */
+  fun of(words: String) = if (words.trim() == this.words) this else Sought(words.trim())
+}
 
 /** The player's last word, and when it came: while it plays, time moves the position on. */
 data class Heard(val player: Player, val at: Long) {
@@ -140,6 +148,8 @@ class Model(private val context: Context) : Listener {
 
   val past = MutableStateFlow(Past())
   val offer = MutableStateFlow(Offer())
+  @Volatile var sought = Sought()
+  val answers = Answers()
 
   /** Moves when pages should be read again. */
   val turn = MutableStateFlow(0)
@@ -229,6 +239,8 @@ class Model(private val context: Context) : Listener {
     _part.value = Portion(Where.ALL, Lists())
     pages.withLock { past.value = Past() }
     offer.value = Offer()
+    sought = Sought()
+    answers.forget()
     Searched.forget(context)
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut
@@ -267,7 +279,11 @@ class Model(private val context: Context) : Listener {
 
   fun steer(app: Beside, button: Button) = attempt { core.steerApp(app.device, button) }
   fun love(song: Song) = attempt { core.love(song.id, !song.loved) }
-  fun loveAll(songs: List<String>) = attempt { for (id in songs) core.love(id, true) }
+  fun loveAll(songs: List<String>) = attempt {
+    val had = lists.value.songs.filter { it.loved }.map { it.id }.toSet()
+    for (id in songs) core.love(id, true)
+    backTaking("Loved ${if (songs.size == 1) "1 song" else "${songs.size} songs"}") { attempt { for (id in songs - had) core.love(id, false) } }
+  }
   fun makePlaylist(name: String, with: Place?, made: (String) -> Unit = {}) = attempt {
     val id = core.makePlaylist(name, with)
     said.value = "Made $name"
@@ -278,8 +294,8 @@ class Model(private val context: Context) : Listener {
     withContext(Dispatchers.Main) { made(id) }
   }
   fun addTo(playlist: Playlist, place: Place) = attempt {
-    core.addToPlaylist(playlist.id, place)
-    said.value = "Added to ${playlist.name}"
+    val added = core.addToPlaylist(playlist.id, place)
+    backTaking("Added to ${playlist.name}") { attempt { core.takeOut(playlist.id, added) } }
   }
   /** Not twice by mistake; twice when asked. */
   fun hasAlready(playlist: Playlist, name: String, place: Place) {
@@ -287,7 +303,12 @@ class Model(private val context: Context) : Listener {
     remedy.value = Remedy(text, "Add again") { addTo(playlist, place) }
     said.value = text
   }
-  fun takeOut(playlist: String, entry: String) = attempt { core.takeOut(playlist, entry) }
+  /** The server knows where it stood: without it there is no way back to offer. */
+  fun takeOut(playlist: String, entry: String, name: String) = attempt {
+    core.takeOut(playlist, listOf(entry))
+    val text = "Taken out: $name"
+    if (status.value.reached == Reached.HERE) backTaking(text) { attempt { core.putBack(playlist) } } else said.value = text
+  }
   /** On failure the page is read again, so the row goes back where the server has it. */
   fun moveInPlaylist(id: String, entry: String, before: String?) = attempt {
     try {
@@ -314,14 +335,22 @@ class Model(private val context: Context) : Listener {
     withContext(Dispatchers.Main) { made(copy) }
   }
   fun lovePlaylist(id: String) = attempt { said.value = core.lovePlaylist(id) }
-  fun hate(song: Song) = attempt { core.hate(song.id, !song.hated) }
+  fun hate(song: Song) = attempt {
+    core.hate(song.id, !song.hated)
+    backTaking("${if (song.hated) "No longer hated" else "Hated"}: ${song.title}") {
+      attempt { if (song.loved) core.love(song.id, true) else core.hate(song.id, song.hated) }
+    }
+  }
   fun rate(place: Place, stars: Int) = attempt { core.rate(place, stars.toUByte()) }
   fun star(place: Place, on: Boolean) = attempt { core.star(place, on) }
   fun refuse(artist: String, name: String, on: Boolean) = attempt {
     core.refuse(artist, on)
     said.value = if (on) "$name is never suggested, shuffled or put in a mix again." else "$name is back in suggestions, shuffles and mixes."
   }
-  fun hide(place: Place, on: Boolean) = attempt { core.hide(place, on) }
+  fun hide(place: Place, on: Boolean, name: String) = attempt {
+    core.hide(place, on)
+    backTaking("${if (on) "Kept out of shuffle" else "Back in shuffle"}: $name") { attempt { core.hide(place, !on) } }
+  }
   fun changeKeeping(to: KeepChoice) = attempt { core.changeKeeping(to) }
   fun keep(place: Place, on: Boolean) = attempt { core.keep(place, on) }
 
@@ -472,9 +501,9 @@ class Model(private val context: Context) : Listener {
     backTaking("What you queued is cleared")
   }
 
-  /** Say what was done to the queue, and offer to take it back. */
-  private fun backTaking(text: String) {
-    remedy.value = Remedy(text, "Undo", core::takeBack)
+  /** Say what was done, and offer to take it back: `undo`, to the queue when nothing else is said. */
+  private fun backTaking(text: String, undo: () -> Unit = core::takeBack) {
+    remedy.value = Remedy(text, "Undo", undo)
     said.value = text
   }
 

@@ -114,10 +114,12 @@ fun QueueScreen(player: Player, sheet: Sheet) {
             val q = line.queued
             ReorderableItem(order, line.key, enabled = line.toCome()) { lifted ->
               fun out() = model.unqueue(q.entry, q.song.title)
+              fun step(by: Int): (() -> Unit)? = stepped(lines, lines.indexOf(line), by)?.let { { core.arrange(it.what, it.beside, it.after) } }
               val rise by animateDpAsState(if (lifted) 6.dp else 0.dp, label = "rise")
               Surface(color = colours.panel, contentColor = colours.ink, shadowElevation = rise) {
                 Swiped(line.toCome() && dragged == null, ::out, ::out, Glyph.TRASH to Glyph.TRASH) { Line(
                   q.song.title, q.song.artist, { core.jump(q.entry) },
+                  if (line.toCome()) Modifier.moves(step(-1), step(1), "Take out of the queue" to ::out) else Modifier,
                   strong = if (q.part == Part.NOW) colours.accent else null,
                   onHold = {
                     menus.song(q.song, if (line.toCome()) listOf(Choice(Glyph.TRASH, "Take out of the queue", group = Group.LAST) { out() }) else emptyList())

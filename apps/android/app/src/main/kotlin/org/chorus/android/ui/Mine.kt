@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 import org.chorus.android.Model
 import org.chorus.android.said
 import uniffi.chorus.Change
+import uniffi.chorus.CopyRules
 import uniffi.chorus.Place
 import uniffi.chorus.Scrobbler
 import uniffi.chorus.Scrobblers
@@ -41,9 +42,9 @@ import uniffi.chorus.Trouble
 @Composable
 fun ServerSettings() {
   val model = LocalModel.current
-  Answered({ model.core.settings() }, "Reading your settings…") { read, _ ->
+  Answered({ model.core.settings() }, "Reading your settings…", "settings") { read, _ ->
     var now by remember(read) { mutableStateOf(read) }
-    Chosen(now) { to -> model.attempt { now = model.core.changeSetting(to) } }
+    Chosen(now) { to -> model.attempt { now = model.core.changeSetting(to).also { model.answers.keep("settings", it) } } }
     Files()
   }
 }
@@ -69,17 +70,18 @@ fun SoundSettings() {
 @Composable
 private fun Files() {
   val model = LocalModel.current
-  Answered({ model.core.copyRules(null) }, "Reading your rules…") { read, _ ->
+  Answered({ model.core.copyRules(null) }, "Reading your rules…", "copy rules") { read, _ ->
     var now by remember(read) { mutableStateOf(read) }
+    fun change(work: suspend () -> CopyRules) = model.attempt { now = work().also { model.answers.keep("copy rules", it) } }
     Column(Modifier.padding(horizontal = GUTTER)) {
-      Choose("When a song has several files", now.choices, now.now.toInt()) { model.attempt { now = model.core.setCopyRule(null, it.toUInt()) } }
+      Choose("When a song has several files", now.choices, now.now.toInt()) { change { model.core.setCopyRule(null, it.toUInt()) } }
       now.narrower.forEach { r ->
         Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Text(r.name, style = Type.strong)
             Text(r.note, style = Type.small, color = LocalColours.current.soft)
           }
-          Quiet("Remove") { model.attempt { now = model.core.dropCopyRule(r.id) } }
+          Quiet("Remove") { change { model.core.dropCopyRule(r.id) } }
         }
       }
     }

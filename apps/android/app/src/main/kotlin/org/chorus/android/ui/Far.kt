@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +44,8 @@ fun FarScreen(screen: Screen.Far) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val turn by model.turn.collectAsStateWithLifecycle()
-  var far by remember { mutableStateOf<Far?>(null) }
+  val keep = screen.text()
+  var far by remember { mutableStateOf<Far?>(model.answers.of<Far>(keep)) }
   var problem by remember { mutableStateOf<String?>(null) }
   var again by remember { mutableIntStateOf(0) }
   LaunchedEffect(turn, again) {
@@ -52,7 +54,10 @@ fun FarScreen(screen: Screen.Far) {
       val got = if (screen.album) model.core.farAlbum(screen.at) else model.core.farArtist(screen.at)
       val here = got.here
       // The library has it (by now): its own page knows more.
-      if (here != null) nav.instead(screen, Screen.Open(here)) else far = got
+      if (here != null) nav.instead(screen, Screen.Open(here)) else {
+        far = got
+        model.answers.keep(keep, got)
+      }
     } catch (e: Trouble) {
       problem = e.said()
     }
@@ -76,7 +81,7 @@ fun FarScreen(screen: Screen.Far) {
 private fun Opened(screen: Screen.Far, far: Far, list: LazyListState, changed: () -> Unit) {
   val model = LocalModel.current
   val playing = playingSong()
-  var all by remember { mutableStateOf(false) }
+  var all by rememberSaveable { mutableStateOf(false) }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 20.dp)) {

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,9 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
-import org.chorus.android.note
 import org.chorus.android.said
-import uniffi.chorus.Found
 import uniffi.chorus.Listed
 import uniffi.chorus.Place
 import uniffi.chorus.Streams
@@ -60,8 +59,9 @@ fun SearchScreen() {
   val turn by model.turn.collectAsStateWithLifecycle()
   var words by rememberSaveable { mutableStateOf("") }
   var kind by rememberSaveable { mutableStateOf(Among.ALL) }
+  val away = LocalAway.current
   // What was found stays until the next answer: no blank between two letters.
-  var found by remember { mutableStateOf<Found?>(null) }
+  var found by remember { mutableStateOf(model.sought.of(words).found) }
   var problem by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(words, turn) {
     if (words.isBlank()) {
@@ -72,29 +72,39 @@ fun SearchScreen() {
     }
     delay(180)
     try {
-      found = model.core.search(words.trim())
+      val got = model.core.search(words.trim())
+      found = got
+      model.sought = model.sought.of(words).copy(found = got)
       problem = null
     } catch (e: Trouble) {
       problem = e.said()
     }
   }
-  // The streaming services are asked once the typing rests, and again while one of them is slow.
-  var streams by remember { mutableStateOf<Streams?>(null) }
+  // The streaming services are asked once the typing rests, and again while one of them is slow; not again for
+  // words they have answered.
+  var streams by remember { mutableStateOf(model.sought.of(words).streams) }
   var asking by remember { mutableStateOf(false) }
-  LaunchedEffect(words) {
-    streams = null
-    asking = words.trim().length > 1
+  var unheard by remember { mutableStateOf<String?>(null) }
+  var tries by remember { mutableIntStateOf(0) }
+  LaunchedEffect(words, away, tries) {
+    val had = model.sought.of(words).streams
+    streams = had
+    unheard = null
+    val wanted = words.trim().length > 1 && had?.slow != false
+    asking = wanted && !away
+    if (wanted && away) unheard = "They are asked once your server can be reached."
     if (!asking) return@LaunchedEffect
     delay(700)
     try {
       for (rest in listOf(2_000L, 3_000, 5_000, 0)) {
         val got = model.core.searchStreams(words.trim())
         streams = got
+        model.sought = model.sought.of(words).copy(streams = got)
         if (!got.slow) break
         delay(rest)
       }
     } catch (e: Trouble) {
-      note("the streaming services: ${e.said()}")
+      unheard = e.said()
     }
     asking = false
   }
@@ -124,20 +134,23 @@ fun SearchScreen() {
     val list = key(words.trim(), kind) { rememberLazyListState() }
     LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
       if (none) item("none") { Text(if (kind == Among.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
-      items(artists, { "a ${it.id}" }) { ArtistLine(it) { led { nav.open(Place.Artist(it.id)) } } }
+      items(artists, { "a ${it.id}" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
       items(albums, { "g ${it.id}" }) { a ->
-        Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", { led { nav.open(Place.Album(a.id)) } }, Modifier.faint(a.here), lead = { Cover(a.cover, a.title, 52.dp) })
+        val place = Place.Album(a.id)
+        Picked(place) { mark, tap, hold ->
+          Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", tap { led { nav.open(place) } }, mark.faint(a.here), onHold = hold, lead = { Cover(a.cover, a.title, 52.dp) }) { MoreOf(place, a.title) }
+        }
       }
-      items(playlists, { "p ${it.id}" }) { PlaylistLine(it) { led { nav.open(Place.Playlist(it.id)) } } }
+      items(playlists, { "p ${it.id}" }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { led { nav.open(Place.Playlist(p.id)) } }) } }
       items(songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { led { model.core.play(Place.Song(it.id), null, false) } }) }
-      if (kind != Among.PLAYLISTS) elsewhere(far, asking, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
+      if (kind != Among.PLAYLISTS) elsewhere(far, asking, unheard, if (away) null else ({ tries++ }), playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
     }
   }
 }
 
-/** What the streaming services have, below the library's own. */
-private fun LazyListScope.elsewhere(streams: Streams?, asking: Boolean, playing: String?, follow: (To) -> Unit, play: (Listed) -> Unit) {
-  if (streams == null && !asking) return
+/** What the streaming services have, below the library's own. `unheard`: why they said nothing. */
+private fun LazyListScope.elsewhere(streams: Streams?, asking: Boolean, unheard: String?, again: (() -> Unit)?, playing: String?, follow: (To) -> Unit, play: (Listed) -> Unit) {
+  if (streams == null && !asking && unheard == null) return
   item("elsewhere") { Section("On the streaming services") }
   if (streams != null) {
     itemsIndexed(streams.artists.take(3), { i, _ -> "far artist $i" }) { _, a ->
@@ -150,12 +163,14 @@ private fun LazyListScope.elsewhere(streams: Streams?, asking: Boolean, playing:
   }
   val word = when {
     asking -> "Asking the streaming services…"
+    unheard != null -> unheard
     streams == null -> null
     streams.silent != "" -> streams.silent
     streams.songs.isEmpty() && streams.albums.isEmpty() && streams.artists.isEmpty() -> "They have nothing more."
     else -> null
   }
   if (word != null) item("word") { Text(word, Modifier.padding(GUTTER, 8.dp), style = Type.small, color = LocalColours.current.soft) }
+  if (unheard != null && !asking && again != null) item("again") { Quiet("Try again", Modifier.padding(horizontal = GUTTER), onClick = again) }
 }
 
 /** On a list under a [Find]: the keyboard goes once the list is moved by hand, and what was found has the screen. */
