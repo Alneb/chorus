@@ -1,17 +1,26 @@
 <script lang="ts">
   import { Command, Dialog } from "bits-ui";
-  import { search } from "../data";
+  import { playlists, search, type Playlist } from "../data";
+  import { count } from "../format";
   import { player } from "../player";
   import { router } from "../router.svelte";
+  import { namedLists } from "../search";
   import { standing } from "../standing.svelte";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
+  import PlaylistPicture from "./PlaylistPicture.svelte";
   import { commands, matching, palette } from "./palette.svelte";
 
   type Found = Awaited<ReturnType<typeof search>>;
   let typed = $state("");
   let found: Found | undefined = $state.raw();
   const shown = $derived(palette.open ? matching(commands(), typed) : []);
+
+  let lists: readonly Playlist[] = $state.raw([]);
+  const listed = $derived(palette.open ? namedLists(typed, lists).slice(0, 4) : []);
+  $effect(() => {
+    if (palette.open) playlists().then((r) => { lists = r.playlists; }, () => undefined);
+  });
 
   // The library answers a moment after the last key; a late answer to older words is dropped.
   $effect(() => {
@@ -66,6 +75,12 @@
                 {@render hit(`artist ${a.id}`, a.name, "Artist", undefined, () => { router.go({ page: "artist", id: a.id }); })}
               {/each}
             {/if}
+            {#each listed as p (p.id)}
+              <Command.Item value={`playlist ${p.id}`} onSelect={() => { run(() => { router.go({ page: "playlist", id: p.id }); }); }} class="palette-item">
+                <span class="pic"><PlaylistPicture of={p} name={p.name} size={34} /></span>
+                <span class="cut"><b>{p.name}</b> <small>Playlist · {count(p.entries, "song")}</small></span>
+              </Command.Item>
+            {/each}
             {#each shown as c (c.label)}
               <Command.Item value={c.label} onSelect={() => { run(c.act); }} class="palette-item">
                 <span class="pic"><Icon name={c.icon} /></span>
@@ -73,7 +88,7 @@
                 {#if c.key !== undefined}<kbd>{c.key}</kbd>{/if}
               </Command.Item>
             {/each}
-            {#if shown.length === 0 && (found === undefined ? standing.guest : found.tracks.length + found.albums.length + found.artists.length === 0)}
+            {#if shown.length + listed.length === 0 && (found === undefined ? standing.guest : found.tracks.length + found.albums.length + found.artists.length === 0)}
               <p class="none">Nothing called “{typed}”.</p>
             {/if}
           </Command.Viewport>
