@@ -2,7 +2,7 @@
 """Prepare chorus's catalogue.db from the Spotify metadata Parquet mirror (G-172, B6 first half).
 
 A one-off, admin-run script (docs/design/DISCOVERY.md §8). It reads the Hugging Face mirror
-`alpha31476/spotify-metadata-parquet` (research/13 §6) **column by column over HTTP range requests**
+`alpha31476/spotify-metadata-parquet` **column by column over HTTP range requests**
 (DuckDB httpfs), keeps only the rows of one popularity tier, and writes ONE SQLite file with
 chorus's catalogue schema (version 1), name keys computed exactly like `chorus_domain::key`, and
 its indexes built. chorus then imports that file as-is (`chorusd catalogue import`); this script
@@ -71,7 +71,7 @@ import regex  # third-party: Unicode property classes (\p{Alphabetic}); `re` has
 SCRIPT_VERSION = "2.1.0"  # 2.1: the rescue of new popularity-0 releases
 SCHEMA_VERSION = 2  # 2: compact encodings (see ENCODINGS); 1: plain text ids
 DATASET = "alpha31476/spotify-metadata-parquet"
-# The dataset revision the measurements in research/13 §6 and research/17 were made against. A new
+# The dataset revision that was measured. A new
 # revision may re-part the tables; pinning keeps reruns and resumes consistent (--revision main to
 # follow the head).
 DEFAULT_REVISION = "4c86e30f0be01ded0983887a883dd585df671152"
@@ -455,7 +455,7 @@ class Scope(enum.Enum):
 
 # The rescue (owner, 2026-12-11: "keep popularity-0 tracks released during the scrape window
 # (March 2025 on) by artists with popularity >= 20"). Popularity is a play-count average Spotify
-# updates slowly, so a fresh album by a known artist is still 0 when scraped (research/17 §5: Wet
+# updates slowly, so a fresh album by a known artist is still 0 when scraped (Wet
 # Leg's new album, scraped the day before its release). The artist's popularity is the highest of
 # the track's credited artists, read from the ranking's "Name (pop),Name (pop)" text.
 RESCUE_ARTIST_POPULARITY = 20
@@ -1006,7 +1006,7 @@ def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> 
     if out.exists():
         log.info("stage=build %s already exists: kept (delete it to rebuild)", out)
         return out
-    # ≈ 250 B per track all-in (research/13 §6): refuse to start a build the disk can't hold.
+    # ≈ 250 B per track all-in: refuse to start a build the disk can't hold.
     check_disk(cfg, need_bytes=counts["track"] * 260, what="the SQLite build")
     partial = out.with_name(out.name + ".partial")
     for p in (partial, Path(str(partial) + "-journal")):

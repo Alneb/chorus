@@ -1,7 +1,7 @@
 //! YouTube Music's own JSON API (InnerTube, `music.youtube.com/youtubei/v1/search`), asked from
 //! Rust: the search half of what the sidecar's ytmusicapi does, with no Python in the way.
 //!
-//! **Why** (research/19-stream-speed.md): a search is one POST whose time is YouTube's (~350 ms
+//! **Why**: a search is one POST whose time is YouTube's (~350 ms
 //! measured, the same from ytmusicapi and from here: parsing costs ~1 ms). What Rust removes is
 //! everything around it: the sidecar's cold start (≈ 3.3 s of Python imports before the first
 //! answer), its worker pool (four threads shared with 3–10 s resolves, so a search can queue

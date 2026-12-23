@@ -1,4 +1,4 @@
-//! An accent colour from a cover (TUI.md §Colour; DESIGN-UI.md §6). Pure functions, so every
+//! An accent colour from a cover (TUI.md §Colour). Pure functions, so every
 //! client picks the same colour from the same cover: [`pick`] finds the cover's dominant vivid
 //! hue, [`readable`] moves it until it reads as text on the client's background.
 //!
@@ -11,7 +11,7 @@
 //! [`MIN_COLOURFUL`] of its pixels) has no accent: the client keeps its default.
 //! (tuna took the single most vivid pixel; one red pixel in a grey cover then won.)
 //!
-//! **Readable:** saturation is capped (research/06: capped chroma), then lightness moves away
+//! **Readable:** saturation is capped (capped chroma), then lightness moves away
 //! from the background until the WCAG contrast reaches [`MIN_CONTRAST`].
 
 use chorus_domain::num::index;

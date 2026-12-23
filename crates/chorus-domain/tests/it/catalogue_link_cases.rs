@@ -1,11 +1,11 @@
-//! The catalogue's text fallback on real cases (DISCOVERY.md §8, research/17 §5).
+//! The catalogue's text fallback on real cases (DISCOVERY.md §8).
 //!
 //! `tests/fixtures/catalogue-link-cases.jsonl` holds every song of the owner's library whose ISRC
 //! the Spotify catalogue (popularity ≥ 1 tier) lacks, each with the catalogue tracks by the same
 //! artist (name key) within 5 s of its length. It was gathered by
 //! `docs/scripts/catalogue-link-cases.py`. This test judges each song's candidates with
 //! `identity::best_match`, artists compared by name key, and checks the owner's rule
-//! (decisions_owner.md, session 006): when both sides carry different ISRCs, a name + length match
+//! (session 006): when both sides carry different ISRCs, a name + length match
 //! merges automatically only with a remaster word in a song or album title; otherwise review.
 
 use std::collections::BTreeMap;
@@ -78,7 +78,7 @@ fn outcomes() -> BTreeMap<String, Outcome> {
 #[test]
 fn library_songs_missing_by_isrc_follow_the_remaster_rule() {
     let got = outcomes();
-    assert_eq!(got.len(), 25, "the 25 library ISRCs the ≥ 1 catalogue lacks (research/17 §5)");
+    assert_eq!(got.len(), 25, "the 25 library ISRCs the ≥ 1 catalogue lacks");
     let merge = |s: &str| Outcome::Merge(s.into());
     let review = |s: &str| Outcome::Review(s.into());
     // King Crimson: the library's 1999 remasters vs Spotify's 2014 "Expanded & Remastered Original

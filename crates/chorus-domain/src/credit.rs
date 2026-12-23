@@ -8,7 +8,7 @@
 //!
 //! **Names** are [`Alias`]es, never a plain column: an artist, release or recording may be known
 //! under several spellings (imported scrobbles, tags, provider data), each with its source, and
-//! exactly one is primary. This is Koito's schema pattern (docs/research/04); [`Aliases`] keeps
+//! exactly one is primary. This is Koito's schema pattern; [`Aliases`] keeps
 //! the "exactly one primary" invariant inside its constructor and mutators, and the store mirrors
 //! it with a partial unique index.
 

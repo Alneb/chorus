@@ -1,5 +1,5 @@
 //! JSPF (XSPF as JSON), as ListenBrainz exports it: read for import, written back to the same
-//! file when an imported JSPF playlist changes. Our own serde structs (research/11): fields that
+//! file when an imported JSPF playlist changes. Our own serde structs: fields that
 //! are a string in some files and a list in others (`identifier`, `location`) take both.
 
 use serde::{Deserialize, Serialize};
@@ -156,7 +156,7 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
 mod tests {
     use super::*;
 
-    /// The shape of a ListenBrainz export (research/09: `identifier` is a string in some files and
+    /// The shape of a ListenBrainz export (`identifier` is a string in some files and
     /// a list in others).
     #[test]
     fn listenbrainz_exports_read_both_shapes() {

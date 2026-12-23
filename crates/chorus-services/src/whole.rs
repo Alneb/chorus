@@ -1,4 +1,4 @@
-//! Albums and artists in full (docs/REFACTOR-discovery-unified.md §7b): every track of an album and
+//! Albums and artists in full: every track of an album and
 //! every album of an artist, whatever part of them is here. A page opens one by [`AlbumAt`] or
 //! [`ArtistAt`]: one of ours, a provider's page, or a source's record.
 //!

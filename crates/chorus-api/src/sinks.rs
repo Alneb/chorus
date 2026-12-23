@@ -1,6 +1,6 @@
 //! One's scrobble accounts (`/api/sinks`, scope `scrobble`) and the admin's view of every
 //! account and its outbox (`/api/admin/sinks`); the same store calls as `chorusd sink …`
-//! (design/API-ADMIN.md §Sinks, docs/REFACTOR-scrobble-accounts.md).
+//! (design/API-ADMIN.md §Sinks).
 //!
 //! * An account is a protocol at an address, any number per person; routes name one by its
 //!   uuid. Connecting the same protocol at the same address again replaces its credential.

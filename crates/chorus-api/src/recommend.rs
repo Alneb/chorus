@@ -1,4 +1,4 @@
-//! The Discover home and related artists [G-314, G-181, G-183] (docs/REFACTOR-discovery-unified.md §6).
+//! The Discover home and related artists [G-314, G-181, G-183].
 
 use std::sync::Arc;
 

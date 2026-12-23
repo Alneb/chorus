@@ -1,5 +1,5 @@
-//! The day's albums and songs to try, found in the background for each person
-//! (docs/REFACTOR-discovery-unified.md §5a). Songs come from ListenBrainz, which tells them only to
+//! The day's albums and songs to try, found in the background for each person.
+//! Songs come from ListenBrainz, which tells them only to
 //! somebody with an account: each person's own is used, and who has none gets no songs. New releases
 //! need none: the list of all of them is asked for once a day, for everybody.
 

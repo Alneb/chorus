@@ -1,4 +1,4 @@
-//! Import of playlists found in the library, where they are (ROADMAP A5; research/11).
+//! Import of playlists found in the library, where they are (ROADMAP A5).
 //!
 //! [`import_dir`] walks a folder for `.jspf`, `.xspf`, `.csv` and `.m3u8`/`.m3u` files and imports each
 //! as a playlist of one user's:

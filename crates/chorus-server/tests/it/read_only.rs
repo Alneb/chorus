@@ -1,4 +1,4 @@
-//! Read-only library mode (design/SETTINGS.md §Slice 5): with `library_read_only` on, a scan
+//! Read-only library mode (design/SETTINGS.md §Read-only library): with `library_read_only` on, a scan
 //! (which imports the library's playlist files), a playlist edit, mirror passes, a forced sync
 //! and a playlist folder change leave the library tree byte-identical, yet the playlists exist.
 //! The same passes with writes allowed do write, so the comparison can fail.

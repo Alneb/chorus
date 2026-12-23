@@ -1,4 +1,4 @@
-//! The stream providers' speed, measured against the real services (research/19-stream-speed.md).
+//! The stream providers' speed, measured against the real services.
 //! It talks to YouTube, so it is a tool run by hand, never a test:
 //!
 //! ```text

@@ -10,7 +10,7 @@ Rules it keeps:
   bytes, so every byte of the library and the cache is written by Rust.
 * **Warnings are data.** Every yt-dlp WARNING is returned with the answer it belongs to; the Rust
   supervisor classifies them into ``ExtractorHealth``. yt-dlp's measured silent failure (exit 0,
-  warnings only; research/13 §4) is the reason.
+  warnings only) is the reason.
 * **Inputs are typed and validated.** A resolve takes a video id, never an arbitrary URL, so the
   sidecar can't be made to fetch a page of the caller's choosing.
 """

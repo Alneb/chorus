@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gather artist aliases for the search-quality eval's sample (research/19 §5; DISCOVERY.md §10).
+"""Gather artist aliases for the search-quality eval's sample (DISCOVERY.md §10).
 
 For every artist of the sample: the MusicBrainz ids the listening history carries for that name
 (the scrobbler's ``artist_mbids`` and ListenBrainz's ``mbid_mapping``), then each id's MusicBrainz

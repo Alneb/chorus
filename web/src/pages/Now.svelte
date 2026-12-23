@@ -1,6 +1,6 @@
 <script lang="ts">
   // The player as a whole page. On a desktop it is the whole window (Stage.svelte). On a phone: the whole screen, laid out as Spotify, YouTube Music and Finamp do for the
-  // thumb (docs/REFACTOR-phone-ui.md §2): a bar to close it and the song's menu, the cover, the
+  // thumb: a bar to close it and the song's menu, the cover, the
   // song, the position, the controls, then where it plays (Connect), the words and the queue. Those
   // two and the facts open over it (`/now/more`, so Back closes them). Swipes: down closes, up opens
   // what comes next, and the cover goes aside to the next or the last song.

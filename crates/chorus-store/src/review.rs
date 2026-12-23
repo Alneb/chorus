@@ -1,4 +1,4 @@
-//! Deciding a review item (REFACTOR-base-schema.md §6; the curation API of ROADMAP A6 calls this).
+//! Deciding a review item (the curation API of ROADMAP A6 calls this).
 //!
 //! Accepting merges the pair as the owner's own decision (an event with `Actor::User`, undoable
 //! like any other); rejecting keeps the pair apart (identify skips rejected subjects), until its event

@@ -1,6 +1,6 @@
 //! One's scrobble accounts (`/api/sinks`) and the admin's view of every account's outbox
 //! (`/api/admin/sinks`; design/API-ADMIN.md). An account is a protocol at an address, any number
-//! per person (docs/REFACTOR-scrobble-accounts.md). A credential goes in (a ListenBrainz token, a
+//! per person. A credential goes in (a ListenBrainz token, a
 //! Last.fm approval) and never comes back out.
 
 use chorus_domain::id::ScrobbleAccountUid;

@@ -1,4 +1,4 @@
-//! Library directories, admin (REFACTOR-library-dirs.md): list, add, change, remove. A new
+//! Library directories, admin: list, add, change, remove. A new
 //! directory is scanned by the next scan; removing one with files needs `forget=true`.
 
 use std::sync::Arc;

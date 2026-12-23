@@ -4,7 +4,7 @@ use chorus_domain::credit::AliasSource;
 
 /// Where [`TagFacts::album`](crate::TagFacts::album) came from. A guessed title is stored with the source `inferred`,
 /// and the identify stage may move such a file into its folder's tagged album (with a review
-/// item to confirm; the owner's "inherit + review", decisions_owner.md).
+/// item to confirm; the owner's "inherit + review").
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum AlbumFrom {
     #[default]

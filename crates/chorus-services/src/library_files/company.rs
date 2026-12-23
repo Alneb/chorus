@@ -1,4 +1,4 @@
-//! What goes with the songs that move (docs/design/TAGS-AND-RENAMER.md §Built): a song's lyrics beside
+//! What goes with the songs that move (docs/design/TAGS-AND-RENAMER.md §What goes with a song): a song's lyrics beside
 //! it, and an album's pictures, logs and booklets once all its songs go to one place, those above its
 //! disc folders and in its scans folder too. What stays behind is said.
 

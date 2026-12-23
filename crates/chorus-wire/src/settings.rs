@@ -208,7 +208,7 @@ pub struct ServerSettingsPage {
     pub history: Vec<SettingEventDto>,
 }
 
-/// A library directory (REFACTOR-library-dirs.md): a folder on the server chorus scans.
+/// A library directory: a folder on the server chorus scans.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct LibraryDirDto {

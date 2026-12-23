@@ -1,5 +1,4 @@
-//! Service failures as the caller's answers: the one mapping every route uses
-//! (docs/REFACTOR-services.md §Errors).
+//! Service failures as the caller's answers: the one mapping every route uses.
 //!
 //! Two policies, kept exactly as the routes had them before the services refactor (plus
 //! [`sync_err`] for the playlist-file operations, which fail with their own error type):

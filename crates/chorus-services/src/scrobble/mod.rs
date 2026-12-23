@@ -148,7 +148,7 @@ impl Scrobbles {
     }
 
     /// The services over the same store, for an adapter that holds only this handle
-    /// (chorus-lb): its reads go through them, never the store (docs/REFACTOR-services.md).
+    /// (chorus-lb): its reads go through them, never the store.
     pub const fn services(&self) -> crate::Services<'_> {
         crate::Services::new(&self.store)
     }

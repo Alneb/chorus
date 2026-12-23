@@ -1,5 +1,4 @@
-//! Who is near the artists of the library and of the listens (docs/REFACTOR-discovery-unified.md §4,
-//! §5a), kept like any record so that suggestions read them without waiting for anybody:
+//! Who is near the artists of the library and of the listens, kept like any record so that suggestions read them without waiting for anybody:
 //!
 //! * **similar artists**: the source of similar artists is asked about each one with a MusicBrainz
 //!   id. Nothing but that id goes out: no user, listen, count or time;

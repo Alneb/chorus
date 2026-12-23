@@ -1,5 +1,5 @@
 // The user's streams that are loading or just failed, as the server pushes them over the event
-// socket (docs/REFACTOR-downloads-live.md): the player's waiting words.
+// socket: the player's waiting words.
 import { api, type Schemas } from "./api/client";
 import { must } from "./data";
 

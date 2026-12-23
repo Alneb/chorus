@@ -80,7 +80,7 @@ impl ProviderId {
         }
     }
 
-    /// The codec its streams usually come in (research/13 §3): what a new remote copy says
+    /// The codec its streams usually come in: what a new remote copy says
     /// before anything was fetched.
     pub const fn usual_codec(self) -> Codec {
         match self {
@@ -205,7 +205,7 @@ impl BrowseId {
     }
 }
 
-/// SoundCloud's numeric track id (research/13 §4: permalinks change on rename, the number
+/// SoundCloud's numeric track id (permalinks change on rename, the number
 /// doesn't).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 #[serde(transparent)]
@@ -566,7 +566,7 @@ pub enum ExtractorHealth {
     /// Answers come back with no degrading warnings.
     Ok,
     /// Answers come back, but with degrading warnings (the measured silent failure: exit 0,
-    /// warnings only, research/13 §4). The updater runs at once.
+    /// warnings only). The updater runs at once.
     Degraded { warnings: Vec<String> },
     /// The extractor can't answer (it won't start, its answers fail as `extractor` errors).
     Broken { error: String },
@@ -706,7 +706,7 @@ mod tests {
 
     #[test]
     fn warnings_are_classified_by_shape() {
-        // research/13 §4: the measured silent failure.
+        // The silent failure, as measured.
         let lines = [
             "WARNING: [youtube] abc: n challenge solving failed: a.addOnDisposeCallback is not a function",
             "WARNING: [youtube] abc: Some formats may be missing",

@@ -1,4 +1,4 @@
-//! Every tag of a file as written, for `file_tags` (REFACTOR-base-schema.md §3.1).
+//! Every tag of a file as written, for `file_tags`.
 //!
 //! lofty's generic [`lofty::tag::Tag`] drops fields it has no `ItemKey` for, and the owner wants
 //! *all* tags kept "in a good structured way" for later stages (M5's tagger, genres, credits). So

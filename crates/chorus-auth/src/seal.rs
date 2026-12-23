@@ -54,7 +54,7 @@ impl std::fmt::Debug for Sealer {
 }
 
 /// The additional data of a sink credential: purpose, user, sink.
-/// The AAD: the account's natural key (user, protocol, server; REFACTOR-scrobble-accounts.md),
+/// The AAD: the account's natural key (user, protocol, server),
 /// so a sealed value copied onto another account does not open. It exists before the row does.
 fn sink_context(user: UserId, sink: Sink, base_url: &BaseUrl) -> Vec<u8> {
     let mut aad = b"chorus sink credential\0".to_vec();

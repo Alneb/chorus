@@ -153,7 +153,7 @@ async fn a_listened_song_the_library_lacks_is_found_at_the_providers() {
     let (_, b) = common::call(&app, req("GET", "/api/listens", key, None)).await;
     let linked = json_of(&b).as_array().unwrap().iter().filter(|l| !l["recording"].is_null()).count();
     assert_eq!(linked, 2, "both listens of Raver follow, and a guess is never a link: {b}");
-    // Every listen says its song, one kind of row for History (docs/REFACTOR-one-catalogue.md §4).
+    // Every listen says its song, one kind of row for History.
     let listens = json_of(&b);
     let song = |title: &str| {
         let all = listens.as_array().unwrap();

@@ -1,4 +1,4 @@
-//! Ratings and exclusions (tables `rating`, `exclusion`; REFACTOR-base-schema.md §9).
+//! Ratings and exclusions (tables `rating`, `exclusion`).
 //!
 //! One row per user and [`Target`] (a unique index each). Setting the same value again changes
 //! nothing and logs nothing; every real change is a private `Change::Rating` / `Change::Exclusion`.

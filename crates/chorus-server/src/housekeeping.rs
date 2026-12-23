@@ -1,4 +1,4 @@
-//! Periodic upkeep that serves no request (API-FINISH.md), once at start and then hourly:
+//! Periodic upkeep that serves no request, once at start and then hourly:
 //! expired browser sessions are deleted, and playlist entries without a recording are matched
 //! again (a scan or a merge may have brought their song), and pictures kept in heavier formats become
 //! WebP. The artists' own pictures are read from their folders. Streamed songs without a picture get

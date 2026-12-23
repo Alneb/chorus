@@ -201,8 +201,8 @@ impl TrackDecoder {
                 continue;
             }
             self.seek_target = None;
-            // Corrupt data makes decoders emit samples far beyond full scale (research/07 §5b:
-            // both Opus decoders, past ±2): clamp, and silence NaN, before anything plays it.
+            // Corrupt data makes decoders emit samples far beyond full scale
+            // (both Opus decoders, past ±2): clamp, and silence NaN, before anything plays it.
             let out = &mut self.buf[drop_frames * self.spec.channels..];
             clamp_to_full_scale(out);
             return Ok(Some(out));
@@ -330,7 +330,7 @@ mod tests {
     }
 
     /// A truncated file and one with corrupted bytes: the decoder ends early or skips, never
-    /// panics (research/07 §5b ran this with libopus and symphonia-opus).
+    /// panics (tried with libopus and symphonia-opus).
     #[test]
     fn a_damaged_opus_file_ends_or_fails_without_a_panic() {
         let dir = tempfile::tempdir().unwrap();

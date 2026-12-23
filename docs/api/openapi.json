@@ -18115,7 +18115,7 @@
       },
       "BaseUrl": {
         "type": "string",
-        "description": "Where an account's service answers: an `http(s)://` API root without a trailing slash\n(`scrobble_account.base_url`). Accounts are a protocol at an address\n(REFACTOR-scrobble-accounts.md), so this is what tells listenbrainz.org from a Koito server.",
+        "description": "Where an account's service answers: an `http(s)://` API root without a trailing slash\n(`scrobble_account.base_url`). Accounts are a protocol at an address,\nso this is what tells listenbrainz.org from a Koito server.",
         "example": "https://api.listenbrainz.org"
       },
       "Batch": {
@@ -21676,7 +21676,7 @@
           },
           {
             "type": "object",
-            "description": "Answers come back, but with degrading warnings (the measured silent failure: exit 0,\nwarnings only, research/13 §4). The updater runs at once.",
+            "description": "Answers come back, but with degrading warnings (the measured silent failure: exit 0,\nwarnings only). The updater runs at once.",
             "required": [
               "warnings",
               "state"
@@ -23029,7 +23029,7 @@
       },
       "LibraryDirDto": {
         "type": "object",
-        "description": "A library directory (REFACTOR-library-dirs.md): a folder on the server chorus scans.",
+        "description": "A library directory: a folder on the server chorus scans.",
         "required": [
           "id",
           "path",

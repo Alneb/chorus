@@ -6,8 +6,8 @@
 //! query-string extractors and conversions from store rows (server-only, in chorus-api), and the
 //! vocabulary chorus-domain already owns (ids, `QueueOp`, `Codec`…), used as is.
 //!
-//! Rules: library entities are named by public uuids (`TrackUid`, never a row id: see
-//! docs/REFACTOR-public-ids.md), spelled as aliases (never `Uid<Track>`: the OpenAPI derive
+//! Rules: library entities are named by public uuids (`TrackUid`, never a row
+//! id), spelled as aliases (never `Uid<Track>`: the OpenAPI derive
 //! needs a named type); no axum, sqlx or tokio (client-core builds for Android); every type derives both
 //! `Serialize` and `Deserialize`, so either side can read what the other writes.
 

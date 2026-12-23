@@ -89,7 +89,7 @@ impl Store {
     }
 
     /// The library's file that may play in the place of `track`'s stream for `user`, a guest who reached the song
-    /// (design/GUESTS.md §The owner's files): as long as what they were shown, or they would hear another version.
+    /// (design/GUESTS.md §The library's files): as long as what they were shown, or they would hear another version.
     /// `None` for a member.
     pub async fn guest_file(&self, user: UserId, track: Id<Track>) -> Result<Option<PlayableFile>> {
         let copy: Option<i64> = sqlx::query_scalar(

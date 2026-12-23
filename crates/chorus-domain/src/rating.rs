@@ -1,5 +1,4 @@
-//! Ratings and exclusions: a user's own marks on a song, an album or an artist
-//! (REFACTOR-base-schema.md §9).
+//! Ratings and exclusions: a user's own marks on a song, an album or an artist.
 //!
 //! * A rating is 1 to 5 [`Stars`]; "no rating" is the absence of a row, never a zero (Subsonic's
 //!   `setRating?rating=0` removes it).

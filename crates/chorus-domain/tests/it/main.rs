@@ -1,4 +1,4 @@
-//! All of chorus-domain's integration tests, in ONE test binary (docs/REFACTOR-build-setup.md).
+//! All of chorus-domain's integration tests, in ONE test binary.
 //! Run one file's tests with `cargo test -p chorus-domain --test it <module>::`.
 //!
 //! The modules are `#[cfg(test)]` so clippy's `allow-expect-in-tests` covers their helpers too

@@ -103,8 +103,8 @@ pub struct Usage {
     pub files: u64,
 }
 
-/// A cache directory's byte budget, with the directory's size kept in memory. Before (research/16
-/// finding 9) every new entry listed and stat'ed the whole directory to trim it, even far under
+/// A cache directory's byte budget, with the directory's size kept in memory. Before,
+/// every new entry listed and stat'ed the whole directory to trim it, even far under
 /// budget: filling a 40k-entry thumbnail cache was O(N²). Now one walk seeds the total, each new
 /// entry adds its size, and only going over budget walks (and trims) again, which also corrects
 /// any drift (an entry overwritten in place is counted twice, so the error only trims early).

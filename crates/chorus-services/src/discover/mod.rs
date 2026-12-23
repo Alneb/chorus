@@ -76,7 +76,7 @@ struct Inner {
     audio: OnceLock<fetch::Client>,
     /// Where played songs are kept; unset: nowhere.
     kept: OnceLock<StreamCache>,
-    /// Resolve each search's top song in the background (research/19-stream-speed.md), so a
+    /// Resolve each search's top song in the background, so a
     /// play of it starts from the provider's URL cache instead of a 2–3 s resolve.
     pre_resolve: std::sync::atomic::AtomicBool,
     /// Wakes the search for saved albums' songs (`whole/save.rs`).

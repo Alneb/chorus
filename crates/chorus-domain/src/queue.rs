@@ -7,7 +7,7 @@
 //!   It plays before the rest of the context, goes when a new context starts (owner,
 //!   2026-12-16), and is never shuffled.
 //!
-//! The owner chose Spotify's model (decisions_owner.md, 2026-12-08): one "now playing" and one
+//! The owner chose Spotify's model (2026-12-08): one "now playing" and one
 //! queue per user; devices take turns playing it, so handing off is just "another device becomes
 //! the player" and nothing has to be merged.
 //!

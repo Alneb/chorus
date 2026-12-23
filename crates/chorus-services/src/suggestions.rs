@@ -1,5 +1,5 @@
-//! Albums and songs to try, prepared once a day for each user (docs/REFACTOR-discovery-unified.md
-//! §5a): the sources are asked in the background, the Discover home only reads what was kept.
+//! Albums and songs to try, prepared once a day for each user:
+//! the sources are asked in the background, the Discover home only reads what was kept.
 //!
 //! * **Albums**: those we don't have, by the artists the user plays, from whoever lists the artist's
 //!   albums (`whole.rs`). The artists in the order of the user's taste, the newest album first.

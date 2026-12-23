@@ -476,7 +476,7 @@ use Scope::{
     Playlists as Ps, Queue as Q, Rules as Ru, Settings as S, Sharing as Sh, Sources as So,
 };
 
-/// The defaults: tuna's keys (research/07 §1), plus `f`/`F` love/hate, `d` devices, `o` pages,
+/// The defaults: tuna's keys, plus `f`/`F` love/hate, `d` devices, `o` pages,
 /// `R` repeat.
 pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::ShowNow, &[&[c('1')]]),

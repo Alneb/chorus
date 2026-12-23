@@ -1,7 +1,7 @@
 //! Scrobbling rules: raw play events, heard time, the listen threshold, the text key, origins
 //! and duplicate detection. docs/design/SCROBBLES.md has the long version and the prior art.
 //!
-//! chorus keeps two levels and never mixes them (docs/PLAN.md §2, ADR 0005):
+//! chorus keeps two levels and never mixes them (ADR 0005):
 //!
 //! 1. **Play events** ([`PlayEvent`]): append-only raw facts from our clients and from
 //!    "now playing" reports: started, paused, resumed, seeked, ended (with a reason). They feed

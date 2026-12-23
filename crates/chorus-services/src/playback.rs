@@ -135,7 +135,7 @@ pub async fn plan(
     send(store, media, track, &file, user, wish).await
 }
 
-/// As [`plan`], for a guest, who can't tell whether the library has the song (design/GUESTS.md §The owner's files).
+/// As [`plan`], for a guest, who can't tell whether the library has the song (design/GUESTS.md §The library's files).
 /// Their copy is a stream always; a file of the library is sent in its place, made into what the provider sends.
 pub async fn plan_for_guest(
     store: &Store,

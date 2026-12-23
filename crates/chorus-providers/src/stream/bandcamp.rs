@@ -13,7 +13,7 @@
 //!   yt-dlp (`resolve_item`), which the updater keeps current.
 //!
 //! **Prior art:** yt-dlp's `BandcampIE` reads the same `data-tralbum` attribute (Unlicense; the
-//! idea, re-written); research/13 §4 measured the search endpoint. Bandcamp's stream is a
+//! idea, re-written). Bandcamp's stream is a
 //! preview-quality MP3 128; buying is the real copy (M5).
 
 use std::collections::BTreeMap;

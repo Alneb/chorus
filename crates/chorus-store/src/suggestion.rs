@@ -1,4 +1,4 @@
-//! What was suggested to whom, and when (`suggestion`, docs/REFACTOR-discovery-unified.md §5a).
+//! What was suggested to whom, and when (`suggestion`).
 
 use std::collections::HashSet;
 

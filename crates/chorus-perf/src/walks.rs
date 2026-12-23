@@ -1,4 +1,4 @@
-//! Two walks a budget says nothing about, timed as a client makes them (research/16):
+//! Two walks a budget says nothing about, timed as a client makes them:
 //! * `--mode snapshot`: every page of the five snapshot routes, one after the other: a new device's first sync;
 //! * `--mode covers`: a grid's thumbnails, `COVERS` albums with a picture beside them, cold and then kept.
 

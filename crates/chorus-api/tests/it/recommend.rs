@@ -1,4 +1,4 @@
-//! `/api/discover/home`, related artists and "not interested" (REFACTOR-discovery-unified.md §6).
+//! `/api/discover/home`, related artists and "not interested".
 
 use crate::common;
 use std::sync::Arc;

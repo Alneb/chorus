@@ -1,9 +1,9 @@
-//! XSPF through the `xspf` crate (research/11), mapped onto our [`Doc`].
+//! XSPF through the `xspf` crate, mapped onto our [`Doc`].
 //!
 //! Per track: `location` (a relative path, then the remote URL), `identifier` = the MusicBrainz
 //! recording URL, `title`/`creator`/`album`/`duration`, and our ids as `<meta>` with chorus
 //! `rel` URIs (simpler than a nested `<extension>`, and still plain XSPF that every reader skips).
-//! The ISRC is a `<meta>` too: research/09 found no settled ISRC URN for `identifier`.
+//! The ISRC is a `<meta>` too: there is no settled ISRC URN for `identifier`.
 
 use super::{Doc, DocEntry, mbid_from_identifier};
 

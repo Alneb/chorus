@@ -1,5 +1,5 @@
 //! What chorus believes a song known only by name is: how its last lookup ended, and the kept best
-//! guess when no stream was sure (docs/REFACTOR-one-catalogue.md §4). For playlist entries
+//! guess when no stream was sure. For playlist entries
 //! (`playlist_entry_lookup`, `entry_guess`) and listen texts (`listen_lookup`, `text_guess`).
 
 use std::collections::HashMap;

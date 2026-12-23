@@ -1,4 +1,4 @@
-//! Subsonic ids are strings. chorus writes its public ids (docs/REFACTOR-public-ids.md) with
+//! Subsonic ids are strings. chorus writes its public ids with
 //! their kind as a prefix (`ar-<uuid>`, `al-<uuid>`, `tr-<uuid>`, `pl-<uuid>` for playlists), so one parameter can name any
 //! entity, and [`SubsonicId::find`] gives back the typed row id that holds it today: an album id
 //! can never be looked up as a track, and an id merged away since an app cached it is followed

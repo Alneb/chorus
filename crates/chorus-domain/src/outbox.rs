@@ -77,8 +77,8 @@ impl Sink {
 }
 
 /// Where an account's service answers: an `http(s)://` API root without a trailing slash
-/// (`scrobble_account.base_url`). Accounts are a protocol at an address
-/// (REFACTOR-scrobble-accounts.md), so this is what tells listenbrainz.org from a Koito server.
+/// (`scrobble_account.base_url`). Accounts are a protocol at an address,
+/// so this is what tells listenbrainz.org from a Koito server.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema), schema(value_type = String, example = "https://api.listenbrainz.org"))]

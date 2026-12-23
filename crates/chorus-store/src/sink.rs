@@ -1,5 +1,5 @@
 //! Scrobble accounts: where a user forwards listens, each a protocol at an address, with its
-//! sealed credential and its health (table `scrobble_account`; docs/REFACTOR-scrobble-accounts.md,
+//! sealed credential and its health (table `scrobble_account`;
 //! docs/design/SCROBBLES.md §"Sink accounts").
 //!
 //! `enabled` is the switch that decides whether listens are queued and claimed. The credential is
@@ -572,7 +572,7 @@ impl WriteTx {
         Ok(done.rows_affected() > 0)
     }
 
-    /// Forget the account, with its queue (REFACTOR-scrobble-accounts.md: removing is "forget this
+    /// Forget the account, with its queue (removing is "forget this
     /// destination"; disabling keeps the queue).
     pub async fn remove_sink_account(&mut self, account: ScrobbleAccountId) -> Result<bool> {
         let a = account.raw();

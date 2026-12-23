@@ -62,7 +62,7 @@ PROVIDERS = ("ytmusic", "youtube", "soundcloud", "bandcamp")
 ItemProvider = Literal["soundcloud", "bandcamp"]
 ITEM_SHAPES = {"soundcloud": SOUNDCLOUD_ID, "bandcamp": BANDCAMP_TRACK}
 
-# What a search asks for. YouTube Music always asks a *filtered* page (research/13 §4: unfiltered
+# What a search asks for. YouTube Music always asks a *filtered* page (unfiltered
 # song rows lack album and duration); YouTube only has videos.
 # SoundCloud has only ``tracks``.
 SearchScope = Literal["songs", "albums", "artists", "videos", "tracks"]

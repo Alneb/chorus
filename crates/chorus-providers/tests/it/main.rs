@@ -1,4 +1,4 @@
-//! All of chorus-providers's integration tests, in ONE test binary (session 013, docs/REFACTOR-build-setup.md).
+//! All of chorus-providers's integration tests, in ONE test binary (session 013).
 //!
 //! Each `tests/*.rs` used to be its own crate: every one recompiled the shared helpers and
 //! monomorphised the whole stack again (16–28 s each for chorus-api's 28) and linked its own

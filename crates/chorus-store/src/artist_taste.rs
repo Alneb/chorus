@@ -1,5 +1,5 @@
 //! What a user listens to and thinks of, artist by artist, in MusicBrainz ids: the taste suggestions are
-//! made from (docs/REFACTOR-discovery-unified.md §4). An artist counts by the recording a listen is linked
+//! made from. An artist counts by the recording a listen is linked
 //! to (a person may have corrected it), else by the one the listen names itself: so artists the library
 //! doesn't have count too.
 

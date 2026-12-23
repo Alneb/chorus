@@ -496,7 +496,7 @@ pub fn provider_client(builder: reqwest::ClientBuilder, timeout: Duration) -> re
 ///
 /// **Why:** every new connection asks the system resolver again, and a resolver list whose
 /// first server is dead costs its whole timeout (5 s, glibc's default) on *each* lookup: the
-/// development machine's case (research/19-stream-speed.md §3). Idle pooled connections close
+/// development machine's case. Idle pooled connections close
 /// after 90 s, so without this a search after a pause pays it again. Addresses are kept for
 /// [`DNS_TTL`]; a failed lookup is never kept.
 #[derive(Debug, Clone, Default)]

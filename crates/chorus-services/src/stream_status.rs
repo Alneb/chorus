@@ -1,7 +1,7 @@
 //! How a streamed song's playback is going right now (DISCOVERY.md §7): resolving at the provider,
 //! fetching its bytes, or why it failed. One board per server, in [`crate::discover::Discover`],
 //! which the playback code and the API both hold. The API pushes it over the event socket to the
-//! person who listens (docs/REFACTOR-downloads-live.md); `GET /api/streams` reads it once.
+//! person who listens; `GET /api/streams` reads it once.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

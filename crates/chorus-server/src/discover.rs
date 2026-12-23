@@ -121,8 +121,8 @@ pub struct DiscoverArgs {
         default_missing_value = "true",
     )]
     pub extract_updates: Switch,
-    /// Search YouTube Music from Rust (InnerTube), the sidecar answering only what that can't
-    /// (research/19-stream-speed.md); `false` sends every search through the sidecar.
+    /// Search YouTube Music from Rust (InnerTube), the sidecar answering only what that can't;
+    /// `false` sends every search through the sidecar.
     #[arg(
         long,
         env = "CHORUS_YTM_NATIVE_SEARCH",
@@ -299,7 +299,7 @@ fn skip_source(args: &DiscoverArgs) -> Option<Arc<dyn SkipSource>> {
 }
 
 /// Start the sidecar now, in the background, so the first resolve doesn't pay its start
-/// (≈ 3 s of Python imports, research/19-stream-speed.md).
+/// (≈ 3 s of Python imports).
 fn warm_up(x: &Extractor) {
     let x = x.clone();
     tokio::spawn(async move {

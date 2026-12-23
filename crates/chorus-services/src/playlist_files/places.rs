@@ -1,5 +1,5 @@
 //! Where playlist files and the songs they name are, across several library directories
-//! (REFACTOR-library-dirs.md, the owner's answers of session 008; SCHEMA-AUDIT.md §Places).
+//! (the owner's answers of session 008).
 //!
 //! * A playlist file is a [`FileLocation`]: relative to the playlist folder (chorus' own files;
 //!   the `playlist_dir` server setting, or `Playlists/` in the oldest library directory when

@@ -124,7 +124,7 @@ impl WriteTx {
 
     /// Media left without tracks and groups left without releases go; every unpinned group with
     /// a choice gets its default edition: not hidden, then owned, owned lossless, then most present copies, then
-    /// most tracks (REFACTOR-base-schema.md §5.5). Groups with one release skip the ranking.
+    /// most tracks. Groups with one release skip the ranking.
     /// A default that changes is a sync change of the group's editions (mirrors hold the page).
     async fn settle_groups(&mut self) -> Result<u64> {
         let media =
@@ -204,7 +204,7 @@ impl WriteTx {
         .execute(self.conn())
         .await?;
         // Uncredited artists go, unless a user starred, rated, excluded or set a copy rule for them: those stay,
-        // hidden (REFACTOR-base-schema.md §2.6), so the user's marks survive a retag.
+        // hidden, so the user's marks survive a retag.
         let artists = sqlx::query_scalar!(
             r#"DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.artist_id = artist.id)
                                     AND NOT EXISTS (SELECT 1 FROM credit_role c WHERE c.artist_id = artist.id)

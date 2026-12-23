@@ -1,5 +1,4 @@
-//! Name keys: the one normalisation used to decide that two spellings name the same thing
-//! (docs/REFACTOR-base-schema.md §7, research/09 C5).
+//! Name keys: the one normalisation used to decide that two spellings name the same thing.
 //!
 //! 1. NFKC, full Unicode case fold, NFKC again (the `NFKC_Casefold` recipe: folding can
 //!    denormalise), so "ß" = "ss", final "ς" = "σ", full-width letters = ASCII;
@@ -187,7 +186,7 @@ mod tests {
         NameKey::text(s).into_string()
     }
 
-    /// King Gizzard's spellings in the owner's library (research/08): one key.
+    /// King Gizzard's spellings in the owner's library: one key.
     #[test]
     fn king_gizzard_is_one_artist() {
         let spellings = [

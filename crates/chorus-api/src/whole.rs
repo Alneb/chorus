@@ -1,4 +1,4 @@
-//! Albums and artists in full, and saving an album (docs/REFACTOR-discovery-unified.md §7b).
+//! Albums and artists in full, and saving an album.
 
 use std::sync::Arc;
 

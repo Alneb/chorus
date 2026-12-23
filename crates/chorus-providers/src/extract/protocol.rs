@@ -36,7 +36,7 @@ impl Deadline {
     pub const fn duration(self) -> Duration {
         match self {
             Self::Search => Duration::from_secs(5),
-            // Resolves measured 2.1-3.1 s with tails of 7-14 s cold (research/13 §4).
+            // Resolves measured 2.1-3.1 s with tails of 7-14 s cold.
             Self::Resolve | Self::Page => Duration::from_secs(10),
             Self::Control => Duration::from_secs(15),
         }

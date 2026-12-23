@@ -9,7 +9,7 @@
 //! Every track carries `stream_url` and every album `cover_url`: relative URLs signed for the
 //! caller (its device, or its user for browser sessions). A player, Cast receiver or Android Auto
 //! can fetch them with no headers. Revoking the device kills its URLs. How long each kind lives,
-//! and why pictures' URLs repeat, is [`crate::media`]'s business (REFACTOR-covers-and-connect.md).
+//! and why pictures' URLs repeat, is [`crate::media`]'s business.
 
 use std::sync::Arc;
 

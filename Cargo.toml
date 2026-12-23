@@ -1,5 +1,5 @@
 # chorus: one self-hosted music system (server, TUI, desktop, Android, web).
-# Architecture: docs/ARCHITECTURE.md; plan: docs/PLAN.md.
+# Architecture: docs/ARCHITECTURE.md; what comes next: docs/ROADMAP.md.
 #
 # Hexagonal layout: chorus-domain (pure types and rules) sits at the centre; store/services/jobs/auth
 # are the core; api/subsonic/jellyfin/lb are adapters that all call the same services, so a feature built
@@ -68,7 +68,7 @@ codegen-units = 1
 
 # The perf harness's build (docs/scripts/perf.sh): release speed without the ~2.5 min fat-LTO
 # link. PERF.md measured no latency gain from fat LTO (it was kept for the deploy binary's size),
-# so perf iterations shouldn't pay for it (research/16 B3; session 013).
+# so perf iterations shouldn't pay for it (session 013).
 [profile.perf-release]
 inherits = "release"
 lto = "thin"
@@ -124,9 +124,9 @@ caseless = "0.2"
 blake3 = "1"
 # Edit distances for matching listens to recordings (chorus-domain `matching`), MIT.
 strsim = "0.11"
-# Playlist entry order: fractional keys, so a reorder writes one row (research/11), MIT.
+# Playlist entry order: fractional keys, so a reorder writes one row, MIT.
 fractional_index = "2"
-# XSPF playlist files (research/11), MIT.
+# XSPF playlist files, MIT.
 xspf = "0.4"
 zeroize = "1"
 proptest = "1"

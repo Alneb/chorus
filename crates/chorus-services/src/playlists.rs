@@ -1,4 +1,4 @@
-//! Playlists (design/API-SURFACE.md §Playlist routes; REFACTOR-base-schema.md): playlists, their
+//! Playlists: their
 //! entries, folders, members and history, the tombstones of deleted imports, and the file
 //! mirror. Shared by `/api/playlists` and the Subsonic playlist methods.
 //!

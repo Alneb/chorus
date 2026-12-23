@@ -1,4 +1,4 @@
-//! What a service call can fail with, as adapters see it (docs/REFACTOR-services.md §Errors).
+//! What a service call can fail with, as adapters see it.
 //!
 //! The three caller-facing refusals the store already distinguishes, plus everything else as
 //! [`ServiceError::Store`] (a database failure, a corrupt value): adapters log that one and answer

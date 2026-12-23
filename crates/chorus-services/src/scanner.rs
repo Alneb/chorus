@@ -703,7 +703,7 @@ fn edition_of(tag: Option<&Tag>, album_from: AlbumFrom) -> EditionFacts {
 }
 
 /// Every non-blank value of a field: Vorbis and APE repeat a field, ID3v2.4 separates values
-/// with NUL (research/08: the library has both shapes).
+/// with NUL (the library has both shapes).
 fn texts(tag: Option<&Tag>, key: ItemKey) -> Vec<String> {
     tag.map(|t| {
         t.get_strings(key)

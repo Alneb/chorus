@@ -1,6 +1,6 @@
 //! Browse and search (`/api/library/*`). Entities are named by their public uuids, typed per
 //! entity (`ArtistUid`, `TrackUid`…) and described as distinct named schemas; a merged-away uuid
-//! answers 308 with the survivor (docs/REFACTOR-public-ids.md). `stream_url` and
+//! answers 308 with the survivor. `stream_url` and
 //! `cover_url` are relative, signed and short-lived: a client never stores them.
 
 use chorus_domain::audio::Codec;

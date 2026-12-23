@@ -133,7 +133,7 @@ impl Syncing {
         // Only a pass that changed mirrored documents moves `generation`: a listen,
         // a device or a request change is skipped by the plan and touches nothing an
         // app shows from the mirror, so it must not make the TUI re-read its whole
-        // library after every played track (research/16 finding 7).
+        // library after every played track.
         let changed = pass.snapshot || pass.refetched > 0;
         self.failures = 0;
         (SyncStatus::Done { freshness }, changed, pass.alerts)

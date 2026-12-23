@@ -260,7 +260,7 @@ where
     tokio::time::timeout(wait, found).await.ok().flatten()
 }
 
-/// What moves is pushed (docs/REFACTOR-downloads-live.md): the download list says it changed, and
+/// What moves is pushed: the download list says it changed, and
 /// each listener hears of their own streams, nobody of another's.
 #[tokio::test]
 async fn downloads_and_loading_streams_are_pushed_to_whom_they_concern() {

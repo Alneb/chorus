@@ -1,5 +1,5 @@
 //! The identify stage of a scan: find artists and recordings that are one, and editions of one album
-//! (REFACTOR-base-schema.md §5.5, §6; rules in `chorus_domain::identity`).
+//! (rules in `chorus_domain::identity`).
 //!
 //! 1. Load what the index knows about every recording (or artist, or release group): ids, artists, title,
 //!    length, releases.
@@ -695,7 +695,7 @@ pub(crate) mod tests {
 
     const MONTREUX: &str = "Originals/Downloads/Bob James - Live At Montreux";
 
-    /// homeserver (research/08): an untagged video beside the tagged album. The owner's "inherit +
+    /// homeserver: an untagged video beside the tagged album. The owner's "inherit +
     /// review": it joins the album at once, and a review item asks to confirm.
     #[tokio::test]
     async fn a_tagless_file_joins_its_folders_album_and_asks() {
@@ -782,7 +782,7 @@ pub(crate) mod tests {
         assert_eq!(identify(&store).await.releases_merged, 0, "two tagged albums: no guess");
     }
 
-    /// research/09: Kate Bush "Cloudbusting" vs "- 2018 Remaster", 1 s apart, different ISRCs.
+    /// Kate Bush "Cloudbusting" vs "- 2018 Remaster", 1 s apart, different ISRCs.
     #[tokio::test]
     async fn a_remaster_merges_and_its_editions_group() {
         let (store, _dir) = store().await;

@@ -53,7 +53,7 @@ impl Tree {
         self.as_str()
     }
 
-    /// The tree a folder name means, ignoring case (`Originals` is `ORIGINALS`; research/08).
+    /// The tree a folder name means, ignoring case (`Originals` is `ORIGINALS`).
     pub fn parse_loose(dir: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|t| t.dir().eq_ignore_ascii_case(dir))
     }

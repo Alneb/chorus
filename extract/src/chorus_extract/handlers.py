@@ -2,7 +2,7 @@
 
 Per worker thread: one ``YoutubeDL`` (built by ``options.ydl_options``) and one ``YTMusic()``
 without auth, made on first use and kept, because building them costs more than a search
-(research/13 §4: a persistent ``YoutubeDL`` resolves in 2.1-3.1 s against 3.1-3.7 s per CLI call).
+(a persistent ``YoutubeDL`` resolves in 2.1-3.1 s against 3.1-3.7 s per CLI call).
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
-//! A song known only by name, given its place from a provider's row (docs/REFACTOR-one-catalogue.md
-//! §4): the one sure row, or the best guess with the rows it was chosen from. Either way the row is
+//! A song known only by name, given its place from a provider's row:
+//! the one sure row, or the best guess with the rows it was chosen from. Either way the row is
 //! materialised and its cover kept, so the next view shows the song (cover, album, length) at once.
 //! Shared by playlist entries and listen texts.
 

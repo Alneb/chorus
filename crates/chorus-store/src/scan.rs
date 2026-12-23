@@ -307,7 +307,7 @@ mod tests {
         assert_eq!(present, 2, "and plays from its file");
     }
 
-    /// REFACTOR-library-dirs.md, trap 1: a scan sees, and marks missing, only its own
+    /// A scan sees, and marks missing, only its own
     /// directory. The same relative path in two directories is two files (of one album here:
     /// their tags agree, as two folders of one directory would).
     #[tokio::test]

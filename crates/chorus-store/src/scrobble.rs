@@ -546,7 +546,7 @@ impl Store {
     }
 
     /// Library recordings with this ISRC (at most a few): any of a recording's ISRCs, not only
-    /// its first (research/09 A4: ISRCs are many-to-many).
+    /// its first (ISRCs are many-to-many).
     pub async fn recordings_by_isrc(&self, isrc: &Isrc) -> Result<Vec<RecordingId>> {
         let s = isrc.as_str();
         let ids = sqlx::query_scalar!(

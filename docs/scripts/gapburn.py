@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """gapburn.py: the gap registry over time: burn-down, ages, and the commit that closed each gap [G-239].
 
-The owner (2026-12-11, session 014) asked for scripts measuring gaps; the proposal they approved:
-"first seen and closed dates from git, a chart in GAPS.md, and a requirement that a gap marked done
-names its commit or test". This script reads every committed version of docs/GAPS.md (following
+This script reads every committed version of docs/GAPS.md (following
 renames) and derives, per gap: the commit and date it first appeared, every status change, and the
 commit that made it `done`. The chart and tables go to docs/reports/GAPS-BURNDOWN.md, not GAPS.md: a block
 in GAPS.md generated from GAPS.md's own history would be stale again with every commit that wrote
-it. gaps.py --check enforces the other half (a `done` row names its evidence).
+it.
 
   python3 docs/scripts/gapburn.py            # summary
   python3 docs/scripts/gapburn.py --write    # also regenerate docs/reports/GAPS-BURNDOWN.md

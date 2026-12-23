@@ -42,7 +42,7 @@ pub enum ProviderRef {
     DeezerAlbum(u64),
     DeezerArtist(u64),
     /// A Spotify id, only ever learned from an account-data export or a pasted link (chorus has
-    /// no Spotify API access; see docs/research/03).
+    /// no Spotify API access).
     SpotifyTrack(String),
     SpotifyAlbum(String),
     DiscogsRelease(u64),

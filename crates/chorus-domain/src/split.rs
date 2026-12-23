@@ -1,4 +1,4 @@
-//! Splitting a printed artist credit into artists (docs/REFACTOR-base-schema.md §8, research/09 C4).
+//! Splitting a printed artist credit into artists.
 //!
 //! Order of trust, shape-based:
 //! 1. **Multi-value tags** (several `ARTIST`/`ARTISTS` values): taken as they are ([`from_values`]).
@@ -312,7 +312,7 @@ mod tests {
         false
     }
 
-    /// The Spotify downloads' one-field collaborations (research/08: 114 files).
+    /// The Spotify downloads' one-field collaborations (114 files).
     #[test]
     fn semicolons_always_split() {
         let s = split_credit("Al Di Meola; John McLaughlin; Paco de Lucía", none);

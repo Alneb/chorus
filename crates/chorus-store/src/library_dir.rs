@@ -1,4 +1,4 @@
-//! Library directories (`library_dir`, REFACTOR-library-dirs.md): the folders chorus scans.
+//! Library directories (`library_dir`): the folders chorus scans.
 //! Each scan walks one; a file row belongs to exactly one (`file.dir_id`). `chorusd --root`
 //! seeds the first one; the admin API manages the rest.
 

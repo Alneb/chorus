@@ -68,7 +68,7 @@ crate::wire_enum! {
         PlaylistFiles = "playlist_files",
         /// Seconds between the passes over every playlist file, which read outside edits back.
         PlaylistSyncSecs = "playlist_sync_secs",
-        /// The folder the playlist file mirror writes to (REFACTOR-library-dirs.md); unset is
+        /// The folder the playlist file mirror writes to; unset is
         /// `Playlists/` in the first library directory.
         PlaylistDir = "playlist_dir",
         /// Read-only library mode ([`LibraryWrites`], stored as a flag): chorus writes nothing

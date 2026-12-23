@@ -1,10 +1,10 @@
 //! Titles and their decorations: "Cloudbusting - 2018 Remaster", "Meliora (Deluxe Edition)",
 //! "21st Century Schizoid Man (including Mirrors)".
 //!
-//! A title is a **core** plus trailing decorations, each classified by shape and keywords
-//! (REFACTOR-base-schema.md §5.4). The core's name key is what two spellings of one song or one
-//! album must share before anything else is compared (research/08: 46 same-artist + title groups,
-//! research/09: Spotify-style " - Live" suffixes carry the version).
+//! A title is a **core** plus trailing decorations, each classified by shape and keywords.
+//! The core's name key is what two spellings of one song or one
+//! album must share before anything else is compared (46 same-artist + title groups,
+//! and Spotify-style " - Live" suffixes carry the version).
 //!
 //! Rules:
 //! - Only *trailing* decorations come off: "(…)", "[…]", " - …" and a bare " feat. …".
@@ -595,7 +595,7 @@ mod tests {
         assert_ne!(core("Apt. 1"), core("Part 1"));
     }
 
-    /// The pairs research/08 and research/09 found in the owner's library.
+    /// Pairs found in a real library.
     #[test]
     fn spellings_of_one_song_share_a_core() {
         assert_eq!(
@@ -678,7 +678,7 @@ mod tests {
         assert!(Title::parse("Canción (Remasterizado 2015)").is_remaster());
     }
 
-    /// research/08 §4: the edition groups of the owner's library.
+    /// The edition groups of a real library.
     #[test]
     fn album_editions_share_a_core_and_say_so() {
         for (a, b) in [

@@ -1,5 +1,5 @@
-//! Capture YouTube Music's answers for a search-quality sample (research/19-stream-speed.md §5,
-//! DISCOVERY.md §10). A tool run by hand: it talks to YouTube.
+//! Capture YouTube Music's answers for a search-quality sample
+//! (DISCOVERY.md §10). A tool run by hand: it talks to YouTube.
 //!
 //! ```text
 //! cargo run --release -p chorus-providers --example search_capture -- SAMPLE.jsonl OUT_DIR \

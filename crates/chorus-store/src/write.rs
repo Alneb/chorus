@@ -27,8 +27,8 @@ pub struct WriteTx {
     /// `None`: it was recorded again further on.
     changes: Vec<Option<Change>>,
     /// Where each of them stands there, for the dedup in [`WriteTx::record`]: a `Vec::contains` there
-    /// was quadratic, and a moved library root records ~200k changes in one transaction
-    /// (research/16 finding 1). The `Vec` keeps the order the change log is written in.
+    /// was quadratic, and a moved library root records ~200k changes in one transaction.
+    /// The `Vec` keeps the order the change log is written in.
     seen: HashMap<Change, usize>,
     /// Fields whose claims changed: their shown values are recomputed on commit (`claim.rs`).
     touched: HashSet<(FieldId, i64)>,

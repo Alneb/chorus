@@ -55,8 +55,8 @@ RUN apt-get update \
  && mkdir -p /data /music \
  && chown chorus /data
 COPY --from=uv /uv /usr/local/bin/uv
-# The JS engines yt-dlp solves YouTube's challenges with (owner, 2026-12-11, after the measurement in
-# docs/research/19-stream-speed.md): deno first (p50 2.6 s per resolve), QuickJS-ng as the fallback
+# The JS engines yt-dlp solves YouTube's challenges with (measured
+# 2026-12-11): deno first (p50 2.6 s per resolve), QuickJS-ng as the fallback
 # (7.6 s; static, ~2 MB). Both are checked against the digests their releases publish.
 ARG QJS_VERSION=v0.18.0
 ARG QJS_SHA256=85ded23b9fabe8c1644fc40a8d2bbdd71157affcbd807359c618cc717ee24d7d

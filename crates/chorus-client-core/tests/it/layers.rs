@@ -1,4 +1,4 @@
-//! Layer parity, API ↔ client-core (docs/history/API-FINISH.md §The layer parity check; owner,
+//! Layer parity, API ↔ client-core (owner,
 //! session 008: "a very important check that we need to mecanize"). Every operation in the
 //! server's OpenAPI document is either **reached by a client-core method**, proven here by
 //! calling every method once against a real in-process server and mapping each request it made

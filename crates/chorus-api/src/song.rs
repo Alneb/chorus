@@ -1,4 +1,4 @@
-//! Rows that name a song, answered as one [`SongIs`] (docs/REFACTOR-one-catalogue.md §4): the one
+//! Rows that name a song, answered as one [`SongIs`]: the one
 //! place that turns "linked to this recording", "this guess was kept" and "this is how the last
 //! lookup ended" into what every list shows. Listens, likes and playlist entries all go through it.
 

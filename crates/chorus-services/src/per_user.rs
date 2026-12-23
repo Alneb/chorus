@@ -19,7 +19,7 @@ use chorus_store::{
 
 use crate::services::{area, pass, pass_write};
 
-/// [`PerUser::personal`], cached per user (research/16 finding 6): Subsonic needs it on every
+/// [`PerUser::personal`], cached per user: Subsonic needs it on every
 /// media request, and it reads every love, star and rating the user has (10–30 ms with 10k
 /// loves). The entry is keyed by the user's newest private change and the library generation,
 /// two single-row index reads, so a like, a star, a rating or a scan makes it stale at once.

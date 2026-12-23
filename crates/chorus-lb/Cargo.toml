@@ -9,7 +9,7 @@ license.workspace = true
 [dependencies]
 chorus-domain.workspace = true
 # No chorus-store (nor chorus-auth, whose key checks the services wrap): every read and write
-# goes through chorus-services (docs/REFACTOR-services.md; tests/layers.rs). Both stay
+# goes through chorus-services (tests/layers.rs). Both stay
 # dev-dependencies, for test fixtures.
 chorus-services.workspace = true
 axum.workspace = true

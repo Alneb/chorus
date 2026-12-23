@@ -1,5 +1,5 @@
 //! `chorusd sink …`: connect, inspect and switch a user's scrobble accounts from the server's
-//! shell. An account is a protocol at an address (docs/REFACTOR-scrobble-accounts.md): `--url`
+//! shell. An account is a protocol at an address: `--url`
 //! names a server other than the protocol's default (a self-hosted ListenBrainz, Koito, Libre.fm).
 //!
 //! Credentials are checked against the service before anything is saved, sealed under the

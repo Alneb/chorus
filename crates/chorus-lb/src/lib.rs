@@ -35,7 +35,7 @@ pub struct LbState {
 
 impl LbState {
     /// The services, for the reads `Scrobbles` doesn't cover (keys, listens, likes): the
-    /// adapter never touches the store (docs/REFACTOR-services.md; `tests/layers.rs`).
+    /// adapter never touches the store (`tests/layers.rs`).
     pub(crate) const fn svc(&self) -> Services<'_> {
         self.scrobbles.services()
     }

@@ -100,7 +100,7 @@ pub async fn outside_library(store: &Store, ours: &[std::path::PathBuf]) -> anyh
     Ok(())
 }
 
-/// `--root` seeds the first library directory, once: while there is none (REFACTOR-library-dirs.md).
+/// `--root` seeds the first library directory, once: while there is none.
 /// After that the directories are the admin's (`/api/admin/library-dirs`, `chorusd dir`).
 pub async fn seed_root(store: &Store, root: &LibRoot) -> anyhow::Result<()> {
     if store.library_dirs().await?.is_empty() {

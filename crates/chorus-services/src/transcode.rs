@@ -242,7 +242,7 @@ impl Transcoder {
     }
 
     /// The song of `file` as `provider` would send it, whole: its container, codec and about its bitrate, in
-    /// stereo, with no tag, picture or chapter (design/GUESTS.md §The owner's files). A song takes a few seconds;
+    /// stereo, with no tag, picture or chapter (design/GUESTS.md §The library's files). A song takes a few seconds;
     /// they are made one after another.
     pub async fn like_a_stream(
         &self,

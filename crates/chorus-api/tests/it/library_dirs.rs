@@ -1,4 +1,4 @@
-//! Library directories, admin (REFACTOR-library-dirs.md): list, add, change, remove (with and
+//! Library directories, admin: list, add, change, remove (with and
 //! without forget); a second directory's file streams from that directory.
 
 use crate::common;

@@ -1,4 +1,4 @@
-//! Public ids (docs/REFACTOR-public-ids.md): turning a [`Uid`] from a request into the row that
+//! Public ids: turning a [`Uid`] from a request into the row that
 //! holds it today, and a row id back into the uuid clients know.
 //!
 //! A uuid resolves to its own row, or, when that row was merged away, to the survivor through

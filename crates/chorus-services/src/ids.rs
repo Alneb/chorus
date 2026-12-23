@@ -1,4 +1,4 @@
-//! Public ids (docs/REFACTOR-public-ids.md): where a uuid leads today (its row, the survivor of a
+//! Public ids: where a uuid leads today (its row, the survivor of a
 //! merge, or nothing), and the uuids of rows. Every area that takes ids from a client uses these.
 
 use std::collections::HashMap;

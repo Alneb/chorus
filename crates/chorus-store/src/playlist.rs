@@ -1,4 +1,4 @@
-//! Playlists in the database, the source of truth (REFACTOR-base-schema.md §10; the files that
+//! Playlists in the database, the source of truth (the files that
 //! mirror them are chorus-services' `playlist_files`).
 //!
 //! * **Access** is checked in the store, on every read and write, from ownership and `playlist_member`

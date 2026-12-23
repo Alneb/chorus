@@ -1,5 +1,4 @@
-//! Playlists: who may do what, entry order, and what an entry remembers
-//! (REFACTOR-base-schema.md §10; owner decisions in docs/memory/decisions_owner.md).
+//! Playlists: who may do what, entry order, and what an entry remembers.
 //!
 //! * An entry points at a **recording**, never a file, and always keeps its [`EntryHints`] (what
 //!   the playlist said: title, artist, MBID, ISRC, the path or URL). An entry chorus can't match

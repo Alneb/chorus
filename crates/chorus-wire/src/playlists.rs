@@ -1,5 +1,5 @@
-//! Playlists and their folders (`/api/playlists`, `/api/playlist-folders`; design/API-SURFACE.md
-//! §Playlist routes). Playlists, folders and entries are named by their own uuids; users by name.
+//! Playlists and their folders (`/api/playlists`, `/api/playlist-folders`).
+//! Playlists, folders and entries are named by their own uuids; users by name.
 
 use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
 use chorus_domain::playlist::{Access, EntryHints, PlaylistKind, Resolution, Role};

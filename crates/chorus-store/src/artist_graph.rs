@@ -1,4 +1,4 @@
-//! Who is near whom, in MusicBrainz ids (docs/REFACTOR-discovery-unified.md §4); who a user listens to is
+//! Who is near whom, in MusicBrainz ids; who a user listens to is
 //! in `artist_taste.rs`.
 //!
 //! **`artist_edge`** is an index of the artist records kept from the sources (`source_record`): an
@@ -98,7 +98,7 @@ impl Store {
     /// The neighbours of these artists, each source's nearest first. `CROSS JOIN` keeps the asked
     /// ids outermost: left to itself SQLite walked every artist record of the three sources and
     /// scanned the list for each (a slow statement on the Discover home; 3.1 ms → 0.2 ms on 200k
-    /// records, docs/REFACTOR-backend-feedback.md §Queries).
+    /// records).
     pub async fn artist_edges(&self, from: &[Mbid<Artist>]) -> Result<Vec<ArtistEdge>> {
         let from = list(from);
         sqlx::query!(

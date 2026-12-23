@@ -625,7 +625,7 @@ async fn a_song_rated_5_is_loved_and_1_hated() {
 }
 
 /// An app that cached an album id before a merge keeps getting the album: the id is followed to
-/// the survivor (Subsonic has no redirect; docs/REFACTOR-public-ids.md).
+/// the survivor (Subsonic has no redirect).
 #[tokio::test]
 async fn a_merged_away_id_is_followed_to_the_survivor() {
     let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;

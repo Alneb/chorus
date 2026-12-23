@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use chorus_domain::key::NameKey;
 
 /// The committed fixture, or `CHORUS_KEY_FIXTURE=<file>` for a one-off differential run over a big
-/// sample (write mode fills in the keys, the Python side then compares; research/17 records one).
+/// sample (write mode fills in the keys, the Python side then compares).
 fn fixture_path() -> PathBuf {
     std::env::var_os("CHORUS_KEY_FIXTURE")
         .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/name-keys.jsonl"), PathBuf::from)

@@ -1,5 +1,5 @@
 //! What a disk allows, asked before a file is touched, and the moves on it that can't write over
-//! anything (docs/design/TAGS-AND-RENAMER.md §Writing a file safely, §Built).
+//! anything (docs/design/TAGS-AND-RENAMER.md §Writing a file safely).
 
 use std::io::{Error, ErrorKind};
 use std::os::unix::fs::MetadataExt as _;

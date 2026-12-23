@@ -230,7 +230,7 @@ async fn the_resolver_links_by_mbid_then_text_and_leaves_ambiguity_alone() {
     assert!(found.is_none());
 }
 
-/// research/11's misses: a service credits the guest and the file doesn't [G-085], the title's
+/// Real misses: a service credits the guest and the file doesn't [G-085], the title's
 /// apostrophe is the typographic one, or its capitals aren't ASCII [G-083].
 #[tokio::test]
 async fn guests_apostrophes_and_foreign_capitals_find_the_library() {

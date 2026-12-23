@@ -1,6 +1,6 @@
 //! What a release is beyond its title: when it came out, what kind of album it is, and its media.
 //!
-//! The vocabularies follow MusicBrainz (REFACTOR-base-schema.md §5.5), so a MusicBrainz match (M4)
+//! The vocabularies follow MusicBrainz, so a MusicBrainz match (M4)
 //! fills the same columns the tags do. Parsing is lenient on purpose: tags spell these every
 //! which way ("Album; Compilation", "12\" Vinyl", "Digital Media"), and an unknown spelling is
 //! `None` (or `Other`), never an error that drops the file.

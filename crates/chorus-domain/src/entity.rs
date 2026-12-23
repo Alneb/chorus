@@ -62,10 +62,10 @@ pub enum Review {}
 /// A user's rule for which copy plays (`copy_rule`, design/COPY-RULES.md).
 #[derive(Debug)]
 pub enum CopyRule {}
-/// A library directory (`library_dir`, REFACTOR-library-dirs.md): a folder chorus scans.
+/// A library directory (`library_dir`): a folder chorus scans.
 #[derive(Debug)]
 pub enum LibraryDir {}
-/// A user's account at a scrobble service (`scrobble_account`, REFACTOR-scrobble-accounts.md).
+/// A user's account at a scrobble service (`scrobble_account`).
 #[derive(Debug)]
 pub enum ScrobbleAccount {}
 /// A listen-history import (`import_job`, design/API-ADMIN.md §Resumable imports).

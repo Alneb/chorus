@@ -1,5 +1,4 @@
-//! Playlist files: the two-way mirror of the playlists in the DB (REFACTOR-base-schema.md §10,
-//! research/09 §B7, research/11).
+//! Playlist files: the two-way mirror of the playlists in the DB.
 //!
 //! Every format reads into and writes from one [`Doc`]: a title and entries, each entry its
 //! [`EntryHints`] plus the chorus ids we wrote (so an edit made outside maps back onto the same

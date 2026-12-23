@@ -1,12 +1,12 @@
 //! YouTube Music through the sidecar's ytmusicapi (no account, DISCOVERY.md A7).
 //!
 //! Searches always ask the **filtered** pages (`songs`, `albums`, `artists`): the unfiltered
-//! page's song rows carry no album and no duration (research/13 §4, coldstore §157w), and those
+//! page's song rows carry no album and no duration (coldstore §157w), and those
 //! two fields are the matcher's best evidence. The pages asked for run in parallel (~350 ms
 //! each); a page that fails is logged and the others still answer. Streams resolve through
 //! yt-dlp in the same process.
 //!
-//! **Search goes native first** (research/19-stream-speed.md): with an [`Innertube`] client the
+//! **Search goes native first**: with an [`Innertube`] client the
 //! pages are asked from Rust, and the sidecar answers only a page the native client couldn't
 //! (an unknown answer shape, a refused request). Search then no longer waits for the sidecar's
 //! cold start or queues behind its resolves, and keeps working while the extractor updates.

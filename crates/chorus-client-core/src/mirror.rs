@@ -304,7 +304,7 @@ impl Mirror {
 
     /// Every stored document of `kind`, by its sort column then id, in one ordered read of
     /// `doc_by_sort` (paging with OFFSET walked the index again for every page: quadratic at
-    /// 100k documents; research/16 finding 7).
+    /// 100k documents).
     pub async fn list_all<T: DeserializeOwned>(&self, kind: DocKind) -> Result<Vec<T>> {
         let rows = sqlx::query("SELECT id, body FROM doc WHERE kind = ? ORDER BY sort COLLATE NOCASE, id")
             .bind(kind.as_str())

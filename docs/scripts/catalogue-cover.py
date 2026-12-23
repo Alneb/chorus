@@ -7,7 +7,7 @@
 
 How much of the songs, artists and listening the file knows, and what each Discover shelf could be
 filled with from it (missing albums, co-credited artists, artists of the same genres), with how long
-each question takes (docs/history/REFACTOR-discovery-unified.md).
+each question takes.
 
 Three steps because the two files are often on two machines. `answer` needs nothing but Python, reads
 its questions (name keys and ISRCs, no counts or times) from standard input, opens the catalogue

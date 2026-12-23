@@ -22,8 +22,7 @@ use tracing::{info, warn};
 
 use super::ScrobbleError;
 
-/// A protocol listens are forwarded with, serving every account that speaks it
-/// (docs/REFACTOR-scrobble-accounts.md).
+/// A protocol listens are forwarded with, serving every account that speaks it.
 pub trait ScrobbleSink: Send + Sync {
     /// Which protocol this is (decides the batch limit and the outbox rows it serves).
     fn sink(&self) -> Sink;

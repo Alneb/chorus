@@ -13,7 +13,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Functions over 80 lines (production code) | 18 | 18 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 5 | 5 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 57 | 57 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
-| Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
+| Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Web features the Kotlin app lacks (in full or in part) | 0 | 0 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
 | Files doing several unrelated jobs (cohesion split candidates) | 7 | 7 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
@@ -185,7 +185,7 @@ None.
 
 - `crates/chorus-domain/src/tags.rs:138 spec (95 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
-- `crates/chorus-server/src/main.rs:299 serve (122 lines)`
+- `crates/chorus-server/src/main.rs:299 serve (120 lines)`
 - `crates/chorus-services/src/playlist_files/import.rs:244 import_file (81 lines)`
 - `crates/chorus-services/src/playlist_files/sync.rs:203 sync_playlist (94 lines)`
 - `crates/chorus-services/src/scanner.rs:202 stages (81 lines)`
@@ -390,7 +390,7 @@ None.
 - `crates/chorus-api/src/status.rs:324-329 = crates/chorus-api/src/status.rs:338-343 (6 lines)`
 - `crates/chorus-api/src/whole.rs:226-231 = crates/chorus-api/src/whole.rs:241-246 (6 lines)`
 - `crates/chorus-api/src/whole.rs:231-236 = crates/chorus-api/src/whole.rs:246-251 (6 lines)`
-- `crates/chorus-domain/src/id.rs:137-142 = crates/chorus-domain/src/id.rs:248-253 (6 lines)`
+- `crates/chorus-domain/src/id.rs:136-141 = crates/chorus-domain/src/id.rs:247-252 (6 lines)`
 - `crates/chorus-metadata-sources/src/musicbrainz/mod.rs:206-211 = crates/chorus-providers/src/lrclib.rs:85-90 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:321-326 (6 lines)`
 - `crates/chorus-perf/src/main.rs:447-452 = crates/chorus-perf/src/scrobbles.rs:368-373 (6 lines)`
@@ -403,7 +403,7 @@ None.
 - `crates/chorus-store/src/links.rs:403-408 = crates/chorus-store/src/links.rs:423-428 (6 lines)`
 - `crates/chorus-store/src/mark.rs:247-252 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `crates/chorus-store/src/versions.rs:213-218 = crates/chorus-store/src/versions.rs:226-231 (6 lines)`
-- `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:431-436 (6 lines)`
+- `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:420-425 (6 lines)`
 
 </details>
 
@@ -415,7 +415,7 @@ None.
 
 - `Api::check_extractor crates/chorus-client-core/src/api/admin.rs:99`
 - `SyncEngine::with_pages crates/chorus-client-core/src/sync.rs:358`
-- `Uid::new_v7 crates/chorus-domain/src/id.rs:121`
+- `Uid::new_v7 crates/chorus-domain/src/id.rs:120`
 - `AuthMode::reads_remote_user crates/chorus-domain/src/login.rs:46`
 - `Title::is_remaster crates/chorus-domain/src/title.rs:169`
 - `lastfm::total_pages crates/chorus-providers/src/import/lastfm.rs:70`

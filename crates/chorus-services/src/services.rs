@@ -1,4 +1,4 @@
-//! [`Services`]: the one handle adapters hold on the use cases (docs/REFACTOR-services.md).
+//! [`Services`]: the one handle adapters hold on the use cases.
 //!
 //! An adapter builds it from its store once (`Services::new(&state.store)`, in one accessor) and
 //! reaches every area through it: `svc.library().album(id)`, `svc.playlists().create(…)`. Each area

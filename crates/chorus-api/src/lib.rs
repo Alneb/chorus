@@ -163,7 +163,7 @@ impl ApiState {
     }
 
     /// The use cases. Every read and write goes through here: this is the only place in the
-    /// adapter that touches the store field (`tests/layers.rs` checks; docs/REFACTOR-services.md).
+    /// adapter that touches the store field (`tests/layers.rs` checks).
     pub const fn svc(&self) -> Services<'_> {
         Services::new(&self.store)
     }

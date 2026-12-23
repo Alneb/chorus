@@ -1,5 +1,4 @@
-//! The adapters reach the store only through chorus-services (docs/REFACTOR-services.md §The
-//! enforcing test; owner, session 010: "Adapters go through services").
+//! The adapters reach the store only through chorus-services (docs/design/SERVICES.md).
 //!
 //! Two layers keep the rule. chorus-store is not in the adapters' `[dependencies]`, so naming
 //! the crate does not compile. But `chorus_services::Store` is re-exported (the adapter state
@@ -116,7 +115,7 @@ fn adapters_reach_the_store_only_through_services() {
         checked += 1;
     }
     assert_eq!(checked, ADAPTERS.len());
-    assert!(report.is_empty(), "adapters must go through chorus-services (docs/REFACTOR-services.md):\n{report}");
+    assert!(report.is_empty(), "adapters must go through chorus-services:\n{report}");
 }
 
 #[test]

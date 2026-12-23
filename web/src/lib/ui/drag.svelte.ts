@@ -1,5 +1,5 @@
 // Songs being dragged, and the places that take them (a playlist in the side bar, the queue). HTML5
-// drag events behind this one adapter (docs/REFACTOR-ui-interactions.md §2: svelte-dnd-action fights the
+// drag events behind this one adapter (svelte-dnd-action fights the
 // virtual rows). The songs travel in memory; the browser gets their titles as text for other apps.
 import type { Attachment } from "svelte/attachments";
 import type { Track } from "../data";

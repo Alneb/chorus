@@ -1,4 +1,4 @@
-//! Albums and artists in full, over the API (docs/REFACTOR-discovery-unified.md §7b).
+//! Albums and artists in full, over the API.
 
 use std::sync::Arc;
 

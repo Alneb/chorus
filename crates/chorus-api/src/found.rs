@@ -1,4 +1,4 @@
-//! Public ids in paths (docs/REFACTOR-public-ids.md): [`Found<T>`] turns `{id}` into the row that
+//! Public ids in paths: [`Found<T>`] turns `{id}` into the row that
 //! holds it today. A merged-away uuid answers `308 Permanent Redirect` to the same URL with the
 //! survivor's uuid, so links and client caches keep working; an unknown one is a 404, and so is, to a
 //! guest, one of a song they never reached (design/GUESTS.md).

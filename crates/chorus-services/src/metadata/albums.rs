@@ -1,5 +1,5 @@
-//! Whole albums and artists' albums from the metadata sources (docs/REFACTOR-discovery-unified.md
-//! §7b): the Spotify catalogue file where it is present (local, at once), else MusicBrainz.
+//! Whole albums and artists' albums from the metadata sources:
+//! the Spotify catalogue file where it is present (local, at once), else MusicBrainz.
 
 use std::collections::BTreeMap;
 

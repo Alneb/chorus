@@ -1,5 +1,5 @@
 //! Kept text, deflated: a source's JSON answer shrinks about eightfold. Deflate and not zstd
-//! (METADATA.md §10 said zstd): `flate2` is already in the binary for archives and tags, and these
+//! (METADATA.md §10): `flate2` is already in the binary for archives and tags, and these
 //! rows are read one at a time, where the ratio's difference doesn't show.
 
 use std::io::{Read, Write};

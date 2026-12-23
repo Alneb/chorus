@@ -1,5 +1,4 @@
-//! Albums and artists in full: every track and every album, whatever part of them is here
-//! (docs/REFACTOR-discovery-unified.md §7b).
+//! Albums and artists in full: every track and every album, whatever part of them is here.
 
 use chorus_domain::id::ReleaseUid;
 use serde::{Deserialize, Serialize};

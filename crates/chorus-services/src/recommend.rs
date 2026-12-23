@@ -1,4 +1,4 @@
-//! Recommendations from what is kept (docs/REFACTOR-discovery-unified.md §5): the user's listens and
+//! Recommendations from what is kept: the user's listens and
 //! marks, and the neighbours of artists. Reads the database only: no request waits for a source, and
 //! what a source didn't answer is simply missing.
 
@@ -54,7 +54,7 @@ pub struct SuggestedArtist {
     pub sources: Vec<Source>,
 }
 
-/// The sources of near artists, each with its say (REFACTOR-discovery-unified.md §5a): ListenBrainz
+/// The sources of near artists, each with its say: ListenBrainz
 /// alone found the most artists somebody took up later, so it leads; the catalogue's shared songs
 /// count a quarter of it, as the hold-out test set.
 const VOICES: [(Source, f64); 3] = [(Source::ListenBrainz, 2.0), (Source::MusicBrainz, 0.5), (Source::Catalogue, 0.5)];

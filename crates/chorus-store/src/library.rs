@@ -7,7 +7,7 @@
 //! * artist: by MBID, else by any alias with the same name key (`NameKey::artist`: case, "&"/"and",
 //!   punctuation and a leading "The" don't matter), else new;
 //! * release: by MBID, else by `tag_key` = normalised (album artist credit, album title), else new.
-//!   `tag_key` is evidence, not a UNIQUE identity (REFACTOR-base-schema.md §1); here it
+//!   `tag_key` is evidence, not a UNIQUE identity; here it
 //!   decides which release a file joins; identification then groups and merges with more evidence.
 //!   Files whose tags agree on album + album artist but carry *different* release MBIDs (two
 //!   editions tagged by different tools) land in one release, which keeps the first MBID. Found on
@@ -69,7 +69,7 @@ pub struct TagFacts {
     pub edition: EditionFacts,
     pub recording_mbid: Option<Mbid<Recording>>,
     pub release_mbid: Option<Mbid<Release>>,
-    /// Every ISRC the tags carry (one recording may have several; research/09 A4).
+    /// Every ISRC the tags carry (one recording may have several).
     pub isrcs: Vec<Isrc>,
     /// Who wrote the song; empty when the tags don't say.
     pub composers: Vec<TagArtist>,
@@ -77,7 +77,7 @@ pub struct TagFacts {
     pub genres: Vec<String>,
 }
 
-/// What a file's tags say about its release and medium (REFACTOR-base-schema.md §5.5). The first
+/// What a file's tags say about its release and medium. The first
 /// file makes the release with them; from then on the release shows what most of its files say
 /// (`claim.rs`). A medium keeps its first file's.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -122,7 +122,7 @@ pub struct NewLocalFile {
     pub raw_tags: Option<RawTagsJson>,
 }
 
-/// A file's raw tags as structured JSON (REFACTOR-base-schema.md §3.1) and their hash: a new
+/// A file's raw tags as structured JSON and their hash: a new
 /// `file_tags` version is stored only when the hash differs from the last one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawTagsJson {
@@ -185,7 +185,7 @@ pub(crate) fn recording_key(t: &TagFacts) -> String {
     format!("{}{SEP}{}{SEP}{}{SEP}{pos}", release_key(t), key_part(&credit_display(&t.artists)), key_part(&t.title))
 }
 
-/// A new public id (REFACTOR-base-schema.md §1): UUIDv7, so ids sort by creation time.
+/// A new public id: UUIDv7, so ids sort by creation time.
 pub(crate) fn public_id() -> String {
     uuid::Uuid::now_v7().to_string()
 }
@@ -230,7 +230,7 @@ impl WriteTx {
         // The owner's credit rules read the tags' credits first (MANUAL-EDITS.md).
         let read = self.read_credits(f).await?;
         let f: &NewLocalFile = &read;
-        // A file belongs to the directory its scan walks (REFACTOR-library-dirs.md, trap 1).
+        // A file belongs to the directory its scan walks (trap 1).
         let dir = self.scan_dir(scan).await?;
         let Placed { release: rel, recording: rec, track } = match self.written_here(dir, f).await? {
             Some(placed) => placed,

@@ -7,8 +7,7 @@
 //! * [`Uid<T>`]: the **public** id of the same entity, its UUIDv7 `uuid` column. It is what the
 //!   API, Subsonic apps and client caches see: it survives database rebuilds, a merged-away one
 //!   still resolves (through `redirect`), and a client can mint one offline. A different type
-//!   from `Id<T>`, so a row id can't leak onto the wire or a uuid into SQL by accident
-//!   (docs/REFACTOR-public-ids.md).
+//!   from `Id<T>`, so a row id can't leak onto the wire or a uuid into SQL by accident.
 //! * [`Mbid<T>`]: a MusicBrainz identifier (a UUID) tagged the same way. An artist MBID passed
 //!   where a recording MBID belongs fails to compile; MusicBrainz lookups by the wrong kind of id
 //!   silently return "not found", so this class of bug would otherwise be invisible.

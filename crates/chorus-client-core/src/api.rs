@@ -7,7 +7,7 @@
 //!
 //! Every failure is a [`Failure`], and [`Failure::admission`] decides once, exhaustively, what a
 //! caller does with it: retry later, hold until the user logs in again, or give up on that
-//! request (ferrowarden's outbox admission policy, research/07 §2).
+//! request (ferrowarden's outbox admission policy).
 
 mod account;
 mod admin;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lookup latency of a prepared catalogue (schema 2), read-only: the numbers behind research/17 §3.
+"""Lookup latency of a prepared catalogue (schema 2), read-only.
 
     python3 catalogue-bench.py --catalogue catalogue-…-pop1.db --queries lib-queries.json [--passes 2]
 
@@ -35,7 +35,7 @@ from typing import Callable
 HERE = Path(__file__).resolve().parent
 LIMIT = 200  # candidates handed to the ranker
 # An artist with more credited tracks than this goes to FTS instead (a scan of its tracks would
-# cost more than the FTS intersection). Measured: research/17 §3.
+# cost more than the FTS intersection).
 ARTIST_SCAN_MAX = 20_000
 
 

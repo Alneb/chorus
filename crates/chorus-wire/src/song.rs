@@ -1,4 +1,4 @@
-//! What a row that names a song is (docs/REFACTOR-one-catalogue.md §4): a listen, a playlist line
+//! What a row that names a song is: a listen, a playlist line
 //! or a like says a title and an artist; this says which song chorus takes it for, so every list
 //! renders one kind of row, whatever holds the song (a file here, a stream) or how sure chorus is.
 

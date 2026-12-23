@@ -1,4 +1,4 @@
-"""Measure research/08's identity goals on chorusd scan DBs (read-only), side by side.
+"""Measure the identity goals on chorusd scan DBs (read-only), side by side.
 
 Usage: identity-goals.py BEFORE.db AFTER.db [more.db ...]
 Works on the A2 schema and later (file/copy/artist_credit tables). Each goal prints one row,
@@ -25,7 +25,7 @@ GOALS = [
     ("release groups", "select count(*) from release_group", "lower"),
     ("groups with >1 edition",
      "select count(*) from (select release_group_id from release group by 1 having count(*) > 1)", "higher"),
-    # An ISRC on two recordings is a missed merge (research/09: 12 such pairs).
+    # An ISRC on two recordings is a missed merge (12 such pairs).
     ("ISRCs split over >1 recording",
      """select count(*) from (select v from (
             select isrc v, id r from recording where isrc is not null

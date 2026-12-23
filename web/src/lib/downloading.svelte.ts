@@ -1,5 +1,5 @@
 // The download being made now and whether the list changed, as the server pushes them over the
-// event socket (docs/REFACTOR-downloads-live.md). Curators only, like the list itself.
+// event socket. Curators only, like the list itself.
 import { api, type Push, type Schemas } from "./api/client";
 import { curation } from "./curation.svelte";
 import { must } from "./data";

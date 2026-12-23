@@ -140,7 +140,7 @@ def measure() -> list[Metric]:
                       "operation client-core has no method for, or no test answers with 2xx [G-112]")
     m_testfiles = Metric("test_binaries", "Integration-test binaries (one per tests/*.rs)",
                          "each is a separate crate: 16–28 s to compile and ~140 MB on disk each "
-                         "(REFACTOR-build-setup.md); the target is one binary per crate")
+                         "; the target is one binary per crate")
 
     allow_re = re.compile(r"#!?\[allow\(([^)]*)\)\]")
     todo_re = re.compile(r"//.*\b(TODO|FIXME|XXX|HACK)\b")

@@ -207,7 +207,7 @@ mod tests {
         super::super::places::test_support::dir(1, "/lib").uid
     }
 
-    /// research/12: an unmatched entry's location is re-based for the file it is written to.
+    /// An unmatched entry's location is re-based for the file it is written to.
     #[test]
     fn stored_locations_are_rebased_per_file() {
         let places = Places::new(vec![super::super::places::test_support::dir(1, "/lib")], None).unwrap();

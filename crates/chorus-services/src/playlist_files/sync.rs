@@ -471,7 +471,7 @@ pub(super) async fn read_edit(
 }
 
 /// Entries with nothing to play (unmatched, no location) can't survive another player's rewrite
-/// of the file: Jellyfin, MusicBee and Poweramp drop them (research/12). Their absence is not a
+/// of the file: Jellyfin, MusicBee and Poweramp drop them. Their absence is not a
 /// deletion, so each one the file doesn't name goes back after the entry it followed.
 fn keep_fileless(
     current: &[chorus_store::EntryRow],
@@ -562,7 +562,7 @@ pub async fn match_hints(store: &Store, h: &EntryHints, cache: &mut FindCache) -
     Ok(EntryMatch::Unresolved)
 }
 
-/// The re-match sweep (API-FINISH.md): every playlist entry not matched to a recording is
+/// The re-match sweep: every playlist entry not matched to a recording is
 /// matched again by its hints (a scan or a merge may have brought its song). Returns how many
 /// entries changed. Run by `chorusd`'s housekeeping; idempotent. While the library stays as it was for
 /// `tried`, only entries newer than those are looked at.
@@ -752,7 +752,7 @@ mod tests {
         assert_eq!(rematch_unmatched(&store, &mut tried).await.unwrap(), 0, "idempotent");
     }
 
-    /// Several directories (REFACTOR-library-dirs.md): the same relative path in two
+    /// Several directories: the same relative path in two
     /// directories is two songs; one in another directory than the playlist file is written
     /// absolute and read back into its directory; with a playlist folder set, the files go
     /// there and name every song absolute.

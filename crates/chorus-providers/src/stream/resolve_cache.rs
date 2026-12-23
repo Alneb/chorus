@@ -1,7 +1,7 @@
 //! Resolved stream URLs kept until shortly before they expire (DISCOVERY.md §3 "not stored":
 //! in memory, until `expire` minus 10 minutes), and one resolve per id at a time.
 //!
-//! **Why** (research/19-stream-speed.md): a YouTube resolve costs 3–12 s (a page, two player
+//! **Why**: a YouTube resolve costs 3–12 s (a page, two player
 //! API calls and a JS challenge), while its URL stays valid for 6 h. A second play, a seek that
 //! re-opens the stream, or a pre-resolve that the play then uses, all answer at once from here.
 //! Two concurrent resolves of one id (the pre-resolve and the play itself) share one call.

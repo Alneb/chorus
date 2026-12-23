@@ -1,5 +1,5 @@
 //! What moves by itself, pushed over the event socket (`sync.rs`): the download being made, the listener's
-//! apps of other APIs and their loading streams (docs/REFACTOR-downloads-live.md). The sources tell when something
+//! apps of other APIs and their loading streams. The sources tell when something
 //! changed; nobody polls.
 //!
 //! Each socket remembers what it told and sends only what differs, at most every [`GAP`].

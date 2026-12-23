@@ -1,5 +1,5 @@
-//! The artists credited on the same songs as one artist, as the catalogue counts them
-//! (docs/REFACTOR-discovery-unified.md §5a): one format for the catalogue's answer, keyed by
+//! The artists credited on the same songs as one artist, as the catalogue counts them:
+//! one format for the catalogue's answer, keyed by
 //! Spotify ids, and for the record kept of it, keyed by MusicBrainz ids once MusicBrainz said
 //! which artist each Spotify id is. Both read back with [`SharedSongs::record`].
 

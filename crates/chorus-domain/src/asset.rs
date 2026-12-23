@@ -81,7 +81,7 @@ crate::wire_enum! {
 }
 
 crate::wire_enum! {
-    /// How a copy came to be (`copy.provenance`), REFACTOR-base-schema.md §4.
+    /// How a copy came to be (`copy.provenance`).
     pub enum Provenance {
         Rip = "rip",
         /// A rip checked against AccurateRip/CTDB.
@@ -119,7 +119,7 @@ crate::wire_enum! {
 
 crate::wire_enum! {
     /// Who set a copy's origin (`copy.origin_by`), weakest first: a later, weaker source never
-    /// overwrites a stronger one (docs/REFACTOR-downloads-live.md §Origin). A scan's guess from the
+    /// overwrites a stronger one. A scan's guess from the
     /// folder is re-read every scan; chorus's own download record knows the service for sure; the
     /// owner's hand edit beats both.
     pub enum OriginBy {
@@ -185,7 +185,7 @@ pub struct Origin {
 impl Origin {
     pub const UNKNOWN: Self = Self { provenance: Provenance::Unknown, service: None };
 
-    /// What a library file is, from the shape of its path (REFACTOR-base-schema.md §3). The
+    /// What a library file is, from the shape of its path. The
     /// outermost folder naming a source decides (`Spotify/` → a Spotify download, `Bought/` and
     /// `Bandcamp/` → a purchase, `CDs/` → a rip, or a transcode of one when lossy): the owner's
     /// layout is `<Source>/<Artist>/<Album>/`, so an artist or album named like a source ("Tidal",
@@ -282,7 +282,7 @@ mod tests {
         origin(path, codec).provenance
     }
 
-    /// research/08: the owner's old trees, on homeserver (`Originals/`, `Sync/`) and on the laptop
+    /// Trees of older libraries, on a server (`Originals/`, `Sync/`) and on a laptop
     /// (Sync's folders at the top).
     #[test]
     fn provenance_follows_the_path_shape() {

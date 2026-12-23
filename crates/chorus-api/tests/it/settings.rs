@@ -259,7 +259,7 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
     assert_eq!(w.call(&w.admin, "POST", &undo, None).await.0, StatusCode::BAD_REQUEST, "undone already");
     assert_eq!(store.server_settings().await.unwrap(), chorus_domain::settings::ServerSettings::default());
 
-    // The playlist folder (REFACTOR-library-dirs.md): a path that must exist; null unsets it.
+    // The playlist folder: a path that must exist; null unsets it.
     for bad in
         [json!({"playlist_dir": "/no/such/folder"}), json!({"playlist_dir": "relative"}), json!({"playlist_dir": 5})]
     {

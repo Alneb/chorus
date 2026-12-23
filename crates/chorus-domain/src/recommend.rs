@@ -1,4 +1,4 @@
-//! What a user likes, and which artists follow from it (docs/REFACTOR-discovery-unified.md §5). Pure
+//! What a user likes, and which artists follow from it. Pure
 //! rules: the store gives counts and neighbours, this weighs them. Every suggestion names the
 //! artists it rests on, so a client can always say why.
 
@@ -179,7 +179,7 @@ const RANK_OFFSET: f64 = 60.0;
 /// Of this many things in a row, each source that still has some gets one.
 const ROOM: usize = 10;
 
-/// One list of what several sources propose (docs/REFACTOR-discovery-unified.md §5a). Their scores
+/// One list of what several sources propose. Their scores
 /// can't be compared, so ranks are added up: what several propose rises.
 pub fn blend<S: Copy + Eq, K: Clone + Eq + Hash>(voices: &[Voice<S, K>], most: usize) -> Vec<Picked<S, K>> {
     let mut at: HashMap<&K, usize> = HashMap::new();

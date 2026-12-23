@@ -156,7 +156,7 @@ fn identifiers_decide_first() {
     assert_eq!(judge_recordings(&a, &b).1, vec![Evidence::Mbid { value: "m1".into() }]);
 }
 
-/// The owner's strict rule (decisions_owner.md §A3), on research/09's Kate Bush pair.
+/// The strict rule, on a real pair by Kate Bush.
 #[test]
 fn a_remaster_within_two_seconds_merges() {
     let (a, b) = (rec("Cloudbusting", Some(309_000)), rec("Cloudbusting - 2018 Remaster", Some(310_000)));

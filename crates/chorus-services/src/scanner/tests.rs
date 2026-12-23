@@ -77,7 +77,7 @@ fn weak_separators_never_split_in_the_scanner() {
     }
 }
 
-/// The Spotify downloads write collaborations as one "A; B" field (research/08: 114 files).
+/// The Spotify downloads write collaborations as one "A; B" field (114 files).
 #[test]
 fn semicolon_credits_become_several_artists() {
     let c = credit(&names(&["Al Di Meola; John McLaughlin; Paco de Lucía"]), &[], &[]);

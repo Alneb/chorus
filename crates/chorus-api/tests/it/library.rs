@@ -205,7 +205,7 @@ async fn an_album_and_a_playlist_come_as_one_archive(
 }
 
 /// A release merged into another keeps answering: its uuid redirects (308) to the survivor's
-/// URL, which serves the album (docs/REFACTOR-public-ids.md).
+/// URL, which serves the album.
 async fn a_merged_album_answers_308_to_the_survivor(
     app: &axum::Router,
     store: &Store,

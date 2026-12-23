@@ -1,5 +1,5 @@
-//! Likes and stars (tables `liked` and `star`; the model is docs/design/SCROBBLES.md §Likes and
-//! REFACTOR-base-schema.md §9: an album star is on the release group).
+//! Likes and stars (tables `liked` and `star`; the model is docs/design/SCROBBLES.md §Likes: an
+//! album star is on the release group).
 //!
 //! One row per user and target: a library recording, or (while unlinked) a text key or a bare
 //! recording MBID. The store keeps that uniqueness inside the write transaction (the migration

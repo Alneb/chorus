@@ -1,4 +1,4 @@
-//! Merging two library entities, and undoing it (REFACTOR-base-schema.md §2.3, §6).
+//! Merging two library entities, and undoing it.
 //!
 //! A merge moves **every row that references** the merged-away entity to the survivor: nothing
 //! is lost to a cascade. Listens, likes, playlist entries, copies, ids and names follow. Rows
@@ -246,7 +246,7 @@ pub struct Decision {
     pub evidence: Vec<Evidence>,
     pub confidence: Option<f64>,
     pub scorer: Option<&'static str>,
-    /// The learned scorer's input (decisions_owner.md, Organiser AI).
+    /// The learned scorer's input (Organiser AI).
     pub features: Option<Value>,
 }
 

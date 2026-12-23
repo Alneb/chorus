@@ -4486,8 +4486,8 @@ export interface components {
         };
         /**
          * @description Where an account's service answers: an `http(s)://` API root without a trailing slash
-         *     (`scrobble_account.base_url`). Accounts are a protocol at an address
-         *     (REFACTOR-scrobble-accounts.md), so this is what tells listenbrainz.org from a Koito server.
+         *     (`scrobble_account.base_url`). Accounts are a protocol at an address,
+         *     so this is what tells listenbrainz.org from a Koito server.
          * @example https://api.listenbrainz.org
          */
         BaseUrl: string;
@@ -6013,7 +6013,7 @@ export interface components {
              */
             peak_x100: number;
         };
-        /** @description A library directory (REFACTOR-library-dirs.md): a folder on the server chorus scans. */
+        /** @description A library directory: a folder on the server chorus scans. */
         LibraryDirDto: {
             /** @description Scanned (a disabled directory keeps its files but isn't rescanned). */
             enabled: boolean;

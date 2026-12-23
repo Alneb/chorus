@@ -1,4 +1,4 @@
-//! Playlists over the native API (design/API-SURFACE.md §Playlist routes; the store is
+//! Playlists over the native API (the store is
 //! chorus-store's `playlist`).
 //!
 //! * Access is the store's: a playlist the caller can't see is a 404 (the same as one that

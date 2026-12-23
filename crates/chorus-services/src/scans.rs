@@ -58,7 +58,7 @@ async fn keep_found(store: &Store, reports: &[ScanReport], linked: u32) -> Resul
 /// `library_generation` moved since `before`). The resolver can only find what is new, and a
 /// listen that arrives between scans is resolved when it arrives; re-running it over every
 /// unlinked text after a no-op rescan cost ~13 ms per text, minutes of CPU per scan on a big
-/// history (research/16 finding 2). Returns the listens linked.
+/// history. Returns the listens linked.
 async fn relink_if_library_moved(store: &Store, before: i64) -> Result<u32, ScanAndRelinkError> {
     let after = store.library_generation().await.map_err(ScanError::from)?;
     if after == before {
@@ -71,7 +71,7 @@ async fn relink_if_library_moved(store: &Store, before: i64) -> Result<u32, Scan
     Ok(linked)
 }
 
-/// Scan every enabled library directory in turn (REFACTOR-library-dirs.md), then relink listens
+/// Scan every enabled library directory in turn, then relink listens
 /// once. A directory that isn't readable now (an unmounted disk) is skipped with a warning: its
 /// files are left as they are, never marked missing. Returns one report per directory scanned.
 /// (`--root` is seeded once at start-up, not here: a scan must not bring back a directory an
@@ -441,7 +441,7 @@ mod tests {
         assert_eq!(oldest_admin(&store).await.unwrap(), Some(second), "a disabled admin is passed over");
     }
 
-    /// REFACTOR-library-dirs.md step 4: two directories holding the same relative path are two
+    /// Two directories holding the same relative path are two
     /// files; a disabled directory isn't scanned; an unreachable one is skipped and keeps its files.
     #[tokio::test]
     async fn every_enabled_directory_is_scanned_and_an_unreachable_one_keeps_its_files() {

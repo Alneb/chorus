@@ -1,5 +1,5 @@
 // What a row that names a song is (a listen, a playlist line, a like): the server's one answer,
-// `SongIs`, read the same way by every list (docs/REFACTOR-one-catalogue.md §4).
+// `SongIs`, read the same way by every list.
 import type { Schemas } from "./api/client";
 import type { Track } from "./data";
 import { clock, provider } from "./format";

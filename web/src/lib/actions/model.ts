@@ -1,4 +1,4 @@
-// What can be done with each kind of thing, and when (docs/REFACTOR-ui-interactions.md §3). Every way in
+// What can be done with each kind of thing, and when. Every way in
 // (the "…" button, a right click, a long press, the menu key, a selection of many, a key on a focused row)
 // asks `actionsFor`, so the menus can't drift apart. Pure: tested with `node --test` (model.test.ts).
 // Doing an action is `lib/ui/act.ts`.

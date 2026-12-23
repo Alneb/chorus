@@ -1,5 +1,5 @@
 //! When two recordings are one, and when two releases are editions of one album
-//! (REFACTOR-base-schema.md §6; the owner's rules in decisions_owner.md §A3).
+//! (docs/design/IDENTITY.md).
 //!
 //! Pure rules over facts the store gathers. Each judgement returns a [`Verdict`] and the typed
 //! [`Evidence`] behind it, which the journal stores with the merge (or the review item).
@@ -8,7 +8,7 @@
 //! 1. both carry MusicBrainz ids and share none → distinct (MusicBrainz already split them);
 //! 2. a shared MBID → merge, and so when both were found to be one MusicBrainz recording (by an album's
 //!    track list or an ISRC, never by name alone);
-//! 3. a shared ISRC → merge (one-way key, research/09 A4: the same ISRC is the same recording,
+//! 3. a shared ISRC → merge (one-way key: the same ISRC is the same recording,
 //!    a different ISRC proves nothing);
 //! 4. different artists, cores or versions → distinct; on one release together at two places →
 //!    distinct (two tracks of one album, "Untitled" and "Untitled"). On one release where **one of

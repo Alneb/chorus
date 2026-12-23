@@ -2,8 +2,8 @@
 //! One scorer for every use: ranking a search's rows, the on-play lookup, playlist imports,
 //! captures. Pure and explained, so a wrong pick can be read off its parts.
 //!
-//! **What it weighs** (each a named constant below; research/19-stream-speed.md §5 measured them
-//! on the owner's listening history):
+//! **What it weighs** (each a named constant below, measured on a real
+//! listening history):
 //! * **title** — the cores after [`Title::parse`] (decorations off: "(feat. …)", "- 2011
 //!   Remaster", "(Live)"), compared folded; equal cores are 1.0, otherwise a normalised edit
 //!   similarity;
@@ -60,8 +60,8 @@ pub enum MatchProfile {
 impl MatchProfile {
     /// How far apart two lengths may be and still be one recording: the larger of a floor and a
     /// share of the length, because a 21-minute side differs by more seconds than a 3-minute
-    /// song for the same reasons (silence, fades, remasters). Chosen from the owner's history
-    /// (research/19 §6): of the 470 songs with a right row, 461 are within 3 s (rounding); the
+    /// song for the same reasons (silence, fades, remasters). Chosen from the owner's history:
+    /// of the 470 songs with a right row, 461 are within 3 s (rounding); the
     /// rest sit at 0.9–3.1 % (remasters, edits), then a gap to 6 % and over 20 % (other versions).
     /// Owning: max(3 s, 1 %). Streaming: max(6 s, 2.5 %).
     pub const fn length_tolerance_ms(self, len_ms: u64) -> u64 {

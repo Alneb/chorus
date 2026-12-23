@@ -1,5 +1,5 @@
-//! Score captured YouTube Music answers against what was wanted (research/19-stream-speed.md §5,
-//! DISCOVERY.md §10). Offline: it reads `search_capture`'s files, so ranking changes are
+//! Score captured YouTube Music answers against what was wanted
+//! (DISCOVERY.md §10). Offline: it reads `search_capture`'s files, so ranking changes are
 //! re-measured without asking YouTube again.
 //!
 //! ```text

@@ -1,5 +1,5 @@
-//! Extended M3U, UTF-8 (`.m3u8`, also read as `.m3u`): our own reader and writer (research/11:
-//! the `m3u` crate drops comment lines, and with them our `#EXTCHORUS:` line).
+//! Extended M3U, UTF-8 (`.m3u8`, also read as `.m3u`): our own reader and writer
+//! (the `m3u` crate drops comment lines, and with them our `#EXTCHORUS:` line).
 //!
 //! What we write, per entry:
 //!
@@ -14,7 +14,7 @@
 //! which mpv and VLC play, and `remote=<provider>:<id>` in its `#EXTCHORUS:` line.
 //!
 //! An entry with nothing to play (unresolved, no URL) has no location line and **no `#EXTINF` /
-//! `#EXTALB`** (Rhythmbox gives a dangling `#EXTINF` to the next track; research/12). What it
+//! `#EXTALB`** (Rhythmbox gives a dangling `#EXTINF` to the next track). What it
 //! says goes in its `#EXTCHORUS:` line instead (`title=`, `artist=`, `album=`, `ms=`), which ends
 //! with `;nolocation` so we still read it back as an entry. Values in that line are
 //! percent-escaped (`%`, `;`, `=`, line breaks).

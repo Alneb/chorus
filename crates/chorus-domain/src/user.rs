@@ -3,8 +3,8 @@
 //!
 //! Names are unique case-insensitively (the schema's `user_name` index): `Alice` and `alice` are
 //! one user, because people share playlists by typing a name. A name never contains `@`, so a
-//! local name can never look like `someone@another.server` (design/SCHEMA-AUDIT.md §Several
-//! servers), nor `/` (it appears in paths and URLs).
+//! local name can never look like `someone@another.server`,
+//! nor `/` (it appears in paths and URLs).
 
 use std::fmt;
 

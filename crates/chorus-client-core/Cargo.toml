@@ -28,7 +28,7 @@ futures-util = { version = "0.3", default-features = false, features = ["std", "
 # Chorus Connect: the `/api/events` socket (rustls with the same webpki roots as reqwest).
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 tracing.workspace = true
-# Audio (CLIENT-CORE.md §AudioBackend, research/07 §5, §5a). symphonia demuxes and decodes
+# Audio (CLIENT-CORE.md §AudioBackend). symphonia demuxes and decodes
 # everything but Opus (MPL-2.0); Opus goes through libopus, built from source (`bundled`), behind
 # the same symphonia `Decoder` seam so a pure-Rust decoder can replace it.
 symphonia = { version = "0.6", default-features = false, features = ["all", "opt-simd"] }

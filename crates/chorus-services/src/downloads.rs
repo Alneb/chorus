@@ -8,7 +8,7 @@
 //! ([`chorus_domain::naming`]). When nothing is left to fetch a scan adds the files, which finds the
 //! song they are by what their tags say. The [`Board`] tells which song is being fetched and how far
 //! it is, and stops it when it is cancelled. Who shows any of it is told when it changes
-//! ([`Downloads::changes`], [`Board::subscribe`]; docs/REFACTOR-downloads-live.md).
+//! ([`Downloads::changes`], [`Board::subscribe`]).
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};

@@ -1,4 +1,4 @@
-//! Layer parity, CLI ↔ API (docs/history/API-FINISH.md §The layer parity check; owner, session
+//! Layer parity, CLI ↔ API (owner, session
 //! 008: chorusd covers every admin and operator action, and the check is a test). Every leaf
 //! command of `chorusd` (walked from clap's tree) is listed here with the API operations it does,
 //! or with why it has none; every admin operation (OpenAPI tag `admin`, plus the scans) is done

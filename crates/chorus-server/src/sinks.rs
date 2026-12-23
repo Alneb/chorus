@@ -1,5 +1,5 @@
 //! Forwarding listens to each user's scrobble accounts, any number per person, each a protocol at
-//! an address (docs/REFACTOR-scrobble-accounts.md, design/SCROBBLES.md §"Sink accounts").
+//! an address (design/SCROBBLES.md §"Sink accounts").
 //!
 //! Two ports meet here. The core's [`ScrobbleSink`] (chorus-services) is one object per
 //! *protocol* serving every account; the clients in chorus-providers are one per *account*.
