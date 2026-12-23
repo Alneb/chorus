@@ -220,6 +220,37 @@ def the_queue(p: Phone) -> None:
     p.tap("Close the queue")
 
 
+def to_come(p: Phone) -> list[tuple[str, int]]:
+    """The songs under the queue's "Next from", each with how high it stands."""
+    seen = p.settled()
+    under = next((n.y for n in seen if n.says.startswith("Next from")), None)
+    if under is None:
+        raise Missing("no heading over what comes next")
+    more = "More about "
+    return sorted(((n.says.removeprefix(more), n.y) for n in seen if n.says.startswith(more) and n.y > under), key=lambda s: s[1])
+
+
+@step
+def a_song_is_dragged_in_the_queue(p: Phone) -> None:
+    play_album(p, "First Light", "Morning")
+    open_player(p, "Morning")
+    p.tap("Queue")
+    p.see("Next from")
+    before = to_come(p)
+    if len(before) < 2:
+        raise Missing(f"two songs to come: {before}")
+    (first, y0), (second, y1) = before[:2]
+    # By the handle, at the row's right end.
+    p.swipe(1006, y0, 1006, y1 + (y1 - y0) // 4, 900)
+    # The core's word on it comes a moment after the finger is gone.
+    time.sleep(2)
+    after = [title for title, _ in to_come(p)]
+    if after[:2] != [second, first]:
+        raise Missing(f"“{first}” was dragged under “{second}”, and the queue is {after}")
+    look(p, "queue-dragged")
+    p.tap("Close the queue")
+
+
 @step
 def synced_words(p: Phone) -> None:
     play_album(p, "First Light", "Morning")

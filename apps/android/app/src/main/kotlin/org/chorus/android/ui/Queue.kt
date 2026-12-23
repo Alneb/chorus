@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -162,10 +163,14 @@ private fun QueueRow(line: QueueLine.Row, lifted: Boolean, still: Boolean, up: (
   val q = line.queued
   val moves = line.toCome()
   fun out() = model.unqueue(q.entry, q.song.title)
+  val rests by rememberUpdatedState(still)
+  val aside = { if (rests) out() }
   val menu = { menus.song(q.song, if (moves) listOf(Choice(Glyph.TRASH, "Remove from the queue", group = Group.LAST) { out() }) else emptyList()) }
   val rise by animateDpAsState(if (lifted) 6.dp else 0.dp, label = "rise")
   Surface(color = colours.panel, contentColor = colours.ink, shadowElevation = rise) {
-    Swiped(moves && still, ::out, ::out, Glyph.TRASH to Glyph.TRASH) { Line(
+    // Not switched off while a row is dragged: taking a touch reader away from around the handle ends the drag, and
+    // the finger scrolls the list instead.
+    Swiped(moves, aside, aside, Glyph.TRASH to Glyph.TRASH) { Line(
       q.song.title, q.song.artist, { model.jump(q.entry) },
       if (moves) Modifier.moves(up, down, "Remove from the queue" to ::out) else Modifier,
       strong = if (q.part == Part.NOW) colours.accent else null,
