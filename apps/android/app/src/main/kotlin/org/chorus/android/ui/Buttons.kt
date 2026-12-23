@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uniffi.chorus.Own
+import uniffi.chorus.Page
 import uniffi.chorus.Song
 
 /** A round button of at least a finger's width. */
@@ -129,12 +130,43 @@ fun ServerButton(songs: List<Song>, name: String, own: () -> Unit) {
         val turn by model.fetchTurn.collectAsStateWithLifecycle()
         val part = remember(turn, coming) { coming.firstNotNullOfOrNull { model.core.arriving(it.id) } }
         val far = part?.let { it.toInt() / 100f }
-        val says = "Downloading $name to the server" + if (part == null) "" else ", $part percent"
-        if (far == null) CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = says }, colours.accent, 2.dp)
-        else CircularProgressIndicator({ far }, Modifier.size(28.dp).semantics { contentDescription = says }, colours.accent, 2.dp, colours.hover)
-        Drawn(Glyph.DOWN, null, size = 14.dp, tint = colours.accent)
+        Arriving(far, "Downloading $name to the server" + if (part == null) "" else ", $part percent")
       }
       songs.isNotEmpty() && songs.all { it.streams == null } -> Drawn(Glyph.GOT, "$name is on the server", size = 24.dp, tint = colours.soft)
     }
+  }
+}
+
+/** A ring that fills as songs come in; it turns while nobody can say how far they are. */
+@Composable
+private fun Arriving(far: Float?, says: String) {
+  val colours = LocalColours.current
+  if (far == null) CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = says }, colours.accent, 2.dp)
+  else CircularProgressIndicator({ far }, Modifier.size(28.dp).semantics { contentDescription = says }, colours.accent, 2.dp, colours.hover)
+  Drawn(Glyph.DOWN, null, size = 14.dp, tint = colours.accent)
+}
+
+/** What a page's one download button says: where its `all` songs are, or are on their way to. `coming`: some are, to
+ *  the server. */
+fun downloadSays(kept: Boolean, here: Int, all: Int, coming: Boolean): String = when {
+  kept && here >= all -> "Kept on this phone"
+  kept -> "Downloading to this phone: $here of $all"
+  coming -> "Downloading to the server"
+  else -> "Download"
+}
+
+/** The one download button of a page. It shows how things stand; a tap offers this phone and the server. */
+@Composable
+fun DownloadButton(page: Page, choose: () -> Unit) {
+  val colours = LocalColours.current
+  val (here, all) = page.here.toInt() to page.songs.size
+  val coming = page.songs.any { it.own == Own.COMING }
+  val says = downloadSays(page.kept, here, all, coming)
+  when {
+    page.kept && here >= all -> Press(Glyph.KEPT, says, choose, tint = colours.accent)
+    page.kept || coming -> Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = choose), Alignment.Center) {
+      Arriving(if (page.kept) here.toFloat() / all else null, says)
+    }
+    else -> Press(Glyph.KEEP, says, choose, enabled = all > 0)
   }
 }

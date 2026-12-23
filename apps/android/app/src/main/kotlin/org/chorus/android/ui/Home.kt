@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -116,13 +115,13 @@ fun HomeScreen() {
   fun read() = model.core.home(seed.toULong(), utcOffset())
   var home by remember { mutableStateOf(read()) }
   LaunchedEffect(turn, seed) { home = withContext(Dispatchers.Default) { read() } }
-  var alerts by remember { mutableStateOf(emptyList<Alert>()) }
+  var alerts by remember { mutableStateOf(model.answers.of<List<Alert>>("alerts").orEmpty()) }
   // Another song, or the app looked at again: something more was played.
   LaunchedEffect(heard.player.song?.id) {
     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
       model.readHeard()
       home = withContext(Dispatchers.Default) { read() }
-      alerts = model.core.alerts()
+      alerts = model.core.alerts().also { model.answers.keep("alerts", it) }
     }
   }
   if (lists.empty) return Column(Modifier.fillMaxSize()) {
@@ -149,7 +148,7 @@ private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>, others: (
   val here = remember(albums, away) { if (away) albums.filter { it.here > 0u }.take(HERE_SHOWN) else emptyList() }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
-    val list = rememberLazyListState()
+    val list = rememberPlace()
     ToTop { list.animateScrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 20.dp)) {
       item("head") {

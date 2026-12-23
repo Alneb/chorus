@@ -96,7 +96,7 @@ fun ListedLine(listed: Listed, playing: String?, number: Boolean = false, under:
 fun LazyListScope.popular(songs: List<Listed>, all: Boolean, playing: String?, more: () -> Unit, play: (Int) -> Unit) {
   if (songs.isEmpty()) return
   item("popular") { Section("Popular") }
-  itemsIndexed(if (all) songs else songs.take(FEW), { i, _ -> "popular $i" }) { i, s -> ListedLine(s, playing) { play(i) } }
+  itemsIndexed(if (all) songs else songs.take(FEW), { i, _ -> "popular $i" }, { _, _ -> "song" }) { i, s -> ListedLine(s, playing) { play(i) } }
   if (!all && songs.size > FEW) item("more popular") { Quiet("See more", Modifier.padding(GUTTER, 8.dp), onClick = more) }
 }
 

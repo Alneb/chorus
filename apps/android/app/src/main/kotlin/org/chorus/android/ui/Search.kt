@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -140,18 +139,18 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
   val none = artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && songs.isEmpty()
   val far = streams?.let { it.copy(artists = it.artists.only(Among.ARTISTS), albums = it.albums.only(Among.ALBUMS), songs = it.songs.only(Among.SONGS)) }
   // Other words or another kind: from the top.
-  val list = key(words.trim(), kind) { rememberLazyListState() }
+  val list = key(words.trim(), kind) { rememberPlace() }
   LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
     if (none) item("none") { Soft(if (kind == Among.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.") }
-    items(artists, { "a ${it.id}" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
-    items(albums, { "g ${it.id}" }) { a ->
+    items(artists, { "a ${it.id}" }, { "artist" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
+    items(albums, { "g ${it.id}" }, { "album" }) { a ->
       val place = Place.Album(a.id)
       Picked(place) { mark, tap, hold ->
         Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", tap { led { nav.open(place) } }, mark.faint(a.here), onHold = hold, lead = { Cover(a.cover, a.title, 52.dp) }) { MoreOf(place, a.title) }
       }
     }
-    items(playlists, { "p ${it.id}" }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { led { nav.open(Place.Playlist(p.id)) } }) } }
-    items(songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { led { model.play(Place.Song(it.id), null, false) } }) }
+    items(playlists, { "p ${it.id}" }, { "playlist" }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { led { nav.open(Place.Playlist(p.id)) } }) } }
+    items(songs, { "s ${it.id}" }, { "song" }) { SongLine(it, it.id == playing, { led { model.play(Place.Song(it.id), null, false) } }) }
     if (kind != Among.PLAYLISTS) elsewhere(far, asking, unheard, again, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
   }
 }
@@ -164,7 +163,7 @@ private fun LazyListScope.elsewhere(streams: Streams?, asking: Boolean, unheard:
     itemsIndexed(streams.artists.take(3), { i, _ -> "far artist $i" }) { _, a ->
       Line(a.title, "Artist", { follow(a.to) }, lead = { Cover(a.cover, a.title, 52.dp, round = true) })
     }
-    itemsIndexed(streams.songs, { i, _ -> "far song $i" }) { _, s -> ListedLine(s, playing) { play(s) } }
+    itemsIndexed(streams.songs, { i, _ -> "far song $i" }, { _, _ -> "far song" }) { _, s -> ListedLine(s, playing) { play(s) } }
     itemsIndexed(streams.albums, { i, _ -> "far album $i" }) { _, a ->
       Line(a.title, if (a.note == "") "Album" else "Album · ${a.note}", { follow(a.to) }, lead = { Cover(a.cover, a.title, 52.dp) })
     }

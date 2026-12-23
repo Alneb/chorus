@@ -50,7 +50,7 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
   val nav = LocalNav.current
   val playing = playingSong()
   val versions = asked<List<Listed>>(song, emptyList(), "versions $song") { model.core.versions(song) }
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+  LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item("name") {
       Column(Modifier.padding(horizontal = GUTTER)) {
         Text(d.title, style = Type.heading)

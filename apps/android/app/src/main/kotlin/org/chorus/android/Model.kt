@@ -18,7 +18,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.chorus.android.ui.Searched
-import org.chorus.android.ui.songs
 import uniffi.chorus.Account
 import uniffi.chorus.Album
 import uniffi.chorus.Artist
@@ -28,11 +27,8 @@ import uniffi.chorus.Browsed
 import uniffi.chorus.Button
 import uniffi.chorus.Chorus
 import uniffi.chorus.Copying
-import uniffi.chorus.Far
 import uniffi.chorus.Folder
 import uniffi.chorus.Found
-import uniffi.chorus.KeepChoice
-import uniffi.chorus.Listed
 import uniffi.chorus.Listen
 import uniffi.chorus.Listener
 import uniffi.chorus.News
@@ -75,7 +71,16 @@ data class Lists(
 data class Portion(val at: Where, val lists: Lists)
 
 /** The history as far as it was read, newest first. */
-data class Past(val listens: List<Listen> = emptyList(), val read: Boolean = false, val end: Boolean = false, val problem: String? = null)
+data class Past(val listens: List<Listen> = emptyList(), val read: Boolean = false, val end: Boolean = false, val problem: String? = null) {
+  /** Its first page read again: what was read further down stays under it. */
+  fun under(newest: Past): Past {
+    if (newest.problem != null && listens.isNotEmpty()) return copy(problem = newest.problem)
+    val last = newest.listens.lastOrNull()?.atMs ?: return newest
+    val again = newest.listens.map { it.id }.toSet()
+    val older = listens.filter { it.atMs <= last && it.id !in again }
+    return if (older.isEmpty()) newest else copy(listens = newest.listens + older, read = true, problem = null)
+  }
+}
 
 /** What Discover offers, and the artists sent away since. */
 data class Offer(val shelves: List<Suggested> = emptyList(), val read: Boolean = false, val at: Long = 0, val problem: String? = null, val gone: Set<String> = emptySet())
@@ -280,92 +285,6 @@ class Model(private val context: Context) : Listener {
   }
 
   fun steer(app: Beside, button: Button) = attempt { core.steerApp(app.device, button) }
-  fun love(song: Song) = attempt { core.love(song.id, !song.loved) }
-  fun loveAll(songs: List<String>) = attempt {
-    val had = lists.value.songs.filter { it.loved }.map { it.id }.toSet()
-    for (id in songs) core.love(id, true)
-    backTaking("Loved ${songs(songs.size)}") { attempt { for (id in songs - had) core.love(id, false) } }
-  }
-  /** `within`: the folder it goes into; it is made all the same when it can't be put there. */
-  fun makePlaylist(name: String, with: Place?, within: Folder? = null, made: (String) -> Unit = {}) = attempt {
-    val id = core.makePlaylist(name, with)
-    said.value = within?.let { putIn(id, name, it) } ?: "Made $name"
-    withContext(Dispatchers.Main) { made(id) }
-  }
-  fun makeSmartPlaylist(name: String, within: Folder? = null, made: (String) -> Unit) = attempt {
-    val id = core.makeSmartPlaylist(name)
-    within?.let { said.value = putIn(id, name, it) }
-    withContext(Dispatchers.Main) { made(id) }
-  }
-  /** A playlist just made goes into its folder; what to say of it. */
-  private suspend fun putIn(id: String, name: String, folder: Folder): String = try {
-    core.putInFolder(id, folder.id)
-    "Made $name in ${folder.name}"
-  } catch (e: Trouble) {
-    "Made $name, but not in ${folder.name}: ${e.said()}"
-  }
-
-  fun addTo(playlist: Playlist, place: Place) = attempt {
-    val added = core.addToPlaylist(playlist.id, place)
-    backTaking("Added to ${playlist.name}") { attempt { core.takeOut(playlist.id, added) } }
-  }
-  /** Not twice by mistake; twice when asked. */
-  fun hasAlready(playlist: Playlist, name: String, place: Place) {
-    val text = "${playlist.name} has $name already"
-    remedy.value = Remedy(text, "Add again") { addTo(playlist, place) }
-    said.value = text
-  }
-  /** The server knows where it stood: without it there is no way back to offer. */
-  fun takeOut(playlist: String, entry: String, name: String) = attempt {
-    core.takeOut(playlist, listOf(entry))
-    val text = "Taken out: $name"
-    if (status.value.reached == Reached.HERE) backTaking(text) { attempt { core.putBack(playlist) } } else said.value = text
-  }
-  /** On failure the page is read again, so the row goes back where the server has it. */
-  fun moveInPlaylist(id: String, entry: String, before: String?) = attempt {
-    try {
-      core.moveInPlaylist(id, entry, before)
-    } finally {
-      turn.update { it + 1 }
-    }
-  }
-  /** Look at a playlist in another order; the same one again turns round. It plays in the order shown. */
-  fun sortPlaylist(id: String, by: String) = attempt { core.sortPlaylist(id, by) }
-
-  /** The order on the screen becomes the playlist's own. */
-  fun saveOrder(id: String) = attempt {
-    core.saveOrder(id)
-    said.value = "Saved. “Changes” in the playlist’s menu takes it back."
-  }
-  fun renamePlaylist(id: String, name: String) = attempt { core.renamePlaylist(id, name) }
-  fun deletePlaylist(id: String, gone: () -> Unit) = attempt {
-    core.deletePlaylist(id)
-    backTaking("Deleted. For 30 days it can also come back at the end of your playlists.") { attempt { core.restorePlaylist(id, true) } }
-    withContext(Dispatchers.Main) { gone() }
-  }
-  fun copyPlaylist(id: String, name: String, made: (String) -> Unit) = attempt {
-    val copy = core.copyPlaylist(id, name)
-    withContext(Dispatchers.Main) { made(copy) }
-  }
-  fun lovePlaylist(id: String) = attempt { said.value = core.lovePlaylist(id) }
-  fun hate(song: Song) = attempt {
-    core.hate(song.id, !song.hated)
-    backTaking("${if (song.hated) "No longer hated" else "Hated"}: ${song.title}") {
-      attempt { if (song.loved) core.love(song.id, true) else core.hate(song.id, song.hated) }
-    }
-  }
-  fun rate(place: Place, stars: Int) = attempt { core.rate(place, stars.toUByte()) }
-  fun star(place: Place, on: Boolean) = attempt { core.star(place, on) }
-  fun refuse(artist: String, name: String, on: Boolean) = attempt {
-    core.refuse(artist, on)
-    said.value = if (on) "$name is never suggested, shuffled or put in a mix again." else "$name is back in suggestions, shuffles and mixes."
-  }
-  fun hide(place: Place, on: Boolean, name: String) = attempt {
-    core.hide(place, on)
-    backTaking("${if (on) "Kept out of shuffle" else "Back in shuffle"}: $name") { attempt { core.hide(place, !on) } }
-  }
-  fun changeKeeping(to: KeepChoice) = attempt { core.changeKeeping(to) }
-  fun keep(place: Place, on: Boolean) = attempt { core.keep(place, on) }
 
   /** What was played, for the home screen. Without the server it stays as it was. */
   suspend fun readHeard() {
@@ -423,11 +342,6 @@ class Model(private val context: Context) : Listener {
     core.play(place, at, shuffle)?.let { said.value = it }
   }
 
-  /** Go to a row of the queue. */
-  fun jump(entry: ULong) {
-    core.jump(entry)?.let { said.value = it }
-  }
-
   /** Play a listen, looking for its song first when only its name is known. */
   fun play(listen: Listen) {
     val song = listen.song
@@ -467,97 +381,10 @@ class Model(private val context: Context) : Listener {
     offer.update { it.copy(gone = if (on) it.gone + artist else it.gone - artist) }
   }
 
-  /** Play a list whose songs may not be here. `from`: the song tapped. */
-  fun playListed(songs: List<Listed>, from: Int?, shuffle: Boolean, place: Place? = null) {
-    val first = songs.getOrNull(from ?: 0) ?: return
-    if (first.play.startsWith("find ")) said.value = "Looking for ${first.title}…"
-    attempt { core.playListed(songs.map { it.play }, from?.toUInt(), shuffle, place)?.let { said.value = it } }
-  }
-
-  /** Give a listed song its place here, then go on with it. */
-  fun place(listed: Listed, then: (Song) -> Unit) = attempt {
-    val song = core.placeListed(listed.play)
-    withContext(Dispatchers.Main) { then(song) }
-  }
-
-  /** All of them that can be had, for the queue or a playlist. */
-  fun placeAll(songs: List<Listed>, then: (Place) -> Unit) = attempt {
-    val far = songs.count { it.song == null }
-    if (far > 0) said.value = "Looking for ${songs(far)}…"
-    var why: Trouble? = null
-    val ids = songs.mapNotNull { s ->
-      s.song?.id ?: try {
-        core.placeListed(s.play).id
-      } catch (e: Trouble) {
-        why = e
-        null
-      }
-    }
-    if (ids.isEmpty()) why?.let { throw it } ?: return@attempt
-    val left = songs.size - ids.size
-    withContext(Dispatchers.Main) { then(Place.Picked(ids)) }
-    if (left > 0) said.value = if (left == 1) "1 song of it couldn’t be found." else "$left songs of it couldn’t be found."
-  }
-
-  fun save(album: Far, then: () -> Unit) = attempt {
-    said.value = "Saving ${album.title}…"
-    said.value = core.saveFar(album.at)
-    withContext(Dispatchers.Main) { then() }
-  }
-
-  /** Play a mix around this song, album or artist. */
-  fun mix(place: Place) = attempt { if (!core.mix(place)) said.value = "Nothing like it is in your library." }
-
-  /** Into the queue, and a word that it is. */
-  fun enqueue(place: Place, next: Boolean, name: String) {
-    core.enqueue(place, next)
-    backTaking(if (next) "Plays next: $name" else "In the queue: $name")
-  }
-
-  /** Out of the queue, and a word with the way back. */
-  fun unqueue(entry: ULong, name: String) {
-    core.unqueue(entry)
-    backTaking("Out of the queue: $name")
-  }
-
-  fun clearQueued() {
-    core.clearQueued()
-    backTaking("What you queued is cleared")
-  }
-
   /** Say what was done, and offer to take it back: `undo`, to the queue when nothing else is said. */
-  private fun backTaking(text: String, undo: () -> Unit = core::takeBack) {
+  fun backTaking(text: String, undo: () -> Unit = core::takeBack) {
     remedy.value = Remedy(text, "Undo", undo)
     said.value = text
-  }
-
-  fun keepAll(places: List<Place>) = attempt { core.keepAll(places) }
-
-  /** Albums in full, also the songs of them nobody played yet; of the rest what is known. */
-  fun ownAll(places: List<Place>) = attempt {
-    val (albums, rest) = places.partition { it is Place.Album }
-    var n = 0
-    if (rest.isNotEmpty()) n += core.own(Place.Picked(core.songsOf(rest))).toInt()
-    if (albums.isNotEmpty()) {
-      // Those already known answer the press; the rest of each album is looked for after them.
-      n += core.own(Place.Picked(core.songsOf(albums))).toInt()
-      said.value = "The server is downloading $n of these songs, and looks for the rest of ${if (albums.size == 1) "the album" else "the albums"}."
-      for (a in albums) core.ownAlbum((a as Place.Album).id)
-    } else said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${songs(n)}."
-  }
-
-  /** Have the server fetch the files of what only streams. */
-  fun own(place: Place) = attempt {
-    val n = core.own(place).toInt()
-    said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${songs(n)}."
-  }
-
-  /** The whole of an album: what is known of it at once, then the songs nobody played yet. */
-  fun ownAlbum(id: String) = attempt {
-    val known = core.own(Place.Album(id)).toInt()
-    if (known > 0) said.value = "The server is downloading ${songs(known)}, and looks for the rest of the album."
-    val rest = core.ownAlbum(id)
-    if (known == 0) said.value = rest
   }
 
   /** The lists are read and corrected in turn: one read before the core's news must not be put down after it. */

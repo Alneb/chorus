@@ -163,6 +163,13 @@ def synced_words(p: Phone) -> None:
     p.tap("Lyrics")
     p.see("Line number")
     look(p, "lyrics")
+    # The timing of the lines is out of sight until it is asked for.
+    p.tap("More about the lyrics")
+    p.tap("Timing…")
+    p.see("The lines come later")
+    look(p, "lyrics-timing")
+    p.tap("Close the timing")
+    p.gone("The lines come later")
     p.tap("Close the lyrics")
 
 
@@ -490,8 +497,11 @@ def play_on_a_headset_after_the_app_is_gone(p: Phone) -> None:
 @step
 def kept_songs_play_offline(p: Phone) -> None:
     album(p, "Bone Dry")
-    p.tap("Download to this phone")
-    p.see("Kept on this phone; tap to remove", 60)
+    p.tap("Download")
+    p.see("To this phone")
+    look(p, "download-choice")
+    p.tap("To this phone")
+    p.see("Kept on this phone", 60)
     look(p, "kept")
     home(p)
     library(p)

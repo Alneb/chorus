@@ -72,7 +72,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
       haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
     }
   }
-  Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
+  Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.pulls(sheet).systemBarsPadding()) {
     QueueHead(player, lines, back, sheet) { back = !back }
     if (shown && lines.isEmpty()) Soft("Nothing played before this song.")
     val past = if (shown) asked(turn, emptyList()) { model.core.pastQueues() } else emptyList()
@@ -127,7 +127,7 @@ private fun QueueHead(player: Player, lines: List<QueueLine>, back: Boolean, she
   val core = model.core
   val menus = LocalMenus.current
   val colours = LocalColours.current
-  Row(Modifier.pulls(sheet).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Press(Glyph.DOWN, "Close the queue", { sheet.go(false) })
     val toCome = lines.filter { it.toCome() }.map { (it as QueueLine.Row).queued.song }
     Column(Modifier.weight(1f)) {

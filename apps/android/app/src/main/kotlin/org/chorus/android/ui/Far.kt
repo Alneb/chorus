@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,7 +62,7 @@ fun FarScreen(screen: Screen.Far) {
       problem = e.said()
     }
   }
-  val list = rememberLazyListState()
+  val list = rememberPlace()
   val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
   PageColours(if (atTop) far?.cover else null)
   Column(Modifier.fillMaxSize()) {
@@ -91,7 +90,7 @@ private fun Opened(screen: Screen.Far, far: Far, list: LazyListState, changed: (
       item("head") { Head(screen, far, changed) }
       if (screen.album) {
         val by = far.by.joinToString(", ") { it.name }
-        itemsIndexed(far.songs, { i, _ -> "song $i" }) { i, s ->
+        itemsIndexed(far.songs, { i, _ -> "song $i" }, { _, _ -> "song" }) { i, s ->
           ListedLine(s, playing, number = true, under = if (s.artist == by) "" else s.artist) { model.playListed(far.songs, i, false) }
         }
       } else {

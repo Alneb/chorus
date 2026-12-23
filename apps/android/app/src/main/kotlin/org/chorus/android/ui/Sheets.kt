@@ -1,0 +1,163 @@
+package org.chorus.android.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+
+/** So much of the screen is enough to pull a sheet open or shut. */
+private const val ENOUGH = 0.15f
+
+/** Less than this is a slip of the finger, however fast. */
+private const val SLIP = 0.02f
+
+/** Dp a second past which a short pull is enough. */
+private const val FLICK = 300f
+
+/** Whether a sheet let go of at `at` (0 out of sight, 1 open) is open then. `was`: it was before the pull;
+ *  `velocity`: dp a second, downwards. */
+fun opens(at: Float, was: Boolean, velocity: Float): Boolean {
+  val moved = if (was) 1f - at else at
+  return when {
+    moved < SLIP -> was
+    velocity > FLICK -> false
+    velocity < -FLICK -> true
+    else -> if (moved > ENOUGH) !was else was
+  }
+}
+
+/** Whether a sheet pushed sideways by this part of its width goes. A flick back keeps it. */
+fun leaves(aside: Float, velocity: Float): Boolean =
+  abs(aside) >= SLIP && (if (abs(velocity) > FLICK) velocity * aside > 0 else abs(aside) > ENOUGH)
+
+/** A sheet over the whole screen that follows the finger: 0 below the edge, 1 open. */
+@Stable
+class Sheet(private val scope: CoroutineScope, private val density: Float) {
+  val at = Animatable(0f)
+  /** Pixels to the side, while it is pushed out that way. */
+  val aside = Animatable(0f)
+  private var size = IntSize(1, 1)
+  val shown: Boolean get() = at.value > 0f
+  /** Where it stands, or goes once it is let go of; a pull alone doesn't change it. */
+  var open by mutableStateOf(false)
+    private set
+
+  fun fits(size: IntSize) {
+    this.size = IntSize(size.width.coerceAtLeast(1), size.height.coerceAtLeast(1))
+  }
+
+  fun place() = IntOffset(aside.value.roundToInt(), ((1f - at.value) * size.height).roundToInt())
+
+  /** At once, so that what scrolls in it knows how much was taken. */
+  fun drag(pixels: Float) {
+    scope.launch(start = CoroutineStart.UNDISPATCHED) { at.snapTo((at.value - pixels / size.height).coerceIn(0f, 1f)) }
+  }
+
+  fun settle(velocity: Float) = go(opens(at.value, open, velocity / density))
+
+  fun push(pixels: Float) {
+    scope.launch(start = CoroutineStart.UNDISPATCHED) { aside.snapTo(aside.value + pixels) }
+  }
+
+  fun settleAside(velocity: Float) {
+    if (!leaves(aside.value / size.width, velocity / density)) return go(open)
+    open = false
+    scope.launch {
+      aside.animateTo(if (aside.value > 0) size.width.toFloat() else -size.width.toFloat(), spring(stiffness = Spring.StiffnessMediumLow))
+      at.snapTo(0f)
+      aside.snapTo(0f)
+    }
+  }
+
+  fun go(open: Boolean) {
+    this.open = open
+    scope.launch { at.animateTo(if (open) 1f else 0f, spring(stiffness = Spring.StiffnessMediumLow)) }
+    if (aside.value != 0f) scope.launch { aside.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
+  }
+}
+
+@Stable
+class PlayerSheets(val player: Sheet, val queue: Sheet, val words: Sheet)
+
+@Composable
+fun rememberPlayerSheet(): PlayerSheets {
+  val scope = rememberCoroutineScope()
+  val density = LocalDensity.current.density
+  return remember { PlayerSheets(Sheet(scope, density), Sheet(scope, density), Sheet(scope, density)) }
+}
+
+/** Under an open sheet nothing is there for a screen reader either. */
+fun Modifier.unread(below: Sheet): Modifier = if (below.open) clearAndSetSemantics {} else this
+
+/** It stands where its sheet is. */
+fun Modifier.follows(sheet: Sheet): Modifier = offset { sheet.place() }
+
+/** Pulled down, or up, from anywhere on it. A list in it scrolls first: only a pull that begins with the list at its
+ *  top takes the sheet along. */
+@Composable
+fun Modifier.pulls(sheet: Sheet): Modifier =
+  nestedScroll(remember(sheet) { PulledList(sheet) })
+    .draggable(rememberDraggableState(sheet::drag), Orientation.Vertical, onDragStopped = { sheet.settle(it) })
+
+/** Pushed to either side, it goes. */
+@Composable
+fun Modifier.pushes(sheet: Sheet): Modifier =
+  draggable(rememberDraggableState(sheet::push), Orientation.Horizontal, onDragStopped = { sheet.settleAside(it) })
+
+/** What a list in a sheet doesn't scroll itself, for one touch after the other. */
+private class PulledList(private val sheet: Sheet) : NestedScrollConnection {
+  private var scrolled = false
+  private var pulled = false
+
+  override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+    if (!pulled || source != NestedScrollSource.UserInput || available.y >= 0f) return Offset.Zero
+    // Back up: the sheet first, then the list.
+    val room = sheet.place().y.toFloat()
+    val back = available.y.coerceAtLeast(-room)
+    sheet.drag(back)
+    return Offset(0f, back)
+  }
+
+  override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+    if (source != NestedScrollSource.UserInput) return Offset.Zero
+    if (consumed.y != 0f && !pulled) scrolled = true
+    if (scrolled || available.y <= 0f) return Offset.Zero
+    pulled = true
+    sheet.drag(available.y)
+    return Offset(0f, available.y)
+  }
+
+  override suspend fun onPreFling(available: Velocity): Velocity {
+    val taken = pulled && sheet.at.value < 1f
+    pulled = false
+    scrolled = false
+    if (!taken) return Velocity.Zero
+    sheet.settle(available.y)
+    return available
+  }
+}

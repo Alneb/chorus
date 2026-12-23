@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -9,10 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -26,11 +30,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
@@ -84,9 +90,25 @@ fun WordsScreen(heard: Heard, song: Song, sheet: Sheet) {
   val model = LocalModel.current
   val core = model.core
   val colours = LocalColours.current
+  val menus = LocalMenus.current
   var read by remember(song.id) { mutableStateOf<Read>(Read.Asking) }
   var tries by remember(song.id) { mutableIntStateOf(0) }
   val told = remember(song.id) { Said(null) }
+  // Moving the lines is rarely needed: out of sight until it is asked for.
+  var timing by remember(song.id) { mutableStateOf(false) }
+  fun say(words: Words, version: String, moved: Long, first: Boolean) {
+    val shown = words.versions.firstOrNull()
+    if (shown?.id == version) read = Read.Here(sooner(words, moved - shown.movedMs))
+    val mine = told.last.incrementAndGet()
+    model.attempt {
+      try {
+        told.turn.withLock { core.sayWords(song.id, version, moved, first)?.let { told.sure = it } }
+      } finally {
+        // A press meanwhile has said something newer.
+        if (told.last.get() == mine) read = Read.Here(told.sure)
+      }
+    }
+  }
   LaunchedEffect(song.id, tries) {
     read = Read.Asking
     read = try {
@@ -95,33 +117,28 @@ fun WordsScreen(heard: Heard, song: Song, sheet: Sheet) {
       Read.Failed(e.said())
     }
   }
-  Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
-    Row(Modifier.pulls(sheet).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+  Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.pulls(sheet).pushes(sheet).systemBarsPadding()) {
+    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.DOWN, "Close the lyrics", { sheet.go(false) })
       Column(Modifier.weight(1f)) {
         Text(song.title, style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(song.artist, style = Type.small, color = colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       Press(if (heard.player.playing) Glyph.PAUSE else Glyph.PLAY, if (heard.player.playing) "Pause" else "Play", core::toggle, fill = true)
+      val words = (read as? Read.Here)?.words?.takeIf { !it.instrumental }
+      val more = words?.let { wordChoices(it, menus, { timing = true }) { version, moved, first -> say(it, version, moved, first) } }.orEmpty()
+      if (more.isNotEmpty()) Press(Glyph.MORE, "More about the lyrics", { menus.open("Lyrics", song.title, song.cover, more) })
     }
+    BackHandler(timing && sheet.open) { timing = false }
     when (val r = read) {
       Read.Asking -> Instead("Looking for the words…")
       is Read.Failed -> Message("No lyrics now", r.why, "Try again") { tries++ }
       is Read.Here -> when {
         r.words == null -> Instead("No lyrics found for this song.")
         r.words.instrumental -> Instead("Instrumental.")
-        else -> Lines(heard, r.words) { version, moved, first ->
-          val shown = r.words.versions.firstOrNull()
-          if (shown?.id == version) read = Read.Here(sooner(r.words, moved - shown.movedMs))
-          val mine = told.last.incrementAndGet()
-          model.attempt {
-            try {
-              told.turn.withLock { core.sayWords(song.id, version, moved, first)?.let { told.sure = it } }
-            } finally {
-              // A press meanwhile has said something newer.
-              if (told.last.get() == mine) read = Read.Here(told.sure)
-            }
-          }
+        else -> {
+          if (timing) Timing(r.words, { timing = false }) { version, moved, first -> say(r.words, version, moved, first) }
+          Lines(heard, r.words)
         }
       }
     }
@@ -133,27 +150,46 @@ private fun Instead(text: String) {
   Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) { Text(text, color = LocalColours.current.soft) }
 }
 
+/** A finger on the words so far. `edge`: it came down where the system's back gesture begins; `flung`: it stopped words
+ *  that a finger had set going; `taken`: something else has the touch, as the system does when it turns out to go back. */
+data class Touch(val moved: Float, val lasted: Long, val fingers: Int = 1, val edge: Boolean = false, val flung: Boolean = false, val taken: Boolean = false)
+
+/** Whether that is still a tap: only a tap goes to a line, a swipe never does. */
+fun Touch.taps(slop: Float, long: Long): Boolean = !edge && !flung && !taken && fingers == 1 && moved <= slop && lasted <= long
+
 /**
  * A tap on a row of `list`, also while it glides to the line being sung: the list takes such a touch for
- * "stop" and its rows never hear of it.
+ * "stop" and its rows never hear of it. `flung`: a finger set it going, and touching it only stops it.
  */
-private fun Modifier.taps(list: LazyListState, tap: (Int) -> Unit): Modifier = pointerInput(list) {
-  awaitEachGesture {
-    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-    while (true) {
-      val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-      val moved = (change.position - down.position).getDistance() > viewConfiguration.touchSlop
-      if (moved || change.uptimeMillis - down.uptimeMillis > viewConfiguration.longPressTimeoutMillis) break
-      if (change.pressed) continue
-      val y = change.position.y + list.layoutInfo.viewportStartOffset
-      list.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.let { tap(it.index) }
-      break
+@Composable
+private fun Modifier.taps(list: LazyListState, flung: () -> Boolean, tap: (Int) -> Unit): Modifier {
+  val edges = WindowInsets.systemGestures
+  val towards = LocalLayoutDirection.current
+  val onTap by rememberUpdatedState(tap)
+  val wasFlung by rememberUpdatedState(flung)
+  return pointerInput(list, edges, towards) {
+    awaitEachGesture {
+      val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+      val x = down.position.x
+      val edge = x < edges.getLeft(this, towards) || x > size.width - edges.getRight(this, towards)
+      val stopped = wasFlung()
+      while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+        // A touch the system takes back ends like one that is lifted, but consumed.
+        val touch = Touch((change.position - down.position).getDistance(), change.uptimeMillis - down.uptimeMillis, event.changes.size, edge, stopped, change.isConsumed)
+        if (!touch.taps(viewConfiguration.touchSlop, viewConfiguration.longPressTimeoutMillis)) break
+        if (change.pressed) continue
+        val y = change.position.y + list.layoutInfo.viewportStartOffset
+        list.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.let { onTap(it.index) }
+        break
+      }
     }
   }
 }
 
 @Composable
-private fun Lines(heard: Heard, words: Words, say: (version: String, moved: Long, first: Boolean) -> Unit) {
+private fun Lines(heard: Heard, words: Words) {
   val lines = words.lines
   val core = LocalModel.current.core
   val colours = LocalColours.current
@@ -181,8 +217,7 @@ private fun Lines(heard: Heard, words: Words, say: (version: String, moved: Long
     if (on >= 0 && !held) list.animateScrollToItem(on, -list.layoutInfo.viewportSize.height / 3)
   }
   Column(Modifier.fillMaxSize()) {
-    if (timed || words.versions.size > 1) Adjust(words, timed, say)
-    LazyColumn(Modifier.weight(1f).fillMaxWidth().taps(list) { i -> lines.getOrNull(i)?.seekMs?.let(core::seek) }, list, PaddingValues(top = 16.dp, bottom = 160.dp)) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth().taps(list, { held && list.isScrollInProgress }) { i -> lines.getOrNull(i)?.seekMs?.let(core::seek) }, list, PaddingValues(top = 16.dp, bottom = 160.dp)) {
       itemsIndexed(lines) { i, line ->
         val to = line.seekMs
         Text(
@@ -193,8 +228,8 @@ private fun Lines(heard: Heard, words: Words, say: (version: String, moved: Long
               if (timed) selected = i == on
               if (to != null) onClick("Play from here") { core.seek(to); true }
             }
-            .padding(horizontal = 24.dp, vertical = if (timed) 9.dp else 3.dp),
-          style = if (timed) Type.heading.copy(fontSize = 24.sp, lineHeight = 30.sp) else Type.text.copy(fontSize = 18.sp, lineHeight = 26.sp),
+            .padding(horizontal = 24.dp, vertical = 9.dp),
+          style = Type.heading.copy(fontSize = 24.sp, lineHeight = 30.sp),
           color = if (!timed || i == on) colours.ink else colours.rest,
         )
       }
@@ -212,25 +247,23 @@ fun moved(ms: Long): String {
   return "$seconds s ${if (ms > 0) "sooner" else "later"}"
 }
 
-/** The lines a little sooner or later, and another version of the words. */
+/** What can be done with the words: another version of them, and moving their lines. */
+private fun wordChoices(words: Words, menus: MenuHost, timing: () -> Unit, say: (version: String, moved: Long, first: Boolean) -> Unit): List<Choice> = listOfNotNull(
+  Choice(Glyph.LYRICS, "Other words…") {
+    menus.pick("Which words", words.versions.map { it.name }, 0, { i -> words.versions[i].let { say(it.id, it.movedMs, true) } })
+  }.takeIf { words.versions.size > 1 },
+  Choice(Glyph.HISTORY, "Timing…", act = timing).takeIf { words.versions.isNotEmpty() && words.lines.any { it.fromMs != null } },
+)
+
+/** The lines a little sooner or later. */
 @Composable
-private fun Adjust(words: Words, timed: Boolean, say: (version: String, moved: Long, first: Boolean) -> Unit) {
+private fun Timing(words: Words, close: () -> Unit, say: (version: String, moved: Long, first: Boolean) -> Unit) {
   val shown = words.versions.firstOrNull() ?: return
-  val menus = LocalMenus.current
-  Row(
-    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-    Arrangement.spacedBy(4.dp),
-    Alignment.CenterVertically,
-  ) {
-    if (timed) {
-      Press(Glyph.MINUS, "The lines come later", { say(shown.id, shown.movedMs - STEP, shown.chosen) })
-      Quiet(moved(shown.movedMs)) { say(shown.id, 0, shown.chosen) }
-      Press(Glyph.PLUS, "The lines come sooner", { say(shown.id, shown.movedMs + STEP, shown.chosen) })
-    }
-    if (words.versions.size > 1) {
-      Quiet(shown.name, Modifier.weight(1f, fill = false)) {
-        menus.pick("Which words", words.versions.map { it.name }, 0, { i -> words.versions[i].let { say(it.id, it.movedMs, true) } })
-      }
-    }
+  Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    Press(Glyph.MINUS, "The lines come later", { say(shown.id, shown.movedMs - STEP, shown.chosen) })
+    Quiet(moved(shown.movedMs)) { say(shown.id, 0, shown.chosen) }
+    Press(Glyph.PLUS, "The lines come sooner", { say(shown.id, shown.movedMs + STEP, shown.chosen) })
+    Spacer(Modifier.weight(1f))
+    Press(Glyph.CLOSE, "Close the timing", close)
   }
 }
