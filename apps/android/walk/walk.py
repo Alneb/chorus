@@ -163,6 +163,13 @@ def synced_words(p: Phone) -> None:
     p.tap("Lyrics")
     p.see("Line number")
     look(p, "lyrics")
+    # The timing of the lines is out of sight until it is asked for.
+    p.tap("More about the lyrics")
+    p.tap("Timing…")
+    p.see("The lines come later")
+    look(p, "lyrics-timing")
+    p.tap("Close the timing")
+    p.gone("The lines come later")
     p.tap("Close the lyrics")
 
 
