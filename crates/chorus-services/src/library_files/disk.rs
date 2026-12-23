@@ -31,7 +31,7 @@ pub(super) fn may_write(path: &Path) -> bool {
 
 /// Whether `bytes` more fit on the disk of `path` with some left. A disk that doesn't say is believed to
 /// have room: the copy itself fails then, with nothing lost.
-pub(super) fn has_room(path: &Path, bytes: u64) -> bool {
+pub(crate) fn has_room(path: &Path, bytes: u64) -> bool {
     match rustix::fs::statvfs(path) {
         Ok(st) if st.f_blocks > 0 => fits(st.f_bavail.saturating_mul(st.f_frsize), bytes),
         _ => true,
@@ -71,7 +71,7 @@ pub(super) fn plain(e: &Error) -> String {
 
 /// Give `a` the name `b`, which nothing may have: the kernel refuses in the same step, so a file that
 /// appears at the last moment is safe too. A file system that can't promise that is asked first.
-pub(super) fn rename_new(a: &Path, b: &Path) -> std::io::Result<()> {
+pub(crate) fn rename_new(a: &Path, b: &Path) -> std::io::Result<()> {
     if one_name(a, b) {
         return std::fs::rename(a, b);
     }
@@ -88,7 +88,7 @@ fn hash(path: &Path) -> std::io::Result<blake3::Hash> {
 }
 
 /// Make a new name in the folder of `path` last through a power cut.
-fn keep_name(path: &Path) -> std::io::Result<()> {
+pub(crate) fn keep_name(path: &Path) -> std::io::Result<()> {
     path.parent().map_or(Ok(()), |dir| std::fs::File::open(dir)?.sync_all())
 }
 
