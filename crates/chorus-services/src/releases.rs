@@ -212,6 +212,8 @@ impl Recommend<'_> {
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::recommend::HeardThen;
+
     use super::*;
 
     const LOVED: &str = "11111111-1111-4111-8111-111111111111";
@@ -233,7 +235,7 @@ mod tests {
     #[test]
     fn only_new_records_of_liked_artists_come_and_each_once() {
         let mut heard_once = ArtistTaste::default();
-        heard_once.hear(0, 14, 1);
+        heard_once.hear(0, HeardThen { listens: 14, days: 1, counted: 3 });
         let taste_of = |loved_songs, refused| {
             let mut taste = ArtistTaste::default();
             (taste.loved_songs, taste.refused) = (loved_songs, refused);
@@ -262,7 +264,7 @@ mod tests {
         let id = |s: &str| Mbid::parse(s).unwrap();
         let heard = |days| {
             let mut taste = ArtistTaste::default();
-            taste.hear(0, days, days);
+            taste.hear(0, HeardThen { listens: days, days, counted: days });
             taste
         };
         let taste = HashMap::from([(id(LOVED), heard(90)), (id(ONCE), heard(4))]);

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{ArtistId, Mbid, UserId};
 use chorus_domain::recommend::{
-    ArtistTaste, Neighbour, Played, Suggestion, Voice, blend, favourites, rediscover, spread, suggest,
+    ArtistTaste, HeardThen, Neighbour, Played, Suggestion, Voice, blend, favourites, rediscover, spread, suggest,
 };
 use chorus_domain::time::UnixMs;
 pub use chorus_metadata::lookup::Related;
@@ -137,7 +137,10 @@ impl Recommend<'_> {
     pub async fn artist_taste(&self, user: UserId, now: UnixMs) -> Result<HashMap<Mbid<Artist>, ArtistTaste>> {
         let mut taste: HashMap<Mbid<Artist>, ArtistTaste> = HashMap::new();
         for h in self.store.artists_heard(user, now).await? {
-            taste.entry(h.artist).or_default().hear(h.periods_ago, h.listens, h.days);
+            taste
+                .entry(h.artist)
+                .or_default()
+                .hear(h.periods_ago, HeardThen { listens: h.listens, days: h.days, counted: h.counted });
         }
         for m in self.store.artist_marks(user).await? {
             let t = taste.entry(m.artist).or_default();

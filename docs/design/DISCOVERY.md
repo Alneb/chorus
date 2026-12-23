@@ -857,14 +857,14 @@ Playlists page brings it back like any deleted import. Not built: MusicBrainz' a
 own lists (for artists ListenBrainz misses), upcoming releases, following by hand.
 
 <a id="who-one-likes"></a>
-**Who one likes** (`chorus-domain` `recommend.rs`, `ArtistTaste`): the days somebody was heard on count,
-not the plays, and a day counts half after half a year. One evening with a soundtrack is one day. That
+**Who one likes** (`chorus-domain` `recommend.rs`, `ArtistTaste`): the plays count, at most three of
+one day, and half after half a year. An evening with somebody says more than one song, not ten times more. That
 weight orders the new releases and says which artists the suggestions start from.
-- **Followed:** loved a song of, starred or rated above three; else heard on three days, with one day's
-  worth left after fading. Somebody dropped three years ago needs some 64 days with them back then.
+- **Followed:** loved a song of, starred or rated above three; else heard on two days, with two plays'
+  worth left after fading. Somebody dropped three years ago needs some 43 good days with them back then.
 - **Known** (never suggested as a discovery) stays at ten plays, however they fell: known isn't liked.
 - **Measured** on seven years of one listener, at ten past dates: of the artists played ten times (the rule
-  before), 21 % were heard again on three days of the next 180; of the followed, 30 %, from a third fewer
+  before), 21 % were heard again on three days of the next 180; of the followed, 34 %, from two fifths fewer
   artists and without missing more (95 % of those who came back, before 93 %). Nobody dropped for two
   years came back. Among the first hundred the order matters little (80 % against 78 %).
 - That recency with frequency predicts relistening best is also what the ACT-R studies found
