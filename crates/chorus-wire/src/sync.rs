@@ -1,10 +1,12 @@
 //! `/api/sync` pages and the event socket's server → client messages (SYNC.md).
 
 use chorus_domain::change::Op;
+pub use chorus_domain::change::SumKind;
 use chorus_domain::id::{
     ArtistUid, DeviceUid, ListenUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, RequestId,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::connect::ConnectOut;
 
@@ -190,6 +192,98 @@ pub struct SnapshotPage<T> {
     pub total: Option<u32>,
 }
 
+/// One document, by the number its content comes to ([`sum`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DocSum {
+    /// The uuid of what it is about.
+    pub id: String,
+    pub sum: u32,
+}
+
+/// `v` with every `…_url` string cut at its query: the signature (`?s=…&exp=…&sig=…`) expires, the path stays
+/// true. A mirror keeps documents so, and [`sum`] reads them so.
+pub fn unsigned(v: Value) -> Value {
+    match v {
+        Value::Object(m) => Value::Object(
+            m.into_iter()
+                .map(|(k, v)| match v {
+                    Value::String(s) if k.ends_with("_url") => {
+                        let cut = s.split('?').next().unwrap_or_default().to_owned();
+                        (k, Value::String(cut))
+                    }
+                    v => (k, unsigned(v)),
+                })
+                .collect(),
+        ),
+        Value::Array(a) => Value::Array(a.into_iter().map(unsigned).collect()),
+        v => v,
+    }
+}
+
+/// The number an answer's content comes to: the same on the server that builds it and on the client that kept
+/// it, whatever the order of its fields. Signatures and fields that are null don't count, and a fraction counts
+/// to a thousandth, because reading one from text may move its last digit.
+pub fn sum(doc: &Value) -> u32 {
+    let mut h = Fnv(0x811c_9dc5);
+    h.value(doc);
+    h.0
+}
+
+/// FNV-1a, 32 bits: it tells an accident, not an attack.
+struct Fnv(u32);
+
+impl Fnv {
+    fn bytes(&mut self, b: &[u8]) {
+        for x in b {
+            self.0 = (self.0 ^ u32::from(*x)).wrapping_mul(0x0100_0193);
+        }
+    }
+
+    /// `s` and its length, so that two texts in a row can't pass for two others.
+    fn text(&mut self, s: &str) {
+        self.bytes(&s.len().to_le_bytes());
+        self.bytes(s.as_bytes());
+    }
+
+    fn value(&mut self, v: &Value) {
+        match v {
+            Value::Null => self.bytes(b"n"),
+            Value::Bool(b) => self.bytes(if *b { b"t" } else { b"f" }),
+            Value::Number(n) => {
+                self.bytes(b"#");
+                match (n.as_i64(), n.as_f64()) {
+                    (Some(whole), _) => self.text(&whole.to_string()),
+                    (None, Some(f)) if n.is_f64() => self.text(&format!("{:.0}/", f * 1000.0)),
+                    _ => self.text(&n.to_string()),
+                }
+            }
+            Value::String(s) => {
+                self.bytes(b"s");
+                self.text(s);
+            }
+            Value::Array(a) => {
+                self.bytes(b"[");
+                a.iter().for_each(|v| self.value(v));
+                self.bytes(b"]");
+            }
+            Value::Object(m) => {
+                let mut fields: Vec<_> = m.iter().filter(|(_, v)| !v.is_null()).collect();
+                fields.sort_unstable_by_key(|(k, _)| *k);
+                self.bytes(b"{");
+                for (k, v) in fields {
+                    self.text(k);
+                    match v {
+                        Value::String(s) if k.ends_with("_url") => self.text(s.split('?').next().unwrap_or_default()),
+                        v => self.value(v),
+                    }
+                }
+                self.bytes(b"}");
+            }
+        }
+    }
+}
+
 /// Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus
 /// Connect's. Untagged over two `type`-tagged enums, so every message is one flat object with a
 /// `type` (an untagged *variant* would be mis-described by the OpenAPI derive).
@@ -228,4 +322,31 @@ pub enum SyncPush {
     /// The user's apps of other APIs that play now (Jellyfin's, Subsonic's), whenever one says something: all of
     /// them each time. Apps from before 0.0.15 skip it.
     Apps { apps: Vec<crate::plays::AppPlaying> },
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_sum_is_of_the_content_and_not_of_its_dress() {
+        let told =
+            json!({"title": "Archangel", "cover_url": "/cover/x?exp=1&sig=a", "gain": -7.25, "isrc": null, "n": 3});
+        let kept = json!({"n": 3, "gain": -7.250_000_000_000_001, "cover_url": "/cover/x", "title": "Archangel"});
+        assert_eq!(sum(&told), sum(&kept));
+        assert_eq!(sum(&told), sum(&unsigned(told.clone())));
+        for other in [
+            json!({"title": "Archangel", "cover_url": "/cover/y", "gain": -7.25, "n": 3}),
+            json!({"title": "archangel", "cover_url": "/cover/x", "gain": -7.25, "n": 3}),
+            json!({"title": "Archangel", "cover_url": "/cover/x", "gain": -7.0, "n": 3}),
+            json!({"title": "Archangel", "cover_url": "/cover/x", "gain": -7.25, "n": 4}),
+        ] {
+            assert_ne!(sum(&told), sum(&other), "{other}");
+        }
+        assert_ne!(sum(&json!(["ab", "c"])), sum(&json!(["a", "bc"])));
+        assert_ne!(sum(&json!([[1], 2])), sum(&json!([[1, 2]])));
+        assert_ne!(sum(&json!([1, 2])), sum(&json!([2, 1])), "the order of a list counts");
+    }
 }

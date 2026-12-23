@@ -43,7 +43,6 @@ The server, its store, sign-in, scrobbles and performance.
 | G-111 | partial | — | A | Known code-quality debt, such as long functions and copied blocks, is still being reduced. | [DEBT](reports/DEBT.md) |
 | G-137 | partial | M2 | A | Imported listens are not judged again when their song joins the library later. | [SCROBBLES](design/SCROBBLES.md) |
 | G-233 | partial | M1 | A | Playback with Symfonium and to a real Chromecast has not been verified. | [SUBSONIC](design/SUBSONIC.md) |
-| G-478 | partial | M5 | A | After rare edits, such as merging two songs, a device's offline copy can differ from the server until its next full sync. | [MIRROR](design/MIRROR.md) |
 
 ### B: Discovery and streaming
 
@@ -105,7 +104,7 @@ receives fixes only, so entries about its screens are not planned.
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-368 | missing | M6 | C | Names in other scripts without a sort name are not sorted by their Latin reading. | [METADATA](design/METADATA.md) |
 | G-372 | partial | M6 | C | Loved songs that could not be identified are listed after the other songs, not in their order. | [WEB](design/WEB.md) |
-| G-375 | missing | M8 | C | A love given by text only is not matched to a song, and streamed songs have no genres. | [DISCOVERY](design/DISCOVERY.md) |
+| G-375 | partial | M8 | C | A love given by text only is matched once its song is in the library, but no stream of the song is looked for. | [DISCOVERY](design/DISCOVERY.md) |
 
 ### D: Web app
 
@@ -116,7 +115,6 @@ The web app, which is also the interface of the desktop app.
 | G-001 | partial | M1 | D | Deleting a user, with a 30-day grace period to restore the account, is implemented but still needs end-to-end verification. | [API-ADMIN](design/API-ADMIN.md) |
 | G-014 | missing | M6 | D | The queue's API response does not embed track details, so the web app looks them up separately. | [CONNECT](design/CONNECT.md) |
 | G-086 | partial | M6 | D | The terminal app does not show listening statistics; the web app and the Android app do. | [TUI](design/TUI.md) |
-| G-101 | partial | M6 | D | Cover addresses are not derived from their content, so clients cannot cache them as immutable. | [COVER-ART](design/COVER-ART.md) |
 | G-342 | partial | M4 | D | The web app has layouts for wide screens and phones; the phone layout is not final. | [STYLE](design/STYLE.md) |
 | G-343 | missing | M4 | D | There is no automated report that runs the same scenarios on every client. | [WEB](design/WEB.md) |
 | G-396 | partial | M6 | D | Rows do not show that a song has both a file and a stream; only the song's page does. | [WEB](design/WEB.md) |
@@ -131,7 +129,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-018 | partial | M4 | E | Artist relations come from MusicBrainz only: they cannot be stated by hand, and there is no radio for an artist family. | [IDENTITY](design/IDENTITY.md) |
 | G-019 | partial | M4 | E | Works, covers and versions are linked, but MusicBrainz's remixes, edits and samples are stored without being shown. | [IDENTITY](design/IDENTITY.md) |
 | G-021 | missing | M4 | E | One artist entry cannot be split into two artists with the same name. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
-| G-022 | missing | M5 | E | Copies filed under the same track (one song in two formats) cannot be split apart. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets are not read, so an album in one file is not divided into its tracks. | [STORE](design/STORE.md) |
@@ -157,7 +154,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-330 | partial | M4 | E | Genres from Last.fm and Bandcamp are not used. | [GENRES](design/GENRES.md) |
 | G-331 | missing | M4 | E | Genres cannot be renamed, hidden or merged, and users cannot add their own tags. | [GENRES](design/GENRES.md) |
 | G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
-| G-406 | missing | M4 | E | Clients request covers that do not exist, and an album in the library without a cover does not fall back to an outside one. | [COVER-ART](design/COVER-ART.md) |
 | G-407 | partial | M4 | E | A picture embedded in a file that changed is not found until the file is scanned again. | [COVER-ART](design/COVER-ART.md) |
 | G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
 | G-443 | missing | M4 | E | Some columns of the schema are unused, for example `file.content_hash` and `medium.disc_id`. | [STATUS](reports/STATUS.md) |
@@ -220,6 +216,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-016 | done | M3 | C | The volume is part of the player state that Connect shares between devices. | [CONNECT](design/CONNECT.md) |
 | G-017 | done | M4 | E | Files have audio hashes and fingerprints, so a file that was moved and retagged at once is recognised. | [FINGERPRINTS](design/FINGERPRINTS.md) |
 | G-020 | done | M5 | E | An edition's facts are decided by all of its files together rather than by the first file. | [IDENTITY](design/IDENTITY.md) |
+| G-022 | done | M5 | E | Files and streams filed under the same track (one song in two formats) can be split apart. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-023 | done | M1 | D | A playlist's history includes renames and member changes, which its owner can take back. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-024 | done | M6 | D | After splitting a song, the web app lists the likes, ratings and entries that stayed with the original. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-025 | done | M3 | C | Playlists can be created, renamed and reordered offline. | [MIRROR](design/MIRROR.md) |
@@ -267,6 +264,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-094 | done | M4 | E | Lyrics are also read from `.txt`, `.elrc`, `.ttml` and `.srt` files beside the song. | [LYRICS](design/LYRICS.md) |
 | G-095 | done | M4 | E | ID3 `SYLT` lyrics timed in MPEG frames are read. | [LYRICS](design/LYRICS.md) |
 | G-096 | done | M6 | D | Lyrics lookups at LRCLIB can be switched off on the settings page. | [LYRICS](design/LYRICS.md) |
+| G-101 | done | M6 | D | A cover's address changes when the picture does, so no app keeps showing the old one. | [COVER-ART](design/COVER-ART.md) |
 | G-102 | done | M4 | F | Artist pictures and missing covers come from the Cover Art Archive, fanart.tv and Wikidata. | [COVER-ART](design/COVER-ART.md) |
 | G-112 | done | — | A | A checked matrix shows each feature in every layer: API, Subsonic, shared client and apps. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-114 | done | M3 | C | Songs can be crossfaded. | [CLIENT-CORE](design/CLIENT-CORE.md) |
@@ -409,6 +407,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-399 | done | M6 | D | The history can be sorted as a whole. | [WEB](design/WEB.md) |
 | G-400 | done | M12 | F | The Flatpak package of the desktop app is built with every release. | [APP](design/APP.md) |
 | G-401 | done | M12 | F | The desktop app supports MPRIS and the media keys. | [APP](design/APP.md) |
+| G-406 | done | M4 | E | An album without a cover gives no cover address, so apps do not ask for one that is not there; outside pictures stand in when their source is on. | [COVER-ART](design/COVER-ART.md) |
 | G-408 | done | M8 | B | A stuck extractor process is replaced, and unreadable log output or titles do no harm. | [DISCOVERY](design/DISCOVERY.md) |
 | G-410 | done | M4 | E | A scan of an empty library directory, such as an unmounted disk, does not mark its files as missing. | [API-CURATION](design/API-CURATION.md) |
 | G-411 | done | M6 | D | The web app shows which service a copy came from. | [IDENTITY](design/IDENTITY.md) |
@@ -441,8 +440,10 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-474 | done | M1 | A | A remote seek that arrives late does not affect the next song. | [CONNECT](design/CONNECT.md) |
 | G-475 | done | M1 | A | Plays from a device whose clock is wrong are corrected instead of refused. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-477 | done | M1 | A | Replaced queues can be opened again. | [CONNECT](design/CONNECT.md) |
+| G-478 | done | M5 | A | A device's offline copy is compared with the server once a day, and what differs is fetched again. | [MIRROR](design/MIRROR.md) |
 | G-479 | done | M8 | E | Two uploads with the same artist and title but very different lengths are kept apart. | [IDENTITY](design/IDENTITY.md) |
 | G-480 | done | M8 | E | A file belongs to a recording, so a single and its album share one file. | [IDENTITY](design/IDENTITY.md) |
+| G-481 | done | M8 | B | A streamed song is fetched once however many ask for it, outlasts a short failure of the service's file server, and is transcoded from the server's own fetch. | [DISCOVERY](design/DISCOVERY.md) |
 
 ## Totals
 
@@ -450,24 +451,24 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: foundation | 63 | 9 | 0 | 72 |
-| B: discovery and streaming | 33 | 17 | 11 | 61 |
-| C: terminal app and shared client | 50 | 11 | 8 | 69 |
-| D: web app | 46 | 5 | 2 | 53 |
-| E: library quality | 28 | 18 | 16 | 62 |
+| A: foundation | 64 | 8 | 0 | 72 |
+| B: discovery and streaming | 34 | 17 | 11 | 62 |
+| C: terminal app and shared client | 50 | 12 | 7 | 69 |
+| D: web app | 47 | 4 | 2 | 53 |
+| E: library quality | 30 | 18 | 14 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 233 | 70 | 62 | 365 |
+| **all** | 238 | 69 | 59 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
-| M4 | 29 | 9 | 8 | 46 |
-| M5 | 4 | 10 | 7 | 21 |
-| M6 | 40 | 5 | 3 | 48 |
+| M4 | 30 | 9 | 7 | 46 |
+| M5 | 6 | 9 | 6 | 21 |
+| M6 | 41 | 4 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 34 | 16 | 11 | 61 |
+| M8 | 35 | 17 | 10 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

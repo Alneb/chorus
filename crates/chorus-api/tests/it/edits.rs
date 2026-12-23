@@ -592,6 +592,57 @@ async fn an_edition_splits_and_joins_again() {
     assert_eq!(status, StatusCode::NOT_FOUND, "the split-off edition is gone");
 }
 
+/// A file that plays another song than the one it shares its track with becomes that song, under the name the
+/// person gives it: both are on the album, the likes stay, and undo joins them again.
+#[tokio::test]
+async fn copies_that_share_a_track_split() {
+    let w = World::new().await;
+    w.add(file("Sync/Burial/Untrue/01.flac", "Archangel", 1, Codec::Flac)).await;
+    let untrue = default_edition(&w, &group_id(&w, "Untrue").await).await;
+    let song = tracks_of(&w, &untrue).await.into_iter().find(|t| t.0 == "Archangel").unwrap().2;
+    let copies = async |song: &str| {
+        let list = w.ok("GET", &format!("/api/library/recordings/{song}/copies"), None).await;
+        list["copies"].as_array().unwrap().clone()
+    };
+    let all = copies(&song).await;
+    assert_eq!(all.len(), 2, "one song, two files: {all:?}");
+    let flac = all.iter().find(|c| c["codec"] == "flac").unwrap()["id"].as_str().unwrap().to_owned();
+    w.ok("PUT", &format!("/api/likes/{song}"), Some(json!({"feeling": "love"}))).await;
+
+    let split = format!("/api/library/recordings/{song}/copies/split");
+    let body = json!({"copies": [flac], "title": "Etched Headplate"});
+    let (status, _) = w.call_as(&w.friend, "POST", &split, Some(body.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    for (bad, want) in [
+        (json!({"copies": [], "title": "x"}), StatusCode::BAD_REQUEST),
+        (json!({"copies": [flac], "title": " "}), StatusCode::BAD_REQUEST),
+        (json!({"copies": [flac]}), StatusCode::UNPROCESSABLE_ENTITY),
+        (json!({"copies": [uuid::Uuid::now_v7()], "title": "x"}), StatusCode::NOT_FOUND),
+    ] {
+        let (status, v) = w.call("POST", &split, Some(bad.clone())).await;
+        assert_eq!(status, want, "{bad}: {v}");
+    }
+    let (status, page) = w.call("POST", &split, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{page}");
+    assert_eq!(page["title"], "Etched Headplate");
+    let new = page["id"].as_str().unwrap().to_owned();
+    assert_eq!((copies(&song).await.len(), copies(&new).await.len()), (1, 1));
+    let titles = async || {
+        let mut t: Vec<String> = tracks_of(&w, &untrue).await.into_iter().map(|t| t.0).collect();
+        t.sort();
+        t
+    };
+    assert_eq!(titles().await, ["Archangel", "Etched Headplate", "Near Dark"]);
+    w.rescan().await;
+    assert_eq!(copies(&new).await.len(), 1, "a rescan keeps the file there");
+    let likes = w.ok("GET", "/api/likes", None).await;
+    assert!(likes.to_string().contains(&song) && !likes.to_string().contains(&new), "{likes}");
+
+    w.undo(&w.last_event("separate").await).await;
+    assert_eq!(copies(&song).await.len(), 2);
+    assert_eq!(titles().await, ["Archangel", "Near Dark"]);
+}
+
 /// An album that wrongly groups two editions (a shared group MBID): one splits off into its own
 /// album, a rescan keeps it apart, undo regroups them.
 #[tokio::test]

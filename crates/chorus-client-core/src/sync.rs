@@ -28,8 +28,10 @@ use crate::api::{Admission, Api, Failure};
 use crate::mirror::{Doc, DocKey, DocKind, Mirror, MirrorError, MirrorTx, Shapes};
 
 mod fetch;
+mod sums;
 
 use fetch::{MAX_LIKES, retrying};
+pub use sums::Suspects;
 
 /// Changes per `/api/sync` page.
 const PAGE: u32 = 500;
@@ -515,6 +517,15 @@ impl SyncEngine {
 
     /// Write what a page of changes brought, then its cursor.
     async fn apply(&self, batch: &Batch, to: Place) -> Result<(), MirrorError> {
+        let mut tx = self.write_batch(batch).await?;
+        tx.set_cursor(to.cursor).await?;
+        tx.set_mark(to.mark).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Write `batch`; what goes with it is said in the transaction this leaves open.
+    async fn write_batch(&self, batch: &Batch) -> Result<MirrorTx, MirrorError> {
         // A long batch goes in by parts, so what else is written here waits little; each part is right by
         // itself, and after a break the same page comes again, since the cursor is written last.
         let (first, last) = batch.put.split_at(batch.put.len().saturating_sub(AT_ONCE));
@@ -528,10 +539,7 @@ impl SyncEngine {
         batch.write_rest(last, &mut tx).await?;
         // The user's unsent writes stay visible on top of what the server sent.
         crate::writes::reapply(&mut tx).await?;
-        tx.set_cursor(to.cursor).await?;
-        tx.set_mark(to.mark).await?;
-        tx.commit().await?;
-        Ok(())
+        Ok(tx)
     }
 
     /// Fetch what a plan asks for, plus every document showing a changed entity, plus (in
@@ -718,6 +726,7 @@ impl SyncEngine {
         tx.put_many(&own).await?;
         // In the same step: what the person did and the server doesn't know yet never leaves the screen.
         let from = tx.finish_snapshot().await?;
+        tx.set_checked_at(crate::writes::now().0).await?;
         crate::writes::reapply(&mut tx).await?;
         tx.commit().await?;
         let counts = self.mirror.counts().await?;

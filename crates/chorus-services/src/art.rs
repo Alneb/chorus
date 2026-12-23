@@ -36,6 +36,7 @@ use tracing::{debug, warn};
 
 use crate::disk_cache;
 
+pub mod marks;
 pub mod portraits;
 mod sidecar;
 
@@ -70,6 +71,8 @@ pub struct ArtCache {
     thumbs: Arc<Semaphore>,
     /// Which cover lies in which library folder.
     folders: Arc<sidecar::Folders>,
+    /// Which picture each edition shows.
+    marks: Arc<marks::Marks>,
 }
 
 /// Where a cover comes from, in precedence order (see the module docs).
@@ -266,7 +269,13 @@ impl ArtCache {
         let dir = dir.into();
         std::fs::create_dir_all(&dir)?;
         let budget = Arc::new(disk_cache::Budget::new(dir.clone(), budget_bytes, "art"));
-        Ok(Self { dir, budget, thumbs: Arc::new(Semaphore::new(THUMB_WORKERS)), folders: Arc::default() })
+        Ok(Self {
+            dir,
+            budget,
+            thumbs: Arc::new(Semaphore::new(THUMB_WORKERS)),
+            folders: Arc::default(),
+            marks: Arc::default(),
+        })
     }
 
     /// The first of `sources` with a usable image, at `edge`.

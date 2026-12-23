@@ -7,7 +7,7 @@
 //! [`http::respond`], the shared conversion to an axum response (Range on files, chunked bodies on
 //! live transcodes), so adapters don't each keep a copy of it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use chorus_domain::audio::{AudioClass, Codec};
@@ -16,17 +16,19 @@ use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{self, Track};
 use chorus_domain::id::{DeviceId, Id, UserId};
 use chorus_domain::quality::{Quality, StreamFormat};
-use chorus_domain::stream::{StreamRef, VideoId};
+use chorus_domain::stream::{ProviderId, StreamRef, VideoId};
 use chorus_domain::user::Standing;
 use chorus_store::{CopyRow, PlaySource, PlayableStream, Store, StoreError};
 use thiserror::Error;
 use tokio::sync::mpsc;
 use tracing::{info, warn};
 
-use crate::discover::{Discover, LookUpClient, StreamAudio, StreamError, Transport, stand_in};
+use crate::discover::{
+    ByteRange, Discover, FetchError, Kept, LookUpClient, StreamAudio, StreamError, Transport, stand_in,
+};
 use crate::stream_status::Watch;
 use crate::transcode::{
-    Delivery, Profile, Source, SourceKey, TranscodeError, TranscodeStream, Transcoder, already, decide, requested,
+    Delivery, Fed, Profile, Source, SourceKey, TranscodeError, TranscodeStream, Transcoder, already, decide, requested,
 };
 
 /// What delivery works with besides the store: ffmpeg and its cache, and the stream providers.
@@ -100,6 +102,20 @@ pub enum PlaybackError {
     /// The provider can't give the stream now.
     #[error(transparent)]
     Stream(#[from] StreamError),
+    /// The server that has the audio doesn't answer: nobody's refusal, so nobody else is asked.
+    #[error("the audio's server doesn't answer: {0}")]
+    NoAnswer(String),
+}
+
+/// Why a stream did not open. A refusal is the provider's, and another service may have the song.
+fn unopened(provider: ProviderId, e: FetchError) -> PlaybackError {
+    match e {
+        FetchError::Resolve(e) => PlaybackError::Stream(e),
+        FetchError::Refused(status) if status.is_client_error() => {
+            PlaybackError::Stream(StreamError::Unavailable(provider, format!("it refused the stream ({status})")))
+        }
+        e => PlaybackError::NoAnswer(chorus_providers::http::clip(&crate::transcode::hide_urls(&e.to_string()))),
+    }
 }
 
 /// Asked again sooner than this, a provider that just failed would say the same.
@@ -108,7 +124,11 @@ const FAILED_FOR: Duration = Duration::from_secs(30);
 impl PlaybackError {
     /// The song can't be had now but may be later: when to ask again. `None`: asking again won't help.
     pub fn again_after(&self) -> Option<Duration> {
-        let Self::Stream(e) = self else { return None };
+        let e = match self {
+            Self::Stream(e) => e,
+            Self::NoAnswer(_) => return Some(FAILED_FOR),
+            Self::NotFound | Self::Store(_) | Self::Transcode(_) => return None,
+        };
         match e {
             StreamError::CircuitOpen(_, until) => {
                 let wait = until.0.saturating_sub(chorus_providers::http::now().0);
@@ -182,9 +202,7 @@ async fn from_the_library(
             .like_a_stream(&abs, key, provider)
             .await
             .map(|path| Planned::File { path, content_type: Some(provider.content_type()) }),
-        Delivery::Transcode(p) => {
-            media.transcoder.open(Source::File(&abs), key, p, wish.offset_secs).map(|opened| transcoded(opened, p))
-        }
+        Delivery::Transcode(p) => made_of(media, &abs, key, p, wish.offset_secs).await,
     };
     // A disk that is away, a file ffmpeg can't read: the song still streams.
     Ok(made.inspect_err(|e| warn!(error = %e, "a file can't stand in for its stream")).ok())
@@ -376,13 +394,37 @@ async fn deliver(
             let abs = file.at.abs();
             let path = abs.to_string_lossy();
             let key = SourceKey { path: &path, size: file.size, mtime_ms: file.mtime_ms };
-            let opened = media.transcoder.open(Source::File(&abs), key, profile, wish.offset_secs)?;
-            Ok(transcoded(opened, profile))
+            Ok(made_of(media, &abs, key, profile, wish.offset_secs).await?)
         }
         (PlaySource::Stream(s), delivery) => {
             deliver_stream(store, media, &s.stream, delivery, wish.offset_secs, watch).await
         }
     }
+}
+
+/// `file` made into `profile`, from `offset_secs` if given.
+async fn made_of(
+    media: Media<'_>,
+    file: &Path,
+    key: SourceKey<'_>,
+    profile: Profile,
+    offset_secs: Option<u32>,
+) -> Result<Planned, TranscodeError> {
+    let opened = match under_way(media, key, profile, offset_secs).await {
+        Some(there) => there,
+        None => media.transcoder.open(Source::File(file), key, profile, offset_secs)?,
+    };
+    Ok(transcoded(opened, profile))
+}
+
+/// See [`Transcoder::under_way`]; one that starts further on is nobody else's.
+async fn under_way(
+    media: Media<'_>,
+    key: SourceKey<'_>,
+    profile: Profile,
+    offset_secs: Option<u32>,
+) -> Option<TranscodeStream> {
+    if offset_secs.is_some_and(|s| s > 0) { None } else { media.transcoder.under_way(key, profile).await }
 }
 
 fn transcoded(opened: TranscodeStream, profile: Profile) -> Planned {
@@ -393,8 +435,9 @@ fn transcoded(opened: TranscodeStream, profile: Profile) -> Planned {
     }
 }
 
-/// A provider's stream: passed on, made one file (HLS), or transcoded by ffmpeg reading the URL.
-/// What the cache already has needs no provider.
+/// A provider's stream: passed on, made one file (HLS), or transcoded. The server reads it itself for all of them
+/// ([`crate::discover::RemoteAudio`]), so a transcode survives an expired address or a cut as well as the
+/// original does. What the caches already have needs no provider.
 async fn deliver_stream(
     store: &Store,
     media: Media<'_>,
@@ -406,23 +449,16 @@ async fn deliver_stream(
     // A stream's content doesn't change under its id: the id is the whole key.
     let name = stream.to_string();
     let key = SourceKey { path: &name, size: 0, mtime_ms: 0 };
-    let done = match delivery {
-        Delivery::Original => media.transcoder.remuxed(key).map(|p| (p, "audio/mp4")),
-        Delivery::Transcode(_) if offset_secs.is_some_and(|s| s > 0) => None,
-        Delivery::Transcode(p) => media.transcoder.cached(key, p).map(|f| (f, p.format.content_type())),
-    };
-    if let Some((path, content_type)) = done {
-        return Ok(Planned::File { path, content_type: Some(content_type) });
+    if let Delivery::Transcode(p) = delivery
+        && let Some(there) = under_way(media, key, p, offset_secs).await
+    {
+        return Ok(transcoded(there, p));
     }
-    if let Some(kept) = media.discover.kept(stream) {
-        return Ok(match delivery {
-            Delivery::Original => Planned::File { path: kept.path, content_type: Some(kept.content_type) },
-            Delivery::Transcode(p) => {
-                transcoded(media.transcoder.open(Source::File(&kept.path), key, p, offset_secs)?, p)
-            }
-        });
+    let one_file = |path: PathBuf| Kept { path, content_type: "audio/mp4" };
+    if let Some(here) = media.transcoder.remuxed(key).map(one_file).or_else(|| media.discover.kept(stream)) {
+        return of_file(media, here, key, delivery, offset_secs).await;
     }
-    let audio = media.discover.audio(stream).await?;
+    let mut audio = media.discover.audio(stream).await?;
     if let Some(w) = watch {
         w.fetching(None);
     }
@@ -430,17 +466,65 @@ async fn deliver_stream(
     if let Some(codec) = sent.codec.as_deref().and_then(Codec::of_stream) {
         store.note_stream_quality(stream, codec, sent.bitrate_kbps).await?;
     }
-    if delivery == Delivery::Original && audio.resolved().transport == Transport::File {
-        return Ok(Planned::Remote(Box::new(audio), None));
+    if audio.resolved().transport != Transport::File {
+        let whole = one_file(in_one_file(media, &mut audio, key).await?);
+        return of_file(media, whole, key, delivery, offset_secs).await;
     }
-    audio.wait_available().await;
-    let source = Source::Url { url: &audio.resolved().url, headers: &audio.resolved().headers };
-    Ok(match delivery {
+    let provider = stream.provider();
+    match delivery {
         Delivery::Original => {
-            Planned::File { path: media.transcoder.remux(source, key).await?, content_type: Some("audio/mp4") }
+            audio.begin().await.map_err(|e| unopened(provider, e))?;
+            Ok(Planned::Remote(Box::new(audio), None))
         }
-        Delivery::Transcode(profile) => transcoded(media.transcoder.open(source, key, profile, offset_secs)?, profile),
+        Delivery::Transcode(p) => {
+            let whole = audio.open(ByteRange::WHOLE).await.map_err(|e| unopened(provider, e))?;
+            let fed = Fed { bytes: whole.end.map(|e| e.saturating_sub(whole.start)), body: whole.body };
+            Ok(transcoded(media.transcoder.open_fed(fed, key, p, offset_secs)?, p))
+        }
+    }
+}
+
+/// A stream that is here whole, as it is or made into what is wanted.
+async fn of_file(
+    media: Media<'_>,
+    kept: Kept,
+    key: SourceKey<'_>,
+    delivery: Delivery,
+    offset_secs: Option<u32>,
+) -> Result<Planned, PlaybackError> {
+    Ok(match delivery {
+        Delivery::Original => Planned::File { path: kept.path, content_type: Some(kept.content_type) },
+        Delivery::Transcode(p) => made_of(media, &kept.path, key, p, offset_secs).await?,
     })
+}
+
+/// A stream in pieces (HLS), made one file by ffmpeg, which reads the address itself. An address that has expired is
+/// resolved once more.
+async fn in_one_file(media: Media<'_>, audio: &mut StreamAudio, key: SourceKey<'_>) -> Result<PathBuf, PlaybackError> {
+    let mut renewed = false;
+    loop {
+        audio.wait_available().await;
+        let source = Source::Url { url: &audio.resolved().url, headers: &audio.resolved().headers };
+        let made = media.transcoder.remux(source, key).await;
+        match made {
+            Err(TranscodeError::Remux(why)) if is_refusal(&why) => {
+                if renewed {
+                    let provider = audio.resolved().stream.provider();
+                    return Err(StreamError::Unavailable(provider, "it refused the stream".into()).into());
+                }
+                audio.renew().await?;
+                renewed = true;
+            }
+            done => return Ok(done?),
+        }
+    }
+}
+
+/// Whether ffmpeg says that the address is refused ("HTTP error 403 Forbidden", "Server returned 404 Not Found").
+fn is_refusal(said: &str) -> bool {
+    ["403", "404", "410"]
+        .iter()
+        .any(|code| said.contains(&format!("HTTP error {code}")) || said.contains(&format!("Server returned {code}")))
 }
 
 /// What to send: the request's own wishes, else the listener's preset (`None`: no listener, or
@@ -511,6 +595,16 @@ mod tests {
         assert_eq!(choose(Codec::Opus, Some(160), &wish(None, None), Some(Quality::Normal)), opus(128));
         assert_eq!(choose(Codec::Opus, None, &wish(None, None), Some(Quality::Normal)), Delivery::Original);
         assert_eq!(choose(Codec::Flac, None, &wish(None, None), Some(Quality::Normal)), opus(128));
+    }
+
+    #[test]
+    fn only_a_refused_address_is_renewed() {
+        for said in ["[https @ 0x1] HTTP error 403 Forbidden", "<url> Server returned 404 Not Found"] {
+            assert!(is_refusal(said), "{said}");
+        }
+        for said in ["Connection timed out", "HTTP error 503 Service Unavailable", "403 packets were lost"] {
+            assert!(!is_refusal(said), "{said}");
+        }
     }
 
     /// Another service's row stood in for a stream that was refused for a minute, and was taken down since.

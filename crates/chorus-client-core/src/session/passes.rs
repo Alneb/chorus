@@ -1,22 +1,26 @@
 //! The session's sync passes: when one runs, what it changes for the player, and how a UI sees it.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chorus_domain::time::Position;
 use chorus_wire::queue::QueueDto;
 use tokio::sync::{Notify, watch};
-use tracing::warn;
+use tokio::task::{JoinError, JoinSet};
+use tracing::{debug, warn};
 
 use crate::api::Admission;
 use crate::client::{Client, Freshness};
 use crate::player::{Command, PlayerHandle, Snapshot, Transport};
-use crate::sync::{PassReport, QueueNews, SnapshotProgress, SyncError};
+use crate::sync::{PassReport, QueueNews, SnapshotProgress, Suspects, SyncError};
 
 /// A sync pass runs at start, on Connect's wake-ups, and at least this often.
 pub const SYNC_EVERY: Duration = Duration::from_secs(300);
 /// And again this soon after one failed.
 const SYNC_AGAIN: Duration = Duration::from_secs(5);
+
+/// A look at the whole mirror that broke off starts again no sooner than this.
+const LOOK_AGAIN: Duration = Duration::from_secs(3600);
 
 /// What the sync loop is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -64,8 +68,10 @@ pub(super) async fn sync_loop(
     view: watch::Sender<SyncView>,
 ) {
     let restored = adopt_queue(&client, &player, &snapshots, false, Command::Adopt).await;
-    let mut syncing = Syncing { client, player, snapshots, restored, failures: 0 };
+    let mut syncing = Syncing { client, player, snapshots, restored, failures: 0, broke_off: None };
     let mut progress = syncing.client.progress();
+    // One look at the whole mirror at most, beside the passes; gone with this loop.
+    let mut look: JoinSet<Result<Suspects, SyncError>> = JoinSet::new();
     loop {
         view.send_modify(|v| v.status = SyncStatus::Running);
         let before = cursor(&syncing.client).await;
@@ -95,9 +101,21 @@ pub(super) async fn sync_loop(
         if view.is_closed() {
             return;
         }
+        // Once a day: a page that changed without any change naming it is found by comparing.
+        if look.is_empty() && syncing.may_look() {
+            let engine = syncing.client.engine().clone();
+            if matches!(engine.look_over_due().await, Ok(true)) {
+                look.spawn(async move { engine.look_over().await });
+            }
+        }
         tokio::select! {
             () = wake.notified() => {}
             () = tokio::time::sleep(next_pass(syncing.failures)) => {}
+            Some(found) = look.join_next() => {
+                if syncing.mend(found).await {
+                    view.send_modify(|v| v.generation += 1);
+                }
+            }
         }
     }
 }
@@ -111,6 +129,8 @@ struct Syncing {
     restored: bool,
     /// Passes failed in a row.
     failures: u32,
+    /// When a look at the mirror last broke off: not again within [`LOOK_AGAIN`].
+    broke_off: Option<Instant>,
 }
 
 /// The status after a pass, and whether mirrored documents and the user's alerts changed.
@@ -137,6 +157,32 @@ impl Syncing {
         let changed = pass.snapshot || pass.refetched > 0;
         self.failures = 0;
         (SyncStatus::Done { freshness }, changed, pass.alerts)
+    }
+
+    /// Whether a look at the mirror may begin: after a pass that went well, and not soon after one broke off.
+    fn may_look(&self) -> bool {
+        self.failures == 0 && self.broke_off.is_none_or(|at| at.elapsed() >= LOOK_AGAIN)
+    }
+
+    /// Put right what a look found; whether anything changed.
+    async fn mend(&mut self, found: Result<Result<Suspects, SyncError>, JoinError>) -> bool {
+        let mended = match found {
+            Ok(Ok(suspects)) => self.client.engine().mend(suspects).await,
+            Ok(Err(e)) => Err(e),
+            Err(e) => {
+                warn!(error = %e, "comparing the mirror with the server ended early");
+                self.broke_off = Some(Instant::now());
+                return false;
+            }
+        };
+        match mended {
+            Ok(n) => n > 0,
+            Err(e) => {
+                debug!(error = %e, "comparing the mirror with the server broke off; later again");
+                self.broke_off = Some(Instant::now());
+                false
+            }
+        }
     }
 
     /// `before`: the last change the mirror held as the pass began.

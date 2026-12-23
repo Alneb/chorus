@@ -3,8 +3,8 @@
 //! stream, least recently played dropped first; a second one for pinned songs, outside the limit.
 //!
 //! A song is fetched once, at the provider's speed, into a `.part` file that its listeners read
-//! while it grows. A listener who is further on than the file (a seek) is served by the provider
-//! directly, and so is one whose file stopped growing. The store knows nothing of this: a stream's
+//! while it grows, however many ask for it at once. A listener who is further on than the file (a
+//! seek) is served by the provider directly, and so is one whose file stopped growing. The store knows nothing of this: a stream's
 //! content doesn't change under its id, so the file's name is the whole truth.
 
 use std::collections::{HashMap, HashSet};
@@ -19,7 +19,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::{mpsc, watch};
 use tracing::{debug, info, warn};
 
-use crate::disk_cache::{self, Budget};
+use crate::disk_cache::{self, Budget, Turns};
 
 /// Bytes a listener may be ahead of the file and still wait for it.
 const AHEAD: u64 = 512 * 1024;
@@ -51,7 +51,14 @@ struct Inner {
     budget: Budget,
     /// The songs being fetched, by entry name.
     filling: Mutex<HashMap<String, Filling>>,
+    /// Whose fetch is being begun.
+    turns: Turns,
+    /// Songs seen to be too large, or of no kind that is kept: they aren't begun again.
+    passed: Mutex<HashSet<String>>,
 }
+
+/// [`Inner::passed`] is emptied at this many.
+const PASSED_MOST: usize = 1000;
 
 /// A song on its way here.
 #[derive(Debug, Clone)]
@@ -61,6 +68,16 @@ struct Filling {
     total: u64,
     content_type: &'static str,
     progress: watch::Receiver<Progress>,
+}
+
+impl Filling {
+    /// One that is over, for a song that is here whole.
+    fn done(kept: Kept) -> Option<Self> {
+        let total = std::fs::metadata(&kept.path).ok()?.len();
+        let (_, progress) = watch::channel(Progress { written: total, over: true });
+        let Kept { path, content_type } = kept;
+        Some(Self { part: path.clone(), entry: path, total, content_type, progress })
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -93,11 +110,21 @@ impl StreamCache {
             }
         }
         let budget = Budget::new(dir.clone(), limit, "stream");
-        Ok(Self { inner: Arc::new(Inner { dir, pinned, budget, filling: Mutex::default() }) })
+        Ok(Self {
+            inner: Arc::new(Inner {
+                dir,
+                pinned,
+                budget,
+                filling: Mutex::default(),
+                turns: Turns::default(),
+                passed: Mutex::default(),
+            }),
+        })
     }
 
     /// A new limit, kept at once.
     pub async fn set_limit(&self, bytes: u64) {
+        self.passed().clear();
         self.inner.budget.set_limit(bytes).await;
     }
 
@@ -124,6 +151,12 @@ impl StreamCache {
         let running = self.running();
         let f = running.get(&name_of(stream))?;
         Some((f.progress.borrow().written, f.total))
+    }
+
+    /// Begin to fetch a song, if it is one that is kept and nobody does yet: whether its provider gives it at all is
+    /// known then, before anybody was answered.
+    pub async fn begin(&self, audio: &RemoteAudio) -> Result<(), FetchError> {
+        self.filling(audio).await.map(drop)
     }
 
     /// Fetch a song to the end, if it is one that is kept.
@@ -170,6 +203,10 @@ impl StreamCache {
         self.inner.filling.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn passed(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+        self.inner.passed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The fetch of this song, begun unless it runs. `None`: it is one that isn't kept.
     async fn filling(&self, audio: &RemoteAudio) -> Result<Option<Filling>, FetchError> {
         let limit = self.inner.budget.limit();
@@ -177,12 +214,27 @@ impl StreamCache {
         if let Some(f) = self.running().get(&name) {
             return Ok(Some(f.clone()));
         }
-        if limit == 0 {
+        if limit == 0 || self.passed().contains(&name) {
             return Ok(None);
+        }
+        let _turn = self.inner.turns.take(&name).await;
+        // Whoever had the turn before may have begun it, or even be done.
+        if let Some(f) = self.running().get(&name) {
+            return Ok(Some(f.clone()));
+        }
+        if let Some(kept) = self.kept(&audio.resolved().stream) {
+            return Ok(Filling::done(kept));
         }
         let whole = audio.clone().open(ByteRange::WHOLE).await?;
         let ending = KINDS.iter().find(|(_, t)| *t == whole.content_type).map(|(ending, _)| *ending);
-        let (Some(total), Some(ending)) = (whole.total.filter(|t| *t <= limit), ending) else { return Ok(None) };
+        let (Some(total), Some(ending)) = (whole.total.filter(|t| *t <= limit), ending) else {
+            let mut passed = self.passed();
+            if passed.len() >= PASSED_MOST {
+                passed.clear();
+            }
+            passed.insert(name);
+            return Ok(None);
+        };
         let entry = self.inner.dir.join(format!("{name}.{ending}"));
         let (tell, progress) = watch::channel(Progress { written: 0, over: false });
         let filling =
@@ -193,18 +245,7 @@ impl StreamCache {
         else {
             return Ok(None);
         };
-        let first = {
-            let mut running = self.running();
-            let first = running.get(&name).cloned();
-            if first.is_none() {
-                running.insert(name.clone(), filling.clone());
-            }
-            first
-        };
-        if let Some(first) = first {
-            let _ = std::fs::remove_file(&filling.part);
-            return Ok(Some(first));
-        }
+        self.running().insert(name.clone(), filling.clone());
         let (this, f) = (self.clone(), filling.clone());
         tokio::spawn(async move {
             this.fetch(whole, tokio::fs::File::from_std(file), &f, &tell).await;

@@ -5,11 +5,11 @@
 use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupDto, ReleaseGroupPage};
 use chorus_wire::edits::{
-    ArtistEdit, CopyEdit, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, SplitEditions,
-    SplitTracks, TrackMove,
+    ArtistEdit, CopyEdit, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, SplitCopies,
+    SplitEditions, SplitTracks, TrackMove,
 };
 use chorus_wire::library::Page;
-use chorus_wire::sync::SnapshotPage;
+use chorus_wire::sync::{DocSum, SnapshotPage, SumKind};
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -81,6 +81,11 @@ impl Api {
         self.mirrored(&format!("api/sync/snapshot/artists?after={after}&limit={limit}"), "items").await
     }
 
+    /// The sums of one kind's documents, in the snapshot's pages: what a mirror compares itself with.
+    pub async fn sync_sums(&self, kind: SumKind, after: i64, limit: u32) -> Result<SnapshotPage<DocSum>, Failure> {
+        self.get(&format!("api/sync/sums/{kind}?after={after}&limit={limit}")).await
+    }
+
     // Manual edits (MANUAL-EDITS.md, scope `curate`): each field present is one undoable
     // journal event; the answer is the entity's page.
 
@@ -115,6 +120,11 @@ impl Api {
     /// Split tracks off a recording that is really two songs; the new recording's page.
     pub async fn split_recording(&self, id: RecordingUid, tracks: &SplitTracks) -> Result<RecordingPage, Failure> {
         self.send(Method::POST, &format!("api/library/recordings/{id}/split"), Some(tracks)).await
+    }
+
+    /// Split copies that play another song off a recording; the new recording's page.
+    pub async fn split_copies(&self, id: RecordingUid, copies: &SplitCopies) -> Result<RecordingPage, Failure> {
+        self.send(Method::POST, &format!("api/library/recordings/{id}/copies/split"), Some(copies)).await
     }
 
     /// Split tracks off an edition into a new edition of the same album; its page.

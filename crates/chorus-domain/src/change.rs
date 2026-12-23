@@ -16,6 +16,17 @@ use crate::id::{
 use crate::rating::Target;
 use crate::scope::Scope;
 
+crate::wire_enum! {
+    /// Which documents `GET /api/sync/sums/{kind}` sums up: the kinds of the bulk snapshots.
+    pub enum SumKind {
+        ReleaseGroups = "release-groups",
+        Releases = "releases",
+        Artists = "artists",
+        Recordings = "recordings",
+        RecordingCopies = "recording-copies",
+    }
+}
+
 /// Who a change is visible to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "visibility", rename_all = "snake_case")]

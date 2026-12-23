@@ -5,7 +5,7 @@
 
 use chorus_domain::asset::{Provenance, Service};
 use chorus_domain::catalog::ArtistKind;
-use chorus_domain::id::{EventUid, ReleaseUid, TrackUid};
+use chorus_domain::id::{CopyUid, EventUid, ReleaseUid, TrackUid};
 use chorus_domain::release::{PrimaryType, ReleaseStatus};
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
@@ -88,6 +88,19 @@ pub struct CopyEdit {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SplitTracks {
     pub tracks: Vec<TrackUid>,
+}
+
+/// `POST /api/library/recordings/{id}/copies/split`: these copies play another song, which becomes a recording
+/// of its own. At least one copy stays. Undoable while nothing new uses the new song.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SplitCopies {
+    pub copies: Vec<CopyUid>,
+    /// What the other song is called.
+    pub title: String,
+    /// Who it is by, as printed; left out: the same artists as this song.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artists: Vec<CreditPartIn>,
 }
 
 /// `POST /api/library/release-groups/{id}/split`: these editions become their own album. At least

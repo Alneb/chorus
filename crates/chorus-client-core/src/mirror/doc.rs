@@ -7,6 +7,8 @@ use chorus_wire::per_user::{ExclusionDto, RatingDto, StarDto};
 use chorus_wire::playlists::{PlaylistDetail, PlaylistList};
 use chorus_wire::queue::QueueDto;
 use chorus_wire::settings::UserSettingsDto;
+/// The parity test applies the same function to the server's answers.
+pub use chorus_wire::sync::unsigned;
 
 use super::{MirrorError, Result, uid};
 
@@ -268,27 +270,6 @@ impl Doc {
         }
         .map_err(|e| MirrorError::Corrupt(format!("{}: {e}", self.key().kind().as_str())))?;
         Ok(unsigned(v).to_string())
-    }
-}
-
-/// `v` with every `…_url` string cut at its query: the signature (`?s=…&exp=…&sig=…`) expires,
-/// the path stays true. The parity test applies the same function to the server's answers.
-pub fn unsigned(v: serde_json::Value) -> serde_json::Value {
-    use serde_json::Value;
-    match v {
-        Value::Object(m) => Value::Object(
-            m.into_iter()
-                .map(|(k, v)| match v {
-                    Value::String(s) if k.ends_with("_url") => {
-                        let cut = s.split('?').next().unwrap_or_default().to_owned();
-                        (k, Value::String(cut))
-                    }
-                    v => (k, unsigned(v)),
-                })
-                .collect(),
-        ),
-        Value::Array(a) => Value::Array(a.into_iter().map(unsigned).collect()),
-        v => v,
     }
 }
 

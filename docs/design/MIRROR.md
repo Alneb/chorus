@@ -124,6 +124,19 @@ exhaustive `match`.
 
 A 404 deletes the document. The limits and retries are in [CLIENT-CORE](CLIENT-CORE.md#sync-engine).
 
+### Looking itself over
+
+A change says what was edited, and not every page that reads otherwise because of it: after merges and undone merges
+a page here could stay wrong. Once a day the client therefore compares every catalogue document with the server's
+by the sum of its content (`GET /api/sync/sums/{kind}`, [SYNC](SYNC.md#comparing-a-kept-copy)), and fetches again
+only those that differ, are missing, or are gone. The person's own lists are fetched with them.
+
+- Comparing runs beside the passes. The wrong documents are replaced between two passes, so an older page never
+  replaces a newer one.
+- A kind is compared only when the server and the app know the same fields. After an upgrade of one side it waits for
+  the other.
+- 10,000 songs are about 1 MB of sums in all. `sync/sums.rs` has the code.
+
 ## Reads
 
 `trait Reads` has one method for each read the mirror can answer, and returns the server's own type. `Api` implements it
@@ -192,5 +205,5 @@ mirror, changes the server, syncs again, and compares both for every id, with th
 
 ## Limitations
 
-- After rare edits in a row, such as merging songs and undoing an old merge, a mirror can differ from the server until
-  its next full copy [G-478].
+- After rare edits, such as undoing an old merge, a page can differ from the server's for up to a day, until the mirror
+  looks itself over.

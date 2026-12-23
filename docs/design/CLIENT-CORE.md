@@ -476,6 +476,7 @@ document must be in it exactly once, so a new route needs a row.
 | `snapshot_recordings` | `GET /api/sync/snapshot/recordings` | online | `snapshot_recordings` |
 | `snapshot_release_groups` | `GET /api/sync/snapshot/release-groups` | online | `snapshot_release_groups` |
 | `snapshot_releases` | `GET /api/sync/snapshot/releases` | online | `snapshot_releases` |
+| `split_copies` | `POST /api/library/recordings/{id}/copies/split` | online | `split_copies` |
 | `split_recording` | `POST /api/library/recordings/{id}/split` | online | `split_recording` |
 | `split_release` | `POST /api/library/releases/{id}/split` | online | `split_release` |
 | `split_release_group` | `POST /api/library/release-groups/{id}/split` | online | `split_release_group` |
@@ -486,6 +487,7 @@ document must be in it exactly once, so a new route needs a row.
 | `stream` | `GET /stream/{id}` | online | a signed URL the player or UI fetches |
 | `stream_copy` | `GET /stream/copies/{id}` | online | a signed URL the player or UI fetches |
 | `suspicious` | `GET /api/listens/suspicious` | online | `suspicious` |
+| `sync_sums` | `GET /api/sync/sums/{kind}` | online | `sync_sums` |
 | `tag_write` | `GET /api/tag-writes/{id}` | online | `tag_write` |
 | `tag_writes` | `GET /api/tag-writes` | online | `tag_writes` |
 | `moves` | `GET /api/moves` | online | — (browser only, or a person's own account action) |

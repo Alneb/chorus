@@ -2,6 +2,7 @@
 import type { Schemas } from "../api/client";
 import type { Track } from "../data";
 import { Equaliser, mixed } from "./effects";
+import { reaches } from "./onward";
 
 /** Codecs by what a browser calls them; the rest is asked for as Opus or MP3. */
 const TYPES: Partial<Record<Schemas["Codec"], string>> = {
@@ -227,9 +228,12 @@ export class Deck {
     this.#empty(this.#next);
   }
 
-  seek(ms: number): void {
+  /** `false`: the song can't be sought that far, as it was still being made when it was asked for. */
+  seek(ms: number): boolean {
     this.#settle();
-    this.#now.sound.currentTime = ms / 1000;
+    const { sound } = this.#now;
+    sound.currentTime = ms / 1000;
+    return sound.readyState < HTMLMediaElement.HAVE_METADATA || reaches(sound.seekable, ms);
   }
 
   /** `percent` as the ear hears it, times the song's level. */

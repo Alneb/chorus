@@ -4,7 +4,7 @@
 
 use crate::support;
 use chorus_client_core::api::Api;
-use chorus_client_core::mirror::{DocKey, DocKind, Mirror};
+use chorus_client_core::mirror::{Doc, DocKey, DocKind, Mirror};
 use chorus_client_core::reads::{ReadError, Reads};
 use chorus_client_core::sync::{SnapshotKind, SnapshotProgress, SyncEngine};
 use chorus_domain::audio::Codec;
@@ -204,6 +204,63 @@ async fn the_mirror_follows_the_server() {
     old = state.shapes.unwrap();
     old[0] += 1;
     assert!(shaped(state.shape, Some(old)).await.0);
+}
+
+/// A page that changed without a change naming it stayed as it was until the next full copy [G-478]. Compared
+/// with the server, a wrong page, a missing one and one that is gone there are found, and only those.
+#[tokio::test]
+async fn a_mirror_that_strayed_is_found_out_and_put_right() {
+    let server = support::start().await;
+    let api = server.api();
+    let list = api.create_playlist("night bus", None).await.unwrap().id;
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let engine = SyncEngine::new(server.api(), mirror.clone());
+    assert!(!engine.look_over_due().await.unwrap(), "nothing copied yet, nothing to compare");
+    engine.pass().await.unwrap();
+    assert!(!engine.look_over_due().await.unwrap(), "just copied whole");
+    assert!(engine.look_over().await.unwrap().is_empty(), "both sides sum alike");
+
+    let (first, second) = (server.tracks[0].1, server.tracks[1].1);
+    let right = mirror.recording(first).await.unwrap();
+    let (mut wrong, mut foreign) = (right.clone(), right.clone());
+    wrong.title = "Archangle".into();
+    foreign.id = chorus_domain::id::Uid::from_u128(77);
+    let mut renamed = mirror.playlist(list).await.unwrap();
+    renamed.playlist.name = "day bus".into();
+    let before = mirror.counts().await.unwrap();
+    let mut tx = mirror.write().await.unwrap();
+    tx.put_many(&[Doc::Recording(wrong), Doc::Recording(foreign), Doc::Playlist(renamed)]).await.unwrap();
+    tx.delete(DocKey::Copies(second)).await.unwrap();
+    tx.set_checked_at(1).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(engine.pass().await.unwrap().refetched, 0, "no change says so");
+    assert!(engine.look_over_due().await.unwrap());
+
+    let found = engine.look_over().await.unwrap();
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert_eq!(engine.mend(found).await.unwrap(), 4, "and the playlist, which comes with every look");
+    assert_eq!(mirror.recording(first).await.unwrap(), right);
+    assert_eq!(mirror.playlist(list).await.unwrap().playlist.name, "night bus");
+    assert_eq!(mirror.counts().await.unwrap(), before);
+    assert!(engine.look_over().await.unwrap().is_empty());
+    assert!(!engine.look_over_due().await.unwrap());
+
+    // What wasn't sent yet stays: a playlist made here is no playlist the server deleted.
+    let (made, op) = chorus_client_core::writes::Op::create_playlist("offline".to_owned());
+    chorus_client_core::writes::Writes::new(mirror.clone()).queue(op).await.unwrap();
+    engine.mend(engine.look_over().await.unwrap()).await.unwrap();
+    assert_eq!(mirror.playlist(made).await.unwrap().playlist.name, "offline");
+
+    // Copied in another form than the server's of now, the sums would all differ and say nothing.
+    let state = mirror.state().await.unwrap();
+    let mut old = state.shapes.unwrap();
+    old[4] += 1;
+    let mut tx = mirror.write().await.unwrap();
+    tx.set_shape(state.shape, Some(old)).await.unwrap();
+    tx.delete(DocKey::Recording(first)).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(engine.look_over().await.unwrap().is_empty());
 }
 
 #[tokio::test]

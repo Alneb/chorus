@@ -44,7 +44,7 @@ Choose **Correct it…** in its menu. Which parts the page has depends on what y
 | **Editions** | Press **Another album** beside one that doesn't belong |
 | **Songs** | Press **That is another recording** when a song isn't the one on the other albums |
 | **Hide it from everybody** | Take it out of the lists without deleting the file |
-| **Files and streams** | See what it plays from |
+| **Files and streams** | See what it plays from. Press **That is another song** beside a file or stream that plays the wrong one, and say what it is |
 | **What the sources say** | Take a fact from an outside source with **Use this**, or choose the right entry with **Look it up…** |
 | **Tags in the files** | See [below](#write-tags-into-the-files) |
 | **Changes** | What was changed here, with **Undo** |
@@ -118,4 +118,3 @@ If chorus may not write to the music folders, tags can't be written and files ca
 
 ## Limitations
 - Two different artists of the same name can't be separated yet [G-021].
-- Two files that chorus takes for the same song can't be separated from each other on one album [G-022].

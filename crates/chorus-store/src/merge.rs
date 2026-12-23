@@ -282,7 +282,7 @@ mod edit;
 pub use edit::Edit;
 #[path = "separate.rs"]
 mod separate;
-pub use separate::Separate;
+pub use separate::{Separate, SeparateCopies};
 #[path = "playlist_journal.rs"]
 mod playlist_journal;
 #[path = "reject.rs"]

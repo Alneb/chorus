@@ -92,12 +92,30 @@ async fn half(headers: HeaderMap) -> Response {
     (StatusCode::PARTIAL_CONTENT, [(header::CONTENT_RANGE, range)], song()[..30_000].to_vec()).into_response()
 }
 
+/// The first 30,000 bytes of the song; then it is away for three requests.
+async fn away(State(asked): State<Asked>, headers: HeaderMap) -> Response {
+    let Some(ByteRange::From { start, .. }) =
+        headers.get(header::RANGE).and_then(|r| ByteRange::parse(r.to_str().unwrap()))
+    else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let start = usize::try_from(start).unwrap();
+    let end = match asked.fetch_add(1, Ordering::SeqCst) {
+        0 => 30_000,
+        1..=3 => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        _ => LEN,
+    };
+    let range = format!("bytes {start}-{}/{LEN}", end - 1);
+    (StatusCode::PARTIAL_CONTENT, [(header::CONTENT_RANGE, range)], song()[start..end].to_vec()).into_response()
+}
+
 async fn serve(asked: Asked) -> String {
     let app = Router::new()
         .route("/untold", get(untold))
         .route("/half", get(half))
         .route("/another", get(|| async { vec![7u8; LEN + 5_000] }))
         .route("/cut", get(cut))
+        .route("/away", get(away))
         .route("/gone", get(|| async { StatusCode::FORBIDDEN }))
         .route("/whole", get(|| async { song() }))
         .with_state(asked);
@@ -144,7 +162,7 @@ impl StreamProvider for Urls {
             })
         })
     }
-    fn forget(&self, _: &StreamRef) {
+    fn forget(&self, _: &StreamRef, _: &str) {
         self.forgotten.fetch_add(1, Ordering::SeqCst);
     }
     fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
@@ -241,4 +259,26 @@ async fn two_files_are_never_joined_into_one_song() {
     assert_eq!(read(same).await.unwrap(), song());
     let other = open(half, format!("{base}/another"), ByteRange::WHOLE).await.unwrap();
     assert!(read(other).await.is_err());
+}
+
+/// A server that is away for a moment in the middle of a song costs a wait, not the song.
+#[tokio::test]
+async fn a_song_waits_for_a_server_that_is_away_for_a_moment() {
+    let asked = Asked::default();
+    let url = format!("{}/away", serve(asked.clone()).await);
+    let o = open(url.clone(), url, ByteRange::WHOLE).await.unwrap();
+    assert_eq!(read(o).await.unwrap(), song());
+    assert_eq!(asked.load(Ordering::SeqCst), 5);
+}
+
+/// The provider is asked for one fresh address, not for one after another.
+#[tokio::test]
+async fn an_address_that_is_refused_again_is_not_resolved_over_and_over() {
+    let base = serve(Asked::default()).await;
+    let (first, then) = (format!("{base}/half"), format!("{base}/gone"));
+    let p = Arc::new(Urls { first, then, forgotten: AtomicUsize::new(0), available_at: None });
+    let r: StreamRef = "ytmusic:4IJI6soiQhI".parse().unwrap();
+    let audio = RemoteAudio::resolve(p.clone(), fetch::client().unwrap(), &r).await.unwrap();
+    assert!(read(audio.open(ByteRange::WHOLE).await.unwrap()).await.is_err());
+    assert_eq!(p.forgotten.load(Ordering::SeqCst), 1);
 }

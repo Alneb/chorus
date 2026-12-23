@@ -12,6 +12,7 @@ use chorus_domain::entity::{Playlist, Release};
 use chorus_domain::id::{CopyUid, PlaylistUid, ReleaseUid, TrackUid, Uid, UserId};
 use chorus_domain::scope::{Scope, StreamScope};
 use chorus_domain::time::UnixMs;
+use chorus_services::art::marks::Shows;
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_services::stream_status::{Phase, Viewer};
 use chorus_wire::streams::{StreamActivityDto, StreamPhaseDto, StreamsDto};
@@ -89,13 +90,20 @@ impl Urls {
         self.guest
     }
 
-    /// `None` as well for what a guest may not open ([`check_signed`] refuses it too).
+    /// `None` as well for what a guest may not open ([`check_signed`] refuses it too), and for the cover of an
+    /// edition that has none. A cover's `v` is another one when the picture is.
     pub(crate) fn signed<T>(&self, state: &ApiState, kind: SignedKind, id: Uid<T>) -> Option<String> {
         if self.guest.is_some() && !matches!(kind, SignedKind::Stream) {
             return None;
         }
         let signer = self.signer.as_ref()?;
-        Some(signed_path(&state.key, &kind.resource(id), signer, kind.expiry(self.now)))
+        let shows = if kind == SignedKind::Cover { state.art.shows(id.cast()) } else { Shows::Unknown };
+        let mark = match shows {
+            Shows::Nothing => return None,
+            Shows::Unknown => String::new(),
+            Shows::Picture(mark) => format!("&v={mark}"),
+        };
+        Some(signed_path(&state.key, &kind.resource(id), signer, kind.expiry(self.now)) + &mark)
     }
 }
 
@@ -338,7 +346,7 @@ async fn respond(planned: Result<playback::Planned, PlaybackError>, what: &'stat
     match planned {
         Ok(planned) => playback::http::respond(planned, req).await,
         Err(PlaybackError::NotFound) => ApiError::NotFound(what).into_response(),
-        Err(PlaybackError::Stream(e)) => {
+        Err(e @ (PlaybackError::Stream(_) | PlaybackError::NoAnswer(_))) => {
             warn!("no stream from the provider: {e}");
             ApiError::Upstream(e.to_string()).into_response()
         }
@@ -358,7 +366,8 @@ pub(crate) fn no_picture(what: &'static str) -> Response {
     answer
 }
 
-/// `GET /cover/{album}?s&exp&sig`.
+/// `GET /cover/{album}?s&exp&sig`. `v` in the address is only there to make it another one when the picture
+/// changes.
 #[utoipa::path(get, path = "/cover/{id}", tag = "media", params(("id" = ReleaseUid, Path), Signed), security(()),
     responses((status = 200, description = "the cover image", content_type = "image/*"),
         (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]

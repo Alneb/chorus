@@ -12,7 +12,10 @@
 //!   ffmpeg finishes successfully (`.part` → rename), so a cut-off transcode never poisons the
 //!   cache. Streams that start at an offset (`timeOffset`) are not cached.
 //! * Whoever asks for a transcode that is being made reads along from its `.part`: one ffmpeg per entry,
-//!   and it waits for nobody ([`follow`]).
+//!   and it waits for nobody ([`follow`]). A transcode that is done within [`WHOLE_SOON`] is waited for instead,
+//!   as only a whole one can be sought in ([`Transcoder::under_way`]).
+//! * A provider's stream is fetched by the server itself and handed to ffmpeg piece by piece
+//!   ([`Transcoder::open_fed`]): the fetch survives what ffmpeg alone doesn't (an expired address, a cut).
 //! * After each new entry the cache is trimmed to its byte budget, least recently used first
 //!   (hits refresh the file's mtime).
 
@@ -22,12 +25,14 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
+use bytes::Bytes;
 use chorus_domain::audio::{AudioClass, Codec};
 use chorus_domain::stream::ProviderId;
 use thiserror::Error;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
-use tokio::process::{Child, ChildStderr, ChildStdout, Command};
+use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::{mpsc, watch};
 use tracing::{debug, info, warn};
 
@@ -157,6 +162,14 @@ impl Source<'_> {
     }
 }
 
+/// Audio that comes in pieces, for ffmpeg to read from a pipe.
+#[derive(Debug)]
+pub struct Fed {
+    pub body: mpsc::Receiver<std::io::Result<Bytes>>,
+    /// How many bytes come, when that is known.
+    pub bytes: Option<u64>,
+}
+
 /// Identity of the source, so an edited file never serves a stale transcode.
 #[derive(Debug, Clone, Copy)]
 pub struct SourceKey<'a> {
@@ -189,6 +202,8 @@ pub struct Transcoder {
     making: Making,
     /// Held while a file is made [`Self::like_a_stream`]: a player asks for several pieces of a song at once.
     copying: Arc<tokio::sync::Mutex<()>>,
+    /// As much for [`Self::remux`], song by song: its provider may be slow.
+    remuxing: Arc<disk_cache::Turns>,
 }
 
 impl Transcoder {
@@ -205,7 +220,14 @@ impl Transcoder {
         let cache_dir = cache_dir.into();
         std::fs::create_dir_all(&cache_dir).map_err(TranscodeError::Cache)?;
         let budget = Arc::new(disk_cache::Budget::new(cache_dir.clone(), budget_bytes, "transcode"));
-        Ok(Self { ffmpeg: ffmpeg.into(), cache_dir, budget, making: Making::default(), copying: Arc::default() })
+        Ok(Self {
+            ffmpeg: ffmpeg.into(),
+            cache_dir,
+            budget,
+            making: Making::default(),
+            copying: Arc::default(),
+            remuxing: Arc::default(),
+        })
     }
 
     fn cache_path(&self, key: SourceKey<'_>, p: Profile) -> PathBuf {
@@ -238,6 +260,10 @@ impl Transcoder {
     /// Make [`Self::remuxed`].
     pub async fn remux(&self, source: Source<'_>, key: SourceKey<'_>) -> Result<PathBuf, TranscodeError> {
         let entry = self.entry(key, &["remux"], "m4a");
+        let _turn = self.remuxing.take(key.path).await;
+        if let Some(done) = hit(entry.clone()) {
+            return Ok(done);
+        }
         self.made(entry, source, &["-c", "copy"], &["-movflags", "+faststart", "-f", "mp4"]).await
     }
 
@@ -330,6 +356,24 @@ impl Transcoder {
         Err(TranscodeError::Remux(chorus_providers::http::clip(&hide_urls(&why))))
     }
 
+    /// The transcode of `key` if somebody has it already or is having it made. Whoever asks for one in the making is
+    /// often a player that asks again because it couldn't seek in the first answer: a whole file is worth a
+    /// short wait ([`WHOLE_SOON`]); past that they read along.
+    pub async fn under_way(&self, key: SourceKey<'_>, profile: Profile) -> Option<TranscodeStream> {
+        let entry = self.cache_path(key, profile);
+        if let Some(done) = hit(entry.clone()) {
+            return Some(TranscodeStream::Cached(done));
+        }
+        let (part, mut grown) = self.making.join(&entry)?;
+        // Its sender goes when the entry is in its place, or when the transcode broke off.
+        if tokio::time::timeout(WHOLE_SOON, async { while grown.changed().await.is_ok() {} }).await.is_ok() {
+            return hit(entry).map(TranscodeStream::Cached);
+        }
+        let (tx, rx) = mpsc::channel(16);
+        tokio::spawn(follow(tokio::fs::File::from_std(part), 0, grown, tx));
+        Some(TranscodeStream::Live(rx))
+    }
+
     /// Open a transcode of `source` to `profile`, from `offset_secs` if given.
     pub fn open(
         &self,
@@ -337,6 +381,31 @@ impl Transcoder {
         key: SourceKey<'_>,
         profile: Profile,
         offset_secs: Option<u32>,
+    ) -> Result<TranscodeStream, TranscodeError> {
+        self.begin(key, profile, offset_secs, |cmd| source.input(cmd), None)
+    }
+
+    /// As [`Self::open`], of audio that comes in pieces. One that breaks off ends the transcode with an error.
+    pub fn open_fed(
+        &self,
+        fed: Fed,
+        key: SourceKey<'_>,
+        profile: Profile,
+        offset_secs: Option<u32>,
+    ) -> Result<TranscodeStream, TranscodeError> {
+        let pipe = |cmd: &mut Command| {
+            cmd.args(["-i", "pipe:0"]);
+        };
+        self.begin(key, profile, offset_secs, pipe, Some(fed))
+    }
+
+    fn begin(
+        &self,
+        key: SourceKey<'_>,
+        profile: Profile,
+        offset_secs: Option<u32>,
+        input: impl FnOnce(&mut Command),
+        fed: Option<Fed>,
     ) -> Result<TranscodeStream, TranscodeError> {
         let offset = offset_secs.filter(|s| *s > 0);
         let cached = self.cache_path(key, profile);
@@ -356,23 +425,29 @@ impl Transcoder {
 
         let mut cmd = Command::new(&self.ffmpeg);
         cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
-        if let Some(s) = offset {
-            cmd.args(["-ss", &s.to_string()]);
+        let skip = offset.map(|s| ["-ss".to_owned(), s.to_string()]).into_iter().flatten();
+        // A pipe can't be sought in: what lies before is decoded and dropped.
+        if fed.is_some() {
+            input(&mut cmd);
+            cmd.args(skip);
+        } else {
+            cmd.args(skip);
+            input(&mut cmd);
         }
-        source.input(&mut cmd);
         cmd.args(["-map", "0:a:0", "-vn", "-map_metadata", "-1"]);
         let bitrate = format!("{}k", profile.kbps);
         match profile.format {
             StreamFormat::Opus => cmd.args(["-c:a", "libopus", "-b:a", &bitrate, "-f", "ogg", "-"]),
             StreamFormat::Mp3 => cmd.args(["-c:a", "libmp3lame", "-b:a", &bitrate, "-f", "mp3", "-"]),
         };
-        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+        let stdin = if fed.is_some() { Stdio::piped() } else { Stdio::null() };
+        cmd.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         let child =
             cmd.spawn().map_err(|e| TranscodeError::Spawn { ffmpeg: self.ffmpeg.display().to_string(), source: e })?;
         info!(source = key.path, format = %profile.format, kbps = profile.kbps, offset = offset.unwrap_or(0), "transcoding");
 
         let keep = offset.is_none().then(|| Keep::new(cached, Arc::clone(&self.budget), &self.making));
-        tokio::spawn(pump(child, tx, keep));
+        tokio::spawn(pump(child, fed, tx, keep));
         Ok(TranscodeStream::Live(rx))
     }
 }
@@ -382,9 +457,9 @@ struct Keep {
     part: disk_cache::Part,
     entry: PathBuf,
     budget: Arc<disk_cache::Budget>,
-    grown: watch::Sender<Grown>,
-    /// Only for what its drop does, after the last use of the others.
+    /// Only for what its drop does: off the list before `grown` goes, which tells those who wait that it is over.
     _listed: Listed,
+    grown: watch::Sender<Grown>,
 }
 
 impl Keep {
@@ -396,7 +471,7 @@ impl Keep {
         if std::fs::File::create(&part.0).is_ok() {
             making.with(|all| all.insert(entry.clone(), (part.0.clone(), grown.subscribe())));
         }
-        Self { part, entry, budget, grown, _listed: listed }
+        Self { part, entry, budget, _listed: listed, grown }
     }
 }
 
@@ -474,6 +549,9 @@ fn broke_off() -> std::io::Error {
     std::io::Error::other("the transcode ended early")
 }
 
+/// How long somebody waits for a transcode in the making to be whole.
+const WHOLE_SOON: Duration = Duration::from_secs(10);
+
 /// How much is read and sent at once.
 const PIECE: usize = 64 * 1024;
 
@@ -482,10 +560,31 @@ type Sender = mpsc::Sender<Result<Vec<u8>, std::io::Error>>;
 /// Who listens to a live transcode, by chunks. `None` once they left.
 type Listener = Option<Sender>;
 
+/// Give ffmpeg its input. Whether that was all of it: an ffmpeg whose input just ends takes the piece for the song.
+async fn feed(mut to: ChildStdin, mut fed: Fed) -> bool {
+    let mut left = fed.bytes;
+    while let Some(piece) = fed.body.recv().await {
+        let piece = match piece {
+            Ok(p) => p,
+            Err(e) => {
+                warn!("the stream that is transcoded broke off: {e}");
+                return false;
+            }
+        };
+        // It stopped reading: how it ends says why.
+        if to.write_all(&piece).await.is_err() {
+            return true;
+        }
+        left = left.map(|l| l.saturating_sub(piece.len() as u64));
+    }
+    left.is_none_or(|l| l == 0)
+}
+
 /// Pass ffmpeg's output to the listener and the cache until it ends. One that fails ends the stream
 /// with an error, so nobody takes the piece for the whole song.
-async fn pump(mut child: Child, to: Sender, keep: Option<Keep>) {
+async fn pump(mut child: Child, fed: Option<Fed>, to: Sender, keep: Option<Keep>) {
     let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else { return };
+    let fed = fed.zip(child.stdin.take()).map(|(fed, stdin)| tokio::spawn(feed(stdin, fed)));
     // Read while it runs: a full pipe would stop ffmpeg for good.
     let said = tokio::spawn(first_words(stderr));
     let mut file = match &keep {
@@ -497,8 +596,13 @@ async fn pump(mut child: Child, to: Sender, keep: Option<Keep>) {
     if !ended {
         let _ = child.start_kill();
     }
-    let ok = child.wait().await.is_ok_and(|s| s.success()) && ended;
-    if ended && !ok {
+    let done = child.wait().await.is_ok_and(|s| s.success()) && ended;
+    let ok = done
+        && match fed {
+            Some(all) => all.await.unwrap_or(false),
+            None => true,
+        };
+    if ended && !done {
         let said = said.await.unwrap_or_default();
         warn!(stderr = %hide_urls(said.trim()), "ffmpeg failed; nothing cached");
     }
@@ -638,7 +742,7 @@ mod tests {
     /// Everything the listener gets, once the transcode is over; `false`: it ended with an error.
     async fn heard(child: Child, keep: Option<Keep>) -> (Vec<u8>, bool) {
         let (tx, mut rx) = mpsc::channel(16);
-        let running = tokio::spawn(pump(child, tx, keep));
+        let running = tokio::spawn(pump(child, None, tx, keep));
         let (mut bytes, mut whole) = (Vec::new(), true);
         while let Some(piece) = rx.recv().await {
             match piece {
@@ -657,7 +761,7 @@ mod tests {
         let (tx, rx) = mpsc::channel(16);
         drop(rx);
         // Never ends by itself, and nothing is cached (an offset): it must be stopped.
-        tokio::time::timeout(SOON, pump(script("exec yes"), tx, None)).await.expect("ffmpeg was left running");
+        tokio::time::timeout(SOON, pump(script("exec yes"), None, tx, None)).await.expect("ffmpeg was left running");
     }
 
     #[tokio::test]
@@ -701,7 +805,7 @@ mod tests {
                 script(&format!("head -c 3000000 /dev/zero; read go < '{}'; {end}", dir.path().join("go").display()));
             std::process::Command::new("mkfifo").arg(dir.path().join("go")).status().unwrap();
             let (tx, mut slow) = mpsc::channel(16);
-            let running = tokio::spawn(pump(song, tx, Some(keep)));
+            let running = tokio::spawn(pump(song, None, tx, Some(keep)));
 
             let (part, grown) = making.join(&entry).expect("it is being made");
             let (tx, mut late) = mpsc::channel(16);
@@ -729,6 +833,54 @@ mod tests {
                 }
             }
             assert_eq!((got, fine), (3_000_000, whole));
+        }
+    }
+
+    /// A stream that breaks off in the middle must not pass for a whole song, though ffmpeg is content with it.
+    #[tokio::test]
+    async fn a_transcode_of_a_stream_that_broke_off_is_an_error_and_not_kept() {
+        for (last, bytes, whole) in [(None, 8, true), (Some("cut"), 8, false), (None, 9, false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut cmd = Command::new("cat");
+            cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+            let (feeds, body) = mpsc::channel(4);
+            for half in ["half", "half"] {
+                feeds.send(Ok(Bytes::from(half))).await.unwrap();
+            }
+            if let Some(why) = last {
+                feeds.send(Err(std::io::Error::other(why))).await.unwrap();
+            }
+            drop(feeds);
+            let (tx, mut rx) = mpsc::channel(16);
+            pump(cmd.spawn().unwrap(), Some(Fed { body, bytes: Some(bytes) }), tx, Some(keep(dir.path()))).await;
+            let (mut got, mut fine) = (Vec::new(), true);
+            while let Some(piece) = rx.recv().await {
+                match piece {
+                    Ok(b) => got.extend(b),
+                    Err(_) => fine = false,
+                }
+            }
+            assert_eq!((got.as_slice(), fine), (b"halfhalf".as_slice(), whole));
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), usize::from(whole));
+        }
+    }
+
+    /// Whoever asks again while it is made gets a file, in which they can seek.
+    #[tokio::test]
+    async fn a_transcode_nearly_done_is_waited_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap();
+        let key = SourceKey { path: "song", size: 1, mtime_ms: 1 };
+        let p = Profile::new(StreamFormat::Opus, 64);
+        assert!(t.under_way(key, p).await.is_none(), "nobody makes it");
+        for (sh, whole) in [("printf song; sleep 0.2", true), ("printf so; sleep 0.2; exit 1", false)] {
+            let entry = t.cache_path(key, p);
+            let keep = Keep::new(entry.clone(), Arc::clone(&t.budget), &t.making);
+            let (tx, _rx) = mpsc::channel(16);
+            tokio::spawn(pump(script(sh), None, tx, Some(keep)));
+            let got = tokio::time::timeout(SOON, t.under_way(key, p)).await.unwrap();
+            assert_eq!(matches!(got, Some(TranscodeStream::Cached(_))), whole, "{sh}");
+            let _ = std::fs::remove_file(entry);
         }
     }
 

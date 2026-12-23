@@ -427,3 +427,31 @@ async fn real_library_cover_counts() {
     println!("still without a cover ({}): {none:?}", none.len());
     assert!(albums.len() > 100, "a real library has hundreds of releases");
 }
+
+/// The mark follows the picture shown: another one, one beside it alone, and none at all.
+#[tokio::test]
+async fn the_mark_of_a_cover_changes_with_the_picture() {
+    let (store, dir) = store_with_lib().await;
+    let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+    add_file(&store, &file("Untrue/1.opus", "Archangel", 1, Codec::Opus)).await;
+    let folder = dir.path().join("lib/Untrue");
+    std::fs::create_dir_all(&folder).unwrap();
+    let uid = store.cover_marks().await.unwrap()[0].uid;
+    assert_eq!(art.shows(uid), marks::Shows::Unknown);
+    let look = async || {
+        let changed = marks::look(&store, &art, store.cover_marks().await.unwrap()).await.unwrap();
+        (changed, art.shows(uid))
+    };
+    assert_eq!(look().await, (1, marks::Shows::Nothing));
+    assert_eq!(look().await, (0, marks::Shows::Nothing));
+    std::fs::write(folder.join("cover.png"), png(8, 8, 1)).unwrap();
+    let (changed, first) = look().await;
+    assert!(changed == 1 && matches!(first, marks::Shows::Picture(_)), "{first:?}");
+    std::fs::write(folder.join("cover.png"), png(9, 9, 2)).unwrap();
+    let (changed, second) = look().await;
+    assert!(changed == 1 && matches!(second, marks::Shows::Picture(_)) && second != first, "{second:?}");
+    // After a restart it is known without looking.
+    let again = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+    marks::load(&store, &again).await.unwrap();
+    assert_eq!(again.shows(uid), second);
+}

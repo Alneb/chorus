@@ -95,5 +95,8 @@ async fn a_snapshot_page_runs_the_same_statements_for_one_item_as_for_all() {
         assert!(n >= 3, "{kind}: the page holds several items ({n})");
         assert!(one > 0, "{kind}: the counter sees sqlx's statements");
         assert_eq!(all, one, "{kind}: {n} items ran {all} statements, one item {one}: a per-item query is back");
+        // Their sums are the same pages, read by the same statements.
+        let (sums, summed) = statements(&format!("/api/sync/sums/{kind}?limit=500")).await;
+        assert_eq!((sums, summed), (all, n), "{kind}: the sums");
     }
 }

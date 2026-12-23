@@ -259,8 +259,7 @@ impl Covers {
 
     fn shown_named(&self, name: &str) -> Option<Shown> {
         let path = EXTENSIONS.iter().map(|ext| self.dir.join(format!("{name}.{ext}"))).find(|p| p.is_file())?;
-        let age = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?.elapsed().unwrap_or_default();
-        Some(Shown { path, stale: age > SHOWN_FOR })
+        Some(Shown { stale: is_old(&path), path })
     }
 
     /// A picture of `edition` there is without the server: at `edge` if it was shown so, else the
@@ -288,12 +287,19 @@ impl Covers {
         }
     }
 
-    /// The cover's file, undecoded: from the cache, else from the server (then cached).
+    /// The cover's file, undecoded: from the cache, else from the server (then cached). One kept for long is
+    /// asked for again meanwhile, as in [`Self::sized`].
     /// `Ok(None)`: there is none.
     pub async fn file(&self, of: Of) -> Result<Option<(PathBuf, Source)>, CoverError> {
-        if let Some(p) = self.cached(of)? {
-            return Ok(Some((p, Source::Disk)));
+        if let Some(path) = self.cached(of)? {
+            let this = self.clone();
+            let bring = async move { this.bring(of).await.map(|b| b.map(|(path, _)| path)) };
+            return Ok(Some((renewed(&Shown { stale: is_old(&path), path }, bring), Source::Disk)));
         }
+        self.bring(of).await
+    }
+
+    async fn bring(&self, of: Of) -> Result<Option<(PathBuf, Source)>, CoverError> {
         let none = self.none_path(of);
         if believed(&none) {
             return Ok(None);
@@ -306,9 +312,8 @@ impl Covers {
         // Never cache what isn't an image (an HTML error page from a proxy): a decode error, so
         // the caller retries later instead of drawing nothing for good.
         let ext = extension(&b).ok_or_else(|| CoverError::Decode(of, "not a picture".into()))?;
-        let p = self.dir.join(format!("{of}.{ext}"));
-        write_atomically(&p, &b)?;
-        Ok(Some((p, Source::Server)))
+        self.keep_named(&of.to_string(), &b)?;
+        Ok(Some((self.dir.join(format!("{of}.{ext}")), Source::Server)))
     }
 
     /// Logs (debug) where it came from and how long each step took.
@@ -356,6 +361,12 @@ impl Covers {
             None => Ok(None),
         }
     }
+}
+
+/// Whether the server was last asked for the picture at `path` longer ago than [`SHOWN_FOR`].
+fn is_old(path: &Path) -> bool {
+    let asked = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    asked.and_then(|t| t.elapsed().ok()).is_some_and(|age| age > SHOWN_FOR)
 }
 
 /// The picture `shown`, which `bring` replaces when it is stale. Counted as asked for from the start, so that a

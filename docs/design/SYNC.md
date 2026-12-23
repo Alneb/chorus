@@ -64,6 +64,14 @@ result.
 Each item is what the route of that one entity answers. `limit` is 100 by default and 500 at most. `after` takes the
 `next` of the page before, which is absent on the last page. The first page also gives a `total` for a progress display.
 
+### Comparing a kept copy
+
+`GET /api/sync/sums/{kind}?after=&limit=` answers every document of one kind as `{id, sum}`, in the pages of the snapshot.
+`kind` is `release-groups`, `releases`, `artists`, `recordings` or `recording-copies`. The sum is 32-bit FNV-1a over the
+document's content: its fields in the order of their names, without those that are null, without the signatures of URLs, and
+fractions to a thousandth (`chorus_wire::sync::sum`). A client whose document sums otherwise fetches it again. Compare only
+while `shapes` says that both sides know the same fields.
+
 ### When a cursor is reset
 
 | Reason | How it is noticed |

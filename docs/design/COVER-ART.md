@@ -99,7 +99,7 @@ a cover then has at most five entries in the cache.
 
 | Route | Serves | A client may keep it |
 |---|---|---|
-| `GET /cover/{id}` | An edition's cover; the address is signed | Until the signature ends |
+| `GET /cover/{id}` | An edition's cover; the address is signed. `v=` changes with the picture | Until the signature ends |
 | `GET /cover/playlist/{id}` | A playlist's picture; signed | Until the signature ends |
 | `GET /artist-image/{id}` | An artist's picture; signed. `v=` changes with the picture | Until the signature ends |
 | `GET /cover/found/{token}` | A picture of something outside the library | One week |
@@ -107,9 +107,23 @@ a cover then has at most five entries in the cache.
 
 The signed routes answer a 404 that a client may keep for an hour when there is no picture.
 
+### When a cover changes
+
+The server keeps a mark for the cover of each edition (`release.cover_mark`), made from the pictures the edition could
+show, in their order. The mark is the `v=` of the address.
+
+- The marks of an album are made again a few seconds after it changes, and all of them at the start and every hour. The
+  hourly look finds a new `cover.jpg` that no scan saw. It opens no audio file.
+- **Another picture** gives another address, and clients hear that the album changed.
+- **No picture** gives no address: `cover_url` is empty, and nobody asks. When one is found later, clients hear that the
+  album and its songs changed.
+- An edition nobody looked at yet has an address without `v=`.
+- An app that keeps covers by the album, such as the Android app, asks once a day whether a kept one is still right.
+
+An address still ends with its signature, once a week, so a browser fetches a cover again after that at the latest.
+
 ## Limitations
 
 - An album's cover can't be chosen in chorus: put `cover.jpg` in its folder or a picture in the files' tags.
-- Cover addresses aren't derived from their content, so clients can't keep them for good [G-101].
-- Clients ask for covers that don't exist, because a listing doesn't say that there is none [G-406].
-- An embedded picture that changed isn't found until the file is scanned again [G-407].
+- An embedded picture that changed isn't found until the file is scanned again, which happens as files change unless
+  `--watch` is off [G-407].

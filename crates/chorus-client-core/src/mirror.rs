@@ -64,7 +64,7 @@ pub type Result<T, E = MirrorError> = std::result::Result<T, E>;
 pub type Shapes = [i64; 7];
 
 /// Where the sync engine is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SyncState {
     /// The last change seq applied; `None` until the first snapshot finished.
     pub cursor: Option<i64>,
@@ -78,6 +78,8 @@ pub struct SyncState {
     pub shapes: Option<Shapes>,
     /// When the last sync pass completed (Unix ms).
     pub synced_at: Option<i64>,
+    /// When it was last compared with the server, or copied whole (Unix ms).
+    pub checked_at: Option<i64>,
 }
 
 /// The mirror database.
@@ -144,10 +146,11 @@ impl Mirror {
     }
 
     pub async fn state(&self) -> Result<SyncState> {
-        let row =
-            sqlx::query("SELECT cursor, snapshot_from, synced_at, mark, shape, shapes FROM sync_state WHERE id = 1")
-                .fetch_one(&self.pool)
-                .await?;
+        let row = sqlx::query(
+            "SELECT cursor, snapshot_from, synced_at, mark, shape, shapes, checked_at FROM sync_state WHERE id = 1",
+        )
+        .fetch_one(&self.pool)
+        .await?;
         Ok(SyncState {
             cursor: row.try_get(0)?,
             snapshot_from: row.try_get(1)?,
@@ -155,6 +158,7 @@ impl Mirror {
             mark: row.try_get(3)?,
             shape: row.try_get(4)?,
             shapes: row.try_get::<Option<String>, _>(5)?.and_then(|s| serde_json::from_str(&s).ok()),
+            checked_at: row.try_get(6)?,
         })
     }
 
@@ -266,6 +270,36 @@ impl Mirror {
             }
         }
         Ok(found)
+    }
+
+    /// The documents of `kind` after `after` (`""`: the first), at most `limit`, each with the sum of its content
+    /// ([`chorus_wire::sync::sum`]).
+    pub(crate) async fn sums(&self, kind: DocKind, after: &str, limit: u32) -> Result<Vec<(String, u32)>> {
+        let rows = sqlx::query("SELECT id, body FROM doc WHERE kind = ? AND id > ? ORDER BY id LIMIT ?")
+            .bind(kind.as_str())
+            .bind(after)
+            .bind(limit)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter()
+            .map(|r| {
+                let (id, body): (String, &str) = (r.try_get(0)?, r.try_get(1)?);
+                // One that can't be read is as wrong as one that reads otherwise: it is fetched again.
+                let sum = serde_json::from_str(body).map_or(0, |v| chorus_wire::sync::sum(&v));
+                Ok((id, sum))
+            })
+            .collect()
+    }
+
+    /// Whether `doc` reads otherwise than what is kept under its key.
+    pub(crate) async fn differs(&self, doc: &Doc) -> Result<bool> {
+        let key = doc.key();
+        let kept: Option<String> = sqlx::query_scalar("SELECT body FROM doc WHERE kind = ? AND id = ?")
+            .bind(key.kind().as_str())
+            .bind(key.id())
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(kept.as_deref() != Some(doc.body()?.as_str()))
     }
 
     pub async fn has(&self, key: DocKey) -> Result<bool> {
@@ -464,6 +498,12 @@ impl MirrorTx {
         Ok(())
     }
 
+    /// The documents were compared with the server's at `at` (Unix ms).
+    pub async fn set_checked_at(&mut self, at: i64) -> Result<()> {
+        sqlx::query("UPDATE sync_state SET checked_at = ? WHERE id = 1").bind(at).execute(&mut *self.tx).await?;
+        Ok(())
+    }
+
     /// The id the server goes by; one that says none leaves what is known.
     pub async fn set_server_id(&mut self, id: Option<&str>) -> Result<()> {
         sqlx::query("UPDATE sync_state SET server_id = coalesce(?, server_id) WHERE id = 1")
@@ -613,10 +653,7 @@ mod tests {
     async fn documents_refs_and_the_snapshot_sweep() {
         let dir = tempfile::tempdir().unwrap();
         let m = open(dir.path()).await;
-        assert_eq!(
-            m.state().await.unwrap(),
-            SyncState { cursor: None, snapshot_from: None, mark: None, shape: None, shapes: None, synced_at: None }
-        );
+        assert_eq!(m.state().await.unwrap(), SyncState::default());
 
         let mut tx = m.write().await.unwrap();
         tx.begin_snapshot(10).await.unwrap();
@@ -628,10 +665,7 @@ mod tests {
         let mut tx = m.write().await.unwrap();
         assert_eq!(tx.finish_snapshot().await.unwrap(), 10);
         tx.commit().await.unwrap();
-        assert_eq!(
-            m.state().await.unwrap(),
-            SyncState { cursor: Some(10), snapshot_from: None, mark: None, shape: None, shapes: None, synced_at: None }
-        );
+        assert_eq!(m.state().await.unwrap(), SyncState { cursor: Some(10), ..SyncState::default() });
         assert_eq!(m.count(DocKind::Artist).await.unwrap(), 2);
         assert_eq!(m.referrers(DocKey::Artist(n(2))).await.unwrap(), vec![DocKey::Artist(n(1))]);
         assert_eq!(m.referrers(DocKey::Recording(n(7))).await.unwrap(), vec![DocKey::Copies(n(7))]);

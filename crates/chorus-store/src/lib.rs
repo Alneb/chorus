@@ -32,6 +32,7 @@ mod claim;
 mod composer;
 mod copy_pin;
 mod copy_rule;
+mod cover_mark;
 mod delivery;
 mod download;
 mod extractor;
@@ -139,6 +140,7 @@ pub use claim::{ClaimCount, NewClaim};
 pub use composer::ComposerRow;
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
+pub use cover_mark::ToMark;
 pub use delivery::{Claimed, ListenDelivery, OutgoingListen};
 pub use download::{Download, DownloadFacts, DownloadRow, DownloadState, Filed, FiledAt};
 pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
@@ -170,7 +172,7 @@ pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use lyrics_say::{LyricsSay, MOST_MOVED_MS};
 pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent, MergeKind,
-    PlaylistEditRow, Separate, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
+    PlaylistEditRow, Separate, SeparateCopies, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
 };
 pub use namesake::MixedAlbum;
 pub use past_queue::PastQueue;

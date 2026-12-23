@@ -16,14 +16,14 @@ use chorus_domain::id::Id;
 use chorus_domain::scope::LibraryScope;
 use chorus_services::model::CatalogKind;
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
-use chorus_wire::sync::SnapshotPage;
-use serde::Deserialize;
+use chorus_wire::sync::{DocSum, SnapshotPage, SumKind, sum};
+use serde::{Deserialize, Serialize};
 use utoipa::IntoParams;
 
 use crate::catalog::{
     Built, View, artist_profile_pages, copy_lists, edition_pages, recording_pages, release_group_pages,
 };
-use crate::extract::{Json, Query};
+use crate::extract::{Json, Path, Query};
 use crate::library::store_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -172,4 +172,74 @@ pub async fn artists(
     })
     .await?;
     Ok(Json(page))
+}
+
+/// Every document of one kind by the sum of its content, in the pages of that kind's bulk snapshot: a client
+/// that kept them compares, and fetches again only what it holds otherwise.
+#[utoipa::path(get, path = "/api/sync/sums/{kind}", tag = "sync", operation_id = "sync_sums",
+    params(("kind" = SumKind, Path), SnapshotQuery),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = SnapshotPage<DocSum>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+pub async fn sums(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Path(kind): Path<SumKind>,
+    Query(q): Query<SnapshotQuery>,
+) -> Result<Json<SnapshotPage<DocSum>>, ApiError> {
+    let view = View::of(&state, &auth.principal).await?;
+    let (state, view) = (&state, &view);
+    let page = match kind {
+        SumKind::ReleaseGroups => summed(
+            walk(state, view, CatalogKind::ReleaseGroup, &q, async |ids: Vec<Id<ReleaseGroup>>| {
+                release_group_pages(state, view, &ids).await
+            })
+            .await?,
+            |p| p.group.id.to_string(),
+        ),
+        SumKind::Releases => summed(
+            walk(state, view, CatalogKind::Release, &q, async |ids: Vec<Id<Release>>| {
+                edition_pages(state, view, &ids).await
+            })
+            .await?,
+            |p| p.edition.id.to_string(),
+        ),
+        SumKind::Artists => summed(
+            walk(state, view, CatalogKind::Artist, &q, async |ids: Vec<Id<Artist>>| {
+                artist_profile_pages(state, view, &ids).await
+            })
+            .await?,
+            |p| p.id.to_string(),
+        ),
+        SumKind::Recordings => summed(
+            walk(state, view, CatalogKind::Recording, &q, async |ids: Vec<Id<Recording>>| {
+                recording_pages(state, view, &ids).await
+            })
+            .await?,
+            |p| p.id.to_string(),
+        ),
+        SumKind::RecordingCopies => summed(
+            walk(state, view, CatalogKind::Recording, &q, async |ids: Vec<Id<Recording>>| {
+                copy_lists(state, view, &ids).await
+            })
+            .await?,
+            |c| c.recording.to_string(),
+        ),
+    };
+    page.map(Json).map_err(|e| {
+        tracing::error!(error = %e, "a document can't be summed");
+        ApiError::Internal
+    })
+}
+
+/// The documents of `page` by their sums.
+fn summed<T: Serialize>(
+    page: SnapshotPage<T>,
+    id: impl Fn(&T) -> String,
+) -> Result<SnapshotPage<DocSum>, serde_json::Error> {
+    let items = page
+        .items
+        .iter()
+        .map(|doc| Ok(DocSum { id: id(doc), sum: sum(&serde_json::to_value(doc)?) }))
+        .collect::<Result<_, serde_json::Error>>()?;
+    Ok(SnapshotPage { items, next: page.next, total: page.total })
 }

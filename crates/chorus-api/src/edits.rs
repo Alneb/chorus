@@ -14,11 +14,11 @@ use chorus_domain::id::{ArtistUid, CopyUid, Id, RecordingUid, ReleaseGroupUid, R
 use chorus_domain::release::PartialDate;
 use chorus_domain::scope::CurateScope;
 use chorus_domain::split::NamePart;
-use chorus_services::model::{Actor, Edit, HasUid, Separate};
+use chorus_services::model::{Actor, Edit, HasUid, Separate, SeparateCopies};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::edits::{
     ArtistEdit, CopyEdit, CreditPartIn, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit,
-    SplitEditions, SplitTracks, TrackMove,
+    SplitCopies, SplitEditions, SplitTracks, TrackMove,
 };
 
 use crate::catalog::{View, artist_profile_page, copy_list, edition_page, recording_page, release_group_page};
@@ -240,6 +240,27 @@ pub async fn split_recording(
 ) -> Result<(StatusCode, Json<RecordingPage>), ApiError> {
     let tracks = rows(&state, body.tracks, "track").await?;
     let into = separate(&state, &auth, Separate::Recording { from: id, tracks }).await?;
+    let page = recording_page(&state, &View::of(&state, &auth.principal).await?, Id::from_raw(into)).await?;
+    Ok((StatusCode::CREATED, Json(page)))
+}
+
+/// Split copies off a recording that play another song, also when they share its track: they become a new
+/// recording under the name given, with their plays and what is pinned to them. A file stays on its album, a
+/// stream gets a single of its own. Likes and ratings stay. Kept apart from now on; undo joins them again.
+#[utoipa::path(post, path = "/api/library/recordings/{id}/copies/split", tag = "curation", operation_id = "split_copies",
+    params(("id" = RecordingUid, Path)), request_body = SplitCopies,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 201, body = RecordingPage, description = "the new recording"), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn split_copies(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Recording>,
+    Json(body): Json<SplitCopies>,
+) -> Result<(StatusCode, Json<RecordingPage>), ApiError> {
+    let copies = rows(&state, body.copies, "copy").await?;
+    let artists = body.artists.into_iter().map(|p| NamePart { name: p.name, join: p.join }).collect();
+    let what = SeparateCopies { from: id, copies, title: body.title, artists };
+    let (_, into) = state.svc().edits().separate_copies(&what, &actor(&auth)).await.map_err(service_err)?;
     let page = recording_page(&state, &View::of(&state, &auth.principal).await?, Id::from_raw(into)).await?;
     Ok((StatusCode::CREATED, Json(page)))
 }

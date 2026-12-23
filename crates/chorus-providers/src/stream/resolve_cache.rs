@@ -69,9 +69,13 @@ impl ResolveCache {
         g.urls.insert(res.stream.clone(), (res, good_until));
     }
 
-    /// Drop `r`'s URL: it stopped working before its time.
-    pub fn forget(&self, r: &StreamRef) {
-        self.lock().urls.remove(r);
+    /// Drop `r`'s URL when it is still `url`, which stopped working before its time. Several readers of one song find
+    /// that out one after another: the later ones must not throw away the fresh URL of the first.
+    pub fn forget(&self, r: &StreamRef, url: &str) {
+        let mut g = self.lock();
+        if g.urls.get(r).is_some_and(|(res, _)| res.url == url) {
+            g.urls.remove(r);
+        }
     }
 
     /// The lock of `r`'s resolve (held while resolving it).
@@ -144,6 +148,18 @@ mod tests {
         c.put(b.clone(), UnixMs(0));
         assert!(c.get(&b.stream, UnixMs(NO_EXPIRY_TTL_MS - 1)).is_some());
         assert!(c.get(&b.stream, UnixMs(NO_EXPIRY_TTL_MS)).is_none());
+    }
+
+    #[test]
+    fn only_the_url_that_stopped_working_is_forgotten() {
+        let c = ResolveCache::default();
+        let old = res("4IJI6soiQhI", None);
+        let fresh = Resolved { url: "https://example.invalid/fresh".into(), ..old.clone() };
+        c.put(fresh.clone(), UnixMs(0));
+        c.forget(&old.stream, &old.url);
+        assert_eq!(c.get(&old.stream, UnixMs(1)), Some(fresh.clone()), "another reader's fresh one stays");
+        c.forget(&old.stream, &fresh.url);
+        assert!(c.is_empty());
     }
 
     #[test]

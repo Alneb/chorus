@@ -551,6 +551,8 @@ struct Beside {
     /// Scans the files as they change; `None` with `--watch false`.
     watcher: Option<chorus_server::watcher::Watcher>,
     scans: chorus_services::scans::Scans,
+    /// Which picture each album shows, followed as it changes.
+    covers: tokio::task::JoinHandle<()>,
 }
 
 impl Beside {
@@ -567,6 +569,10 @@ impl Beside {
         let store = api.store.clone();
         // Expired sessions and the playlist-entry re-match, hourly.
         api.background.start(chorus_server::housekeeping::job(store.clone(), api.art.clone()));
+        let (of, art) = (store.clone(), api.art.clone());
+        let covers = tokio::spawn(chorus_services::background::kept_alive("covers", move || {
+            chorus_services::art::marks::keep(of.clone(), art.clone())
+        }));
         let settings = api.server_settings.subscribe();
         api.background.start(chorus_server::housekeeping::erasing(store.clone()));
         api.background.start(chorus_server::housekeeping::scanning(store.clone(), api.scans.clone(), settings));
@@ -584,6 +590,7 @@ impl Beside {
             // The files as they change (owner, 2026-12-14): a scan after a quiet moment.
             watcher: watch.then(|| chorus_server::watcher::Watcher::start(store, api.scans.clone())),
             scans: api.scans.clone(),
+            covers,
         }
     }
 
@@ -592,6 +599,7 @@ impl Beside {
         if let Some(w) = self.watcher {
             w.stop().await;
         }
+        self.covers.abort();
         self.scans.stop().await;
         self.forwarding.stop().await;
         self.jobs.stop().await;

@@ -476,8 +476,8 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
         })
     }
 
-    fn forget(&self, r: &StreamRef) {
-        self.shared.urls.forget(r);
+    fn forget(&self, r: &StreamRef, url: &str) {
+        self.shared.urls.forget(r, url);
     }
 
     /// With the stream when it is resolved, or is being; else the skips' own source is all that is asked.

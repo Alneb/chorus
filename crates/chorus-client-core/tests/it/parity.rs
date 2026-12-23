@@ -95,6 +95,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("snapshot_recordings", "the mirror's bootstrap itself"),
     ("snapshot_recording_copies", "the mirror's bootstrap itself"),
     ("snapshot_artists", "the mirror's bootstrap itself"),
+    ("sync_sums", "what the mirror compares itself with"),
     ("list_history", "curation journal: online-only"),
     ("my_journal", "a private journal: online, like the library journal"),
     ("copy_pins", "their effect is mirrored: each copy list says `pinned`"),
