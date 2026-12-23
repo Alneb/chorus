@@ -27,7 +27,7 @@
     {#each devices as d (d.id)}
       <li><span class="what"><b class="cut">{d.name}</b><small>{d.user} · {d.last_seen_at === null || d.last_seen_at === undefined ? "never used" : `used ${ago(d.last_seen_at)}`}{d.scopes.includes("admin") ? " · manages the server" : ""}</small></span>
         <button type="button" class="quiet small" onclick={() => { notices.attempt(remove(d)); }}>Remove</button></li>
-    {/each}
+    {:else}<li><small>No apps yet. Each person connects theirs under Settings, Apps &amp; passwords.</small></li>{/each}
   </ul>
   </Load>
 </fieldset>

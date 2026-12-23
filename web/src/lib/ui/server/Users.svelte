@@ -24,6 +24,7 @@
   async function add(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     must(await api.POST("/api/admin/users", { body: { name: name.trim(), password: password === "" ? null : password, guest } }));
+    notices.say(password === "" ? `${name.trim()} is added. Set a password for them to sign in with.` : `${name.trim()} can sign in now.`);
     name = password = "";
     guest = false;
     await load();
@@ -62,6 +63,13 @@
     await load();
   }
 
+  async function setAdmin(u: User): Promise<void> {
+    const text = "They can change everything here: people and their passwords, the music folders, every setting. They can also take this away from you.";
+    if (!u.admin && !(await ask.sure({ title: `Make ${u.name} an administrator?`, text, action: "Make administrator" }))) return;
+    mustBeDone(await api.PUT("/api/admin/users/{user}/admin", { ...at(u), body: { admin: !u.admin } }));
+    await load();
+  }
+
   function more(e: MouseEvent, u: User): void {
     menu.open(e, [
       { label: "Set a password…", act: () => { changing = u.id; next = ""; } },
@@ -71,7 +79,7 @@
       }]),
       ...(u.name === me ? [] : [
         ...(u.admin || u.curator === true ? [] : [{ label: u.guest === true ? "Open the library to them…" : "Make them a guest…", act: () => { notices.attempt(setGuest(u)); } }]),
-        ...(u.guest === true ? [] : [{ label: u.admin ? "No longer an administrator" : "Make administrator", act: () => { notices.attempt((async () => { mustBeDone(await api.PUT("/api/admin/users/{user}/admin", { ...at(u), body: { admin: !u.admin } })); await load(); })()); } }]),
+        ...(u.guest === true ? [] : [{ label: u.admin ? "No longer an administrator" : "Make administrator…", act: () => { notices.attempt(setAdmin(u)); } }]),
         { label: "Sign out of every browser", act: () => { notices.attempt(signOut(u)); } },
         { label: u.disabled ? "Let in again" : "Lock out…", act: () => { notices.attempt(disable(u)); } },
       ]),
