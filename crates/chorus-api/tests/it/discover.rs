@@ -3,6 +3,7 @@
 
 use crate::common;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::http::StatusCode;
 use chorus_api::mode::Deployment;
@@ -11,6 +12,7 @@ use chorus_auth::register_device;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::skip::{SkipKind, SkipSegment};
+use chorus_domain::stream::{ProviderId, RemoteRef, StreamRef, TrackKind};
 use chorus_services::discover::{Canned, Discover, StreamCache};
 use chorus_store::testutil::{add_file, file, store};
 use common::{json_of, req};
@@ -246,4 +248,106 @@ async fn a_found_picture_needs_a_signed_address() {
     let app = router(Arc::new(common::state(store, dir.path(), Deployment::local(), false)));
     let (status, _) = common::call(&app, req("GET", "/cover/found/made-up", "", None)).await;
     assert!(status.is_client_error(), "{status}");
+}
+
+/// A file server that counts what it is asked, and answers after a moment.
+async fn counted(bytes: Vec<u8>) -> (String, Arc<AtomicUsize>) {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let seen = asked.clone();
+    let app = axum::Router::new().fallback(move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+        let bytes = bytes.clone();
+        async move {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            bytes
+        }
+    });
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/song", l.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(l, app).await });
+    (url, asked)
+}
+
+/// A server with one found song: its app, the song's stream address, and the providers behind it.
+async fn one_found(dir: &std::path::Path, providers: Vec<Canned>) -> (axum::Router, String) {
+    let store = common::store(dir).await;
+    let mut tx = store.write().await.unwrap();
+    let alice = tx.create_user(&chorus_domain::user::UserName::parse("alice").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = common::session(&store, alice).await;
+    let mut state = common::state(store, dir, Deployment::local(), false);
+    state.discover = Discover::new(providers.into_iter().map(|p| Arc::new(p) as _).collect(), None);
+    state.discover.keep_streams(StreamCache::new(dir.join("kept"), 50_000_000).unwrap());
+    let app = router(Arc::new(state));
+    let (_, found) = common::call(&app, req("GET", "/api/discover/search?q=karma", &key, None)).await;
+    let hits = json_of(&found)["hits"].as_array().unwrap().clone();
+    let hit = hits.iter().find(|h| h["provider"] == "ytmusic").unwrap()["hit"].clone();
+    let body = json!({ "hit": hit });
+    let (status, placed) = common::call(&app, req("POST", "/api/discover/materialise", &key, Some(&body))).await;
+    assert!(status.is_success(), "{status} {placed}");
+    let url = json_of(&placed)["track"]["stream_url"].as_str().unwrap().to_owned();
+    (app, url)
+}
+
+async fn heard(app: &axum::Router, uri: &str) -> (StatusCode, Vec<u8>) {
+    let ask = axum::http::Request::builder().uri(uri).body(axum::body::Body::empty()).unwrap();
+    let resp = app.clone().oneshot(ask).await.unwrap();
+    (resp.status(), resp.into_body().collect().await.unwrap().to_bytes().to_vec())
+}
+
+const KARMA: (&str, &str, &str, u64) = ("4IJI6soiQhI", "Karma Police", "Radiohead", 264);
+
+/// A player asks for several pieces of a song at once; its provider is asked for the song once.
+#[tokio::test]
+async fn a_song_asked_for_twice_at_once_is_fetched_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let song = vec![7_u8; 200_000];
+    let (url, asked) = counted(song.clone()).await;
+    let (app, stream) = one_found(dir.path(), vec![Canned::ytmusic(&[KARMA]).playing(url, "webm", Vec::new())]).await;
+    let (one, two, three) = tokio::join!(heard(&app, &stream), heard(&app, &stream), heard(&app, &stream));
+    for got in [one, two, three] {
+        assert_eq!(got, (StatusCode::OK, song.clone()));
+    }
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+}
+
+/// An address that is given but then refuses the sound is a refusal as well: another service plays the song.
+#[tokio::test]
+async fn a_stream_refused_only_when_it_is_opened_is_stood_in_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let song = vec![9_u8; 60_000];
+    let (url, _) = counted(song.clone()).await;
+    let closed = axum::Router::new().fallback(|| async { StatusCode::FORBIDDEN });
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let refuses = format!("http://{}/song", l.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(l, closed).await });
+
+    let youtube = Canned::ytmusic(&[KARMA]).playing(refuses, "webm", Vec::new());
+    let mut cloud = Canned { id: ProviderId::SoundCloud, ..Canned::ytmusic(&[KARMA]) }.playing(url, "mp3", Vec::new());
+    let by = StreamRef::parse(ProviderId::SoundCloud, "12345").unwrap();
+    cloud.rows[0].target = RemoteRef::Track { stream: by, kind: TrackKind::Song };
+    let (app, stream) = one_found(dir.path(), vec![youtube, cloud]).await;
+    assert_eq!(heard(&app, &stream).await, (StatusCode::OK, song));
+}
+
+/// A transcode is made of what the server fetched, which it keeps: another quality asks nobody. Needs ffmpeg.
+#[tokio::test]
+async fn a_transcoded_stream_is_fetched_once_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let tone = dir.path().join("tone.mp3");
+    let make = ["-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-b:a", "192k"];
+    if !std::process::Command::new("ffmpeg").args(make).arg(&tone).status().is_ok_and(|s| s.success()) {
+        eprintln!("skipped: no ffmpeg that makes MP3");
+        return;
+    }
+    let (url, asked) = counted(std::fs::read(&tone).unwrap()).await;
+    let (app, stream) = one_found(dir.path(), vec![Canned::ytmusic(&[KARMA]).playing(url, "mp3", Vec::new())]).await;
+    let (status, small) = heard(&app, &format!("{stream}&format=mp3&max_kbps=64")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(small.len() > 10_000, "{} bytes of 3 s at 64 kbit/s", small.len());
+    let (status, later) = heard(&app, &format!("{stream}&format=mp3&max_kbps=64&offset=2")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(later.len() < small.len() / 2, "{} of {}", later.len(), small.len());
+    assert_eq!(heard(&app, &format!("{stream}&format=mp3&max_kbps=96")).await.0, StatusCode::OK);
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
 }

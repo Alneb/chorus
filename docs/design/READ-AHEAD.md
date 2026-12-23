@@ -31,7 +31,9 @@ of unknown length. The Android app draws it in the position bar.
 - A seek inside the window needs no request.
 - A seek up to 256 KB past the window waits for the running request, for 1 s at most. Further away, a new request
   starts at the new position.
-- A stream whose server doesn't support ranges can only be sought inside the window.
+- A stream whose server doesn't support ranges can only be sought inside the window. This is so for a transcode that is
+  still being made. A seek further away asks for the song again, and the server then answers with the finished transcode
+  ([DISCOVERY](DISCOVERY.md) §6). A song that waits paused in the middle when the app starts keeps its place the same way.
 
 ## When the network breaks
 
@@ -40,7 +42,8 @@ of unknown length. The Android app draws it in the position bar.
 2. **A request that brings nothing is repeated**: three tries in a row, with a pause that starts at 400 ms and grows.
 3. **When the sound runs out**, the player shows the song as loading. It waits 15 s, counted from the last byte that
    came. It plays on once 5 s of sound are held.
-4. **After that the load fails**, and the player asks the server for the song again.
+4. **After that the load fails**, and the player asks the server for the song again. If that fails too, it shows the reason
+   the server gave.
 
 An answer of 403, 404 or 410 means that the address is no longer valid. The player then takes the spare address at
 once, if it has one. A spare is only used when its file has the same length, because the bytes must continue the same

@@ -10,9 +10,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use chorus_wire::error::ErrorBody;
 use reqwest::StatusCode;
 use reqwest::blocking::{Client, Response};
-use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, RANGE};
+use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE};
 
 use super::decode::{DecodeError, TrackDecoder};
 use super::{Hears, Source, StreamUrl};
@@ -167,7 +168,7 @@ impl HttpSource {
         // A whole file where its middle was asked for would be read as that middle.
         let there = if from == 0 { status.is_success() } else { status == StatusCode::PARTIAL_CONTENT };
         let kind = if REFUSED.contains(&status) { io::ErrorKind::PermissionDenied } else { io::ErrorKind::Other };
-        if there { Ok(resp) } else { Err(io::Error::new(kind, format!("HTTP {status}"))) }
+        if there { Ok(resp) } else { Err(io::Error::new(kind, reason(resp))) }
     }
 
     /// Read on from the spare, when it is the same file (a byte here is the same byte there).
@@ -204,6 +205,23 @@ impl HttpSource {
         self.body.as_mut().map_or(Ok(0), |b| b.read(buf))
     }
 }
+
+/// Why there is no audio: in the server's own words where it gives any ("youtube is paused for a while").
+fn reason(resp: Response) -> String {
+    let status = resp.status();
+    let is_json = resp.headers().get(CONTENT_TYPE).is_some_and(|t| t.as_bytes().starts_with(b"application/json"));
+    let mut said = Vec::new();
+    if is_json
+        && resp.take(MOST_WORDS).read_to_end(&mut said).is_ok()
+        && let Ok(ErrorBody { error, .. }) = serde_json::from_slice(&said)
+    {
+        return error;
+    }
+    format!("HTTP {status}")
+}
+
+/// An answer that says why there is no audio is no longer than this.
+const MOST_WORDS: u64 = 16 * 1024;
 
 fn header_u64(resp: &Response, name: &str) -> Option<u64> {
     resp.headers().get(name)?.to_str().ok()?.trim().parse().ok()
@@ -369,6 +387,24 @@ mod tests {
         let (breaks, _) = files(song(), 2).await;
         let (other, _) = files(vec![7; 4_000], usize::MAX).await;
         assert!(read(in_parts(breaks, Some(other))).await.is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_refusal_is_told_in_the_servers_words() {
+        for (body, json, told) in [
+            (r#"{"error":"youtube is paused for a while"}"#, true, "youtube is paused for a while"),
+            (r#"{"error":"youtube is paused for a while"}"#, false, "HTTP 502 Bad Gateway"),
+            ("[]", true, "HTTP 502 Bad Gateway"),
+        ] {
+            let kind = if json { "application/json" } else { "text/html" };
+            let app = axum::Router::new()
+                .fallback(move || async move { (StatusCode::BAD_GATEWAY, [(header::CONTENT_TYPE, kind)], body) });
+            let l = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.unwrap();
+            let url = format!("http://{}/a", l.local_addr().unwrap());
+            tokio::spawn(async move { axum::serve(l, app).await });
+            let e = read(url.into()).await.unwrap_err();
+            assert!(e.ends_with(told), "{e}");
+        }
     }
 
     #[test]

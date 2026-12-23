@@ -6,7 +6,8 @@
 //! * a URL that stopped working (403, 404, 410: expired early, or the server's address changed) is
 //!   forgotten and resolved again, also in the middle of a song;
 //! * YouTube slows one long download: the body is asked for in ranges of [`PART`] bytes;
-//! * a connection cut half-way goes on from the byte it stopped at;
+//! * a connection cut half-way goes on from the byte it stopped at, and a server that is away for a moment is asked
+//!   again with growing pauses ([`MAX_FRUITLESS`]);
 //! * a file whose length nobody says is read part after part until nothing comes after it.
 //!
 //! Nothing is stored here (the cache is B4's).
@@ -30,8 +31,9 @@ pub const PART: u64 = 10 * 1024 * 1024;
 const MAX_WAIT: Duration = Duration::from_secs(30);
 /// No byte for this long: the connection is dead (the read continues on a new one).
 const STALL: Duration = Duration::from_secs(20);
-/// Requests in a row without a single new byte before the listener gets an error.
-const MAX_FRUITLESS: u32 = 3;
+/// Tries in a row without a single new byte before the listener gets an error: some 15 s, as each waits longer
+/// than the one before ([`pause_before`]).
+const MAX_FRUITLESS: u32 = 6;
 /// Pieces waiting for a slow listener (16 KiB or so each).
 const BUFFER: usize = 32;
 
@@ -76,6 +78,16 @@ fn part(pos: u64, stop: Option<u64>) -> String {
     format!("bytes={pos}-{last}")
 }
 
+/// How long to wait once `fruitless` tries in a row brought nothing.
+fn pause_before(fruitless: u32) -> Duration {
+    if fruitless == 0 { Duration::ZERO } else { Duration::from_millis(250) * 2u32.saturating_pow(fruitless) }
+}
+
+/// The address itself is refused: another one may work.
+const fn is_stale(status: StatusCode) -> bool {
+    matches!(status, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND | StatusCode::GONE)
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum FetchError {
     #[error(transparent)]
@@ -85,8 +97,24 @@ pub enum FetchError {
     PastEnd { total: Option<u64> },
     #[error("the provider refused the stream ({0})")]
     Refused(StatusCode),
+    /// A fresh address led to another file (another format): its bytes don't go on where the first one's stopped.
+    #[error("the provider gives another file now")]
+    AnotherFile,
     #[error(transparent)]
     Transport(ProviderError),
+}
+
+impl FetchError {
+    /// Whether the same request may work in a moment.
+    fn may_pass(&self) -> bool {
+        match self {
+            Self::Transport(_) => true,
+            Self::Refused(s) => {
+                s.is_server_error() || matches!(*s, StatusCode::TOO_MANY_REQUESTS | StatusCode::REQUEST_TIMEOUT)
+            }
+            Self::Resolve(_) | Self::PastEnd { .. } | Self::AnotherFile => false,
+        }
+    }
 }
 
 impl From<FetchError> for std::io::Error {
@@ -113,6 +141,8 @@ pub struct RemoteAudio {
     provider: Arc<dyn StreamProvider>,
     client: Client,
     resolved: Resolved,
+    /// The address was resolved again, and no byte came since: the provider isn't asked for yet another one.
+    renewed: bool,
 }
 
 /// One answer: which bytes follow, and the bytes.
@@ -157,7 +187,7 @@ impl RemoteAudio {
         stream: &StreamRef,
     ) -> Result<Self, StreamError> {
         let resolved = provider.resolve(stream).await?;
-        Ok(Self { provider, client, resolved })
+        Ok(Self { provider, client, resolved, renewed: false })
     }
 
     pub const fn resolved(&self) -> &Resolved {
@@ -170,6 +200,14 @@ impl RemoteAudio {
             let ms = u64::try_from(at.0.saturating_sub(now().0)).unwrap_or(0);
             tokio::time::sleep(Duration::from_millis(ms).min(MAX_WAIT)).await;
         }
+    }
+
+    /// This address stopped working: another one from the provider, or the one somebody else got meanwhile.
+    pub async fn renew(&mut self) -> Result<(), StreamError> {
+        self.provider.forget(&self.resolved.stream, &self.resolved.url);
+        self.resolved = self.provider.resolve(&self.resolved.stream).await?;
+        self.renewed = true;
+        Ok(())
     }
 
     /// Start reading `range` (see the module docs). Answers once the provider has.
@@ -212,32 +250,46 @@ impl RemoteAudio {
             if end.is_some_and(|e| pos >= e) || (total.is_none() && whole && clean) {
                 return;
             }
-            fruitless = if pos > before { 0 } else { fruitless + 1 };
-            if fruitless >= MAX_FRUITLESS {
-                let _ = tx.send(Err(std::io::Error::other("the provider stopped sending the stream"))).await;
-                return;
+            if pos > before {
+                (fruitless, self.renewed) = (0, false);
+            } else {
+                fruitless += 1;
             }
-            answer = match self.go_on(pos, end, total).await {
-                Ok(Some(r)) => r,
-                Ok(None) => return,
-                Err(e) => {
-                    tracing::warn!(stream = %self.resolved.stream, pos, "stream broke off: {e}");
-                    let _ = tx.send(Err(e)).await;
+            answer = loop {
+                if fruitless >= MAX_FRUITLESS {
+                    tracing::warn!(stream = %self.resolved.stream, pos, "the provider stopped sending the stream");
+                    let _ = tx.send(Err(std::io::Error::other("the provider stopped sending the stream"))).await;
                     return;
+                }
+                tokio::select! {
+                    () = tokio::time::sleep(pause_before(fruitless)) => {}
+                    () = tx.closed() => return,
+                }
+                match self.go_on(pos, end, total).await {
+                    Ok(Some(r)) => break r,
+                    Ok(None) => return,
+                    Err(e) if e.may_pass() => {
+                        tracing::info!(stream = %self.resolved.stream, pos, "the stream doesn't go on yet: {e}");
+                        fruitless += 1;
+                    }
+                    Err(e) => {
+                        tracing::warn!(stream = %self.resolved.stream, pos, "stream broke off: {e}");
+                        let _ = tx.send(Err(e.into())).await;
+                        return;
+                    }
                 }
             };
         }
     }
 
     /// The answer that goes on from `pos`; `None`: nothing comes after it.
-    async fn go_on(&mut self, pos: u64, end: Option<u64>, total: Option<u64>) -> std::io::Result<Option<Response>> {
+    async fn go_on(&mut self, pos: u64, end: Option<u64>, total: Option<u64>) -> Result<Option<Response>, FetchError> {
         let answer = match self.ask(&part(pos, end)).await {
             Err(FetchError::PastEnd { .. }) if total.is_none() => return Ok(None),
             answer => answer?,
         };
-        // A fresh address may lead to another file (another format): its bytes don't go on where these stopped.
         if Place::of(&answer).total.zip(total).is_some_and(|(now, then)| now != then) {
-            return Err(std::io::Error::other("the provider gives another file now"));
+            return Err(FetchError::AnotherFile);
         }
         Ok(Some(answer))
     }
@@ -246,14 +298,14 @@ impl RemoteAudio {
     async fn ask(&mut self, range: &str) -> Result<Response, FetchError> {
         let first = self.send(range).await;
         let stale = match &first {
-            Ok(r) => matches!(r.status(), StatusCode::FORBIDDEN | StatusCode::NOT_FOUND | StatusCode::GONE),
+            Ok(r) => is_stale(r.status()),
             Err(_) => false,
         };
         let answer = match first {
+            Ok(r) if stale && self.renewed => Ok(r),
             Ok(_) if stale => {
                 tracing::info!(stream = %self.resolved.stream, "the stream's URL stopped working: resolving again");
-                self.provider.forget(&self.resolved.stream);
-                self.resolved = self.provider.resolve(&self.resolved.stream).await?;
+                self.renew().await?;
                 self.send(range).await
             }
             Ok(r) if !r.status().is_server_error() => Ok(r),

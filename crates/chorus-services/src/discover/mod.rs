@@ -120,6 +120,20 @@ impl StreamAudio {
         }
     }
 
+    /// Whether the provider gives it, found out before anybody was answered: the fetch into the stream cache
+    /// begins. Nothing where nothing is kept; [`Self::open`] says it then.
+    pub async fn begin(&self) -> Result<(), FetchError> {
+        match &self.keep {
+            Some(cache) if self.audio.resolved().transport == Transport::File => cache.begin(&self.audio).await,
+            _ => Ok(()),
+        }
+    }
+
+    /// Ask the provider for another address: this one stopped working.
+    pub async fn renew(&mut self) -> Result<(), StreamError> {
+        self.audio.renew().await
+    }
+
     /// Start reading `range`.
     pub async fn open(self, range: ByteRange) -> Result<Opened, FetchError> {
         match self.keep {

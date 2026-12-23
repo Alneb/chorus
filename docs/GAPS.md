@@ -443,6 +443,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-478 | done | M5 | A | A device's offline copy is compared with the server once a day, and what differs is fetched again. | [MIRROR](design/MIRROR.md) |
 | G-479 | done | M8 | E | Two uploads with the same artist and title but very different lengths are kept apart. | [IDENTITY](design/IDENTITY.md) |
 | G-480 | done | M8 | E | A file belongs to a recording, so a single and its album share one file. | [IDENTITY](design/IDENTITY.md) |
+| G-481 | done | M8 | B | A streamed song is fetched once however many ask for it, outlasts a short failure of the service's file server, and is transcoded from the server's own fetch. | [DISCOVERY](design/DISCOVERY.md) |
 
 ## Totals
 
@@ -451,12 +452,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 64 | 8 | 0 | 72 |
-| B: discovery and streaming | 32 | 17 | 12 | 61 |
+| B: discovery and streaming | 33 | 17 | 12 | 62 |
 | C: terminal app and shared client | 50 | 11 | 8 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 30 | 18 | 14 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 236 | 68 | 61 | 365 |
+| **all** | 237 | 68 | 61 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -467,7 +468,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 6 | 9 | 6 | 21 |
 | M6 | 41 | 4 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 33 | 16 | 12 | 61 |
+| M8 | 34 | 16 | 12 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

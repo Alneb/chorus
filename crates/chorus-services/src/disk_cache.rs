@@ -3,8 +3,10 @@
 //! reader never sees half a file; hits refresh the entry's mtime, which is its age for trimming.
 //! The caches live in chorus's own data directory and can be deleted at any time.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, SystemTime};
 
 use tracing::debug;
@@ -38,6 +40,26 @@ impl Part {
 impl Drop for Part {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// One at a time for each name: a player asks for several pieces of a song at once, and only the first of them
+/// has the song made or fetched. The others find it once it is their turn.
+#[derive(Debug, Default)]
+pub(crate) struct Turns(Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>);
+
+impl Turns {
+    pub(crate) async fn take(&self, name: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let turn = {
+            let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            all.retain(|_, t| t.strong_count() > 0);
+            all.get(name).and_then(Weak::upgrade).unwrap_or_else(|| {
+                let new = Arc::default();
+                all.insert(name.to_owned(), Arc::downgrade(&new));
+                new
+            })
+        };
+        turn.lock_owned().await
     }
 }
 

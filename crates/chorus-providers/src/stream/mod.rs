@@ -247,9 +247,9 @@ pub trait StreamProvider: Send + Sync + Debug {
     fn id(&self) -> ProviderId;
     fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>>;
     fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>>;
-    /// The URL [`Self::resolve`] gave for `r` stopped working: don't answer it again. Only a
+    /// `url`, which [`Self::resolve`] gave for `r`, stopped working: don't answer it again. Only a
     /// provider that remembers URLs has anything to forget.
-    fn forget(&self, _r: &StreamRef) {}
+    fn forget(&self, _r: &StreamRef, _url: &str) {}
     /// The parts of `r` to skip, without resolving it.
     fn skips<'a>(&'a self, _r: &'a StreamRef) -> BoxFuture<'a, Vec<chorus_domain::skip::SkipSegment>> {
         Box::pin(async { Vec::new() })

@@ -346,7 +346,7 @@ async fn respond(planned: Result<playback::Planned, PlaybackError>, what: &'stat
     match planned {
         Ok(planned) => playback::http::respond(planned, req).await,
         Err(PlaybackError::NotFound) => ApiError::NotFound(what).into_response(),
-        Err(PlaybackError::Stream(e)) => {
+        Err(e @ (PlaybackError::Stream(_) | PlaybackError::NoAnswer(_))) => {
             warn!("no stream from the provider: {e}");
             ApiError::Upstream(e.to_string()).into_response()
         }

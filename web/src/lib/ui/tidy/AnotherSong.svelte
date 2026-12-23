@@ -27,12 +27,13 @@
     display: flex;
     flex: 1 1 100%;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 18px 22px;
     align-items: end;
+    padding: 14px 0 18px;
   }
   label {
     display: grid;
-    flex: 1 1 200px;
-    gap: 5px;
+    flex: 1 1 260px;
+    gap: 8px;
   }
 </style>

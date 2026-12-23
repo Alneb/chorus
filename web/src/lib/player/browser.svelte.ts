@@ -296,8 +296,13 @@ export class BrowserPlayer extends Queued implements Player {
       return;
     }
     if (this.#begun) this.#log.note({ kind: "seeked", from: this.#at(), to });
-    this.#deck.seek(to);
+    const there = this.#deck.seek(to);
     this.position = to;
+    if (!there && this.#sounding) {
+      // Asked for again, the server has the whole song, in which every place can be reached.
+      this.#brokeAt = undefined;
+      void this.#broke();
+    }
     this.#place();
     this.#report();
   }
@@ -616,15 +621,17 @@ export class BrowserPlayer extends Queued implements Player {
     });
   }
 
-  /** The song on the deck once more, from where it stands and with a fresh address: the same play goes on. */
-  async #anew(track: Track): Promise<void> {
+  /** The song on the deck once more, from where it stood when this was asked and with a fresh address: the same play goes on. */
+  async #anew(track: Track, at = this.position): Promise<void> {
     const url = source(await fetchTrack(track.id, true));
     // Another song was put on meanwhile.
     if (this.track?.id !== track.id) return;
     if (url === undefined) throw new Refused("it has no file or stream", 404);
     this.waiting = waitsAfter("put");
     this.#heard = false;
-    this.#deck.put(url, this.position);
+    // What was on may have gone on telling its own place.
+    this.position = at;
+    this.#deck.put(url, at);
     this.#watch(true);
     await this.#sound();
   }
@@ -635,15 +642,16 @@ export class BrowserPlayer extends Queued implements Player {
     const entry = this.#loaded;
     if (track === undefined) return;
     if (this.#brokeAt === undefined || this.position > this.#brokeAt + MENDED) {
-      this.#brokeAt = this.position;
+      const at = this.position;
+      this.#brokeAt = at;
       try {
-        await this.#anew(track);
+        await this.#anew(track, at);
         return;
       } catch (e) {
         if (e instanceof WantsPress) return;
         if (away(e)) {
           this.#awaits(0, async () => {
-            if (this.#loaded === entry) await this.#anew(track);
+            if (this.#loaded === entry) await this.#anew(track, at);
           });
           return;
         }

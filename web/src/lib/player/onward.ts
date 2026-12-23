@@ -45,3 +45,8 @@ export function startAt(at: number, duration: number | null | undefined): number
 export function patience(at: number, duration: number): number {
   return atEnd(at, duration) ? 5000 : 45_000;
 }
+
+/** Whether `ms` lies within what can be sought in; a song's own length and the one it is listed with differ a little. */
+export function reaches(ranges: Pick<TimeRanges, "length" | "end">, ms: number): boolean {
+  return ranges.length > 0 && ms / 1000 <= ranges.end(ranges.length - 1) + 2;
+}

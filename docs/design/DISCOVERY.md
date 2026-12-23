@@ -180,10 +180,17 @@ track like any other. Clients do this when a song is played, queued, loved or pu
 <a id="b3-as-built"></a>**Streaming.** The track plays through the usual stream routes. The server resolves the address,
 fetches the sound with ranges and passes it on.
 
-- An address that stops working is resolved again, also in the middle of a song. A broken connection goes on from the last
-  byte.
+- An address that stops working is resolved again, also in the middle of a song, but only once until new bytes come.
+  **Why:** a service that refuses everything must not be asked for one address after another.
+- A broken connection goes on from the last byte. When the service's file server is away, chorus tries 6 times with growing
+  pauses, about 15 s in all, before the song breaks off.
+- Transcodes read the stream in the same way: the server fetches it and hands it to ffmpeg, and keeps it in the stream cache
+  (§7). A stream that breaks off never leaves half a transcode in the cache.
+- Whoever asks for a transcode that is still being made waits up to 10 s for the whole of it. **Why:** nobody can seek in an
+  answer that is still being made, and players ask again when they couldn't.
+- An HLS stream is first made one file, also for a transcode.
 - The song that plays and the one after it are resolved ahead. A search resolves nothing.
-- When a service refuses a song, another service's stream plays in its place, if the match is sure (§10). It keeps that
+- When a service refuses a song, or gives an address that refuses the sound, another service's stream plays in its place, if the match is sure (§10). It keeps that
   place for 3 hours, so all parts of a song come from one recording.
 - Which copy plays, when there are several, is in [COPY-RULES](COPY-RULES.md).
 
@@ -240,7 +247,7 @@ The same job does this for listens that name a song the library lacks ([SCROBBLE
 - The setting `stream_cache_gb` limits it: 25 GB by default, and 0 keeps nothing. The songs played longest ago go first.
 - Songs that somebody loves, has in a playlist or on a loved album, or waits to download, are in `stream-cache/pinned/`.
   They don't count against the limit.
-- A song is fetched once, and everyone who listens reads the growing file. A jump of more than 512 KiB past its end is
+- A song is fetched once, however many ask for it at the same time, and everyone who listens reads the growing file. A jump of more than 512 KiB past its end is
   answered by the service directly.
 - Streams in pieces (HLS) and streams of unknown length aren't kept.
 
@@ -508,6 +515,7 @@ program `search_eval` in `chorus-providers` measures search and matching against
 | The sidecar hangs, crashes or uses too much memory | restarts it; the requests under way fail, and no service is blamed |
 | An update is bad | doesn't take it, or goes back to the previous set |
 | A service is down or refuses | pauses it; search and playback go on with the others |
+| A service's file server doesn't answer | tries again for about 15 s; then the player asks once more, and says why the song doesn't play. No other service is asked |
 | A video is taken down | plays another service's stream when the match is sure, else shows the reason |
 | Only some services answered a look-up | doesn't write the song off, and asks again a day later |
 | The catalogue file is missing | leaves out what depends on it |

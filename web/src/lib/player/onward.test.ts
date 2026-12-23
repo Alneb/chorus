@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atEnd, gapSaid, patience, pauseBefore, startAt, untilPlay } from "./onward.ts";
+import { atEnd, gapSaid, patience, pauseBefore, reaches, startAt, untilPlay } from "./onward.ts";
 
 void test("a server that is away is asked again, later each time, at most every ten seconds", () => {
   assert.deepEqual([0, 1, 2, 3, 4, 50].map(pauseBefore), [1000, 2000, 4000, 8000, 10_000, 10_000]);
@@ -29,4 +29,12 @@ void test("music that waits for the server, paused meanwhile, doesn't start by i
   await new Promise((done) => setTimeout(done, 20));
   assert.equal(went, 0);
   assert.deepEqual(waits, { again: go, tries: 3, timer: undefined }, "play asks at once");
+});
+
+void test("a song that is still being made can't be sought in", () => {
+  const upTo = (...ends: number[]) => ({ length: ends.length, end: (i: number) => ends[i] ?? 0 });
+  assert.equal(reaches(upTo(), 60_000), false, "nothing can be reached");
+  assert.equal(reaches(upTo(12), 60_000), false);
+  assert.equal(reaches(upTo(259), 60_000), true);
+  assert.equal(reaches(upTo(259), 260_500), true, "its end, by the length it is listed with");
 });

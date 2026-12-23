@@ -275,9 +275,13 @@ impl Actor {
     }
 
     /// A song that plays broke off at `at` (its connection died, perhaps in a long pause): it is asked for once
-    /// more from there. `false`: that was just done, or nobody waits for it.
+    /// more from there. So is one that waits paused in the middle and never sounded: a transcode still being made
+    /// can't be sought in, and stopped, the song would lose its place. `false`: that was just done, or nobody waits
+    /// for it.
     pub(super) async fn mend(&mut self, load: LoadId, at: Position, error: &str) -> bool {
-        let Some(cur) = self.current.as_mut().filter(|c| c.load == load && c.want_play) else { return false };
+        let Some(cur) = self.current.as_mut().filter(|c| c.load == load && (c.want_play || c.play.is_none())) else {
+            return false;
+        };
         if cur.broke_at.is_some_and(|before| at.0 < before.0 + MENDED_MS) {
             return false;
         }

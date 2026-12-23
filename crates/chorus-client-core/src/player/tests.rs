@@ -843,6 +843,31 @@ async fn a_song_that_breaks_off_goes_on_as_the_same_play() {
     assert_eq!(r.events(), [(1, 0, 0, started(0))]);
 }
 
+/// Taken up again on mobile data: the transcode is still being made, and can't be sought in the first time.
+#[tokio::test]
+async fn a_song_restored_paused_keeps_its_place_when_its_first_load_fails() {
+    let mut r = rig();
+    r.send(Command::OtherPlayer(true)).await;
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2]), start: 0 })).await;
+    r.send(Command::OtherPlayer(false)).await;
+    r.send(Command::StartAt { at: Position(20_000), play: false }).await;
+    r.until("it waits", |s| s.transport == Transport::Paused).await;
+    let (before, _, _) = r.ctl.loaded().unwrap();
+    r.ctl.emit(BackendEvent::Failed { load: before, at: Position(20_000), error: "no Range".into() });
+    let ctl = &r.ctl;
+    let again = async {
+        while ctl.loaded().is_none_or(|l| l.0 == before) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(2), again).await.expect("asked for again");
+    let s = r.until("it waits again", |s| s.transport == Transport::Paused).await;
+    assert_eq!((s.queue.current_track(), s.error), (Some(tid(1)), None));
+    r.send(Command::Play).await;
+    r.playing(1).await;
+    assert_eq!(r.events()[0], (1, 0, 0, started(20_000)));
+}
+
 /// The other device had counted on past the end of its song: that is no play of its own.
 #[tokio::test]
 async fn a_start_past_the_end_begins_the_song() {
