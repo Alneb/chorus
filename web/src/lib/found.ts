@@ -127,6 +127,25 @@ export async function playListed(listed: readonly Listed[], { source = { kind: "
   if (left > 0) notices.say(`${count(left, "song")} of it couldn’t be found.`);
 }
 
+/** Every song of a list that can be had, each given its place: for the queue or a playlist. The known
+ *  ones together, those still to be looked for one after the other. */
+export async function gathered(listed: readonly Listed[]): Promise<Track[]> {
+  const got: (Track | undefined)[] = listed.map(() => undefined);
+  const find = async (t: Listed, i: number): Promise<void> => {
+    const found = await best(t).catch(() => undefined);
+    if (found !== undefined && "track" in found) got[i] = found.track;
+  };
+  const slow = listed.filter((t) => t.play.kind === "find").length;
+  if (slow > 0) notices.say(`Looking for ${count(slow, "song")}…`);
+  await Promise.all(listed.flatMap((t, i) => (t.play.kind === "find" ? [] : [find(t, i)])));
+  for (const [i, t] of listed.entries()) if (t.play.kind === "find") await find(t, i);
+  const tracks = got.flatMap((t) => (t === undefined ? [] : [t]));
+  const left = listed.length - tracks.length;
+  if (tracks.length === 0) notices.say("None of its songs could be found.");
+  else if (left > 0) notices.say(`${count(left, "song")} of it couldn’t be found.`);
+  return tracks;
+}
+
 /** Song `i` goes beside its nearest neighbour in the list that plays. `false`: that list is gone. */
 async function join(got: readonly (Track | undefined)[], i: number, track: Track["id"]): Promise<boolean> {
   const before = got.slice(0, i).findLast((g) => g !== undefined);
