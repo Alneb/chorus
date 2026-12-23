@@ -128,6 +128,10 @@ pub enum BackendEvent {
     /// The load (or the preload) can't be played (any more); `at` is where it stopped, because
     /// after a failure the backend may no longer know (found by the player's tests).
     Failed { load: LoadId, at: Position, error: String },
+    /// The sound stopped because nothing more of the load has come yet; it goes on by itself.
+    Dry { load: LoadId },
+    /// Enough has come: the sound goes on.
+    Flows { load: LoadId },
 }
 
 /// See the module docs. Every method returns at once; real work happens on the backend's own

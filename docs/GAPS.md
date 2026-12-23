@@ -57,21 +57,21 @@ would belong to.
 | A: base schema + close-out | 63 | 9 | 0 | 72 |
 | B: discovery (M8 stream tier) | 32 | 17 | 12 | 61 |
 | C: TUI (rest of M3) | 50 | 11 | 8 | 69 |
-| D: web (M6) | 45 | 6 | 2 | 53 |
-| E: clean and complete (M4 + M5) | 26 | 18 | 16 | 60 |
+| D: web (M6) | 46 | 5 | 2 | 53 |
+| E: clean and complete (M4 + M5) | 26 | 18 | 17 | 61 |
 | F: later milestones (M7, M9–M14) | 13 | 10 | 25 | 48 |
-| **all** | 229 | 71 | 63 | 363 |
+| **all** | 230 | 70 | 64 | 364 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
-| M4 | 28 | 10 | 8 | 46 |
+| M4 | 29 | 9 | 8 | 46 |
 | M5 | 4 | 10 | 7 | 21 |
 | M6 | 40 | 5 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 31 | 16 | 12 | 59 |
+| M8 | 31 | 16 | 13 | 60 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
@@ -403,14 +403,14 @@ would belong to.
 | G-404 | missing | M12 | F | An aarch64 desktop app (.deb, .rpm, AppImage, Flatpak): the desktop job builds x86_64 only | [APP](design/APP.md) |
 | G-405 | missing | M12 | F | Moving from the .deb/.rpm to the Flatpak keeps nothing: the Flatpak's data folder is its own, so the login and offline music start again | [APP](design/APP.md) |
 | G-406 | missing | M4 | E | Covers: DTOs still always send `cover_url`/`picture_url` because the server doesn't know "no art" before a DTO is built (a coverless item costs a 404, cached an hour now); an owned album's cover never falls back to a provider or archive picture at request time (the metadata pass fills release pictures from the picture sources); content-addressed `ArtRef` URLs are G-101 | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
-| G-407 | partial | M4 | E | Covers: the desktop app's media scheme still proxies to the server rather than reading `client-core`'s cover cache (no covers offline in the app); `/cover` re-checks the signer in the DB per request with no memo (folder listings are remembered since 2026-12-15); an embedded picture changed since the scan is looked up under the scan's old hash until a rescan **Checked 2026-12-16:** the app shows covers from its own cache first (0.0.3). Left: the other two. | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
+| G-407 | partial | M4 | E | Covers: the desktop app's media scheme still proxies to the server rather than reading `client-core`'s cover cache (no covers offline in the app); `/cover` re-checks the signer in the DB per request with no memo (folder listings are remembered since 2026-12-15); an embedded picture changed since the scan is looked up under the scan's old hash until a rescan **Checked 2026-12-16:** the app shows covers from its own cache first (0.0.3). The signer’s check stays as it is (2026-12-23): it is one read by key, and remembering it would let a signed-out device go on. Left: the changed embedded picture. | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-408 | done | M8 | B | Extractor: a running request can't be cancelled (its worker stays busy until the provider answers or the process counts as stuck; a queued one past its deadline is dropped since 2026-12-15); `log_stderr` stops at the first non-UTF-8 byte, `MAX_LINE` is checked after the whole line is buffered, `Out.send` failing in the error branch leaves a request unanswered, and `YTMusic()`'s session timeout is unverified **Done (2026-12-22):** The log goes on past a byte that isn't text, a line too long is read past without being held, a title with half a character is still answered, and ytmusicapi's session does have its time limit. A worker's running request can't be stopped (a Python thread): each of its web requests ends after 8 s, and a stuck process is replaced | [REFACTOR-backend-feedback](history/REFACTOR-backend-feedback.md) |
 | G-410 | done | M4 | E | A scan of an empty library directory (an unmounted disk's mount point) marks all its files missing; skip it while the index has files there **Done (session 020):** a directory without a single song left keeps its files | [API-CURATION](design/API-CURATION.md) |
 | G-411 | done | M6 | D | The web shows where a copy came from: `CopyDto.service` (Spotify, YouTube Music, Bandcamp…) beside its provenance in the copy list **Done (2026-12-22):** the copy list says “downloaded from Spotify” and the like | [IDENTITY](design/IDENTITY.md) |
 | G-412 | missing | M4 | E | Songs chorus downloaded before migration 0008 keep a NULL service: `download_done` forgot the provider and a `Downloads/` path names none. The owner can set it by hand since 2026-12-15 | [IDENTITY](design/IDENTITY.md) |
 | G-413 | done | M5 | E | A copy's `service` cannot be set by the owner or from tags (only provenance has an override): a purchase in `Bought/` or a misnamed folder keeps a NULL or wrong service **Done (session 020, 2026-12-15):** `Edit::CopyService`, `PATCH /api/library/copies/{id}` `{service}`, kept by `copy.origin_by`; not read from tags. | [STORE](design/STORE.md) |
 | G-420 | missing | M8 | B | The TUI has no Downloads screen: the queue, progress, history, retry and pattern preview are only in the web UI **The terminal app gets fixes only (owner, 2026-12-22):** its part isn't planned. | [DISCOVERY](design/DISCOVERY.md) |
-| G-421 | partial | M4 | D | The web player shows stream loading feedback (provider lookup, bytes, buffered %, failure reason); client-core's native player exposes no buffered percentage and ignores the socket's `streams` **Checked (2026-12-23):** the phone says what a stream that doesn’t sound yet is doing, asked of `GET /api/streams` (`loading` in `apps/android/core/src/listen.rs`). Left: a buffered part to show. The native player has none: it reads a stream only as it decodes it (`HttpSource` in `crates/chorus-client-core/src/audio/source.rs`) and decodes 0.5 s ahead (`RING_SECONDS` in `audio/engine.rs`), so it needs a read-ahead first: planned in [READ-AHEAD](design/READ-AHEAD.md), whose first step is built (2026-12-23): a seek or a skip no longer waits for a dead connection | [DISCOVERY](design/DISCOVERY.md) |
+| G-421 | done | M4 | D | The web player shows stream loading feedback (provider lookup, bytes, buffered %, failure reason); client-core's native player exposes no buffered percentage and ignores the socket's `streams` **Checked (2026-12-23):** the phone says what a stream that doesn’t sound yet is doing, asked of `GET /api/streams` (`loading` in `apps/android/core/src/listen.rs`). The native player reads two minutes ahead (`Ahead` in `crates/chorus-client-core/src/audio/source/ahead.rs`, 2026-12-23), so a short loss of the network isn’t heard, and the phone’s bar shows how much is held. Once nothing is held the player says that it loads, tries on for 15 s and begins again with 5 s held ([READ-AHEAD](design/READ-AHEAD.md)) | [DISCOVERY](design/DISCOVERY.md) |
 | G-422 | done | M8 | B | Downloading an artist's whole catalogue in one step: “Download” is on playlists and “Download the rest” on album pages, not on artist pages **Built (2026-12-23):** “Download all their albums…” in an artist's menu, here or not (web, `lib/ui/catalogue.ts`; test in `lib/discography.test.ts`): after a question with the counts, the streamed songs of the library's albums, then each album, single and EP that isn't here, one after the other, with Stop; live albums and compilations are left out | [DISCOVERY](design/DISCOVERY.md) |
 | G-423 | done | M4 | E | A download's name doesn't know how many discs the album has, so disc 1 of a two-disc album gets no disc number while disc 2 does **Built (2026-12-22):** the edition's discs in the library are counted | [REFACTOR-downloads-live](history/REFACTOR-downloads-live.md) |
 | G-430 | done | M4 | E | A copy longer than 30 s is scanned while it runs (the watcher's cap on a burst), so a move between file systems is indexed as new files before the old ones vanish, and what a detected move keeps (the copy's service) is lost; skip files younger than the quiet window, or let the cap grow while files keep arriving **Built (2026-12-22):** the cap grows while files keep arriving | [API-CURATION](design/API-CURATION.md) |

@@ -169,29 +169,7 @@ impl Actor {
     pub(super) async fn backend_event(&mut self, ev: BackendEvent) {
         let current = self.current.as_ref().map(|c| c.load);
         match ev {
-            BackendEvent::Started { load } if Some(load) == current => {
-                let Some(c) = self.current.as_mut() else { return };
-                c.loaded = true;
-                if std::mem::take(&mut c.waits) > 0 {
-                    self.error = None;
-                }
-                self.silent = 0;
-                let (goes_on, wanted, sought) = (c.play.is_some(), c.want_play, c.sought.take());
-                if let Some(to) = sought {
-                    self.backend.seek(to);
-                }
-                if !wanted {
-                    // Paused while it loaded.
-                    self.backend.pause();
-                    self.transport = Transport::Paused;
-                    return;
-                }
-                self.transport = Transport::Playing;
-                if !goes_on {
-                    self.begin_play(sought.unwrap_or_else(|| self.backend.position())).await;
-                }
-                self.refresh_preload();
-            }
+            BackendEvent::Started { load } if Some(load) == current => self.started().await,
             BackendEvent::Advanced { from, ended_at, load } if Some(from) == current => {
                 self.end_play_at(ended_at, EndReason::Completed).await;
                 self.took_over(load).await;
@@ -200,23 +178,58 @@ impl Actor {
                 self.end_play_at(at, EndReason::Completed).await;
                 self.go_on().await;
             }
-            BackendEvent::Failed { load, at, error } if Some(load) == current => {
-                if self.mend(load, at, &error).await {
-                    return;
-                }
-                self.end_play_at(at, EndReason::Error).await;
-                if let Some((entry, play)) = self.current.as_ref().map(|c| (c.entry, c.want_play)) {
-                    self.cannot_play(entry, play, error).await;
-                }
-            }
+            BackendEvent::Failed { load, at, error } if Some(load) == current => self.broke_off(load, at, error).await,
             BackendEvent::Failed { load, .. } if self.preload.as_ref().is_some_and(|p| p.load == load) => {
                 self.preload_failed();
+            }
+            BackendEvent::Dry { load } | BackendEvent::Flows { load } if Some(load) == current => {
+                if let Some(c) = self.current.as_mut() {
+                    c.dry = matches!(ev, BackendEvent::Dry { .. });
+                }
             }
             // About a load that was replaced since: nothing to do (the race LoadIds exist for).
             BackendEvent::Started { .. }
             | BackendEvent::Advanced { .. }
             | BackendEvent::Ended { .. }
-            | BackendEvent::Failed { .. } => {}
+            | BackendEvent::Failed { .. }
+            | BackendEvent::Dry { .. }
+            | BackendEvent::Flows { .. } => {}
+        }
+    }
+
+    /// The current load began to sound.
+    async fn started(&mut self) {
+        let Some(c) = self.current.as_mut() else { return };
+        c.loaded = true;
+        if std::mem::take(&mut c.waits) > 0 {
+            self.error = None;
+        }
+        self.silent = 0;
+        let (goes_on, wanted, sought) = (c.play.is_some(), c.want_play, c.sought.take());
+        if let Some(to) = sought {
+            self.backend.seek(to);
+        }
+        if !wanted {
+            // Paused while it loaded.
+            self.backend.pause();
+            self.transport = Transport::Paused;
+            return;
+        }
+        self.transport = Transport::Playing;
+        if !goes_on {
+            self.begin_play(sought.unwrap_or_else(|| self.backend.position())).await;
+        }
+        self.refresh_preload();
+    }
+
+    /// The current load can't be played any more.
+    async fn broke_off(&mut self, load: LoadId, at: Position, error: String) {
+        if self.mend(load, at, &error).await {
+            return;
+        }
+        self.end_play_at(at, EndReason::Error).await;
+        if let Some((entry, play)) = self.current.as_ref().map(|c| (c.entry, c.want_play)) {
+            self.cannot_play(entry, play, error).await;
         }
     }
 
@@ -246,6 +259,7 @@ impl Actor {
             sought: None,
             broke_at: None,
             waits: 0,
+            dry: false,
         });
         self.preload_rests = None;
         self.transport = Transport::Playing;

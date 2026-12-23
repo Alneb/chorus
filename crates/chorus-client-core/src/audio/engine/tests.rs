@@ -421,3 +421,43 @@ fn a_dead_connection_holds_nothing_up() {
     drop(rig.engine);
     soon(begun, "the end");
 }
+
+/// The network is slow in the middle of a song: that is said once, the position stands still, and the song goes on
+/// where it stopped.
+#[test]
+fn a_song_that_runs_dry_says_so_and_goes_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = test_audio::sine(dir.path(), "a", "wav", 0, 480_000);
+    let bytes = std::fs::read(&a).unwrap();
+    let server = test_audio::stalling(bytes.clone(), bytes.len() / 3);
+    let mut rig = Rig::new(STEREO_48K);
+    rig.engine.load(LoadId(1), Source::Url(server.url.clone().into()), Position(0), true);
+    rig.pull_frames(96_000);
+    // As a device asks: also when nothing is there.
+    let until = |rig: &mut Rig, what: BackendEvent| {
+        let begun = Instant::now();
+        loop {
+            while let Ok(e) = rig.events.try_recv() {
+                rig.seen.push(e);
+            }
+            if rig.seen.contains(&what) {
+                return;
+            }
+            assert!(begun.elapsed() < Duration::from_secs(20), "no {what:?}: {:?}", rig.seen);
+            rig.renderer.render(&mut [0.0; 960]);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    until(&mut rig, BackendEvent::Dry { load: LoadId(1) });
+    let stopped = rig.engine.position();
+    rig.renderer.render(&mut [0.0; 9_600]);
+    assert_eq!(rig.engine.position(), stopped);
+
+    server.go.store(true, Ordering::SeqCst);
+    until(&mut rig, BackendEvent::Flows { load: LoadId(1) });
+    rig.pull_until(ended);
+    let told = |what: &BackendEvent| rig.seen.iter().filter(|e| *e == what).count();
+    assert_eq!(told(&BackendEvent::Dry { load: LoadId(1) }), 1, "{:?}", rig.seen);
+    let BackendEvent::Ended { at, .. } = rig.seen.last().unwrap() else { panic!("{:?}", rig.seen) };
+    assert!(at.0.abs_diff(10_000) <= 2, "{at:?}");
+}

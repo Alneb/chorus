@@ -50,7 +50,9 @@ async fn the_gate_header_goes_with_every_kind_of_request() {
     assert!(carries_gate(&seen.recv().unwrap()), "the login client");
 
     let stream = Source::Url(StreamUrl { gate: gate(), ..format!("{url}stream/1").into() });
-    tokio::task::spawn_blocking(move || assert!(source::open(&stream, Arc::new(|| false)).is_err())).await.unwrap();
+    tokio::task::spawn_blocking(move || assert!(source::open(&stream, Arc::new(|| source::Wait::Quietly)).is_err()))
+        .await
+        .unwrap();
     assert!(carries_gate(&seen.recv().unwrap()), "the audio engine");
 
     // Without a gate, nothing extra is sent.

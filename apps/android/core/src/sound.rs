@@ -32,6 +32,11 @@ impl Chorus {
         self.live().map(|l| shown(sound_choice::menu(&l.session.sound)))
     }
 
+    /// The part of the song (0 to 1) this phone holds already of a stream; `None` where that isn't known.
+    pub fn held(&self) -> Option<f32> {
+        self.live().and_then(|l| l.session.sound.held())
+    }
+
     /// Heard within a second, and kept.
     pub fn change_sound(&self, to: SoundChoice) -> Result<SoundChoices, Trouble> {
         let live = self.signed_in()?;

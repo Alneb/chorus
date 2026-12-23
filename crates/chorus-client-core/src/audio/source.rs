@@ -18,14 +18,24 @@ use super::decode::{DecodeError, TrackDecoder};
 use super::{Hears, Source, StreamUrl};
 use crate::gate::Gate;
 
-mod wakeable;
-use wakeable::Wakeable;
+mod ahead;
+use ahead::Ahead;
 
-/// Whether whoever reads is wanted elsewhere: a read that waits is given up then.
-pub type Overtaken = Arc<dyn Fn() -> bool + Send + Sync>;
+/// What whoever reads says while a read waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wait {
+    /// Something still sounds.
+    Quietly,
+    /// The music has stopped: what comes should last a while before it goes on.
+    Dry,
+    /// Wanted elsewhere: the read is given up.
+    NoMore,
+}
+/// Asked again and again while a read waits.
+pub type Waits = Arc<dyn Fn() -> Wait + Send + Sync>;
 
-/// `overtaken` counts once the song is open: opening isn't given up.
-pub fn open(source: &Source, overtaken: Overtaken) -> Result<TrackDecoder, DecodeError> {
+/// `waits` counts once the song is open: opening isn't given up.
+pub fn open(source: &Source, waits: Waits) -> Result<TrackDecoder, DecodeError> {
     match source {
         Source::File(path) => TrackDecoder::open_file(path),
         Source::Url(remote) => {
@@ -33,8 +43,13 @@ pub fn open(source: &Source, overtaken: Overtaken) -> Result<TrackDecoder, Decod
             let ext = extension_of(&remote.url);
             let opened = Arc::new(AtomicBool::new(false));
             let begun = opened.clone();
-            let away: Overtaken = Arc::new(move || begun.load(Ordering::Acquire) && overtaken());
-            let decoder = TrackDecoder::open(Box::new(Wakeable::new(http, away)), ext.as_deref())?;
+            let waits: Waits = Arc::new(move || if begun.load(Ordering::Acquire) { waits() } else { Wait::Quietly });
+            let ahead = Ahead::new(http, waits).map_err(|e| DecodeError::Open(e.to_string()))?;
+            let window = ahead.opened();
+            let held = ahead.held();
+            let mut decoder = TrackDecoder::open(Box::new(ahead), ext.as_deref())?;
+            decoder.held = Some(held);
+            window.tell(decoder.seconds());
             opened.store(true, Ordering::Release);
             Ok(decoder)
         }
@@ -54,6 +69,9 @@ const FRUITLESS: u32 = 3;
 /// Between those tries, longer each time: a phone changes networks in a second or two.
 const PAUSE: Duration = Duration::from_millis(400);
 
+/// An address that answers so won't change its mind: YouTube's belong to the network that asked for them.
+const REFUSED: [StatusCode; 3] = [StatusCode::FORBIDDEN, StatusCode::NOT_FOUND, StatusCode::GONE];
+
 /// An unused connection is kept this long: a song's end and the next one's start, not a change of network.
 const IDLE: Duration = Duration::from_secs(15);
 
@@ -69,7 +87,7 @@ fn client(gate: Option<&Gate>) -> reqwest::Result<Client> {
     Ok(new)
 }
 
-/// A remote file read front to back, reopened where it was cut; [`Wakeable`] moves it.
+/// A remote file read front to back, reopened where it was cut; [`Ahead`] moves it.
 struct HttpSource {
     client: Client,
     url: String,
@@ -148,13 +166,14 @@ impl HttpSource {
         let status = resp.status();
         // A whole file where its middle was asked for would be read as that middle.
         let there = if from == 0 { status.is_success() } else { status == StatusCode::PARTIAL_CONTENT };
-        if there { Ok(resp) } else { Err(io::Error::other(format!("HTTP {status}"))) }
+        let kind = if REFUSED.contains(&status) { io::ErrorKind::PermissionDenied } else { io::ErrorKind::Other };
+        if there { Ok(resp) } else { Err(io::Error::new(kind, format!("HTTP {status}"))) }
     }
 
     /// Read on from the spare, when it is the same file (a byte here is the same byte there).
     fn take_spare(&mut self) -> bool {
         let Some(spare) = self.spare.take() else { return false };
-        if let Some(Hears(tell)) = &self.hears {
+        if let Some(Hears(tell)) = self.hears.take() {
             tell(false);
         }
         match Self::open(&spare) {
@@ -170,6 +189,8 @@ impl HttpSource {
             }
             Err(e) => {
                 tracing::warn!(error = %e, "a stream broke off, and the server's doesn't open");
+                // Without a network neither does.
+                self.spare = Some(spare);
                 false
             }
         }
@@ -221,7 +242,8 @@ impl Read for HttpSource {
             if fruitless == 1 && out.is_ok() {
                 continue;
             }
-            if fruitless >= FRUITLESS {
+            let refused = out.as_ref().is_err_and(|e| e.kind() == io::ErrorKind::PermissionDenied);
+            if refused || fruitless >= FRUITLESS {
                 if self.take_spare() {
                     fruitless = 0;
                     continue;
@@ -246,7 +268,6 @@ fn nothing_left(buf: &[u8], pos: u64, len: Option<u64>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Seek, SeekFrom};
     use std::net::SocketAddr;
     use std::sync::atomic::AtomicUsize;
 
@@ -261,7 +282,7 @@ mod tests {
     }
 
     /// Serves `bytes` by range, and 403 once it has answered `answers` times.
-    async fn files(bytes: Vec<u8>, answers: usize) -> (String, Arc<AtomicUsize>) {
+    pub(super) async fn files(bytes: Vec<u8>, answers: usize) -> (String, Arc<AtomicUsize>) {
         let asked = Arc::new(AtomicUsize::new(0));
         let seen = asked.clone();
         let app = axum::Router::new().fallback(move |req: Request| {
@@ -273,6 +294,21 @@ mod tests {
         let url = format!("http://{}/a", l.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(l, app).await });
         (url, asked)
+    }
+
+    /// Serves `bytes` by range; after `answers` answers it is away until the flag says otherwise.
+    pub(super) async fn away_after(bytes: Vec<u8>, answers: usize) -> (String, Arc<AtomicBool>) {
+        let (asked, up) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+        let back = up.clone();
+        let app = axum::Router::new().fallback(move |req: Request| {
+            let there = asked.fetch_add(1, Ordering::SeqCst) < answers || back.load(Ordering::SeqCst);
+            let answer = if there { part_of(&bytes, &req) } else { StatusCode::SERVICE_UNAVAILABLE.into_response() };
+            async move { answer }
+        });
+        let l = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.unwrap();
+        let url = format!("http://{}/a", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await });
+        (url, up)
     }
 
     fn part_of(bytes: &[u8], req: &Request) -> Response {
@@ -297,7 +333,7 @@ mod tests {
         .unwrap()
     }
 
-    fn in_parts(url: String, spare: Option<String>) -> StreamUrl {
+    pub(super) fn in_parts(url: String, spare: Option<String>) -> StreamUrl {
         StreamUrl { part: Some(1_000), spare: spare.map(|s| Box::new(s.into())), ..url.into() }
     }
 
@@ -333,41 +369,6 @@ mod tests {
         let (breaks, _) = files(song(), 2).await;
         let (other, _) = files(vec![7; 4_000], usize::MAX).await;
         assert!(read(in_parts(breaks, Some(other))).await.is_err());
-    }
-
-    /// Called away, a read ends at once. From the same place it goes on with what was asked, from another it asks
-    /// anew.
-    #[test]
-    fn a_read_that_waits_can_be_called_away() {
-        let server = crate::audio::test_audio::stalling(song(), 1_000);
-        let away = Arc::new(AtomicBool::new(false));
-        let wanted = away.clone();
-        let http = HttpSource::open(&server.url.clone().into()).unwrap();
-        let mut src = Wakeable::new(http, Arc::new(move || wanted.load(Ordering::SeqCst)));
-        let mut first = vec![0; 1_000];
-        src.read_exact(&mut first).unwrap();
-        assert_eq!(first, song()[..1_000]);
-
-        let called = away.clone();
-        let call = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(50));
-            called.store(true, Ordering::SeqCst);
-        });
-        let begun = std::time::Instant::now();
-        let mut rest = vec![0; 500];
-        assert_eq!(src.read_exact(&mut rest).unwrap_err().to_string(), GIVEN_UP);
-        assert!(begun.elapsed() < Duration::from_secs(2), "{:?}", begun.elapsed());
-        call.join().unwrap();
-
-        away.store(false, Ordering::SeqCst);
-        server.go.store(true, Ordering::SeqCst);
-        src.read_exact(&mut rest).unwrap();
-        assert_eq!(rest, song()[1_000..1_500]);
-        assert_eq!(server.asked.load(Ordering::SeqCst), 1);
-        src.seek(SeekFrom::Start(4_000)).unwrap();
-        src.read_exact(&mut rest).unwrap();
-        assert_eq!(rest, song()[4_000..4_500]);
-        assert_eq!(server.asked.load(Ordering::SeqCst), 2);
     }
 
     #[test]
