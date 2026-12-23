@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.chorus.android.ui.Searched
+import org.chorus.android.ui.songs
 import uniffi.chorus.Account
 import uniffi.chorus.Album
 import uniffi.chorus.Artist
@@ -283,7 +284,7 @@ class Model(private val context: Context) : Listener {
   fun loveAll(songs: List<String>) = attempt {
     val had = lists.value.songs.filter { it.loved }.map { it.id }.toSet()
     for (id in songs) core.love(id, true)
-    backTaking("Loved ${if (songs.size == 1) "1 song" else "${songs.size} songs"}") { attempt { for (id in songs - had) core.love(id, false) } }
+    backTaking("Loved ${songs(songs.size)}") { attempt { for (id in songs - had) core.love(id, false) } }
   }
   /** `within`: the folder it goes into; it is made all the same when it can't be put there. */
   fun makePlaylist(name: String, with: Place?, within: Folder? = null, made: (String) -> Unit = {}) = attempt {
@@ -481,7 +482,7 @@ class Model(private val context: Context) : Listener {
   /** All of them that can be had, for the queue or a playlist. */
   fun placeAll(songs: List<Listed>, then: (Place) -> Unit) = attempt {
     val far = songs.count { it.song == null }
-    if (far > 0) said.value = "Looking for ${if (far == 1) "1 song" else "$far songs"}…"
+    if (far > 0) said.value = "Looking for ${songs(far)}…"
     var why: Trouble? = null
     val ids = songs.mapNotNull { s ->
       s.song?.id ?: try {
@@ -541,19 +542,19 @@ class Model(private val context: Context) : Listener {
       n += core.own(Place.Picked(core.songsOf(albums))).toInt()
       said.value = "The server is downloading $n of these songs, and looks for the rest of ${if (albums.size == 1) "the album" else "the albums"}."
       for (a in albums) core.ownAlbum((a as Place.Album).id)
-    } else said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${if (n == 1) "1 song" else "$n songs"}."
+    } else said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${songs(n)}."
   }
 
   /** Have the server fetch the files of what only streams. */
   fun own(place: Place) = attempt {
     val n = core.own(place).toInt()
-    said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${if (n == 1) "1 song" else "$n songs"}."
+    said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${songs(n)}."
   }
 
   /** The whole of an album: what is known of it at once, then the songs nobody played yet. */
   fun ownAlbum(id: String) = attempt {
     val known = core.own(Place.Album(id)).toInt()
-    if (known > 0) said.value = "The server is downloading ${if (known == 1) "1 song" else "$known songs"}, and looks for the rest of the album."
+    if (known > 0) said.value = "The server is downloading ${songs(known)}, and looks for the rest of the album."
     val rest = core.ownAlbum(id)
     if (known == 0) said.value = rest
   }
