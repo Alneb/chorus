@@ -60,7 +60,7 @@ impl Metadata {
     /// neither. A real album goes before a single, a collection or a concert of the same name.
     async fn album_by_name(&self, ours: &ReleaseFacts) -> Result<Option<Record>, MetadataError> {
         let facts = &ours.query.facts;
-        let (Some(title), Some(artist)) = (&facts.title, facts.artists.first()) else { return Ok(None) };
+        let Some(title) = &facts.title else { return Ok(None) };
         let refused = self.refused(ours, Source::MusicBrainz).await?;
         // Each album of that name: whether it is a plain one, and its year.
         let mut named: BTreeMap<String, (bool, RecordRef)> = BTreeMap::new();
