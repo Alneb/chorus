@@ -4,6 +4,9 @@ This page lists what chorus does not do yet, or does only in part, for users who
 developers who look for something to work on. The order of the larger items is in the [roadmap](ROADMAP.md); an entry
 here is not a promise that it will be built.
 
+The terminal app gets fixes and no new features ([CAPABILITIES](design/CAPABILITIES.md)). The entries about what it lacks
+stay here as limits of the app, not as planned work.
+
 Every entry has a permanent id, such as `G-101`, which the design pages and the source code refer to.
 
 | Column | Meaning |
