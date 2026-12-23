@@ -107,8 +107,10 @@ mod tests {
         song(&store, "0.opus", artist("Ana Ríos & The Lanterns"), "Marea").await;
         song(&store, "1.opus", artist("Hall & Oates"), "Niebla").await;
         assert_eq!(identify(&store).await.names_parted, 0, "nobody is known alone yet");
-        let ana =
-            TagArtist { mbid: Some("9c9f1380-2516-4fc9-a3e6-f9f61941d090".parse().unwrap()), ..artist("Ana Ríos") };
+        let ana = TagArtist {
+            mbid: Some(chorus_domain::id::Mbid::parse("9c9f1380-2516-4fc9-a3e6-f9f61941d090").unwrap()),
+            ..artist("Ana Ríos")
+        };
         for (path, by, title) in [
             ("2.opus", ana.clone(), "Faro"),
             ("3.opus", ana, "Puerto"),
