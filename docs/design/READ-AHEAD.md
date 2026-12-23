@@ -9,7 +9,7 @@
 - When the network breaks while bytes are held, nobody is told: the reader tries again each time half of what is left has been
   played. Only when the window is empty does the load fail and the player asks for the song once more (`mend`).
 - The spare address is taken after three tries without a byte (about 1.2 s of pauses, `FRUITLESS`), at once when the
-  address refuses (403, 404, 410), and it is kept for later when it doesn't open either.
+  address refuses (403, 404, 410). Where the spare doesn't open either, it is asked again at the next try.
 - `Sound::held` tells which part of the song is here, as a part of its file's bytes; the phone draws it in the plain position bar.
 
 ## What changes
