@@ -64,7 +64,7 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
     item("facts") { Facts(d.facts) }
     if (d.versions.isNotEmpty()) {
       item("others") { Section("Other versions here") }
-      items(d.versions, { "other ${it.id}" }) { v -> SongLine(v, v.id == playing, { model.core.play(Place.Song(v.id), null, false) }, under = listOf(v.artist, v.album).filter { it != "" }.joinToString(" · ")) }
+      items(d.versions, { "other ${it.id}" }) { v -> SongLine(v, v.id == playing, { model.play(Place.Song(v.id), null, false) }, under = listOf(v.artist, v.album).filter { it != "" }.joinToString(" · ")) }
     }
     if (d.credits.isNotEmpty()) item("credits") {
       Section("Credits")

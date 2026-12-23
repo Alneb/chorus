@@ -118,7 +118,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
               val rise by animateDpAsState(if (lifted) 6.dp else 0.dp, label = "rise")
               Surface(color = colours.panel, contentColor = colours.ink, shadowElevation = rise) {
                 Swiped(line.toCome() && dragged == null, ::out, ::out, Glyph.TRASH to Glyph.TRASH) { Line(
-                  q.song.title, q.song.artist, { core.jump(q.entry) },
+                  q.song.title, q.song.artist, { model.jump(q.entry) },
                   if (line.toCome()) Modifier.moves(step(-1), step(1), "Take out of the queue" to ::out) else Modifier,
                   strong = if (q.part == Part.NOW) colours.accent else null,
                   onHold = {

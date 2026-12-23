@@ -21,6 +21,7 @@ import org.chorus.android.ui.Searched
 import uniffi.chorus.Account
 import uniffi.chorus.Album
 import uniffi.chorus.Artist
+import uniffi.chorus.At
 import uniffi.chorus.Beside
 import uniffi.chorus.Browsed
 import uniffi.chorus.Button
@@ -405,15 +406,26 @@ class Model(private val context: Context) : Listener {
     said.value = "Taken out of your history"
   }
 
+  /** Play a place, from the row tapped if one was. What can't play now is said. */
+  fun play(place: Place, at: At? = null, shuffle: Boolean = false) {
+    core.play(place, at, shuffle)?.let { said.value = it }
+  }
+
+  /** Go to a row of the queue. */
+  fun jump(entry: ULong) {
+    core.jump(entry)?.let { said.value = it }
+  }
+
   /** Play a listen, looking for its song first when only its name is known. */
   fun play(listen: Listen) {
     val song = listen.song
-    if (song != null) return core.play(Place.Song(song.id), null, false)
+    if (song != null) return play(Place.Song(song.id))
     said.value = "Looking for ${listen.title}…"
     attempt {
       val found = core.findListen(listen.key)
-      if (found != null) core.play(Place.Song(found.song), null, false)
+      val problem = found?.let { core.play(Place.Song(it.song), null, false) }
       said.value = when {
+        problem != null -> problem
         found == null -> "“${listen.title}” wasn’t found on the streaming services."
         found.sure -> null
         else -> "Playing the best guess: “${found.title}” by ${found.artist}."

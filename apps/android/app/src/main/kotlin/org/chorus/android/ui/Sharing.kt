@@ -107,7 +107,7 @@ fun GapLine(place: Place.Playlist, gap: Gap) {
   fun play() {
     val page = model.core.page(place) ?: return
     val i = page.entries.indexOf(entry)
-    page.songs.getOrNull(i)?.let { model.core.play(place, At(i.toUInt(), it.id), false) }
+    page.songs.getOrNull(i)?.let { model.play(place, At(i.toUInt(), it.id), false) }
   }
   fun seek(entry: String) {
     state = "Looking for it…"

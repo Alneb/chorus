@@ -354,7 +354,7 @@ private fun Songs(songs: List<Song>, at: Where) {
       item("tools") { Tools(Browsed.SONGS, Modifier.padding(start = GUTTER, end = 4.dp)) }
       if (songs.isEmpty()) item("none") { NoHearts() }
       itemsIndexed(songs, { _, s -> s.id }) { i, song ->
-        SongLine(song, song.id == playing, { model.core.play(place, At(i.toUInt(), song.id), false) })
+        SongLine(song, song.id == playing, { model.play(place, At(i.toUInt(), song.id), false) })
       }
     }
   }
@@ -374,8 +374,8 @@ fun Acts(place: Place, any: Boolean, facts: String) {
   val model = LocalModel.current
   Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, top = 4.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
     Text(facts, Modifier.weight(1f), style = Type.small, color = LocalColours.current.soft)
-    Press(Glyph.SHUFFLE, "Shuffle", { model.core.play(place, null, true) })
-    Fill("Play", glyph = Glyph.PLAY) { model.core.play(place, null, false) }
+    Press(Glyph.SHUFFLE, "Shuffle", { model.play(place, null, true) })
+    Fill("Play", glyph = Glyph.PLAY) { model.play(place, null, false) }
   }
 }
 

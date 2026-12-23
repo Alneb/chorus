@@ -170,7 +170,7 @@ internal fun Top(title: String, rows: List<Ranked>, round: Boolean = false) {
     val open = {
       when (val place = row.place) {
         null -> model.said.value = "${row.name} isn't in your library."
-        is Place.Song -> model.core.play(place, null, false)
+        is Place.Song -> model.play(place, null, false)
         else -> nav.open(place)
       }
     }
