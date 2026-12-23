@@ -394,3 +394,103 @@ impl Words {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn goes(rules: &str, facts: &Facts<'_>, traits: &Traits<'_>) -> String {
+        match PathRules::parse(rules).unwrap().verdict(facts, traits) {
+            Verdict::Go(at) => at.display(facts.codec.unwrap_or("ogg")),
+            other => format!("{other:?}"),
+        }
+    }
+
+    /// The layout the default rules are made for, in every shape it has: their own paths come out, so
+    /// nothing moves. (Real libraries are measured by hand: docs/design/TAGS-AND-RENAMER.md.)
+    #[test]
+    fn the_default_rules_leave_their_own_layout_alone() {
+        let song = Facts {
+            root: Some("Spotify"),
+            source: "Spotify",
+            filed_under: Some("The Testers"),
+            album_artist: "The Testers",
+            artist: "The Testers & Ana Sample",
+            album: "First Light",
+            title: "Morning",
+            year: Some(2001),
+            track: Some(3),
+            codec: Some("ogg"),
+            ..Facts::default()
+        };
+        let long =
+            "A Song With a Title of the Kind That Goes On, and On, and a Little Further Still, to the End of the Line";
+        for (facts, path) in [
+            (song, "Spotify/Tracks/The Testers/[2001] First Light/First Light - The Testers - 3 - Morning.ogg"),
+            (
+                Facts { year: None, ..song },
+                "Spotify/Tracks/The Testers/First Light/First Light - The Testers - 3 - Morning.ogg",
+            ),
+            (
+                Facts { track: None, ..song },
+                "Spotify/Tracks/The Testers/[2001] First Light/First Light - The Testers - Morning.ogg",
+            ),
+            (
+                Facts { root: Some("YTMusic"), codec: Some("opus"), title: "Ñandú (en vivo)", ..song },
+                "YTMusic/Tracks/The Testers/[2001] First Light/First Light - The Testers - 3 - Ñandú (en vivo).opus",
+            ),
+            // A soundtrack is filed under its composer.
+            (
+                Facts { filed_under: Some("Ana Sample"), ..song },
+                "Spotify/Tracks/Ana Sample/[2001] First Light/First Light - Ana Sample - 3 - Morning.ogg",
+            ),
+            (
+                Facts { title: long, ..song },
+                format!("Spotify/Tracks/The Testers/[2001] First Light/First Light - The Testers - 3 - {long}.ogg")
+                    .as_str(),
+            ),
+        ] {
+            assert_eq!(goes(DEFAULT_RULES, &facts, &Traits { path, ..Traits::default() }), path);
+        }
+        for path in ["CDs/Ana Sample/Slow/01 Drift.flac", "OSTs/A Game/02 Theme.opus", "loose.opus"] {
+            let root = path.split_once('/').map(|(r, _)| r);
+            assert!(PathRules::default().stays_by_path(root, Some("flac"), path), "{path}");
+        }
+    }
+
+    #[test]
+    fn the_first_rule_that_fits_counts() {
+        let rules = "# comment\nwhen codec is flac and not path has \"live\": keep\n\
+                     when type is soundtrack or (compilation and multi_disc):\n  path {root}/Special/{title}\n\
+                     when always:\n  path {root}/{title}\n";
+        let facts = Facts { root: Some("CDs"), title: "Song", codec: Some("flac"), ..Facts::default() };
+        let at = |path, secondary, discs| Traits { path, primary: None, secondary, discs };
+        assert_eq!(goes(rules, &facts, &at("CDs/a.flac", &[], None)), "Stay");
+        assert_eq!(goes(rules, &facts, &at("CDs/Live/a.flac", &[], None)), "CDs/Song.flac");
+        assert_eq!(
+            goes(rules, &facts, &at("CDs/Live/a.flac", &[SecondaryType::Soundtrack], None)),
+            "CDs/Special/Song.flac"
+        );
+        let compilation = &[SecondaryType::Compilation];
+        assert_eq!(goes(rules, &facts, &at("CDs/Live/a.flac", compilation, Some(2))), "CDs/Special/Song.flac");
+        assert_eq!(goes(rules, &facts, &at("CDs/Live/a.flac", compilation, Some(1))), "CDs/Song.flac");
+        // Without what a rule needs, a file is told apart, not put under a made-up name.
+        let unnamed = "when always:\n  path {root}/{filed_under}/{title}";
+        assert_eq!(goes(unnamed, &facts, &Traits::default()), "Missing(FiledUnder)");
+        // No rule fits: it stays.
+        assert_eq!(goes("when root is \"Rips\": path {title}", &facts, &Traits::default()), "Stay");
+    }
+
+    #[test]
+    fn wrong_rules_name_their_line() {
+        let line = |text: &str| PathRules::parse(text).unwrap_err().line;
+        assert_eq!(line(""), 1);
+        assert_eq!(line("when always:"), 1);
+        assert_eq!(line("# x\nwhen always:\n  keep\nwhen always:\n  keep"), 4);
+        assert_eq!(line("when always:\n  keep\n  keep"), 3);
+        assert_eq!(line("when colour is red:\n  keep"), 1);
+        assert_eq!(line("when always:\n  path {nothing}/{title}"), 2);
+        assert_eq!(line("when always:\n  path ../{title}"), 2);
+        assert_eq!(line("keep"), 1);
+    }
+}

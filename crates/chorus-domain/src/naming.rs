@@ -21,7 +21,7 @@
 
 use std::fmt;
 
-use crate::name::SafeName;
+use crate::name::{MAX_COMPONENT_UTF16, SafeName};
 use crate::path::MAX_PATH_UTF16;
 
 /// The longest pattern accepted, in characters.
@@ -36,6 +36,8 @@ pub const STEM_UTF16: usize = 72;
 /// for the lyrics and pictures that are named after a song. A folder's is all 255.
 const STEM_UTF8: usize = 225;
 const FOLDER_UTF8: usize = 255;
+/// What the folders of a file that is here already leave for its name, in UTF-16 units.
+const NAME_ROOM: usize = 100;
 /// What a shortened part keeps at least, when the whole path is too long.
 const SHORTEST: usize = 16;
 /// Room for the file's ending (`.opus`) and for the ` (99)` of [`Placed::name`].
@@ -296,7 +298,7 @@ impl NamePattern {
     pub fn place(&self, facts: &Facts<'_>) -> Placed {
         // Never a hidden part: a scan would skip it, and the download would wait for it forever.
         let mut parts: Vec<SafeName> =
-            self.parts.iter().map(|p| SafeName::component(&fill(p, facts)).visible()).collect();
+            self.parts.iter().map(|p| SafeName::component(&fill(p, facts, &[])).visible()).collect();
         let stem = parts.pop().unwrap_or_else(|| SafeName::component("")).truncate_utf16(STEM_UTF16);
         let folders = parts.into_iter().map(|f| f.truncate_utf16(FOLDER_UTF16)).collect();
         Placed { folders, stem }.fit()
@@ -314,11 +316,71 @@ impl NamePattern {
                 return Err(*field);
             }
         }
-        let mut parts: Vec<SafeName> =
-            self.parts.iter().map(|p| SafeName::component(&fill(p, facts)).visible()).collect();
-        let stem = parts.pop().unwrap_or_else(|| SafeName::component(""));
-        Ok(Placed { folders: parts, stem }.fit())
+        let (name, folders) = self.parts.split_last().map_or((&[][..], &[][..]), |(n, f)| (n.as_slice(), f));
+        let folders = shorter_folders(
+            folders
+                .iter()
+                .map(|p| SafeName::component(&fill(p, facts, &[])).visible().truncate_utf8(FOLDER_UTF8))
+                .collect(),
+        );
+        let used: usize = folders.iter().map(|f| f.utf16_len() + 1).sum();
+        let room = MAX_PATH_UTF16.saturating_sub(used + ENDING).max(SHORTEST);
+        Ok(Placed { folders, stem: stem_within(name, facts, room) })
     }
+}
+
+/// Folders that leave room for a name whatever the song is called, so that the songs of an album with
+/// a long title stay in one folder.
+fn shorter_folders(mut folders: Vec<SafeName>) -> Vec<SafeName> {
+    loop {
+        let used: usize = folders.iter().map(|f| f.utf16_len() + 1).sum();
+        let over = (used + NAME_ROOM + ENDING).saturating_sub(MAX_PATH_UTF16);
+        let longest = folders.iter_mut().max_by_key(|f| f.utf16_len()).filter(|f| over > 0 && f.utf16_len() > SHORTEST);
+        let Some(longest) = longest else { return folders };
+        *longest = longest.truncate_utf16(longest.utf16_len().saturating_sub(over).max(SHORTEST));
+    }
+}
+
+/// A name of at most `units` (UTF-16) and [`STEM_UTF8`]. What is too long loses the end of its longest
+/// value, the title's last of all: cutting the end of the name would take the song's number and
+/// title, and give a whole album one name.
+fn stem_within(name: &[Piece], facts: &Facts<'_>, units: usize) -> SafeName {
+    let mut cut: Vec<(Field, usize)> = Vec::new();
+    loop {
+        let text = fill(name, facts, &cut);
+        // The text is measured, as a safe name has cut its own end already.
+        let long = text.encode_utf16().count();
+        let stem = SafeName::component(&text).visible();
+        if long <= MAX_COMPONENT_UTF16 && stem.utf16_len() <= units && stem.as_str().len() <= STEM_UTF8 {
+            return stem;
+        }
+        let over = long.saturating_sub(units).max(stem.as_str().len().saturating_sub(STEM_UTF8).div_ceil(4));
+        let length = |f: Field| {
+            let whole = facts.value(f).map_or(0, |v| v.chars().count());
+            cut.iter().find(|(c, _)| *c == f).map_or(whole, |(_, n)| whole.min(*n))
+        };
+        let longest = fields_of(name)
+            .filter(|f| !f.is_number() && length(*f) > SHORTEST)
+            .max_by_key(|f| (*f != Field::Title, length(*f)));
+        let Some(field) = longest else { return stem.truncate_utf16(units).truncate_utf8(STEM_UTF8) };
+        let left = length(field).saturating_sub(over.max(1)).max(SHORTEST);
+        cut.retain(|(c, _)| *c != field);
+        cut.push((field, left));
+    }
+}
+
+/// The fields of a part, those in `[…]` too.
+fn fields_of(pieces: &[Piece]) -> impl Iterator<Item = Field> + '_ {
+    pieces
+        .iter()
+        .flat_map(|p| match p {
+            Piece::Optional(inner) => inner.as_slice(),
+            one => std::slice::from_ref(one),
+        })
+        .filter_map(|p| match p {
+            Piece::Field { field, .. } => Some(*field),
+            _ => None,
+        })
 }
 
 impl fmt::Display for NamePattern {
@@ -416,14 +478,27 @@ fn check_parts(parts: &[Vec<Piece>]) -> Result<(), PatternError> {
     Ok(())
 }
 
-/// One part's text, before it is made safe.
-fn fill(pieces: &[Piece], facts: &Facts<'_>) -> String {
+/// `value`, at most `most` characters of it.
+fn shortened(value: String, most: usize) -> String {
+    if value.chars().count() <= most {
+        return value;
+    }
+    let kept: String = value.chars().take(most.saturating_sub(1)).collect();
+    format!("{}…", kept.trim_end_matches([' ', '.']))
+}
+
+/// One part's text, before it is made safe; the fields in `cut` have at most so many characters.
+fn fill(pieces: &[Piece], facts: &Facts<'_>, cut: &[(Field, usize)]) -> String {
+    let value = |field: Field| {
+        let most = cut.iter().find(|(f, _)| *f == field).map_or(usize::MAX, |(_, n)| *n);
+        facts.value(field).map(|v| shortened(v, most))
+    };
     let mut out = String::new();
     for piece in pieces {
         match piece {
             Piece::Text(t) => out.push_str(t),
             Piece::Field { field, pad } => {
-                out.push_str(&facts.value(*field).map_or_else(|| field.missing().to_owned(), |v| padded(&v, *pad)));
+                out.push_str(&value(*field).map_or_else(|| field.missing().to_owned(), |v| padded(&v, *pad)));
             }
             Piece::Optional(inner) => {
                 let all = inner.iter().all(|p| match p {
@@ -431,7 +506,7 @@ fn fill(pieces: &[Piece], facts: &Facts<'_>) -> String {
                     _ => true,
                 });
                 if all {
-                    out.push_str(&fill(inner, facts));
+                    out.push_str(&fill(inner, facts, cut));
                 }
             }
         }
@@ -580,6 +655,39 @@ mod tests {
         let known = "ü".repeat(100);
         let placed = p.place_known(&Facts { artist: "Björk", title: &known, ..song() }).unwrap();
         assert_eq!(placed.stem.as_str(), known, "one that fits is left as it is");
+    }
+
+    /// The end of the name is what tells an album's songs apart: a long album title gives way instead.
+    #[test]
+    fn songs_of_an_album_with_a_long_title_keep_their_numbers_titles_and_one_folder() {
+        let p = NamePattern::parse(
+            "{root}/Tracks/{filed_under}/[\\[{year}\\] ]{album}/{album} - {filed_under} - [{track} - ]{title}",
+        )
+        .unwrap();
+        let album = "The Very Long Title of an Album; or, Another One Nobody Ever Said in Full: ".repeat(2);
+        let mut folders = Vec::new();
+        for (track, title) in [(1, "Oak"), (2, "The Song Whose Title Is Rather Long, Too"), (12, "Elm")] {
+            let song = Facts {
+                root: Some("Rips"),
+                filed_under: Some("The Quite Long Name of an Orchestra"),
+                album: &album,
+                title,
+                track: Some(track),
+                ..song()
+            };
+            let placed = p.place_known(&song).unwrap();
+            let path = placed.display("flac");
+            assert!(path.encode_utf16().count() <= MAX_PATH_UTF16 && placed.stem.as_str().len() <= STEM_UTF8, "{path}");
+            assert!(placed.stem.as_str().ends_with(&format!(" - {track} - {title}")), "{path}");
+            folders.push(placed.folder());
+        }
+        assert!(folders.iter().all(|f| *f == folders[0]), "{folders:?}");
+        // With nothing else to cut, the title gives way, and one that fits is left as it is.
+        let long = "a".repeat(400);
+        let alone = NamePattern::parse("{title}").unwrap().place_known(&Facts { title: &long, ..song() }).unwrap();
+        assert!(alone.stem.as_str().ends_with('…') && alone.stem.as_str().len() <= STEM_UTF8);
+        let short = p.place_known(&Facts { root: Some("Rips"), ..song() }).unwrap();
+        assert!(!short.display("flac").contains('…'), "{short:?}");
     }
 
     #[test]
