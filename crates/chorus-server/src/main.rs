@@ -341,14 +341,8 @@ async fn serve(
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
     seed_root(store, &root).await?;
     // Settings before the scan: the scan's playlist import and read-only mode read them.
-    let settings = seed_settings(
-        store,
-        outbox_interval_secs,
-        playlist_sync_secs,
-        (transcode_cache_mib, art_cache_mib),
-        read_only_library,
-    )
-    .await?;
+    let (waits, mib) = ((outbox_interval_secs, playlist_sync_secs), (transcode_cache_mib, art_cache_mib));
+    let settings = seed_settings(store, waits, mib, read_only_library).await?;
     let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
     let art_dir = art_cache.unwrap_or_else(|| beside_db(db, "art-cache"));
     let key_file = key_path(db, server_key);
@@ -499,8 +493,7 @@ async fn listen_until_stopped(app: axum::Router, listen: std::net::SocketAddr) -
 /// values win (docs/design/SETTINGS.md). Logged, so a flag that no longer applies is visible.
 async fn seed_settings(
     store: &Store,
-    outbox_interval_secs: u64,
-    playlist_sync_secs: u64,
+    (outbox_interval_secs, playlist_sync_secs): (u64, u64),
     (transcode_cache_mib, art_cache_mib): (u32, u32),
     read_only_library: bool,
 ) -> anyhow::Result<tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>> {
