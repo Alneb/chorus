@@ -6,13 +6,14 @@
 //!   'recording')`, value `{recording, from}`), honoured while the file's tags still resolve to
 //!   `from` (a retagged file follows its tags again, as with a moved track);
 //! * an edition: each track moves with the "move a track" lock;
-//! * an album: each edition is locked to its new album.
+//! * an album: each edition is locked to its new album;
+//! * an artist: `separate_artist.rs`.
 //!
 //! Data that knows the file follows it (owner, session 010): plays of a moved copy, playlist
 //! entries and copy pins on a moved copy, and the words read from its file. Likes, ratings and the rest stay on the original.
 //! Copies that share a track are split in `separate_copies.rs`.
 
-use chorus_domain::entity::{Recording, Release, ReleaseGroup, Track};
+use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup, Track};
 use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
 use serde_json::{Value, json};
@@ -35,6 +36,8 @@ pub enum Separate {
     Release { from: Id<Release>, tracks: Vec<Id<Track>> },
     /// These editions become a new album.
     Group { from: Id<ReleaseGroup>, releases: Vec<Id<Release>> },
+    /// These albums are by another artist of the same name. `about`: a few words that tell the two apart.
+    Artist { from: Id<Artist>, albums: Vec<Id<ReleaseGroup>>, about: String },
 }
 
 impl Separate {
@@ -43,6 +46,7 @@ impl Separate {
             Self::Recording { .. } => "recording",
             Self::Release { .. } => "release",
             Self::Group { .. } => "release_group",
+            Self::Artist { .. } => "artist",
         }
     }
 
@@ -51,6 +55,7 @@ impl Separate {
             Self::Recording { from, .. } => from.raw(),
             Self::Release { from, .. } => from.raw(),
             Self::Group { from, .. } => from.raw(),
+            Self::Artist { from, .. } => from.raw(),
         }
     }
 
@@ -58,6 +63,7 @@ impl Separate {
         let mut v: Vec<i64> = match self {
             Self::Recording { tracks, .. } | Self::Release { tracks, .. } => tracks.iter().map(|t| t.raw()).collect(),
             Self::Group { releases, .. } => releases.iter().map(|r| r.raw()).collect(),
+            Self::Artist { albums, .. } => albums.iter().map(|a| a.raw()).collect(),
         };
         v.sort_unstable();
         v.dedup();
@@ -66,7 +72,7 @@ impl Separate {
 }
 
 /// A JSON array of ids, for `IN (SELECT value FROM json_each(?))`.
-fn ids_json(ids: &[i64]) -> String {
+pub(super) fn ids_json(ids: &[i64]) -> String {
     serde_json::to_string(ids).unwrap_or_else(|_| "[]".into())
 }
 
@@ -90,6 +96,7 @@ impl WriteTx {
             Separate::Recording { .. } => self.separate_recording(from, &items, event, &mut steps).await?,
             Separate::Release { .. } => self.separate_release(from, &items, event, &mut steps).await?,
             Separate::Group { .. } => self.separate_group(from, &items, event, &mut steps).await?,
+            Separate::Artist { about, .. } => self.separate_artist(from, &items, about, event, &mut steps).await?,
         };
         self.keep_apart(entity, from, into, &mut steps).await?;
         let mut payload = payload;
@@ -102,7 +109,7 @@ impl WriteTx {
             .execute(self.conn())
             .await?;
         self.settle_library().await?;
-        self.record_separated(&payload);
+        self.record_separated(&payload).await?;
         Ok((event, into))
     }
 
@@ -149,6 +156,17 @@ impl WriteTx {
                 .await?;
                 (r.e, r.m, r.t)
             }
+            Separate::Artist { .. } => {
+                sqlx::query_as(
+                    "SELECT (SELECT COUNT(*) FROM artist WHERE id = ?1), ifnull(SUM(g.id IN (SELECT value FROM json_each(?2))), 0), COUNT(*)
+                       FROM release_group g
+                      WHERE EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.credit_id = g.credit_id AND p.artist_id = ?1)",
+                )
+                .bind(from)
+                .bind(ids)
+                .fetch_one(self.conn())
+                .await?
+            }
         };
         let entity = what.entity();
         if exists == 0 {
@@ -156,6 +174,7 @@ impl WriteTx {
                 Separate::Recording { .. } => "recording",
                 Separate::Release { .. } => "release",
                 Separate::Group { .. } => "release_group",
+                Separate::Artist { .. } => "artist",
             }));
         }
         if usize::try_from(mine).unwrap_or(0) != items.len() {
@@ -346,7 +365,7 @@ impl WriteTx {
 
     /// Re-point `table.column` from `from` to `into` on the rows whose `by` is in `ids`, logged.
     #[allow(clippy::too_many_arguments)]
-    async fn move_rows(
+    pub(super) async fn move_rows(
         &mut self,
         table: &'static str,
         column: &'static str,
@@ -406,6 +425,15 @@ impl WriteTx {
                 .await?
             }
             "release" => vec![from, into],
+            "artist" => {
+                sqlx::query_scalar(
+                    "SELECT DISTINCT r.id FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id WHERE p.artist_id IN (?, ?)",
+                )
+                .bind(from)
+                .bind(into)
+                .fetch_all(self.conn())
+                .await?
+            }
             _ => {
                 sqlx::query_scalar!(
                     r#"SELECT id AS "r!: i64" FROM release WHERE release_group_id IN (?, ?)"#,
@@ -424,17 +452,17 @@ impl WriteTx {
             return self.after_refusal_undo(item, payload).await;
         }
         self.settle_library().await?;
-        self.record_separated(payload);
-        Ok(())
+        self.record_separated(payload).await
     }
 
     /// Sync changes for a split or its undo: both sides, and the editions they show on.
-    pub(super) fn record_separated(&mut self, payload: &Value) {
+    pub(super) async fn record_separated(&mut self, payload: &Value) -> Result<()> {
         let (from, into) = (payload["from"].as_i64().unwrap_or_default(), payload["into"].as_i64().unwrap_or_default());
         if payload["entity"] == "recording" {
             self.record_songs([from, into]);
         }
         self.record_releases(payload);
+        if payload["entity"] == "artist" { self.record_namesakes(payload).await } else { Ok(()) }
     }
 
     /// Before the undo deletes the split-off entity: refuse when anything not moved by the split
@@ -462,6 +490,7 @@ impl WriteTx {
             )
             .fetch_one(self.conn())
             .await?,
+            Some("artist") => self.uses_of_namesake(into).await?,
             _ => 0,
         };
         if used > 0 {

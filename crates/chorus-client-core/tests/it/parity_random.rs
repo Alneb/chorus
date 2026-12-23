@@ -121,7 +121,7 @@ impl World {
             };
         }
         let word = self.dice.word();
-        match self.dice.below(12) {
+        match self.dice.below(13) {
             0 => {
                 let (id, body) = (any!(ids.artists), json!({"name": word}));
                 self.ask("PATCH", &format!("/api/library/artists/{id}"), Some(body)).await;
@@ -172,6 +172,11 @@ impl World {
                 let id = any!(ids.recordings);
                 self.ask("POST", &format!("/api/library/recordings/{id}/split"), Some(json!({"tracks": [track]})))
                     .await;
+            }
+            11 => {
+                let (artist, album) = (any!(ids.artists), any!(ids.groups));
+                let body = json!({"albums": [album], "disambiguation": word});
+                self.ask("POST", &format!("/api/library/artists/{artist}/split"), Some(body)).await;
             }
             10 => {
                 let (group, release) = (any!(ids.groups), any!(ids.releases));

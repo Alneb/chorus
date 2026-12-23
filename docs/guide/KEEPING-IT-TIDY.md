@@ -115,6 +115,3 @@ can't be reached, its songs are kept until it is back.
 ## Read-only music folders
 If chorus may not write to the music folders, tags can't be written and files can't be moved. See
 [Letting chorus write to the music folder](../DEPLOY.md#letting-chorus-write-to-the-music-folder).
-
-## Limitations
-- Two different artists of the same name can't be separated yet [G-021].

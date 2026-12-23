@@ -18,6 +18,7 @@
   import Claims from "../lib/ui/tidy/Claims.svelte";
   import Fields from "../lib/ui/tidy/Fields.svelte";
   import Songs from "../lib/ui/tidy/EditionSongs.svelte";
+  import Namesake from "../lib/ui/tidy/Namesake.svelte";
   import Left, { wasSplit } from "../lib/ui/tidy/Left.svelte";
   import WriteTags from "../lib/ui/tidy/WriteTags.svelte";
   const { of }: { of: Ref } = $props();
@@ -124,6 +125,8 @@
             </ul>
           </fieldset>
         {/if}
+
+        {#if of.kind === "artist" && e.albums.length > 1}<fieldset><legend>Two artists with this name?</legend><Namesake artist={of.id} name={e.title} albums={e.albums} done={reread} /></fieldset>{/if}
 
         <fieldset><legend>The same {KINDS[of.kind]} twice?</legend>
           <p>Find the other one. It becomes part of this one.</p>

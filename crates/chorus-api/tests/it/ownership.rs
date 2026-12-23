@@ -117,6 +117,7 @@ impl World {
             ("POST /api/library/recordings/{id}/split", json!({"tracks": []})),
             ("POST /api/library/releases/{id}/split", json!({"tracks": []})),
             ("POST /api/library/release-groups/{id}/split", json!({"editions": []})),
+            ("POST /api/library/artists/{id}/split", json!({"albums": [], "disambiguation": "another"})),
             ("POST /api/playlists/{id}/entries/remove", json!({"entries": [&entry]})),
             ("PUT /api/playlists/{id}/members", json!({"user": "bob", "role": "editor"})),
             ("PUT /api/playlists/{id}/owner", json!({"user": "bob"})),

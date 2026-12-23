@@ -13,7 +13,7 @@ use chorus_domain::asset::{CopyKind, Provenance};
 use chorus_domain::audio::Codec;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
-use chorus_domain::entity::{Copy, Recording, Release, Track};
+use chorus_domain::entity::{Artist, Copy, Recording, Release, Track};
 use chorus_domain::guests::Guests;
 use chorus_domain::id::Id;
 use chorus_domain::identity::{AlbumSays, HeardOn, Placement, REVIEW_LENGTH_MS, RecordingFacts, Verdict};
@@ -136,6 +136,17 @@ impl WriteTx {
         Ok(Materialised { recording, track: Id::from_raw(track), copy, placed })
     }
 
+    /// Who a stream is by: of two artists with one name, the one its album is by.
+    async fn artists_of_stream(&mut self, s: &NewStream, facts: &TagFacts, listed: &[&str]) -> Result<Vec<Id<Artist>>> {
+        let artists = self.resolve_artists(&facts.artists, AliasSource::Provider).await?;
+        let Some(first) = facts.artists.first().filter(|_| s.album.is_some()) else { return Ok(artists) };
+        if !self.has_namesakes(&first.name).await? {
+            return Ok(artists);
+        }
+        let release = self.release_of_stream(s, facts, listed).await?;
+        self.resolve_artists_on(release, &facts.artists, AliasSource::Provider).await
+    }
+
     /// The recording and the track a stream belongs on, made when there is none. `but`: not this
     /// recording (the one the stream is taken from).
     async fn place_stream(
@@ -155,7 +166,7 @@ impl WriteTx {
         let written = &s.title;
         let s = &NewStream { title: read.unwrap_or_else(|| written.clone()), ..s.clone() };
         let facts = s.facts();
-        let artists = self.resolve_artists(&facts.artists, AliasSource::Provider).await?;
+        let artists = self.artists_of_stream(s, &facts, listed).await?;
         let credit: Vec<i64> = artists.iter().map(|a| a.raw()).collect();
         let judged = self.judge_stream(s, &credit, but).await?;
         let same = judged
