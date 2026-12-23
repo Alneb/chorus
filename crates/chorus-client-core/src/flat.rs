@@ -97,7 +97,9 @@ pub async fn search(mirror: &Mirror, words: &str, limit: u32) -> ReadResult<Sear
         match key {
             DocKey::Artist(id) if room(found.artists.len()) => {
                 let profile = mirror.artist_profile(id).await?;
-                found.artists.extend(profile.owned.then(|| artist_dto(&profile)));
+                if profile.owned {
+                    found.artists.push(artist_dto(mirror, &profile).await?);
+                }
             }
             DocKey::Group(_) if room(found.albums.len()) => {
                 if let Some(page) = mirror.get::<ReleaseGroupPage>(key).await?.filter(|p| p.group.owned) {
@@ -190,7 +192,7 @@ pub async fn artist(mirror: &Mirror, id: ArtistUid) -> ReadResult<ArtistPage> {
         }
     }
     albums.sort_by_key(|a| (a.year, a.name.to_lowercase(), a.id));
-    Ok(ArtistPage { artist: artist_dto(&profile), albums })
+    Ok(ArtistPage { artist: artist_dto(mirror, &profile).await?, albums })
 }
 
 /// The albums with a file on the server, one edition of each.
@@ -216,7 +218,10 @@ async fn artists(mirror: &Mirror, offset: u32, limit: Option<u32>) -> ReadResult
     all.retain(|a| a.owned && !a.hidden && a.groups.iter().any(listed));
     all.sort_by_cached_key(|a| (sort_key(&a.name, KeyKind::Artist), a.id));
     let limit = page_size(limit);
-    let items = all.iter().skip(offset as usize).take(limit as usize).map(artist_dto).collect();
+    let mut items = Vec::new();
+    for artist in all.iter().skip(offset as usize).take(limit as usize) {
+        items.push(artist_dto(mirror, artist).await?);
+    }
     Ok(Page { items, offset, limit, next: None })
 }
 
@@ -243,16 +248,23 @@ async fn front(mirror: &Mirror, group: &ReleaseGroupPage) -> ReadResult<Option<A
     Ok(Some(head(&page, year)))
 }
 
-fn artist_dto(a: &ArtistProfile) -> ArtistDto {
+async fn artist_dto(mirror: &Mirror, a: &ArtistProfile) -> ReadResult<ArtistDto> {
     let albums = a.groups.iter().filter(|g| listed(g)).count();
     // As the server without a portrait (the mirror knows of none): the newest album's cover, one with files first.
     let newest = a.groups.iter().filter(|g| !g.hidden).min_by_key(|g| (!g.owned, std::cmp::Reverse(g.first_year)));
-    ArtistDto {
+    let mut picture_url = newest.and_then(|g| g.cover_url.clone());
+    // An album whose edition isn't settled yet shows the one the rule picks.
+    if let (Some(g), None) = (newest, &picture_url)
+        && let Some(page) = mirror.get::<ReleaseGroupPage>(DocKey::Group(g.id)).await?
+    {
+        picture_url = front(mirror, &page).await?.and_then(|album| album.cover_url);
+    }
+    Ok(ArtistDto {
         id: a.id,
         name: a.name.clone(),
         album_count: u32::try_from(albums).unwrap_or(u32::MAX),
-        picture_url: newest.and_then(|g| g.cover_url.clone()),
-    }
+        picture_url,
+    })
 }
 
 /// An edition as these pages show it: without what somebody hid, also for a person whose mirror holds hidden rows.

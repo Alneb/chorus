@@ -109,7 +109,7 @@ impl WriteTx {
         user: Id<chorus_domain::entity::User>,
     ) -> Result<Outcome> {
         let item_id = item.raw();
-        let row = self.open_review(item_id).await?;
+        let row = self.waiting_review(item_id).await?;
         let review_kind = ReviewKind::parse(&row.kind).ok_or_else(|| StoreError::Corrupt {
             table: "review_item",
             column: "kind",
@@ -185,7 +185,7 @@ impl WriteTx {
     }
 
     /// The item, while it waits for an answer.
-    async fn open_review(&mut self, item_id: i64) -> Result<OpenReview> {
+    async fn waiting_review(&mut self, item_id: i64) -> Result<OpenReview> {
         let row = sqlx::query_as!(
             OpenReview,
             r#"SELECT kind AS "kind!: String", subjects AS "subjects!: String", evidence AS "evidence!: String",
