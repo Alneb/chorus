@@ -192,7 +192,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules, downloads: &Do
         Ok(w) if w.to.split('/').any(|part| part.len() > MOST_BYTES) => {
             draft(None, Some("a name would be longer than the disk takes".into()))
         }
-        Ok(w) => Draft { said: Some(w.said).filter(|_| rules.keeps_characters()), ..draft(Some(w.to), None) },
+        Ok(w) => Draft { said: rules.keeps_characters().then_some(w.said), ..draft(Some(w.to), None) },
     })
 }
 

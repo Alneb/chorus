@@ -10,7 +10,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
 | Ignored tests | 9 | 9 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
-| Functions over 80 lines (production code) | 19 | 18 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
+| Functions over 80 lines (production code) | 18 | 18 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 5 | 5 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 57 | 57 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
@@ -20,7 +20,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Copied blocks in production code (jscpd clones) | 48 | 48 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 11 | 11 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
-| Functions with cyclomatic complexity over 15 | 45 | 44 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
+| Functions with cyclomatic complexity over 15 | 44 | 44 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
 | Tables and columns the code doesn't use | 14 | 14 | kept ready for a later feature (each with its gap); they can be wrong without anybody noticing (docs/scripts/drift.py) |
 | API operations no test reaches with a good answer | 0 | 0 | a route that can break without a test failing (docs/scripts/drift.py) |
 
@@ -160,7 +160,7 @@ None.
 
 None.
 
-### Functions over 80 lines (production code) (19)
+### Functions over 80 lines (production code) (18)
 
 | File | Count |
 |---|---:|
@@ -172,7 +172,6 @@ None.
 | `crates/chorus-services/src/playlist_files/import.rs` | 1 |
 | `crates/chorus-services/src/playlist_files/sync.rs` | 1 |
 | `crates/chorus-services/src/scanner.rs` | 1 |
-| `crates/chorus-store/src/browse.rs` | 1 |
 | `crates/chorus-store/src/playlist_mirror/edit.rs` | 1 |
 | `crates/chorus-store/src/review.rs` | 1 |
 | `crates/chorus-store/src/search.rs` | 1 |
@@ -190,7 +189,6 @@ None.
 - `crates/chorus-services/src/playlist_files/import.rs:244 import_file (81 lines)`
 - `crates/chorus-services/src/playlist_files/sync.rs:203 sync_playlist (94 lines)`
 - `crates/chorus-services/src/scanner.rs:202 stages (81 lines)`
-- `crates/chorus-store/src/browse.rs:582 served_copies (83 lines)`
 - `crates/chorus-store/src/catalog.rs:711 recording_details (99 lines)`
 - `crates/chorus-store/src/catalog.rs:974 artist_profiles (89 lines)`
 - `crates/chorus-store/src/playlist_mirror/edit.rs:37 apply_file_edit (87 lines)`
@@ -427,7 +425,7 @@ None.
 - `Store::edition_media crates/chorus-store/src/catalog.rs:634`
 - `WriteTx::pending_changes crates/chorus-store/src/write.rs:95`
 
-### Functions with cyclomatic complexity over 15 (45)
+### Functions with cyclomatic complexity over 15 (44)
 
 | File | Count |
 |---|---:|
@@ -462,7 +460,6 @@ None.
 | `ApiError` | 1 |
 | `TrackDecoder` | 1 |
 | `synth` | 1 |
-| `browse` | 1 |
 | `queue` | 1 |
 
 <details><summary>every location</summary>
@@ -510,7 +507,6 @@ None.
 - `sync::plan crates/chorus-client-core/src/sync.rs:182 (CCN 16)`
 - `Queue::validate crates/chorus-domain/src/queue.rs:872 (CCN 16)`
 - `synth::plan crates/chorus-perf/src/synth.rs:127 (CCN 16)`
-- `browse::served_copies crates/chorus-store/src/browse.rs:582 (CCN 16)`
 - `queue::plan crates/chorus-subsonic/src/queue.rs:38 (CCN 16)`
 
 </details>

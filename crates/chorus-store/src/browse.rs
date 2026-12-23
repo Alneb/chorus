@@ -589,24 +589,10 @@ pub(crate) async fn served_copies(
         return Ok(HashMap::new());
     }
     let (list, u) = (id_list(tracks)?, user.map(Id::raw));
-    // The pin for a track's edition beats the every-edition pin: the first row per track wins.
-    let mut pins: HashMap<i64, i64> = HashMap::new();
-    if let Some(u) = u {
-        let rows = sqlx::query!(
-            r#"SELECT t.id AS "track!: i64", p.copy_id AS "c!: i64"
-               FROM json_each(?1) j JOIN track t ON t.id = j.value
-               JOIN copy_preference p ON p.user_id = ?2 AND p.recording_id = t.recording_id
-                                     AND (p.release_id IS NULL OR p.release_id = t.release_id)
-               ORDER BY t.id, p.release_id IS NULL"#,
-            list,
-            u
-        )
-        .fetch_all(&mut *conn)
-        .await?;
-        for r in rows {
-            pins.entry(r.track).or_insert(r.c);
-        }
-    }
+    let pins = match u {
+        None => HashMap::new(),
+        Some(u) => pins_of(conn, &list, u).await?,
+    };
     let guest = match u {
         None => false,
         Some(u) => sqlx::query_scalar!(r#"SELECT guest AS "guest!: bool" FROM user WHERE id = ?"#, u)
@@ -631,14 +617,9 @@ pub(crate) async fn served_copies(
     )
     .fetch_all(&mut *conn)
     .await?;
-    // A track's own files, or its own streams when no file of the song is here; else every copy of the song.
-    let held =
-        |own: bool, kind: &str| rows.iter().filter(|r| r.own == own && r.kind == kind).map(|r| r.track).collect();
-    let (own_file, any_file): (HashSet<i64>, HashSet<i64>) = (held(true, "local"), held(false, "local"));
-    let own: HashSet<i64> = rows.iter().filter(|r| r.own).map(|r| r.track).collect();
-    let by_itself = |t: i64| own_file.contains(&t) || (own.contains(&t) && !any_file.contains(&t));
+    let by_itself = plays_its_own(rows.iter().map(|r| (r.track, r.own, r.kind == "local")));
     let mut candidates: HashMap<i64, Vec<Candidate>> = HashMap::new();
-    for r in rows.iter().filter(|r| r.own || !by_itself(r.track)) {
+    for r in rows.iter().filter(|r| r.own || !by_itself.contains(&r.track)) {
         candidates.entry(r.track).or_default().push(Candidate {
             id: r.id,
             codec: Codec::parse(&r.codec).ok_or_else(|| corrupt("copy", "codec", &r.codec))?,
@@ -661,6 +642,45 @@ pub(crate) async fn served_copies(
         }
     }
     Ok(out)
+}
+
+/// The tracks that play only what was found on them, from every copy as (track, found on it, a file here): those with
+/// a file of their own, or with a stream of their own when no file of the song is here. The rest play any copy of it.
+fn plays_its_own(copies: impl Iterator<Item = (i64, bool, bool)>) -> HashSet<i64> {
+    let (mut own, mut own_file, mut other_file) = (HashSet::new(), HashSet::new(), HashSet::new());
+    for (track, found_on_it, file) in copies {
+        if found_on_it {
+            own.insert(track);
+        }
+        match (found_on_it, file) {
+            (true, true) => own_file.insert(track),
+            (false, true) => other_file.insert(track),
+            (_, false) => false,
+        };
+    }
+    own.retain(|t| own_file.contains(t) || !other_file.contains(t));
+    own
+}
+
+/// The copy `user` pinned for each track (`tracks`: a JSON id list) that has one.
+async fn pins_of(conn: &mut sqlx::SqliteConnection, tracks: &str, user: i64) -> Result<HashMap<i64, i64>> {
+    let rows = sqlx::query!(
+        r#"SELECT t.id AS "track!: i64", p.copy_id AS "c!: i64"
+           FROM json_each(?1) j JOIN track t ON t.id = j.value
+           JOIN copy_preference p ON p.user_id = ?2 AND p.recording_id = t.recording_id
+                                 AND (p.release_id IS NULL OR p.release_id = t.release_id)
+           ORDER BY t.id, p.release_id IS NULL"#,
+        tracks,
+        user
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    // The pin for a track's edition beats the every-edition pin: the first row per track wins.
+    let mut pins = HashMap::new();
+    for r in rows {
+        pins.entry(r.track).or_insert(r.c);
+    }
+    Ok(pins)
 }
 
 /// A remote copy's provider, read back.

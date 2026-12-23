@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id AS \"track!: i64\", p.copy_id AS \"c!: i64\"\n               FROM json_each(?1) j JOIN track t ON t.id = j.value\n               JOIN copy_preference p ON p.user_id = ?2 AND p.recording_id = t.recording_id\n                                     AND (p.release_id IS NULL OR p.release_id = t.release_id)\n               ORDER BY t.id, p.release_id IS NULL",
+  "query": "SELECT t.id AS \"track!: i64\", p.copy_id AS \"c!: i64\"\n           FROM json_each(?1) j JOIN track t ON t.id = j.value\n           JOIN copy_preference p ON p.user_id = ?2 AND p.recording_id = t.recording_id\n                                 AND (p.release_id IS NULL OR p.release_id = t.release_id)\n           ORDER BY t.id, p.release_id IS NULL",
   "describe": {
     "columns": [
       {
@@ -34,5 +34,5 @@
       false
     ]
   },
-  "hash": "197541caacac0291032a7db126bdd6fb7f527ded3551a006f221990241a8e271"
+  "hash": "fe4e4f56fb2f1a0e56cbdf3ace47936cdffe0bf834f89ce9904d0a462fe8167c"
 }
