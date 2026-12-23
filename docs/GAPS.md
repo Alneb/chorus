@@ -104,7 +104,7 @@ receives fixes only, so entries about its screens are not planned.
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-368 | missing | M6 | C | Names in other scripts without a sort name are not sorted by their Latin reading. | [METADATA](design/METADATA.md) |
-| G-372 | partial | M6 | C | Loved songs that could not be identified are listed after the other songs, not in their order. | [WEB](design/WEB.md) |
+| G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |
 | G-375 | partial | M8 | C | A love given by text only is matched once its song is in the library, but no stream of the song is looked for. | [DISCOVERY](design/DISCOVERY.md) |
 
 ### D: Web app
@@ -453,11 +453,11 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 65 | 7 | 0 | 72 |
 | B: discovery and streaming | 34 | 17 | 11 | 62 |
-| C: terminal app and shared client | 51 | 12 | 6 | 69 |
+| C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 31 | 18 | 13 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 241 | 68 | 57 | 366 |
+| **all** | 242 | 67 | 57 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -466,7 +466,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M3 | 46 | 11 | 4 | 61 |
 | M4 | 31 | 9 | 6 | 46 |
 | M5 | 6 | 9 | 6 | 21 |
-| M6 | 41 | 4 | 3 | 48 |
+| M6 | 42 | 3 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 35 | 17 | 10 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
