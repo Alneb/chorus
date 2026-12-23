@@ -99,6 +99,8 @@ class Router {
   /** Scroll positions by history entry, so Back returns to the same place. */
   #tops = new Map<string, number>();
   #entry: string = crypto.randomUUID();
+  /** The place a page is being put back to, while it may still be too short for it. */
+  #goal: number | undefined;
 
   constructor() {
     history.replaceState({ entry: this.#entry }, "");
@@ -123,8 +125,10 @@ class Router {
 
   #remember(): void {
     const view = document.querySelector("[data-view]");
-    if (view !== null) this.#tops.set(this.#entry, view.scrollTop);
+    if (view !== null) this.#tops.set(this.#entry, this.#goal ?? view.scrollTop);
   }
+
+  placing = (top: number | undefined): void => { this.#goal = top; };
 
   /** Where the page was when it was last left. */
   get top(): number {
