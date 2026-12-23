@@ -509,6 +509,7 @@ fn profile_of(state: &ApiState, view: &View, a: ArtistProfileRow) -> ArtistProfi
         kind: a.kind,
         disambiguation: a.disambiguation,
         mbid: a.mbid,
+        genres: a.genres,
         aliases: a
             .aliases
             .into_iter()

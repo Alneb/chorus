@@ -60,6 +60,12 @@ pub struct Weight(f64);
 pub struct BadWeight(pub f64);
 
 impl Weight {
+    /// This weight times `by`, for what isn't the song's own.
+    #[must_use]
+    pub fn times(self, by: f64) -> Self {
+        Self((self.0 * by).min(W_MAX))
+    }
+
     pub const NEVER: Self = Self(0.0);
     pub const NEUTRAL: Self = Self(1.0);
 

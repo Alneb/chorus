@@ -84,6 +84,7 @@ mod playlist_entry;
 mod playlist_folder;
 mod playlist_mirror;
 mod queue;
+mod radio;
 mod rating;
 mod recap;
 mod refused;
@@ -91,6 +92,7 @@ mod relations;
 mod release_facts;
 mod remote;
 mod review;
+mod said;
 mod same_cover;
 mod scan;
 mod scrobble;
@@ -184,10 +186,12 @@ pub use playlist_entry::{EntryRow, EntryToLookUp, NewEntry, Place};
 pub use playlist_folder::FolderRow;
 pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{QueueRefusal, StoredQueue};
+pub use radio::{ArtistGenres, PlayedThrough, RadioArtist};
 pub use recap::{Recap, RecapQuery, Streak};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
 pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, TrackPlace, read_as_known};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
+pub use said::{ArtistSay, HiddenThing};
 pub use scan::{ScanCounts, ScanFound, ScanId};
 pub use scrobble::{
     DeletedListen, ListenInsert, ListenOrder, ListenRange, PlayHeader, PlayProgress, PlayRefusal, RecordingNames,

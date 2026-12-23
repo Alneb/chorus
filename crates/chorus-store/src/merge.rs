@@ -121,6 +121,7 @@ pub(crate) const ARTIST_REFS: &[Ref] = &[
     r("artist_image", "artist_id"),
     r("artist_relation", "from_artist"),
     r("artist_relation", "to_artist"),
+    r("artist_say", "artist_id"),
     r("claim", "artist_id"),
     r("copy_rule", "artist_id"),
     r("credit_role", "artist_id"),

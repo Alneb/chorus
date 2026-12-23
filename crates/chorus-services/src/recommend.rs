@@ -149,6 +149,11 @@ impl Recommend<'_> {
         for m in self.store.dismissed_artists(user).await? {
             taste.entry(m).or_default().refused = true;
         }
+        // What radios and skips taught: gently.
+        let leans = crate::radio::leans(self.store, user, now).await?;
+        for (artist, mbid) in self.store.mbids_of_artists(&leans.keys().copied().collect::<Vec<_>>()).await? {
+            taste.entry(mbid).or_default().lean = leans.get(&artist).map_or(0.0, |l| l.0);
+        }
         Ok(taste)
     }
 

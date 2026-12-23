@@ -1100,6 +1100,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -1110,6 +1111,7 @@ dependencies = [
  "serde",
  "serde_json",
  "utoipa",
+ "uuid",
 ]
 
 [[package]]

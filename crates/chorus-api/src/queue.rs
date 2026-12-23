@@ -109,20 +109,10 @@ fn prepare_next(state: &Arc<ApiState>, user: chorus_domain::id::UserId, queue: &
     });
 }
 
-/// Have the queue go on with similar songs if it is at its last one and the user wants that, in the
-/// background; every device hears of it like of any other edit.
-pub fn go_on(state: &Arc<ApiState>, user: chorus_domain::id::UserId) {
-    let state = state.clone();
-    tokio::spawn(async move {
-        match state.svc().queue().go_on(user).await {
-            Ok(Some(stored)) => {
-                state.connect.edited(user, stored_dto(&stored), false);
-                prepare_next(&state, user, &stored.queue, false);
-            }
-            Ok(None) => {}
-            Err(e) => tracing::warn!(error = %e, "could not find songs for the queue to go on with"),
-        }
-    });
+/// The server itself changed the queue: every device hears of it like of any other edit.
+pub(crate) fn told(state: &Arc<ApiState>, user: chorus_domain::id::UserId, stored: &StoredQueue) {
+    state.connect.edited(user, stored_dto(stored), false);
+    prepare_next(state, user, &stored.queue, false);
 }
 
 /// Empty the user's queue, on every device of theirs. An edit of their own at the same moment wins.
@@ -158,9 +148,7 @@ pub async fn edit(
     let resp = match outcome {
         Ok(stored) => {
             prepare_next(&state, user, &stored.queue, crate::discover::looks_up(&headers));
-            if stored.queue.at_the_end() {
-                go_on(&state, user);
-            }
+            crate::radio::follow(&state, user);
             let queue = stored_dto(&stored);
             state.connect.edited(user, queue.clone(), edit.play);
             (StatusCode::OK, Json(queue)).into_response()

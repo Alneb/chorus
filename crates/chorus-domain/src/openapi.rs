@@ -114,6 +114,8 @@ wire_enum_schema!(
     crate::playlist::Resolution,
     crate::playlist::PlaylistKind,
     crate::rating::ExclusionScope,
+    crate::radio::Known,
+    crate::radio::RadioFrom,
     crate::rating::TargetKind,
     crate::rating::StarKind,
     crate::credit::AliasKind,

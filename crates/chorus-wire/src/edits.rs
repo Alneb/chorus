@@ -24,6 +24,9 @@ pub struct ArtistEdit {
     pub sort_name: Option<Option<String>>,
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub disambiguation: Option<Option<String>>,
+    /// What they play, the main genre first; `null`: what the sources say.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub genres: Option<Option<Vec<String>>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -5,6 +5,8 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hash};
 
+use crate::radio::nudge;
+
 /// A day somebody was heard on counts half as much after this many periods (of 90 days: half a year).
 const HALF_LIFE_PERIODS: i32 = 2;
 /// Somebody heard this often isn't a discovery any more (about an album, once through).
@@ -43,6 +45,8 @@ pub struct ArtistTaste {
     pub starred: bool,
     /// Excluded, dismissed: a hard no (owner), whatever the numbers say.
     pub refused: bool,
+    /// How their songs went lately, and what the user said of them by hand ([`crate::radio::lean`]); 0: nothing.
+    pub lean: f64,
 }
 
 impl ArtistTaste {
@@ -89,7 +93,7 @@ impl ArtistTaste {
         let said = f64::from(u8::from(self.starred)) * 2.0
             + self.stars.map_or(0.0, |s| f64::from(s) - 3.0)
             + f64::from(self.loved_songs).ln_1p();
-        (self.recent.ln_1p() + said).max(0.0)
+        (self.recent.ln_1p() + said).max(0.0) * nudge(self.lean)
     }
 }
 
@@ -136,7 +140,8 @@ pub fn suggest<K: Copy + Eq + Hash, O: Ord, S: BuildHasher>(
         .map(|(artist, why)| {
             let mut why: Vec<(K, f64)> = why.into_iter().collect();
             why.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| order(a.0).cmp(&order(b.0))));
-            let score = why.iter().map(|w| w.1).sum();
+            // Not known, but perhaps met in a radio.
+            let score = why.iter().map(|w| w.1).sum::<f64>() * taste.get(&artist).map_or(1.0, |t| nudge(t.lean));
             Suggestion { artist, score, because: why.into_iter().take(MOST_REASONS).map(|w| w.0).collect() }
         })
         .collect();
@@ -292,6 +297,9 @@ mod tests {
         assert_eq!(old.listens(), 100);
         assert!(ArtistTaste { starred: true, ..heard(10) }.weight() > heard(50).weight());
         assert_eq!(ArtistTaste { refused: true, ..heard(1_000) }.weight(), 0.0);
+        // Songs skipped again and again count a third less, never nothing.
+        let skipped = ArtistTaste { lean: -3.0, ..heard(10) }.weight() / heard(10).weight();
+        assert!((0.6..0.7).contains(&skipped), "{skipped}");
         assert_eq!(ArtistTaste { stars: Some(1), ..heard(1_000) }.weight(), 0.0);
     }
 
@@ -333,6 +341,10 @@ mod tests {
         let s = suggest(&taste, edges, |k| k, 10);
         assert_eq!(names(&s), ["Actress", "Kode9", "Nobody"]);
         assert_eq!(s[0].because, ["Burial", "Four Tet"]);
+        // One whose songs were skipped in a radio comes later, and still comes.
+        let mut met = taste.clone();
+        met.insert("Actress", ArtistTaste { lean: -3.0, ..ArtistTaste::default() });
+        assert_eq!(names(&suggest(&met, edges, |k| k, 10)), ["Kode9", "Actress", "Nobody"]);
         // The same pair from a second source is not a second vote.
         let twice = suggest(&taste, edges.into_iter().chain(edges), |k| k, 10);
         assert_eq!(twice, s);

@@ -37,6 +37,8 @@ const RESTED: i64 = 14;
 const ARTISTS_READ: usize = 40;
 const ALBUMS_PER_ARTIST: usize = 12;
 const SONGS_PER_ARTIST: usize = 2;
+/// A lean of an artist whose songs are mostly skipped.
+const SKIPPED: f64 = -0.9;
 
 /// An album to try, as it was found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,16 +212,20 @@ impl Recommend<'_> {
     ) -> Result<usize> {
         let taste = self.artist_taste(user, now).await?;
         let lately = self.store.suggested_since(user, SuggestionKind::Song, day_of(now) - RESTED).await?;
+        let song = |mbid: &str| proposed.iter().flat_map(|p| &p.1).find(|s| s.mbid == mbid);
         let welcome = |s: &SongToTry| s.artist_mbid.and_then(|a| taste.get(&a)).is_none_or(|t| !t.is_no());
         let voices: Vec<_> = proposed
             .iter()
             .map(|(source, songs)| {
                 let mut ranked: Vec<&str> = songs.iter().filter(|s| welcome(s)).map(|s| s.mbid.as_str()).collect();
+                // Whom they keep skipping comes after the others, and what was shown lately last.
+                ranked.sort_by_key(|m| {
+                    song(m).and_then(|s| taste.get(&s.artist_mbid?)).is_some_and(|t| t.lean <= SKIPPED)
+                });
                 rested_first(&mut ranked, &lately, |s| s);
                 Voice { source: *source, weight: 1.0, ranked }
             })
             .collect();
-        let song = |mbid: &str| proposed.iter().flat_map(|p| &p.1).find(|s| s.mbid == mbid);
         let mut picked = blend(&voices, A_DAY * 3);
         spread(&mut picked, SONGS_PER_ARTIST, |p| song(p.item)?.artist_mbid);
         let mut list = Vec::with_capacity(A_DAY);

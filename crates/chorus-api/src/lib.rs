@@ -49,6 +49,7 @@ pub mod playlists;
 pub mod plays;
 pub mod ports;
 pub mod queue;
+pub mod radio;
 pub mod recommend;
 mod romanise;
 mod service_call;
@@ -189,6 +190,10 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .merge(library_routes())
         .routes(routes!(queue::get, queue::edit))
         .routes(routes!(queue::past))
+        .routes(routes!(radio::get, radio::start, radio::control, radio::stop))
+        .routes(routes!(radio::taste))
+        .routes(routes!(radio::say_artist, radio::forget_artist))
+        .routes(routes!(radio::say_genre))
         .routes(routes!(queue::past_songs))
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))

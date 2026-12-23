@@ -80,6 +80,7 @@ pub mod playlist;
 pub mod provider;
 pub mod quality;
 pub mod queue;
+pub mod radio;
 pub mod rating;
 pub mod recommend;
 pub mod release;

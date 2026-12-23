@@ -393,15 +393,14 @@ async fn serve(
         forwarded_for,
         ports: chorus_server::api_ports::ports(&sink_config, sealer()?, &scrobbles, beside_db(db, "import-spool"))
             .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref()))
-            .with_metadata(metadata.clone()),
+            .with_metadata(metadata.clone())
+            .with_map(sources.map().await),
         server_settings: settings.clone(),
         discover: discover.clone(),
         lists: chorus_services::listing::Lists::default(),
         background: chorus_services::background::Background::new(store.clone()),
     });
-    if let Some(address) = told {
-        chorus_server::found_by::start(address, api.server_id()).await?;
-    }
+    chorus_server::found_by::start(told, api.server_id()).await?;
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let discovering =
         chorus_server::discover::background(&api, db, metadata.clone(), &key_file, sources.similar_artists)?;

@@ -177,6 +177,8 @@ pub struct Ports {
     /// The metadata sources `chorusd` wired (MusicBrainz, the catalogue file): none until
     /// [`Ports::with_metadata`].
     pub metadata: Option<chorus_services::metadata::Metadata>,
+    /// The radios' map of music and their turns (`chorusd` opens the map: [`Ports::with_map`]).
+    pub radio: crate::radio::Desk,
     /// The server's recent warnings and errors (`chorusd`'s log layer fills it: [`Ports::with_log`]).
     pub log: crate::status::LogRing,
     /// Last.fm web-auths started, by request token.
@@ -196,6 +198,7 @@ impl Ports {
             lyrics: Arc::new(Unwired),
             spool: std::env::temp_dir().join("chorus-imports"),
             metadata: None,
+            radio: crate::radio::Desk::default(),
             log: crate::status::LogRing::default(),
             lastfm_pending: Mutex::default(),
         }
@@ -212,6 +215,13 @@ impl Ports {
     #[must_use]
     pub fn with_metadata(mut self, metadata: chorus_services::metadata::Metadata) -> Self {
         self.metadata = Some(metadata);
+        self
+    }
+
+    /// Radios go by this map of music; without one, by what the metadata sources say of the library's artists.
+    #[must_use]
+    pub fn with_map(mut self, map: Option<chorus_services::radio::Map>) -> Self {
+        self.radio = crate::radio::Desk::new(map);
         self
     }
 

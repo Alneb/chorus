@@ -1,0 +1,313 @@
+//! The radio in the queue (docs/design/RADIO.md): it begins once the queue plays its songs, the next three
+//! stay whatever is skipped, the later ones follow, and a guest's is made of the songs they reached.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use chorus_api::mode::Deployment;
+use chorus_api::ports::Ports;
+use chorus_api::router;
+use chorus_auth::register_device;
+use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::user::UserName;
+use chorus_metadata::map::{MapArtist, MapFuture, MapName, MapSong, MusicMap, Surroundings};
+use chorus_services::discover::{Canned, Discover};
+use chorus_store::Store;
+use chorus_store::testutil::{add_file, artist, file, store};
+use serde_json::{Value, json};
+
+use crate::common::{self, req};
+
+/// Everybody is near everybody. The library has the first [`HERE`]; the rest only a service has.
+const ARTISTS: [&str; 14] = [
+    "Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ivy", "Juniper", "Kapok", "Larch", "Maple",
+    "Nettle",
+];
+const HERE: usize = 8;
+const SONGS_EACH: usize = 5;
+
+#[derive(Debug)]
+struct Forest;
+
+impl MusicMap for Forest {
+    fn around<'a>(&'a self, start: &'a [MapName], _most: usize) -> MapFuture<'a> {
+        Box::pin(async move {
+            let artist = |name: &&str| MapArtist {
+                mbid: None,
+                key: name.to_lowercase(),
+                name: (*name).to_owned(),
+                genres: vec!["folk rock".to_owned()],
+                languages: vec!["en".to_owned()],
+                songs: vec![MapSong { title: format!("{name} Song") }],
+            };
+            let places = |k: &MapName| ARTISTS.iter().position(|a| a.to_lowercase() == k.key);
+            let near =
+                (0..ARTISTS.len()).flat_map(|a| (0..ARTISTS.len()).filter(move |b| *b != a).map(move |b| (a, b, 0.7)));
+            Ok(Surroundings {
+                artists: ARTISTS.iter().map(artist).collect(),
+                near: near.collect(),
+                start: start.iter().filter_map(places).collect(),
+            })
+        })
+    }
+}
+
+struct Server {
+    app: axum::Router,
+    store: Store,
+    key: String,
+    _dir: tempfile::TempDir,
+}
+
+impl Server {
+    /// The library of the first artists, and `owner`'s phone, or a guest's.
+    async fn start(guest: bool) -> Self {
+        let (store, dir) = store().await;
+        for (a, name) in ARTISTS.iter().take(HERE).enumerate() {
+            for n in 1..=SONGS_EACH {
+                let mut f = file(
+                    &format!("Sync/{name}/{n}.opus"),
+                    &format!("{name} {n}"),
+                    u32::try_from(n).unwrap(),
+                    Codec::Opus,
+                );
+                f.tags.artists = vec![artist(name)];
+                f.tags.album_artists = vec![artist(name)];
+                f.tags.album = format!("Rings {a}");
+                add_file(&store, &f).await;
+            }
+        }
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user(&UserName::parse("owner").unwrap(), true).await.unwrap();
+        let friend = tx.create_user(&UserName::parse("friend").unwrap(), false).await.unwrap();
+        tx.set_guest(friend, true).await.unwrap();
+        tx.commit().await.unwrap();
+        let who = if guest { friend } else { owner };
+        let phone = register_device(&store, who, "phone", DeviceKind::ChorusApp).await.unwrap();
+        let ids: Vec<String> = (0..ARTISTS.len()).map(|i| format!("songsong{i:03}")).collect();
+        let titles: Vec<String> = ARTISTS.iter().map(|a| format!("{a} Song")).collect();
+        let rows: Vec<(&str, &str, &str, u64)> =
+            ARTISTS.iter().enumerate().map(|(i, a)| (ids[i].as_str(), titles[i].as_str(), *a, 200)).collect();
+        let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+        state.discover = Discover::new(vec![Arc::new(Canned::ytmusic(&rows))], None);
+        state.ports = Ports::none().with_map(Some(Arc::new(Forest)));
+        Self { app: router(Arc::new(state)), store, key: phone.api_key.expose().to_owned(), _dir: dir }
+    }
+
+    async fn ask(&self, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let (status, text) = common::call(&self.app, req(method, uri, &self.key, body.as_ref())).await;
+        (status, if text.is_empty() { Value::Null } else { common::json_of(&text) })
+    }
+
+    async fn ok(&self, method: &str, uri: &str, body: Option<Value>) -> Value {
+        let (status, answer) = self.ask(method, uri, body).await;
+        assert!(status.is_success(), "{method} {uri}: {status} {answer}");
+        answer
+    }
+
+    async fn edit(&self, op: Value) -> Value {
+        let version = self.ok("GET", "/api/queue", None).await["version"].clone();
+        self.ok("POST", "/api/queue", Some(json!({"expect": version, "op": op}))).await
+    }
+
+    /// Start a radio around the first song of the library, as an app does.
+    async fn play(&self, item: &str) -> Value {
+        let plan = self.ok("POST", "/api/radio", Some(json!({"item": item}))).await;
+        let source = json!({"kind": "mix"});
+        self.edit(json!({"op": "play_context", "source": source, "tracks": plan["tracks"], "start": 0, "seed": 1}))
+            .await;
+        plan
+    }
+
+    async fn track(&self, title: &str) -> String {
+        let all = self.store.tracks_page(200, 0).await.unwrap();
+        all.iter().find(|t| t.title == title).unwrap().uid.to_string()
+    }
+
+    /// Titles in the queue from the playing song on.
+    async fn queue(&self) -> Vec<String> {
+        let q = self.ok("GET", "/api/queue", None).await;
+        let entries = q["entries"].as_array().unwrap();
+        let at = entries.iter().position(|e| e["id"] == q["current"]).unwrap();
+        entries[at..].iter().map(|e| e["track"].as_str().unwrap().to_owned()).collect()
+    }
+
+    /// The playing song ends as `reason`, `heard` seconds in, and the queue moves on.
+    async fn ends(&self, reason: &str, heard: i64) {
+        let track = self.queue().await.remove(0);
+        let play = uuid::Uuid::now_v7();
+        let t = i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis())
+            .unwrap()
+            - heard * 1000;
+        let ev = |seq: u32, at: i64, event: Value| json!({"play": play, "track": track, "seq": seq, "at": at, "event": event});
+        let events = json!({"events": [
+            ev(0, t, json!({"kind": "started", "at": 0})),
+            ev(1, t + heard * 1000, json!({"kind": "ended", "at": heard * 1000, "reason": reason})),
+        ]});
+        self.ok("POST", "/api/plays", Some(events)).await;
+        let from = self.ok("GET", "/api/queue", None).await["current"].clone();
+        self.edit(json!({"op": "advance", "from": from})).await;
+    }
+
+    /// Wait until the background work made `what` true.
+    async fn until(&self, says: &str, what: impl AsyncFn(&Self) -> bool) {
+        for _ in 0..200 {
+            if what(self).await {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("never: {says}");
+    }
+
+    async fn artist_of(&self, track: &str) -> String {
+        // Asked as an app does: a song only a service has is not among the library's own.
+        let song = self.ok("GET", &format!("/api/library/tracks/{track}"), None).await;
+        song["artist"].as_str().unwrap().to_owned()
+    }
+}
+
+#[tokio::test]
+async fn a_radio_begins_with_its_song_and_goes_on_by_itself() {
+    let s = Server::start(false).await;
+    let song = s.track("Alder 1").await;
+    assert_eq!(s.ok("GET", "/api/radio", None).await["radio"], Value::Null);
+    let plan = s.play(&song).await;
+    assert_eq!((&plan["of"]["name"], &plan["tracks"][0]), (&json!("Alder 1"), &json!(song)));
+    let radio = s.ok("GET", "/api/radio", None).await["radio"].clone();
+    assert_eq!(radio["of"]["kind"], "song", "the queue plays it, so it runs: {radio}");
+    let songs = radio["songs"].as_array().unwrap();
+    let fixed: Vec<bool> = songs.iter().map(|x| x["fixed"].as_bool().unwrap()).collect();
+    assert_eq!(fixed.iter().filter(|f| **f).count(), 3, "{fixed:?}");
+
+    let before = s.queue().await;
+    s.ends("completed", 200).await;
+    s.until("a song is added for the one that played", async |s| s.queue().await.len() >= before.len()).await;
+    assert_eq!(s.queue().await[..3], before[1..4], "the next three stay");
+    let all = s.queue().await;
+    assert_eq!(all.iter().collect::<BTreeSet<_>>().len(), all.len(), "no song twice");
+}
+
+#[tokio::test]
+async fn one_planned_while_another_plays_isnt_forgotten() {
+    let s = Server::start(false).await;
+    s.play(&s.track("Alder 1").await).await;
+    let birch = s.track("Birch 1").await;
+    let plan = s.ok("POST", "/api/radio", Some(json!({"item": birch}))).await;
+    // The first one goes on before the app plays the second.
+    s.ends("skipped", 5).await;
+    s.ok("PUT", "/api/radio", Some(json!({"wander": 80, "fresh": 20, "language": 0}))).await;
+    let source = json!({"kind": "mix"});
+    s.edit(json!({"op": "play_context", "source": source, "tracks": plan["tracks"], "start": 0, "seed": 1})).await;
+    assert_eq!(s.ok("GET", "/api/radio", None).await["radio"]["of"]["name"], "Birch 1");
+}
+
+#[tokio::test]
+async fn hiding_an_artist_takes_them_out_and_can_be_undone() {
+    let s = Server::start(false).await;
+    s.play(&s.track("Alder 1").await).await;
+    let next = s.queue().await[1].clone();
+    let name = s.artist_of(&next).await;
+    let song = s.ok("GET", &format!("/api/library/tracks/{next}"), None).await;
+    let who = song["artist_id"].as_str().unwrap();
+    let uri = format!("/api/exclusions/artist/{who}");
+    s.ok("PUT", &uri, None).await;
+    s.until("nothing by them is left, though it was next", async |s| {
+        for t in &s.queue().await[1..] {
+            if s.artist_of(t).await == name {
+                return false;
+            }
+        }
+        true
+    })
+    .await;
+    let taste = s.ok("GET", "/api/taste", None).await;
+    assert_eq!((&taste["hidden"][0]["kind"], &taste["hidden"][0]["name"]), (&json!("artist"), &json!(name)));
+    s.ok("DELETE", &uri, None).await;
+    assert_eq!(s.ok("GET", "/api/taste", None).await["hidden"], json!([]));
+}
+
+#[tokio::test]
+async fn what_is_said_of_an_artist_shows_and_can_be_forgotten() {
+    let s = Server::start(false).await;
+    s.play(&s.track("Alder 1").await).await;
+    let song = s.ok("GET", &format!("/api/library/tracks/{}", s.queue().await[1]), None).await;
+    let uri = format!("/api/taste/artists/{}", song["artist_id"].as_str().unwrap());
+    s.ok("PUT", &uri, Some(json!({"say": 1}))).await;
+    let taste = s.ok("GET", "/api/taste", None).await;
+    assert_eq!((&taste["artists"][0]["name"], &taste["artists"][0]["say"]), (&song["artist"], &json!(1)));
+    s.ok("DELETE", &uri, None).await;
+    assert_eq!(s.ok("GET", "/api/taste", None).await["artists"], json!([]));
+
+    s.ok("PUT", "/api/taste/genres", Some(json!({"genre": "Folk Rock", "say": -1}))).await;
+    let taste = s.ok("GET", "/api/taste", None).await;
+    assert_eq!((&taste["genres"][0]["name"], &taste["genres"][0]["say"]), (&json!("folk rock"), &json!(-1)));
+    assert_eq!(
+        s.ask("PUT", "/api/taste/genres", Some(json!({"genre": " ", "say": 1}))).await.0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn its_controls_turn_and_it_stops_after_the_playing_song() {
+    let s = Server::start(false).await;
+    s.play(&s.track("Alder 1").await).await;
+    let before = s.queue().await;
+    let turned = s.ok("PUT", "/api/radio", Some(json!({"wander": 90, "fresh": 0, "language": 50}))).await;
+    assert_eq!(turned["radio"]["controls"], json!({"wander": 90, "fresh": 0, "language": 50}));
+    assert_eq!(s.queue().await[..4], before[..4], "the next three stay");
+    let stopped = s.ok("DELETE", "/api/radio", None).await;
+    assert_eq!((&stopped["radio"], s.queue().await), (&Value::Null, before[..1].to_vec()));
+}
+
+#[tokio::test]
+async fn new_music_is_found_while_it_plays() {
+    let s = Server::start(false).await;
+    s.play(&s.track("Alder 1").await).await;
+    s.ok("PUT", "/api/radio", Some(json!({"wander": 50, "fresh": 100, "language": 0}))).await;
+    s.until("a song by an artist only a service has comes in", async |s| {
+        for t in s.queue().await {
+            if ARTISTS[HERE..].contains(&s.artist_of(&t).await.as_str()) {
+                return true;
+            }
+        }
+        false
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_guests_radio_is_made_of_what_they_reached() {
+    let s = Server::start(true).await;
+    // The library's song is not theirs to start from, nor its artists.
+    let library = s.track("Alder 1").await;
+    assert_eq!(s.ask("POST", "/api/radio", Some(json!({"item": library}))).await.0, StatusCode::NOT_FOUND);
+    let who = s.store.tracks_page(1, 0).await.unwrap()[0].artist_id.unwrap();
+    let who = s.store.uid_of(who).await.unwrap().unwrap();
+    for (method, uri) in
+        [("PUT", format!("/api/exclusions/artist/{who}")), ("DELETE", format!("/api/taste/artists/{who}"))]
+    {
+        assert_eq!(s.ask(method, &uri, None).await.0, StatusCode::NOT_FOUND, "{method} {uri}");
+    }
+
+    let found = s.ok("GET", "/api/discover/search?q=alder", None).await;
+    let song =
+        s.ok("POST", "/api/discover/materialise", Some(json!({"hit": found["hits"][0]["hit"]}))).await["track"].clone();
+    let plan = s.play(song["id"].as_str().unwrap()).await;
+    assert_eq!(plan["of"]["name"], song["title"]);
+    assert!(plan["tracks"].as_array().unwrap().len() >= 3, "songs near it were found for them: {plan}");
+    s.until("more come while it plays", async |s| s.queue().await.len() > 7).await;
+    for t in s.queue().await {
+        let seen = s.ok("GET", &format!("/api/library/tracks/{t}"), None).await;
+        assert_eq!(seen["streamed"], "ytmusic", "{seen}");
+        assert!(seen["title"].as_str().unwrap().ends_with(" Song"), "never one of the library's: {seen}");
+    }
+    // One they reached they can turn away.
+    let recording = song["recording"].as_str().unwrap();
+    s.ok("PUT", &format!("/api/exclusions/recording/{recording}"), None).await;
+    let taste = s.ok("GET", "/api/taste", None).await;
+    assert_eq!(taste["hidden"][0]["title"], song["title"]);
+}

@@ -188,7 +188,15 @@ mod tests {
     use chorus_domain::shuffle::Taste;
 
     fn song(track: i64, artist: i64) -> MixCandidate {
-        MixCandidate { track, artist: Some(artist), album: artist, song: track, plain: true, taste: Taste::default() }
+        MixCandidate {
+            track,
+            artist: Some(artist),
+            album: artist,
+            recording: track,
+            song: track,
+            plain: true,
+            taste: Taste::default(),
+        }
     }
 
     #[test]

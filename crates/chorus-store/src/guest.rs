@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::entity::{Copy, Recording, Track};
+use chorus_domain::entity::{Artist, Copy, Recording, Track};
 use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::identity::SAME_LENGTH_MS;
 use chorus_domain::stream::{ProviderId, StreamRef};
@@ -110,6 +110,28 @@ impl Store {
             Some(PlaySource::File(file)) => Some(file),
             Some(PlaySource::Stream(_)) | None => None,
         })
+    }
+
+    /// Whether this account is a guest's.
+    pub async fn is_guest(&self, user: UserId) -> Result<bool> {
+        let guest: Option<bool> = sqlx::query_scalar("SELECT guest FROM user WHERE id = ?")
+            .bind(user.raw())
+            .fetch_optional(self.reader())
+            .await?;
+        Ok(guest.unwrap_or(false))
+    }
+
+    /// Whether `user` reached a song of `artist`.
+    pub async fn guest_met(&self, user: UserId, artist: Id<Artist>) -> Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM guest_song g JOIN recording c ON c.id = g.recording_id
+                              JOIN artist_credit_part p ON p.credit_id = c.credit_id
+                             WHERE g.user_id = ? AND p.artist_id = ?)",
+        )
+        .bind(user.raw())
+        .bind(artist.raw())
+        .fetch_one(self.reader())
+        .await?)
     }
 
     /// Whether `user` reached the song of `stream` before.

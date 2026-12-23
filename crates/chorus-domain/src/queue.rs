@@ -55,6 +55,11 @@ pub const MAX_HISTORY: usize = 100;
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct EntryId(u64);
 
+impl EntryId {
+    /// Of a song that isn't in the queue yet: no entry has it.
+    pub const NONE: Self = Self(u64::MAX);
+}
+
 /// The queue's edit counter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(transparent)]

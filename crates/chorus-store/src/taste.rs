@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::entity::{Genre, Track, User};
+use chorus_domain::entity::{Artist, Genre, Track, User};
 use chorus_domain::id::{Id, Uid};
 use chorus_domain::queue::{Facts, NoFacts, Queue, QueueOp, TrackFacts};
 use chorus_domain::shuffle::{self, Taste};
@@ -90,6 +90,7 @@ pub struct MixCandidate {
     pub artist: Option<i64>,
     /// The release group (two editions are one album).
     pub album: i64,
+    pub recording: i64,
     /// The recording it is a version of, or its own: a list has one of each ([`one_each`]).
     pub song: i64,
     /// It is the song itself, not a version of it.
@@ -133,6 +134,23 @@ impl Store {
         years: Years,
         genre: Option<Id<Genre>>,
     ) -> Result<Vec<MixCandidate>> {
+        self.songs_to_pick(user, years, genre, None).await
+    }
+
+    /// [`Self::mix_candidates`] of these main artists, the songs that only stream too: what a radio draws from. A
+    /// guest's are those they reached (design/GUESTS.md).
+    pub async fn radio_candidates(&self, user: Id<User>, artists: &[Id<Artist>]) -> Result<Vec<MixCandidate>> {
+        let ids: Vec<i64> = artists.iter().map(|a| a.raw()).collect();
+        self.songs_to_pick(user, Years::default(), None, Some(&ids)).await
+    }
+
+    async fn songs_to_pick(
+        &self,
+        user: Id<User>,
+        years: Years,
+        genre: Option<Id<Genre>>,
+        of: Option<&[i64]>,
+    ) -> Result<Vec<MixCandidate>> {
         let binds = TasteBinds::at(crate::now());
         let rows = sqlx::query(concat!(
             "SELECT t.id, p.artist_id, rel.release_group_id, t.recording_id,
@@ -142,10 +160,14 @@ impl Store {
              JOIN recording rec ON rec.id = t.recording_id
              JOIN release rel ON rel.id = t.release_id
              LEFT JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
-             WHERE rec.hidden = 0 AND rec.owned = 1 AND rel.hidden = 0
+             WHERE rec.hidden = 0 AND (rec.owned = 1 OR ?7 IS NOT NULL) AND rel.hidden = 0
                AND (?1 IS NULL OR rel.date_year >= ?1) AND (?3 IS NULL OR rel.date_year <= ?3)
                AND (?6 IS NULL OR t.id IN (SELECT g.track_id FROM track_genre g WHERE g.genre_id = ?6))
+               AND (?7 IS NULL OR t.credit_id IN (SELECT o.credit_id FROM artist_credit_part o
+                    WHERE o.position = 0 AND o.artist_id IN (SELECT value FROM json_each(?7))))
                AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)
+               AND (?7 IS NULL OR NOT EXISTS (SELECT 1 FROM user u WHERE u.id = ?2 AND u.guest = 1)
+                    OR t.recording_id IN (SELECT g.recording_id FROM guest_song g WHERE g.user_id = ?2))
              ORDER BY t.id"
         ))
         .bind(years.from)
@@ -154,6 +176,7 @@ impl Store {
         .bind(binds.window_start)
         .bind(binds.early_ms)
         .bind(genre.map(Id::raw))
+        .bind(of.map(|ids| serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned())))
         .fetch_all(self.reader())
         .await?;
         let mut out = Vec::with_capacity(rows.len());
@@ -166,6 +189,7 @@ impl Store {
                     track: r.try_get(0)?,
                     artist: r.try_get(1)?,
                     album: r.try_get(2)?,
+                    recording: own,
                     song: of.unwrap_or(own),
                     plain: of.is_none(),
                     taste,

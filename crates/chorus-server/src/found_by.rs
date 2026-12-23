@@ -21,11 +21,12 @@ pub struct FoundByArgs {
     pub jellyfin_discovery: bool,
 }
 
-/// Listen for apps that ask, and tell them `address`.
+/// Listen for apps that ask, and tell them `address`; without one nobody listens.
 ///
 /// # Errors
 /// The port is taken: another Jellyfin runs on this machine.
-pub async fn start(address: String, server_id: String) -> anyhow::Result<()> {
+pub async fn start(address: Option<String>, server_id: String) -> anyhow::Result<()> {
+    let Some(address) = address else { return Ok(()) };
     let socket = UdpSocket::bind(("0.0.0.0", PORT)).await;
     let socket = socket.with_context(|| format!("--jellyfin-discovery: opening UDP port {PORT}"))?;
     tokio::spawn(async move { answer(socket, &address, &server_id).await });
