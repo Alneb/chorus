@@ -2,6 +2,7 @@
 //! month, and at which hours. Every listen counts, linked to a song or not.
 
 use chorus_domain::id::UserId;
+use chorus_domain::listen::LONGEST_SONG;
 use chorus_domain::time::UnixMs;
 
 use crate::browse::u32_of as count;
@@ -58,13 +59,16 @@ impl Store {
         let (u, ahead) = (user.raw(), i64::from(q.utc_offset_minutes) * 60_000);
         let day = |at: i64| (at + ahead).div_euclid(DAY_MS) * DAY_MS - ahead;
         let since = q.since.map_or(i64::MIN, |s| day(s.0));
+        // Kept before lengths were checked: one absurd length was more than the sum can hold.
+        let longest = i64::try_from(LONGEST_SONG.0).unwrap_or(i64::MAX);
         let t = sqlx::query!(
             r#"SELECT count(*) AS "listens!: i64", count(DISTINCT COALESCE(k.recording_id, l.messy_key)) AS "songs!: i64",
                       count(DISTINCT lower(l.artist)) AS "artists!: i64",
-                      COALESCE(sum(COALESCE(l.duration_ms, r.duration_ms)), 0) AS "heard!: i64", min(l.listened_at) AS "first?: i64"
+                      COALESCE(sum(min(COALESCE(l.duration_ms, r.duration_ms), ?)), 0) AS "heard!: i64", min(l.listened_at) AS "first?: i64"
                FROM listen l LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
                LEFT JOIN recording r ON r.id = k.recording_id
                WHERE l.user_id = ? AND l.listened_at >= ? AND l.listened_at <= ?"#,
+            longest,
             u,
             since,
             q.until.0

@@ -391,6 +391,10 @@ pub fn normalise(s: &str) -> String {
 /// 10 KiB; a single field longer than this is garbage, not a title.
 pub const MAX_TEXT: usize = 1_000;
 
+/// The longest a song can be. What a client says beyond it is a mistake (or an attempt), and a few such
+/// lengths added up are more than the database can count.
+pub const LONGEST_SONG: DurationMs = DurationMs(24 * 3600 * 1000);
+
 /// Why a submitted listen was refused.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ListenTextError {

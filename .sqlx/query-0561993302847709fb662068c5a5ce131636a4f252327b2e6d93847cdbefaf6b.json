@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT count(*) AS \"listens!: i64\", count(DISTINCT COALESCE(k.recording_id, l.messy_key)) AS \"songs!: i64\",\n                      count(DISTINCT lower(l.artist)) AS \"artists!: i64\",\n                      COALESCE(sum(COALESCE(l.duration_ms, r.duration_ms)), 0) AS \"heard!: i64\", min(l.listened_at) AS \"first?: i64\"\n               FROM listen l LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               LEFT JOIN recording r ON r.id = k.recording_id\n               WHERE l.user_id = ? AND l.listened_at >= ? AND l.listened_at <= ?",
+  "query": "SELECT count(*) AS \"listens!: i64\", count(DISTINCT COALESCE(k.recording_id, l.messy_key)) AS \"songs!: i64\",\n                      count(DISTINCT lower(l.artist)) AS \"artists!: i64\",\n                      COALESCE(sum(min(COALESCE(l.duration_ms, r.duration_ms), ?)), 0) AS \"heard!: i64\", min(l.listened_at) AS \"first?: i64\"\n               FROM listen l LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               LEFT JOIN recording r ON r.id = k.recording_id\n               WHERE l.user_id = ? AND l.listened_at >= ? AND l.listened_at <= ?",
   "describe": {
     "columns": [
       {
@@ -35,7 +35,7 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 4
     },
     "nullable": [
       false,
@@ -45,5 +45,5 @@
       true
     ]
   },
-  "hash": "305a74f2a0c51c32d8f20ef5c1e71c4d80441c6723224238a5df53946f080e2f"
+  "hash": "0561993302847709fb662068c5a5ce131636a4f252327b2e6d93847cdbefaf6b"
 }
