@@ -3,6 +3,8 @@
   export interface Shared {
     albums: readonly FoundCard[];
     artists: readonly FoundCard[];
+    /** How many songs the library doesn't have. */
+    songs: number;
   }
 </script>
 
@@ -20,14 +22,15 @@
   import StreamRow from "./StreamRow.svelte";
 
   type Hit = Schemas["RemoteHitDto"];
-  /** `mine`: the library's answers to the same words, which stand above and aren't repeated here. */
+  /** `mine`: the library's answers to the same words, which stand above and aren't repeated here: these
+   *  songs go on in that list. */
   const { q, mine = [], artists = [], choice = OWN, share }: { /** Takes the albums and artists, to stand among the library's own. */ share?: (found: Shared) => void; q: string; mine?: readonly Track[]; artists?: readonly string[]; choice?: Choice } = $props();
   const plain = (s: string): string => s.trim().toLocaleLowerCase();
 
   type Found = Schemas["DiscoverSearch"];
   const ask = async (words: string): Promise<Found> => {
     const r = must(await api.GET("/api/discover/search", { params: { query: { q: words, limit: 12 } } }));
-    if (words === q) share?.({ albums: cards(r.hits, "album"), artists: cards(people(r.hits), "artist") });
+    if (words === q) share?.({ albums: cards(r.hits, "album"), artists: cards(people(r.hits), "artist"), songs: r.hits.filter(fresh).length });
     return r;
   };
   const load = async (): Promise<Found> => {
@@ -91,10 +94,11 @@
       <FoundCards title="Albums" cards={cards(r.hits, "album")} row />
       <FoundCards title="Artists" cards={cards(people(r.hits), "artist")} row round />
     {/if}
-    {#if mine.length === 0}<h3>Songs</h3>{/if}
+    {#if share === undefined}<h3>Songs</h3>{/if}
+    <div class="song-box">
     <ul>
-      {#each songs as h (ref(h))}
-        <StreamRow title={h.title} artists={h.artists} album={h.album} mark={h.provider} note={[h.provider, ...new Set((h.also ?? []).map((a) => a.provider))].filter((p, i, all) => all.indexOf(p) === i).map(provider).join(", ")} cover={h.cover_url} length={h.duration_ms}
+      {#each songs as h, i (ref(h))}
+        <StreamRow rank={mine.length + i + 1} title={h.title} artists={h.artists} album={h.album} mark={h.provider} note={[h.provider, ...new Set((h.also ?? []).map((a) => a.provider))].filter((p, i, all) => all.indexOf(p) === i).map(provider).join(", ")} cover={h.cover_url} length={h.duration_ms}
           fetch={() => placed(h.hit ?? "")} />
       {:else}
         {#if mine.length === 0}
@@ -102,6 +106,7 @@
         {/if}
       {/each}
     </ul>
+    </div>
     {#if slow.length > 0}<p role="status">{waiting ? `Still asking ${named(slow)}…` : `${named(slow)} didn’t answer in time.`}</p>{/if}
     {#if failed(r).length > 0}
       <p title={failed(r).map((p) => `${provider(p.provider)}: ${p.message ?? p.outcome}`).join("\n")}>{named(failed(r))} didn’t answer, so there may be more.</p>
@@ -126,5 +131,17 @@
   p {
     padding: 0 28px 14px;
     font-size: var(--size-small);
+  }
+  /* As the library's rows on a phone: without their number. */
+  @container songs (max-width: 559.98px) {
+    ul {
+      padding-inline: 8px;
+    }
+    ul :global(li.ranked) {
+      grid-template-columns: 40px minmax(0, 1fr) 40px 40px;
+    }
+    ul :global(.rank) {
+      display: none;
+    }
   }
 </style>

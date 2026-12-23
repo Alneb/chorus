@@ -80,11 +80,14 @@
     {#if number !== undefined}<span class="number figures soft">{number ?? "–"}</span>{:else}<Cover url={t?.cover_url ?? cover} name={album === null || album === "" ? title : album} size={40} />{/if}<span class="p"><Icon name="play" fill size={15} /></span>
   </button>
   <span class:wide={!album}>
+    <span class="first">
     <!-- The title goes to the song's page (links.ts), once the song has its place; a first click gives it one. -->
     {#if t !== undefined}<span class="title cut"><To to={songTo(t.recording)} {title}><Title text={title} /></To></span>
     {:else if standing.guest}<span class="title cut" {title}><Title text={title} /></span>
     {:else}<button type="button" class="title cut" {title} disabled={busy} onclick={() => { notices.attempt(use((x) => { const to = songTo(x.recording); if (to !== undefined) router.go(to); })); }}><Title text={title} /></button>{/if}
-    <small class="cut"><span class="near"><Source streamed={mark} track={t?.id} /></span>{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
+    <span class="near"><Source streamed={mark} track={t?.id} /></span>
+    </span>
+    <small class="cut">{artists.join(", ")}{#if doubt !== undefined} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{title} is the best guess: see what else it could be" onclick={doubt}>?</button>{/if}</small>
   </span>
   {#if album}<span class="soft cut album"><To to={t === undefined ? undefined : albumTo(t.album_id)}>{album}</To></span>{/if}
   <span class="soft from">{#if busy}<span class="cut">Getting it ready…</span>{:else}<Source streamed={mark} track={t?.id} />{#if note !== undefined}<span class="cut">{note}</span>{/if}{/if}</span>
@@ -98,9 +101,10 @@
 </li>
 
 <style>
+  /* The columns of the library's rows (columns.ts), which may stand right above. */
   li {
     display: grid;
-    grid-template-columns: 40px minmax(0, 2.4fr) minmax(0, 1.6fr) 122px 40px 52px 40px;
+    grid-template-columns: 40px minmax(0, 2.4fr) minmax(0, 1.6fr) 128px 40px 52px 40px;
     gap: 14px;
     align-items: center;
     height: 52px;
@@ -108,10 +112,16 @@
     border-radius: var(--radius-control);
   }
   .ranked {
-    grid-template-columns: 20px 40px minmax(0, 2.4fr) minmax(0, 1.6fr) 122px 40px 52px 40px;
+    grid-template-columns: 36px 40px minmax(0, 2.4fr) minmax(0, 1.6fr) 128px 40px 52px 40px;
   }
   .rank {
-    text-align: end;
+    text-align: center;
+  }
+  .first {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
   }
   .busy {
     opacity: 0.7;
@@ -160,40 +170,40 @@
   .time {
     text-align: end;
   }
-  /* Beside the artist where the row has no column for it. */
+  /* Beside the title where the row has no column for it. */
   .near {
     display: none;
-    margin-inline-end: 6px;
-    vertical-align: -2px;
   }
-  @media (max-width: 900px) {
+  @container songs (max-width: 679.98px) {
     li {
-      grid-template-columns: 40px minmax(0, 1fr) 110px 40px 52px 40px;
+      grid-template-columns: 40px minmax(0, 2.4fr) minmax(0, 1.6fr) 40px 52px 40px;
     }
     .ranked {
-      grid-template-columns: 20px 40px minmax(0, 1fr) 110px 40px 52px 40px;
+      grid-template-columns: 36px 40px minmax(0, 2.4fr) minmax(0, 1.6fr) 40px 52px 40px;
     }
-    .album {
+    .from {
       display: none;
     }
-    .wide {
-      grid-column: auto;
+    .near {
+      display: inline-flex;
     }
   }
-  @media (max-width: 720px) {
+  @container songs (max-width: 559.98px) {
     li {
       grid-template-columns: 40px minmax(0, 1fr) 40px 40px;
       gap: 10px;
+      height: 56px;
+      padding-inline: 8px 0;
     }
     .ranked {
       grid-template-columns: 16px 40px minmax(0, 1fr) 40px 40px;
     }
-    .from,
+    .wide {
+      grid-column: auto;
+    }
+    .album,
     .time {
       display: none;
-    }
-    .near {
-      display: inline;
     }
   }
 </style>

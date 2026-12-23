@@ -33,6 +33,8 @@
     /** Near the end of the rows: load more. */
     more?: () => void;
     foot?: Snippet;
+    /** The list goes on under it with rows of another kind: each row says its own format, and no room is left. */
+    goesOn?: boolean;
     /** Where these rows sit (a playlist, the queue…): what their menu adds. */
     place?: (rows: readonly number[]) => Place;
     /** The user's own order: rows can be dragged. `to` is the row they go before (the length: the end). */
@@ -42,7 +44,7 @@
     /** A row that is only the best guess: its “?” opens what else it could be. */
     doubt?: (index: number) => ((e: MouseEvent) => void) | undefined;
   }
-  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot, place = () => ({ in: "list" }), move, insert, doubt }: Props = $props();
+  const { tracks, columns = ["cover", "album", "format"], numbered = false, play, more, foot, goesOn = false, place = () => ({ in: "list" }), move, insert, doubt }: Props = $props();
 
   const songs = $derived(tracks.filter((t): t is Track => !isGap(t)));
   function start(i: number): void {
@@ -60,7 +62,7 @@
   /** The format every song here has: said once, at the head, instead of on each row. */
   const same = $derived.by(() => {
     const [one] = songs;
-    if (one === undefined || songs.length < 2 || !shown.includes("format")) return undefined;
+    if (goesOn || one === undefined || songs.length < 2 || !shown.includes("format")) return undefined;
     const said = formatFrom(one);
     return songs.every((t) => t.streamed === one.streamed && formatFrom(t) === said) ? said : undefined;
   });
@@ -255,7 +257,7 @@
   });
 </script>
 
-<div class="songs" class:narrow bind:clientWidth={width} style:--cols={template} style:--row="{height}px">
+<div class="songs" class:narrow class:on={goesOn} bind:clientWidth={width} style:--cols={template} style:--row="{height}px">
   {#if !narrow}
     <SongHead {template} {has} {same} {grips} />
   {/if}
@@ -302,6 +304,9 @@
 <style>
   .songs {
     padding: 0 18px 24px;
+  }
+  .on {
+    padding-bottom: 0;
   }
   .row {
     display: grid;
