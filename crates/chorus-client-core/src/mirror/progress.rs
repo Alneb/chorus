@@ -3,7 +3,7 @@
 
 use sqlx::Row;
 
-use super::{Mirror, MirrorTx, Result};
+use super::{Mirror, MirrorError, MirrorTx, Result};
 
 /// What the account may see, then what each kind of document can hold, in the order they are copied.
 pub type Shapes = [i64; 7];

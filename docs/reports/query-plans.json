@@ -43,14 +43,6 @@
   ],
   "query": "UPDATE release SET status = ?"
  },
- "0bc6e35c7911": {
-  "plan": [
-   "scan listen_link",
-   "scan playlist_entry",
-   "sort"
-  ],
-  "query": "WITH wish AS ( SELECT g.recording_id, l.title, l.artist, g.others, COUNT(*) AS n FROM text_guess g JOIN listen l ON l.user_id = g.user_id AND l.messy_key = g.messy_key GROUP BY g.user_id, g.messy_key UNION ALL SELECT k.recording_id, l.title, l.artist, NULL, COUNT(*) FROM listen_link k JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key GROUP BY k.user_id, k.messy_key UNION ALL SELECT g.recording_id, json_extract(e.hints, '$.title'), json_extract(e.hints, '$.artist'), g.others, 0 FROM entry_guess g JOIN playlist_entry e ON e.id = g.entry_id UNION ALL SELECT e.recording_id, json_extract(e.hints, '$.title'), json_extract(e.hints, '$.artist'), NULL, 0 FROM playlist_entry e WHERE e.recording_id IS NOT NULL) SELECT c.provider AS \"provider!: String\", c.provider_ref AS \"key!: String\", a.text AS \"title!: String\", p.credited_as AS \"artist!: String\", r.duration_ms, w.title AS \"wanted_title!: String\", w.artist AS \"wanted_artist!: String\", w.others AS \"others?: String\" FROM wish w JOIN recording r ON r.id = w.recording_id JOIN copy c ON c.recording_id = r.id JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1 JOIN artist_credit_part p ON p.credit_id = r.credit_id WHERE r.mbid IS NULL AND r.owned = 0 AND c.kind = 'remote' AND c.provider <> 'bandcamp' AND w.title IS NOT NULL AND w.artist IS NOT NULL AND (SELECT COUNT(*) FROM copy o WHERE o.recording_id = r.id) = 1 AND (SELECT COUNT(*) FROM artist_credit_part o WHERE o.credit_id = r.credit_id) = 1 AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = r.id) ORDER BY w.n DESC, c.id, w.title, w.artist"
- },
  "0d645ec4f08c": {
   "plan": [
    "scan release by an index"
@@ -1086,6 +1078,13 @@
    "sort"
   ],
   "query": "SELECT a.id AS \"id!: i64\" FROM artist a JOIN artist_alias al ON al.artist_id = a.id WHERE al.key = ? AND (a.mbid IS NULL OR ? IS NULL OR a.mbid = ?) ORDER BY a.id LIMIT 1"
+ },
+ "d8a05c8da3d4": {
+  "plan": [
+   "scan listen_link",
+   "sort"
+  ],
+  "query": "WITH wish AS MATERIALIZED ( SELECT g.recording_id, l.title, l.artist, g.others, COUNT(*) AS n FROM text_guess g JOIN listen l ON l.user_id = g.user_id AND l.messy_key = g.messy_key GROUP BY g.user_id, g.messy_key UNION ALL SELECT k.recording_id, l.title, l.artist, NULL, COUNT(*) FROM listen_link k JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key GROUP BY k.user_id, k.messy_key UNION ALL SELECT g.recording_id, json_extract(e.hints, '$.title'), json_extract(e.hints, '$.artist'), g.others, 0 FROM entry_guess g JOIN playlist_entry e ON e.id = g.entry_id UNION ALL SELECT e.recording_id, json_extract(e.hints, '$.title'), json_extract(e.hints, '$.artist'), NULL, 0 FROM playlist_entry e WHERE e.recording_id IS NOT NULL) SELECT c.provider AS \"provider!: String\", c.provider_ref AS \"key!: String\", a.text AS \"title!: String\", p.credited_as AS \"artist!: String\", r.duration_ms, w.title AS \"wanted_title!: String\", w.artist AS \"wanted_artist!: String\", w.others AS \"others?: String\" FROM wish w CROSS JOIN recording r ON r.id = w.recording_id CROSS JOIN copy c ON c.recording_id = r.id JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1 JOIN artist_credit_part p ON p.credit_id = r.credit_id WHERE r.mbid IS NULL AND r.owned = 0 AND c.kind = 'remote' AND c.provider <> 'bandcamp' AND w.title IS NOT NULL AND w.artist IS NOT NULL AND (SELECT COUNT(*) FROM copy o WHERE o.recording_id = r.id) = 1 AND (SELECT COUNT(*) FROM artist_credit_part o WHERE o.credit_id = r.credit_id) = 1 AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = r.id) ORDER BY w.n DESC, c.id, w.title, w.artist"
  },
  "d8ed94f6c09c": {
   "plan": [
