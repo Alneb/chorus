@@ -21,6 +21,21 @@ pub fn could_be(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore) -> bool {
     artist && s.length_ok(MatchProfile::Own) == Some(true) && (album || latin(&ours) != latin(&theirs))
 }
 
+/// Whether `o` is the song `w` though the names of who plays it can't be compared, being in two scripts
+/// ("照井順政" and "Yoshimasa Terui"): the title and the album are the same, and so is the length where both are known.
+pub fn same_but_for_script(w: &Wanted<'_>, o: &Offer<'_>, s: &StreamScore) -> bool {
+    let same = |ours: &str, theirs: &str| {
+        let key = text_key(ours);
+        !key.is_empty() && key == text_key(theirs)
+    };
+    let artists = || o.artists.iter().map(|name| latin(&text_key(name)));
+    same(w.title, o.title)
+        && w.album.zip(o.album).is_some_and(|(ours, theirs)| same(ours, theirs))
+        && s.length_ok(MatchProfile::Own) != Some(false)
+        && artists().next().is_some()
+        && artists().all(|theirs| theirs != latin(&text_key(w.artist)))
+}
+
 /// Written in Latin letters only, whatever else is in it.
 fn latin(key: &str) -> bool {
     !key.chars().any(|c| c.is_alphabetic() && u32::from(c) > 0x24f)

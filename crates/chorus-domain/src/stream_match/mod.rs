@@ -42,7 +42,7 @@ mod titles;
 pub use text::text_key;
 
 pub use aliases::{AliasRelation, AliasSource, Aliases, NameEvidence};
-pub use guess::could_be;
+pub use guess::{could_be, same_but_for_script};
 pub use pick::{ArtistBasis, ConfirmWhy, OwnBasis, OwnPermit, Pick, SongOrigin, UserConfirmation};
 pub use titles::{credit_parts, only_ends_alike, same_title};
 

@@ -10,7 +10,7 @@ use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::stream_match::{
     AliasRelation, AliasSource, Aliases, ArtistBasis, MatchProfile, Offer, OfferKind, Pick, SongOrigin, StreamScore,
-    VersionAgreement, Wanted, could_be, rank_versions, rank_with,
+    VersionAgreement, Wanted, could_be, rank_versions, rank_with, same_but_for_script,
 };
 use chorus_providers::stream::{Kinds, RemoteHit};
 use chorus_store::Store;
@@ -119,6 +119,8 @@ pub(crate) fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) ->
         Some(_) => sure,
         None => sure.filter(|_| wanted.album.is_some()).or_else(|| agreed(&ranked, &offers)),
     };
+    let sure =
+        sure.or_else(|| ranked.iter().find(|(i, s)| same_but_for_script(wanted, &offers[*i], s)).map(|(i, _)| *i));
     match sure {
         Some(i) => Identified::Sure(Box::new(playable[i].clone())),
         None if ranked.is_empty() => Identified::NotFound(NotFound::NoResult),
@@ -270,6 +272,29 @@ mod tests {
             ..row("Radiohead - Karma Police", "some fan", 264_000, RecordingVersion::Original)
         };
         assert!(matches!(judged(&[upload]), Identified::Unsure { .. }), "an upload says too little");
+    }
+
+    /// Songs of a soundtrack whose composer the text and the service write in two scripts (2026-12-23).
+    #[test]
+    fn a_song_is_the_same_when_only_the_script_of_its_artist_differs() {
+        let album = "Jujutsu Kaisen (Original Television Soundtrack)";
+        let wanted = |duration_ms| Wanted {
+            title: "Working Overtime",
+            artist: "照井順政",
+            album: Some(album),
+            duration_ms,
+            origin: SongOrigin::Release,
+        };
+        let on = |artist: &str, album: &str| RemoteHit {
+            album: Some(album.into()),
+            ..row("Working Overtime", artist, 130_000, RecordingVersion::Original)
+        };
+        let is = |ms, hit: RemoteHit| matches!(judge(&wanted(ms), &Aliases::default(), &[hit]), Identified::Sure(_));
+        assert!(is(Some(129_000), on("Yoshimasa Terui", album)));
+        assert!(is(None, on("Yoshimasa Terui", album)));
+        assert!(!is(Some(200_000), on("Yoshimasa Terui", album)), "another length");
+        assert!(!is(None, on("Yoshimasa Terui", "Another Album")), "another album");
+        assert!(!is(None, on("別の人", album)), "another name in the same script");
     }
 
     /// A search answers with something for any words: another song is no guess for one no service has.
