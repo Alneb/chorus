@@ -376,15 +376,16 @@
   .notice p {
     position: fixed;
     z-index: 30;
-    left: 50%;
+    inset-inline: 0;
     bottom: calc(140px + var(--safe-bottom));
+    width: fit-content;
+    margin-inline: auto;
     max-width: min(90vw, 520px);
     padding: 11px 18px;
     border-radius: 22px;
     background: var(--ink);
     color: var(--panel);
     font-weight: 600;
-    translate: -50% 0;
   }
   .notice button {
     margin-inline-start: 16px;

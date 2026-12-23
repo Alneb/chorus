@@ -40,10 +40,15 @@ class Notices {
     this.offer = undefined;
   };
 
-  /** Run something the user asked for; say so when it fails. */
-  readonly attempt = (what: Promise<unknown>): void => {
+  /** Run something the user asked for; say so when it fails. `waits`: what is said until it is done, when
+   *  that takes long enough to wonder whether the click was taken. */
+  readonly attempt = (what: Promise<unknown>, waits?: string): void => {
+    const timer = waits === undefined ? undefined : setTimeout(() => { this.say(waits); this.stay(); }, 300);
     what.catch((e: unknown) => {
       this.say(messageOf(e));
+    }).finally(() => {
+      clearTimeout(timer);
+      if (waits !== undefined && this.text === waits) this.clear();
     });
   };
 

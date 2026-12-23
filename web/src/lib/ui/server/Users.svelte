@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, type Schemas } from "../../api/client";
+  import { copyText } from "../../copied";
   import { must, mustBeDone } from "../../data";
   import { count, date, day } from "../../format";
   import { notices } from "../../notices.svelte";
@@ -166,7 +167,7 @@
       <p><b>{them.name}</b> is added. {them.password === "" ? "They have no password yet: set one in their menu above. Then" : "Now"} tell them where to sign in, in a browser or in the chorus app:</p>
       <p><code>{address}</code>, as <code>{them.name}</code>{them.password === "" ? "" : ", with the password you typed"}</p>
       <p>
-        <button type="button" class="quiet small" onclick={() => { notices.attempt(navigator.clipboard.writeText(`${address}\nUser name: ${them.name}`).then(() => { notices.say("Copied, without the password."); })); }}>Copy address and name</button>
+        <button type="button" class="quiet small" onclick={() => { notices.attempt(copyText(`${address}\nUser name: ${them.name}`).then(() => { notices.say("Copied, without the password."); })); }}>Copy address and name</button>
         <button type="button" class="quiet small" onclick={() => { added = undefined; }}>Done</button>
       </p>
     </div>

@@ -10,6 +10,7 @@ import { curation } from "../curation.svelte";
 import { album, edition, fullAlbum, learn, mixAround, must, playlist, profile, type Track } from "../data";
 import { downloading } from "../downloading.svelte";
 import { coming, download, ownable } from "../downloads";
+import { copyText } from "../copied";
 import { count } from "../format";
 import { api, type Schemas } from "../api/client";
 import { downloadAlbum, placed } from "../found";
@@ -215,7 +216,7 @@ async function copyLink(s: Subject): Promise<void> {
 }
 
 export async function copyAddress(to: Route): Promise<void> {
-  await navigator.clipboard.writeText(new URL(href(to), location.origin).href);
+  await copyText(new URL(href(to), location.origin).href);
   notices.say("Link copied");
 }
 
@@ -329,10 +330,10 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
     case "shuffle":
     case "playNext":
     case "enqueue":
-      attempt(playAll(s, action));
+      attempt(playAll(s, action), "Getting the songs…");
       return;
     case "mix":
-      attempt(playMix(s));
+      attempt(playMix(s), "Looking for songs like it…");
       return;
     case "addToPlaylist":
       attempt(tracksOf(s).then((t) => { adding.tracks = t; }));
@@ -365,7 +366,7 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       }
       return;
     case "download":
-      attempt(own(s));
+      attempt(own(s), "Asking the server to download…");
       return;
     case "downloadAll":
       if (s.kind === "artist") attempt(downloadCatalogue(`chorus:${s.artist.id}`, s.artist.name, () => artistTracks(s.artist.id)));
@@ -416,7 +417,7 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       if (list !== undefined) attempt(add(list, clip.tracks));
       return;
     case "saveFiles":
-      attempt(saveFiles(s));
+      attempt(saveFiles(s), "Asking the server for the files…");
       return;
     case "copyLink":
       attempt(copyLink(s));
