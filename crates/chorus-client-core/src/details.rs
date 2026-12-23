@@ -5,7 +5,7 @@
 
 use std::fmt::Write as _;
 
-use chorus_domain::asset::CopyStatus;
+use chorus_domain::asset::{CopyKind, CopyMedia, CopyStatus, Provenance};
 use chorus_domain::catalog::FactSource;
 use chorus_domain::id::{CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::time::UnixMs;
@@ -128,10 +128,40 @@ pub fn artist_facts(p: &ArtistProfile) -> Vec<Fact> {
     out
 }
 
+const fn kind_said(kind: CopyKind) -> &'static str {
+    match kind {
+        CopyKind::Local => "a file in the library",
+        CopyKind::Cached => "a stream, kept since it played",
+        CopyKind::Remote => "a stream",
+        CopyKind::Cd => "a disc in the drive",
+    }
+}
+
+/// How a copy got here; `None` when nobody knows, or when its kind says it already.
+fn came_from(c: &CopyDto) -> Option<String> {
+    let how = match c.provenance {
+        Provenance::Rip => "a CD",
+        Provenance::RipVerified => "a CD, checked to be exact",
+        Provenance::Transcode => "another copy, converted",
+        Provenance::Download => "a download",
+        Provenance::Purchase => "a purchase",
+        Provenance::Upload => "an upload",
+        Provenance::Capture => "a recording of a stream",
+        Provenance::StreamCache | Provenance::Stream | Provenance::Unknown => {
+            return c.service.map(|s| service_name(s).to_owned());
+        }
+    };
+    Some(match c.service {
+        Some(s) => format!("{how} from {}", service_name(s)),
+        None => how.to_owned(),
+    })
+}
+
 /// One copy, everything about it: the format, where it is, how it came to be.
 pub fn copy_facts(c: &CopyDto) -> Vec<Fact> {
     let mut out = Vec::new();
-    let mut format = vec![c.codec.as_str().to_uppercase()];
+    // A stream's codec is its service's usual one until it first plays: no fact yet.
+    let mut format = if c.codec_known { vec![c.codec.as_str().replace('_', " ").to_uppercase()] } else { Vec::new() };
     format.extend(c.bit_depth.map(|b| format!("{b}-bit")));
     format.extend(c.sample_rate.map(|r| format!("{:.1} kHz", f64::from(r) / 1000.0)));
     format.extend(c.bitrate_kbps.map(|k| format!("{k} kbps")));
@@ -143,14 +173,14 @@ pub fn copy_facts(c: &CopyDto) -> Vec<Fact> {
     if c.lossless {
         format.push("lossless".to_owned());
     }
+    if format.is_empty() {
+        format.push("known once it has played".to_owned());
+    }
     out.push(fact("Format", format.join(" · ")));
     push(&mut out, "Length", c.duration_ms.map(clock));
-    out.push(fact("Kind", format!("{} · {}", words(c.kind.as_str()), words(c.media.as_str()))));
-    let came = match c.service {
-        Some(service) => format!("{} from {}", words(c.provenance.as_str()), service_name(service)),
-        None => words(c.provenance.as_str()),
-    };
-    out.push(fact("Came from", came));
+    let video = if c.media == CopyMedia::Video { ", a video" } else { "" };
+    out.push(fact("Kind", format!("{}{video}", kind_said(c.kind))));
+    push(&mut out, "Came from", came_from(c));
     if c.status != CopyStatus::Present {
         out.push(fact("Status", words(c.status.as_str())));
     }
@@ -161,14 +191,17 @@ pub fn copy_facts(c: &CopyDto) -> Vec<Fact> {
     }
     out.push(fact("Added", UnixMs(c.added_at).date()));
     let mut plays = Vec::new();
-    if c.plays_by_default {
-        plays.push("plays by default".to_owned());
-    }
     if c.pinned {
-        plays.push("pinned by you".to_owned());
+        plays.push("this one, you chose it".to_owned());
+    } else if c.plays_by_default {
+        plays.push("this one".to_owned());
     }
     if !c.pinned_on.is_empty() {
-        plays.push(format!("pinned on {} edition{}", c.pinned_on.len(), if c.pinned_on.len() == 1 { "" } else { "s" }));
+        plays.push(format!(
+            "chosen for {} edition{}",
+            c.pinned_on.len(),
+            if c.pinned_on.len() == 1 { "" } else { "s" }
+        ));
     }
     push(&mut out, "Plays", Some(plays.join(" · ")));
     out
@@ -291,7 +324,7 @@ pub async fn pin_copy(
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::asset::{CopyKind, CopyMedia, Provenance, Service};
+    use chorus_domain::asset::Service;
     use chorus_domain::audio::Codec;
     use chorus_domain::catalog::CreditRole;
     use chorus_domain::id::Uid;
@@ -337,12 +370,30 @@ mod tests {
     fn a_copy_says_its_format_file_origin_and_date() {
         let f = copy_facts(&copy());
         assert_eq!(value(&f, "Format"), Some("FLAC · 16-bit · 44.1 kHz · 1011 kbps · stereo · lossless"));
-        assert_eq!(value(&f, "Came from"), Some("rip verified"));
+        assert_eq!(value(&f, "Came from"), Some("a CD, checked to be exact"));
         assert_eq!(value(&f, "File"), Some("Artist/Album/01 Song.flac"));
         assert_eq!(value(&f, "Added"), Some("2000-02-29"));
-        assert_eq!(value(&f, "Plays"), Some("plays by default"));
+        assert_eq!(value(&f, "Plays"), Some("this one"));
         assert_eq!(value(&f, "Status"), None, "a present copy says nothing about its status");
         assert_eq!(value(&f, "Provider"), None, "empty facts are left out");
+    }
+
+    #[test]
+    fn a_stream_not_played_yet_states_no_format() {
+        let c = CopyDto {
+            kind: CopyKind::Remote,
+            provenance: Provenance::Stream,
+            codec: Codec::Opus,
+            codec_known: false,
+            lossless: false,
+            bitrate_kbps: None,
+            sample_rate: None,
+            bit_depth: None,
+            channels: None,
+            ..copy()
+        };
+        assert_eq!(value(&copy_facts(&c), "Format"), Some("known once it has played"));
+        assert_eq!(value(&copy_facts(&c), "Came from"), None, "its kind says it");
     }
 
     #[test]
@@ -350,7 +401,10 @@ mod tests {
         let mut c = copy();
         c.provenance = Provenance::Download;
         c.service = Some(Service::YouTubeMusic);
-        assert_eq!(value(&copy_facts(&c), "Came from"), Some("download from YouTube Music"));
+        assert_eq!(value(&copy_facts(&c), "Came from"), Some("a download from YouTube Music"));
+        c.provenance = Provenance::Unknown;
+        c.service = None;
+        assert_eq!(value(&copy_facts(&c), "Came from"), None, "nobody knows");
     }
 
     #[test]
