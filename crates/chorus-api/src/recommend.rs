@@ -150,6 +150,11 @@ pub async fn home(
     if !albums.is_empty() {
         shelves.push(Shelf::NewReleases { albums: albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect() });
     }
+    let albums = svc.coming_releases(user, now, SHELF).await.map_err(service_err)?;
+    if !albums.is_empty() {
+        let albums = albums.into_iter().map(|a| album_to_try_dto(&state, a)).collect();
+        shelves.push(Shelf::ComingReleases { albums });
+    }
     let artists = svc.artists_for(user, now, SHELF).await.map_err(service_err)?;
     if !artists.is_empty() {
         let shown = Shown { state: &state, urls: Urls::for_principal(&auth.principal) };

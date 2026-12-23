@@ -169,7 +169,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-030 | missing | M1 | F | OpenSubsonic bookmarks are not supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-031 | missing | M14 | F | Public share links (`createShare`) are not supported. | [SUBSONIC](design/SUBSONIC.md) |
 | G-036 | missing | M9 | F | Mixes do not use audio analysis or embeddings of the songs' sound. | [DISCOVERY](design/DISCOVERY.md) |
-| G-037 | missing | M10 | F | The release radar lists recent releases only, not upcoming ones. | [DISCOVERY](design/DISCOVERY.md) |
+| G-037 | done | M10 | F | Discover shows what the artists a user likes announced for the next three months (`crates/chorus-services/src/releases.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-039 | missing | M14 | F | Concerts and setlists are not modelled. | [ROADMAP](ROADMAP.md) |
 | G-040 | missing | — | F | Servers cannot federate with each other; this is not planned. | [ROADMAP](ROADMAP.md) |
 | G-041 | missing | M1 | F | All members of a server share one library; separate libraries per person are not supported. | [ROADMAP](ROADMAP.md) |
@@ -458,8 +458,8 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 31 | 19 | 12 | 62 |
-| F: later | 13 | 10 | 25 | 48 |
-| **all** | 243 | 68 | 54 | 365 |
+| F: later | 14 | 10 | 24 | 48 |
+| **all** | 244 | 68 | 53 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -472,7 +472,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 36 | 17 | 8 | 61 |
 | M9 | 0 | 3 | 3 | 6 |
-| M10 | 1 | 0 | 1 | 2 |
+| M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 3 | 2 | 5 | 10 |
 | M14 | 3 | 1 | 6 | 10 |

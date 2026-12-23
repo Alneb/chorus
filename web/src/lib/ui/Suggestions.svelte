@@ -55,6 +55,8 @@
       </FoundCards>
     {:else if s.kind === "new_releases"}
       <FoundCards title="New releases" note="the last month, by artists you like" cards={s.albums.map(newCard)} row />
+    {:else if s.kind === "coming_releases"}
+      <FoundCards title="Coming soon" note="announced by artists you like" cards={s.albums.map(newCard)} row />
     {:else if s.kind === "albums_for_you"}
       <FoundCards title="Albums you don’t have" note="by artists you play" cards={s.albums.map((a) => albumCard(a))} row />
     {:else if s.kind === "songs_for_you"}

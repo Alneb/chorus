@@ -432,6 +432,10 @@ fn suggested(live: &Live, shelf: Offered) -> Option<Suggested> {
             let card = |a| album_to_try(a, |d| day_and_month(d).unwrap_or_else(|| d.to_owned()));
             things("New releases", albums.into_iter().map(card).collect(), false)
         }
+        Offered::ComingReleases { albums } => {
+            let card = |a| album_to_try(a, |d| day_and_month(d).unwrap_or_else(|| d.to_owned()));
+            things("Coming soon", albums.into_iter().map(card).collect(), false)
+        }
         Offered::AlbumsForYou { albums } => {
             let card = |a| album_to_try(a, |d| year(Some(d)).unwrap_or(d).to_owned());
             things("Albums you don’t have", albums.into_iter().map(card).collect(), false)

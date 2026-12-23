@@ -409,6 +409,7 @@ A score of 0.92 without a conflict is a sure match and is taken. Anything less i
 | Shelf | Holds |
 |---|---|
 | `new_releases` | new albums, EPs and singles of artists the user follows |
+| `coming_releases` | what those artists announced for the next three months |
 | `artists_for_you` | artists near those the user likes |
 | `albums_for_you` | albums the library lacks, by artists the user plays |
 | `songs_for_you` | ListenBrainz's recommendations, and the best-known songs of suggested artists |
@@ -452,6 +453,9 @@ and it names nobody. The comparison with the followed artists happens on the ser
 - Compilations, DJ mixes and spoken word are left out, and so is what the library has.
 - They are the first shelf and the playlist "Release Radar", with the first two songs of each. A user who deletes the
   playlist doesn't get it back by itself; the Playlists page of the web brings it back.
+
+**What is to come.** A second request asks for what is announced for the next 90 days. The same rules choose from it, and it
+is the shelf "Coming soon", the soonest first. A release leaves the shelf the day it is out.
 
 ## 12. ListenBrainz's playlists
 
