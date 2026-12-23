@@ -1,9 +1,11 @@
 //! Lyrics for Subsonic apps (docs/design/LYRICS.md §7): OpenSubsonic `getLyricsBySongId` (the
-//! `songLyrics` extension, version 1) and classic `getLyrics?artist=&title=`. Both read the same
+//! `songLyrics` extension, versions 1 and 2) and classic `getLyrics?artist=&title=`. Both read the same
 //! service and order as the native API.
 //!
 //! * An instrumental verdict is left out: Subsonic has no way to say it, and an empty list tells
 //!   a player the same thing (show nothing).
+//! * Version 2 is asked for with `enhanced=true`: what each version is (`kind`) and the time of each word
+//!   (`cueLine`). Without it an app gets the words as sung only, or whatever there is if nobody has those.
 //! * `lang` is `und` when unknown (the extension requires the field).
 //! * `getLyrics` answers the best version of the best-ranked song whose title and artist match
 //!   (case ignored), as plain text; no match, an empty `lyrics` element.
@@ -11,7 +13,7 @@
 use axum::response::Response;
 use chorus_domain::catalog::HiddenRows;
 use chorus_domain::id::UserId;
-use chorus_domain::lyrics::Lyrics;
+use chorus_domain::lyrics::{Line, Lyrics, LyricsKind};
 use chorus_services::Services;
 use chorus_services::lyrics::ShownLyrics;
 use chorus_services::model::TrackRow;
@@ -30,6 +32,57 @@ struct StructuredLyrics {
     offset: i64,
     synced: bool,
     line: Vec<LyricLine>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    cue_line: Vec<CueLine>,
+}
+
+/// One line's words with their times.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct CueLine {
+    /// Which `line` it is.
+    index: usize,
+    start: u64,
+    value: String,
+    cue: Vec<Cue>,
+}
+
+/// `byte_start` and `byte_end` (the last byte, not the one after) are places in the line's `value`.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Cue {
+    start: u64,
+    byte_start: usize,
+    byte_end: usize,
+    value: String,
+}
+
+/// A line's words, if they were timed and together are the line.
+fn cue_line((index, line): (usize, &Line)) -> Option<CueLine> {
+    let (mut at, mut cue) = (0, Vec::new());
+    for w in line.words() {
+        let rest = &line.text()[at..];
+        // The last word may keep a space the line lost.
+        let text = if rest.starts_with(w.text()) { w.text() } else { w.text().trim_end() };
+        if !rest.starts_with(text) {
+            return None;
+        }
+        if !text.is_empty() {
+            cue.push(Cue { start: w.at().0, byte_start: at, byte_end: at + text.len() - 1, value: text.to_owned() });
+        }
+        at += text.len();
+    }
+    let start = cue.first()?.start;
+    Some(CueLine { index, start, value: line.text().to_owned(), cue })
+}
+
+const fn kind(k: LyricsKind) -> &'static str {
+    match k {
+        LyricsKind::Original => "main",
+        LyricsKind::Translation => "translation",
+        LyricsKind::Romanised => "pronunciation",
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -39,13 +92,17 @@ struct LyricLine {
     value: String,
 }
 
-fn structured(t: &TrackRow, s: &ShownLyrics) -> Option<StructuredLyrics> {
+fn structured(t: &TrackRow, s: &ShownLyrics, enhanced: bool) -> Option<StructuredLyrics> {
     let (synced, line) = match &s.lyrics {
         Lyrics::Synced(x) => {
             (true, x.lines().iter().map(|l| LyricLine { start: Some(l.at().0), value: l.text().to_owned() }).collect())
         }
         Lyrics::Plain(x) => (false, x.lines().iter().map(|l| LyricLine { start: None, value: l.clone() }).collect()),
         Lyrics::Instrumental => return None,
+    };
+    let cue_line = match &s.lyrics {
+        Lyrics::Synced(x) if enhanced => x.lines().iter().enumerate().filter_map(cue_line).collect(),
+        _ => Vec::new(),
     };
     Some(StructuredLyrics {
         display_artist: t.artist.clone(),
@@ -54,15 +111,15 @@ fn structured(t: &TrackRow, s: &ShownLyrics) -> Option<StructuredLyrics> {
         offset: s.stored.offset_ms,
         synced,
         line,
+        kind: enhanced.then(|| kind(s.stored.kind)),
+        cue_line,
     })
 }
 
 /// The text of a version as one string: synced lines without their stamps.
 fn plain_text(s: &ShownLyrics) -> Option<String> {
     match &s.lyrics {
-        Lyrics::Synced(x) => {
-            Some(x.lines().iter().map(chorus_domain::lyrics::Line::text).collect::<Vec<_>>().join("\n"))
-        }
+        Lyrics::Synced(x) => Some(x.lines().iter().map(Line::text).collect::<Vec<_>>().join("\n")),
         Lyrics::Plain(x) => Some(x.lines().join("\n")),
         Lyrics::Instrumental => None,
     }
@@ -72,7 +129,7 @@ async fn versions(svc: Services<'_>, t: &TrackRow, user: Option<UserId>) -> Resu
     svc.lyrics().of(t.recording, HiddenRows::Exclude, user).await.map_err(|e| internal(&e))
 }
 
-/// `getLyricsBySongId?id=`.
+/// `getLyricsBySongId?id=&enhanced=`.
 pub(crate) async fn by_song_id(
     svc: Services<'_>,
     user: Option<UserId>,
@@ -83,7 +140,13 @@ pub(crate) async fn by_song_id(
         return Err(SubsonicError::not_found("song"));
     };
     let t = svc.library().track(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))?;
-    let list: Vec<StructuredLyrics> = versions(svc, &t, user).await?.iter().filter_map(|s| structured(&t, s)).collect();
+    let enhanced = p.get("enhanced") == Some("true");
+    let mut shown = versions(svc, &t, user).await?;
+    let sung = |s: &ShownLyrics| s.stored.kind == LyricsKind::Original && !matches!(s.lyrics, Lyrics::Instrumental);
+    if !enhanced && shown.iter().any(sung) {
+        shown.retain(sung);
+    }
+    let list: Vec<StructuredLyrics> = shown.iter().filter_map(|s| structured(&t, s, enhanced)).collect();
     Ok(ok(f, Some("lyricsList"), Some(serde_json::json!({ "structuredLyrics": to_value(&list)? }))))
 }
 
@@ -113,8 +176,8 @@ pub(crate) async fn by_name(
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::lyrics::{LyricsKind, LyricsSource, LyricsSync, parse};
-    use chorus_domain::time::UnixMs;
+    use chorus_domain::lyrics::{LyricsSource, LyricsSync, Word, parse};
+    use chorus_domain::time::{Position, UnixMs};
     use chorus_services::model::StoredLyrics;
 
     use super::*;
@@ -133,6 +196,18 @@ mod tests {
             lyrics: parse(body).lyrics.unwrap(),
             chosen: false,
         }
+    }
+
+    #[test]
+    fn a_word_is_found_in_its_line_by_bytes() {
+        let word = |ms, text: &str| Word::new(Position(ms), text);
+        let line = Line::new(Position(900), "눈을 뜬", vec![word(1000, "눈을 "), word(1500, "뜬 ")]);
+        let got = cue_line((3, &line)).unwrap();
+        assert_eq!((got.index, got.start, got.value.as_str()), (3, 1000, "눈을 뜬"));
+        let at: Vec<_> = got.cue.iter().map(|c| (c.start, c.byte_start, c.byte_end, c.value.as_str())).collect();
+        assert_eq!(at, [(1000, 0, 6, "눈을 "), (1500, 7, 9, "뜬")]);
+        assert_eq!(cue_line((0, &Line::new(Position(0), "other", vec![word(0, "words")]))), None);
+        assert_eq!(cue_line((0, &Line::new(Position(0), "no words timed", Vec::new()))), None);
     }
 
     #[test]

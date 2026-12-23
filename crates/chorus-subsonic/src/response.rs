@@ -6,7 +6,7 @@
 //! * an object becomes an element; its scalar fields become attributes;
 //! * an object or array field becomes child elements named after the field (an array repeats the
 //!   element once per item);
-//! * a field named `value` becomes the element's text (lyrics).
+//! * a field named `value` becomes the element's text (lyrics), or an attribute where children follow (`cueLine`).
 //!
 //! Errors use Subsonic's codes and still answer HTTP 200, as the spec requires (clients read
 //! `status="failed"`, not the HTTP status).
@@ -170,6 +170,18 @@ fn scalar(v: &Value) -> Option<String> {
     }
 }
 
+/// An array of scalars (e.g. `genres`) becomes repeated text elements.
+fn text_element(out: &mut String, name: &str, v: &Value) {
+    let Some(text) = scalar(v) else { return };
+    out.push('<');
+    out.push_str(name);
+    out.push('>');
+    escape(&text, out);
+    out.push_str("</");
+    out.push_str(name);
+    out.push('>');
+}
+
 fn write_element(out: &mut String, name: &str, obj: &Map<String, Value>, extra_attr: Option<&str>) {
     out.push('<');
     out.push_str(name);
@@ -178,8 +190,9 @@ fn write_element(out: &mut String, name: &str, obj: &Map<String, Value>, extra_a
         out.push_str(a);
     }
     let mut text = None;
+    let parent = obj.values().any(|v| v.is_array() || v.is_object());
     for (k, v) in obj {
-        if k == "value" {
+        if k == "value" && !parent {
             text = scalar(v);
         } else if let Some(s) = scalar(v) {
             out.push(' ');
@@ -200,18 +213,7 @@ fn write_element(out: &mut String, name: &str, obj: &Map<String, Value>, extra_a
                 for item in items {
                     match item {
                         Value::Object(child) => write_element(out, k, child, None),
-                        other => {
-                            // An array of scalars (e.g. `genres`) becomes repeated text elements.
-                            if let Some(s) = scalar(other) {
-                                out.push('<');
-                                out.push_str(k);
-                                out.push('>');
-                                escape(&s, out);
-                                out.push_str("</");
-                                out.push_str(k);
-                                out.push('>');
-                            }
-                        }
+                        other => text_element(out, k, other),
                     }
                 }
             }
@@ -242,6 +244,12 @@ mod tests {
             xml_of("album", &v),
             r#"<r><album id="al-1" name="Rock &amp; Roll &lt;3"><song id="tr-1"></song><song id="tr-2"></song></album></r>"#
         );
+    }
+
+    #[test]
+    fn a_value_is_the_text_unless_children_follow() {
+        let v = json!({ "value": "a b", "cue": [{ "start": 1, "value": "a " }] });
+        assert_eq!(xml_of("cueLine", &v), r#"<r><cueLine value="a b"><cue start="1">a </cue></cueLine></r>"#);
     }
 
     #[test]

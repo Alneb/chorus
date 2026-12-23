@@ -829,25 +829,36 @@ async fn lyrics_by_song_id_are_structured_and_by_name_plain() {
     let rec = store.tracks_page(1, 0).await.unwrap()[0].recording;
     let versions = [
         Version::from_text("Plain words\nSecond line", LyricsKind::Translation, Language::parse("es")).unwrap(),
-        Version::from_text("[00:01.00]One\n[00:02.50]Two", LyricsKind::Original, None).unwrap(),
+        Version::from_text("[00:01.00]<00:01.00>One <00:01.50>more\n[00:02.50]Two", LyricsKind::Original, None)
+            .unwrap(),
     ];
     let mut tx = store.write().await.unwrap();
     tx.replace_fetched_lyrics(rec, LyricsSource::Lrclib, &versions).await.unwrap();
     tx.commit().await.unwrap();
 
-    let got = json(&app, &by_id).await;
+    // An app that doesn't ask for more gets the words as sung.
+    let plain = json(&app, &by_id).await["lyricsList"]["structuredLyrics"].clone();
+    assert_eq!(
+        (plain.as_array().unwrap().len(), &plain[0]["kind"], &plain[0]["cueLine"]),
+        (1, &json!(null), &json!(null))
+    );
+
+    let got = json(&app, &format!("{by_id}&enhanced=true")).await;
     let list = got["lyricsList"]["structuredLyrics"].as_array().unwrap_or_else(|| panic!("{got}"));
     assert_eq!(list.len(), 2);
     assert_eq!(
         (&list[0]["lang"], &list[0]["synced"], &list[0]["displayTitle"]),
         (&json!("und"), &json!(true), &json!("Odessa"))
     );
-    assert_eq!(list[0]["line"], json!([{ "start": 1000, "value": "One" }, { "start": 2500, "value": "Two" }]));
+    assert_eq!((&list[0]["kind"], &list[1]["kind"]), (&json!("main"), &json!("translation")));
+    let cues = json!([{ "start": 1000, "byteStart": 0, "byteEnd": 3, "value": "One " }, { "start": 1500, "byteStart": 4, "byteEnd": 7, "value": "more" }]);
+    assert_eq!(list[0]["cueLine"], json!([{ "index": 0, "start": 1000, "value": "One more", "cue": cues }]));
+    assert_eq!(list[0]["line"], json!([{ "start": 1000, "value": "One more" }, { "start": 2500, "value": "Two" }]));
     assert_eq!((&list[1]["lang"], &list[1]["synced"]), (&json!("es"), &json!(false)));
     assert_eq!(list[1]["line"][0], json!({ "value": "Plain words" }), "unsynced lines have no start");
 
     let classic = json(&app, &format!("/rest/getLyrics?{auth}&artist=caribou&title=odessa")).await;
-    assert_eq!(classic["lyrics"], json!({ "artist": "Caribou", "title": "Odessa", "value": "One\nTwo" }));
+    assert_eq!(classic["lyrics"], json!({ "artist": "Caribou", "title": "Odessa", "value": "One more\nTwo" }));
     let unknown = format!("/rest/getLyricsBySongId?{auth}&id=tr-0190f3a4-7b2c-7d3e-8f40-123456789abc");
     assert_eq!(json(&app, &unknown).await["error"]["code"], 70, "an unknown song is not found");
 }

@@ -204,17 +204,19 @@ that is the owner's order applied as a gate, not only as a sort.
   `content`, a tagged union: `{ "type": "synced", "lines": [{ "at_ms", "text", "words"? }] }`,
   `{ "type": "plain", "lines": [..] }` or `{ "type": "instrumental" }`. No versions → an empty
   list, not a 404 (the recording exists; it has no lyrics yet).
-- **OpenSubsonic:** `getLyricsBySongId?id=` (the `songLyrics` extension, advertised as version 1)
+- **OpenSubsonic:** `getLyricsBySongId?id=` (the `songLyrics` extension, versions 1 and 2)
   answers `lyricsList.structuredLyrics[]` from the same service and order: `lang` (`und` when
   unknown), `synced`, `offset`, `line[{start?, value}]`, `displayArtist`/`displayTitle`. An
   instrumental version is left out (Subsonic has no way to say it; an empty list says the same to
   a player). Classic `getLyrics?artist=&title=` answers the best version of the best-ranked song
   (chorus-search) whose title and artist match (case-insensitively), as plain text; an empty `lyrics` element when
-  none.
+  none. With `enhanced=true` (version 2) each version says its `kind` (`main`, `translation`,
+  `pronunciation`) and word-synced lines carry their words' times (`cueLine`); without it, as the extension
+  says, only the words as sung are listed, or what there is when nobody has those.
 - **A person's word on them:** `PUT` on the same path, scope `playlists`: `{ version, offset_ms, first }`;
   the caller's lists then carry their timing and have the chosen version first (`first: true`), over
   Subsonic and Jellyfin too.
-- **Not built:** hiding a version, a user's own lyrics, `enhanced=true` word cues (songLyrics v2) [G-093].
+- **Not built:** hiding a version, a user's own lyrics [G-093].
 
 ## 8. Providers
 
@@ -291,8 +293,7 @@ none, loading and unreadable stay blank. The lyrics keys (scrub, select, copy: t
 
 ## 11. Gaps
 
-- [G-093] songLyrics v2 (`enhanced=true`: kinds, word cues), hiding a version or
-  adding a user's own.
+- [G-093] hiding a version or adding a user's own.
 - [G-097] Musixmatch and Genius providers (unofficial APIs, last resort, each with its own
   switch), NetEase/QQ word-synced lyrics.
 
