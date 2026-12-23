@@ -1,0 +1,162 @@
+//! When two artists whose names differ only in how they are written are one.
+//!
+//! The library finds an artist by [`NameKey`], which keeps accents and word breaks: two people may be told
+//! apart by nothing else. So one source's "Joaquín" and another's "Joaquin" make two rows. Here they are
+//! compared again, by a name without either, and joined where something besides the name says so:
+//!
+//! 1. MusicBrainz has one artist for both (its id in a tag, or found by an album's track list or an ISRC,
+//!    never by name). Names that aren't alike ("Rhapsody", "Rhapsody of Fire") are a question then: an
+//!    album's list may credit another person than the file;
+//! 2. two different ones there → two artists;
+//! 3. a song of one title and length ([`REVIEW_LENGTH_MS`]), or an album of one title, by both. An album
+//!    called like the artist or a "Greatest Hits" is no such sign;
+//! 4. none of it, and the names differ only in accents → a question; also in word breaks ("Band à Part", "The
+//!    Bandapart") → nothing.
+//!
+//! An artist a person told apart by a remark ("the US grunge band") is only itself.
+
+use unicode_normalization::UnicodeNormalization;
+
+use crate::identity::{Evidence, REVIEW_LENGTH_MS, Verdict};
+use crate::key::NameKey;
+use crate::title::{Title, names_compilation};
+
+/// An artist's name without accents, in words.
+fn unmarked(name: &str) -> String {
+    let marks = '\u{300}'..='\u{36f}';
+    NameKey::artist(name).as_str().nfd().filter(|c| !marks.contains(c)).nfc().collect()
+}
+
+/// An artist's name without accents or word breaks: what is compared, never how one is found.
+pub fn loose_name(name: &str) -> String {
+    unmarked(name).split(' ').collect()
+}
+
+/// What the library knows about one artist.
+#[derive(Debug, Clone, Default)]
+pub struct ArtistFacts {
+    pub names: Vec<String>,
+    /// Its MusicBrainz id, and those it was found to have by more than its name.
+    pub mbids: Vec<String>,
+    /// A person wrote what tells it from another of its name.
+    pub told_apart: bool,
+    /// The title cores and lengths of what it is credited on.
+    pub songs: Vec<(String, Option<u64>)>,
+    /// The title cores of its albums ([`tells_an_album`]).
+    pub albums: Vec<String>,
+}
+
+/// The core of an album's title, where it says which album it is, whoever made it.
+pub fn tells_an_album(title: &str, artists: &[String]) -> Option<String> {
+    let core = Title::parse(title).core_key().into_string();
+    let name = loose_name(&core);
+    let of_the_artist = artists.iter().any(|a| loose_name(a) == name);
+    (!core.is_empty() && !of_the_artist && !names_compilation(title)).then_some(core)
+}
+
+fn any_in_common(a: &[String], b: &[String], key: fn(&str) -> String) -> bool {
+    let theirs: Vec<String> = b.iter().map(|n| key(n)).filter(|k| !k.is_empty()).collect();
+    a.iter().any(|n| theirs.contains(&key(n)))
+}
+
+/// How many songs of `a` are as long as one of `b` of the same title.
+fn songs_in_common(a: &ArtistFacts, b: &ArtistFacts) -> usize {
+    let close = |x: Option<u64>, y: Option<u64>| x.zip(y).is_some_and(|(x, y)| x.abs_diff(y) <= REVIEW_LENGTH_MS);
+    let of_b = |title: &str, ms| b.songs.iter().any(|(t, other)| t == title && close(ms, *other));
+    a.songs.iter().filter(|(title, ms)| !title.is_empty() && of_b(title, *ms)).count()
+}
+
+/// Are these two one artist? (Rules in the module docs.)
+pub fn judge_artists(a: &ArtistFacts, b: &ArtistFacts) -> (Verdict, Vec<Evidence>) {
+    const NO: (Verdict, Vec<Evidence>) = (Verdict::Distinct, Vec::new());
+    let alike = any_in_common(&a.names, &b.names, loose_name);
+    if a.told_apart || b.told_apart {
+        return NO;
+    }
+    if let Some(value) = a.mbids.iter().find(|m| b.mbids.contains(m)) {
+        let verdict = if alike { Verdict::Merge { confidence: 0.97 } } else { Verdict::Review { confidence: 0.8 } };
+        return (verdict, vec![Evidence::Mbid { value: value.clone() }]);
+    }
+    if !alike || (!a.mbids.is_empty() && !b.mbids.is_empty()) {
+        return NO;
+    }
+    let text = Evidence::Text { core: a.names.first().map(|n| loose_name(n)).unwrap_or_default() };
+    let songs = songs_in_common(a, b);
+    if songs > 0 {
+        return (Verdict::Merge { confidence: 0.9 }, vec![text, Evidence::SharedRecordings { count: songs }]);
+    }
+    if a.albums.iter().any(|t| b.albums.contains(t)) {
+        return (Verdict::Merge { confidence: 0.9 }, vec![text, Evidence::AlbumTitle]);
+    }
+    if any_in_common(&a.names, &b.names, unmarked) {
+        return (Verdict::Review { confidence: 0.6 }, vec![text]);
+    }
+    NO
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn artist(name: &str, songs: &[(&str, u64)]) -> ArtistFacts {
+        let songs = songs.iter().map(|(t, ms)| (Title::parse(t).core_key().into_string(), Some(*ms))).collect();
+        ArtistFacts { names: vec![name.into()], songs, ..ArtistFacts::default() }
+    }
+
+    fn known(a: ArtistFacts, mbid: &str) -> ArtistFacts {
+        ArtistFacts { mbids: vec![mbid.into()], ..a }
+    }
+
+    fn judge(a: &ArtistFacts, b: &ArtistFacts) -> Verdict {
+        let one = judge_artists(a, b).0;
+        assert_eq!(one, judge_artists(b, a).0, "symmetric");
+        one
+    }
+
+    #[test]
+    fn a_loose_name_has_no_accents_or_breaks() {
+        for (a, b) in
+            [("Los Fároles", "los faroles"), ("KV/DC", "KVDC"), ("The Lánterns", "Lanterns"), ("加藤 花", "加藤花")]
+        {
+            assert_eq!(loose_name(a), loose_name(b));
+        }
+        assert_ne!(loose_name("ガス"), loose_name("カス"), "another letter, not an accent");
+    }
+
+    #[test]
+    fn a_song_or_an_album_of_both_makes_them_one() {
+        let (a, b) =
+            (artist("Los Fároles", &[("Marea", 200_000)]), artist("Los Faroles", &[("Marea (Remastered)", 201_500)]));
+        assert!(matches!(judge(&a, &b), Verdict::Merge { .. }));
+        assert!(matches!(judge(&artist("LosFaroles", &[("Marea", 200_000)]), &a), Verdict::Merge { .. }));
+        let other = artist("Los Faroles", &[("Marea", 260_000)]);
+        assert!(matches!(judge(&a, &other), Verdict::Review { .. }), "a common title of another length");
+        let on = |a: &ArtistFacts, album: &str| ArtistFacts {
+            albums: tells_an_album(album, &a.names).into_iter().collect(),
+            ..a.clone()
+        };
+        assert!(matches!(judge(&on(&a, "Puerto"), &on(&other, "Puerto (Deluxe)")), Verdict::Merge { .. }));
+        for nothing in ["Greatest Hits", "Los Fároles"] {
+            assert!(matches!(judge(&on(&a, nothing), &on(&other, nothing)), Verdict::Review { .. }), "{nothing}");
+        }
+    }
+
+    #[test]
+    fn musicbrainz_decides_first() {
+        let (a, b) = (artist("Los Fároles", &[("Marea", 200_000)]), artist("Los Faroles", &[("Marea", 200_000)]));
+        assert_eq!(judge(&known(a.clone(), "x"), &known(b, "y")), Verdict::Distinct);
+        let bare = artist("Los Faroles", &[]);
+        assert!(matches!(judge(&known(a.clone(), "x"), &known(bare, "x")), Verdict::Merge { .. }));
+        let renamed = artist("Los Faroles del Puerto", &[]);
+        assert!(matches!(judge(&known(a, "x"), &known(renamed, "x")), Verdict::Review { .. }), "another name");
+    }
+
+    #[test]
+    fn a_name_alone_joins_nobody() {
+        assert!(matches!(judge(&artist("Los Fároles", &[]), &artist("Los Faroles", &[])), Verdict::Review { .. }));
+        assert_eq!(judge(&artist("Far Oles", &[]), &artist("The Faroles", &[])), Verdict::Distinct);
+        assert_eq!(judge(&artist("Leo", &[("Marea", 1)]), &artist("Ana", &[("Marea", 1)])), Verdict::Distinct);
+        let told = ArtistFacts { told_apart: true, ..artist("Los Faroles", &[("Marea", 200_000)]) };
+        assert_eq!(judge(&told, &artist("Los Fároles", &[("Marea", 200_000)])), Verdict::Distinct);
+    }
+}

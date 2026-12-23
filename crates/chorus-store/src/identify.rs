@@ -1,7 +1,7 @@
-//! The identify stage of a scan: find recordings that are one, and editions of one album
+//! The identify stage of a scan: find artists and recordings that are one, and editions of one album
 //! (REFACTOR-base-schema.md §5.5, §6; rules in `chorus_domain::identity`).
 //!
-//! 1. Load what the index knows about every recording (or release group): ids, artists, title,
+//! 1. Load what the index knows about every recording (or artist, or release group): ids, artists, title,
 //!    length, releases.
 //! 2. Bucket candidates: by a shared ISRC or MBID, and by (artists or first artist, title core). Only pairs within
 //!    a bucket are judged, so the cost grows with the library, not its square.
@@ -31,6 +31,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use sqlx::sqlite::SqliteConnection;
 
+use crate::identify_artists::{Known, artists_judged};
 pub(crate) use crate::identify_pairs::subjects;
 use crate::identify_pairs::{Candidate, Judging, Links, joining, judge_buckets, links};
 use crate::merge::{Actor, Decision, MergeKind};
@@ -44,6 +45,8 @@ const TAGLESS_CONFIDENCE: f64 = 0.8;
 /// What one identify pass did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct IdentifyReport {
+    /// Two spellings of one artist (`identify_artists.rs`).
+    pub artists_merged: u64,
     pub recordings_merged: u64,
     pub groups_merged: u64,
     /// Guessed albums (tagless files) joined to their folder's album, each with a review item, and
@@ -121,8 +124,8 @@ impl OnAlbum {
     }
 }
 
-/// What was found to be which MusicBrainz record of its own kind (`recording` or `release_group`), by more than its name.
-async fn linked_mbids(conn: &mut SqliteConnection, kind: &'static str) -> Result<Vec<(i64, String)>> {
+/// What was found to be which MusicBrainz record of its own kind (`recording`, `release_group` or `artist`), by more than its name.
+pub(crate) async fn linked_mbids(conn: &mut SqliteConnection, kind: &'static str) -> Result<Vec<(i64, String)>> {
     let sql = format!(
         "SELECT {kind}_id, external_id FROM source_link WHERE {kind}_id IS NOT NULL AND source = 'musicbrainz'
            AND kind = '{kind}' AND state = 'linked' AND method <> 'text' ORDER BY id"
@@ -323,9 +326,9 @@ async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<GroupFacts>> 
 }
 
 /// Everything of one kind read and judged, for [`WriteTx::apply`].
-struct Read<F> {
-    cands: Vec<Candidate<F>>,
-    judging: Judging,
+pub(crate) struct Read<F> {
+    pub(crate) cands: Vec<Candidate<F>>,
+    pub(crate) judging: Judging,
 }
 
 impl Store {
@@ -333,6 +336,15 @@ impl Store {
     /// again under the writer when the library changed meanwhile.
     pub async fn identify(&self) -> Result<IdentifyReport> {
         let mut report = IdentifyReport::default();
+        let (at, artists) = {
+            let mut conn = self.reader().acquire().await?;
+            (generation(&mut conn).await?, artists_judged(&mut conn).await?)
+        };
+        let mut tx = self.write().await?;
+        let artists = if generation(tx.conn()).await? == at { artists } else { artists_judged(tx.conn()).await? };
+        tx.apply_artists(artists, &mut report).await?;
+        tx.commit().await?;
+
         let (at, songs) = {
             let mut conn = self.reader().acquire().await?;
             (generation(&mut conn).await?, recordings_judged(&mut conn).await?)
@@ -358,9 +370,11 @@ impl Store {
 }
 
 impl WriteTx {
-    /// Run both passes: recordings first (shared recordings are what groups editions).
+    /// Run the passes: artists first, then recordings (shared recordings are what groups editions).
     pub async fn identify(&mut self) -> Result<IdentifyReport> {
         let mut report = IdentifyReport::default();
+        let artists = artists_judged(self.conn()).await?;
+        self.apply_artists(artists, &mut report).await?;
         let songs = recordings_judged(self.conn()).await?;
         self.apply_recordings(songs, &mut report).await?;
         let groups = groups_judged(self.conn()).await?;
@@ -454,6 +468,18 @@ impl WriteTx {
             })
             .filter(|j| j.verdict != Verdict::Distinct)
             .collect())
+    }
+
+    async fn apply_artists(&mut self, read: Read<Known>, report: &mut IdentifyReport) -> Result<()> {
+        let Read { cands, judging } = read;
+        report.buckets_skipped += judging.skipped.len() as u64;
+        let keeps = |c: &Candidate<Known>| c.facts.rank();
+        let conflict = |a: &Candidate<Known>, b: &Candidate<Known>| a.facts.is_not(&b.facts);
+        let done = self.apply(MergeKind::Artist, ReviewKind::MergeArtists, &cands, judging, keeps, conflict).await?;
+        report.artists_merged += done.merged;
+        report.reviews_opened += done.opened;
+        report.reviews_settled += done.settled;
+        Ok(())
     }
 
     async fn apply_recordings(&mut self, read: Read<RecordingFacts>, report: &mut IdentifyReport) -> Result<()> {

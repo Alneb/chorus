@@ -83,6 +83,7 @@ pub mod rating;
 pub mod recommend;
 pub mod release;
 pub mod retry;
+pub mod same_artist;
 pub mod scope;
 pub mod secret;
 pub mod settings;
