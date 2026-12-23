@@ -76,7 +76,7 @@ What was missing when this proposal was written, and how it was solved:
 - **Design only:** "this deluxe has 4 tracks you don't have" as a want-list item (M5/M8).
 
 ## 5. Artists: one entity, many names, and a graph
-- **Built: one artist, many aliases.** Every spelling is an alias with a source; the primary alias is the main name, and a `user` alias wins (a rename makes one). Lookup is by `NameKey` (NFKC, case fold, `&` → "and", punctuation and a leading "the" dropped), so spelling variants find one artist. Sort keys come from a romanised alias when one exists; nothing transliterates.
+- **Built: one artist, many aliases.** Every spelling is an alias with a source; the primary alias is the main name, and a `user` alias wins (a rename makes one). Lookup is by `NameKey` (NFKC, case fold, `&` → "and", punctuation and a leading "the" dropped), so spelling variants find one artist; a name without a letter or a number ("!!!") is its own key. Sort keys come from a romanised alias when one exists; nothing transliterates.
 - **Built: the name as printed.** Credits are shared rows with the name as credited per part, and tracks keep their printed credit, so albums show the name printed on them.
 - **§13 correction:** MusicBrainz has **no alias periods** for A Silver Mt. Zion ("credited as … from 2005 to 2007" doesn't exist there). The schema keeps aliases without periods.
 - **Dedup evidence:**

@@ -138,9 +138,18 @@ def _words(s: str) -> list[str]:
     return out
 
 
+def _signs(s: str) -> str:
+    """key.rs `signs`: an artist's name without a letter or a number is its own key."""
+    # Rust's white space among the control characters; `str.split` takes a few more for it.
+    shown = (c for c in _fold(s) if unicodedata.category(c) != "Cc" or c in "\t\n\v\f\r\x85")
+    return " ".join("".join(shown).split())
+
+
 def name_key(s: str, kind: KeyKind) -> str:
     """`NameKey::new(s, kind)` from key.rs, as a str."""
     words = _words(s)
+    if kind is KeyKind.ARTIST and not words:
+        return _signs(s)
     if kind is KeyKind.ARTIST and len(words) > 1:
         if words[0] == "the":
             words.pop(0)

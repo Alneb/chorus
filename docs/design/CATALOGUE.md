@@ -51,7 +51,8 @@ Design and the why: [DISCOVERY §8](DISCOVERY.md) · measurements and the tier c
 - `name_key`: `chorus_domain::key::NameKey` (`text` for tracks and albums, `artist` for artists),
   computed by the Python port that is checked against the Rust keys at every build
   (`crates/chorus-domain/tests/fixtures/name-keys.jsonl`). **A reader must compute query keys with
-  the same `NameKey`**: that is what makes `artist_by_name_key` an exact lookup.
+  the same `NameKey`**: that is what makes `artist_by_name_key` an exact lookup. (A catalogue built before
+  2026-12-23 has an empty key for artists without a letter in their name: they aren't found in it.)
 - `popularity`: Spotify's 0–100 for the track (the ranking's), album and artist; 0 for a rescued
   track.
 - `duration_ms`, `disc`, `number`, `total_tracks`, `followers`, `explicit` (0/1): as in the dataset.

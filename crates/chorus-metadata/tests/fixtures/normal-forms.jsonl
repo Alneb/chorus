@@ -33,8 +33,8 @@
 {"artist":"n","fold":"n","input":"ŉ","sort":"n","text":"n","title_core":"ŉ","version":"original"}
 {"artist":"at and t","fold":"at and t","input":"AT&T","sort":"at and t","text":"at and t","title_core":"AT&T","version":"original"}
 {"artist":"spaced out","fold":"spaced out","input":"  spaced   out  ","sort":"spaced out","text":"spaced out","title_core":"spaced   out","version":"original"}
-{"artist":"","fold":"","input":"...","sort":"","text":"","title_core":"...","version":"original"}
-{"artist":"","fold":"","input":"¯","sort":"","text":"","title_core":"¯","version":"original"}
+{"artist":"...","fold":"","input":"...","sort":"...","text":"","title_core":"...","version":"original"}
+{"artist":"̄","fold":"","input":"¯","sort":"","text":"","title_core":"¯","version":"original"}
 {"artist":"sigur rós","fold":"sigur ros","input":"Sigur Rós","sort":"sigur ros","text":"sigur rós","title_core":"Sigur Rós","version":"original"}
 {"artist":"mötley crüe","fold":"motley crue","input":"Mötley Crüe","sort":"motley crue","text":"mötley crüe","title_core":"Mötley Crüe","version":"original"}
 {"artist":"ólafur arnalds","fold":"olafur arnalds","input":"Ólafur Arnalds","sort":"olafur arnalds","text":"ólafur arnalds","title_core":"Ólafur Arnalds","version":"original"}
@@ -48,7 +48,7 @@
 {"artist":"ke ha","fold":"ke ha","input":"Ke$ha","sort":"ke ha","text":"ke ha","title_core":"Ke$ha","version":"original"}
 {"artist":"nsync","fold":"nsync","input":"*NSYNC","sort":"nsync","text":"nsync","title_core":"*NSYNC","version":"original"}
 {"artist":"44","fold":"44","input":"+44","sort":"44","text":"44","title_core":"+44","version":"original"}
-{"artist":"","fold":"","input":"!!!","sort":"","text":"","title_core":"!!!","version":"original"}
+{"artist":"!!!","fold":"","input":"!!!","sort":"!!!","text":"","title_core":"!!!","version":"original"}
 {"artist":"2pac","fold":"2pac","input":"2Pac","sort":"2pac","text":"2pac","title_core":"2Pac","version":"original"}
 {"artist":"el pueblo unido jamás será vencido 1973 1983 collection lart de","fold":"el pueblo unido jamas sera vencido 1973 1983 collection lart de","input":"El pueblo unido jamás será vencido (1973-1983) [Collection \"L'art de...\"]","sort":"el pueblo unido jamas sera vencido 1973 1983 collection lart de","text":"el pueblo unido jamás será vencido 1973 1983 collection lart de","title_core":"El pueblo unido jamás será vencido (1973-1983) [Collection \"L'art de...\"]","version":"original"}
 {"artist":"アニソンlive大全集 熱烈 アニソン魂 アニたまlive vol 1 in ajf 2004","fold":"アニソンlive大全集 熱烈 アニソン魂 アニたまlive vol 1 in ajf 2004","input":"アニソンLive大全集 熱烈!アニソン魂「アニたまLive」vol.1 in AJF 2004","sort":"アニソンlive大全集 熱烈 アニソン魂 アニたまlive vol 1 in ajf 2004","text":"アニソンlive大全集 熱烈 アニソン魂 アニたまlive vol 1 in ajf 2004","title_core":"アニソンLive大全集 熱烈!アニソン魂「アニたまLive」vol.1 in AJF 2004","version":"original"}
@@ -191,7 +191,7 @@
 {"artist":"ខ្យល់ត្រជាក់","fold":"ខយលតរជក","input":"ខ្យល់ត្រជាក់","sort":"ខយលតរជក","text":"ខ្យល់ត្រជាក់","title_core":"ខ្យល់ត្រជាក់","version":"original"}
 {"artist":"one winged angel final fantasy vii","fold":"one winged angel final fantasy vii","input":"One​-​Winged Angel (Final Fantasy VII)","sort":"one winged angel final fantasy vii","text":"one winged angel final fantasy vii","title_core":"One​-​Winged Angel (Final Fantasy VII)","version":"original"}
 {"artist":"black ops m n a","fold":"black ops m n a","input":"bLAcK oPs (m@n!a)","sort":"black ops m n a","text":"black ops m n a","title_core":"bLAcK oPs (m@n!a)","version":"original"}
-{"artist":"","fold":"","input":"･－･･ ･ － ･･ － －－･ －－－","sort":"","text":"","title_core":"･－･･ ･ － ･･ － －－･ －－－","version":"original"}
+{"artist":"・-・・ ・ - ・・ - --・ ---","fold":"","input":"･－･･ ･ － ･･ － －－･ －－－","sort":"・-・・ ・ - ・・ - --・ ---","text":"","title_core":"･－･･ ･ － ･･ － －－･ －－－","version":"original"}
 {"artist":"méxico por siempre","fold":"mexico por siempre","input":"¡MÉXICO Por Siempre!","sort":"mexico por siempre","text":"méxico por siempre","title_core":"¡MÉXICO Por Siempre!","version":"original"}
 {"artist":"pi song 100 digits of π","fold":"the pi song 100 digits of π","input":"The Pi Song (100 Digits of Π)","sort":"pi song 100 digits of π","text":"the pi song 100 digits of π","title_core":"The Pi Song (100 Digits of Π)","version":"original"}
 {"artist":"0 feat zillakami","fold":"0 feat zillakami","input":"0% (feat. ZillaKami)","sort":"0 feat zillakami","text":"0 feat zillakami","title_core":"0%","version":"original"}
@@ -299,7 +299,7 @@
 {"artist":"nick cave and the bad seeds","fold":"nick cave and the bad seeds","input":"Nick Cave & The Bad Seeds","sort":"nick cave and the bad seeds","text":"nick cave and the bad seeds","title_core":"Nick Cave & The Bad Seeds","version":"original"}
 {"artist":"florence the machine","fold":"florence the machine","input":"Florence + the Machine","sort":"florence the machine","text":"florence the machine","title_core":"Florence + the Machine","version":"original"}
 {"artist":"alt j","fold":"alt j","input":"alt-J","sort":"alt j","text":"alt j","title_core":"alt-J","version":"original"}
-{"artist":"","fold":"","input":"∆","sort":"","text":"","title_core":"∆","version":"original"}
+{"artist":"∆","fold":"","input":"∆","sort":"∆","text":"","title_core":"∆","version":"original"}
 {"artist":"sunn o","fold":"sunn o","input":"Sunn O)))","sort":"sunn o","text":"sunn o","title_core":"Sunn O)))","version":"original"}
 {"artist":"café tacvba","fold":"cafe tacvba","input":"Café Tacvba","sort":"cafe tacvba","text":"café tacvba","title_core":"Café Tacvba","version":"original"}
 {"artist":"café tacvba","fold":"cafe tacvba","input":"café tacvba","sort":"cafe tacvba","text":"café tacvba","title_core":"café tacvba","version":"original"}

@@ -73,9 +73,19 @@ def text_key(s: str | None) -> str:
     return " ".join(out)
 
 
+def signs(s: str) -> str:
+    """The key of an artist's name without a letter or a number ("!!!"): what was written, case folded."""
+    folded = unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", s).casefold())
+    # Rust's white space among the control characters; `str.split` takes a few more for it.
+    shown = (c for c in folded if unicodedata.category(c) != "Cc" or c in "\t\n\v\f\r\x85")
+    return " ".join("".join(shown).split())
+
+
 def artist_key(s: str | None) -> str:
     """`NameKey::artist`: the text key without a leading or trailing "the" (when something is left)."""
     words = text_key(s).split(" ")
+    if words == [""]:
+        return signs(s or "")
     if len(words) > 1:
         if words[0] == "the":
             words = words[1:]
