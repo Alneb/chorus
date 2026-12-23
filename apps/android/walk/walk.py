@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from phone import APP, Missing, Phone
@@ -97,6 +98,69 @@ def play_album(p: Phone, title: str, song: str) -> None:
     album(p, title)
     p.scroll_tap(song)
     playing(p)
+
+
+def paused(p: Phone, wait: float = 12) -> int:
+    """Where the song stands, once it does."""
+    until = time.monotonic() + wait
+    while (at := p.paused_at()) is None:
+        if time.monotonic() > until:
+            raise Missing("it isn't paused")
+        time.sleep(0.5)
+    return at
+
+
+def rows(p: Phone) -> dict[str, int]:
+    """How high each thing in the middle of the screen stands that is there once, when nothing moves any more."""
+    seen = [n for n in p.settled() if 400 < n.y < 1850]
+    return {n.says: n.y for n in seen if sum(m.says == n.says for m in seen) == 1}
+
+
+def opens_and_comes_back(p: Phone, album: str) -> None:
+    """From a list scrolled a little to an album in it, and back: the list stands where it was."""
+    top = rows(p)
+    p.swipe(540, 1300, 540, 1000)
+    left = rows(p)
+    if not any(left[k] != y for k, y in top.items() if k in left):
+        raise Missing("the list doesn't scroll, so it can't show where it comes back to")
+    p.tap(album)
+    p.see("Love this album")
+    p.back()
+    p.gone("Love this album")
+    until = time.monotonic() + 12
+    while True:
+        now = rows(p)
+        both = [k for k in left if k in now]
+        # Some of a page comes from the server: it may lack a row for a moment.
+        if len(both) > 2 and len(both) * 2 > len(left) and all(abs(left[k] - now[k]) < 9 for k in both):
+            return
+        if time.monotonic() > until:
+            raise Missing(f"the list stands elsewhere: it was {left}, it is {now}")
+
+
+@contextmanager
+def no_network(p: Phone) -> Iterator[None]:
+    p.shell("svc wifi disable; svc data disable")
+    try:
+        yield
+    finally:
+        p.shell("svc wifi enable; svc data enable")
+
+
+@step
+def nothing_on_the_phone_yet(p: Phone) -> None:
+    """The first of all: whatever plays leaves songs on the phone."""
+    library(p)
+    p.tap("Which music")
+    p.tap("On this phone")
+    p.see("Nothing is on this phone yet")
+    look(p, "library-nothing-here")
+    p.tap("Which music")
+    p.tap("Everything")
+    p.gone("Nothing is on this phone yet")
+    p.tap("Downloads")
+    p.see("Nothing you chose yet")
+    look(p, "downloads-none")
 
 
 @step
@@ -184,6 +248,51 @@ def words_in_another_script(p: Phone) -> None:
 
 
 @step
+def a_swipe_over_the_words_keeps_the_place(p: Phone) -> None:
+    play_album(p, "First Light", "Morning")
+    open_player(p, "Morning")
+    p.tap("Lyrics")
+    p.see("Line number")
+    # Paused, the song stands still: any other place is a jump.
+    p.tap("Pause")
+    at = paused(p)
+    # The list moves, a short touch goes a finger's width, a quick one flings.
+    for y0, y1, ms in ((1500, 1000, 500), (1000, 1200, 500), (1300, 1240, 150), (1500, 900, 120), (1150, 1000, 80)):
+        p.swipe(540, y0, 540, y1, ms)
+        p.settled()
+        if abs((now := paused(p)) - at) > 300:
+            raise Missing(f"a swipe from {y0} to {y1} moved the song from {at} to {now} ms")
+    p.see("Close the lyrics")
+    # And a tap does go to its line.
+    line = next((n for n in p.settled() if 700 < n.y < 1500 and n.says.startswith("Line number") and abs(1000 * int(n.says.split()[2]) - at) > 3000), None)
+    if line is None:
+        raise Missing("no line to tap")
+    p.shell(f"input tap {line.x} {line.y}")
+    want = 1000 * int(line.says.split()[2])
+    until = time.monotonic() + 12
+    while abs(paused(p) - want) > 1500:
+        if time.monotonic() > until:
+            raise Missing(f"a tap on “{line.says}” went to {paused(p)} ms")
+        time.sleep(0.5)
+    look(p, "lyrics-tapped")
+
+
+@step
+def a_short_pull_closes_words_and_queue(p: Phone) -> None:
+    play_album(p, "First Light", "Morning")
+    open_player(p, "Morning")
+    for opens, there in (("Lyrics", "Line number"), ("Queue", "Next from")):
+        p.tap(opens)
+        p.see(there)
+        close = f"Close the {opens.lower()}"
+        # From the title, beside the button that closes it.
+        title = p.see(close)
+        p.swipe(540, title.y, 540, title.y + 350, 200)
+        p.gone(close)
+        p.see("Close the player")
+
+
+@step
 def marks_on_a_song(p: Phone) -> None:
     album(p, "Rust")
     p.reach("Disc 2")
@@ -248,6 +357,23 @@ def an_albums_menu(p: Phone) -> None:
     p.scroll_tap("Which files play")
     p.see("As for everything")
     look(p, "copy-rules")
+
+
+@step
+def one_download_button(p: Phone) -> None:
+    album(p, "Long Road")
+    p.button("Download")
+    buttons = [n.says for n in p.settled() if n.says.startswith(("Download", "Kept on this phone"))]
+    if buttons != ["Download"]:
+        raise Missing(f"not one download button but {buttons}")
+    p.tap("Download")
+    # It asks where to, and nothing is fetched before that is said.
+    p.see("To this phone: 5 songs")
+    p.see("All of it is on the server")
+    look(p, "download-where")
+    p.back()
+    p.gone("To this phone: 5 songs")
+    p.button("Download")
 
 
 @step
@@ -382,6 +508,47 @@ def an_artist(p: Phone) -> None:
     p.reach("Second Wind")
     p.see("layed")  # "Not played yet", or how often
     look(p, "artist")
+
+
+@step
+def back_to_where_a_list_stood(p: Phone) -> None:
+    library(p)
+    p.tap("Artists")
+    p.scroll_tap("Harbour Lights")
+    p.reach("Second Wind")
+    opens_and_comes_back(p, "Second Wind")
+    home(p)
+    p.tap("Search", last=True)
+    p.type("Songs, albums, artists", "Harbour")
+    p.see("Second Wind", 20)
+    # Moving the list by hand sends the keyboard away.
+    p.swipe(540, 1100, 540, 1050, 300)
+    opens_and_comes_back(p, "Second Wind")
+
+
+@step
+def lists_with_nothing_in_them(p: Phone) -> None:
+    library(p)
+    p.tap("Artists")
+    p.tap("Only what you love")
+    p.see("nothing here has a heart yet")
+    look(p, "nothing-loved")
+    p.tap("Show everything")
+    p.see("Tin Orchard")
+    p.tap("Search", last=True)
+    p.type("Songs, albums, artists", "zzxqzzxq")
+    p.see("Nothing in your library has those words.", 20)
+    look(p, "nothing-found")
+    p.tap("Playlists")
+    p.see("No playlists in your library have those words.")
+    p.tap("Search everything")
+    p.see("Nothing in your library has those words.")
+    home(p)
+    play_album(p, "First Light", "Drift")
+    open_player(p, "Drift")
+    p.tap("Queue")
+    p.see("Nothing is queued after this song.")
+    look(p, "queue-end")
 
 
 @step
@@ -530,16 +697,14 @@ def kept_songs_play_offline(p: Phone) -> None:
     p.tap("Everything")
     p.see("Long Road")
     home(p)
-    try:
-        # While it is open: the phone says at once that its network is gone.
-        p.shell("svc wifi disable; svc data disable")
+    # While it is open: the phone says at once that its network is gone.
+    with no_network(p):
         p.see("No network", 6)
         look(p, "no-network")
-        p.shell("svc wifi enable; svc data enable")
-        p.gone("No network", 30)
-        # And started without one.
-        p.stop()
-        p.shell("svc wifi disable; svc data disable")
+    p.gone("No network", 30)
+    # And started without one.
+    p.stop()
+    with no_network(p):
         p.start()
         p.see("Shuffle what is here", 30)
         # The library lists by itself what can be heard.
@@ -560,10 +725,57 @@ def kept_songs_play_offline(p: Phone) -> None:
         look(p, "library-offline")
         play_album(p, "Bone Dry", "Drift")
         look(p, "offline")
-    finally:
-        p.shell("svc wifi enable; svc data enable")
-        time.sleep(3)
     p.gone("No network", 40)
+
+
+@step
+def pages_that_need_the_server(p: Phone) -> None:
+    """Without a network each says so in words, and asked again with one it is there."""
+    p.stop()
+    with no_network(p):
+        p.start()
+        p.see("Shuffle what is here", 30)
+        p.see("No network. Songs on this phone play")
+        p.tap("Search", last=True)
+        p.see("Nothing to suggest right now", 20)
+        look(p, "suggestions-offline")
+        p.type("Songs, albums, artists", "zzxqzzxq")
+        p.see("Nothing in your library has those words.", 20)
+        p.see("The streaming services are asked once your server can be reached.")
+        look(p, "search-offline")
+        # The keyboard has the tabs' place.
+        p.back()
+        p.tap("History", last=True)
+        p.tap("Statistics")
+        p.see("The statistics aren't here", 20)
+        p.button("Try again")
+        look(p, "statistics-offline")
+    p.gone("No network", 40)
+    if p.find("The statistics aren't here"):
+        p.tap("Try again")
+    p.gone("The statistics aren't here", 20)
+
+
+@step
+def a_songs_mix_begins_with_it(p: Phone) -> None:
+    """Also while shuffle is on; two songs, as chance could begin with one. The last step, for it leaves shuffle on."""
+    album(p, "First Light")
+    p.tap("Shuffle")
+    playing(p)
+    for song in ("Lantern", "Drift"):
+        home(p)
+        album(p, "First Light")
+        p.reach(f"More about {song}")
+        p.tap(f"More about {song}")
+        p.scroll_tap("Start a mix")
+        until = time.monotonic() + 20
+        while p.song() != f"{song}, Harbour Lights, First Light":
+            if time.monotonic() > until:
+                raise Missing(f"a mix around {song} began with “{p.song()}”")
+            time.sleep(0.5)
+        playing(p)
+    open_player(p, "Drift")
+    look(p, "mix")
 
 
 def sign_in(p: Phone, url: str) -> None:

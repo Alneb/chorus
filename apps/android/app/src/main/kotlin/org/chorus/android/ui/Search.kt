@@ -166,11 +166,13 @@ private fun LazyListScope.elsewhere(streams: Streams?, none: Boolean, asking: Bo
     unheard != null -> unheard
     streams == null -> null
     streams.silent != "" -> streams.silent
+    streams.slow -> "Not every streaming service has answered yet."
+    !streams.asked -> null
     streams.songs.isEmpty() && streams.albums.isEmpty() && streams.artists.isEmpty() -> if (none) "The streaming services have nothing either. Try fewer words, or another spelling." else "The streaming services have nothing more."
     else -> null
   }
   if (word != null) item("word") { Text(word, Modifier.padding(GUTTER, 8.dp), style = Type.small, color = LocalColours.current.soft) }
-  if (unheard != null && !asking && again != null) item("again") { Quiet("Try again", Modifier.padding(horizontal = GUTTER), onClick = again) }
+  if ((unheard != null || streams?.slow == true) && !asking && again != null) item("again") { Quiet("Try again", Modifier.padding(horizontal = GUTTER), onClick = again) }
   if (streams == null || streams.artists.isEmpty() && streams.albums.isEmpty()) return
   item("elsewhere") { Section("More on the streaming services") }
   itemsIndexed(streams.artists.take(3), { i, _ -> "far artist $i" }) { _, a ->

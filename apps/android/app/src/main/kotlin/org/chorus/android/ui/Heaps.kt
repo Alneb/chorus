@@ -47,7 +47,7 @@ fun Heaps(by: By) {
     // The lines over the first of them.
     val before = listOf(heaps.size >= MANY_HEAPS, by != By.DECADE && heaps.size > 1).count { it }
     if (heaps.isEmpty()) Message("None yet", "They come from your files and the sources chorus reads.", null) {}
-    else Letters(jumps, { at.scrollToItem(it + before) }) { LazyColumn(Modifier.fillMaxSize().keyboardAway(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
+    else Letters(jumps, { at.firstVisibleItemIndex - before }, { at.scrollToItem(it + before) }) { LazyColumn(Modifier.fillMaxSize().keyboardAway(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
       if (heaps.size >= MANY_HEAPS) item("find") { Find(words, if (by == By.COMPOSER) "Find a composer" else "Find a genre", Modifier.padding(vertical = 6.dp)) { words = it } }
       if (by != By.DECADE && heaps.size > 1) item("tools") {
         Sorted(WAYS, Sorting(way, turned), Modifier.padding(horizontal = GUTTER)) { turned = it == way && !turned; way = it }

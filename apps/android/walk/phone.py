@@ -101,6 +101,20 @@ class Phone:
         self.shell("input keyevent 4")
         time.sleep(0.7)
 
+    def swipe(self, x0: int, y0: int, x1: int, y1: int, ms: int = 600) -> None:
+        self.shell(f"input swipe {x0} {y0} {x1} {y1} {ms}")
+        time.sleep(0.5)
+
+    def settled(self, wait: float = 12) -> list[Node]:
+        """What is on the screen once nothing on it moves."""
+        until = time.monotonic() + wait
+        seen = self.nodes()
+        while (now := self.nodes()) != seen or not now:
+            if time.monotonic() > until:
+                raise Missing("the screen doesn't come to rest")
+            seen = now
+        return seen
+
     def shot(self, name: str) -> None:
         with (self.shots / f"{name}.png").open("wb") as out:
             subprocess.run(["adb", "exec-out", "screencap -p"], stdout=out, timeout=60, check=False)
@@ -118,10 +132,22 @@ class Phone:
 
     def playing_at(self) -> int | None:
         """Where the song is, in milliseconds, as Android's media controls are told; None when nothing plays."""
-        told = self.shell("dumpsys media_session")
-        ours = told[told.find(APP) :]
-        m = re.search(r"state=PlaybackState \{state=(?:PLAYING\()?3\)?, position=(\d+)", ours)
+        m = re.search(r"state=PlaybackState \{state=(?:PLAYING\()?3\)?, position=(\d+)", self._session())
         return int(m.group(1)) if m else None
+
+    def paused_at(self) -> int | None:
+        """The same of a song that is paused, where the number is exact; None when it isn't."""
+        m = re.search(r"state=PlaybackState \{state=(?:PAUSED\()?2\)?, position=(\d+)", self._session())
+        return int(m.group(1)) if m else None
+
+    def song(self) -> str:
+        """What the media controls name: "title, artist, album"."""
+        m = re.search(r"metadata: ?size=\d+, description=([^\n]*)", self._session())
+        return m.group(1).strip() if m else ""
+
+    def _session(self) -> str:
+        told = self.shell("dumpsys media_session")
+        return told[max(told.find(APP), 0) :]
 
     def crash(self) -> str:
         """What the app died of since the last look."""
