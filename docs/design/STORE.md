@@ -76,7 +76,7 @@ _Written in session 001 (2026-12-08), when the store and scanner first ran again
 | Which copy plays | `copy_preference`, `copy_rule` | song pins (every edition, or one), and rules per level and network | no |
 | Journal and curation | `event`, `redirect`, `retired_uid`, `review_item`, `match_label`, `user_override`, `credit_rule` | every identity change with evidence and undo, merged-away ids, deleted uuids, the review inbox, training labels, scalar locks, the owner's readings of printed credits | no |
 | Settings | `server_setting`, `user_setting` and `device_setting` | runtime server settings (journaled), per-user settings, per-device overrides | no |
-| Playlists | `playlist_folder`, `playlist`, `playlist_entry`, `playlist_member`, `playlist_file`, `playlist_import_tombstone` | folders; playlists (static, smart, external, generated); ordered entries pointing at recordings; members; the files that mirror them; deleted imports | no |
+| Playlists | `playlist_folder`, `playlist`, `playlist_entry`, `playlist_member`, `playlist_file`, `playlist_import_tombstone`, `playlist_deleted` | folders; playlists (static, smart, external, generated); ordered entries pointing at recordings; members; the files that mirror them; deleted imports | no |
 | Tables only (filled by later milestones) | `artist_relation`, `credit_role`, `work`, `work_alias`, `recording_work`, `series`, `release_group_series`, `label`, `release_label`, `external_id`, `mb_redirect`, `release_image`, `artist_image`, `release_video`, `tag`, `entity_tag`, `genre`, `tag_genre`, `lyrics` | see §Tables only (`external_id` is already in use) | — [G-057] |
 
 ## The single writer
@@ -162,6 +162,7 @@ Design and as-built notes: [REFACTOR-base-schema.md](../history/REFACTOR-base-sc
 - **Deleting a user hands over their shared playlists** (audit answer 3): the trigger `user_hands_over_playlists` (BEFORE DELETE on `user`) gives each playlist that has other members to the member who joined first, editors before viewers, takes it out of the old owner's folders and bumps its revision (its files are renamed under the new owner); the new owner stops being a member. Private playlists go with the user. It is a trigger so that no way of deleting a user can skip it.
 - **`playlist_file`** is one file mirroring a playlist. `place` is `playlist_dir` (chorus' own files, relative to the playlist folder), `library_dir` (an imported source inside a named directory) or `absolute`; never "relative to the first folder", which changed meaning when folders were added or removed. `hash` (blake3 of the bytes last written or read) tells an outside edit from our own write; `revision` is the playlist revision those bytes hold. A case-insensitive index catches names that would collide on a case-folding phone.
 - **`playlist_import_tombstone`:** an imported playlist its owner deleted stays deleted; the import skips its source until it is restored.
+- **`playlist_deleted`:** a deleted playlist whole, as JSON, for 30 days (dropped when the next one is deleted). `restore_playlist` makes the rows again under the same uuid; songs are found by uuid or by the one they were merged into, and one that is gone stays by its name.
 
 ## Tables only [G-057]
 These exist so that later milestones add rows instead of reshaping tables. What reads or writes them today:
