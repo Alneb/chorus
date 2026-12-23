@@ -445,7 +445,7 @@ fun Menus(content: @Composable () -> Unit) {
           if (now.cover != null) Cover(now.cover, now.title, 52.dp)
           Column {
             Text(now.title, style = Type.strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (now.under != "") Text(now.under, style = Type.small, color = LocalColours.current.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (now.under != "") Text(now.under, style = Type.small, color = LocalColours.current.soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
           }
         }
         val close = { scope.launch { state.hide() }.invokeOnCompletion { if (menu === now) menu = null }; Unit }
