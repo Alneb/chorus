@@ -649,7 +649,8 @@ fn codec_of(t: FileType) -> Codec {
     }
 }
 
-const UNKNOWN_ARTIST: &str = "Unknown artist";
+/// The artist of a file that names none.
+pub(crate) const UNKNOWN_ARTIST: &str = "Unknown artist";
 
 /// A non-blank, trimmed tag value.
 fn text(tag: Option<&Tag>, key: ItemKey) -> Option<String> {

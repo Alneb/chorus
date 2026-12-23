@@ -3,7 +3,11 @@
 //! [G-190], [`rewrite`] changes one file [G-191], [`ops`] plans, applies, logs and takes back [G-192]. [`moves`] does the same with where
 //! the files are and what they are called [G-194].
 
+mod company;
+mod disk;
 pub mod moves;
+#[cfg(test)]
+mod moves_tests;
 pub mod native;
 pub mod ops;
 #[cfg(test)]
@@ -11,3 +15,18 @@ mod ops_tests;
 pub mod rewrite;
 #[cfg(test)]
 mod tests;
+
+use chorus_store::{LibraryTags, Store, StoreError, printed};
+
+/// What the library says about a file, without the name that stands in for an artist nobody gave: it is
+/// neither written into a file nor made a folder of.
+async fn said(store: &Store, file: i64) -> Result<Option<LibraryTags>, StoreError> {
+    Ok(store.library_tags(file).await?.map(|mut t| {
+        for credit in [&mut t.credit, &mut t.album_credit] {
+            if printed(credit) == crate::scanner::UNKNOWN_ARTIST {
+                credit.clear();
+            }
+        }
+        t
+    }))
+}

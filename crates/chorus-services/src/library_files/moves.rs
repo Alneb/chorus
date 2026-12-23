@@ -8,17 +8,19 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use chorus_domain::id::{LibraryDirId, UserId};
-use chorus_domain::library_file::LibraryFile;
 use chorus_domain::library_op::{Beside, ItemChange, ItemState, OpKind, OpState};
-use chorus_domain::naming::Facts;
+use chorus_domain::naming::{Facts, Field};
 use chorus_domain::path::LibPath;
 use chorus_domain::path_rules::{PathRules, Traits, Verdict, folded};
 use chorus_domain::release::SecondaryType;
 use chorus_store::{FileScope, FileSeen, IndexedFile, KnownPath, NewItem, OpItem, OpRow, Outcome, Store, printed};
 use tracing::{info, warn};
 
-use super::ops::{Dirs, OpError, WRITING, begin, can_go_back, files, finish, keep, note};
+use super::company::{Folders, company, lyrics_of};
+use super::disk::{across, closed, end_across, has_room, nearest, one_name, plain, rename_new, taken};
+use super::ops::{Dirs, OpError, WRITING, begin, can_go_back, files, finish, keep, left_to_undo, note};
 use super::rewrite::{copy_path, fingerprint};
+use super::said;
 use crate::library_writes::{LibraryWrite, permit, sync_dir_of};
 use crate::playlist_files::sync::{SyncError, sync_configured};
 use crate::scans::Scans;
@@ -28,40 +30,40 @@ use crate::services::{area, pass};
 pub const MOST_FILES: usize = 200_000;
 /// The longest name most file systems take, in bytes.
 const MOST_BYTES: usize = 255;
-/// Pictures, rip logs and booklets, which go with an album's folder.
-const FOLDER_FILES: [&str; 11] = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "log", "nfo", "pdf", "accurip", "md5"];
 
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
 /// The folder a path lies in; the library directory itself is "".
-fn folder(path: &str) -> &str {
+pub(super) fn folder(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(f, _)| f)
 }
 
-fn name(path: &str) -> &str {
+pub(super) fn name(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, n)| n)
 }
 
 /// `name` in `folder`.
-fn within(folder: &str, name: &str) -> String {
+pub(super) fn within(folder: &str, name: &str) -> String {
     if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") }
 }
 
 /// A file being planned.
 #[derive(Debug)]
-struct Draft {
-    f: IndexedFile,
-    path: String,
+pub(super) struct Draft {
+    pub f: IndexedFile,
+    pub path: String,
     /// Where it goes; none: it stays.
     to: Option<String>,
     refused: Option<String>,
-    beside: Vec<Beside>,
+    pub beside: Vec<Beside>,
+    /// What a person should know of a move all the same.
+    pub note: Option<String>,
 }
 
 impl Draft {
-    fn goes(&self) -> Option<&str> {
+    pub(super) fn goes(&self) -> Option<&str> {
         self.to.as_deref().filter(|_| self.refused.is_none())
     }
 }
@@ -106,7 +108,7 @@ fn item(d: Draft) -> NewItem {
         seen: FileSeen { fp: d.f.fp, tags: None },
         change: ItemChange::Move { to: d.to.unwrap_or(d.path), beside: d.beside },
         state,
-        note: d.refused,
+        note: d.refused.or(d.note),
     }
 }
 
@@ -122,6 +124,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
         to: to.filter(|t| *t != path),
         refused,
         beside: Vec::new(),
+        note: None,
     };
     if at.as_path().to_str().is_none() {
         return Ok(draft(None, Some("its name isn't valid text".into())));
@@ -129,7 +132,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
     if rules.stays_by_path(at.root_dir(), codec.as_deref(), &path) {
         return Ok(draft(None, None));
     }
-    let Some(t) = store.library_tags(f.file).await? else {
+    let Some(t) = said(store, f.file).await? else {
         return Ok(draft(None, Some("the library has no song for it".into())));
     };
     let composer = store.first_composer(f.file).await?;
@@ -172,7 +175,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
     let traits = Traits { path: &path, primary: t.primary_type, secondary: &t.secondary_types, discs: t.disc_total };
     Ok(match rules.verdict(&facts, &traits) {
         Verdict::Stay => draft(None, None),
-        Verdict::Missing(field) => draft(None, Some(format!("the library doesn't know its {field}"))),
+        Verdict::Missing(field) => draft(None, Some(unknown(field))),
         Verdict::Go(place) => {
             let to = place.display(&ending);
             if to.split('/').any(|part| part.len() > MOST_BYTES) {
@@ -184,67 +187,30 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
     })
 }
 
-/// What lies in a folder on disk.
-#[derive(Debug, Default)]
-struct Folder {
-    names: Vec<String>,
-    /// What its `.cue` files say, which name the audio files they cut.
-    cues: String,
-}
-
-/// The folders looked at, by their absolute path.
-#[derive(Debug, Default)]
-struct Folders(HashMap<PathBuf, Folder>);
-
-impl Folders {
-    fn get(&mut self, dir: &Path) -> &Folder {
-        self.0.entry(dir.to_owned()).or_insert_with(|| {
-            let mut out = Folder::default();
-            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                if !e.file_type().is_ok_and(|t| t.is_file()) {
-                    continue;
-                }
-                let Ok(name) = e.file_name().into_string() else { continue };
-                if ending(&name).eq_ignore_ascii_case("cue") {
-                    out.cues.push_str(&String::from_utf8_lossy(&std::fs::read(e.path()).unwrap_or_default()));
-                    out.cues.push('\n');
-                }
-                out.names.push(name);
-            }
-            out.names.sort_unstable();
-            out
-        })
-    }
-}
-
-fn ending(name: &str) -> &str {
-    name.rsplit_once('.').map_or("", |(_, e)| e)
-}
-
-fn stem(name: &str) -> &str {
+pub(super) fn stem(name: &str) -> &str {
     name.rsplit_once('.').map_or(name, |(s, _)| s)
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt as _;
-    let id = |p: &Path| std::fs::symlink_metadata(p).ok().map(|m| (m.dev(), m.ino()));
-    id(a).is_some_and(|a| id(b) == Some(a))
-}
-
-fn taken(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok()
+/// Why a rule can't name a file, for a person.
+fn unknown(field: Field) -> String {
+    match field {
+        Field::Root | Field::Source => "it lies in no folder, and the rule sorts by the top folder".into(),
+        Field::Artist | Field::AlbumArtist | Field::FiledUnder => "chorus doesn’t know its artist".into(),
+        _ => format!("chorus doesn’t know its {}", field.as_str().replace('_', " ")),
+    }
 }
 
 /// Refuse what can't be moved without risk, put the moves in an order that never needs a taken name,
 /// and find what goes with each song.
 fn settle(mut drafts: Vec<Draft>, known: &[KnownPath]) -> Vec<Draft> {
     let mut folders = Folders::default();
+    let mut coming = HashMap::new();
     for d in drafts.iter_mut().filter(|d| d.goes().is_some()) {
-        d.refused = trouble(d, &mut folders);
+        d.refused = trouble(d, &mut folders).or_else(|| no_room(d, &mut coming));
     }
     twice(&mut drafts);
-    let holders: HashMap<(i64, String), Vec<i64>> = known.iter().fold(HashMap::new(), |mut m, k| {
-        m.entry((k.dir, folded(&k.path))).or_default().push(k.file);
+    let holders: HashMap<(i64, String), Vec<&KnownPath>> = known.iter().fold(HashMap::new(), |mut m, k| {
+        m.entry((k.dir, folded(&k.path))).or_default().push(k);
         m
     });
     let mut order;
@@ -261,10 +227,13 @@ fn settle(mut drafts: Vec<Draft>, known: &[KnownPath]) -> Vec<Draft> {
         for (n, d) in drafts.iter().enumerate() {
             let Some(to) = d.goes() else { continue };
             let key = (d.f.dir.raw(), folded(to));
-            let held = holders.get(&key).is_some_and(|h| h.iter().any(|f| *f != d.f.file && !goes.contains(f)));
-            let on_disk = d.f.at.dir().as_path().join(to);
-            let there = !leaving.contains_key(&key) && taken(&on_disk) && !same_file(&on_disk, &d.f.at.abs());
-            if held || there {
+            let root = d.f.at.dir().as_path();
+            let held = holders.get(&key).and_then(|h| h.iter().find(|k| k.file != d.f.file && !goes.contains(&k.file)));
+            let on_disk = root.join(to);
+            let on_disk = taken(&on_disk) && !one_name(&on_disk, &d.f.at.abs());
+            if held.is_some_and(|k| !on_disk && !taken(&root.join(&k.path))) {
+                refused.push((n, format!("“{to}” is the place of a song whose file is missing now")));
+            } else if held.is_some() || (on_disk && !leaving.contains_key(&key)) {
                 refused.push((n, format!("“{to}” is there already")));
             }
         }
@@ -279,8 +248,10 @@ fn settle(mut drafts: Vec<Draft>, known: &[KnownPath]) -> Vec<Draft> {
             if circle.is_empty() {
                 break;
             }
-            refused
-                .extend(circle.into_iter().map(|n| (n, "it and others would trade names: rename one by hand".into())));
+            refused.extend(circle.into_iter().map(|n| {
+                let other = waits(n).map_or("another", |m| drafts[m].path.as_str());
+                (n, format!("it would trade names with “{other}”: give one of them another name first"))
+            }));
         }
         for (n, why) in refused {
             drafts[n].refused = Some(why);
@@ -320,11 +291,15 @@ fn in_order(n: usize, waits: impl Fn(usize) -> Option<usize>) -> (Vec<usize>, Ve
 
 /// Why a file must not be moved, looked at on disk.
 fn trouble(d: &Draft, folders: &mut Folders) -> Option<String> {
-    let abs = d.f.at.abs();
+    let (abs, root) = (d.f.at.abs(), d.f.at.dir().as_path());
     match fingerprint(&abs) {
         Ok(fp) if fp == d.f.fp => {}
         Ok(_) => return Some("the file changed since: scan the library and look again".into()),
         Err(why) => return Some(why.to_string()),
+    }
+    let new_folder = root.join(folder(d.to.as_deref().unwrap_or_default()));
+    if let Some(why) = closed(root, abs.parent()?).or_else(|| closed(root, &new_folder)) {
+        return Some(why);
     }
     let here = folders.get(abs.parent()?);
     let own = name(&d.path);
@@ -333,30 +308,31 @@ fn trouble(d: &Draft, folders: &mut Folders) -> Option<String> {
     }
     let words = lyrics_of(own, &here.names);
     let new_stem = stem(d.to.as_deref().map_or("", name));
-    let new_folder = d.f.at.dir().as_path().join(folder(d.to.as_deref().unwrap_or_default()));
     let clash = words
         .iter()
         .map(|w| new_folder.join(format!("{new_stem}{}", &w[stem(own).len()..])))
-        .find(|p| taken(p) && !words.iter().any(|w| abs.parent().is_some_and(|f| same_file(&f.join(w), p))));
+        .find(|p| taken(p) && !words.iter().any(|w| abs.parent().is_some_and(|f| one_name(&f.join(w), p))));
     clash.map(|p| format!("lyrics called “{}” are there already", p.file_name().unwrap_or_default().to_string_lossy()))
 }
 
-/// The lyrics files beside the song `own`: `song.lrc`, `song.en.lrc`, `song.txt`.
-fn lyrics_of(own: &str, names: &[String]) -> Vec<String> {
-    let start = format!("{}.", stem(own));
-    names
-        .iter()
-        .filter(|n| matches!(LibraryFile::of_path(Path::new(n)), Some(LibraryFile::Lyrics(_))))
-        .filter(|n| {
-            // `Song.lrc` or `Song.en.lrc`, never the lyrics of `Song.Part 2.flac`.
-            n.strip_prefix(&start).is_some_and(|rest| {
-                let mut parts = rest.rsplitn(2, '.');
-                parts.next();
-                parts.next().is_none_or(|lang| lang.len() <= 5 && lang.chars().all(|c| c.is_alphanumeric() || c == '-'))
-            })
-        })
-        .cloned()
-        .collect()
+/// Why a file doesn't fit on the disk it would go to, when that is another one; `coming`: what goes to
+/// each disk already.
+fn no_room(d: &Draft, coming: &mut HashMap<u64, u64>) -> Option<String> {
+    use std::os::unix::fs::MetadataExt as _;
+    let root = d.f.at.dir().as_path();
+    let to = root.join(folder(d.to.as_deref()?));
+    let at = nearest(root, &to);
+    let disk = at.metadata().ok()?.dev();
+    if d.f.at.abs().metadata().ok()?.dev() == disk {
+        return None;
+    }
+    let before = coming.entry(disk).or_default();
+    let all = before.saturating_add(d.f.fp.size);
+    if !has_room(at, all) {
+        return Some("the disk it would go to has too little free space".into());
+    }
+    *before = all;
+    None
 }
 
 /// Refuse the files that would get one name, or names that only capitals tell apart.
@@ -375,63 +351,17 @@ fn twice(drafts: &mut [Draft]) {
     }
 }
 
-/// Give each song its lyrics files, and the last song to leave a folder the folder's own files, when
-/// all its songs go to one place.
-fn company(drafts: &mut [Draft], order: &[usize], folders: &mut Folders) {
-    let mut left: HashMap<PathBuf, (usize, HashSet<String>, HashSet<String>)> = HashMap::new();
-    let mut gone: HashSet<PathBuf> = HashSet::new();
-    let mut new: HashSet<PathBuf> = HashSet::new();
-    for n in order {
-        let d = &mut drafts[*n];
-        let Some(to) = d.goes().map(str::to_owned) else { continue };
-        let root = d.f.at.dir().as_path().to_owned();
-        let from_folder = root.join(folder(&d.path));
-        let own = name(&d.path).to_owned();
-        for words in lyrics_of(&own, &folders.get(&from_folder).names) {
-            let target = within(folder(&to), &format!("{}{}", stem(name(&to)), &words[stem(&own).len()..]));
-            if gone.insert(from_folder.join(&words)) && new.insert(root.join(&target)) {
-                d.beside.push(Beside { from: within(folder(&d.path), &words), to: target });
-            }
-        }
-        let entry = left.entry(from_folder).or_insert_with(|| (*n, HashSet::new(), HashSet::new()));
-        entry.0 = *n;
-        entry.1.insert(own);
-        entry.2.insert(folder(&to).to_owned());
-    }
-    for (from, (last, songs, to)) in left {
-        let here = folders.get(&from);
-        let all = here
-            .names
-            .iter()
-            .filter(|n| LibraryFile::of_path(Path::new(n)) == Some(LibraryFile::Audio))
-            .all(|n| songs.contains(n));
-        let (Some(to), 1, true) = (to.iter().next(), to.len(), all) else { continue };
-        let d = &mut drafts[last];
-        let (root, old) = (d.f.at.dir().as_path().to_owned(), folder(&d.path).to_owned());
-        // The library's own top is no album's folder.
-        if *to == old || old.is_empty() {
-            continue;
-        }
-        for file in here.names.iter().filter(|n| FOLDER_FILES.contains(&ending(n).to_lowercase().as_str())) {
-            let target = root.join(to).join(file);
-            if !taken(&target) && new.insert(target) {
-                d.beside.push(Beside { from: within(&old, file), to: within(to, file) });
-            }
-        }
-    }
-}
-
 /// Move `from` to `to`, a name nobody has, on one disk or across two.
 async fn go(_: &LibraryWrite, from: &Path, to: &Path, op: &str) -> std::io::Result<()> {
     let (a, b, copy) = (from.to_owned(), to.to_owned(), copy_path(to, op));
     tokio::task::spawn_blocking(move || {
-        if taken(&b) && !same_file(&a, &b) {
-            return Err(std::io::Error::other("a file of that name is there already"));
+        if taken(&b) && !one_name(&a, &b) {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
         }
         if let Some(parent) = b.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        match std::fs::rename(&a, &b) {
+        match rename_new(&a, &b) {
             Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
                 let done = across(&a, &copy, &b);
                 if done.is_err() {
@@ -448,28 +378,6 @@ async fn go(_: &LibraryWrite, from: &Path, to: &Path, op: &str) -> std::io::Resu
     sync_dir_of(from).await
 }
 
-/// To another disk: copied, read back and compared before the old one goes.
-fn across(from: &Path, copy: &Path, to: &Path) -> std::io::Result<()> {
-    let hash = |p: &Path| -> std::io::Result<blake3::Hash> {
-        let mut h = blake3::Hasher::new();
-        std::io::copy(&mut std::fs::File::open(p)?, &mut h)?;
-        Ok(h.finalize())
-    };
-    let meta = std::fs::metadata(from)?;
-    std::fs::copy(from, copy)?;
-    let file = std::fs::File::options().write(true).open(copy)?;
-    file.set_modified(meta.modified()?)?;
-    file.sync_all()?;
-    if hash(from)? != hash(copy)? {
-        return Err(std::io::Error::other("the copy is not the same"));
-    }
-    if taken(to) {
-        return Err(std::io::Error::other("a file of that name is there already"));
-    }
-    std::fs::rename(copy, to)?;
-    std::fs::remove_file(from)
-}
-
 fn lib_path(path: &str) -> Result<LibPath, OpError> {
     LibPath::existing(path).map_err(|e| OpError::Refused(e.to_string()))
 }
@@ -482,7 +390,14 @@ fn move_of(i: &OpItem) -> Result<(LibPath, &[Beside]), OpError> {
     }
 }
 
-/// Move what goes with a song. One that can't stays behind, and the log of the server says so.
+/// Finish `from` to `to` when it was stopped with both there ([`end_across`]).
+async fn ended(from: &Path, to: &Path) -> bool {
+    let (a, b) = (from.to_owned(), to.to_owned());
+    tokio::task::spawn_blocking(move || end_across(&a, &b)).await.is_ok_and(|done| done.unwrap_or(false))
+}
+
+/// Move what goes with a song. One that can't stays behind, and the log of the server says so. Doing it
+/// again is harmless: what has gone is not there any more.
 async fn beside_go(store: &Store, permit: &LibraryWrite, i: &OpItem, op: &str, dirs: &mut Dirs) -> Result<(), OpError> {
     for b in move_of(i)?.1 {
         let (from, to) = (lib_path(&b.from)?, lib_path(&b.to)?);
@@ -490,7 +405,9 @@ async fn beside_go(store: &Store, permit: &LibraryWrite, i: &OpItem, op: &str, d
         if !taken(&a) {
             continue;
         }
-        if let Err(e) = go(permit, &a, &z, op).await {
+        if !ended(&a, &z).await
+            && let Err(e) = go(permit, &a, &z, op).await
+        {
             warn!(file = %a.display(), error = %e, "left behind by its song");
             continue;
         }
@@ -522,7 +439,7 @@ async fn one(store: &Store, op: &OpRow, i: &OpItem, dirs: &mut Dirs) -> Result<(
     if looked != i.item.seen.fp {
         return Err(OpError::Refused("the file changed since: scan the library and look again".into()));
     }
-    go(&permit, &from_abs, &to_abs, &op.uuid).await.map_err(|e| OpError::Refused(e.to_string()))?;
+    go(&permit, &from_abs, &to_abs, &op.uuid).await.map_err(|e| OpError::Refused(plain(&e)))?;
     let fp = fingerprint(&to_abs).unwrap_or(looked);
     if let Err(e) = moved(store, op.id, i, &to, FileSeen { fp, tags: None }).await {
         // The library must not lose sight of it.
@@ -539,28 +456,40 @@ async fn run(store: &Store, op: &OpRow, stopping: impl Fn() -> bool) -> Result<(
     let _one = WRITING.lock().await;
     info!(op = %op.uuid, files = op.counts.planned, "moving files");
     let mut dirs = Dirs::default();
-    let mut emptied: HashSet<(LibraryDirId, String)> = HashSet::new();
+    let mut emptied = Emptied::new();
     for i in files(store, op, ItemState::Planned).await? {
         if stopping() {
             return close(store, op).await;
         }
         match one(store, op, &i, &mut dirs).await {
-            Ok(()) => {
-                emptied.insert((i.item.dir, folder(&text(i.item.path.as_path())).to_owned()));
-            }
+            Ok(()) => left_folders(&i, &mut emptied)?,
             // Noted as moved already, when only what goes with it had trouble: this changes nothing then.
             Err(why) => note_if_planned(store, op, &i, &why).await?,
         }
     }
-    if permit(store).await?.is_some() {
-        for (dir, folder) in emptied {
-            clear(store, dir, &folder, &mut dirs).await?;
-        }
-    }
+    clear_all(store, emptied, &mut dirs).await?;
     finish(store, op, OpState::Done).await?;
     match sync_configured(store).await {
         Ok(_) | Err(SyncError::Off | SyncError::ReadOnlyLibrary) => {}
         Err(e) => warn!(error = %e, "the playlist files still name the old places; the next pass writes them"),
+    }
+    Ok(())
+}
+
+/// The folders files were taken from.
+type Emptied = HashSet<(LibraryDirId, String)>;
+
+fn left_folders(i: &OpItem, emptied: &mut Emptied) -> Result<(), OpError> {
+    emptied.insert((i.item.dir, folder(&text(i.item.path.as_path())).to_owned()));
+    emptied.extend(move_of(i)?.1.iter().map(|b| (i.item.dir, folder(&b.from).to_owned())));
+    Ok(())
+}
+
+async fn clear_all(store: &Store, emptied: Emptied, dirs: &mut Dirs) -> Result<(), OpError> {
+    if permit(store).await?.is_some() {
+        for (dir, folder) in emptied {
+            clear(store, dir, &folder, dirs).await?;
+        }
     }
     Ok(())
 }
@@ -591,33 +520,70 @@ async fn clear(store: &Store, dir: LibraryDirId, folder: &str, dirs: &mut Dirs) 
 }
 
 /// End a move that was cut short: each file is at its old or its new place, and this finds out which.
+/// What goes with the files that were moved follows them, if it hadn't yet.
 pub(super) async fn close(store: &Store, op: &OpRow) -> Result<(), OpError> {
     let mut dirs = Dirs::default();
     for i in files(store, op, ItemState::Planned).await? {
-        let to = move_of(&i)?.0;
-        let (from_abs, to_abs) = (dirs.path(store, &i.item).await?, dirs.at(store, i.item.dir, &to).await?);
-        let permit = permit(store).await?;
-        if permit.is_some() {
-            let _ = tokio::fs::remove_file(copy_path(&to_abs, &op.uuid)).await;
-        }
-        match fingerprint(&to_abs) {
-            Ok(fp) if fp == i.item.seen.fp && !taken(&from_abs) => {
-                moved(store, op.id, &i, &to, FileSeen { fp, tags: None }).await?;
-                if let Some(permit) = permit {
-                    beside_go(store, &permit, &i, &op.uuid, &mut dirs).await?;
-                }
+        match arrived(store, op, &i, &mut dirs).await {
+            Ok(true) => {}
+            Ok(false) => {
+                note(store, op.id, i.seq, &Outcome::Failed("chorus was stopped before this file".into())).await?;
             }
-            _ => note(store, op.id, i.seq, &Outcome::Failed("chorus was stopped before this file".into())).await?,
+            Err(OpError::Store(e)) => return Err(e.into()),
+            // Its folder is gone from the settings, say: that must not keep the server from starting.
+            Err(why) => note_if_planned(store, op, &i, &why).await?,
         }
+    }
+    let mut emptied = Emptied::new();
+    if let Some(permit) = permit(store).await? {
+        for i in files(store, op, ItemState::Done).await? {
+            match beside_go(store, &permit, &i, &op.uuid, &mut dirs).await {
+                Err(OpError::Store(e)) => return Err(e.into()),
+                Err(why) => warn!(op = %op.uuid, error = %why, "what goes with a moved file stays behind"),
+                Ok(()) => left_folders(&i, &mut emptied)?,
+            }
+        }
+    }
+    if let Err(e) = clear_all(store, emptied, &mut dirs).await {
+        warn!(op = %op.uuid, error = %e, "empty folders are left");
     }
     finish(store, op, OpState::Stopped).await
 }
 
-/// The plan that puts back what `uuid` moved: every file of it, or none.
+/// Whether a file of a stopped move is at its new place; noted then.
+async fn arrived(store: &Store, op: &OpRow, i: &OpItem, dirs: &mut Dirs) -> Result<bool, OpError> {
+    let to = move_of(i)?.0;
+    let (from_abs, to_abs) = (dirs.path(store, &i.item).await?, dirs.at(store, i.item.dir, &to).await?);
+    if permit(store).await?.is_some() {
+        // The copy goes only while the file it was made of is there.
+        if taken(&from_abs) {
+            let _ = tokio::fs::remove_file(copy_path(&to_abs, &op.uuid)).await;
+        }
+        ended(&from_abs, &to_abs).await;
+    }
+    match fingerprint(&to_abs) {
+        Ok(fp) if fp == i.item.seen.fp && !taken(&from_abs) => {
+            moved(store, op.id, i, &to, FileSeen { fp, tags: None }).await?;
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
+}
+
+/// The plan that puts back what `uuid` moved: every file of it (that an earlier try didn't put back
+/// already), or none.
 async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
     let op = store.library_op(uuid).await?.filter(|o| o.kind == OpKind::FileMove).ok_or(OpError::NotFound)?;
     can_go_back(&op)?;
-    let done = files(store, &op, ItemState::Done).await?;
+    let done = left_to_undo(store, &op).await?;
+    let going: HashSet<i64> = done.iter().map(|i| i.item.file).collect();
+    let holders: HashMap<(i64, String), i64> = store
+        .known_paths()
+        .await?
+        .into_iter()
+        .filter(|k| !going.contains(&k.file))
+        .map(|k| ((k.dir, k.path), k.file))
+        .collect();
     let mut dirs = Dirs::default();
     let mut leaving: HashSet<PathBuf> = HashSet::new();
     for i in &done {
@@ -640,8 +606,18 @@ async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpEr
         if fp != known && i.after.is_none_or(|a| a.fp != fp) {
             return Err(gone());
         }
-        if taken(&before) && !leaving.contains(&before) && !same_file(&now, &before) {
+        if taken(&before) && !leaving.contains(&before) && !one_name(&now, &before) {
             return Err(OpError::Refused(format!("another file is at “{old}” now: nothing was put back")));
+        }
+        if holders.contains_key(&(i.item.dir.raw(), old.clone())) {
+            return Err(OpError::Refused(format!(
+                "“{old}” is the place of another song, whose file is missing now: nothing was put back"
+            )));
+        }
+        let place = dirs.place(store, i.item.dir, &to).await?;
+        let folders = [now.parent(), before.parent()];
+        if let Some(why) = folders.into_iter().flatten().find_map(|f| closed(place.dir().as_path(), f)) {
+            return Err(OpError::Refused(format!("{why}: nothing was put back")));
         }
         let beside = beside.iter().map(|b| Beside { from: b.to.clone(), to: b.from.clone() }).collect();
         items.push(NewItem {
@@ -728,4 +704,24 @@ impl Scans {
         let plan = way_back(self.parts().0, user, uuid).await?;
         self.move_files(&plan.uuid, &plan.plan_hash).await
     }
+}
+
+/// [`Scans::move_files`] without its scan, waited for.
+#[cfg(test)]
+pub(super) async fn apply(store: &Store, uuid: &str, plan_hash: &str) -> Result<OpRow, OpError> {
+    let op = begin(store, OpKind::FileMove, uuid, plan_hash).await?;
+    run(store, &op, || false).await?;
+    store.library_op_row(op.id).await?.ok_or(OpError::NotFound)
+}
+
+#[cfg(test)]
+pub(super) async fn undo_plan(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
+    way_back(store, user, uuid).await
+}
+
+/// [`Scans::take_back_moves`], waited for.
+#[cfg(test)]
+pub(super) async fn undo(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
+    let plan = way_back(store, user, uuid).await?;
+    apply(store, &plan.uuid, &plan.plan_hash).await
 }

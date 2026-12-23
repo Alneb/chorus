@@ -13,7 +13,7 @@ use chorus_store::testutil::store_with_lib;
 use chorus_store::{Actor, Edit, FileScope, Store, TrackRow};
 
 use super::native::{NativeTags, type_of};
-use super::ops::{Fill, OpError, USUAL, apply, plan, recover, undo};
+use super::ops::{Fill, OpError, USUAL, apply, plan, recover, undo, way_back};
 use super::rewrite::copy_path;
 use super::tests::{KINDS, song};
 use crate::hearing::Ears;
@@ -159,6 +159,52 @@ async fn several_writes_are_taken_back_one_after_the_other() {
         b.scan().await;
     }
     assert_eq!((b.held(TagField::Title), b.held(TagField::Album)), (vec!["Old".to_owned()], vec![]), "it had no album");
+}
+
+/// "Unknown artist" is what chorus shows for a file that names none: it is no artist to write into it.
+#[tokio::test]
+async fn a_name_that_stands_in_is_never_written() {
+    let Some(b) = Bench::new().await else { return };
+    let mut tags = NativeTags::read(&b.file, type_of(&b.file).unwrap()).unwrap();
+    tags.set(TagField::Artist, &[]).unwrap();
+    tags.save(&b.file).unwrap();
+    b.scan().await;
+    let p = plan(&b.store, b.user, &[b.album().await], &Fill::Library(USUAL.to_vec())).await.unwrap();
+    apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap();
+    assert_eq!((b.held(TagField::Artist), b.held(TagField::AlbumArtist)), (Vec::<String>::new(), Vec::<String>::new()));
+}
+
+/// An undo that met a file it couldn't write is finished by the next one.
+#[tokio::test]
+async fn half_an_undo_can_be_finished() {
+    let Some(b) = Bench::new().await else { return };
+    let two = b.root.join("Burial/Untrue/two.flac");
+    std::fs::copy(&b.file, &two).unwrap();
+    let mut tags = NativeTags::read(&two, type_of(&two).unwrap()).unwrap();
+    tags.set(TagField::Title, &["Other".to_owned()]).unwrap();
+    tags.save(&two).unwrap();
+    b.scan().await;
+    let typed = Fill::Typed(vec![TagSet { field: TagField::Genre, values: vec!["Dub".into()] }]);
+    let p = plan(&b.store, b.user, &[FileScope::Everything], &typed).await.unwrap();
+    assert_eq!(apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 2);
+    let half = way_back(&b.store, b.user, &p.uuid).await.unwrap();
+    // One is touched after the undo was planned.
+    let touch = |ahead| {
+        let at = std::time::SystemTime::now() + std::time::Duration::from_secs(ahead);
+        std::fs::File::open(&two).unwrap().set_modified(at).unwrap();
+    };
+    touch(5);
+    let half = apply(&b.store, &b.ears, &half.uuid, &half.plan_hash).await.unwrap();
+    assert_eq!((half.counts.done, half.counts.failed), (1, 1));
+    assert_eq!(b.store.library_op(&p.uuid).await.unwrap().unwrap().undone_by, None, "not all of it");
+    let rest = undo(&b.store, &b.ears, b.user, &p.uuid).await.unwrap();
+    assert_eq!((rest.counts.done, rest.counts.failed), (1, 0));
+    for file in [&b.file, &two] {
+        assert!(NativeTags::read(file, type_of(file).unwrap()).unwrap().get(TagField::Genre).is_empty());
+    }
+    let whole = b.store.library_op(&p.uuid).await.unwrap().unwrap().undone_by;
+    assert_eq!(whole.as_deref(), Some(rest.uuid.as_str()));
+    assert!(undo(&b.store, &b.ears, b.user, &p.uuid).await.is_err(), "once");
 }
 
 #[tokio::test]

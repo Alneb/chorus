@@ -1,6 +1,8 @@
 //! Changes to the library's files as rows: the plan, its progress and its journal event
 //! (docs/design/TAGS-AND-RENAMER.md). What touches the disk is chorus-services' `library_files`.
 
+use std::collections::HashSet;
+
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::{Id, LibraryDirId, UserId};
 use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
@@ -153,7 +155,7 @@ impl Store {
             user: UserId::from_raw(r.user),
             plan_hash: r.plan_hash,
             undoes: r.undoes,
-            undone_by: r.undone_by,
+            undone_by: self.whole_undo(r.undone_by).await?,
             created_at: UnixMs(r.created_at),
             finished_at: r.finished_at.map(UnixMs),
             first: r.first,
@@ -165,6 +167,31 @@ impl Store {
                 failed: count(r.failed),
             },
         }))
+    }
+
+    /// An undo that left files as they were hasn't undone the change: it can be asked for again.
+    async fn whole_undo(&self, undo: Option<String>) -> Result<Option<String>> {
+        let Some(undo) = undo else { return Ok(None) };
+        let left: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM library_op o JOIN library_op_item i ON i.op_id = o.id AND i.state = 'failed'
+             WHERE o.uuid = ?)",
+        )
+        .bind(&undo)
+        .fetch_one(self.reader())
+        .await?;
+        Ok(Some(undo).filter(|_| !left))
+    }
+
+    /// The files of a change that its undos have given back.
+    pub async fn library_op_given_back(&self, op: i64) -> Result<HashSet<i64>> {
+        let files: Vec<i64> = sqlx::query_scalar(
+            "SELECT i.file_id FROM library_op b JOIN library_op_item i ON i.op_id = b.id AND i.state = 'done'
+             WHERE b.undoes = ?",
+        )
+        .bind(op)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(files.into_iter().collect())
     }
 
     /// A change's files in order, after `after` (none: from the first), in one state or any.
