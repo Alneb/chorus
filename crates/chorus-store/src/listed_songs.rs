@@ -174,7 +174,7 @@ mod tests {
     use super::*;
     use crate::testutil::{add_file, artist, file, store};
 
-    fn song(album: &str, title: &str, n: u32) -> crate::testutil::TestFile {
+    fn song(album: &str, title: &str, n: u32) -> crate::NewLocalFile {
         let mut f = file(&format!("{album}/{n}.opus"), title, n, Codec::Opus);
         f.tags.album = album.into();
         f.tags.artists = vec![artist("Los Faroles")];
