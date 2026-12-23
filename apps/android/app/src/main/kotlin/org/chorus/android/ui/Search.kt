@@ -89,7 +89,7 @@ fun SearchScreen() {
     unheard = null
     val wanted = words.trim().length > 1 && had?.slow != false
     asking = wanted && !away
-    if (wanted && away) unheard = "They are asked once your server can be reached."
+    if (wanted && away) unheard = "The streaming services are asked once your server can be reached."
     if (!asking) return@LaunchedEffect
     delay(700)
     try {
@@ -155,29 +155,28 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
   }
 }
 
-/** What the streaming services have, below the library's own. `unheard`: why they said nothing. */
+/** What the streaming services have: their songs right under the library's own, then artists and albums. `unheard`: why they said nothing. */
 private fun LazyListScope.elsewhere(streams: Streams?, asking: Boolean, unheard: String?, again: (() -> Unit)?, playing: String?, follow: (To) -> Unit, play: (Listed) -> Unit) {
-  if (streams == null && !asking && unheard == null) return
-  item("elsewhere") { Section("On the streaming services") }
-  if (streams != null) {
-    itemsIndexed(streams.artists.take(3), { i, _ -> "far artist $i" }) { _, a ->
-      Line(a.title, "Artist", { follow(a.to) }, lead = { Cover(a.cover, a.title, 52.dp, round = true) })
-    }
-    itemsIndexed(streams.songs, { i, _ -> "far song $i" }, { _, _ -> "far song" }) { _, s -> ListedLine(s, playing) { play(s) } }
-    itemsIndexed(streams.albums, { i, _ -> "far album $i" }) { _, a ->
-      Line(a.title, if (a.note == "") "Album" else "Album · ${a.note}", { follow(a.to) }, lead = { Cover(a.cover, a.title, 52.dp) })
-    }
-  }
+  // One list of songs: a row says itself that it only streams.
+  if (streams != null) itemsIndexed(streams.songs, { i, _ -> "far song $i" }, { _, _ -> "far song" }) { _, s -> ListedLine(s, playing) { play(s) } }
   val word = when {
     asking -> "Asking the streaming services…"
     unheard != null -> unheard
     streams == null -> null
     streams.silent != "" -> streams.silent
-    streams.songs.isEmpty() && streams.albums.isEmpty() && streams.artists.isEmpty() -> "They have nothing more."
+    streams.songs.isEmpty() && streams.albums.isEmpty() && streams.artists.isEmpty() -> "The streaming services have nothing more."
     else -> null
   }
   if (word != null) item("word") { Text(word, Modifier.padding(GUTTER, 8.dp), style = Type.small, color = LocalColours.current.soft) }
   if (unheard != null && !asking && again != null) item("again") { Quiet("Try again", Modifier.padding(horizontal = GUTTER), onClick = again) }
+  if (streams == null || streams.artists.isEmpty() && streams.albums.isEmpty()) return
+  item("elsewhere") { Section("More on the streaming services") }
+  itemsIndexed(streams.artists.take(3), { i, _ -> "far artist $i" }) { _, a ->
+    Line(a.title, "Artist", { follow(a.to) }, lead = { Cover(a.cover, a.title, 52.dp, round = true) })
+  }
+  itemsIndexed(streams.albums, { i, _ -> "far album $i" }) { _, a ->
+    Line(a.title, if (a.note == "") "Album" else "Album · ${a.note}", { follow(a.to) }, lead = { Cover(a.cover, a.title, 52.dp) })
+  }
 }
 
 /** On a list under a [Find]: the keyboard goes once the list is moved by hand, and what was found has the screen. */
