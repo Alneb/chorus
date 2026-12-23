@@ -34,17 +34,17 @@ pub enum ScanAndRelinkError {
 /// Scan the library, then give every unlinked listen another chance to find its recording
 /// (a scan may have added it). Returns the scan's report and the listens linked.
 pub async fn scan_and_relink(scanner: Scanner, store: &Store) -> Result<(ScanReport, u32), ScanAndRelinkError> {
-    let before = store.library_generation().await.map_err(ScanError::from)?;
     let report = scanner.scan().await?;
-    let linked = relink_if_library_moved(store, before).await?;
-    keep_found(store, &[report], linked).await?;
-    Ok((report, linked))
+    let looked = relink_if_library_moved(store).await?;
+    keep_found(store, &[report], looked).await?;
+    Ok((report, looked.linked))
 }
 
 /// Keep with the last of these scans what they found together.
-async fn keep_found(store: &Store, reports: &[ScanReport], linked: u32) -> Result<(), ScanAndRelinkError> {
+async fn keep_found(store: &Store, reports: &[ScanReport], looked: Looked) -> Result<(), ScanAndRelinkError> {
     let Some(last) = reports.last() else { return Ok(()) };
-    let mut found = ScanFound { listens_linked: u64::from(linked), ..ScanFound::default() };
+    let mut found =
+        ScanFound { listens_linked: u64::from(looked.linked), looked_in: Some(looked.library), ..ScanFound::default() };
     for id in reports.iter().map(|r| &r.identify) {
         found.recordings_merged += id.recordings_merged;
         found.releases_merged += id.releases_merged;
@@ -54,21 +54,28 @@ async fn keep_found(store: &Store, reports: &[ScanReport], linked: u32) -> Resul
     Ok(store.keep_scan_found(last.scan, found).await.map_err(ScanError::from)?)
 }
 
-/// Give unlinked listens another chance, but only when the scan changed the library (its
-/// `library_generation` moved since `before`). The resolver can only find what is new, and a
-/// listen that arrives between scans is resolved when it arrives; re-running it over every
-/// unlinked text after a no-op rescan cost ~13 ms per text, minutes of CPU per scan on a big
-/// history. Returns the listens linked.
-async fn relink_if_library_moved(store: &Store, before: i64) -> Result<u32, ScanAndRelinkError> {
-    let after = store.library_generation().await.map_err(ScanError::from)?;
-    if after == before {
+/// What a look for the songs of unlinked listens came to.
+#[derive(Debug, Clone, Copy)]
+struct Looked {
+    linked: u32,
+    /// The library as it was when the look began.
+    library: i64,
+}
+
+/// Give unlinked listens another chance, but only when the library changed since they were last looked for:
+/// by this scan, or by a download, an edit or a match since the one before [G-137]. The resolver can only
+/// find what is new, and a listen that arrives between scans is resolved when it arrives; re-running it over
+/// every unlinked text after a no-op rescan cost ~13 ms per text, minutes of CPU per scan on a big history.
+async fn relink_if_library_moved(store: &Store) -> Result<Looked, ScanAndRelinkError> {
+    let library = store.library_generation().await.map_err(ScanError::from)?;
+    if store.listens_looked_in().await.map_err(ScanError::from)? == Some(library) {
         info!("the library didn't change: unlinked listens not retried");
-        return Ok(0);
+        return Ok(Looked { linked: 0, library });
     }
     let started = std::time::Instant::now();
     let linked = resolve::link_unlinked_all(store, RELINK_PAGE).await?;
     info!(linked, ms = started.elapsed().as_millis(), "listens linked after the scan");
-    Ok(linked)
+    Ok(Looked { linked, library })
 }
 
 /// Scan every enabled library directory in turn, then relink listens
@@ -87,7 +94,6 @@ pub async fn scan_dirs_and_relink(
 ) -> Result<(Vec<ScanReport>, u32), ScanAndRelinkError> {
     // The scanned directories: their playlist files are imported after the scans.
     let (mut reports, mut done_dirs) = (Vec::new(), Vec::new());
-    let before = store.library_generation().await.map_err(ScanError::from)?;
     for dir in store.library_dirs().await.map_err(ScanError::from)? {
         if !dir.enabled {
             info!(dir = %dir.path, "library directory disabled: not scanned");
@@ -113,8 +119,9 @@ pub async fn scan_dirs_and_relink(
         return Err(ScanError::Stopped.into());
     }
     import_playlists(store, &done_dirs).await;
-    let linked = relink_if_library_moved(store, before).await?;
-    keep_found(store, &reports, linked).await?;
+    let looked = relink_if_library_moved(store).await?;
+    let linked = looked.linked;
+    keep_found(store, &reports, looked).await?;
     info!(dirs = reports.len(), linked, "scans done");
     Ok((reports, linked))
 }

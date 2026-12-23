@@ -41,7 +41,7 @@ The server, its store, sign-in, scrobbles and performance.
 | G-084 | partial | M2 | A | An earlier text match is upgraded when a later listen brings a MusicBrainz id; this needs verification on large histories. | [SCROBBLES](design/SCROBBLES.md) |
 | G-110 | partial | — | A | The code-quality report does not include test coverage. | [DEBT](reports/DEBT.md) |
 | G-111 | partial | — | A | Known code-quality debt, such as long functions and copied blocks, is still being reduced. | [DEBT](reports/DEBT.md) |
-| G-137 | partial | M2 | A | Imported listens are not judged again when their song joins the library later. | [SCROBBLES](design/SCROBBLES.md) |
+| G-137 | done | M2 | A | Listens whose song comes into the library later, by a scan, a download or an edit, are linked to it after the next scan (`crates/chorus-services/src/scans.rs`). | [SCROBBLES](design/SCROBBLES.md) |
 | G-233 | partial | M1 | A | Playback with Symfonium and to a real Chromecast has not been verified. | [SUBSONIC](design/SUBSONIC.md) |
 
 ### B: Discovery and streaming
@@ -451,18 +451,18 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: foundation | 64 | 8 | 0 | 72 |
+| A: foundation | 65 | 7 | 0 | 72 |
 | B: discovery and streaming | 33 | 18 | 11 | 62 |
 | C: terminal app and shared client | 51 | 12 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 31 | 18 | 13 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 239 | 70 | 57 | 366 |
+| **all** | 240 | 69 | 57 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
-| M2 | 21 | 2 | 2 | 25 |
+| M2 | 22 | 1 | 2 | 25 |
 | M3 | 46 | 11 | 4 | 61 |
 | M4 | 31 | 9 | 6 | 46 |
 | M5 | 6 | 9 | 6 | 21 |

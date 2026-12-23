@@ -120,8 +120,8 @@ chorus tries these in order, and stops at the first sure answer:
 | `musicbrainz` | MusicBrainz found it, and the library has it | 0.9 × the score |
 
 A stronger method replaces a weaker one. The order above decides, not the number. A text that fits several songs stays
-unlinked: no answer is better than a wrong one. After every scan the unlinked texts are tried again, because the scan may
-have brought their song.
+unlinked: no answer is better than a wrong one. After a scan the unlinked texts are tried again if the library
+changed since they were last tried, whether by the scan, a download or an edit.
 
 **An id can name another version.** Some clients send the studio song's id with its live take. When the library has a song
 of the submitted artist and title that is as long as the listen says (within 2 s), and the id's song is more than 5 s off,
@@ -282,7 +282,6 @@ Loves reach every account that is on.
 
 ## Limitations
 
-- When a song joins the library later, earlier imported listens of it are not judged again [G-137].
 - Links by MusicBrainz id or ISRC are not shared between users [G-139].
 - The old Audioscrobbler 1.2 protocol, Last.fm's browser sign-in for clients, and ListenBrainz's `listen-count` are not
   served [G-047].
