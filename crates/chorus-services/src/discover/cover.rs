@@ -201,7 +201,7 @@ pub async fn keep_cover_soon(store: &Store, art: &ArtCache, release: Id<Release>
     let _ = tokio::time::timeout(COVER_WAIT, kept).await;
 }
 
-/// Give `release` this picture, unless it has a cover. A picture that can't be had is no failure
+/// Give `release` this picture, unless it has a cover of its own. A picture that can't be had is no failure
 /// of the song: it plays without one, and the next time it is asked for tries again.
 async fn keep_cover(store: &Store, art: &ArtCache, release: Id<Release>, cover: &CoverUrl) {
     if let Err(why) = fetch(store, art, release, cover).await {
@@ -210,7 +210,7 @@ async fn keep_cover(store: &Store, art: &ArtCache, release: Id<Release>, cover: 
 }
 
 async fn fetch(store: &Store, art: &ArtCache, release: Id<Release>, cover: &CoverUrl) -> Result<(), String> {
-    if art::cover(store, art, release, None).await.map_err(|e| e.to_string())?.is_some() {
+    if art::cover_of_its_own(store, art, release, None).await.map_err(|e| e.to_string())?.is_some() {
         return Ok(());
     }
     let bytes = cover.fetch().await.map_err(|e| e.message)?;

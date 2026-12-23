@@ -4,9 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
+use chorus_domain::audio::Codec;
 use chorus_domain::path::{FileLoc, LibRoot};
-use chorus_store::testutil::store_with_lib;
-use chorus_store::{AlbumOrder, Editions};
+use chorus_store::testutil::{add_file, file, store, store_with_lib};
+use chorus_store::{AlbumOrder, Editions, NewPicture, PictureOf};
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::picture::{MimeType, Picture, PictureType};
@@ -308,6 +309,41 @@ async fn thumbnails_shrink_and_are_cached() {
     assert_eq!(lib.cover("F", Some(4000)).await, Some(big));
     let entries = std::fs::read_dir(lib.art.dir()).unwrap().count();
     assert_eq!(entries, 3, "original, 128 and 512");
+}
+
+/// An edition without a picture shows the other edition's, until it has its own.
+#[tokio::test]
+async fn an_edition_without_a_cover_shows_another_ones() {
+    let (store, dir) = store().await;
+    let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+    let group = chorus_domain::id::Mbid::parse("6f0d7d8f-1111-4222-8333-944455566677").unwrap();
+    for (album, grouped) in [("Untrue", true), ("Untrue (Deluxe)", true), ("Another", false)] {
+        let mut f = file(&format!("{album}/1.opus"), &format!("Song of {album}"), 1, Codec::Opus);
+        f.tags.album = album.into();
+        f.tags.edition.group_mbid = grouped.then_some(group);
+        add_file(&store, &f).await;
+    }
+    let albums = store.albums(AlbumOrder::AlphabeticalByName, Editions::Every, 0, 10).await.unwrap();
+    let id = |name: &str| albums.iter().find(|a| a.name == name).unwrap().id;
+    let (plain, deluxe, other) = (id("Untrue"), id("Untrue (Deluxe)"), id("Another"));
+    assert_eq!(store.editions_beside(plain).await.unwrap(), [deluxe]);
+
+    let give = async |to, seed| {
+        let kept = art.keep(&png(8, 8, seed)).await.unwrap();
+        let new =
+            NewPicture { hash: kept.hash, mime: kept.mime, size: kept.size, page: None, credit: None, licence: None };
+        let mut tx = store.write().await.unwrap();
+        tx.put_picture(PictureOf::Release(to), chorus_domain::source::Source::YouTube, &new).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    let shown = async |of| cover(&store, &art, of, None).await.unwrap().map(|p| std::fs::read(p).unwrap());
+    assert_eq!(shown(plain).await, None);
+    give(deluxe, 1).await;
+    assert_eq!(shown(plain).await, Some(png(8, 8, 1)));
+    assert_eq!(cover_of_its_own(&store, &art, plain, None).await.unwrap(), None, "it can still get its own");
+    assert_eq!(shown(other).await, None, "another album's is never shown");
+    give(plain, 2).await;
+    assert_eq!(shown(plain).await, Some(png(8, 8, 2)));
 }
 
 /// Four covers become one square picture, each in its corner; the same four are made once.
