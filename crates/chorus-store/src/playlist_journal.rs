@@ -279,9 +279,7 @@ impl crate::Store {
         limit: u32,
         all: bool,
     ) -> Result<Vec<PlaylistEditRow>> {
-        if self.playlist_access(user, playlist).await?.is_none() {
-            return Err(StoreError::NotFound("playlist"));
-        }
+        self.require_seen(user, playlist).await?;
         let (p, limit) = (playlist.raw(), i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT e.id AS "id!: i64", e.uuid, e.at, e.payload,

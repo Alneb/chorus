@@ -43,30 +43,38 @@ pub(crate) fn access_of(user: UserId, owner: i64, role: Option<&str>) -> Result<
     }
 }
 
+/// What `user` may do with a playlist, as `db` has it; `None` when they can't see it (or it doesn't exist).
+async fn access_in(db: impl sqlx::SqliteExecutor<'_>, user: UserId, playlist: PlaylistId) -> Result<Option<Access>> {
+    let (u, p) = (user.raw(), playlist.raw());
+    let row = sqlx::query!(
+        r#"SELECT p.owner_id, (SELECT role FROM playlist_member m JOIN user g ON g.id = m.user_id AND g.guest = 0
+                                   WHERE m.playlist_id = p.id AND m.user_id = ?) AS role
+               FROM playlist p WHERE p.id = ?"#,
+        u,
+        p
+    )
+    .fetch_optional(db)
+    .await?;
+    match row {
+        None => Ok(None),
+        Some(r) => access_of(user, r.owner_id, r.role.as_deref()),
+    }
+}
+
 impl Store {
     /// What `user` may do with a playlist; `None` when they can't see it (or it doesn't exist).
     pub async fn playlist_access(&self, user: UserId, playlist: PlaylistId) -> Result<Option<Access>> {
-        let (u, p) = (user.raw(), playlist.raw());
-        let row = sqlx::query!(
-            r#"SELECT p.owner_id, (SELECT role FROM playlist_member m JOIN user g ON g.id = m.user_id AND g.guest = 0
-                                   WHERE m.playlist_id = p.id AND m.user_id = ?) AS role
-               FROM playlist p WHERE p.id = ?"#,
-            u,
-            p
-        )
-        .fetch_optional(self.reader())
-        .await?;
-        match row {
-            None => Ok(None),
-            Some(r) => access_of(user, r.owner_id, r.role.as_deref()),
-        }
+        access_in(self.reader(), user, playlist).await
+    }
+
+    /// `NotFound` unless `user` may see the playlist.
+    pub(crate) async fn require_seen(&self, user: UserId, playlist: PlaylistId) -> Result<()> {
+        self.playlist_access(user, playlist).await?.map(drop).ok_or(StoreError::NotFound("playlist"))
     }
 
     /// Who a playlist is shared with, by name, if `user` may see it.
     pub async fn playlist_members(&self, user: UserId, playlist: PlaylistId) -> Result<Vec<MemberRow>> {
-        if self.playlist_access(user, playlist).await?.is_none() {
-            return Err(StoreError::NotFound("playlist"));
-        }
+        self.require_seen(user, playlist).await?;
         let p = playlist.raw();
         let rows = sqlx::query!(
             r#"SELECT u.id AS "id!: i64", u.name, m.role FROM playlist_member m JOIN user u ON u.id = m.user_id
@@ -96,21 +104,7 @@ impl WriteTx {
         playlist: PlaylistId,
         enough: fn(Access) -> bool,
     ) -> Result<Access> {
-        let (u, p) = (user.raw(), playlist.raw());
-        let row = sqlx::query!(
-            r#"SELECT p.owner_id, (SELECT role FROM playlist_member m JOIN user g ON g.id = m.user_id AND g.guest = 0
-                                   WHERE m.playlist_id = p.id AND m.user_id = ?) AS role
-               FROM playlist p WHERE p.id = ?"#,
-            u,
-            p
-        )
-        .fetch_optional(self.conn())
-        .await?;
-        let access = match row {
-            None => None,
-            Some(r) => access_of(user, r.owner_id, r.role.as_deref())?,
-        };
-        match access {
+        match access_in(self.conn(), user, playlist).await? {
             None => Err(StoreError::NotFound("playlist")),
             Some(a) if enough(a) => Ok(a),
             Some(_) => Err(StoreError::Forbidden("this needs more than your role on the playlist")),

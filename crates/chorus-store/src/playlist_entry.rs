@@ -67,9 +67,7 @@ fn entry_match(resolution: &str, recording: Option<i64>) -> Result<EntryMatch> {
 impl Store {
     /// A playlist's entries in order, if `user` may see it.
     pub async fn playlist_entries(&self, user: UserId, playlist: PlaylistId) -> Result<Vec<EntryRow>> {
-        if self.playlist_access(user, playlist).await?.is_none() {
-            return Err(StoreError::NotFound("playlist"));
-        }
+        self.require_seen(user, playlist).await?;
         let p = playlist.raw();
         let rows = sqlx::query!(
             r#"SELECT id AS "id!: i64", uuid, sort_key, recording_id, hints, resolution, added_at, added_by
