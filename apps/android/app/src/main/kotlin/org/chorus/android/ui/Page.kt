@@ -3,6 +3,8 @@ package org.chorus.android.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,10 +28,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.Normalizer
 import kotlinx.coroutines.Dispatchers
@@ -174,7 +177,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
         item("none") { NoSongs(place, page) }
       }
       if (full?.known == false) item("whole") {
-        Text("Nobody could say for sure which songs this album has: these are the ones the server knows.", Modifier.padding(GUTTER, 10.dp), color = LocalColours.current.soft)
+        Text("This may not be the whole album: these are the songs of it the server knows.", Modifier.padding(GUTTER, 10.dp), color = LocalColours.current.soft)
       }
       if (album) about?.let { item("about") { AboutIt(it) } }
     }
@@ -259,7 +262,7 @@ private fun DiscHead(disc: String, play: () -> Unit) =
   }
 
 @Composable
-fun Section(says: String) = Text(says, Modifier.padding(GUTTER, 18.dp, GUTTER, 10.dp), style = Type.heading)
+fun Section(says: String) = Text(says, Modifier.padding(GUTTER, 18.dp, GUTTER, 10.dp).semantics { heading() }, style = Type.heading)
 
 /** The playlist's own order, not turned round. */
 private fun own(now: Sorting) = now.by == "own" && !now.reversed
@@ -270,8 +273,8 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   val list = place as? Place.Playlist
   if (page.songs.isNotEmpty()) {
     add(Choice(Glyph.PLAY, "Play", fill = true, group = Group.QUICK) { model.play(place, null, false) })
-    add(Choice(Glyph.NEXT, "Play next", group = Group.QUICK) { model.enqueue(place, true, page.title) })
-    add(Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, page.title) })
+    add(Choice(Glyph.QUEUE, "Play next", group = Group.QUICK) { model.enqueue(place, true, page.title) })
+    add(Choice(Glyph.LIST, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, page.title) })
     add(Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { menus.ask(Question.Which(page.title, place)) })
     add(Choice(Glyph.SHUFFLE, "Shuffle", group = Group.PLAY) { model.play(place, null, true) })
   }
@@ -340,7 +343,7 @@ private fun MenuHost.downloads(place: Place, page: Page, full: WholeAlbum?, mode
       when {
         !keepable(place) -> null
         page.kept -> Choice(Glyph.CLOSE, "Remove from this phone") { keeping(place, page, model) }
-        else -> Choice(Glyph.DEVICE, "To this phone: ${songs(page.songs.size)}") { keeping(place, page, model) }
+        else -> Choice(Glyph.PHONE, "To this phone: ${songs(page.songs.size)}") { keeping(place, page, model) }
       },
       when {
         missing > 0 -> Choice(Glyph.GET, "To the server: ${songs(missing)}", act = ::own)
@@ -355,6 +358,7 @@ private fun MenuHost.downloads(place: Place, page: Page, full: WholeAlbum?, mode
 /** It can be kept on this phone as a whole. */
 private fun keepable(place: Place) = place is Place.Album || place is Place.Artist || place is Place.Playlist || place == Place.Loved
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Unit, play: (shuffle: Boolean) -> Unit) {
   val model = LocalModel.current
@@ -365,16 +369,17 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
     val colours = LocalColours.current
     Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
       if (place is Place.Artist) Cover(page.covers.firstOrNull(), page.title, 170.dp, round = true)
-      else BoxWithConstraints { Covers(page.covers, page.title, if (place is Place.Album || place is Place.Edition) min(maxWidth, 400.dp) else 210.dp) }
+      else BoxWithConstraints { Covers(page.covers, page.title, headCover(maxWidth)) }
       Text(withLatin(page.title), Modifier.padding(top = 10.dp), style = Type.title)
-      Row(verticalAlignment = Alignment.CenterVertically) {
+      // A long name has a line of its own, the facts then come under it.
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val to = page.byId
         if (page.by != "") Text(
           withLatin(page.by),
-          Modifier.weight(1f, fill = false).then(if (to == null) Modifier else Modifier.presses { nav.open(Place.Artist(to)) }),
-          style = Type.strong, maxLines = 4, overflow = TextOverflow.Ellipsis,
+          Modifier.align(Alignment.CenterVertically).then(if (to == null) Modifier else Modifier.presses { nav.open(Place.Artist(to)) }),
+          style = Type.strong, maxLines = 3, overflow = TextOverflow.Ellipsis,
         )
-        Text(if (page.by == "") page.facts else " · ${page.facts}", style = Type.text, color = colours.soft)
+        Text(page.facts, Modifier.align(Alignment.CenterVertically), style = Type.text, color = colours.soft)
       }
       if (place is Place.Artist) PlayedOften(place)
       full?.takeIf { it.here < it.all }?.let { Text("${it.here} of ${songs(it.all.toInt())} on the server", style = Type.number, color = colours.soft) }

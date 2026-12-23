@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.chorus.android.said
 import uniffi.chorus.About
@@ -110,15 +109,15 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
   fun more() = menus.open(
     if (screen.album) far.title else "Popular songs of ${far.title}", far.by.joinToString(", ") { it.name }, far.cover,
     listOf(
-      Choice(Glyph.NEXT, "Play next", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, true, far.title) } },
-      Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, false, far.title) } },
+      Choice(Glyph.QUEUE, "Play next", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, true, far.title) } },
+      Choice(Glyph.LIST, "Add to queue", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, false, far.title) } },
       Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { model.placeAll(far.songs) { menus.ask(Question.Which(far.title, it)) } },
     ),
   )
   Tinted(far.cover, Modifier.fillMaxWidth()) {
     val colours = LocalColours.current
     Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
-      BoxWithConstraints { Cover(far.cover, far.title, if (screen.album) min(maxWidth, 400.dp) else 170.dp, round = !screen.album) }
+      BoxWithConstraints { Cover(far.cover, far.title, if (screen.album) headCover(maxWidth) else 170.dp, round = !screen.album) }
       Text(far.title, Modifier.padding(top = 10.dp), style = Type.title)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         for (who in far.by) Text(who.name, Modifier.presses { nav.follow(who.to) }, style = Type.strong)

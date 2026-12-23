@@ -102,6 +102,9 @@ private fun Picture(name: String, size: Dp) {
   }
 }
 
+/** How big the picture on top of a page is: the first songs under it are in sight, on a small phone too. */
+fun headCover(width: Dp): Dp = (width * 0.62f).coerceAtMost(280.dp)
+
 /** A playlist's picture: its first four albums, or the first one alone. */
 @Composable
 fun Covers(names: List<String>, of: String, size: Dp, modifier: Modifier = Modifier) {
