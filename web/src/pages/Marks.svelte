@@ -8,6 +8,7 @@
   import { href, type Route } from "../lib/router.svelte";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
+  import { near } from "../lib/ui/near";
   type Event = Schemas["MarkEventDto"];
   type Mark = Schemas["MarkDto"];
 
@@ -16,16 +17,32 @@
   let end = $state(false);
   const last = $derived(items.at(-1));
 
-  async function read(before?: Event["id"]): Promise<void> {
-    const query = before === undefined ? { limit: SIZE } : { limit: SIZE, before };
-    const page = must(await api.GET("/api/me/journal", { params: { query } }));
-    items = before === undefined ? page.items : [...items, ...page.items];
+  async function read(): Promise<void> {
+    const page = must(await api.GET("/api/me/journal", { params: { query: { limit: SIZE } } }));
+    items = page.items;
     end = page.next === null || page.next === undefined;
   }
 
+  let older = false;
+  async function more(before: Event["id"]): Promise<void> {
+    if (older) return;
+    older = true;
+    try {
+      const page = must(await api.GET("/api/me/journal", { params: { query: { limit: SIZE, before } } }));
+      items = [...items, ...page.items];
+      end = page.next === null || page.next === undefined;
+    } finally {
+      older = false;
+    }
+  }
+
+  /** What was read further down stays, and so does one's place in it. */
   async function undo(e: Event): Promise<void> {
     must(await api.POST("/api/me/journal/{id}/undo", { params: { path: { id: e.id } } }));
-    await read();
+    const { items: fresh } = must(await api.GET("/api/me/journal", { params: { query: { limit: SIZE } } }));
+    const by = fresh[0]?.id;
+    const rest = items.filter((x) => !fresh.some((f) => f.id === x.id));
+    items = [...fresh, ...rest.map((x) => (x.id === e.id && by !== undefined ? { ...x, undone_by: by } : x))];
   }
 
   interface Named { name: string; to: Route }
@@ -74,7 +91,7 @@
         <li class="none"><small>Love or rate a song and it shows up here.</small></li>
       {/each}
     </ol>
-    {#if last !== undefined && !end}<p><button type="button" class="quiet" onclick={() => { notices.attempt(read(last.id)); }}>Show older</button></p>{/if}
+    {#if last !== undefined && !end}<p><button type="button" class="quiet" onclick={() => { notices.attempt(more(last.id)); }} {@attach near(() => { notices.attempt(more(last.id)); })}>Show older</button></p>{/if}
 </Load>
 
 <style>
