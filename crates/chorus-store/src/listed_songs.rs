@@ -12,14 +12,28 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::Id;
-use chorus_domain::title::Title;
+use chorus_domain::title::{RecordingVersion, Title};
 use sqlx::sqlite::SqliteConnection;
 
-use crate::album_list::{ListedSong, SAME_SONG_MS, same_title};
+use crate::album_list::{ListedSong, SAME_SONG_MS};
 use crate::{Result, Store};
 
 /// Where a song belongs: release, disc, number.
 type Place = (i64, i64, i64);
+
+/// A title as songs are compared by it, read once: every song of the library is looked at after each scan.
+#[derive(PartialEq, Eq)]
+struct Name {
+    core: String,
+    version: RecordingVersion,
+}
+
+impl From<String> for Name {
+    fn from(title: String) -> Self {
+        let title = Title::parse(&title);
+        Self { version: title.version(), core: title.core_key().into_string() }
+    }
+}
 
 #[derive(sqlx::FromRow)]
 struct Song {
@@ -28,44 +42,46 @@ struct Song {
     release: i64,
     disc: i64,
     number: Option<i64>,
-    title: String,
+    #[sqlx(try_from = "String")]
+    title: Name,
     ms: Option<i64>,
     artist: Option<i64>,
     filed: bool,
     playable: bool,
 }
 
+/// The songs that play, by first artist and title.
+type Named<'a> = HashMap<i64, HashMap<&'a str, Vec<&'a Song>>>;
+
 /// The songs of `list` that `here` lacks, each with the track of `others` that is it.
-fn missing<'a>(
-    here: &[&Song],
-    list: &[ListedSong],
-    others: &HashMap<(i64, String), Vec<&'a Song>>,
-) -> Vec<(i64, i64, &'a Song)> {
+fn missing<'a>(here: &[&Song], list: &[ListedSong], others: &Named<'a>) -> Vec<(i64, i64, &'a Song)> {
     let Some(artist) = here.iter().find_map(|s| s.artist) else { return Vec::new() };
-    let listed: BTreeMap<(i64, i64), &ListedSong> =
-        list.iter().filter_map(|l| Some(((i64::from(l.disc.unwrap_or(1)), i64::from(l.number?)), l))).collect();
+    let listed: BTreeMap<(i64, i64), (Name, Option<u64>)> = list
+        .iter()
+        .filter_map(|l| {
+            let at = (i64::from(l.disc.unwrap_or(1)), i64::from(l.number?));
+            Some((at, (Name::from(l.title.clone()), l.ms)))
+        })
+        .collect();
     let numbered = || here.iter().filter_map(|s| Some(((s.disc, s.number?), *s)));
-    if !numbered().all(|(at, s)| listed.get(&at).is_some_and(|l| same_title(&l.title, &s.title))) {
+    if !numbered().all(|(at, s)| listed.get(&at).is_some_and(|(name, _)| *name == s.title)) {
         return Vec::new();
     }
     let taken: HashSet<(i64, i64)> = numbered().map(|(at, _)| at).collect();
     let mut used: HashSet<i64> = here.iter().map(|s| s.recording).collect();
     let mut out = Vec::new();
-    for (&(disc, number), l) in &listed {
-        if disc < 1
-            || number < 1
-            || taken.contains(&(disc, number))
-            || here.iter().any(|s| same_title(&s.title, &l.title))
-        {
+    for (&(disc, number), (name, ms)) in &listed {
+        if disc < 1 || number < 1 || taken.contains(&(disc, number)) || here.iter().any(|s| s.title == *name) {
             continue;
         }
-        let Some(ms) = l.ms else { continue };
+        let Some(ms) = *ms else { continue };
         let close = |s: &Song| s.ms.and_then(|x| u64::try_from(x).ok()).is_some_and(|x| x.abs_diff(ms) <= SAME_SONG_MS);
         let found = others
-            .get(&(artist, core(&l.title)))
+            .get(&artist)
+            .and_then(|named| named.get(name.core.as_str()))
             .into_iter()
             .flatten()
-            .filter(|s| !used.contains(&s.recording) && same_title(&s.title, &l.title) && close(s))
+            .filter(|s| !used.contains(&s.recording) && s.title == *name && close(s))
             .min_by_key(|s| (!s.filed, s.track));
         if let Some(s) = found {
             used.insert(s.recording);
@@ -73,10 +89,6 @@ fn missing<'a>(
         }
     }
     out
-}
-
-fn core(title: &str) -> String {
-    Title::parse(title).core_key().into_string()
 }
 
 /// The songs each album lacks and could have.
@@ -94,22 +106,23 @@ async fn wanted(conn: &mut SqliteConnection) -> Result<BTreeMap<Place, i64>> {
     let songs: Vec<Song> = sqlx::query_as(
         "SELECT t.id AS track, t.recording_id AS recording, t.release_id AS release, m.position AS disc,
                 t.position AS number, t.title, ifnull(rec.duration_ms, t.duration_ms) AS ms, p.artist_id AS artist,
-                EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.kind = 'local') AS filed,
-                EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) AS playable
+                ifnull(c.filed, 0) AS filed, c.recording_id IS NOT NULL AS playable
            FROM track t JOIN medium m ON m.id = t.medium_id JOIN recording rec ON rec.id = t.recording_id
            JOIN release r ON r.id = t.release_id
            LEFT JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
+           LEFT JOIN (SELECT recording_id, MAX(kind = 'local') AS filed FROM copy WHERE playable = 1 GROUP BY recording_id) c
+             ON c.recording_id = t.recording_id
           WHERE rec.hidden = 0 AND r.hidden = 0
           ORDER BY t.id",
     )
     .fetch_all(conn)
     .await?;
     let mut on: HashMap<i64, Vec<&Song>> = HashMap::new();
-    let mut by_name: HashMap<(i64, String), Vec<&Song>> = HashMap::new();
+    let mut by_name = Named::new();
     for s in &songs {
         on.entry(s.release).or_default().push(s);
         if let Some(artist) = s.artist.filter(|_| s.playable) {
-            by_name.entry((artist, core(&s.title))).or_default().push(s);
+            by_name.entry(artist).or_default().entry(&s.title.core).or_default().push(s);
         }
     }
     let mut out = BTreeMap::new();

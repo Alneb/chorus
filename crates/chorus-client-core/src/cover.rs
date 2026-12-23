@@ -22,6 +22,7 @@
 //!   kept too ([`Covers::keep_shown`], `<edition>@<edge>.<ext>`), so what was looked at online
 //!   still has its cover without the server ([`Covers::kept`]).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
@@ -483,9 +484,9 @@ pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()>
     std::fs::rename(&tmp, path)
 }
 
-/// Delete the oldest cached files until the directory holds at most `budget` bytes. Answers
+/// Delete the oldest cached files until those that are of none of `kept` take at most `budget` bytes. Answers
 /// how many were deleted. A missing directory is empty.
-pub fn prune(dir: &Path, budget: u64) -> std::io::Result<usize> {
+pub fn prune(dir: &Path, budget: u64, kept: &BTreeSet<ReleaseUid>) -> std::io::Result<usize> {
     let entries = match std::fs::read_dir(dir) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
@@ -495,7 +496,10 @@ pub fn prune(dir: &Path, budget: u64) -> std::io::Result<usize> {
     for e in entries {
         let e = e?;
         let m = e.metadata()?;
-        if m.is_file() {
+        // `<edition>.jpg` and `<edition>@256.webp`: the cover of what is kept here is part of it.
+        let name = e.file_name();
+        let of = name.to_str().and_then(|n| n.split(['.', '@']).next()).and_then(|n| ReleaseUid::parse(n).ok());
+        if m.is_file() && !of.is_some_and(|of| kept.contains(&of)) {
             files.push((m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len(), e.path()));
         }
     }
@@ -739,16 +743,25 @@ mod tests {
     #[test]
     fn prune_deletes_the_oldest_first() {
         let dir = tempfile::tempdir().unwrap();
+        let none = BTreeSet::new();
         for (n, name) in ["a", "b", "c"].iter().enumerate() {
             let p = dir.path().join(name);
             std::fs::write(&p, vec![0u8; 100]).unwrap();
             let t = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000 + n as u64);
             std::fs::File::options().write(true).open(&p).unwrap().set_modified(t).unwrap();
         }
-        assert_eq!(prune(dir.path(), 250).unwrap(), 1);
+        assert_eq!(prune(dir.path(), 250, &none).unwrap(), 1);
         assert!(!dir.path().join("a").exists() && dir.path().join("c").exists());
-        assert_eq!(prune(dir.path(), 1_000).unwrap(), 0);
-        assert_eq!(prune(&dir.path().join("missing"), 0).unwrap(), 0);
+        assert_eq!(prune(dir.path(), 1_000, &none).unwrap(), 0);
+        assert_eq!(prune(&dir.path().join("missing"), 0, &none).unwrap(), 0);
+        // What is kept here has its cover, however old it is and however little room there is.
+        let album = ReleaseUid::from_u128(7);
+        let [whole, small] = [format!("{album}.jpg"), format!("{album}@256.webp")].map(|n| dir.path().join(n));
+        for p in [&whole, &small] {
+            std::fs::write(p, vec![0u8; 100]).unwrap();
+        }
+        assert_eq!(prune(dir.path(), 0, &[album].into()).unwrap(), 2);
+        assert!(whole.exists() && small.exists());
     }
 
     #[test]
