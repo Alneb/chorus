@@ -363,13 +363,15 @@ async fn player(live: Live) {
     let mut queue = None;
     let mut told = None;
     let mut asked = None;
+    let mut reach = live.session.client.api().line().reach();
     loop {
         let now = live.snapshots.borrow().queue.clone();
         if !queue.as_ref().is_some_and(|q| Arc::ptr_eq(q, &now)) {
             queue = Some(now);
             live.listener.news(News::Queue);
         }
-        // Each set of unknown songs is asked for once; the next song or edit asks again.
+        // Each set of unknown songs is asked for once; the next song or edit asks again, and so does the
+        // server's return.
         let unknown = live.strangers();
         if !unknown.is_empty() && asked.as_ref() != Some(&unknown) {
             let live = live.clone();
@@ -385,6 +387,12 @@ async fn player(live: Live) {
             goes_on = stage.changed() => if !goes_on { return },
             r = problem.changed() => if r.is_err() { return },
             r = redraw.changed() => if r.is_err() { return },
+            r = reach.changed() => {
+                if r.is_err() {
+                    return;
+                }
+                asked = None;
+            }
         }
     }
 }

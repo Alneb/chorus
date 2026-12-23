@@ -25,8 +25,8 @@ use crate::shelf::{self, cover_of};
 use crate::sign_in;
 use crate::steer::{self, Ask, entry};
 use crate::views::{
-    Account, Album, Artist, At, Found, Listener, Page, Place, Playlist, Prompt, Queued, Song, Taker, Trouble, Way,
-    Ways, Weight, Where, Words,
+    Account, Album, Artist, At, Found, Listener, Now, Page, Place, Playlist, Prompt, Queued, Song, Status, Taker,
+    Trouble, Way, Ways, Weight, Where, Words,
 };
 use crate::words;
 
@@ -133,6 +133,9 @@ impl Chorus {
     pub async fn sign_out(self: Arc<Self>) -> Result<(), Trouble> {
         let me = self.clone();
         self.on_core(async move {
+            // A car or the widget may ask for the stored login meanwhile: it must not start again.
+            let starting = me.starting.clone();
+            let _one = starting.lock().await;
             let running = me.live.write().unwrap_or_else(PoisonError::into_inner).take();
             if let Some(live) = running {
                 if let Err(e) = live.session.client.api().sign_out().await {
@@ -140,6 +143,10 @@ impl Chorus {
                 }
                 live.stop().await;
             }
+            // Those who told of the music and the downloads are gone: without this the phone would stay awake
+            // for them, and show the song on its lock screen.
+            me.listener.now(Now { title: "Chorus".to_owned(), speed: 100, volume: 100, ..Now::default() });
+            me.listener.status(Status::default());
             match std::fs::remove_file(me.credentials()) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(Trouble::of(e)),
                 _ => Ok(()),
@@ -538,6 +545,33 @@ mod tests {
     use chorus_domain::id::Uid;
 
     use super::*;
+    use crate::views::{News, Player, State};
+
+    /// What the phone was told last.
+    #[derive(Default)]
+    struct Told(Mutex<(Option<Now>, Option<Status>)>);
+
+    impl Listener for Told {
+        fn player(&self, _: Player) {}
+        fn status(&self, status: Status) {
+            self.0.lock().unwrap().1 = Some(status);
+        }
+        fn news(&self, _: News) {}
+        fn now(&self, now: Now) {
+            self.0.lock().unwrap().0 = Some(now);
+        }
+    }
+
+    #[test]
+    fn signed_out_nothing_plays_or_arrives() {
+        let files = tempfile::tempdir().unwrap();
+        let told = Arc::new(Told::default());
+        let core = Chorus::new(files.path().to_str().unwrap().to_owned(), "none".to_owned(), told.clone()).unwrap();
+        core.runtime.block_on(core.clone().sign_out()).unwrap();
+        let (now, status) = told.0.lock().unwrap().clone();
+        assert_eq!(now.unwrap().state, State::Stopped);
+        assert_eq!(status.unwrap().left, 0);
+    }
 
     #[test]
     fn a_row_is_found_again_in_a_list_that_changed() {
