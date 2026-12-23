@@ -194,6 +194,17 @@
     .line .volume {
       display: none;
     }
+    /* A tablet or a small window: the song's name gets the room, the volume what is left. */
+    .bar:not(.line) {
+      grid-template-columns: minmax(0, 1.2fr) minmax(250px, 1fr) auto;
+      gap: 16px;
+    }
+    .playing {
+      gap: 10px;
+    }
+    .bar:not(.line) .volume {
+      width: 124px;
+    }
   }
   .mini {
     position: relative;

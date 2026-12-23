@@ -55,7 +55,9 @@
   const mouse = new MediaQuery("pointer: fine");
   const narrow = $derived(width > 0 && width < 560);
   const height = $derived(narrow ? 56 : columns.includes("cover") ? 52 : 44);
-  const shown = $derived(narrow ? columns.filter((c) => c === "cover") : width < 760 ? columns.filter((c) => c !== "year") : columns);
+  /** The first to go when it gets tight: a song's name comes before its year and its format. */
+  const left = $derived<readonly Column[]>(narrow ? ["album", "year", "format"] : width < 680 ? ["year", "format"] : width < 760 ? ["year"] : []);
+  const shown = $derived(columns.filter((c) => !left.includes(c)));
   const playing = $derived(playingRows(tracks, player.track?.id, player.played.at(-1)?.track, player.following[0]?.track));
   /** The format every song here has: said once, at the head, instead of on each row. */
   const same = $derived.by(() => {
