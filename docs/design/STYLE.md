@@ -54,7 +54,7 @@ And how the parts stand:
 
 **Settings, Server and Tidy up** (owner, 2026-12-22: they "need a better design"): one frame, `ui/Sections.svelte`. The sections stand in a column on the left with an icon each, a strip that scrolls on a narrow page. Beside them one solid card (`--card`) to a subject, and in it one line to a setting: its name on the left, what it is now on the right; on or off is a switch, two or three short answers are one strip (`.segments`), a look is chosen by a small picture of it. Each scrobbling service is a card of its own that says whether it is connected. The server's facts are tiles above.
 
-**Every song's row says where it plays from:** a disc is a file, waves are a stream (the service's name on hover and to a screen reader), a second mark is kept on this device (`ui/Source.svelte`, the only place that draws it). What a title says of the recording ("Live", "2011 Remaster") stands after it in the softer ink (`ui/Title.svelte`).
+**Every song's row says where it plays from:** a disc is a file, waves are a stream (the service's name on hover and to a screen reader), a second mark, a tray with a tick, is kept on this device; the tray with an arrow is still to come or a button that brings it (the server's are the same in a circle) (`ui/Source.svelte`, the only place that draws it). What a title says of the recording ("Live", "2011 Remaster") stands after it in the softer ink (`ui/Title.svelte`).
 
 **What was downloaded** looks like the library: songs, albums or artists, searched and sorted (`ui/Collection.svelte`), on the server and on the device.
 

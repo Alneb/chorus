@@ -268,7 +268,7 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
 @Composable
 fun From(song: Song) {
   val soft = LocalColours.current.soft
-  if (song.here) Drawn(Glyph.KEEP, "On this phone", size = 15.dp, tint = soft)
+  if (song.here) Drawn(Glyph.KEPT, "On this phone", size = 15.dp, tint = soft)
   else if (song.pinned || song.keptWith != null) Drawn(Glyph.KEEP, "Downloading to this phone", size = 15.dp, tint = LocalColours.current.rest)
   if (song.streams == null) Drawn(Glyph.DISC, "A file on your server", size = 15.dp, tint = soft)
   else if (song.own == Own.COMING) Drawn(Glyph.GET, "Downloading to the server", size = 15.dp, tint = LocalColours.current.accent)
@@ -289,7 +289,7 @@ fun FromMark(song: Song, away: Boolean, says: Boolean) {
   val streams = song.streams != null
   val here = song.here && !away
   Drawn(
-    if (here) Glyph.KEEP else if (streams) Glyph.STREAM else Glyph.DISC,
+    if (here) Glyph.KEPT else if (streams) Glyph.STREAM else Glyph.DISC,
     if (says) "Plays from: ${fromWords(song, away)}" else null,
     size = 15.dp,
     tint = if (streams && !here) LocalColours.current.accent else LocalColours.current.soft,
@@ -337,7 +337,7 @@ fun keepChoice(song: Song, model: Model): Choice {
   val with = song.keptWith
   return when {
     song.pinned -> Choice(Glyph.KEEP, if (song.here) "Remove from this phone" else "Downloading to this phone: stop", fill = true, group = Group.LIBRARY) { model.keep(place, false) }
-    with != null -> Choice(Glyph.KEEP, "On this phone with “$with”", on = false, group = Group.LIBRARY) {}
+    with != null -> Choice(Glyph.KEPT, "On this phone with “$with”", on = false, group = Group.LIBRARY) {}
     else -> Choice(Glyph.KEEP, "Download to this phone", group = Group.LIBRARY) { model.keep(place, true) }
   }
 }

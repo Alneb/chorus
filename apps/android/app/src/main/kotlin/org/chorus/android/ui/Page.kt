@@ -299,7 +299,7 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
       if (page.kept && page.here.toInt() < all) Text(if (LocalAway.current) "${page.here} of $all are here; the rest wait for your server" else "Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
       Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).offset(x = (-12).dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         if (keepable(place)) Press(
-          if (page.kept) Glyph.GOT else Glyph.KEEP,
+          if (page.kept) Glyph.KEPT else Glyph.KEEP,
           if (page.kept) "Kept on this phone; tap to remove" else "Download to this phone",
           { model.keep(place, !page.kept) },
           tint = if (page.kept) colours.accent else colours.ink,

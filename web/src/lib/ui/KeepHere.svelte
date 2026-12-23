@@ -18,7 +18,7 @@
     onclick={() => {
       notices.say(kept ? "Removed from this device" : "Downloading to this device");
       notices.attempt(offline.keep(kind, id, !kept));
-    }}><Icon name="keep" /></button>
+    }}><Icon name={kept ? "kept" : "keep"} /></button>
 {/if}
 
 <style>
