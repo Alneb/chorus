@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, picture_expiry, signed_path, verify_signature};
 use chorus_domain::entity::{Playlist, Release};
@@ -122,28 +123,34 @@ pub struct Signed {
     pub(crate) size: Option<u32>,
 }
 
+/// Whom a signed URL was signed for.
+pub(crate) struct SignedFor {
+    /// Themselves, or the device's owner.
+    user: UserId,
+    device: Option<chorus_domain::id::DeviceId>,
+    guest: bool,
+}
+
 /// Check a signed URL against the store's *current* state of its signer: a revoked device, one
 /// that lost the `stream` scope, or a user logged out everywhere is refused even before expiry.
-/// Check a signed URL; answers whom it was signed for: the user (a device's owner) and the
-/// device, if a device signed it.
 pub(crate) async fn check_signed(
     state: &ApiState,
     kind: SignedKind,
     id: impl std::fmt::Display,
     q: &Signed,
-) -> Result<(chorus_domain::id::UserId, Option<chorus_domain::id::DeviceId>), ApiError> {
+) -> Result<SignedFor, ApiError> {
     let resource = &kind.resource(id);
     // A guest hears streams, and is shown only the provider's pictures (design/GUESTS.md).
     let closed_to = |u: &UserRow| u.standing.is_guest() && !matches!(kind, SignedKind::Stream);
-    let (signer, device, user) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
+    let (signer, device, user, guest) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
             let d =
                 state.svc().accounts().device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
             if !d.carries(Scope::Stream) || d.user.disabled || closed_to(&d.user) {
                 return Err(ApiError::Unauthenticated);
             }
-            let user = d.user.id;
-            (Signer::device(&d), Some(d), user)
+            let (user, guest) = (d.user.id, d.user.standing.is_guest());
+            (Signer::device(&d), Some(d), user, guest)
         }
         SignerTag::User(id) => {
             // The user's current generation: "log out everywhere" (or deleting the user) kills it.
@@ -157,7 +164,7 @@ pub(crate) async fn check_signed(
             if u.disabled || closed_to(&u) {
                 return Err(ApiError::Unauthenticated);
             }
-            (Signer::user(&u), None, u.id)
+            (Signer::user(&u), None, u.id, u.standing.is_guest())
         }
     };
     if !verify_signature(&state.key, resource, &signer, UnixMs(q.exp), &q.sig, UnixMs(now_ms())) {
@@ -168,7 +175,7 @@ pub(crate) async fn check_signed(
     if let Some(d) = device {
         state.svc().accounts().note_device_seen(&d).await;
     }
-    Ok((user, device_id))
+    Ok(SignedFor { user, device: device_id, guest })
 }
 
 /// `GET /stream/{track}?s&exp&sig[&format&max_kbps&offset]`: no headers needed.
@@ -179,9 +186,9 @@ pub async fn stream(
     State(state): State<Arc<ApiState>>,
     Path(uid): Path<TrackUid>,
     Query(q): Query<Signed>,
-    req: Request,
+    mut req: Request,
 ) -> Response {
-    let (user, device) = match check_signed(&state, SignedKind::Stream, uid, &q).await {
+    let SignedFor { user, device, guest } = match check_signed(&state, SignedKind::Stream, uid, &q).await {
         Ok(who) => who,
         Err(e) => return e.into_response(),
     };
@@ -191,7 +198,18 @@ pub async fn stream(
         Err(e) => return e.into_response(),
     };
     let planned = state.svc().library().plan_stream(state.media(), track, Some(user), q.wish(device)).await;
-    respond(planned, "track", req).await
+    if !guest {
+        return respond(planned, "track", req).await;
+    }
+    // When the bytes came here, or that they were here already, is about somebody else's listening.
+    for asks in [header::IF_MODIFIED_SINCE, header::IF_UNMODIFIED_SINCE, header::IF_NONE_MATCH, header::IF_MATCH] {
+        req.headers_mut().remove(asks);
+    }
+    let mut answer = respond(planned, "track", req).await;
+    for tells in [header::LAST_MODIFIED, header::ETAG] {
+        answer.headers_mut().remove(tells);
+    }
+    answer
 }
 
 /// `GET /api/streams`: what the caller's streams are doing now — resolving at their provider,
@@ -274,7 +292,7 @@ pub async fn stream_copy(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    let (user, device) = match check_signed(&state, SignedKind::CopyStream, uid, &q).await {
+    let SignedFor { user, device, .. } = match check_signed(&state, SignedKind::CopyStream, uid, &q).await {
         Ok(who) => who,
         Err(e) => return e.into_response(),
     };
@@ -327,7 +345,7 @@ async fn respond(planned: Result<playback::Planned, PlaybackError>, what: &'stat
 pub(crate) fn no_picture(what: &'static str) -> Response {
     let mut answer = ApiError::NotFound(what).into_response();
     let keep = axum::http::HeaderValue::from_static("private, max-age=3600");
-    answer.headers_mut().insert(axum::http::header::CACHE_CONTROL, keep);
+    answer.headers_mut().insert(header::CACHE_CONTROL, keep);
     answer
 }
 
@@ -365,7 +383,7 @@ pub async fn playlist_cover(
     req: Request,
 ) -> Response {
     let user = match check_signed(&state, SignedKind::PlaylistCover, uid, &q).await {
-        Ok((user, _)) => user,
+        Ok(who) => who.user,
         Err(e) => return e.into_response(),
     };
     let id = match live::<Playlist>(&state, uid).await {

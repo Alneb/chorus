@@ -8,7 +8,7 @@ use chorus_domain::change::Change;
 use chorus_domain::entity::{Recording, Track};
 use chorus_domain::id::{Id, TrackUid, UserId};
 use chorus_services::discover::cover::{Picture, found_path};
-use chorus_services::model::GuestTrack;
+use chorus_services::model::{GuestTrack, HasUid};
 use chorus_wire::library::TrackDto;
 
 use crate::library::track_dto;
@@ -77,6 +77,27 @@ pub(crate) async fn within_reach(
     let Some(guest) = guest(caller) else { return Ok(()) };
     let reached = state.svc().per_user().guest_tracks(guest, recordings).await.map_err(service_err)?;
     if recordings.iter().all(|r| reached.contains_key(r)) { Ok(()) } else { Err(ApiError::NotFound("recording")) }
+}
+
+/// Whether `caller` may be told that an id they gave leads to `id` now, since a merge: a guest only of a
+/// song they reached.
+pub(crate) async fn may_follow<T: HasUid>(state: &ApiState, caller: &Principal, id: Id<T>) -> Result<bool, ApiError> {
+    if guest(caller).is_none() {
+        return Ok(true);
+    }
+    let song = if T::TABLE == Recording::TABLE {
+        Some(Id::from_raw(id.raw()))
+    } else if T::TABLE == Track::TABLE {
+        state.svc().library().track(Id::from_raw(id.raw())).await.map_err(service_err)?.map(|t| t.recording)
+    } else {
+        None
+    };
+    let Some(song) = song else { return Ok(false) };
+    match within_reach(state, caller, &[song]).await {
+        Ok(()) => Ok(true),
+        Err(ApiError::NotFound(_)) => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 fn guest_track(state: &ApiState, urls: &Urls, at: GuestTrack) -> TrackDto {

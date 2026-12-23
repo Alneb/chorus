@@ -566,7 +566,8 @@ impl IntoResponse for ApiError {
                 "log in (session cookie) or send `Authorization: Bearer <device API key>`".to_owned(),
             ),
             Self::Forbidden(s) => (StatusCode::FORBIDDEN, format!("{} the `{s}` scope", chorus_wire::error::LACKS)),
-            Self::NotFound(what) => (StatusCode::NOT_FOUND, format!("{what} not found")),
+            // One wording, whoever says it: an id that is nowhere and one the caller may not know of read the same.
+            Self::NotFound(what) => (StatusCode::NOT_FOUND, format!("{} not found", in_words(what))),
             Self::Moved { location, to } => {
                 let body = ErrorBody { error: "merged".to_owned(), into: Some(to) };
                 return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, location)], axum::Json(body))
@@ -593,6 +594,21 @@ impl IntoResponse for ApiError {
         };
         (status, axum::Json(ErrorBody::new(msg))).into_response()
     }
+}
+
+/// An entity's name in words: `PlaylistEntry` is a "playlist entry". What is written in words stays.
+fn in_words(what: &str) -> String {
+    if what.contains(' ') {
+        return what.to_owned();
+    }
+    let mut words = String::with_capacity(what.len() + 2);
+    for (i, c) in what.char_indices() {
+        if i > 0 && c.is_ascii_uppercase() {
+            words.push(' ');
+        }
+        words.push(c.to_ascii_lowercase());
+    }
+    words
 }
 
 pub(crate) fn now_ms() -> i64 {
@@ -695,6 +711,11 @@ impl<St: Sync> FromRequestParts<St> for Peer {
     ) -> impl std::future::Future<Output = Result<Self, Self::Rejection>> + Send {
         std::future::ready(Ok(Self::of(parts)))
     }
+}
+
+/// Who asks, whatever they may do.
+pub(crate) async fn caller(parts: &Parts, state: &ApiState) -> Result<Principal, ApiError> {
+    principal(state, &parts.headers, Peer::of(parts).0).await
 }
 
 /// The caller, when the credential and its user hold `S`, guests included.

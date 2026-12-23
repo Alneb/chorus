@@ -1,6 +1,7 @@
 //! Public ids in paths (docs/REFACTOR-public-ids.md): [`Found<T>`] turns `{id}` into the row that
 //! holds it today. A merged-away uuid answers `308 Permanent Redirect` to the same URL with the
-//! survivor's uuid, so links and client caches keep working; an unknown one is a 404.
+//! survivor's uuid, so links and client caches keep working; an unknown one is a 404, and so is, to a
+//! guest, one of a song they never reached (design/GUESTS.md).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,7 +13,7 @@ use axum::http::request::Parts;
 use chorus_domain::id::{Id, Uid};
 use chorus_services::model::{HasUid, Resolved};
 
-use crate::{ApiError, ApiState};
+use crate::{ApiError, ApiState, caller, guests};
 
 /// The live row a path's `{id}` names (the route's only path parameter).
 pub struct Found<T> {
@@ -33,25 +34,28 @@ impl<T: HasUid + 'static> FromRequestParts<Arc<ApiState>> for Found<T> {
         let Path(uid) = Path::<Uid<T>>::from_request_parts(parts, state)
             .await
             .map_err(|_| ApiError::BadRequest("the id in the path is not a uuid"))?;
-        Ok(Self { id: live_or_moved(state, &parts.uri, uid).await?, uid })
+        match resolve(state, uid).await? {
+            Resolved::Live(id) => Ok(Self { id, uid }),
+            Resolved::Moved { to, id } => {
+                if !guests::may_follow(state, &caller(parts, state).await?, id).await? {
+                    return Err(ApiError::NotFound(T::NAME));
+                }
+                Err(moved(&parts.uri, uid, to))
+            }
+            Resolved::Unknown => Err(ApiError::NotFound(T::NAME)),
+        }
     }
 }
 
-/// The live row a uuid in `uri`'s path names: a 308 to the same URL naming the survivor for a
-/// merged-away one, a 404 for an unknown one.
-async fn live_or_moved<T: HasUid>(state: &ApiState, uri: &Uri, uid: Uid<T>) -> Result<Id<T>, ApiError> {
+/// [`Found`] for a path with more than one parameter (`/api/ratings/{kind}/{id}`): `raw` is the
+/// uuid segment of `uri`, parsed as a `T`. For routes closed to guests: a 308 tells anybody of a merge.
+pub async fn follow<T: HasUid>(state: &ApiState, uri: &Uri, raw: &str) -> Result<Id<T>, ApiError> {
+    let uid = Uid::<T>::parse(raw).map_err(|_| ApiError::BadRequest("the id in the path is not a uuid"))?;
     match resolve(state, uid).await? {
         Resolved::Live(id) => Ok(id),
         Resolved::Moved { to, .. } => Err(moved(uri, uid, to)),
         Resolved::Unknown => Err(ApiError::NotFound(T::NAME)),
     }
-}
-
-/// [`Found`] for a path with more than one parameter (`/api/ratings/{kind}/{id}`): `raw` is the
-/// uuid segment of `uri`, parsed as a `T`.
-pub async fn follow<T: HasUid>(state: &ApiState, uri: &Uri, raw: &str) -> Result<Id<T>, ApiError> {
-    let uid = Uid::<T>::parse(raw).map_err(|_| ApiError::BadRequest("the id in the path is not a uuid"))?;
-    live_or_moved(state, uri, uid).await
 }
 
 /// Where `uid` leads (store errors logged, answered 500).
