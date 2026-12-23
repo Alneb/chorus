@@ -121,8 +121,8 @@
         </section>
       {/if}
       {#if queue.length > 0}
+        {@const waiting = queue.filter((d) => d.state === "waiting")}
         <section aria-label="Waiting">
-          {@const waiting = queue.filter((d) => d.state === "waiting")}
           <div class="head">
             <h2>Waiting ({queue.length.toLocaleString()})</h2>
             {#if waiting.length > 1}<button type="button" class="quiet small" onclick={() => { notices.attempt(cancelAll(waiting)); }}>Cancel all</button>{/if}
