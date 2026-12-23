@@ -659,7 +659,7 @@ fn a_place_and_a_volume_that_cannot_be_are_cut() {
     let hub = Hub::new();
     let mut a = Client::join(&hub, "a", 0);
     let claim = ClientMsg::Claim { position_ms: u64::MAX, entry: None, speed: Speed::of_percent(400) };
-    assert_eq!(a.say(&hub, claim, 1_000).unwrap().0, LONGEST_SONG.0);
+    assert_eq!(a.say(&hub, claim, 1_000).unwrap().ms, LONGEST_SONG.0);
     let mut late = Client::join_quietly(&hub, "b", 11_000);
     let player = |m| if let ConnectOut::Player(p) = m { Some(p.position_ms) } else { None };
     assert_eq!(late.drain().into_iter().find_map(player), Some(LONGEST_SONG.0 + 40_000));
