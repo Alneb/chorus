@@ -55,6 +55,7 @@
   }
 </script>
 
+<div class="song-box">
 <ul>
   {#each tracks.slice(0, shown) as t, i (key(t, i))}
     {#if only?.(t) ?? true}
@@ -75,6 +76,7 @@
     {/if}
   {/each}
 </ul>
+</div>
 
 <style>
   ul {
@@ -85,5 +87,10 @@
   }
   p {
     color: var(--ink-soft);
+  }
+  @container songs (max-width: 559.98px) {
+    ul {
+      padding-inline: 8px;
+    }
   }
 </style>

@@ -28,10 +28,10 @@
     return { ...mine, playlists: lists?.playlists ?? [] };
   };
   let elsewhere: { q: string; found: Shared } | undefined = $state.raw();
-  /** What the services found for these words, unless only the library counts. */
   /** Songs beside the top result; the rest follow further down. */
   const FIRST = 4;
-  const more = (q: string): Shared => (prefs.ownedOnly || elsewhere?.q !== q ? { albums: [], artists: [] } : elsewhere.found);
+  /** What the services found for these words, unless only the library counts. */
+  const more = (q: string): Shared => (prefs.ownedOnly || elsewhere?.q !== q ? { albums: [], artists: [], songs: 0 } : elsewhere.found);
 </script>
 
 <SearchBox title="Search" hint="Songs, albums, artists" />
@@ -80,9 +80,11 @@
             </div>
           </section>
         {/if}
-        {#if tracks.length > FIRST}
-          <h2 class="songs">All songs <SortBy view="search" /></h2>
-          <SongTable {tracks} play={(i) => { play(tracks, i); }} />
+        {@const far = more(q).songs}
+        <!-- One list: the library's songs, then what only streams. -->
+        {#if tracks.length > FIRST || far > 0}
+          <h2 class="songs">{tracks.length > 0 ? "All songs" : "Songs"} <SortBy view="search" /></h2>
+          {#if tracks.length > 0}<SongTable {tracks} goesOn={far > 0} play={(i) => { play(tracks, i); }} />{/if}
         {/if}
         {#if !prefs.ownedOnly && !offline.away}
           <Streams {q} mine={r.tracks} artists={r.artists.map((a) => a.name)} choice={sorts.of("search")} share={(found) => { elsewhere = { q, found }; }} />
@@ -148,6 +150,7 @@
   }
   @media (max-width: 720px) {
     h2,
+    .songs,
     .which,
     .none {
       padding-inline: 18px;

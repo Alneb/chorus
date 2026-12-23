@@ -517,6 +517,11 @@ textarea.field {
   font-weight: 400;
 }
 
+/* Around rows of songs: their columns go by its width (StreamRow.svelte). */
+.song-box {
+  container: songs / inline-size;
+}
+
 /* The buttons of a plan for many files (tidy/PlanActs.svelte). */
 .plan-acts {
   display: flex;
