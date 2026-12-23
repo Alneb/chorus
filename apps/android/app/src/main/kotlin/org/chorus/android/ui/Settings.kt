@@ -55,7 +55,7 @@ fun SettingsScreen() {
       }
       Subject("Playing") {
         Choose("Shuffle", s.shufflers, s.shuffler.toInt()) { set(Setting.Shuffler(it.toUInt())) }
-        if (!guest) Toggle("Go on when the queue ends", "Songs like the last one follow it.", s.goOn) { set(Setting.GoOn(it)) }
+        Toggle("Go on as a radio when the queue ends", "Songs near the last ones follow, and what you hear and skip steers them.", s.goOn) { set(Setting.GoOn(it)) }
       }
     }
     if (account != null) {

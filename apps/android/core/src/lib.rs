@@ -44,6 +44,7 @@ mod mine;
 mod orders;
 mod past;
 mod playlists;
+mod radio;
 mod rest;
 mod shelf;
 mod sign_in;

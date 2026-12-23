@@ -31,7 +31,10 @@ for song in "Glass Ferry|Slow Tide" "Paper Café|Northern Tram" "Glass Ferry|Low
   printf '{"listened_at":%d,"track_metadata":{"artist_name":"%s","track_name":"%s"}}\n' $((1700000000 + i * 90000)) "${song%|*}" "${song#*|}"
 done > "$work/plays.jsonl"
 "${run[@]}" --rm -v "$work/plays.jsonl:/plays.jsonl:ro" -e CHORUS_MUSICBRAINZ=false --entrypoint chorusd "$image" import listenbrainz owner /plays.jsonl > /dev/null
-"${run[@]}" -d --name "$name" -p "127.0.0.1:$port:4533" \
+# A small map of music (docs/design/RADIO.md), so that a radio is one: everybody of the library, and one more band.
+python3 "$here/../../../docs/scripts/small-map.py" "$work/map.db" "Harbour Lights" "The Quiet Mile" 東京カーブ Marrow "Tin Orchard" "Glass Ferry"
+chmod 644 "$work/map.db"
+"${run[@]}" -d --name "$name" -v "$work/map.db:/map.db:ro" -e CHORUS_MUSIC_MAP=/map.db -p "127.0.0.1:$port:4533" \
   -e CHORUS_INSECURE_COOKIES=true -e CHORUS_PUBLIC_URL="http://10.0.2.2:$port" \
   -e CHORUS_MUSICBRAINZ=false -e CHORUS_WIKIDATA=false -e CHORUS_SIMILAR_ARTISTS=false -e CHORUS_LRCLIB=false \
   -e CHORUS_DISCOVER=false "$image" > /dev/null

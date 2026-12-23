@@ -41,6 +41,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import uniffi.chorus.Part
 import uniffi.chorus.Place
 import uniffi.chorus.Player
+import uniffi.chorus.RadioSong
 import uniffi.chorus.Setting
 import uniffi.chorus.Trouble
 
@@ -67,6 +68,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
     shown = back
     read = turn
   }
+  val radio = rememberRadio()
   val list = rememberLazyListState()
   val order = rememberReorderableLazyListState(list) { from, to ->
     val place = to.index.coerceAtLeast(firstPlace(lines))
@@ -83,7 +85,9 @@ fun QueueScreen(player: Player, sheet: Sheet) {
       items(lines, { it.key }) { line ->
         when (line) {
           is QueueLine.Head -> if (!shown) ReorderableItem(order, line.key, enabled = false) {
-            Text(
+            val on = radio.now
+            if (line.part == Part.FROM && on != null) RadioHead(radio, on)
+            else Text(
               when (line.part) {
                 Part.PLAYED -> ""
                 Part.NOW -> "Now playing"
@@ -98,7 +102,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
             ReorderableItem(order, line.key, enabled = line.toCome()) { lifted ->
               fun step(by: Int): (() -> Unit)? = stepped(lines, lines.indexOf(line), by)?.let { { core.arrange(it.what, it.beside, it.after) } }
               QueueRow(
-                line, lifted, dragged == null, step(-1), step(1),
+                line, radio.now?.songs?.find { it.entry == line.queued.entry }, lifted, dragged == null, step(-1), step(1),
                 Modifier.size(48.dp).draggableHandle(
                   onDragStarted = {
                     dragged = line.key
@@ -153,10 +157,10 @@ private fun QueueHead(player: Player, lines: List<QueueLine>, back: Boolean, she
   }
 }
 
-/** One song of the queue. `still`: no row is being dragged. `up` and `down`: a step that way, for who can't drag;
+/** One song of the queue. `placed`: what the radio says of it, if it chose it. `still`: no row is being dragged. `up` and `down`: a step that way, for who can't drag;
  *  `modifier`: what makes the handle one. */
 @Composable
-private fun QueueRow(line: QueueLine.Row, lifted: Boolean, still: Boolean, up: (() -> Unit)?, down: (() -> Unit)?, modifier: Modifier) {
+private fun QueueRow(line: QueueLine.Row, placed: RadioSong?, lifted: Boolean, still: Boolean, up: (() -> Unit)?, down: (() -> Unit)?, modifier: Modifier) {
   val model = LocalModel.current
   val menus = LocalMenus.current
   val colours = LocalColours.current
@@ -171,9 +175,10 @@ private fun QueueRow(line: QueueLine.Row, lifted: Boolean, still: Boolean, up: (
     // Not switched off while a row is dragged: taking a touch reader away from around the handle ends the drag, and
     // the finger scrolls the list instead.
     Swiped(moves, aside, aside, Glyph.TRASH to Glyph.TRASH) { Line(
-      q.song.title, q.song.artist, { model.jump(q.entry) },
+      q.song.title, listOfNotNull(q.song.artist, "New to you".takeIf { placed?.new == true }, placed?.why).joinToString(" · "), { model.jump(q.entry) },
       if (moves) Modifier.moves(up, down, "Remove from the queue" to ::out) else Modifier,
-      strong = if (q.part == Part.NOW) colours.accent else null,
+      // The radio's songs that may still change are softer than those that stay.
+      strong = if (q.part == Part.NOW) colours.accent else if (placed?.fixed == false) colours.soft else null,
       onHold = menu,
       lead = { Cover(q.song.cover, q.song.album, 44.dp) },
     ) {
@@ -195,6 +200,6 @@ private fun GoOn() {
   var on by remember { mutableStateOf<Boolean?>(null) }
   LaunchedEffect(Unit) { on = try { model.core.settings().goOn } catch (_: Trouble) { null } }
   Column(Modifier.padding(horizontal = GUTTER, vertical = 8.dp)) {
-    on?.let { Toggle("Go on when the queue ends", "Songs like the last one follow it.", it) { to -> model.slowly { on = model.core.changeSetting(Setting.GoOn(to)).goOn } } }
+    on?.let { Toggle("Go on as a radio when the queue ends", "Songs near the last ones follow, and what you hear and skip steers them.", it) { to -> model.slowly { on = model.core.changeSetting(Setting.GoOn(to)).goOn } } }
   }
 }
