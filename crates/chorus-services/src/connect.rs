@@ -29,6 +29,7 @@ use std::sync::Mutex;
 
 use chorus_domain::entity::User;
 use chorus_domain::id::{DeviceUid, Id};
+use chorus_domain::listen::within_a_song;
 use chorus_domain::queue::EntryId;
 use chorus_domain::time::{Speed, UnixMs};
 /// The messages themselves are wire types (chorus-wire), shared with the clients.
@@ -551,6 +552,15 @@ impl Room {
     }
 }
 
+/// `command` with a place and a volume that exist: a client may say anything, and the player's app gets it.
+fn within_reach(command: Remote) -> Remote {
+    match command {
+        Remote::Seek { position_ms, entry } => Remote::Seek { position_ms: within_a_song(position_ms), entry },
+        Remote::Volume { percent } => Remote::Volume { percent: percent.min(100) },
+        other => other,
+    }
+}
+
 /// All users' rooms (see the module docs).
 #[derive(Debug, Default)]
 pub struct Hub {
@@ -622,7 +632,7 @@ impl Hub {
         let room = rooms.get_mut(&user).ok_or(ConnectError::UnknownEndpoint(conn))?;
         match msg {
             ClientMsg::Announce { name, can_play, instance } => {
-                let name = name.chars().take(NAME_CHARS).collect();
+                let name = name.chars().filter(|c| !c.is_control()).take(NAME_CHARS).collect();
                 let instance = instance.filter(|i| i.0.len() <= NAME_CHARS);
                 let device = Device { name, can_play, registered: None, instance, link: Link::Up(conn) };
                 room.announce(conn, device, now)?;
@@ -630,11 +640,13 @@ impl Hub {
             }
             ClientMsg::State { epoch, playing, position_ms, entry, volume, speed } => {
                 let who = room.speaker(conn)?;
+                let (position_ms, volume) = (within_a_song(position_ms), volume.map(|v| v.min(100)));
                 let said = Heard { playing, position_ms, at: now, entry, volume, speed, paused: now };
                 Ok(room.report(who, epoch, said, now))
             }
             ClientMsg::Claim { position_ms, entry, speed } => {
                 let who = room.speaker(conn)?;
+                let position_ms = within_a_song(position_ms);
                 room.claim(who, now);
                 room.heard = Heard { playing: true, position_ms, at: now, entry, volume: None, speed, paused: now };
                 room.tell_player(now);
@@ -660,11 +672,11 @@ impl Hub {
             ClientMsg::Command { target, command } => {
                 let current = room.session.player().or(room.session.moving_to()).map(|s| s.who);
                 let to = room.reachable(target.or(current).ok_or(ConnectError::NoActivePlayer)?)?;
-                room.order(to, conn, Command::Remote(command));
+                room.order(to, conn, Command::Remote(within_reach(command)));
                 Ok(None)
             }
             ClientMsg::Transfer { to, play, position_ms } => {
-                let position_ms = position_ms.unwrap_or(room.heard.position_ms);
+                let position_ms = position_ms.map_or(room.heard.position_ms, within_a_song);
                 // Picked on while it loads elsewhere, it isn't playing for anybody to see, and still wanted.
                 let play = play || room.starting.is_some();
                 room.transfer(conn, to, Asked { position_ms, play }, now)

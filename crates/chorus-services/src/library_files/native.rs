@@ -391,23 +391,27 @@ fn mp4_set(t: &mut Ilst, field: TagField, key: NativeKey, values: &[String]) -> 
     Ok(())
 }
 
+/// Number and total share one atom, where 0 is "not given": without either, the atom goes.
 fn mp4_position(t: &mut Ilst, place: Place, part: Part, n: Option<u32>) {
-    match (place, part, n) {
-        (Place::Track, Part::Number, Some(n)) => t.set_track(n),
-        (Place::Track, Part::Total, Some(n)) => t.set_track_total(n),
-        (Place::Disc, Part::Number, Some(n)) => t.set_disk(n),
-        (Place::Disc, Part::Total, Some(n)) => t.set_disk_total(n),
-        (Place::Track, Part::Total, None) => t.remove_track_total(),
-        (Place::Disc, Part::Total, None) => t.remove_disk_total(),
-        // Removing the number alone keeps the total (lofty removes both).
-        (Place::Track, Part::Number, None) => match t.track_total().filter(|n| *n > 0) {
-            Some(_) => t.set_track(0),
-            None => t.remove_track(),
-        },
-        (Place::Disc, Part::Number, None) => match t.disk_total().filter(|n| *n > 0) {
-            Some(_) => t.set_disk(0),
-            None => t.remove_disk(),
-        },
+    let (number, total) = match place {
+        Place::Track => (t.track(), t.track_total()),
+        Place::Disc => (t.disk(), t.disk_total()),
+    };
+    let (number, total) = match part {
+        Part::Number => (n, total),
+        Part::Total => (number, n),
+    };
+    match (place, number.unwrap_or(0), total.unwrap_or(0)) {
+        (Place::Track, 0, 0) => t.remove_track(),
+        (Place::Disc, 0, 0) => t.remove_disk(),
+        (Place::Track, number, total) => {
+            t.set_track(number);
+            t.set_track_total(total);
+        }
+        (Place::Disc, number, total) => {
+            t.set_disk(number);
+            t.set_disk_total(total);
+        }
     }
 }
 
@@ -451,6 +455,9 @@ mod tests {
             for &f in TagField::ALL {
                 t.set(f, &[]).unwrap();
                 assert_eq!(t.get(f), Vec::<String>::new(), "{f} removed from {:?}", t.format());
+            }
+            if let NativeTags::Mp4(t) = &t {
+                assert_eq!(t.into_iter().count(), 0, "nothing stays behind: {t:?}");
             }
         }
     }

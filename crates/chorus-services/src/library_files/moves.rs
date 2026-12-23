@@ -630,12 +630,14 @@ async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpEr
         let old = text(i.item.path.as_path());
         let gone =
             || OpError::Refused(format!("“{}” was changed or moved since: nothing was put back", text(to.as_path())));
-        if store.path_of_file(i.item.file).await?.as_deref() != to.as_path().to_str() {
+        let Some((at, known)) = store.indexed_as(i.item.file).await? else { return Err(gone()) };
+        if Some(at.as_str()) != to.as_path().to_str() {
             return Err(gone());
         }
         let (now, before) = (dirs.at(store, i.item.dir, &to).await?, dirs.path(store, &i.item).await?);
         let fp = fingerprint(&now).map_err(|_| gone())?;
-        if i.after.is_none_or(|a| a.fp != fp) {
+        // As it was moved, or as the library knows it since: its tags may have been written.
+        if fp != known && i.after.is_none_or(|a| a.fp != fp) {
             return Err(gone());
         }
         if taken(&before) && !leaving.contains(&before) && !same_file(&now, &before) {

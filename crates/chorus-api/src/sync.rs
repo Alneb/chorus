@@ -74,6 +74,8 @@ const PING_EVERY: Duration = Duration::from_secs(10);
 const SILENT_LIMIT: Duration = Duration::from_secs(25);
 /// A frame the client doesn't take for this long: the socket is dead, however full its buffers.
 const SEND_WITHIN: Duration = Duration::from_secs(10);
+/// The largest message a client may send, in bytes. Its own are a few hundred at most.
+const LARGEST_MESSAGE: usize = 64 << 10;
 /// How often the Connect session is told that time passed (handoff deadlines, lost devices).
 const CONNECT_TICK: Duration = Duration::from_secs(1);
 /// How often a curator's counts are looked at again without a change.
@@ -267,7 +269,7 @@ pub async fn events(
         warn!(user = %auth.principal.user().name, "refused an event socket from a foreign origin");
         return ApiError::BadOrigin.into_response();
     }
-    ws.on_upgrade(move |socket| async move {
+    ws.max_message_size(LARGEST_MESSAGE).on_upgrade(move |socket| async move {
         let user = auth.principal.user().name.clone();
         debug!(%user, "event socket opened");
         let uid = auth.principal.user().id;

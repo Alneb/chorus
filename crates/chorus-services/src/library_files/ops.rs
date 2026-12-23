@@ -289,7 +289,7 @@ async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpEr
     let mut dirs = Dirs::default();
     for mut i in files(store, &op, ItemState::Done).await? {
         // It may have been moved since.
-        if let Some(now) = store.path_of_file(i.item.file).await?.and_then(|p| LibPath::existing(p).ok()) {
+        if let Some(now) = store.indexed_as(i.item.file).await?.and_then(|(p, _)| LibPath::existing(p).ok()) {
             i.item.path = now;
         }
         let path = dirs.path(store, &i.item).await?;
@@ -383,11 +383,22 @@ async fn inverse(i: OpItem, path: PathBuf) -> Result<NewItem, OpError> {
     let name = i.item.path.as_path().display().to_string();
     let gone = || OpError::Refused(format!("{name} was changed since: nothing was taken back"));
     let after = i.after.ok_or_else(gone)?;
-    let now = tokio::task::spawn_blocking(move || Ok((fingerprint(&path)?, raw_tags(&path)?.hash)))
-        .await
-        .map_err(|e| OpError::Refused(format!("reading failed: {e}")))?
-        .map_err(|e: WriteRefusal| OpError::Refused(format!("{name}: {e}")))?;
-    if Some(now.1) != after.tags {
+    let wrote = tags_of(&i.item.change).to_vec();
+    let (fp, hash, stands) = tokio::task::spawn_blocking(move || {
+        let (fp, hash) = (fingerprint(&path)?, raw_tags(&path)?.hash);
+        // Something else was written since, and may have been taken back, which gives the tags another
+        // order: what counts is that these fields still say what was written here.
+        let still = || {
+            let tags = NativeTags::read(&path, type_of(&path)?)?;
+            Ok::<_, String>(wrote.iter().all(|c| same(c.field, &tags.get(c.field), &c.after)))
+        };
+        let stands = Some(hash) == after.tags || still().map_err(WriteRefusal::Tags)?;
+        Ok((fp, hash, stands))
+    })
+    .await
+    .map_err(|e| OpError::Refused(format!("reading failed: {e}")))?
+    .map_err(|e: WriteRefusal| OpError::Refused(format!("{name}: {e}")))?;
+    if !stands {
         return Err(gone());
     }
     let changes = tags_of(&i.item.change)
@@ -395,7 +406,7 @@ async fn inverse(i: OpItem, path: PathBuf) -> Result<NewItem, OpError> {
         .map(|c| TagChange { field: c.field, before: c.after.clone(), after: c.before.clone() })
         .collect();
     Ok(NewItem {
-        seen: FileSeen { fp: now.0, tags: Some(now.1) },
+        seen: FileSeen { fp, tags: Some(hash) },
         change: ItemChange::Tags { changes },
         state: ItemState::Planned,
         note: None,
