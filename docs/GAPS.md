@@ -105,7 +105,7 @@ receives fixes only, so entries about its screens are not planned.
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-368 | missing | M6 | C | Names in other scripts without a sort name are not sorted by their Latin reading. | [METADATA](design/METADATA.md) |
 | G-372 | partial | M6 | C | Loved songs that could not be identified are listed after the other songs, not in their order. | [WEB](design/WEB.md) |
-| G-375 | missing | M8 | C | A love given by text only is not matched to a song, and streamed songs have no genres. | [DISCOVERY](design/DISCOVERY.md) |
+| G-375 | partial | M8 | C | A love given by text only is matched once its song is in the library, but no stream of the song is looked for. | [DISCOVERY](design/DISCOVERY.md) |
 
 ### D: Web app
 
@@ -453,11 +453,11 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 64 | 8 | 0 | 72 |
 | B: discovery and streaming | 33 | 17 | 12 | 62 |
-| C: terminal app and shared client | 50 | 11 | 8 | 69 |
+| C: terminal app and shared client | 50 | 12 | 7 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 30 | 18 | 14 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 237 | 68 | 61 | 366 |
+| **all** | 237 | 69 | 60 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -468,7 +468,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 6 | 9 | 6 | 21 |
 | M6 | 41 | 4 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 34 | 16 | 12 | 62 |
+| M8 | 34 | 17 | 11 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
