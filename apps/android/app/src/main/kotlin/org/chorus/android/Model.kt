@@ -28,6 +28,7 @@ import uniffi.chorus.Chorus
 import uniffi.chorus.Copying
 import uniffi.chorus.Far
 import uniffi.chorus.Folder
+import uniffi.chorus.Found
 import uniffi.chorus.KeepChoice
 import uniffi.chorus.Listed
 import uniffi.chorus.Listen
@@ -41,6 +42,7 @@ import uniffi.chorus.Reached
 import uniffi.chorus.Song
 import uniffi.chorus.Sorting
 import uniffi.chorus.Status
+import uniffi.chorus.Streams
 import uniffi.chorus.Suggested
 import uniffi.chorus.Trouble
 import uniffi.chorus.Where
@@ -75,6 +77,12 @@ data class Past(val listens: List<Listen> = emptyList(), val read: Boolean = fal
 
 /** What Discover offers, and the artists sent away since. */
 data class Offer(val shelves: List<Suggested> = emptyList(), val read: Boolean = false, val at: Long = 0, val problem: String? = null, val gone: Set<String> = emptySet())
+
+/** The last search and what came of it: back from a page it led to, it is there as it was left. */
+data class Sought(val words: String = "", val found: Found? = null, val streams: Streams? = null) {
+  /** What is known of these words; nothing yet, when they are others. */
+  fun of(words: String) = if (words.trim() == this.words) this else Sought(words.trim())
+}
 
 /** The player's last word, and when it came: while it plays, time moves the position on. */
 data class Heard(val player: Player, val at: Long) {
@@ -140,6 +148,7 @@ class Model(private val context: Context) : Listener {
 
   val past = MutableStateFlow(Past())
   val offer = MutableStateFlow(Offer())
+  @Volatile var sought = Sought()
 
   /** Moves when pages should be read again. */
   val turn = MutableStateFlow(0)
@@ -229,6 +238,7 @@ class Model(private val context: Context) : Listener {
     _part.value = Portion(Where.ALL, Lists())
     pages.withLock { past.value = Past() }
     offer.value = Offer()
+    sought = Sought()
     Searched.forget(context)
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut
