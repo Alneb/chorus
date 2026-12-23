@@ -45,7 +45,7 @@ import uniffi.chorus.To
 import uniffi.chorus.Trouble
 
 /** What a search may be kept to: one sort of thing has the whole list then. */
-private enum class Kind(val says: String) { ALL("All"), SONGS("Songs"), ALBUMS("Albums"), ARTISTS("Artists"), PLAYLISTS("Playlists") }
+private enum class Among(val says: String) { ALL("All"), SONGS("Songs"), ALBUMS("Albums"), ARTISTS("Artists"), PLAYLISTS("Playlists") }
 
 @Composable
 fun SearchScreen() {
@@ -55,7 +55,7 @@ fun SearchScreen() {
   val playing = playingSong()
   val turn by model.turn.collectAsStateWithLifecycle()
   var words by rememberSaveable { mutableStateOf("") }
-  var kind by rememberSaveable { mutableStateOf(Kind.ALL) }
+  var kind by rememberSaveable { mutableStateOf(Among.ALL) }
   // What was found stays until the next answer: no blank between two letters.
   var found by remember { mutableStateOf<Found?>(null) }
   var problem by remember { mutableStateOf<String?>(null) }
@@ -63,7 +63,7 @@ fun SearchScreen() {
     if (words.isBlank()) {
       found = null
       problem = null
-      kind = Kind.ALL
+      kind = Among.ALL
       return@LaunchedEffect
     }
     delay(180)
@@ -110,23 +110,23 @@ fun SearchScreen() {
       then()
     }
     val f = found ?: return
-    fun <T> List<T>.only(of: Kind) = if (kind == Kind.ALL || kind == of) this else emptyList()
-    val (artists, albums) = f.artists.only(Kind.ARTISTS) to f.albums.only(Kind.ALBUMS)
-    val (playlists, songs) = f.playlists.only(Kind.PLAYLISTS) to f.songs.only(Kind.SONGS)
+    fun <T> List<T>.only(of: Among) = if (kind == Among.ALL || kind == of) this else emptyList()
+    val (artists, albums) = f.artists.only(Among.ARTISTS) to f.albums.only(Among.ALBUMS)
+    val (playlists, songs) = f.playlists.only(Among.PLAYLISTS) to f.songs.only(Among.SONGS)
     val none = artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && songs.isEmpty()
-    val far = streams?.let { it.copy(artists = it.artists.only(Kind.ARTISTS), albums = it.albums.only(Kind.ALBUMS), songs = it.songs.only(Kind.SONGS)) }
-    Chips(Kind.entries.map { it.says }, kind.ordinal, Modifier.padding(bottom = 8.dp)) { kind = Kind.entries[it] }
+    val far = streams?.let { it.copy(artists = it.artists.only(Among.ARTISTS), albums = it.albums.only(Among.ALBUMS), songs = it.songs.only(Among.SONGS)) }
+    Chips(Among.entries.map { it.says }, kind.ordinal, Modifier.padding(bottom = 8.dp)) { kind = Among.entries[it] }
     // Other words or another kind: from the top.
     val list = key(words.trim(), kind) { rememberLazyListState() }
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
-      if (none) item("none") { Text(if (kind == Kind.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+      if (none) item("none") { Text(if (kind == Among.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
       items(artists, { "a ${it.id}" }) { ArtistLine(it) { led { nav.open(Place.Artist(it.id)) } } }
       items(albums, { "g ${it.id}" }) { a ->
         Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", { led { nav.open(Place.Album(a.id)) } }, Modifier.faint(a.here), lead = { Cover(a.cover, a.title, 52.dp) })
       }
       items(playlists, { "p ${it.id}" }) { PlaylistLine(it) { led { nav.open(Place.Playlist(it.id)) } } }
       items(songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { led { model.core.play(Place.Song(it.id), null, false) } }) }
-      if (kind != Kind.PLAYLISTS) elsewhere(far, asking, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
+      if (kind != Among.PLAYLISTS) elsewhere(far, asking, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
     }
   }
 }
