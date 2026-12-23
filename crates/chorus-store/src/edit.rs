@@ -388,7 +388,7 @@ impl WriteTx {
     /// The album's artists and its editions'; the credits before and after, for the sync changes.
     /// An artist or credit made for it stays after an undo (another album may name it by then); without
     /// an album it is in no list.
-    async fn set_group_artists(
+    pub(super) async fn set_group_artists(
         &mut self,
         group: Id<ReleaseGroup>,
         parts: &[NamePart],
@@ -670,7 +670,7 @@ impl WriteTx {
     }
 
     /// A rename: the new name becomes the primary alias with source `user`; the old one stays.
-    async fn rename(&mut self, edit: &Edit, steps: &mut Vec<Step>) -> Result<()> {
+    pub(super) async fn rename(&mut self, edit: &Edit, steps: &mut Vec<Step>) -> Result<()> {
         let (table, owner, id, name) = match edit {
             Edit::RenameArtist(id, n) => ("artist_alias", "artist_id", id.raw(), n),
             Edit::RenameRelease(id, n) => ("release_alias", "release_id", id.raw(), n),

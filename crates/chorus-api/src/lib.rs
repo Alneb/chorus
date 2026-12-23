@@ -303,6 +303,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(edits::edit_copy))
         .routes(routes!(edits::move_track))
         .routes(routes!(edits::split_recording))
+        .routes(routes!(edits::split_copies))
         .routes(routes!(edits::split_release))
         .routes(routes!(edits::split_release_group))
         .routes(routes!(edits::credit_rules, edits::put_credit_rule))

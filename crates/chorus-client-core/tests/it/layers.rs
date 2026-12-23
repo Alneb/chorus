@@ -315,6 +315,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.edit_copy(copy, &de(json!({}))).await);
     seen.note(&api.move_track(track, &de(json!({"release": release}))).await);
     seen.note(&api.split_recording(rec, &de(json!({"tracks": [track]}))).await);
+    seen.note(&api.split_copies(rec, &de(json!({"copies": [copy], "title": "Another"}))).await);
     seen.note(&api.split_release(release, &de(json!({"tracks": [track]}))).await);
     seen.note(&api.split_release_group(group, &de(json!({"editions": [release]}))).await);
     seen.note(&api.credit_rules().await);
@@ -645,6 +646,16 @@ async fn call_with_more_in_the_library(server: &support::Server) {
 
     api.merge(LibraryRef::Recording(live), LibraryRef::Recording(rec)).await.unwrap();
     api.split_recording(rec, &de(json!({"tracks": [track]}))).await.unwrap();
+    // Two files of one song: the first can leave.
+    let mut twin = file("Sync/Burial/Untrue/03.flac", "Raver", 3, Codec::Flac);
+    twin.tags.genres = vec!["Dubstep".into()];
+    let (twin, _) = add_file(&server.store, &twin).await;
+    let twin = server.store.uid_of(twin).await.unwrap().unwrap();
+    let copies = api.recording_copies(twin).await.unwrap().copies;
+    if copies.len() < 2 {
+        api.merge(LibraryRef::Recording(rec), LibraryRef::Recording(twin)).await.unwrap();
+    }
+    api.split_copies(twin, &de(json!({"copies": [copies[0].id], "title": "Another"}))).await.unwrap();
 
     let list = api.create_playlist("For two", None).await.unwrap().id;
     api.add_entries(list, vec![rec], None).await.unwrap();

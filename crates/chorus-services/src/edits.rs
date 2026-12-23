@@ -3,7 +3,7 @@
 
 use chorus_domain::entity::Copy;
 use chorus_domain::id::Id;
-use chorus_store::{Actor, CreditRuleRow, Edit, Separate};
+use chorus_store::{Actor, CreditRuleRow, Edit, Separate, SeparateCopies};
 
 use crate::error::Result;
 use crate::services::{area, pass, pass_write, write};
@@ -28,6 +28,8 @@ impl Edits<'_> {
         fn edit(edit: &Edit, actor: &Actor) -> i64;
         /// Split what the scanner joined; (the old entity, the new one) as row ids.
         fn separate(what: &Separate, actor: &Actor) -> (i64, i64);
+        /// Split copies off that play another song; (the event, the new recording) as row ids.
+        fn separate_copies(what: &SeparateCopies, actor: &Actor) -> (i64, i64);
     }
 
     /// Apply several edits as `actor` in one transaction: all of them or none.

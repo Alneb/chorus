@@ -10,11 +10,16 @@
 //!
 //! Data that knows the file follows it (owner, session 010): plays of a moved copy, playlist
 //! entries and copy pins on a moved copy, and the words read from its file. Likes, ratings and the rest stay on the original.
+//! Copies that share a track are split in `separate_copies.rs`.
 
 use chorus_domain::entity::{Recording, Release, ReleaseGroup, Track};
 use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
 use serde_json::{Value, json};
+
+#[path = "separate_copies.rs"]
+mod copies;
+pub use copies::SeparateCopies;
 
 use super::edit::{Place, obj};
 use super::{Actor, Decision, Step};

@@ -167,7 +167,7 @@ pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use lyrics_say::{LyricsSay, MOST_MOVED_MS};
 pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, LinkCandidate, Linked, LookupAnswer, Mark, MarkEvent, MergeKind,
-    PlaylistEditRow, Separate, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
+    PlaylistEditRow, Separate, SeparateCopies, SettingEvent, SourceCounts, SourceLink, StoredSourceLink,
 };
 pub use namesake::MixedAlbum;
 pub use past_queue::PastQueue;

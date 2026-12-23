@@ -11,6 +11,7 @@
   import { ask } from "../lib/ui/ask.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import AnotherSong from "../lib/ui/tidy/AnotherSong.svelte";
   import ArtistPicture from "../lib/ui/tidy/ArtistPicture.svelte";
   import Changes from "../lib/ui/tidy/Changes.svelte";
   import Choose from "../lib/ui/tidy/Choose.svelte";
@@ -56,6 +57,17 @@
     reread();
     wasSplit(of.id, made.id);
     router.go({ page: "edit", of: { kind: "recording", id: made.id } });
+  }
+
+  /** The copy whose real song is being asked for. */
+  let another: Schemas["CopyUid"] | undefined = $state();
+
+  function parted(made: Schemas["RecordingUid"]): void {
+    if (of.kind !== "recording") return;
+    another = undefined;
+    reread();
+    wasSplit(of.id, made);
+    router.go({ page: "edit", of: { kind: "recording", id: made } });
   }
 
   async function origin(copy: Schemas["CopyUid"], provenance: Schemas["Provenance"]): Promise<void> {
@@ -105,7 +117,9 @@
               {#each e.copies as c (c.id)}
                 <li><span class="what"><span class="cut">{c.path ?? words(c.provider ?? "stream")}</span><small>{c.codec.toUpperCase()} · {clock(c.duration_ms)}</small></span>
                   <label><small>From</small> <select class="field" value={c.provenance} disabled={c.kind !== "local"} onchange={(x) => { const v = [...ORIGINS].find((o) => o === x.currentTarget.value); if (v !== undefined) notices.attempt(origin(c.id, v)); }}>
-                    {#each [...new Set([...ORIGINS, c.provenance])] as o (o)}<option value={o}>{words(o)}</option>{/each}</select></label></li>
+                    {#each [...new Set([...ORIGINS, c.provenance])] as o (o)}<option value={o}>{words(o)}</option>{/each}</select></label>
+                  {#if e.copies.length > 1}<button type="button" class="quiet small" aria-expanded={another === c.id} onclick={() => { another = another === c.id ? undefined : c.id; }}>That is another song</button>
+                    {#if another === c.id}<AnotherSong song={of.id} copy={c.id} artist={e.artist} done={parted} />{/if}{/if}</li>
               {/each}
             </ul>
           </fieldset>
