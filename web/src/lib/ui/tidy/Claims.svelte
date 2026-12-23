@@ -9,10 +9,14 @@
   import Load from "../Load.svelte";
   import Discogs from "./Discogs.svelte";
   import Lookup from "./Lookup.svelte";
+  import SideBySide from "./SideBySide.svelte";
   const { of, start }: { of: Ref; start: { title: string; artist: string } } = $props();
   const path = $derived({ kind: of.kind, id: of.id });
   let it: Schemas["EntitySources"] | undefined = $state.raw();
   let looking = $state(false);
+  let beside = $state(false);
+  /** The records of this edition that name its songs. */
+  const records = $derived(of.kind === "release" ? (it?.links ?? []).filter((l) => !l.blocked && l.record.kind === "release" && l.record.source !== "discogs").map((l) => l.record) : []);
 
   const load = async (): Promise<void> => { it = must(await api.GET("/api/metadata/{kind}/{id}/sources", { params: { path: untrack(() => path) } })); };
 
@@ -53,6 +57,10 @@
           <button type="button" class="quiet small" onclick={() => { notices.attempt(unlink(l.record.source)); }}>Not this one</button></li>
       {/each}
     </ul>
+    {#if of.kind === "release" && records.length > 0}
+      <button type="button" class="quiet" aria-expanded={beside} onclick={() => { beside = !beside; }}>Compare the songs</button>
+      {#if beside}{#key it}<SideBySide release={of.id} {records} />{/key}{/if}
+    {/if}
     {#if of.kind !== "release_group"}
       <button type="button" class="quiet" aria-expanded={looking} onclick={() => { looking = !looking; }}>Look it up…</button>
       {#if looking}<Lookup {of} {start} take={(r) => { notices.attempt(link(r)); }} />{/if}

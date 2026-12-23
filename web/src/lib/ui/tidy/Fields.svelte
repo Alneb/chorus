@@ -1,18 +1,8 @@
-<script lang="ts" module>
-  export interface Field {
-    key: string;
-    label: string;
-    now: string;
-    /** A choice of these instead of free text. */
-    of?: readonly string[];
-    hint?: string;
-  }
-</script>
-
 <script lang="ts">
   // A few values to correct. Only what changed is sent; emptied means "not set by hand".
   import { untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
+  import type { Field } from "../../editing";
   import { notices } from "../../notices.svelte";
   import { words } from "../../tidy";
   const { fields, save }: { fields: readonly Field[]; save: (changed: Record<string, string | null>) => Promise<void> } = $props();

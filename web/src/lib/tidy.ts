@@ -1,6 +1,6 @@
 // Words and small rules for the pages that correct the library.
-import type { Schemas } from "./api/client";
-import { album, group, profile, recording } from "./data";
+import { api, type Schemas } from "./api/client";
+import { album, group, must, profile, recording } from "./data";
 import { clock, count, provider, spelt } from "./format";
 import type { Known } from "./questions";
 import { href } from "./router.svelte";
@@ -56,6 +56,10 @@ const EVENTS: Partial<Record<Schemas["EventKind"], string>> = {
   credit_rule: "Set how artists are read", setting: "Changed a server setting", library_dir: "Changed a music folder", tag_write: "Wrote tags", file_move: "Moved a file",
 };
 export const event = (k: Schemas["EventKind"]): string => EVENTS[k] ?? words(k);
+
+/** A source's own record, asked now. */
+export const recordOf = async ({ source: from, kind, external_id }: Schemas["RecordRefDto"]): Promise<Schemas["RecordDto"]> =>
+  must(await api.GET("/api/metadata/records/{source}/{kind}/{external_id}", { params: { path: { source: from, kind, external_id } } }));
 
 /** What a reference is called and where it is shown. One merged into another is gone. */
 export async function named(ref: Ref): Promise<{ name: string; to: string }> {

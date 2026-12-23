@@ -17,6 +17,7 @@
   import { playlistKeys, sorts } from "./sorting.svelte";
   import { choiceLine } from "../view";
   import { prefs } from "../prefs.svelte";
+  import { says } from "../search";
   import { standing } from "../standing.svelte";
 
   const { me }: { me: Me } = $props();
@@ -29,8 +30,6 @@
   /** The playlist filter: open while typing, its words matched in any order. */
   let seeking = $state(false);
   let words = $state("");
-  const fold = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const matches = (p: Playlist): boolean => fold(words).split(/\s+/).every((w) => fold(p.name).includes(w));
   /** In the order the playlists' own page has. */
   const sorted = (of: readonly Playlist[]): Playlist[] => sorts.arrange("playlists", of, playlistKeys);
   /** A folder's name as people write it: `ListenBrainz_recommendations` reads "ListenBrainz recommendations". */
@@ -91,7 +90,7 @@
     <Load load={lists} last={playlists.last}>
       {#snippet children(all)}
         {#if words.trim() !== "" || !prefs.playlistFolders}
-          {#each sorted(all.playlists.filter(matches)) as p (p.id)}{@render list(p)}{:else}<p><small>No playlist is called that.</small></p>{/each}
+          {#each sorted(all.playlists.filter((p) => says(words, p.name))) as p (p.id)}{@render list(p)}{:else}<p><small>No playlist is called that.</small></p>{/each}
         {:else}
         {#each foldersIn(all.folders, null).filter((f) => listsWithin(all.folders, all.playlists, f.id).length > 0) as f (f.id)}{@render branch(all.folders, all.playlists, f)}{/each}
         {#each sorted(all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder))) as p (p.id)}{@render list(p)}{/each}

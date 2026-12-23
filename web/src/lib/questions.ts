@@ -1,6 +1,7 @@
 // What Tidy up asks, in plain words, and which questions are alike, so one answer can do for all of
 // them. The rules only: questions.test.ts.
 import type { Schemas } from "./api/client";
+import { SAME_LENGTH_MS } from "./besides.ts";
 
 /** What tells one kind of question from another. */
 type Review = Pick<Schemas["ReviewDto"], "kind" | "evidence">;
@@ -29,9 +30,6 @@ interface Sort {
   title: string;
   why: string;
 }
-
-/** Lengths this close are the same to the ear (the server's SAME_LENGTH_MS). */
-const SAME_LENGTH_MS = 2000;
 
 function said<K extends Schemas["Evidence"]["kind"]>(r: Review, kind: K): EvidenceOf<K> | undefined {
   return r.evidence.find((e): e is EvidenceOf<K> => e.kind === kind);

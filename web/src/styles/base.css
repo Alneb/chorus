@@ -219,7 +219,23 @@ input[type='search']::-webkit-search-cancel-button {
   padding: 10px 28px 28px;
 }
 
+/* One row of them that scrolls sideways. */
+.shelf {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 158px;
+  gap: 18px;
+  overflow-x: auto;
+  padding: 2px 28px 10px;
+  scrollbar-width: none;
+}
+
 @media (max-width: 720px) {
+  .shelf {
+    grid-auto-columns: 140px;
+    gap: 12px;
+    padding-inline: 18px;
+  }
   .grid {
     grid-template-columns: 1fr 1fr;
     gap: 16px 12px;

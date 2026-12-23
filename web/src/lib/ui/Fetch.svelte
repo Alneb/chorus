@@ -12,6 +12,7 @@
   import { notices } from "../notices.svelte";
   import { router } from "../router.svelte";
   import Icon from "./Icon.svelte";
+  import Ring from "./Ring.svelte";
   import { menu } from "./menu.svelte";
 
   interface Props {
@@ -69,10 +70,7 @@
   <button type="button" class="round" class:busy aria-label={busy ? `Downloading ${title}: ${said}` : `Download ${title}`}
     title={busy ? "Downloading" : `Download ${count(missing, "song")} to the server. Right click for the formats`} onclick={click} oncontextmenu={formats}>
     {#if busy}
-      <svg viewBox="0 0 36 36" width="26" height="26" aria-hidden="true" class:unknown={batch.total === 0}>
-        <circle cx="18" cy="18" r="15" /><circle class="far" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="{Math.max(6, share * 100)} 100" />
-        <path d="M18 11v12M13 18.5l5 5 5-5" />
-      </svg>
+      <Ring size={26} share={batch.total === 0 ? undefined : share} />
     {:else}<Icon name="get" size={24} />{/if}
   </button>
 {:else if batch.done > 0 && missing === 0}
@@ -81,29 +79,6 @@
 {#if said !== ""}<small role="status">{#if batch.failed > 0 && !busy}<a href="/downloads">{said}</a>{:else}{said}{/if}</small>{/if}
 
 <style>
-  svg {
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: 2.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  circle:not(.far) {
-    stroke: var(--hover);
-  }
-  .far {
-    rotate: -90deg;
-    transform-origin: center;
-    transition: stroke-dasharray 0.4s;
-  }
-  .unknown .far {
-    animation: turn 1.1s linear infinite;
-  }
-  @keyframes turn {
-    to {
-      rotate: 270deg;
-    }
-  }
   .in {
     display: grid;
     place-items: center;

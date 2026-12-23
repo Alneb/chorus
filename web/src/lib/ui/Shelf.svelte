@@ -51,15 +51,8 @@
     font-weight: 450;
   }
   .shelf {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 158px;
-    gap: 18px;
-    overflow-x: auto;
-    padding: 2px 28px 10px;
     scroll-padding-inline: 28px;
     scroll-snap-type: x proximity;
-    scrollbar-width: none;
   }
   .shelf > :global(*) {
     scroll-snap-align: start;
@@ -81,9 +74,6 @@
       margin: 0;
     }
     .shelf {
-      grid-auto-columns: 140px;
-      gap: 12px;
-      padding-inline: 18px;
       scroll-padding-inline: 18px;
     }
   }
