@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +40,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -319,7 +321,7 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
         val by = remember(song.id) { core.artistOf(song.id) }
         Text(song.artist, Modifier.basicMarquee().then(if (by == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Go to the artist") { leave(Place.Artist(by)) }), color = colours.soft, maxLines = 1)
         PlaysFrom(song, p)
-        val latin = asked<List<String?>>(song.id, emptyList()) { core.latin(listOf(song.title, song.artist)) }
+        val latin = key(song.id) { asked<List<String?>>(song.id, emptyList()) { core.latin(listOf(song.title, song.artist)) } }
         if (latin.any { it != null }) Text(
           listOf(latin[0] ?: song.title, latin[1] ?: song.artist).joinToString(" · "),
           Modifier.basicMarquee(), style = Type.small, color = colours.soft, maxLines = 1,
@@ -348,6 +350,23 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
         val tint = if (p.on != null) colours.accent else colours.soft
         Drawn(Glyph.DEVICE, null, size = 20.dp, tint = tint)
         Text(p.movingTo?.let { "Moving to $it…" } ?: p.on ?: "This phone", style = Type.small, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+      // The core doesn't tell of the timer: it is asked while the player is in sight.
+      val rest by produceState(core.resting()) {
+        while (true) {
+          delay(1_000)
+          value = core.resting()
+        }
+      }
+      rest?.let { left ->
+        Row(
+          Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Change the sleep timer", role = Role.Button) { menus.sleepTimer(core) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+          Arrangement.spacedBy(6.dp),
+          Alignment.CenterVertically,
+        ) {
+          Drawn(Glyph.HISTORY, "Sleep timer", size = 18.dp, tint = colours.accent)
+          Text(left, style = Type.small, color = colours.accent, maxLines = 1)
+        }
       }
       Press(Glyph.LYRICS, "Lyrics", { sheets.words.go(true) })
       Press(Glyph.QUEUE, "Queue", { sheets.queue.go(true) })
@@ -417,8 +436,8 @@ private fun Where(heard: Heard, song: Song) {
   val colours = LocalColours.current
   val length = song.durationMs.toLong()
   val now = position(heard)
-  // None for a stream: a plain bar then.
-  val levels = asked<ByteArray?>(song.id, null) { core.waveform(song.id) }?.takeIf { it.isNotEmpty() }
+  // None for a stream: a plain bar then. Never the song's before it, while the server is asked or can't be.
+  val levels = key(song.id) { asked<ByteArray?>(song.id, null) { core.waveform(song.id) } }?.takeIf { it.isNotEmpty() }
   // While a finger is on it, and until the core says it is there.
   var held by remember(song.id) { mutableStateOf<Float?>(null) }
   // The song may end under the finger: the next one's bar starts untouched, and is not moved by that finger.

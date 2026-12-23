@@ -19,7 +19,7 @@ use crate::discover::hits::Wished;
 use crate::discover::identify::{Identified, NotFound};
 use crate::error::{Result, ServiceError};
 use crate::guess::{best_guess, place};
-use crate::playlists::{EntryLookups, Finder, FoundEntry};
+use crate::playlists::{EntryLookups, Finder, FoundEntry, Looked};
 
 /// What the providers are asked: the text as submitted, with MusicBrainz's length where the
 /// scrobbler sent none. The album stays the submitted one: MusicBrainz's may be any compilation.
@@ -164,32 +164,19 @@ impl Scrobbles {
         pause: std::time::Duration,
     ) -> Result<EntryLookups> {
         let due = self.store.texts_to_look_up(retry, budget).await?;
-        let mut done =
-            EntryLookups { more: u32::try_from(due.len()).unwrap_or(u32::MAX) >= budget, ..EntryLookups::default() };
-        for (i, t) in due.iter().enumerate() {
-            if i > 0 {
-                tokio::time::sleep(pause).await;
-            }
-            if !chorus_providers::stream::budget::may_look() {
-                done.more = false;
-                break;
-            }
+        EntryLookups::pass(due, budget, pause, move |t| async move {
             match self.look_up(t.user, &t.key, &t.text, with).await {
-                Ok(FoundEntry::Plays { .. }) => done.found += 1,
-                // No source answers: the next pass tries again.
-                Ok(FoundEntry::NotFound(NotFound::NoProvider)) => {
-                    done.more = false;
-                    break;
-                }
-                Ok(FoundEntry::Unsure { .. } | FoundEntry::NotFound(_)) => {}
+                Ok(FoundEntry::Plays { .. }) => Ok(Looked::Found),
+                Ok(FoundEntry::NotFound(NotFound::NoProvider)) => Ok(Looked::NoProvider),
+                Ok(FoundEntry::Unsure { .. } | FoundEntry::NotFound(_)) => Ok(Looked::Nothing),
                 Err(e) => {
                     warn!(key = t.key.as_str(), error = %e, "looking up a listen's song failed");
                     self.note(t.user, &t.key, StreamLookup::Failed).await?;
+                    Ok(Looked::Nothing)
                 }
             }
-            done.tried += 1;
-        }
-        Ok(done)
+        })
+        .await
     }
 }
 

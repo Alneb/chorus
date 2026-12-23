@@ -111,19 +111,21 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   val album = place is Place.Album || place is Place.Edition
   val nav = LocalNav.current
   val menus = LocalMenus.current
-  var all by remember { mutableStateOf(false) }
+  var all by rememberSaveable { mutableStateOf(false) }
   var words by rememberSaveable { mutableStateOf("") }
   val shown = remember(page, words) { rows(page, words) }
   val core = model.core
   val artist = (place as? Place.Artist)?.id
-  val known = asked<List<Listed>>(place, emptyList()) { artist?.let { core.popular(it) }.orEmpty() }
-  val elsewhere = asked<List<Cards>>(place, emptyList()) { artist?.let { core.elsewhere(it) }.orEmpty() }
-  val near = asked<List<Card>>(place, emptyList()) { artist?.let { core.related(it) }.orEmpty() }
-  val full = asked<WholeAlbum?>(page, null) { (place as? Place.Album)?.let { core.wholeAlbum(it.id) } }
+  // Under this name what the server says of it is kept until one comes back.
+  val id = Screen.Open(place).text()
+  val known = asked<List<Listed>>(place, emptyList(), "popular $id") { artist?.let { core.popular(it) }.orEmpty() }
+  val elsewhere = asked<List<Cards>>(place, emptyList(), "elsewhere $id") { artist?.let { core.elsewhere(it) }.orEmpty() }
+  val near = asked<List<Card>>(place, emptyList(), "near $id") { artist?.let { core.related(it) }.orEmpty() }
+  val full = asked<WholeAlbum?>(page, null, "whole $id") { (place as? Place.Album)?.let { core.wholeAlbum(it.id) } }
   val whole = full?.songs.orEmpty()
-  val about = asked<About?>(place, null) { if (place is Place.Album || artist != null) core.about(place) else null }
-  val editions = asked<List<Edition>>(place, emptyList()) { (place as? Place.Album)?.let { core.editions(it.id) }.orEmpty() }
-  val wrote = asked<Heap?>(place, null) { artist?.let { core.wrote(it) } }
+  val about = asked<About?>(place, null, "about $id") { if (place is Place.Album || artist != null) core.about(place) else null }
+  val editions = asked<List<Edition>>(place, emptyList(), "editions $id") { (place as? Place.Album)?.let { core.editions(it.id) }.orEmpty() }
+  val wrote = asked<Heap?>(place, null, "wrote $id") { artist?.let { core.wrote(it) } }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, PaddingValues(bottom = 20.dp)) {
@@ -180,16 +182,38 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
             else -> song.artist
           },
           more = if (place is Place.Playlist) listOfNotNull(
-            page.entries.getOrNull(i)?.let { entry -> Choice(Glyph.CLOSE, "Remove from this playlist", group = Group.LAST) { model.takeOut(place.id, entry) } },
+            page.entries.getOrNull(i)?.let { entry -> Choice(Glyph.CLOSE, "Remove from this playlist", group = Group.LAST) { model.takeOut(place.id, entry, song.title) } },
           ) else emptyList(),
         )
       }
       if (shown.isEmpty() && words != "") item("no words") { Text("No song here has those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
       if (page.songs.isEmpty() && page.gaps.isEmpty()) {
-        item("none") { Text(if (page.smart) "No song meets its rules now." else "There are no songs here yet.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+        item("none") { NoSongs(place, page) }
       }
       full?.let { item("whole") { WholeLine(place, it) } }
       if (album) about?.let { item("about") { AboutIt(it) } }
+    }
+  }
+}
+
+/** A list without songs: how they come into it, and the way to them. */
+@Composable
+private fun NoSongs(place: Place, page: Page) {
+  val nav = LocalNav.current
+  val list = place is Place.Playlist
+  Column(Modifier.padding(GUTTER), Arrangement.spacedBy(12.dp)) {
+    Text(
+      when {
+        page.smart -> "No song meets its rules now."
+        list && page.mine -> "There are no songs here yet. The menu of a song, an album or an artist has “Add to a playlist”."
+        place == Place.Loved -> "There are no songs here yet. The heart beside what plays puts a song here."
+        else -> "There are no songs here yet."
+      },
+      color = LocalColours.current.soft,
+    )
+    if (list && page.mine) {
+      if (page.smart) Quiet("Change its rules", glyph = Glyph.SETTINGS) { nav.go(Screen.Aside(Side.RULES, (place as Place.Playlist).id)) }
+      else Quiet("Search for songs", glyph = Glyph.SEARCH) { nav.tab(Screen.Search) }
     }
   }
 }
@@ -232,11 +256,11 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   }
   if (record) {
     add(Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) })
-    add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden, group = Group.PLAY) { model.hide(place, !page.hidden) })
+    add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden, group = Group.PLAY) { model.hide(place, !page.hidden, page.title) })
   }
   if (record || place is Place.Edition) add(Choice(Glyph.ALBUMS, "Which files play", group = Group.PLAY) { menus.files(model, place, page.title) })
   ownChoice(page.songs) { model.own(place) }?.let(::add)
-  if (keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { model.keep(place, !page.kept) })
+  if (keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { menus.keeping(place, page, model) })
   if (record) {
     add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.LIBRARY) { model.star(place, !page.starred) })
     if (place is Place.Artist) add(Choice(Glyph.CLOSE, if (page.refused) "No longer hated" else "Hate this artist", fill = page.refused, group = Group.LIBRARY) { model.refuse(place.id, page.title, !page.refused) })
@@ -270,6 +294,12 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   )
 }
 
+/** Keep it on this phone, or no longer: what is here already goes only when that is meant, for getting it back takes the server and time. */
+private fun MenuHost.keeping(place: Place, page: Page, model: Model) {
+  if (!page.kept || page.here == 0u) model.keep(place, !page.kept)
+  else ask(Question.Sure("Remove ${page.title} from this phone?", "It stays in your library, and streams from the server.", "Remove") { model.keep(place, false) })
+}
+
 /** It can be kept on this phone as a whole. */
 private fun keepable(place: Place) = place is Place.Album || place is Place.Artist || place is Place.Playlist || place == Place.Loved
 
@@ -298,11 +328,20 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
       full?.takeIf { it.here < it.all }?.let { Text("${it.here} of ${songs(it.all.toInt())} on the server", style = Type.number, color = colours.soft) }
       val all = page.songs.size
       if (page.kept && page.here.toInt() < all) Text(if (LocalAway.current) "${page.here} of $all are here; the rest wait for your server" else "Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
-      Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).offset(x = (-12).dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+      // Close together: all of them fit beside the play button, on a narrow phone too.
+      Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
+        if (place is Place.Album || place is Place.Artist) Press(
+          Glyph.HEART,
+          if (place is Place.Album) "Love this album" else "Love this artist",
+          { model.star(place, !page.starred) },
+          fill = page.starred,
+          tint = if (page.starred) colours.accent else colours.ink,
+          state = if (page.starred) "On" else "Off",
+        )
         if (keepable(place)) Press(
           if (page.kept) Glyph.KEPT else Glyph.KEEP,
           if (page.kept) "Kept on this phone; tap to remove" else "Download to this phone",
-          { model.keep(place, !page.kept) },
+          { menus.keeping(place, page, model) },
           tint = if (page.kept) colours.accent else colours.ink,
           enabled = page.songs.isNotEmpty() || page.kept,
         )

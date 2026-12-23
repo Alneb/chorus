@@ -19,12 +19,12 @@ use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid, UserId};
 use chorus_domain::scope::{LibraryScope, StreamScope};
 use chorus_services::listing::{ListKind, ListSort, ListWish};
 use chorus_services::model::{
-    AlbumOrder, AlbumRow, ArtistRow, Editions, ListScope, PlaySource, RowSource, TrackOrder, TrackRow,
+    AlbumOrder, AlbumRow, ArtistRow, Editions, Hole, HoledAlbum, ListScope, PlaySource, RowSource, TrackOrder, TrackRow,
 };
 use chorus_wire::genres::YearDto;
 use chorus_wire::library::{
-    AlbumDto, AlbumPage, ArtistDto, ArtistPage, LookUpClientDto, LookUpDto, Page, SearchResult, SkipDto, TrackDto,
-    WaveformDto,
+    AlbumDto, AlbumPage, ArtistDto, ArtistPage, HoleDto, HoledAlbumDto, LookUpClientDto, LookUpDto, Page, SearchResult,
+    SkipDto, TrackDto, WaveformDto,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -366,6 +366,25 @@ pub async fn album_years(
 ) -> Result<Json<Vec<YearDto>>, ApiError> {
     let rows = state.svc().library().album_years().await.map_err(|e| store_err(&e))?;
     Ok(Json(rows.into_iter().map(|y| YearDto { year: y.year, albums: y.albums }).collect()))
+}
+
+/// The albums most of which is here as files, but not all: the fewest missing songs first.
+#[utoipa::path(get, path = "/api/library/holes", tag = "library", operation_id = "holed_albums",
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = Vec<HoledAlbumDto>)))]
+pub async fn holed_albums(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<Vec<HoledAlbumDto>>, ApiError> {
+    let rows = state.svc().library().holed_albums().await.map_err(|e| store_err(&e))?;
+    let urls = Urls::for_principal(&auth.principal);
+    let hole = |h: Hole| HoleDto { disc: h.disc, number: h.number, title: h.title };
+    let dto = |a: HoledAlbum| HoledAlbumDto {
+        album: album_dto(&state, &urls, &a.album),
+        have: a.have,
+        holes: a.holes.into_iter().map(hole).collect(),
+    };
+    Ok(Json(rows.into_iter().map(dto).collect()))
 }
 
 /// One album and its tracks.

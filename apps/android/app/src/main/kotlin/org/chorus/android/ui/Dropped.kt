@@ -52,3 +52,10 @@ fun dropped(lines: List<QueueLine>, index: Int): Drop? {
   val last = lines.take(index).lastOrNull { it is QueueLine.Row } as? QueueLine.Row
   return last?.let { Drop(what.entry, it.queued.entry, true) }
 }
+
+/** Where the song at `index` goes one place up (`by` -1) or down (1), without being dragged; `null` where it can't. */
+fun stepped(lines: List<QueueLine>, index: Int, by: Int): Drop? {
+  val rest = if (by < 0) lines.take(index) else lines.drop(index + 1)
+  if (rest.none { it.toCome() }) return null
+  return dropped(lines.toMutableList().apply { add(index + by, removeAt(index)) }, index + by)
+}

@@ -1,0 +1,64 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\", r.version, r.owned AS \"owned!: bool\",\n                  EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = r.id AND o.field = 'version') AS \"held!: bool\",\n                  (SELECT MIN(e.date_year) FROM track t JOIN release e ON e.id = t.release_id WHERE t.recording_id = r.id) AS \"year?: i64\"\n           FROM recording r WHERE ?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1))",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "version",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "name": "owned!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "owned"
+          }
+        }
+      },
+      {
+        "name": "held!: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "year?: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "2877d3f3b573cc01d126e95618ba5f8ab653945fabea5286b78d82abd8ca303e"
+}

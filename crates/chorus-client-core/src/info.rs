@@ -100,6 +100,8 @@ mod tests {
             }),
             links: vec![WebLinkDto { kind: "wikipedia".into(), url: url.into() }],
             picture: None,
+            members: vec![],
+            member_of: vec![],
         };
         assert_eq!(
             info_lines(&i, 12),
@@ -112,7 +114,7 @@ mod tests {
                 format!("wikipedia: {url}"),
             ]
         );
-        let none = InfoDto { mbid: None, text: None, links: Vec::new(), picture: None };
+        let none = InfoDto { mbid: None, text: None, links: vec![], picture: None, members: vec![], member_of: vec![] };
         assert!(info_lines(&none, 80)[0].starts_with("Nothing known yet"));
     }
 }

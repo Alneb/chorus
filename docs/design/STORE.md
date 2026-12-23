@@ -27,7 +27,7 @@ _Written in session 001 (2026-12-08), when the store and scanner first ran again
 | `scrobble.rs`, `links.rs`, `sink.rs`, `jobs.rs` | plays, listens and the listen outbox; link management and the MusicBrainz cache; scrobble accounts; outbox jobs other than listens |
 | `like.rs`, `rating.rs`, `mark.rs` | likes and stars; ratings and exclusions; the per-user journal of marks |
 | `copy_pin.rs`, `copy_rule.rs` | which copy plays: per-user pins and rules |
-| `playlist.rs`, `playlist_mirror.rs` | playlists (access checked here); what the file mirror needs |
+| `playlist.rs`, `playlist_create.rs`, `playlist_entry.rs`, `playlist_access.rs`, `playlist_folder.rs`, `playlist_mirror.rs` | playlists: listing, naming and deleting them; making and copying; their entries; who may do what, sharing and handing over; folders; what the file mirror needs |
 | `settings.rs`, `server_settings.rs` | per-user settings; server settings (journaled) |
 
 ## The one-file rule

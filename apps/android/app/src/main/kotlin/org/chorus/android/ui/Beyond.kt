@@ -46,12 +46,17 @@ import uniffi.chorus.Trouble
 
 // What the library doesn't hold, drawn the same on every page that shows it.
 
-/** Asked of the server once a page: until (or unless) it answers, `nothing`. */
+/** Asked of the server once a page: until (or unless) it answers, `nothing`; or what it said the last time, kept under
+ *  the name `keep`. */
 @Composable
-fun <T> asked(key: Any?, nothing: T, ask: suspend () -> T): T {
-  val got by produceState(nothing, key) {
+fun <T> asked(key: Any?, nothing: T, keep: String? = null, ask: suspend () -> T): T {
+  val answers = LocalModel.current.answers
+  val before = remember { keep?.let { answers.of<T>(it) } ?: nothing }
+  val got by produceState(before, key) {
     try {
-      value = ask()
+      val answer = ask()
+      value = answer
+      if (keep != null) answers.keep(keep, answer.takeIf { it != nothing })
     } catch (e: Trouble) {
       note("not told: ${e.said()}")
     }

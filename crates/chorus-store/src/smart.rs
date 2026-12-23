@@ -10,7 +10,7 @@ use chorus_domain::smart::{SmartRules, SongFacts};
 use chorus_domain::time::UnixMs;
 
 use crate::browse::u32_of;
-use crate::playlist::corrupt;
+use crate::playlist_entry::corrupt;
 use crate::{EntryFacts, NewEntry, Result, Store, StoreError, WriteTx};
 
 /// A smart playlist to fill.

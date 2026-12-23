@@ -289,6 +289,8 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `discover_related_artists` | `GET /api/discover/artists/{id}/related` | online | `related_artists` (most aren't in the library) [G-181] |
 | `discover_album` | `GET /api/discover/album` | online | `full_album` (every track, each with how it plays; `complete: false` means there may be more) [G-366] |
 | `discover_artist_songs` | `GET /api/discover/artist/songs` | online | `artist_songs` (what an artist is known for, at most ten) [G-446] |
+| `discover_artist_info` | `GET /api/discover/artist/info` | online | `found_artist_info` (a text about an artist the library doesn't have, and links) [G-373] |
+| `discover_album_info` | `GET /api/discover/album/info` | online | `found_album_info` (the same of an album) [G-373] |
 | `discover_artist` | `GET /api/discover/artist` | online | `full_artist` (every album, missing ones too) [G-366] |
 | `discover_find` | `POST /api/discover/find` | online | `find_song` (asks the providers; a person chooses when it is unsure) [G-366] |
 | `discover_save_album` | `POST /api/discover/save` | online | `save_album` (the server must read the album's list) [G-366] |
@@ -453,6 +455,7 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `composers` | `GET /api/composers` | online | `composers` |
 | `composer_tracks` | `GET /api/composers/{id}/tracks` | online | `composer_tracks` |
 | `album_years` | `GET /api/library/years` | online | `album_years` |
+| `holed_albums` | `GET /api/library/holes` | online | `holed_albums` |
 | `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
 | `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |

@@ -439,7 +439,7 @@ fun Menus(content: @Composable () -> Unit) {
         Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, song.title) },
         Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { question = Question.Which(song.title, place) },
         Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) },
-        Choice(Glyph.MINUS, if (song.hidden) "Back into shuffle" else "Keep out of shuffle", fill = song.hidden, group = Group.PLAY) { model.hide(place, !song.hidden) },
+        Choice(Glyph.MINUS, if (song.hidden) "Back into shuffle" else "Keep out of shuffle", fill = song.hidden, group = Group.PLAY) { model.hide(place, !song.hidden, song.title) },
         ownChoice(listOf(song)) { model.own(place) },
         keepChoice(song, model),
         Choice(Glyph.STAR, rated(song.stars.toInt()), fill = song.stars > 0u, group = Group.LIBRARY) { question = Question.Rate(song.title, place, song.stars.toInt()) },

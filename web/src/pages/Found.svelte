@@ -2,7 +2,7 @@
   // An album in full, wherever it is: every song, and one button that saves it.
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { fullAlbum } from "../lib/data";
+  import { foundAlbumInfo, fullAlbum } from "../lib/data";
   import { count, source, span } from "../lib/format";
   import { downloadAlbum, gathered, onFile, playListed, remembered, saveAlbum, type Listed } from "../lib/found";
   import { notices } from "../lib/notices.svelte";
@@ -12,6 +12,7 @@
   import { standing } from "../lib/standing.svelte";
   import { copyAddress } from "../lib/ui/actions";
   import { adding } from "../lib/ui/adding.svelte";
+  import About from "../lib/ui/About.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Fetch from "../lib/ui/Fetch.svelte";
   import Icon from "../lib/ui/Icon.svelte";
@@ -76,6 +77,7 @@
     </PageHead>
     <ListedSongs tracks={songs} cover={a.cover_url} />
     <p class="soft foot">{a.complete ? `Song list from ${source(a.list_from)}.` : "There may be more songs than these."}</p>
+    <Load extra load={() => fullAlbum(at).then((w) => foundAlbumInfo(w.at)).catch(() => foundAlbumInfo.last(a.at))} last={() => foundAlbumInfo.last(a.at)}>{#snippet children(info)}{#if info !== undefined}<About {info} />{/if}{/snippet}</Load>
   {/snippet}
 </Load>
 

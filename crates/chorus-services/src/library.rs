@@ -15,8 +15,8 @@ use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::cover::CoverUrl;
 use chorus_store::{
-    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, Keyset, ListScope, Materialised, MixCandidate, PlaySource,
-    TrackOrder, TrackRow, YearRow, Years, one_each,
+    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, HoledAlbum, Keyset, ListScope, Materialised, MixCandidate,
+    PlaySource, TrackOrder, TrackRow, YearRow, Years, one_each,
 };
 use tracing::warn;
 
@@ -49,6 +49,7 @@ impl Library<'_> {
         /// The streams whose audio is kept for good (loved, in a playlist, on a loved album).
         fn streams_to_keep() -> Vec<StreamRef>;
         fn album_years() -> Vec<YearRow>;
+        fn holed_albums() -> Vec<HoledAlbum>;
         fn albums_of_years(years: (i32, i32), editions: Editions, offset: u32, size: u32) -> Vec<AlbumRow>;
         /// Everyone who wrote a song here, by name.
         fn composers() -> Vec<ComposerRow>;

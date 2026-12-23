@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT max(day) AS \"day: i64\" FROM suggestion WHERE user_id = ? AND kind = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "day: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "e2b1b80572ecae8eea497a942de2975af533ce4e0f1fd1cc19670674449a4eeb"
+}

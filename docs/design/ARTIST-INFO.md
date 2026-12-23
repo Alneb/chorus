@@ -19,6 +19,22 @@ Everything is a claim, so the sources explorer (`M` in the TUI) shows it, a pers
 and "this match is wrong" takes it away: lifting the MusicBrainz link drops the Wikidata link it led
 to, that source's claims and the fetched pictures.
 
+## Outside the library
+
+The pages of artists and albums the library doesn't have show the same text and links [G-373]
+(`metadata/about.rs`, `whole/about.rs`), asked for when the page is open and after its albums or songs.
+
+- **Which of MusicBrainz's it is.** A MusicBrainz page says so. For another page MusicBrainz is asked
+  who it links the address to; else the one artist of that name credited on an album of the page (three
+  titles are tried); an album is the only one of its title, artist and kind. When two fit, nothing is
+  shown. The name alone never decides.
+- **Kept like the rest:** the records in `source_record` for 30 days; "nobody's" in `lookup_cache` for a
+  week, then longer.
+- **At most ten seconds.** After that the answer is 409 and the question goes on, so the next visit has
+  the text. A source that is down is 409 too, never "nothing is known".
+- **No streaming provider is asked:** of their pages only what was read in the last ten minutes is used.
+- **Nothing of Discogs** but the link MusicBrainz names.
+
 ## Decisions
 
 - **Off by default.** `--wikidata`, `--cover-art-archive` and `--fanart-key-file` each send ids of
@@ -40,9 +56,10 @@ to, that source's claims and the fetched pictures.
 |---|---|
 | `GET /api/library/artists/{id}/info` | `InfoDto`: `mbid`, `text`, `links`, `picture` (its `url` signed, under `/artist-image/{id}`) |
 | `GET /api/library/release-groups/{id}/info` | the same for an album, without a picture (it has its cover) |
+| `GET /api/discover/artist/info?at=`, `GET /api/discover/album/info?at=` | the same for any page of an artist or album, `picture` empty |
 | Subsonic `getArtistInfo`, `getArtistInfo2` | `biography`, `musicBrainzId`; an album's or song's id names its main artist |
 | Subsonic `getAlbumInfo`, `getAlbumInfo2` | `notes`, `musicBrainzId` |
-| client-core | `artist_info`, `release_group_info`, `info_lines` (wrapped lines for a text client) |
+| client-core | `artist_info`, `release_group_info`, `found_artist_info`, `found_album_info`, `info_lines` (wrapped lines for a text client) |
 | TUI | `g i` on an artist, an album or a song (its album) |
 | `chorusd metadata gather` | runs the background pass once |
 
