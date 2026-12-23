@@ -598,6 +598,11 @@ impl SyncEngine {
             Some(Doc::Edition(p)) => Some(p.edition.group),
             _ => None,
         };
+        if before.is_none() && now.is_none() {
+            // Hidden from this person, before and now. The album it was on may lead elsewhere by now, and nothing
+            // else would say so.
+            beside.extend(self.mirror.gone_groups().await?);
+        }
         for group in before.map(|p| p.edition.group).into_iter().chain(now).map(DocKey::Group) {
             beside.insert(group);
             beside.extend(self.mirror.referrers(group).await?.into_iter().filter(|k| matches!(k, DocKey::Artist(_))));

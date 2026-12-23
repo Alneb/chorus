@@ -71,7 +71,7 @@ pub struct GroupRow {
     pub mbid: Option<String>,
     /// Every edition is hidden.
     pub hidden: bool,
-    /// An edition is owned: the album is in the library's lists.
+    /// An edition is owned, one nobody hid when there is such: the album is in the library's lists.
     pub owned: bool,
     /// When the library first held it (its row was made: the first scan that found it).
     pub added: chorus_domain::time::UnixMs,
@@ -328,7 +328,7 @@ impl Store {
             r#"SELECT g.id AS "id!: i64" FROM release_group g
                JOIN release r ON r.id = COALESCE(g.default_release_id, (SELECT MIN(x.id) FROM release x WHERE x.release_group_id = g.id))
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
-               WHERE EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.owned = 1 AND (?3 OR v.hidden = 0))
+               WHERE EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.owned = 1 AND (v.hidden = 0 OR (?3 AND NOT EXISTS (SELECT 1 FROM release o WHERE o.release_group_id = g.id AND o.hidden = 0))))
                ORDER BY ra.text COLLATE NOCASE, g.uuid LIMIT ?1 OFFSET ?2"#,
             limit,
             offset,
@@ -442,7 +442,7 @@ impl Store {
         let (limit, all) = (i64::from(limit), hidden.include());
         let ids = sqlx::query_scalar!(
             r#"SELECT g.id AS "id!: i64" FROM release_group g
-               WHERE g.id > ?1 AND EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.owned = 1 AND (?3 OR v.hidden = 0))
+               WHERE g.id > ?1 AND EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.owned = 1 AND (v.hidden = 0 OR (?3 AND NOT EXISTS (SELECT 1 FROM release o WHERE o.release_group_id = g.id AND o.hidden = 0))))
                ORDER BY g.id LIMIT ?2"#,
             after,
             limit,
@@ -480,7 +480,8 @@ impl Store {
                       ifnull(CAST(substr(g.first_date, 1, 4) AS INTEGER), (SELECT MIN(r.date_year) FROM release r WHERE r.release_group_id = g.id)) AS "first_year?: i64",
                       (SELECT COUNT(*) FROM release r WHERE r.release_group_id = g.id AND (?2 OR r.hidden = 0)) AS "editions!: i64",
                       NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.hidden = 0) AS "hidden!: bool",
-                      EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.owned = 1) AS "owned!: bool"
+                      EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.owned = 1
+                                AND (r.hidden = 0 OR NOT EXISTS (SELECT 1 FROM release o WHERE o.release_group_id = g.id AND o.hidden = 0))) AS "owned!: bool"
                FROM release_group g LEFT JOIN release dr ON dr.id = g.default_release_id
                WHERE g.id IN (SELECT value FROM json_each(?1))"#,
             list,
