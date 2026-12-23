@@ -15,6 +15,7 @@
   import { openMenu } from "../lib/ui/actions";
   import { menu } from "../lib/ui/menu.svelte";
   import { yourItems } from "../lib/ui/you";
+  import { pageName } from "../lib/ui/pageName.svelte";
   import type { Me } from "../lib/session";
 
   const { me }: { me: Me } = $props();
@@ -53,7 +54,7 @@
 </script>
 
 <header>
-  <h1>{greeting}</h1>
+  <h1 {@attach pageName.is("Home")}>{greeting}</h1>
   {#if small.current}
     <!-- Phones have no side bar: settings, this device and signing out are reached from here. -->
     <button type="button" class="round" aria-label="Shuffle everything" onclick={() => { notices.attempt(mix()); }}><Icon name="shuffle" size={22} /></button>

@@ -10,6 +10,7 @@
   import { href } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Load from "../lib/ui/Load.svelte";
+  import { pageName } from "../lib/ui/pageName.svelte";
   type Recap = Schemas["ListenRecap"];
   interface Row { id: string; to: string; name: string; by: string; cover: string | null | undefined }
 
@@ -57,7 +58,7 @@
 
 <header>
   <a class="back" href="/stats">Statistics</a>
-  <h1>{called(time)}</h1>
+  <h1 {@attach pageName.is(`Statistics, ${called(time)}`)}>{called(time)}</h1>
   <!-- One year alone is the title already. -->
   {#if years.length > 1}<div role="group" aria-label="Year">{#each years as y (y)}{@render chip(String(y), y === time.year, { year: y, month: null })}{/each}</div>{/if}
   <div role="group" aria-label="Month">

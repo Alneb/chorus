@@ -12,6 +12,7 @@
   import KeepHere from "../lib/ui/KeepHere.svelte";
   import { openKept } from "../lib/ui/kept";
   import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
+  import { pageName } from "../lib/ui/pageName.svelte";
 
   let known: ReadonlyMap<string, Track> = $state.raw(new Map());
   let problem = $state("");
@@ -43,7 +44,7 @@
 </script>
 
 <header>
-  <h1>On this device</h1>
+  <h1 {@attach pageName.is("On this device")}>On this device</h1>
   {#if view !== undefined}<p class="soft">{view.line}</p>{/if}
 </header>
 <DownloadTabs />

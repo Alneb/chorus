@@ -24,6 +24,7 @@
   import KeySheet from "./lib/ui/KeySheet.svelte";
   import MenuHost from "./lib/ui/MenuHost.svelte";
   import CommandPalette from "./lib/ui/CommandPalette.svelte";
+  import { pageName } from "./lib/ui/pageName.svelte";
   import { palette } from "./lib/ui/palette.svelte";
   import NowPanel from "./lib/ui/NowPanel.svelte";
   import Alerts from "./lib/ui/Alerts.svelte";
@@ -145,7 +146,7 @@
 
 <svelte:window onkeydown={keys} onclick={router.follow} />
 <svelte:head>
-  <title>{player.playing && player.track !== undefined ? `${player.track.title} · ${player.track.artist}` : "chorus"}</title>
+  <title>{player.playing && player.track !== undefined ? `${player.track.title} · ${player.track.artist}` : pageName.text === "" ? "chorus" : `${pageName.text} · chorus`}</title>
 </svelte:head>
 
 <div class="shell" class:phone class:pane class:lines class:wide class:whole class:tinted={phone && playing} {@attach phone && playing && deep}>
@@ -196,6 +197,8 @@
     </div>
   {/if}
 </div>
+<!-- A page changes without a load, so a screen reader is told which one it is. -->
+<p class="spoken" aria-live="polite">{pageName.text}</p>
 <MenuHost />
 <CommandPalette />
 <KeySheet />
@@ -358,6 +361,13 @@
   }
   .lost a {
     text-decoration: underline;
+  }
+  .spoken {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
   .notice p {
     position: fixed;
