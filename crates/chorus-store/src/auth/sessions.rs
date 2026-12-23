@@ -95,13 +95,13 @@ impl WriteTx {
 
 impl Store {
     /// A live session by token hash: unexpired (sliding) and created after `created_after` (the
-    /// absolute lifetime).
+    /// absolute lifetime), of somebody who needn't sign in at the identity provider again first.
     pub async fn session(&self, hash: &[u8; 32], now_ms: i64, created_after: i64) -> Result<Option<SessionRow>> {
         let h = hash.as_slice();
         let r = sqlx::query!(
             r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS "disabled!: bool", u.generation, s.expires_at, s.last_used_at
                FROM session s JOIN user u ON u.id = s.user_id
-               WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ?"#,
+               WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ? AND u.paused_at IS NULL"#,
             h,
             now_ms,
             created_after

@@ -47,8 +47,8 @@ pub(crate) struct OidcArgs {
     #[arg(long, env = "CHORUS_OIDC_MEMBER_GROUP")]
     pub(crate) oidc_member_group: Option<String>,
     /// With --oidc-guest-group, everybody signs in at the IdP again after this many days: that is when chorus hears
-    /// of a changed group, and that somebody is gone. Until they do, their browsers are signed out and their apps
-    /// wait; then the same apps go on. 0: never.
+    /// of a changed group, and that somebody is gone. Until they do, their browsers and apps wait; then the same ones
+    /// go on. While the IdP can't be reached, nobody must. 0: never.
     #[arg(long, env = "CHORUS_OIDC_SIGN_IN_AGAIN_DAYS", default_value_t = 7)]
     pub(crate) oidc_sign_in_again_days: u32,
     /// Link a first OIDC login to an existing account with the same `preferred_username` (once
@@ -159,7 +159,7 @@ pub(crate) async fn follow_groups(
     store: &Store,
     deployment: &Deployment,
     idp: Option<&IdpDevice>,
-) -> anyhow::Result<Option<Duration>> {
+) -> anyhow::Result<Option<(Duration, String)>> {
     let (roles, again) = match (idp, deployment.proxy()) {
         (Some(d), _) => (Some(&d.policy.roles), d.policy.sign_in_again.map(|every| (every, d.issuer.as_str()))),
         (None, proxy) => (proxy.map(|p| &p.roles), None),
@@ -172,19 +172,18 @@ pub(crate) async fn follow_groups(
     let mut tx = store.write().await?;
     tx.start_following(follows).await?;
     tx.commit().await?;
-    Ok(again.map(|(after, _)| after))
+    Ok(again.map(|(after, issuer)| (after, issuer.to_owned())))
 }
 
-/// Hourly: who last signed in at the IdP longer than `after` ago must do so again.
-pub(crate) fn signing_in_again(api: Arc<ApiState>, after: Duration) -> Job {
+/// Who last signed in at the IdP longer than `after` ago must do so again. Looked at every few minutes, so that
+/// nobody waits long when the IdP goes down; it is asked only when somebody waits or is due.
+pub(crate) fn signing_in_again(api: Arc<ApiState>, after: Duration, issuer: String) -> Job {
     let after = i64::try_from(after.as_millis()).unwrap_or(i64::MAX);
-    Job::new("sign-ins that are due", Duration::from_secs(3600), move || {
-        let api = api.clone();
+    Job::new("sign-ins that are due", Duration::from_secs(300), move || {
+        let (api, issuer) = (api.clone(), issuer.clone());
         async move {
             let before = UnixMs(chorus_services::scrobble::now().0.saturating_sub(after));
-            let paused = api.svc().accounts().pause_unseen(before).await?;
-            if !paused.is_empty() {
-                tracing::info!(people = paused.len(), "must sign in at the identity provider again");
+            if api.svc().accounts().ask_to_sign_in_again(&issuer, before).await? {
                 // Open event sockets look at their rights again.
                 api.logouts.send_modify(|n| *n += 1);
             }

@@ -295,6 +295,46 @@ async fn the_guest_group_decides_at_every_login() {
     assert_eq!(library().await, StatusCode::OK);
 }
 
+/// The owner, 2026-12-13: "chorus should open even if authelia is down". Who is due signs in again only while the
+/// sign-in service answers this server; a client's word about it counts for nothing.
+#[tokio::test]
+async fn nobody_must_sign_in_again_while_the_identity_provider_is_down() {
+    let idp = common::fake_idp_with_tokens().await;
+    let dir = tempfile::tempdir().unwrap();
+    let db = store(dir.path()).await;
+    let state = Arc::new(state(db.clone(), dir.path(), Deployment::local(), false));
+    let app = router(state.clone());
+    let mut tx = db.write().await.unwrap();
+    let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
+    tx.link_identity(&idp.issuer, "sub-1", friend).await.unwrap();
+    tx.follow_groups(friend, None, true).await.unwrap();
+    tx.commit().await.unwrap();
+    let cookie = common::session(&db, friend).await;
+    let me = async || {
+        let r = Request::get("/api/me").header(header::COOKIE, &cookie).header("x-idp-down", "1");
+        call(&app, r.body(Body::empty()).unwrap()).await.0
+    };
+    let (later, down) = (chorus_domain::time::UnixMs(i64::MAX), "http://127.0.0.1:1");
+    let ask = async |issuer: &str| state.svc().accounts().ask_to_sign_in_again(issuer, later).await.unwrap();
+
+    assert!(!ask(down).await, "due, but nobody could sign in");
+    assert_eq!(me().await, StatusCode::OK);
+    assert!(ask(&idp.issuer).await, "it answers: now they are asked");
+    assert_eq!(me().await, StatusCode::UNAUTHORIZED);
+    assert!(!ask(&idp.issuer).await);
+    // It goes down while they wait: the same session goes on, and is asked once it answers again.
+    assert!(ask(down).await);
+    assert_eq!(me().await, StatusCode::OK);
+    assert!(ask(&idp.issuer).await);
+    assert_eq!(me().await, StatusCode::UNAUTHORIZED);
+    // Locked out by hand: down or not, they stay out.
+    let mut tx = db.write().await.unwrap();
+    tx.set_disabled(friend, true).await.unwrap();
+    tx.commit().await.unwrap();
+    ask(down).await;
+    assert_eq!(me().await, StatusCode::UNAUTHORIZED);
+}
+
 /// The proxy's groups are read at each request; who is a guest is stored, so that their apps follow.
 #[tokio::test]
 async fn the_proxys_groups_make_guests_too() {

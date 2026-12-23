@@ -1,14 +1,15 @@
 //! Rights that follow a person's groups at the identity provider (docs/design/AUTH.md §"Groups"): applied at each
 //! sign-in, and only to what the groups decide. chorus hears of a change there at the next sign-in, so with a
-//! guest group everybody signs in anew every few days ([`WriteTx::pause_unseen`]): until they do, their apps
-//! are refused; afterwards the same apps go on.
+//! guest group everybody signs in anew every few days ([`WriteTx::pause_unseen`]): until they do, their browsers
+//! and apps are refused; afterwards the same ones go on. Nobody waits while the provider can't be reached
+//! ([`WriteTx::let_go_on`]).
 
 use chorus_domain::change::Change;
 use chorus_domain::id::{Id, UserId};
 use chorus_domain::time::UnixMs;
 use chorus_domain::user::Standing;
 
-use crate::{Result, WriteTx};
+use crate::{Result, Store, WriteTx};
 
 /// What a person's groups decide; `None`: nothing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -36,6 +37,19 @@ pub struct Follows<'a> {
     pub guest: bool,
     /// People of this issuer sign in anew every few days.
     pub again_at: Option<&'a str>,
+}
+
+impl Store {
+    /// Whether anybody waits, or would have to: who the provider last let in at `before` or earlier.
+    pub async fn sign_ins_due(&self, before: UnixMs) -> Result<bool> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM user
+                            WHERE paused_at IS NOT NULL OR (confirmed_at <= ? AND disabled_at IS NULL))",
+        )
+        .bind(before.0)
+        .fetch_one(self.reader())
+        .await?)
+    }
 }
 
 impl WriteTx {
@@ -113,23 +127,27 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Who the provider last let in at `before` or earlier: their browser sessions end and their apps wait until
-    /// they sign in again. Nothing is revoked.
+    /// Who the provider last let in at `before` or earlier waits until they sign in again. Nothing is deleted or
+    /// revoked: sessions and keys are refused meanwhile, and addresses signed for their sessions die.
     pub async fn pause_unseen(&mut self, before: UnixMs) -> Result<Vec<UserId>> {
         let now = self.now().0;
         let ids: Vec<i64> = sqlx::query_scalar(
-            "UPDATE user SET paused_at = ?1
+            "UPDATE user SET paused_at = ?1, generation = generation + 1
              WHERE confirmed_at <= ?2 AND paused_at IS NULL AND disabled_at IS NULL RETURNING id",
         )
         .bind(now)
         .bind(before.0)
         .fetch_all(self.conn())
         .await?;
-        let paused: Vec<UserId> = ids.into_iter().map(Id::from_raw).collect();
-        for user in &paused {
-            self.logout_user(*user).await?;
-        }
-        Ok(paused)
+        Ok(ids.into_iter().map(Id::from_raw).collect())
+    }
+
+    /// The provider can't be reached, so nobody could sign in: whoever waits goes on, with the sessions and apps
+    /// they had. An account an administrator locked out stays out. How many waited.
+    pub async fn let_go_on(&mut self) -> Result<u64> {
+        let done =
+            sqlx::query("UPDATE user SET paused_at = NULL WHERE paused_at IS NOT NULL").execute(self.conn()).await?;
+        Ok(done.rows_affected())
     }
 }
 
@@ -220,5 +238,24 @@ mod tests {
 
         follow(&store, friend, None, Some(false)).await;
         assert!(store.device_by_key_hash(&[7; 32]).await.unwrap().is_some(), "the same app goes on");
+        assert!(store.session(&[1; 32], 0, i64::MIN).await.unwrap().is_some(), "and the same browser");
+        assert!(!store.sign_ins_due(UnixMs(0)).await.unwrap());
+
+        // Waiting while the provider goes down: let on, all but who is locked out.
+        let mut tx = store.write().await.unwrap();
+        tx.pause_unseen(UnixMs(i64::MAX)).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(store.sign_ins_due(UnixMs(0)).await.unwrap(), "somebody waits");
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.let_go_on().await.unwrap(), 1);
+        tx.commit().await.unwrap();
+        assert!(store.device_by_key_hash(&[7; 32]).await.unwrap().is_some());
+        let mut tx = store.write().await.unwrap();
+        tx.pause_unseen(UnixMs(i64::MAX)).await.unwrap();
+        tx.set_disabled(friend, true).await.unwrap();
+        tx.let_go_on().await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(store.user_by_id(friend).await.unwrap().unwrap().disabled, "locked out stays locked out");
+        assert!(store.session(&[1; 32], 0, i64::MIN).await.unwrap().is_none());
     }
 }
