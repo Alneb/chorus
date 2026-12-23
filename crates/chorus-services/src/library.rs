@@ -32,6 +32,9 @@ use crate::transcode::{SourceKey, Transcoder};
 /// New songs a guest may open in an hour; those they had don't count.
 pub const GUEST_SONGS_AN_HOUR: u64 = 60;
 
+/// Held from counting a guest's songs to adding one: asked for all at once, they are counted all the same.
+static COUNTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 area!(
     /// Browse reads and media delivery.
     Library,
@@ -113,6 +116,7 @@ impl Library<'_> {
         guest: UserId,
     ) -> Result<Materialised> {
         let song = guest_song(key, hit, now)?;
+        let _counting = COUNTING.lock().await;
         let known = self.store.guest_has(guest, &open_hit(key, hit, now)?.stream).await?;
         let hour_ago = UnixMs(now.0 - 3_600_000);
         if !known && self.store.guest_songs_since(guest, hour_ago).await? >= GUEST_SONGS_AN_HOUR {

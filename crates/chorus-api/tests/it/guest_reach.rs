@@ -13,6 +13,7 @@ use chorus_domain::entity::{Recording, Track};
 use chorus_domain::id::{Id, UserId};
 use chorus_domain::user::UserName;
 use chorus_services::discover::{Canned, Discover, StreamCache};
+use chorus_services::library::GUEST_SONGS_AN_HOUR;
 use chorus_store::testutil::{add_file, file};
 use chorus_store::{Actor, Decision, MergeKind, Store};
 use http_body_util::BodyExt;
@@ -195,6 +196,26 @@ async fn a_playlists_history_names_songs_as_the_guest_found_them() {
     assert_eq!(said().await, [(json!("moved"), found.clone()), (json!("added"), found.clone())]);
     w.ok(&w.guest, "POST", &format!("{mine}/entries/remove"), Some(json!({"entries": [first]}))).await;
     assert_eq!(said().await[0], (json!("removed"), found));
+}
+
+/// The hour's songs are counted one by one, also when all are asked for at the same moment.
+#[tokio::test]
+async fn a_guests_songs_are_counted_when_asked_for_all_at_once() {
+    let many = GUEST_SONGS_AN_HOUR + 10;
+    let named: Vec<_> = (0..many).map(|n| (format!("heapsong{n:03}"), format!("Heap song {n:03}"))).collect();
+    let songs: Vec<_> = named.iter().map(|(id, title)| (id.as_str(), title.as_str(), "Many Songs", 200)).collect();
+    let w = World::of(&songs).await;
+    let mut hits = Vec::new();
+    for (_, title) in &named {
+        hits.push(w.hit(&w.guest, title).await);
+    }
+    let asked = hits.into_iter().map(|hit| w.ask(&w.guest, "POST", "/api/discover/materialise", Some(hit)));
+    let answers = futures_util::future::join_all(asked).await;
+    let count = |s: StatusCode| answers.iter().filter(|(status, _)| *status == s).count();
+    assert_eq!(
+        (count(StatusCode::OK), count(StatusCode::CONFLICT)),
+        (usize::try_from(GUEST_SONGS_AN_HOUR).unwrap(), 10)
+    );
 }
 
 /// A song that is here since somebody played it plays for a guest without saying so, or since when.
