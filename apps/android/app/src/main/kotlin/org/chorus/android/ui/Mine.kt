@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -29,88 +28,17 @@ import kotlinx.coroutines.withContext
 import org.chorus.android.Model
 import org.chorus.android.said
 import uniffi.chorus.Change
-import uniffi.chorus.CopyRules
 import uniffi.chorus.Place
 import uniffi.chorus.Scrobbler
 import uniffi.chorus.Scrobblers
-import uniffi.chorus.Setting
-import uniffi.chorus.Settings
-import uniffi.chorus.SoundChoice
 import uniffi.chorus.Trouble
 
-/** The settings the server keeps: the same on every device, but for this phone's own quality. */
-@Composable
-fun ServerSettings() {
-  val model = LocalModel.current
-  Answered({ model.core.settings() }, "Reading your settings…", "settings") { read, _ ->
-    var now by remember(read) { mutableStateOf(read) }
-    Chosen(now) { to -> model.attempt { now = model.core.changeSetting(to).also { model.answers.keep("settings", it) } } }
-    Files()
-  }
-}
-
-/** How this phone sounds; it needs no server. */
-@Composable
-fun SoundSettings() {
-  val model = LocalModel.current
-  var now by remember { mutableStateOf(model.core.sound()) }
-  val s = now ?: return
-  fun choose(to: SoundChoice) = model.attempt { now = model.core.changeSound(to) }
-  Column(Modifier.padding(horizontal = GUTTER)) {
-    Text("Sound", Modifier.padding(top = 18.dp), style = Type.heading)
-    Text("For what plays on this phone.", style = Type.small, color = LocalColours.current.soft)
-    Choose("Loudness", s.levels, s.level.toInt()) { choose(SoundChoice.Level(it.toUInt())) }
-    Choose("Songs run into each other", s.crossfades, s.crossfade.toInt()) { choose(SoundChoice.Crossfade(it.toUInt())) }
-    Choose("Equalizer", s.equalisers, s.equaliser.toInt()) { choose(SoundChoice.Equaliser(it.toUInt())) }
-    Choose("Speed", s.speeds, s.speed.toInt()) { choose(SoundChoice.Speed(it.toUInt())) }
-  }
-}
-
-/** Which file plays when a song has several. */
-@Composable
-private fun Files() {
-  val model = LocalModel.current
-  Answered({ model.core.copyRules(null) }, "Reading your rules…", "copy rules") { read, _ ->
-    var now by remember(read) { mutableStateOf(read) }
-    fun change(work: suspend () -> CopyRules) = model.attempt { now = work().also { model.answers.keep("copy rules", it) } }
-    Column(Modifier.padding(horizontal = GUTTER)) {
-      Choose("When a song has several files", now.choices, now.now.toInt()) { change { model.core.setCopyRule(null, it.toUInt()) } }
-      now.narrower.forEach { r ->
-        Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-          Column(Modifier.weight(1f)) {
-            Text(r.name, style = Type.strong)
-            Text(r.note, style = Type.small, color = LocalColours.current.soft)
-          }
-          Quiet("Remove") { change { model.core.dropCopyRule(r.id) } }
-        }
-      }
-    }
-  }
-}
-
-/** The same for one album or artist, over the rule for everything. */
+/** Which file of a song plays, for one album or artist: over the rule for everything in the settings. */
 fun MenuHost.files(model: Model, place: Place, name: String) = model.attempt {
   val rules = model.core.copyRules(place)
   withContext(Dispatchers.Main) {
     val choices = listOf("As for everything") + rules.choices.drop(1)
     pick("Which files play", choices, rules.now.toInt(), { model.attempt { model.core.setCopyRule(place, it.toUInt()) } }, name)
-  }
-}
-
-@Composable
-private fun Chosen(s: Settings, set: (Setting) -> Unit) {
-  Column(Modifier.padding(horizontal = GUTTER)) {
-    Text("How music is sent", Modifier.padding(top = 18.dp), style = Type.heading)
-    Text("Lower quality loads less. Songs kept on this phone stay as they are.", style = Type.small, color = LocalColours.current.soft)
-    Choose("On Wi-Fi", s.qualities, s.wifi.toInt()) { set(Setting.Wifi(it.toUInt())) }
-    Choose("On mobile data", s.qualities, s.mobile.toInt()) { set(Setting.Mobile(it.toUInt())) }
-    Choose("On this phone only", listOf("As above") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }
-    Text("Playing", Modifier.padding(top = 18.dp), style = Type.heading)
-    Choose("Shuffle", s.shufflers, s.shuffler.toInt()) { set(Setting.Shuffler(it.toUInt())) }
-    Toggle("Go on when the queue ends", "Songs like the last one follow it.", s.goOn) { set(Setting.GoOn(it)) }
-    Toggle("Show what I hid", "Hidden songs, albums and artists stay in the lists.", s.showHidden) { set(Setting.ShowHidden(it)) }
-    Toggle("ListenBrainz’s weekly playlists", "They appear among your playlists.", s.weeklies) { set(Setting.Weeklies(it)) }
-    Toggle("Download what I love", "The server gets the file of a streamed song you love.", s.loveOwns) { set(Setting.LoveOwns(it)) }
   }
 }
 
