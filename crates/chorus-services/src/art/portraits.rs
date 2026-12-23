@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use chorus_domain::entity::Artist;
 use chorus_domain::id::Id;
 use chorus_domain::source::Source;
-use chorus_store::{NewPicture, PictureOf, Store};
+use chorus_store::{KeptPicture, NewPicture, PictureOf, Store};
 use tracing::{info, warn};
 
 use super::{ArtCache, Kept, sidecar};
@@ -54,9 +54,10 @@ pub async fn beside(store: &Store, art: &ArtCache) -> Result<u32> {
         if bytes.len() > LARGEST {
             continue;
         }
-        // Kept already, from here or from a source that has the same one.
+        // Kept already, from here or as a person's choice. One a service gave is the folder's from now on.
         let hash = blake3::hash(&bytes).to_hex();
-        if store.pictures(PictureOf::Artist(artist)).await?.iter().any(|p| p.hash == hash.as_str()) {
+        let own = |p: &KeptPicture| p.hash == hash.as_str() && matches!(p.source, Source::Sidecar | Source::User);
+        if store.pictures(PictureOf::Artist(artist)).await?.iter().any(own) {
             continue;
         }
         let Some(kept) = art.keep(&bytes).await else { continue };
@@ -144,6 +145,15 @@ mod tests {
         assert_eq!(shown().await, Some(Source::User), "a person's goes first");
         assert!(unchoose(&store, artist).await.unwrap() && !unchoose(&store, artist).await.unwrap());
         assert_eq!(shown().await, Some(Source::Sidecar));
+
+        // The next one is a picture a service has too.
+        let Some(kept) = art.keep(&png(40)).await else { panic!("a picture") };
+        write(&store, async |tx| tx.put_picture(of, Source::Fanart, &plain(&kept)).await).await.unwrap();
+        std::fs::write(lib.join("Burial/Artist.PNG"), png(40)).unwrap();
+        assert_eq!(beside(&store, &art).await.unwrap(), 1);
+        let first = store.pictures(of).await.unwrap().swap_remove(0);
+        assert_eq!(first.hash, blake3::hash(&png(40)).to_hex().as_str(), "the one in the folder now");
+        assert_eq!(beside(&store, &art).await.unwrap(), 0);
 
         std::fs::remove_file(lib.join("Burial/Artist.PNG")).unwrap();
         assert_eq!((beside(&store, &art).await.unwrap(), shown().await), (1, None), "gone from the folder");

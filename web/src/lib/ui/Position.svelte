@@ -7,6 +7,16 @@
   /** `edge`: a thin line along the player's edge, whose times stand elsewhere (`drag` is theirs to read).
    *  While dragging, the thumb follows the hand and the song plays on. */
   let { tall = false, edge = false, drag = $bindable() }: { tall?: boolean; edge?: boolean; drag?: number | undefined } = $props();
+  /** The song that was playing when the thumb was taken: another one that began since is not moved by that hand. */
+  let taken: string | undefined;
+  function hold(to: number): void {
+    taken ??= id;
+    if (taken === id) drag = to;
+  }
+  function drop(to?: number): void {
+    if (to !== undefined && (taken ?? id) === id) player.seek(to);
+    taken = drag = undefined;
+  }
   const at = $derived(drag ?? player.position);
   const share = $derived(player.duration === 0 ? 0 : Math.min(100, (at / player.duration) * 100));
   /** Few enough bars that each one can be seen on a phone; the server sends two hundred levels. */
@@ -16,6 +26,7 @@
   $effect(() => {
     const of = id;
     levels = [];
+    drag = undefined;
     if (of === undefined || edge) return;
     waveform(of).then(
       (w) => {
@@ -55,11 +66,9 @@
     disabled={player.track === undefined}
     aria-label="Position"
     aria-valuetext="{clock(at)} of {clock(player.duration)}"
-    oninput={(e) => (drag = e.currentTarget.valueAsNumber)}
-    onchange={(e) => {
-      player.seek(e.currentTarget.valueAsNumber);
-      drag = undefined;
-    }}
+    oninput={(e) => { hold(e.currentTarget.valueAsNumber); }}
+    onchange={(e) => { drop(e.currentTarget.valueAsNumber); }}
+    onpointerup={() => { setTimeout(drop); /* let go where it was taken: no change is told */ }}
   />
   </div>
   {#if !edge}<span>{clock(player.duration)}</span>{/if}

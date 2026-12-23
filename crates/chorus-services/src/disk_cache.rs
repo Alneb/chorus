@@ -177,6 +177,11 @@ impl Budget {
         self.walk().await;
     }
 
+    /// Entries came or went by another way than [`Self::added`]: the true total, trimmed. Blocking (a walk).
+    pub fn recount(&self) {
+        self.used.store(trim(&self.dir, self.limit(), self.what), Ordering::Relaxed);
+    }
+
     /// Walk once (trimming if needed) and take the true total.
     async fn walk(&self) {
         let (dir, limit, what) = (self.dir.clone(), self.limit(), self.what);

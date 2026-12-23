@@ -78,7 +78,11 @@ pub enum ConnectError {
 /// A position worth saving to the store (pauses, handoffs, a player leaving), so resuming after
 /// a restart starts near where the user was.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SavePosition(pub u64);
+pub struct SavePosition {
+    pub ms: u64,
+    /// The entry it is a place in, when the player said it: written later, the queue may be at another.
+    pub entry: Option<EntryId>,
+}
 
 /// How a connection ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -288,11 +292,16 @@ impl Room {
         self.devices.get(&id).map(|d| d.name.clone()).unwrap_or_default()
     }
 
+    /// Where the player is now.
+    fn place(&self, now: UnixMs) -> SavePosition {
+        SavePosition { ms: self.heard.position(now), entry: self.heard.entry }
+    }
+
     /// Hold the position where it is now, not playing.
     fn rest_at(&mut self, now: UnixMs) -> SavePosition {
-        let position_ms = self.heard.position(now);
-        self.heard = Heard { playing: false, position_ms, at: now, paused: now, ..self.heard };
-        SavePosition(position_ms)
+        let place = self.place(now);
+        self.heard = Heard { playing: false, position_ms: place.ms, at: now, paused: now, ..self.heard };
+        place
     }
 
     // ---- what happens ----
@@ -366,7 +375,7 @@ impl Room {
         let paused = if paused_now || said.playing { now } else { self.heard.paused };
         self.heard = Heard { volume: said.volume.or(self.heard.volume), paused, ..said };
         self.tell_player(now);
-        paused_now.then_some(SavePosition(said.position_ms))
+        paused_now.then_some(SavePosition { ms: said.position_ms, entry: said.entry })
     }
 
     fn claim(&mut self, who: EndpointId, now: UnixMs) {
@@ -413,9 +422,10 @@ impl Room {
             }
             return Ok(None);
         }
-        let position_ms = if self.session.is_idle() { asked.position_ms } else { self.heard.position(now) };
-        self.hand(by, to, Asked { position_ms, ..asked }, now);
-        Ok(Some(SavePosition(position_ms)))
+        let save =
+            if self.session.is_idle() { SavePosition { ms: asked.position_ms, entry: None } } else { self.place(now) };
+        self.hand(by, to, Asked { position_ms: save.ms, ..asked }, now);
+        Ok(Some(save))
     }
 
     /// Ask `to` to play on from where `asked` says.
@@ -462,7 +472,7 @@ impl Room {
     /// A device's connection ended.
     fn departed(&mut self, id: EndpointId, how: Departure, now: UnixMs) -> Option<SavePosition> {
         let was_player = self.session.player().is_some_and(|s| s.who == id);
-        let save = was_player.then(|| SavePosition(self.heard.position(now)));
+        let save = was_player.then(|| self.place(now));
         if self.session.moving_to().is_some_and(|s| s.who == id) {
             self.no_answer(now);
         }
@@ -482,8 +492,12 @@ impl Room {
     fn forget(&mut self, id: EndpointId, at: UnixMs) {
         self.devices.remove(&id);
         self.owed.take_if(|o| o.to == id);
+        let played = self.session.player().is_some_and(|s| s.who == id);
         if self.session.gone(id, at) == Gone::Player {
             self.starting = None;
+        }
+        // Also while a handoff goes on without it: nobody's position runs on.
+        if played {
             self.rest_at(at);
             self.tell_player(at);
         }
@@ -519,7 +533,7 @@ impl Room {
             let (device, playing) = (self.name(id), self.heard.playing);
             self.forget(id, since);
             if player {
-                save = Some(SavePosition(self.heard.position_ms));
+                save = Some(SavePosition { ms: self.heard.position_ms, entry: self.heard.entry });
                 if playing {
                     self.broadcast(&ConnectOut::Failed { failure: ConnectFailure::PlayerLost { device } });
                 }
@@ -636,7 +650,7 @@ impl Hub {
                 room.claim(who, now);
                 room.heard = Heard { playing: true, position_ms, at: now, entry, volume: None, speed, paused: now };
                 room.tell_player(now);
-                Ok(Some(SavePosition(position_ms)))
+                Ok(Some(SavePosition { ms: position_ms, entry }))
             }
             ClientMsg::Ack { epoch } => {
                 let who = room.speaker(conn)?;

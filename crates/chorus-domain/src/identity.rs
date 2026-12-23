@@ -278,6 +278,11 @@ fn together(a: &[Placement], b: &[Placement]) -> Together {
     found
 }
 
+/// Two tracks of one release, which are one only when something besides their names says so.
+pub fn two_tracks<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
+    together(&a.releases, &b.releases) == Together::Apart
+}
+
 /// The same kind of take. A plain title on live albums only is a live take, whose other source may say
 /// so in the title (rule 6).
 fn same_version<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {

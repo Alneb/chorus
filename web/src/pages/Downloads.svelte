@@ -132,7 +132,7 @@
         </section>
       {/if}
       {#if now === undefined && all.items.length === 0}
-        <p class="soft empty">Nothing was downloaded yet. A streamed song, album or playlist has “Download” in its menu: it becomes files in the library.</p>
+        <p class="soft empty">Nothing was downloaded yet. A streamed song, album or playlist has “Download to the server” in its menu: it becomes files in the library.</p>
       {/if}
     </div>
     {#if done.length > 0}

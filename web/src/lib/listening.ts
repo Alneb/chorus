@@ -36,10 +36,10 @@ export async function week(): Promise<Week> {
   return { days, total: recent.length, most, whole: listens.length < 500 || recent.length < listens.length };
 }
 
-export function days(listens: readonly Listen[]): [string, Listen[]][] {
+export function days(listens: readonly Listen[], now = Date.now()): [string, Listen[]][] {
   const out = new Map<string, Listen[]>();
   for (const l of listens) {
-    const name = day(l.at);
+    const name = day(l.at, now);
     const of = out.get(name);
     if (of === undefined) out.set(name, [l]);
     else of.push(l);

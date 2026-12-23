@@ -58,6 +58,8 @@ use crate::services::Services;
 const PURPOSE: &str = "wanted-song";
 /// How long a page waits for a provider's search when nobody else knows the album.
 const SEARCH_WAIT: Duration = Duration::from_secs(3);
+/// How many mixed albums are asked about in one pass: other programs ask from the same address.
+const PART_AT_ONCE: usize = 5;
 /// How long a page of ours waits for a metadata source. The question goes on after that, and its
 /// answer is there the next time.
 const SOURCE_WAIT: Duration = Duration::from_secs(3);
@@ -437,7 +439,7 @@ impl Whole<'_> {
     /// listing for each at a time; without an answer nothing is changed or remembered.
     pub async fn part_mixed(&self) -> Result<u32> {
         let mut left = 0;
-        for mixed in self.store.mixed_albums().await? {
+        for mixed in self.store.mixed_albums().await?.into_iter().take(PART_AT_ONCE) {
             let Some(found) = self.unasked(&mixed).await? else { continue };
             let done = match found {
                 Some(at) => {
@@ -531,7 +533,7 @@ impl Whole<'_> {
     /// Put an album's own songs at their place in the list, and take out those a person hid. Returns
     /// the songs the list lacks.
     fn settle_ours(&self, ours: Ours, listed: &Listed, here: &mut Here) -> Vec<FullTrack> {
-        let elsewhere: HashSet<RecordingId> = here.rows.values().map(|row| row.recording).collect();
+        let mut elsewhere: HashSet<RecordingId> = here.rows.values().map(|row| row.recording).collect();
         let facts = ours.query.tracks;
         let mut songs: Vec<Option<Mine>> = ours.songs.into_iter().map(Some).collect();
         for pair in align(&facts, &listed.facts()).pairs {
@@ -544,6 +546,8 @@ impl Whole<'_> {
                 Some(Mine::Gone) | None => {}
             }
         }
+        // Another song of ours may have taken the place one had.
+        elsewhere.retain(|song| here.rows.values().any(|row| row.recording == *song));
         let left = facts.iter().zip(songs).filter_map(|(song, mine)| match mine? {
             Mine::Plays(row) if elsewhere.contains(&row.recording) => None,
             Mine::Plays(row) => Some(full_track(song, listed, PlayWith::Ours(row))),
@@ -893,5 +897,29 @@ mod tests {
         assert_eq!(Services::new(&store).whole(&discover, None, &art, &key).part_mixed().await.unwrap(), 2);
         let left: Vec<_> = store.album_tracks(album).await.unwrap().into_iter().map(|t| t.title).collect();
         assert_eq!(left, ["Archangel", "Near Dark"]);
+    }
+
+    /// Another song of ours takes its place on the list: it stands after the list then, it doesn't go.
+    #[tokio::test]
+    async fn a_song_whose_place_was_taken_stays_on_the_page() {
+        let (store, dir) = store().await;
+        add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
+        let (_, dark) = add_file(&store, &file("a/2.mp3", "Near Dark", 2, Codec::Mp3)).await;
+        let row = store.track(dark).await.unwrap().unwrap();
+        let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+        let key = ServerKey::load_or_create(&dir.path().join("key")).unwrap();
+        let nobody = Discover::none();
+        let whole = Services::new(&store).whole(&nobody, None, &art, &key);
+        let album = row.album_id;
+        let facts = store.release_facts(album.raw()).await.unwrap().unwrap();
+        let mut listed = Listed::ours(&facts.query.facts);
+        listed.tracks = vec![(facts.query.tracks[0].clone(), None)];
+        let ours = whole.ours(album, facts).await.unwrap();
+        // The list's one song had an ISRC of the other one.
+        let mut here = Here::default();
+        here.rows.insert(0, row);
+        let after = whole.settle_ours(ours, &listed, &mut here);
+        assert_eq!(here.rows[&0].title, "Archangel");
+        assert_eq!(after.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["Near Dark"]);
     }
 }

@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 63 | 8 | 0 | 71 |
-| B: discovery (M8 stream tier) | 30 | 16 | 15 | 61 |
+| B: discovery (M8 stream tier) | 30 | 17 | 14 | 61 |
 | C: TUI (rest of M3) | 49 | 11 | 9 | 69 |
 | D: web (M6) | 41 | 8 | 4 | 53 |
 | E: clean and complete (M4 + M5) | 25 | 19 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 12 | 10 | 26 | 48 |
-| **all** | 220 | 72 | 70 | 362 |
+| **all** | 220 | 73 | 69 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 4 | 9 | 7 | 20 |
 | M6 | 36 | 8 | 4 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 28 | 15 | 16 | 59 |
+| M8 | 28 | 16 | 15 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
@@ -343,7 +343,7 @@ would belong to.
 | G-370 | done | M8 | B | An unsure lookup forgets its answer: the best guess and its "?" vanish on reload **Built (session 022):** the best guess materialised and kept with its alternatives (`entry_guess`, `text_guess`, migration 0005); playlist guesses join the song table in their place | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-371 | done | M6 | C | No web page lists loved songs (the owner's 2026-12-13 decision names it as the place for loved songs not owned) **Built (session 022):** Loved songs, with the "Owned only" filter | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-372 | partial | M6 | C | Playlist and loved songs nobody could identify are listed after the song table, not in their place: the song table takes only tracks **Built (2026-12-23):** on the web and the phone a playlist's stand in their place, are looked for when played, and are taken out like any other. Left: loved ones (nobody has any on the owner's server) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
-| G-373 | missing | M8 | B | An album with no song here opens a second page (`/found/album/…`) with fewer actions; an artist the library doesn't know, a thinner one (`/found/artist/…`) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
+| G-373 | partial | M8 | B | An album with no song here opens a second page (`/found/album/…`) with fewer actions; an artist the library doesn't know, a thinner one (`/found/artist/…`) **Built (2026-12-23):** the album’s page has what the library’s has: shuffle, sorting, how long it is, and a menu to play it next, queue it or put it in a playlist (web and phone; the phone’s has no sorting). Left: rating it, more by the artist; the artist’s page | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-374 | missing | M8 | C | Search lists the providers' songs in a second table under the library's | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-375 | missing | M8 | C | A like by text only gets no guess (the like has no text key on the wire); streamed songs have no genres (G-330) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-376 | done | M8 | B | What plays now (`PlayingNow`) is text: no cover, album or artist link; it should carry `song: SongIs` like a listen (asked by the UI work) **Done (2026-12-22):** `PlayingNow.song` is a `SongIs`, as a listen's (test `what_plays_now_is_the_song`) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |

@@ -2,7 +2,7 @@
 // offers (`/api/auth/methods`, which depends on the deployment mode) and act on it.
 import { api, type Schemas } from "./api/client";
 import { forgetLasting, lastingFor } from "./lasting";
-import { readStored, writeStored } from "./stored";
+import { readStored, SEARCHED, writeStored } from "./stored";
 
 export type Me = Schemas["Me"];
 export type AuthMethods = Schemas["AuthMethods"];
@@ -90,6 +90,7 @@ export async function signOut(): Promise<void> {
   const { inApp } = await import("./app");
   await forgetLasting();
   writeStored(LAST, {});
+  writeStored(SEARCHED, {});
   if (inApp) {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("sign_out");

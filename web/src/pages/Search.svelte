@@ -12,6 +12,8 @@
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
+  import { searched } from "../lib/ui/searched.svelte";
+  import SearchedLately from "../lib/ui/SearchedLately.svelte";
   import SearchBox from "../lib/ui/SearchBox.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
@@ -37,15 +39,17 @@
 <SearchBox title="Search" hint="Songs, albums, artists" />
 {#if !standing.guest && words.settled !== ""}<p class="which"><OwnedOnly /></p>{/if}
 
+{#if words.settled === ""}<SearchedLately />{/if}
 {#if words.settled === "" && !standing.guest && !offline.away}
   <Suggestions />
 {:else if words.settled === ""}
   <p class="none">{standing.guest ? "Type to find songs, albums and artists on the streaming services." : "Type to search your library."}</p>
 {:else if standing.guest}
-  {#key words.settled}<Streams q={words.settled} />{/key}
+  {#key words.settled}<div {@attach searched.from(words.settled)}><Streams q={words.settled} /></div>{/key}
 {:else}
   {#key words.settled}
     {@const q = words.settled}
+    <div {@attach searched.from(q)}>
     <Load load={() => found(q)}>
       {#snippet children(r)}
         {@const here = arrangedFor(q, r)}
@@ -91,6 +95,7 @@
         {/if}
       {/snippet}
     </Load>
+    </div>
   {/key}
 {/if}
 

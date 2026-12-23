@@ -175,7 +175,7 @@ private fun summary(f: Fetches, waiting: Int, failed: Int): String {
     if (f.now != null) "1 on its way" else null,
     if (waiting > 0) "$waiting waiting" else null,
     if (failed > 0) "$failed failed" else null,
-    "$today came today",
+    if (today > 0) "$today came today" else null,
     f.left?.let { "$it left" },
     f.free?.let { "$it free on the music disk" },
   ).joinToString(" · ")
@@ -257,7 +257,7 @@ private fun Room(d: Downloads, status: Status) {
   val context = LocalContext.current
   val colours = LocalColours.current
   val free = remember(d.line) { room(context) }
-  Column(Modifier.padding(horizontal = GUTTER), Arrangement.spacedBy(10.dp)) {
+  Column(Modifier.padding(start = GUTTER, end = GUTTER, bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
     Text("${d.line.replaceFirstChar { it.uppercase() }}. $free free.", color = colours.soft)
     if (status.left > 0u) {
       val (got, all) = (status.wanted - status.left).toInt() to status.wanted.toInt()

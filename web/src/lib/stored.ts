@@ -1,6 +1,9 @@
 // This browser's kept choices: one JSON object per key in localStorage. Nothing breaks without it
 // (a private window, blocked storage): the choices then last until the page closes.
 
+/** Where the last searches are (ui/searched.svelte.ts). */
+export const SEARCHED = "chorus.searched";
+
 /** The object kept under `key`, or an empty one. */
 export function readStored(key: string): Partial<Record<string, unknown>> {
   try {

@@ -30,7 +30,7 @@ mod document;
 const SCHEMA_VERSION: &str = "2";
 /// The name-key rules the file's keys must come from (`meta.name_key_fixture_sha256`): with other
 /// rules the text lookups miss names, so the file should be rebuilt.
-pub const NAME_KEY_FIXTURE: &str = "9afedfe67c3f9b7d51c6a052aebdc2d1e0cc4937a658988c920a8304eee41d00";
+pub const NAME_KEY_FIXTURE: &str = "454dfabeddf91281d3d9feed088ec26ec15e1a1d804c1657ad239e8dbf561b46";
 /// Above this many credited tracks an artist's walk costs more than the text index.
 const HUGE_ARTIST: i64 = 20_000;
 /// Above this many credited tracks an artist shares songs with too many to mean much (a label's

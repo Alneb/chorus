@@ -11,6 +11,7 @@
   import Choose from "../lib/ui/tidy/Choose.svelte";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
+  import { near } from "../lib/ui/near";
   import Paired from "../lib/ui/Paired.svelte";
   type Text = Schemas["UnlinkedDto"];
   type Suspect = Schemas["SuspectDto"];
@@ -40,8 +41,9 @@
   const about = $derived(STATES.find((s) => s.state === shown)?.about);
 
   async function page(offset: number): Promise<Text[]> {
-    const got = must(await api.GET("/api/listens/unlinked", { params: { query: { state: shown, limit: SIZE, offset } } }));
-    ({ total, progress } = got);
+    const of = shown;
+    const got = must(await api.GET("/api/listens/unlinked", { params: { query: { state: of, limit: SIZE, offset } } }));
+    if (of === shown) ({ total, progress } = got);
     return got.items;
   }
 
@@ -59,11 +61,22 @@
   async function show(next: Open): Promise<void> {
     shown = next;
     open = undefined;
-    texts = await page(0);
+    const first = await page(0);
+    if (next === shown) texts = first;
   }
 
+  let asking = false;
   async function more(): Promise<void> {
-    texts = [...texts, ...(await page(texts.length))];
+    if (asking) return;
+    asking = true;
+    const of = shown;
+    try {
+      const next = await page(texts.length);
+      // Another list was opened, or some of these were answered meanwhile.
+      if (of === shown) texts = [...texts, ...next.filter((n) => !texts.some((t) => t.key === n.key))];
+    } finally {
+      asking = false;
+    }
   }
 
   /** The texts were answered: they leave the page and are counted where they went. */
@@ -107,9 +120,13 @@
 
   /** The guess is another song, and no row of the others is it either. */
   async function notThis(these: readonly Text[]): Promise<void> {
-    for (const t of these) await unlink(t.key, true);
-    gone(these.map((t) => t.key), "kept");
-    notices.say("Left out: it plays nothing now", { label: "Undo", act: async () => { for (const t of these) await unlink(t.key, false); await load(); } });
+    const done: string[] = [];
+    try {
+      for (const t of these) { await unlink(t.key, true); done.push(t.key); }
+    } finally {
+      if (done.length > 0) gone(done, "kept");
+    }
+    notices.say("Left out: it plays nothing now", { label: "Undo", act: async () => { for (const key of done) await unlink(key, false); await load(); } });
   }
 
   async function again(): Promise<void> {
@@ -183,7 +200,7 @@
         <li class="empty">{all === progress?.linked ? "Every listen has its song." : "Nothing here."}</li>
       {/each}
     </ul>
-    {#if texts.length < total}<button type="button" class="quiet more" onclick={() => { notices.attempt(more()); }}>Show more</button>{/if}
+    {#if texts.length < total}<button type="button" class="quiet more" onclick={() => { notices.attempt(more()); }} {@attach near(() => { notices.attempt(more()); })}>Show more</button>{/if}
   </section>
 </Load>
 

@@ -35,7 +35,7 @@
 </script>
 
 {#if phone}
-  <div class="mini" class:lines {@attach swipe({ ways: { up: () => { router.go({ page: "now" }); }, left: player.next, right: player.previous }, moves: () => song ?? null, share: 0.6, off: () => t === undefined })}>
+  <div class="mini" class:lines role="region" aria-label="Player" {@attach swipe({ ways: { up: () => { router.go({ page: "now" }); }, left: player.next, right: player.previous }, moves: () => song ?? null, share: 0.6, off: () => t === undefined })}>
     <a class="playing" href="/now" bind:this={song}>
       <span class="pic"><Cover url={t?.cover_url} name={t?.album ?? ""} size={46} /></span>
       <span><b><Glide>{t?.title ?? "Nothing playing"}</Glide></b><small class="cut" class:away={said !== undefined} aria-live="polite">{#if said !== undefined}{said}{:else}<StreamNotice>{t?.artist ?? ""}</StreamNotice>{/if}</small></span>

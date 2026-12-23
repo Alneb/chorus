@@ -18,8 +18,11 @@ class Downloading {
   asked: ReadonlySet<string> = $state.raw(new Set());
   /** Songs whose download waits or runs. */
   readonly going: ReadonlySet<string> = $derived(new Set([...this.asked, ...this.rows.filter((r) => r.state === "waiting" || r.state === "filed").map((r) => r.recording)]));
+  /** Songs that had come before this page was opened. One that streams all the same lost its file since. */
+  #before: ReadonlySet<string> = $state.raw(new Set());
+  #known = false;
   /** Songs that came: what a list read before said of them is old. */
-  readonly came: ReadonlySet<string> = $derived(new Set(this.rows.filter((r) => r.state === "done").map((r) => r.recording)));
+  readonly came: ReadonlySet<string> = $derived(new Set(this.rows.filter((r) => r.state === "done" && !this.#before.has(r.recording)).map((r) => r.recording)));
   #reading = false;
   #again = false;
   /** Counts the changes of the list: the page reads it again. */
@@ -57,7 +60,8 @@ class Downloading {
     this.asked = new Set([...this.asked, ...songs]);
     try {
       const answer = await sent;
-      await this.#fetch();
+      // It was asked for: a list that can't be read now is read at the next change.
+      await this.#fetch().catch(() => undefined);
       return answer;
     } finally {
       const gone = new Set(songs);
@@ -67,6 +71,8 @@ class Downloading {
 
   async #fetch(): Promise<void> {
     const all = must(await api.GET("/api/downloads"));
+    if (!this.#known) this.#before = new Set(all.items.filter((r) => r.state === "done").map((r) => r.recording));
+    this.#known = true;
     this.rows = all.items;
     this.readOnly = all.read_only;
   }

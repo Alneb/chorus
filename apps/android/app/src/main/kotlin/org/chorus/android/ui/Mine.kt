@@ -210,6 +210,13 @@ fun MyChanges() {
       why = e.said()
     }
   }
+  /** What was read further down stays, and so does one's place in it. */
+  fun undo(c: Change) = model.attempt {
+    model.core.undoMyChange(c.id)
+    val fresh = model.core.myChanges(null)
+    val rest = all.orEmpty().filter { x -> fresh.none { it.id == x.id } }
+    all = fresh + rest.map { if (it.id == c.id) it.copy(stands = false) else it }
+  }
   LaunchedEffect(Unit) { more(emptyList()) }
   val list = all
   val problem = why
@@ -218,8 +225,9 @@ fun MyChanges() {
     list == null -> Text("Reading it…", Modifier.padding(GUTTER), color = LocalColours.current.soft)
     list.isEmpty() -> Message("Nothing yet", "Hearts, ratings, stars and hidden things are listed here.", null) {}
     else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-      items(list, { it.id }) { c -> ChangeLine(c) { model.attempt { model.core.undoMyChange(c.id); more(emptyList()) } } }
-      if (!end) item("more ${list.size}") { LaunchedEffect(Unit) { more(list) } }
+      items(list, { it.id }) { c -> ChangeLine(c) { undo(c) } }
+      if (problem != null) item("problem") { Quiet("Try again", Modifier.padding(GUTTER, 8.dp)) { scope.launch { more(list) } } }
+      else if (!end) item("more ${list.size}") { LaunchedEffect(Unit) { more(list) } }
     }
   }
 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +46,7 @@ import uniffi.chorus.Trouble
 fun SearchScreen() {
   val model = LocalModel.current
   val nav = LocalNav.current
+  val context = LocalContext.current
   val playing = playingSong()
   val turn by model.turn.collectAsStateWithLifecycle()
   var words by rememberSaveable { mutableStateOf("") }
@@ -54,6 +56,7 @@ fun SearchScreen() {
   LaunchedEffect(words, turn) {
     if (words.isBlank()) {
       found = null
+      problem = null
       return@LaunchedEffect
     }
     delay(180)
@@ -90,18 +93,26 @@ fun SearchScreen() {
     ToTop { box.requestFocus() }
     Find(words, "Songs, albums, artists", Modifier.padding(vertical = 12.dp).focusRequester(box)) { words = it }
     problem?.let { Text(it, Modifier.padding(GUTTER), color = LocalColours.current.soft) }
-    if (words.isBlank()) return Suggestions()
+    if (words.isBlank()) {
+      SearchedLately { words = it }
+      return Suggestions()
+    }
+    // Something found was opened or played: this search is worth offering again.
+    fun led(then: () -> Unit) {
+      Searched.keep(context, words)
+      then()
+    }
     val f = found ?: return
     val none = f.artists.isEmpty() && f.albums.isEmpty() && f.playlists.isEmpty() && f.songs.isEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
       if (none) item("none") { Text("Nothing in your library has those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
-      items(f.artists, { "a ${it.id}" }) { ArtistLine(it) { nav.open(Place.Artist(it.id)) } }
+      items(f.artists, { "a ${it.id}" }) { ArtistLine(it) { led { nav.open(Place.Artist(it.id)) } } }
       items(f.albums, { "g ${it.id}" }) { a ->
-        Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", { nav.open(Place.Album(a.id)) }, Modifier.faint(a.here), lead = { Cover(a.cover, a.title, 52.dp) })
+        Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", { led { nav.open(Place.Album(a.id)) } }, Modifier.faint(a.here), lead = { Cover(a.cover, a.title, 52.dp) })
       }
-      items(f.playlists, { "p ${it.id}" }) { PlaylistLine(it) { nav.open(Place.Playlist(it.id)) } }
-      items(f.songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { model.core.play(Place.Song(it.id), null, false) }) }
-      elsewhere(streams, asking, playing, { nav.follow(it) }) { model.playListed(listOf(it), 0, false) }
+      items(f.playlists, { "p ${it.id}" }) { PlaylistLine(it) { led { nav.open(Place.Playlist(it.id)) } } }
+      items(f.songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { led { model.core.play(Place.Song(it.id), null, false) } }) }
+      elsewhere(streams, asking, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
     }
   }
 }

@@ -174,6 +174,10 @@
     return t === undefined || order.from === undefined || seen.some((s) => s.i === order.from) ? seen : [...seen, { t, i: order.from }];
   });
 
+  /** The row Tab comes to: the one the arrows are on, or a middle one of those drawn once that one is out of sight
+   *  or gone with a shorter list. */
+  const reached = $derived(drawn.some((d) => d.i === active) ? active : drawn[Math.floor(drawn.length / 2)]?.i);
+
   /** Arrows move, Shift+arrows pick, Enter plays, Delete takes out, Ctrl+A picks all, Ctrl+C copies,
    *  Ctrl+X also takes out, Escape lets go. */
   function keys(e: KeyboardEvent): void {
@@ -308,7 +312,7 @@
         class:row-held={order.from === i}
         role="option"
         aria-selected={chosen.picked.has(i)}
-        tabindex={i === active ? 0 : -1}
+        tabindex={i === reached ? 0 : -1}
         data-row={i}
         draggable={mouse.current && order.from === undefined}
         ondragstart={(e) => { dragStart(e, i); }}

@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.chorus.android.ui.Searched
 import uniffi.chorus.Account
 import uniffi.chorus.Album
 import uniffi.chorus.Artist
@@ -228,6 +229,7 @@ class Model(private val context: Context) : Listener {
     _part.value = Portion(Where.ALL, Lists())
     pages.withLock { past.value = Past() }
     offer.value = Offer()
+    Searched.forget(context)
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut
   }
@@ -411,6 +413,25 @@ class Model(private val context: Context) : Listener {
   fun place(listed: Listed, then: (Song) -> Unit) = attempt {
     val song = core.placeListed(listed.play)
     withContext(Dispatchers.Main) { then(song) }
+  }
+
+  /** All of them that can be had, for the queue or a playlist. */
+  fun placeAll(songs: List<Listed>, then: (Place) -> Unit) = attempt {
+    val far = songs.count { it.song == null }
+    if (far > 0) said.value = "Looking for ${if (far == 1) "1 song" else "$far songs"}…"
+    var why: Trouble? = null
+    val ids = songs.mapNotNull { s ->
+      s.song?.id ?: try {
+        core.placeListed(s.play).id
+      } catch (e: Trouble) {
+        why = e
+        null
+      }
+    }
+    if (ids.isEmpty()) why?.let { throw it } ?: return@attempt
+    val left = songs.size - ids.size
+    withContext(Dispatchers.Main) { then(Place.Picked(ids)) }
+    if (left > 0) said.value = if (left == 1) "1 song of it couldn’t be found." else "$left songs of it couldn’t be found."
   }
 
   fun save(album: Far, then: () -> Unit) = attempt {

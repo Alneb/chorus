@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 pub use chorus_domain::identity::{
     AlbumSays, Evidence, GroupFacts, HeardOn, Placement, RecordingFacts, SCORER as RULE_SET, Verdict, best_match,
-    judge_groups, judge_recordings,
+    judge_groups, judge_recordings, two_tracks,
 };
 pub use length::{LengthFit, LengthProfile};
 

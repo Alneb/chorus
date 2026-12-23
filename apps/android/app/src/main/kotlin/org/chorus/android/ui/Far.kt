@@ -100,6 +100,15 @@ private fun Opened(screen: Screen.Far, far: Far, list: LazyListState, changed: (
 private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
+  val menus = LocalMenus.current
+  fun more() = menus.open(
+    far.title, far.by.joinToString(", ") { it.name }, far.cover,
+    listOf(
+      Choice(Glyph.NEXT, "Play next", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, true, far.title) } },
+      Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, false, far.title) } },
+      Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { model.placeAll(far.songs) { menus.ask(Question.Which(far.title, it)) } },
+    ),
+  )
   Tinted(far.cover, Modifier.fillMaxWidth()) {
     val colours = LocalColours.current
     Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
@@ -112,6 +121,7 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
       far.saved?.let { Text(it, style = Type.small, color = colours.soft) }
       if (far.songs.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         if (screen.album && far.saved == null) Press(Glyph.HEART, "Save to your library", { model.save(far, changed) }, Modifier.offset(x = (-12).dp))
+        if (screen.album) Press(Glyph.MORE, "More about ${far.title}", ::more)
         Spacer(Modifier.weight(1f))
         Press(Glyph.SHUFFLE, "Shuffle", { model.playListed(far.songs, null, true) })
         RoundPlay(54.dp, false, { model.playListed(far.songs, null, false) })

@@ -81,8 +81,7 @@
       background: var(--hover);
     }
     a[aria-current] {
-      background: var(--fill);
-      color: var(--on-fill);
+      background: color-mix(in oklab, var(--ink) 14%, transparent);
     }
   }
 </style>

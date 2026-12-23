@@ -343,15 +343,15 @@ def how_a_list_is_looked_at(p: Phone) -> None:
     library_tab(p, "Songs")
     p.see("Letters")
     look(p, "library-letters")
+    p.tap("Only what you love")
+    look(p, "library-loved")
+    p.tap("Only what you love")
+    p.see("Letters")
     library_tab(p, "Genres")
     p.tap("Name, A–Z")
     p.tap("Number of songs, most first")
     p.see("Number of songs, most first")
     look(p, "library-genres-most")
-    p.tap("Only what you love")
-    look(p, "library-loved")
-    p.tap("Only what you love")
-    p.see("Letters")
 
 
 @step
@@ -369,6 +369,12 @@ def search(p: Phone) -> None:
     p.type("Songs, albums, artists", "Lantern")
     p.see("Marrow", 20)
     look(p, "search")
+    # What a search led to makes it worth offering again.
+    p.shell("input keyevent 66")
+    p.tap("Marrow")
+    p.tap("Clear")
+    p.see("Searched lately")
+    look(p, "searched")
 
 
 @step

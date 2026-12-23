@@ -18,9 +18,18 @@
 
   const { me }: { me: Me } = $props();
 
-  const hour = new Date().getHours();
-  const part = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
-  const greeting = `${new Date().toLocaleDateString("en", { weekday: "long" })} ${part}`;
+  function greets(): string {
+    const now = new Date();
+    const hour = now.getHours();
+    const part = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+    return `${now.toLocaleDateString("en", { weekday: "long" })} ${part}`;
+  }
+  // A page left open overnight says good morning too.
+  let greeting = $state(greets());
+  $effect(() => {
+    const timer = setInterval(() => { greeting = greets(); }, 60_000);
+    return () => { clearInterval(timer); };
+  });
   const small = new MediaQuery("max-width: 720px");
   /** The month's songs shown here; "Play these" takes them all. */
   const FEW = 5;

@@ -366,6 +366,11 @@ impl WriteTx {
             // The release's track list changed: clients showing it must refetch it (SYNC.md).
             self.record(Change::Release { id: release, op: Op::Upsert });
         }
+        let new: Option<i64> =
+            sqlx::query_scalar("SELECT id FROM track WHERE uuid = ?").bind(&uuid).fetch_optional(self.conn()).await?;
+        if let Some(id) = new {
+            return self.own_id("track", id).await;
+        }
         Ok(sqlx::query_scalar!(
             r#"SELECT id AS "id!: i64" FROM track WHERE release_id = ? AND recording_id = ?"#,
             rel,
@@ -658,6 +663,7 @@ impl WriteTx {
         )
         .fetch_one(self.conn())
         .await?;
+        let id = self.own_id("release", id).await?;
         let src = t.edition.album_from.alias_source().as_str();
         sqlx::query!(
             "INSERT OR IGNORE INTO release_alias (release_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
@@ -752,7 +758,7 @@ impl WriteTx {
             .unwrap_or_else(|_| "[]".into());
         let uuid = public_id();
         let now = self.now().0;
-        Ok(sqlx::query_scalar!(
+        let id = sqlx::query_scalar!(
             r#"INSERT INTO release_group (uuid, mbid, credit_id, primary_type, secondary_types, created_at)
                VALUES (?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
@@ -763,7 +769,8 @@ impl WriteTx {
             now
         )
         .fetch_one(self.conn())
-        .await?)
+        .await?;
+        self.own_id("release_group", id).await
     }
 
     /// The medium a file's track is on (its disc number; 1 without one), created on first sight
@@ -851,6 +858,7 @@ impl WriteTx {
             )
             .fetch_one(self.conn())
             .await?;
+            let id = self.own_id("recording", id).await?;
             let source = t.edition.album_from.name_source().as_str();
             let title_key = chorus_domain::matching::title_key(&t.title);
             sqlx::query!(
