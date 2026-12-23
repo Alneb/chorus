@@ -209,7 +209,10 @@ async function saveFiles(s: Subject): Promise<void> {
 
 async function copyLink(s: Subject): Promise<void> {
   const to = routeOf(s);
-  if (to === undefined) return;
+  if (to !== undefined) await copyAddress(to);
+}
+
+export async function copyAddress(to: Route): Promise<void> {
   await navigator.clipboard.writeText(new URL(href(to), location.origin).href);
   notices.say("Link copied");
 }

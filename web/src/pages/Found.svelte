@@ -10,6 +10,7 @@
   import { player } from "../lib/player";
   import { href, router } from "../lib/router.svelte";
   import { standing } from "../lib/standing.svelte";
+  import { copyAddress } from "../lib/ui/actions";
   import { adding } from "../lib/ui/adding.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Fetch from "../lib/ui/Fetch.svelte";
@@ -38,6 +39,7 @@
       { label: "Play next", icon: "queue", quick: true, act: () => { gather(songs, (t) => { player.playNext(t.map((x) => x.id)); }); } },
       { label: "Add to queue", icon: "list", quick: true, act: () => { gather(songs, (t) => { player.enqueue(t.map((x) => x.id)); }); } },
       { label: "Add to a playlist…", icon: "plus", quick: true, act: () => { gather(songs, (t) => { adding.tracks = t; }); } },
+      { label: "Copy link", icon: "link", act: () => { notices.attempt(copyAddress({ page: "found", what: "album", at })); } },
     ], title);
   }
 </script>
