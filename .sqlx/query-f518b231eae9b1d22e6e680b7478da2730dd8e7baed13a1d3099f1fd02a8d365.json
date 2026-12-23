@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (SELECT t.id FROM track t JOIN track_copy c ON c.track_id = t.id\n                       WHERE t.recording_id = r.value AND c.playable = 1\n                       ORDER BY c.kind = 'remote',\n                                EXISTS (SELECT 1 FROM release_alias n WHERE n.release_id = t.release_id AND n.is_primary = 1\n                                        AND lower(n.text) = lower(t.title)),\n                                c.own DESC, c.pick_rank DESC, c.id LIMIT 1) AS \"track?: i64\"\n               FROM json_each(?) r",
+  "describe": {
+    "columns": [
+      {
+        "name": "track?: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f518b231eae9b1d22e6e680b7478da2730dd8e7baed13a1d3099f1fd02a8d365"
+}
