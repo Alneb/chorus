@@ -18,6 +18,12 @@
   ],
   "query": "SELECT r.id AS \"id!: i64\", r.release_group_id AS \"group!: i64\", (SELECT l.external_id FROM source_link l WHERE l.release_id = r.id AND l.source = 'musicbrainz' AND l.kind = 'release' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"release_mbid?: String\", (SELECT l.external_id FROM source_link l WHERE l.release_group_id = r.release_group_id AND l.source = 'musicbrainz' AND l.kind = 'release_group' AND l.state = 'linked' ORDER BY l.id LIMIT 1) AS \"group_mbid?: String\", (SELECT l.external_id FROM track t JOIN source_link l ON l.recording_id = t.recording_id AND l.source = 'catalogue' AND l.kind = 'track' AND l.state = 'linked' WHERE t.release_id = r.id ORDER BY t.id LIMIT 1) AS \"catalogue_track?: String\" FROM release r WHERE r.hidden = 0 AND NOT EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id) AND NOT EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id) ORDER BY r.id"
  },
+ "077860c1c8fd": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT a.mbid AS \"mbid!: String\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\" FROM artist_edge e JOIN source_record r ON r.id = e.record_id AND r.kind = 'artist' AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue') JOIN artist a ON a.mbid = r.external_id AND a.hidden = 0 AND a.owned = 1 JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1 WHERE e.to_mbid = ? GROUP BY a.id ORDER BY MAX(e.share) DESC, al.text LIMIT ?"
+ },
  "08fb5fa2dae1": {
   "plan": [
    "scan artist_alias by an index",
@@ -1083,6 +1089,12 @@
    "sort"
   ],
   "query": "SELECT p.recording_id AS \"r!: i64\", rl.uuid AS \"e?: String\", p.copy_id AS \"c!: i64\" FROM copy_preference p LEFT JOIN release rl ON rl.id = p.release_id WHERE p.user_id = ?1 AND p.recording_id IN (SELECT value FROM json_each(?2)) ORDER BY p.rowid"
+ },
+ "d91c5effd29f": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT l.id AS \"id!: i64\" FROM json_each(?1) j CROSS JOIN listen l ON l.user_id = ?2 AND l.messy_key = j.value WHERE l.listened_at < ?3 ORDER BY l.listened_at DESC, l.id DESC LIMIT ?4"
  },
  "d97fb5432315": {
   "plan": [
