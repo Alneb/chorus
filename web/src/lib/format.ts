@@ -96,3 +96,9 @@ export function ago(at: number, now = Date.now()): string {
   if (days < 730) return `${count(Math.floor(days / 30.4), "month")} ago`;
   return `${count(Math.floor(days / 365), "year")} ago`;
 }
+
+/** A name of the API's in words: "a_cappella" as "a cappella". Two of them aren't spelt by their spaces. */
+export function spelt(id: string): string {
+  if (id === "re_recording") return "re-recording";
+  return id.replaceAll("_", " ").replace(/^dj\b/, "DJ");
+}

@@ -33,5 +33,5 @@ export function chooseGuess(e: MouseEvent, s: Extract<SongIs, { kind: "guess" }>
     // The guess itself is the first row: it is the one above.
     ...s.others.slice(1).map((o): Item => ({ label: said(o), act: () => { take(o); } })),
   ];
-  menu.open(e, items);
+  menu.open(e, items, "Is this the song?");
 }

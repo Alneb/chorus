@@ -3,7 +3,7 @@
   import type { Schemas } from "../api/client";
   import { changes } from "../changes.svelte";
   import { versions } from "../data";
-  import { provider } from "../format";
+  import { provider, spelt } from "../format";
   import { placed } from "../found";
   import Load from "./Load.svelte";
   import StreamRow from "./StreamRow.svelte";
@@ -11,7 +11,7 @@
   type Hit = Schemas["RemoteHitDto"];
 
   const load = (): Promise<Schemas["VersionList"]> => versions(recording);
-  const from = (h: Hit): string => (h.version === "original" || h.version === "unknown" ? provider(h.provider) : `${provider(h.provider)}, ${h.version.replaceAll("_", " ")}`);
+  const from = (h: Hit): string => (h.version === "original" || h.version === "unknown" ? provider(h.provider) : `${provider(h.provider)}, ${spelt(h.version)}`);
 </script>
 
 <section>

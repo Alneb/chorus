@@ -13,7 +13,7 @@
   aria-haspopup="menu"
   aria-label="Sort: {NAMES[order]}"
   title="Sort"
-  onclick={(e) => { menu.open(e, ORDERS.map((o) => ({ label: NAMES[o], checked: o === order, act: () => { change(o); } }))); }}
+  onclick={(e) => { menu.open(e, ORDERS.map((o) => ({ label: NAMES[o], checked: o === order, act: () => { change(o); } })), "Sort by"); }}
 >
   <Icon name="sort" size={18} /><span class="word">{NAMES[order]}</span>
 </button>

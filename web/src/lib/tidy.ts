@@ -1,7 +1,7 @@
 // Words and small rules for the pages that correct the library.
 import type { Schemas } from "./api/client";
 import { album, group, profile, recording } from "./data";
-import { clock, count, provider } from "./format";
+import { clock, count, provider, spelt } from "./format";
 import type { Known } from "./questions";
 import { href } from "./router.svelte";
 
@@ -12,7 +12,7 @@ export const KINDS: Record<Kind, string> = { recording: "song", release: "editio
 
 /** "free_lossless" as "Free lossless". */
 export function words(id: string): string {
-  const text = id.replaceAll("_", " ");
+  const text = spelt(id);
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

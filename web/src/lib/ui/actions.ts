@@ -67,7 +67,7 @@ function chooseStars(e: MouseEvent, t: Target): void {
   menu.open(e, [
     ...STARS.toReversed().map((n): Item => ({ label: count(n, "star"), checked: n === given, act: () => { marks.rate(t, n); } })),
     ...(given === undefined ? [] : [{ label: "No rating", split: true, act: () => { marks.rate(t, undefined); } }]),
-  ]);
+  ], "Rate");
 }
 
 /** Which files of this artist or album play, when a song has several. */
@@ -83,7 +83,7 @@ async function chooseCopies(e: MouseEvent, target: RuleTarget): Promise<void> {
   menu.open(e, [
     { label: "As for everything else", checked: now === undefined, act: () => { set(undefined); } },
     ...WISHES.map(([w, label]): Item => ({ label, checked: now?.prefer === w, act: () => { set(w); } })),
-  ]);
+  ], "Which files play");
 }
 
 export const SHUFFLERS: readonly (readonly [Shuffler, string])[] = [
@@ -94,7 +94,7 @@ export const SHUFFLERS: readonly (readonly [Shuffler, string])[] = [
 
 /** How to shuffle, on a right click of the shuffle button. */
 export function shuffleMenu(e: MouseEvent): void {
-  menu.open(e, SHUFFLERS.map(([how, label]) => ({ label, checked: how === player.shuffler, act: () => { player.setShuffler(how); } })));
+  menu.open(e, SHUFFLERS.map(([how, label]) => ({ label, checked: how === player.shuffler, act: () => { player.setShuffler(how); } })), "How to shuffle");
 }
 
 /** Where the music plays: this device first, the chosen one ticked. */

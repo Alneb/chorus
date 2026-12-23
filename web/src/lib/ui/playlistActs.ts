@@ -41,7 +41,7 @@ export async function askErase(p: Playlist): Promise<void> {
 export async function chooseUndo(e: MouseEvent, id: Uid): Promise<void> {
   const done = (await edits(id)).slice(0, 10);
   if (done.length === 0) notices.say("Nothing to undo in this playlist.");
-  else menu.open(e, done.map((d) => ({ label: told(d), icon: "back", act: () => { notices.attempt(undo(id, d.id)); } })));
+  else menu.open(e, done.map((d) => ({ label: told(d), icon: "back", act: () => { notices.attempt(undo(id, d.id)); } })), "Undo which change?");
 }
 
 async function intoNew(id: Uid): Promise<void> {
@@ -56,5 +56,5 @@ export async function chooseFolder(e: MouseEvent, p: Playlist): Promise<void> {
     { label: "New folder…", icon: "plus", act: () => { notices.attempt(intoNew(p.id)); } },
     { label: "No folder", checked: here === null, act: () => { notices.attempt(putIn(p.id, null)); } },
     ...folders.map((f): Item => ({ label: folderPath(folders, f.id), checked: f.id === here, act: () => { notices.attempt(putIn(p.id, f.id)); } })),
-  ]);
+  ], `Put “${p.name}” in`);
 }

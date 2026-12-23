@@ -3,7 +3,7 @@
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
   import { copies, recording, track, type Track } from "../lib/data";
-  import { clock, count } from "../lib/format";
+  import { clock, count, spelt } from "../lib/format";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import { menuAt } from "../lib/ui/actions";
@@ -31,7 +31,7 @@
     const [plays, ...others] = await Promise.all([at === undefined ? undefined : some(at), ...(r.versions ?? []).flatMap((v) => (v.track === null || v.track === undefined ? [] : [some(v.track)]))]);
     return { r, plays, others: others.filter((t) => t !== undefined) };
   }
-  const said = (v: string | null | undefined): string => (v === null || v === undefined || v === "unknown" || v === "original" ? "" : v.replaceAll("_", " "));
+  const said = (v: string | null | undefined): string => (v === null || v === undefined || v === "unknown" || v === "original" ? "" : spelt(v));
   const year = (t: Track | undefined): string => (t?.year === null || t?.year === undefined ? "" : ` (${String(t.year)})`);
 
   const capital = (x: string): string => x.charAt(0).toUpperCase() + x.slice(1);

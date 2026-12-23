@@ -19,7 +19,7 @@
   {/each}
 </fieldset>
 <button type="button" class="quiet" class:only={prefs.where !== "all"} aria-haspopup="menu" aria-label="Where the music is: {NAMES[prefs.where]}"
-  onclick={(e) => { menu.open(e, shown.map((w) => ({ label: NAMES[w], icon: MARKS[w], checked: prefs.where === w, act: () => { prefs.where = w; } }))); }}>
+  onclick={(e) => { menu.open(e, shown.map((w) => ({ label: NAMES[w], icon: MARKS[w], checked: prefs.where === w, act: () => { prefs.where = w; } })), "Show"); }}>
   <Icon name={MARKS[prefs.where]} size={20} />{#if prefs.where !== "all"}{NAMES[prefs.where]}{/if}
 </button>
 
