@@ -5,22 +5,39 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hash};
 
-/// A listen counts half as much after this many periods (of 90 days: one year).
-const HALF_LIFE_PERIODS: i32 = 4;
+/// A day somebody was heard on counts half as much after this many periods (of 90 days: half a year).
+const HALF_LIFE_PERIODS: i32 = 2;
 /// Somebody heard this often isn't a discovery any more (about an album, once through).
 const KNOWN_AFTER: u32 = 10;
+/// Following somebody takes coming back to them: one evening with a soundtrack is no following.
+const FOLLOWED_DAYS: u32 = 2;
+/// And this much of them must be left ([`ArtistTaste::recent`]). Somebody dropped for years needs a long
+/// past: three years later, some 43 days of three songs or more.
+const FOLLOWED_RECENT: f64 = 2.0;
 /// Reasons given with a suggestion.
 const MOST_REASONS: usize = 3;
 /// Suggestions resting mainly on the same artist: one favourite must not fill the list.
 const MOST_PER_REASON: usize = 3;
 
+/// How much somebody was heard in one period.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HeardThen {
+    pub listens: u32,
+    /// The days with any.
+    pub days: u32,
+    /// The listens that count: the first few of each day.
+    pub counted: u32,
+}
+
 /// Everything known of how a user feels about one artist.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ArtistTaste {
-    /// Listens, the older ones counting less ([`Self::hear`]).
+    /// Listens, a few of each day, the older ones counting less ([`Self::hear`]).
     recent: f64,
     /// Listens ever.
     listens: u32,
+    /// Days they were heard on, ever.
+    days: u32,
     pub loved_songs: u32,
     pub stars: Option<u8>,
     pub starred: bool,
@@ -29,11 +46,13 @@ pub struct ArtistTaste {
 }
 
 impl ArtistTaste {
-    /// Count `listens` made `periods` of 90 days ago.
-    pub fn hear(&mut self, periods: u32, listens: u32) {
+    /// Count what was heard `periods` of 90 days ago. Coming back to somebody says more than playing them
+    /// all evening once.
+    pub fn hear(&mut self, periods: u32, heard: HeardThen) {
         let age = i32::try_from(periods).unwrap_or(i32::MAX);
-        self.recent += f64::from(listens) * 0.5_f64.powf(f64::from(age) / f64::from(HALF_LIFE_PERIODS));
-        self.listens = self.listens.saturating_add(listens);
+        self.recent += f64::from(heard.counted) * 0.5_f64.powf(f64::from(age) / f64::from(HALF_LIFE_PERIODS));
+        self.listens = self.listens.saturating_add(heard.listens);
+        self.days = self.days.saturating_add(heard.days);
     }
 
     pub const fn listens(&self) -> u32 {
@@ -50,9 +69,14 @@ impl ArtistTaste {
         self.listens >= KNOWN_AFTER || self.loved_songs > 0 || self.starred || self.stars.is_some()
     }
 
-    /// Whether the user would want to hear of their new records: known and liked, not heard once.
+    /// Whether the user would want to hear of their new records: they said so (a loved song, a star,
+    /// more than three stars), or keep coming back to them.
     pub fn is_followed(&self) -> bool {
-        self.is_known() && self.weight() > 0.0
+        if self.is_no() || self.stars.is_some_and(|s| s < 3) {
+            return false;
+        }
+        let said = self.loved_songs > 0 || self.starred || self.stars.is_some_and(|s| s > 3);
+        said || (self.days >= FOLLOWED_DAYS && self.recent >= FOLLOWED_RECENT)
     }
 
     /// How much the user likes them, 0 and up. Logarithms, so that a favourite of a thousand
@@ -248,7 +272,7 @@ mod tests {
 
     fn heard(listens: u32) -> ArtistTaste {
         let mut t = ArtistTaste::default();
-        t.hear(0, listens);
+        t.hear(0, HeardThen { listens, days: listens, counted: listens });
         t
     }
 
@@ -263,12 +287,37 @@ mod tests {
     #[test]
     fn old_listens_fade_and_marks_count() {
         let mut old = ArtistTaste::default();
-        old.hear(8, 100);
+        old.hear(4, HeardThen { listens: 100, days: 100, counted: 100 });
         assert!(old.weight() < heard(100).weight() && old.weight() > heard(10).weight());
         assert_eq!(old.listens(), 100);
         assert!(ArtistTaste { starred: true, ..heard(10) }.weight() > heard(50).weight());
         assert_eq!(ArtistTaste { refused: true, ..heard(1_000) }.weight(), 0.0);
         assert_eq!(ArtistTaste { stars: Some(1), ..heard(1_000) }.weight(), 0.0);
+    }
+
+    #[test]
+    fn who_one_keeps_coming_back_to_is_followed() {
+        let of = |periods, listens: u32, days: u32| {
+            let mut t = ArtistTaste::default();
+            t.hear(periods, HeardThen { listens, days, counted: listens.min(days * 3) });
+            t
+        };
+        assert!(of(0, 2, 2).is_followed(), "twice, now");
+        assert!(!of(0, 40, 1).is_followed(), "one whole evening");
+        assert!(!of(12, 200, 30).is_followed(), "dropped three years ago");
+        assert!(of(12, 200, 80).is_followed(), "dropped three years ago, a favourite then");
+        assert!(of(0, 10, 10).weight() > of(0, 40, 2).weight(), "ten days, over two evenings");
+        assert!(of(0, 40, 1).weight() > of(0, 1, 1).weight(), "an evening, over one song");
+
+        // What they said counts, whenever they last listened.
+        let long_ago = of(28, 14, 1);
+        assert!(!long_ago.is_followed());
+        assert!(ArtistTaste { loved_songs: 1, ..long_ago.clone() }.is_followed());
+        assert!(ArtistTaste { starred: true, ..long_ago.clone() }.is_followed());
+        assert!(ArtistTaste { stars: Some(4), ..long_ago.clone() }.is_followed());
+        assert!(!ArtistTaste { stars: Some(3), ..long_ago }.is_followed());
+        assert!(!ArtistTaste { stars: Some(2), ..of(0, 50, 50) }.is_followed());
+        assert!(!ArtistTaste { refused: true, starred: true, ..of(0, 50, 50) }.is_followed());
     }
 
     #[test]

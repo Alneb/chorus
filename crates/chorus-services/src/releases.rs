@@ -42,8 +42,8 @@ pub const PLAYLIST: &str = "Release Radar";
 /// Second kinds that are old music again, or no music.
 const NOT_NEW: [&str; 6] = ["compilation", "dj-mix", "interview", "audiobook", "audio drama", "spokenword"];
 
-/// The releases of artists the user likes, in the order given, one per release group. With each, the
-/// artist it is there for.
+/// The releases of artists the user follows, one per release group: those of the artists they like most
+/// first, of one artist in the order given. With each, the artist it is there for.
 fn of_liked<'a>(
     fresh: &'a [FreshRelease],
     taste: &HashMap<Mbid<Artist>, ArtistTaste>,
@@ -59,12 +59,18 @@ fn of_liked<'a>(
             continue;
         }
         let liked = ids.into_iter().filter_map(|a| Some((a, taste.get(&a).filter(|t| t.is_followed())?.weight())));
-        let Some((artist, _)) = liked.max_by(|a, b| a.1.total_cmp(&b.1)) else { continue };
+        let Some((artist, weight)) = liked.max_by(|a, b| a.1.total_cmp(&b.1)) else { continue };
         if there.insert(group) {
-            found.push((artist, r));
+            found.push((artist, weight, r));
         }
     }
-    found
+    found.sort_by(|a, b| b.1.total_cmp(&a.1));
+    found.into_iter().map(|(artist, _, r)| (artist, r)).collect()
+}
+
+/// Whether the playlist has songs of a release that isn't on the list any more.
+fn has_gone(there: &HashSet<String>, list: &[(Suggestion, &FreshRelease)]) -> bool {
+    there.iter().any(|title| !list.iter().any(|(_, r)| r.title == *title))
 }
 
 /// The songs of a release that stand for it.
@@ -118,8 +124,8 @@ impl Recommend<'_> {
         let kept: Vec<Suggestion> = list.iter().map(|(s, _)| s.clone()).collect();
         // The playlist first: were it to fail, the next pass finds the day not prepared and tries again.
         let there = if same { self.radar_albums(user).await? } else { HashSet::new() };
-        // The songs of some weren't known yet: they come when they are.
-        if list.iter().any(|(_, r)| !there.contains(&r.title)) {
+        // The songs of some weren't known yet: they come when they are. Those of others have to go.
+        if list.iter().any(|(_, r)| !there.contains(&r.title)) || has_gone(&there, &list) {
             self.refresh_radar(whole, user, now, &list, &there).await?;
         }
         let n = self.keep(user, SuggestionKind::Release, now, &kept).await?;
@@ -184,7 +190,8 @@ impl Recommend<'_> {
                 ..EntryHints::default()
             }));
         }
-        if songs.iter().all(|s| s.album.as_ref().is_some_and(|a| there.contains(a))) {
+        let nothing_new = songs.iter().all(|s| s.album.as_ref().is_some_and(|a| there.contains(a)));
+        if nothing_new && !has_gone(there, list) {
             return Ok(());
         }
         match made::refresh(self.store, user, Generator::ReleaseRadar, PLAYLIST, songs).await {
@@ -205,6 +212,8 @@ impl Recommend<'_> {
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::recommend::HeardThen;
+
     use super::*;
 
     const LOVED: &str = "11111111-1111-4111-8111-111111111111";
@@ -226,7 +235,7 @@ mod tests {
     #[test]
     fn only_new_records_of_liked_artists_come_and_each_once() {
         let mut heard_once = ArtistTaste::default();
-        heard_once.hear(0, 1);
+        heard_once.hear(0, HeardThen { listens: 14, days: 1, counted: 3 });
         let taste_of = |loved_songs, refused| {
             let mut taste = ArtistTaste::default();
             (taste.loved_songs, taste.refused) = (loved_songs, refused);
@@ -248,6 +257,24 @@ mod tests {
         let found: Vec<_> = of_liked(&fresh, &taste).into_iter().map(|(a, r)| (a, r.title.as_str())).collect();
         assert_eq!(found, [(id(LOVED), "New"), (id(LOVED), "Newer still")]);
         assert_eq!((stands_for(Some("Single")), stands_for(Some("EP")), stands_for(None)), (1, 2, 2));
+    }
+
+    #[test]
+    fn the_most_liked_artists_come_first() {
+        let id = |s: &str| Mbid::parse(s).unwrap();
+        let heard = |days| {
+            let mut taste = ArtistTaste::default();
+            taste.hear(0, HeardThen { listens: days, days, counted: days });
+            taste
+        };
+        let taste = HashMap::from([(id(LOVED), heard(90)), (id(ONCE), heard(4))]);
+        let fresh = [
+            release("Newest", "g1", &[ONCE]),
+            release("A favourite's", "g2", &[LOVED]),
+            release("A favourite's older", "g3", &[LOVED]),
+        ];
+        let found: Vec<_> = of_liked(&fresh, &taste).into_iter().map(|(_, r)| r.title.as_str()).collect();
+        assert_eq!(found, ["A favourite's", "A favourite's older", "Newest"]);
     }
 
     /// A record is often announced before anybody has its songs.

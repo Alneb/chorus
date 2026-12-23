@@ -127,6 +127,10 @@ It was tried in a prototype first (2026-12-22), and this is what it showed:
   metal beside no metal weaker. An artist without genres has those that most of its neighbours have.
 - **A path** between two artists goes over the surest links, two songs for each artist on the way.
 
+- **Who one knows and likes** is told by plays that fade, a few of each day
+  ([who one likes](DISCOVERY.md#who-one-likes)). An artist heard one evening years ago is neither "an artist
+  you play a lot" nor a reason for a step; one dropped for years belongs to "forgotten songs", not to the rest.
+
 **Three controls,** always in sight. They are independent:
 
 | Control | From | To |
