@@ -22,9 +22,10 @@ use chorus_domain::id::Id;
 use chorus_domain::matching::fold;
 use chorus_domain::title::{Title, mentions_remaster};
 use chorus_metadata::rules::Evidence;
+use serde_json::{Map, Value, json};
 
 use crate::identify::{IdentifyReport, subjects};
-use crate::merge::{Decision, MergeKind};
+use crate::merge::{Decision, MergeKind, Step};
 use crate::{Result, WriteTx};
 
 /// How sure it is that an edition whose every song is on another one is that one.
@@ -181,8 +182,9 @@ impl WriteTx {
             editions.sort_by_key(|e| (!e.known, std::cmp::Reverse(e.songs.len()), e.id));
             while let Some((p, whole, confidence, medleys)) = pair(&editions, &refused) {
                 let (from, into) = (editions[p].clone(), editions[whole].clone());
+                let mut steps = Vec::new();
                 for (medley, songs) in medleys {
-                    self.relate_medley(Id::from_raw(medley), &songs).await?;
+                    self.relate_medley(Id::from_raw(medley), &songs, &mut steps).await?;
                 }
                 let shared = from.songs.iter().filter(|s| into.has(s.recording)).count();
                 let evidence = vec![
@@ -190,7 +192,7 @@ impl WriteTx {
                     Evidence::SharedRecordings { count: shared },
                 ];
                 let why = Decision::by_rule(evidence, confidence);
-                self.merge(MergeKind::Release, from.id, into.id, &why).await?;
+                self.merge_after(MergeKind::Release, from.id, into.id, &why, steps).await?;
                 report.releases_merged += 1;
                 let more: Vec<OnIt> = from.songs.into_iter().filter(|s| !into.has(s.recording)).collect();
                 editions[whole].songs.extend(more);
@@ -257,14 +259,26 @@ impl WriteTx {
     }
 
     /// `medley` is these songs in a row.
-    async fn relate_medley(&mut self, medley: Id<Recording>, songs: &[i64]) -> Result<()> {
+    async fn relate_medley(&mut self, medley: Id<Recording>, songs: &[i64], steps: &mut Vec<Step>) -> Result<()> {
         let from = medley.raw();
+        let one = |key: &str, value: Value| [(key.to_owned(), value)].into_iter().collect::<Map<String, Value>>();
+        let numbered: Vec<(i64, Option<i64>, Option<String>)> = sqlx::query_as(
+            "SELECT id, position, number FROM track WHERE recording_id = ? AND (position IS NOT NULL OR number IS NOT NULL)",
+        )
+        .bind(from)
+        .fetch_all(self.conn())
+        .await?;
+        for (id, position, number) in numbered {
+            let mut before = one("position", json!(position));
+            before.insert("number".into(), json!(number));
+            steps.push(Step::Updated { table: "track".into(), key: one("id", json!(id)), before });
+        }
         // Its number was a place in some other list.
         sqlx::query!("UPDATE track SET position = NULL, number = NULL WHERE recording_id = ?", from)
             .execute(self.conn())
             .await?;
         for to in songs {
-            sqlx::query!(
+            let done = sqlx::query!(
                 "INSERT OR IGNORE INTO recording_relation (from_recording, to_recording, kind, source, confidence)
                  VALUES (?, ?, 'medley_of', 'auto', ?)",
                 from,
@@ -273,6 +287,12 @@ impl WriteTx {
             )
             .execute(self.conn())
             .await?;
+            if done.rows_affected() > 0 {
+                let mut key = one("from_recording", json!(from));
+                key.insert("to_recording".into(), json!(to));
+                key.insert("kind".into(), json!("medley_of"));
+                steps.push(Step::Inserted { table: "recording_relation".into(), keys: vec![key] });
+            }
         }
         Ok(())
     }
@@ -418,6 +438,42 @@ mod tests {
             assert_eq!(count(&store, "SELECT COUNT(*) FROM copy").await, 4, "{part}: no file is lost");
             assert_eq!(identify(&store).await, IdentifyReport::default(), "{part}: once");
         }
+    }
+
+    /// Undoing the merge of a piece gives its medley the number it had, and it is no medley any more.
+    #[tokio::test]
+    async fn an_undone_piece_has_its_medley_back_as_it_was() {
+        let (store, _dir) = store().await;
+        for (n, title) in [(1, "Cloudbusting"), (2, "The Big Sky")] {
+            let mut f = kate(&format!("L/{n}.flac"), "Live in London", title, 300_000 + u64::from(n));
+            f.tags.track = Some(n);
+            add_file(&store, &f).await;
+        }
+        let mut f = kate("P/7.opus", "Live in Paris", "Cloudbusting The Big Sky", 600_000);
+        f.tags.track = Some(7);
+        add_file(&store, &f).await;
+        let at = |n: i64| {
+            let sql = "SELECT recording_id, release_id FROM track ORDER BY id LIMIT 1 OFFSET ?";
+            sqlx::query_as::<_, (i64, i64)>(sql).bind(n).fetch_one(store.reader())
+        };
+        let ((first, into), (second, _), (medley, from)) =
+            (at(0).await.unwrap(), at(1).await.unwrap(), at(2).await.unwrap());
+        let mut tx = store.write().await.unwrap();
+        let mut steps = Vec::new();
+        tx.relate_medley(Id::from_raw(medley), &[first, second], &mut steps).await.unwrap();
+        let why = Decision::by_rule(Vec::new(), PIECE);
+        let event = tx.merge_after(MergeKind::Release, from, into, &why, steps).await.unwrap();
+        tx.commit().await.unwrap();
+        let (seven, related) = (
+            "SELECT COUNT(*) FROM track WHERE position = 7 AND number = '7'",
+            "SELECT COUNT(*) FROM recording_relation",
+        );
+        assert_eq!((count(&store, seven).await, count(&store, related).await), (0, 2));
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &crate::merge::Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!((count(&store, seven).await, count(&store, related).await), (1, 0));
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 2);
     }
 
     /// The owner's warning: the sessions play the album's songs live. Their songs are related, the
