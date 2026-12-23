@@ -70,7 +70,7 @@
     {:else if heard.length > 0}
       <div class="tiles">
         {#each heard.slice(0, 6) as { album: a } (a.id)}
-          <a href={href({ page: "album", id: a.id })}><span class="pic"><Cover url={a.cover_url} name={a.name} size={56} /></span><b>{a.name}</b></a>
+          <a href={href({ page: "album", id: a.id })} oncontextmenu={(e) => { openMenu(e, { kind: "album", album: a }); }}><span class="pic"><Cover url={a.cover_url} name={a.name} size={56} /></span><b>{a.name}</b></a>
         {/each}
       </div>
     {/if}
