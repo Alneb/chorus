@@ -9,7 +9,6 @@
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
   import { openMenu } from "../lib/ui/actions";
-  import KeepHere from "../lib/ui/KeepHere.svelte";
   import About from "../lib/ui/About.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Fetch from "../lib/ui/Fetch.svelte";
@@ -28,6 +27,9 @@
 
   /** Marks are on the album as a whole, whichever edition is open. */
   const whole = async (): Promise<{ kind: "release_group"; id: Schemas["ReleaseGroupUid"] }> => ({ kind: "release_group", id: (await edition(id)).edition.group });
+  /** This device keeps the album as a whole too. */
+  let pin: { kind: "album"; id: string } | undefined = $state.raw();
+  $effect(() => { void whole().then((of) => { pin = { kind: "album", id: of.id }; }, () => undefined); });
   /** Every song of the album, once known: Play and Shuffle take those that aren't here too. */
   let listed: { of: typeof id; at: string | undefined; tracks: readonly Listed[] } | undefined = $state.raw();
   const known = $derived(listed?.of === id ? listed : undefined);
@@ -84,11 +86,11 @@
           <Icon name="play" fill />Play
         </button>
         <button type="button" class="quiet" onclick={() => { start(ids, true); }}><Icon name="shuffle" />Shuffle</button>
-        <Load extra load={whole}>{#snippet children(of)}<Heart {of} title={a.name} also={partly?.some((t) => t.play.kind !== "ours") === true && known?.at !== undefined ? () => { notices.attempt(saveAlbum(known.at ?? "")); } : undefined} /><KeepHere kind="album" id={of.id} title={a.name} />{/snippet}</Load>
+        <Load extra load={whole}>{#snippet children(of)}<Heart {of} title={a.name} also={partly?.some((t) => t.play.kind !== "ours") === true && known?.at !== undefined ? () => { notices.attempt(saveAlbum(known.at ?? "")); } : undefined} />{/snippet}</Load>
         {#if known?.at !== undefined}
-          <Fetch title={a.name} songs={known.tracks.flatMap((t) => (t.play.kind === "ours" ? [t.play.track.recording] : []))} missing={known.tracks.filter((t) => !onFile(t)).length} start={(format) => downloadAlbum(known.at ?? "", format)} />
+          <Fetch title={a.name} {pin} songs={known.tracks.flatMap((t) => (t.play.kind === "ours" ? [t.play.track.recording] : []))} missing={known.tracks.filter((t) => !onFile(t)).length} start={(format) => downloadAlbum(known.at ?? "", format)} />
         {:else}
-          <Fetch title={a.name} songs={tracks.map((t) => t.recording)} missing={ownable(tracks).length} start={(format) => download(ownable(tracks), format)} />
+          <Fetch title={a.name} {pin} songs={tracks.map((t) => t.recording)} missing={ownable(tracks).length} start={(format) => download(ownable(tracks), format)} />
         {/if}
         <button type="button" class="round" aria-label="More about {a.name}" onclick={(e) => { openMenu(e, { kind: "album", album: { id: a.id, name: a.name, artist: a.artist, artist_id: a.artist_id ?? null } }); }}><Icon name="more" /></button>
       {/snippet}

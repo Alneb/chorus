@@ -1,7 +1,8 @@
 <script lang="ts">
   // "Download" on an album's or a playlist's page: what only streams becomes files in the library. One
   // round button that says how far it is, and that it worked (owner, 2026-12-16: "the UI does not give
-  // any feedback and I don't know if it worked"). A right click or a long press offers the formats.
+  // any feedback and I don't know if it worked"). In the app it is also the button for this device: where
+  // both can be meant, a press asks which. A right click or a long press offers everything.
   import type { Schemas } from "../api/client";
   import { curation } from "../curation.svelte";
   import { downloading } from "../downloading.svelte";
@@ -10,10 +11,11 @@
   import { batchOf } from "../fetching";
   import { count } from "../format";
   import { notices } from "../notices.svelte";
+  import { offline, type PinKind } from "../offline.svelte";
   import { router } from "../router.svelte";
   import Icon from "./Icon.svelte";
   import Ring from "./Ring.svelte";
-  import { menu } from "./menu.svelte";
+  import { menu, type Item } from "./menu.svelte";
 
   interface Props {
     title: string;
@@ -22,8 +24,10 @@
     /** How many of its songs are no files yet. */
     missing: number;
     start: (format?: Schemas["DownloadFormat"]) => Promise<void>;
+    /** What the app keeps on this device for it. */
+    pin?: { kind: PinKind; id: string } | undefined;
   }
-  const { title, songs, missing, start }: Props = $props();
+  const { title, songs, missing, start, pin }: Props = $props();
 
   let asking = $state(false);
   const batch = $derived(batchOf(downloading.rows, new Set(songs)));
@@ -31,6 +35,16 @@
   const now = $derived(downloading.now !== undefined && songs.includes(downloading.now.recording) ? (progress(downloading.now.bytes, downloading.now.total) ?? 0) / 100 : 0);
   const share = $derived(batch.total === 0 ? 0 : (batch.done + now) / batch.total);
   const said = $derived(batch.going.length > 0 ? `${String(batch.done + 1)} of ${String(batch.total)}` : asking ? "Getting it ready…" : batch.failed > 0 ? `${String(batch.failed)} failed` : "");
+
+  const toServer = $derived(curation.allowed && missing > 0 && !downloading.readOnly);
+  const device = $derived(offline.available ? pin : undefined);
+  const kept = $derived(device !== undefined && offline.kept(device.kind, device.id));
+  /** How much of it is on this device, while that isn't all. */
+  const coming = $derived.by(() => {
+    if (!kept) return undefined;
+    const k = offline.view?.kept.find((x) => x.pin.kind === device?.kind && x.pin.id === device.id);
+    return k === undefined || k.here >= k.songs ? undefined : { ...k, share: k.here / k.songs };
+  });
 
   // It says so when the last one is in.
   let was = 0;
@@ -48,30 +62,58 @@
       asking = false;
     }
   }
-  function formats(e: MouseEvent): void {
+  function keep(): void {
+    if (device === undefined) return;
+    notices.say(kept ? "Removed from this device" : "Downloading to this device");
+    notices.attempt(offline.keep(device.kind, device.id, !kept));
+  }
+  const here = (): Item[] =>
+    device === undefined ? [] : [{ label: kept ? "Remove from this device" : "To this device, to play without a connection", icon: kept ? "kept" : "keep", act: keep }];
+  function all(e: MouseEvent): void {
     menu.open(e, [
-      { label: "Download", icon: "get", act: () => { notices.attempt(go()); } },
-      ...FORMAT_ORDER.map((f, i) => ({ label: `As ${formatOf(f).name}`, split: i === 0, act: () => { notices.attempt(go(f)); } })),
-    ]);
+      ...(toServer ? [{ label: "To the server, as files for everybody here", icon: "get" as const, act: () => { notices.attempt(go()); } }] : []),
+      ...here(),
+      ...(toServer ? FORMAT_ORDER.map((f, i) => ({ label: `As ${formatOf(f).name}`, ...(i === 0 ? { group: "To the server, in one format" } : {}), act: () => { notices.attempt(go(f)); } })) : []),
+    ], "Download");
   }
   function click(e: MouseEvent): void {
-    if (!busy) {
-      notices.attempt(go());
-      return;
-    }
-    menu.open(e, [
-      { label: "See the downloads", icon: "list", act: () => { router.go({ page: "downloads" }); } },
-      { label: "Stop", icon: "close", act: () => { notices.attempt(Promise.all(batch.going.map((r) => forget(r)))); } },
-    ]);
+    if (busy) {
+      menu.open(e, [
+        { label: "See the downloads", icon: "list", act: () => { router.go({ page: "downloads" }); } },
+        { label: "Stop", icon: "close", act: () => { notices.attempt(Promise.all(batch.going.map((r) => forget(r)))); } },
+        ...here(),
+      ]);
+    } else if (toServer && device !== undefined) {
+      menu.open(e, [
+        { label: "To the server, as files for everybody here", icon: "get", act: () => { notices.attempt(go()); } },
+        ...here(),
+      ], "Download");
+    } else if (toServer) notices.attempt(go());
+    else keep();
   }
+  const name = $derived.by(() => {
+    if (busy) return `Downloading ${title} to the server: ${said}`;
+    if (coming !== undefined) return `Downloading ${title} to this device: ${String(coming.here)} of ${String(coming.songs)}`;
+    if (kept && !toServer) return `${title} is on this device: remove it`;
+    if (toServer && device === undefined) return `Download ${title}`;
+    return toServer ? `Download ${title}: choose where to` : `Download ${title} to this device`;
+  });
+  const hint = $derived.by(() => {
+    if (busy) return "Downloading to the server";
+    if (coming !== undefined) return `Downloading to this device: ${String(coming.here)} of ${count(coming.songs, "song")}`;
+    if (kept) return toServer ? "On this device; on the server it still streams" : "On this device; press to remove";
+    if (toServer && device === undefined) return `Download ${count(missing, "song")} to the server. Right click for the formats`;
+    return toServer ? "Download to the server or to this device" : "Download to this device";
+  });
 </script>
 
-{#if curation.allowed && (busy || (missing > 0 && !downloading.readOnly))}
-  <button type="button" class="round" class:busy aria-label={busy ? `Downloading ${title}: ${said}` : `Download ${title}`}
-    title={busy ? "Downloading" : `Download ${count(missing, "song")} to the server. Right click for the formats`} onclick={click} oncontextmenu={formats}>
+{#if (busy && curation.allowed) || toServer || device !== undefined}
+  <button type="button" class="round" class:on={kept && !busy} aria-label={name} title={hint} aria-haspopup={busy || (toServer && device !== undefined) ? "menu" : undefined} onclick={click} oncontextmenu={all}>
     {#if busy}
       <Ring size={26} share={batch.total === 0 ? undefined : share} />
-    {:else}<Icon name="get" size={24} />{/if}
+    {:else if coming !== undefined}
+      <Ring size={26} share={coming.share} />
+    {:else}<Icon name={kept ? "kept" : "get"} size={24} />{/if}
   </button>
 {:else if batch.done > 0 && missing === 0}
   <span class="in" role="img" aria-label="Downloaded" title="Downloaded: it’s in the library"><Icon name="got" size={24} /></span>
@@ -79,6 +121,9 @@
 {#if said !== ""}<small role="status">{#if batch.failed > 0 && !busy}<a href="/downloads">{said}</a>{:else}{said}{/if}</small>{/if}
 
 <style>
+  .on {
+    color: var(--accent);
+  }
   .in {
     display: grid;
     place-items: center;
