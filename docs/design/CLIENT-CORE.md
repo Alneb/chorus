@@ -486,6 +486,7 @@ document must be in it exactly once, so a new route needs a row.
 | `stream` | `GET /stream/{id}` | online | a signed URL the player or UI fetches |
 | `stream_copy` | `GET /stream/copies/{id}` | online | a signed URL the player or UI fetches |
 | `suspicious` | `GET /api/listens/suspicious` | online | `suspicious` |
+| `sync_sums` | `GET /api/sync/sums/{kind}` | online | `sync_sums` |
 | `tag_write` | `GET /api/tag-writes/{id}` | online | `tag_write` |
 | `tag_writes` | `GET /api/tag-writes` | online | `tag_writes` |
 | `moves` | `GET /api/moves` | online | — (browser only, or a person's own account action) |

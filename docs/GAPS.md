@@ -43,7 +43,6 @@ The server, its store, sign-in, scrobbles and performance.
 | G-111 | partial | — | A | Known code-quality debt, such as long functions and copied blocks, is still being reduced. | [DEBT](reports/DEBT.md) |
 | G-137 | partial | M2 | A | Imported listens are not judged again when their song joins the library later. | [SCROBBLES](design/SCROBBLES.md) |
 | G-233 | partial | M1 | A | Playback with Symfonium and to a real Chromecast has not been verified. | [SUBSONIC](design/SUBSONIC.md) |
-| G-478 | partial | M5 | A | After rare edits, such as merging two songs, a device's offline copy can differ from the server until its next full sync. | [MIRROR](design/MIRROR.md) |
 
 ### B: Discovery and streaming
 
@@ -441,6 +440,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-474 | done | M1 | A | A remote seek that arrives late does not affect the next song. | [CONNECT](design/CONNECT.md) |
 | G-475 | done | M1 | A | Plays from a device whose clock is wrong are corrected instead of refused. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-477 | done | M1 | A | Replaced queues can be opened again. | [CONNECT](design/CONNECT.md) |
+| G-478 | done | M5 | A | A device's offline copy is compared with the server once a day, and what differs is fetched again. | [MIRROR](design/MIRROR.md) |
 | G-479 | done | M8 | E | Two uploads with the same artist and title but very different lengths are kept apart. | [IDENTITY](design/IDENTITY.md) |
 | G-480 | done | M8 | E | A file belongs to a recording, so a single and its album share one file. | [IDENTITY](design/IDENTITY.md) |
 
@@ -450,13 +450,13 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: foundation | 63 | 9 | 0 | 72 |
+| A: foundation | 64 | 8 | 0 | 72 |
 | B: discovery and streaming | 32 | 17 | 12 | 61 |
 | C: terminal app and shared client | 50 | 11 | 8 | 69 |
 | D: web app | 46 | 5 | 2 | 53 |
 | E: library quality | 28 | 18 | 16 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 232 | 70 | 63 | 365 |
+| **all** | 233 | 69 | 63 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -464,7 +464,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
 | M4 | 29 | 9 | 8 | 46 |
-| M5 | 4 | 10 | 7 | 21 |
+| M5 | 5 | 9 | 7 | 21 |
 | M6 | 40 | 5 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 33 | 16 | 12 | 61 |

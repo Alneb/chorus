@@ -108,6 +108,11 @@ impl Client {
         Ok(SyncReport { flush, pass: Some(pass) })
     }
 
+    /// Compares and mends the mirror ([`SyncEngine::look_over`]), between passes.
+    pub fn engine(&self) -> &SyncEngine {
+        &self.engine
+    }
+
     /// A running snapshot's progress ([`SyncEngine::progress`]).
     pub fn progress(&self) -> tokio::sync::watch::Receiver<Option<SnapshotProgress>> {
         self.engine.progress()

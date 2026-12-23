@@ -9,7 +9,7 @@ use chorus_wire::edits::{
     SplitTracks, TrackMove,
 };
 use chorus_wire::library::Page;
-use chorus_wire::sync::SnapshotPage;
+use chorus_wire::sync::{DocSum, SnapshotPage, SumKind};
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -79,6 +79,11 @@ impl Api {
 
     pub async fn snapshot_artists(&self, after: i64, limit: u32) -> Result<SnapshotPage<ArtistProfile>, Failure> {
         self.mirrored(&format!("api/sync/snapshot/artists?after={after}&limit={limit}"), "items").await
+    }
+
+    /// The sums of one kind's documents, in the snapshot's pages: what a mirror compares itself with.
+    pub async fn sync_sums(&self, kind: SumKind, after: i64, limit: u32) -> Result<SnapshotPage<DocSum>, Failure> {
+        self.get(&format!("api/sync/sums/{kind}?after={after}&limit={limit}")).await
     }
 
     // Manual edits (MANUAL-EDITS.md, scope `curate`): each field present is one undoable

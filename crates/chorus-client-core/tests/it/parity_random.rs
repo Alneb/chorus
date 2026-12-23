@@ -281,7 +281,7 @@ fn from_env(name: &str, otherwise: u64) -> u64 {
 }
 
 #[tokio::test]
-#[ignore = "a hunt, run by hand: it still finds differences (composers, years, hidden rows)"]
+#[ignore = "a hunt, run by hand: what the passes and the daily look leave different"]
 async fn random_edits_reach_the_mirror() {
     let server = support::start().await;
     let (api, admin) = (server.api(), server.admin_api());
@@ -309,6 +309,8 @@ async fn random_edits_reach_the_mirror() {
             ever = ids_of(&api, &ever).await;
         }
         engine.pass().await.unwrap();
+        // What a pass can't know of (composers, years, hidden rows), the daily look finds.
+        engine.mend(engine.look_over().await.unwrap()).await.unwrap();
         let mut d = compare(&api, &mirror, &ever).await;
         d.extend(routes_agree(&api, &mirror, &ever).await);
         d.extend(flat_pages_agree(&api, &mirror, false).await);

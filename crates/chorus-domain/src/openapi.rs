@@ -71,6 +71,7 @@ macro_rules! wire_enum_schema {
 }
 
 wire_enum_schema!(
+    crate::change::SumKind,
     crate::skip::SkipKind,
     crate::stream::ProviderId,
     crate::stream::RemoteKind,
