@@ -1,8 +1,7 @@
-# ADR 0002: binary names, `chorusd` and `chorus`
+# ADR 0002: the binaries are called `chorusd` and `chorus`
 
-- **Status:** accepted (2026-12-08)
-- **Context:** the owner chose "chorus for everything". The server and the terminal client both want the name.
-- **Decision:** the server binary is `chorusd` (crate `chorus-server`), following the daemon
-  convention. The terminal client and CLI is `chorus` (crate `chorus-tui`), since that is what a person types.
-  Android and desktop apps are "Chorus".
-- **Consequences:** packaging and the homeserver service use `chorusd`.
+- **Status:** accepted
+- **Context:** the server and the terminal app both have a claim to the name `chorus`.
+- **Decision:** the server is `chorusd` (crate `chorus-server`), after the convention for daemons. The terminal app is
+  `chorus` (crate `chorus-tui`), because that is what a person types. The desktop and Android apps are called "Chorus".
+- **Consequences:** packages, services and the container image use `chorusd` for the server.

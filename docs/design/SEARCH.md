@@ -1,142 +1,116 @@
-# Search: an exact, importance-ranked in-memory index
+# Search
 
-Search ranks every match by **text match and importance** together, exactly (no cap, no
-sampling), within the §3.5 target of 10 ms at 100k tracks.
+chorus searches the library with an index in memory. This page describes what matches, how results are ordered and
+how the index stays current. It is for developers and for people who build clients. Searching the streaming services
+is described in [DISCOVERY](DISCOVERY.md) §9.
 
-| Where | What |
+**Why an index of its own:** SQLite's FTS5 ranks row by row, about 40 ms for a common prefix in 100,000 tracks, and
+it knows nothing of how much a song matters to the listener.
+
+## Using it
+
+`GET /api/search` needs the `library` scope.
+
+| Parameter | Meaning | Default | Limit |
+|---|---|---|---|
+| `q` | the words | required | |
+| `limit` | results of each kind | 20 | 200 |
+
+The answer holds artists, albums and tracks. An album appears once, whatever its number of editions. The Subsonic
+`search3` method uses the same index. An empty query lists artists and albums by name and tracks by id, which is how
+Subsonic clients read a whole library.
+
+The apps search on the server while they are online, 25 results of each kind, and wait 3 seconds at most. Offline they
+search their own mirror ([MIRROR](MIRROR.md)), which has its own simpler index.
+
+## What matches
+
+- **Every word of the query must match**, each as the beginning of a word in the document. The words may be in
+  different fields: `dylan blonde` finds *Blonde on Blonde* by Bob Dylan.
+- **There is no query syntax.** Quotes, operators and field names have no meaning.
+- **Typing errors aren't corrected.** A word that begins nothing finds nothing.
+- **Case and accents don't matter.** Text is decomposed (NFD), marks are dropped and letters are made lower case.
+  Letters that don't decompose are replaced: `ø` → `o`, `æ` → `ae`, `œ` → `oe`, `ß` → `ss`, `ł` → `l`, `đ` and `ð` →
+  `d`, `þ` → `th`, `ı` → `i`.
+- **Names in other scripts are also found by their Latin reading.** Japanese is read with `kakasi`, everything else
+  with transliteration tables.
+- **An artist's aliases** are names like the main one.
+
+What the index holds:
+
+| Kind | Indexed when |
 |---|---|
-| `crates/chorus-search` | The index and the ranking model. Pure: no I/O, no async. |
-| `chorus-store` `search.rs` | `search_library()` reads the documents; `library_generation()` reports whether the library has moved. |
-| `chorus-services` `search.rs` | `Search`: holds the live snapshot, keeps it current, and turns ids into rows. |
-| adapters | `/api/search` and Subsonic `search3` both call `Search`. |
+| Track | it isn't hidden and something can play it: its own copy or another copy of the recording |
+| Artist | they are credited on a release |
+| Album | it isn't hidden |
 
-## Why not SQLite FTS5 (what chorus used until 2026-12-08)
+## Order of the results
 
-- **Ranking cost.** FTS5's `bm25()` is an auxiliary function, called once per matching row.
-  Ranking every match of a common prefix at 100k tracks took about 40 ms for `the` and 45 ms for
-  `th` (34 % of the owner's tracks match `th`). That breaks the 30 ms p99 budget. Unranked
-  library order fit the budget but answers the wrong question.
-- **No place for importance.** "Importance" means the artist you own 150 tracks of, what you
-  play, what you liked, what you added last week. bm25 sees text only. Mixing other signals in
-  SQL means scoring every match row by row again.
-- **The capped alternative** (rank the first ~2,000 matches) is fast but wrong for exactly the
-  common case: short prefixes typed while searching.
+The score is the text match plus a bounded share for importance.
 
-The owner chose ("there must be a way to get an accurate importance based search fast … we need a
-very general model") the own-index option over tantivy and over per-field FTS5. tantivy would be
-a second on-disk store to keep consistent, a large dependency, and awkward for per-user signals.
+**Text.** Each query word counts by its rarity (`ln(1 + N / (1 + documents))`), by the field it was found in and by how
+much of the word was typed.
 
-## The index (`chorus-search/src/index.rs`)
+| Constant | Value | Meaning |
+|---|---|---|
+| `field` | 1.0, 0.6, 0.4 | the document's own name, the credited artists, the album of a track |
+| `prefix_floor` | 0.6 | a prefix counts `0.6 + 0.4 × typed ÷ length`; a whole word counts 1 |
+| `text` | 1.0 | the weight of the word matches |
+| `coverage` | 0.5 | the share of the name that the query covers |
+| `start` | 0.25 | the share of query words that match the name's first words in order |
 
-There is one `Index` per kind (artists, albums, tracks). Each is immutable once built, and all are
-flat arrays ("CSR" style):
+**Importance.** Each signal is scaled to 0–1, and together they never add more than `importance_max`, 0.35.
 
-- **`vocab`:** every distinct folded word, sorted. A query word is a *prefix*. The words it
-  prefixes form one contiguous id range `lo..hi`, found by two binary searches. After that,
-  "does this document have a word starting with `gi`?" is an integer range check.
-- **`post` / `post_off`:** for each word, the documents containing it. How many documents a prefix
-  reaches is `post_off[hi] - post_off[lo]`, with no scan. So the **rarest** query word is picked in
-  O(1) to generate candidates.
-- **`occ` / `occ_off`:** for each document, its word occurrences (word id, field, which alias,
-  position, alias length). Every candidate is scored from these.
-- **`prior`:** the importance half of the score, precomputed per document (it doesn't depend on the
-  query).
+| Signal | Weight | Meaning |
+|---|---|---|
+| `library_depth` | 0.2 | recordings by the first artist in the library (logarithmic) |
+| `footprint` | 0.1 | for a track, the releases that carry it; for an album, its tracks; for an artist, their releases (logarithmic) |
+| `recency` | 0.05 | how recently it was added |
 
-A query: fold and tokenize, then map each word to its range. Candidates come from the rarest
-word's postings, deduplicated with a bitset. Each candidate is scored exactly, or dropped if some
-word matches none of its fields. Then `select_nth_unstable` cuts the requested page, so paging
-always cuts the same ranking. Ties fall back to index order, which is by id, so it's stable.
+**Why the limit:** importance orders matches of the same quality and never lifts a worse text match above a better
+one. The test `importance_never_lifts_a_worse_text_match` holds this. Equal scores are ordered by id, so the same
+search always gives the same order.
 
-### Text folding (`text.rs`)
+A new signal doesn't compile until it has a weight.
 
-One function is used for both documents and queries, so the two can never disagree:
-- NFD, combining marks dropped, lowercase: `Beyoncé` = `BEYONCE`.
-- A few letters with no combining mark are spelled out: `ø → o`, `æ → ae`, `ß → ss`, `þ → th`.
-- Words are runs of alphanumerics, so `AC/DC` is `ac dc` on both sides.
+## The index
 
-Query syntax doesn't exist: `AND`, `"`, `*` are plain text.
+The crate `chorus-search` is pure: it reads no database and no clock. It keeps flat arrays:
 
-## The model (`chorus-search/src/model.rs`)
+| Array | Holds |
+|---|---|
+| `vocab` | every word, sorted, so a prefix is a range |
+| `post`, `post_off` | the documents of each word |
+| `occ`, `occ_off` | where in the document the word is |
+| `prior` | each document's importance |
 
-**score = text + importance**, both linear in named features with named weights (`Weights`), so
-every ranking can be explained and tuned, and the weights can later be learned from which result
-a person picks after searching.
+A query takes its rarest word's documents as candidates, removes those that lack another word with a bitset, scores
+the rest exactly and selects the best `limit`. No candidate is skipped by an estimate.
 
-### The criteria, in order of authority
+## Freshness
 
-1. **Text relevance decides.** Importance can only reorder matches whose text scores are close.
-   Its total weight (`Weights::importance_max`, 0.35) is kept below the smallest gap between text
-   tiers: a whole-word name match against a whole-word credit-only match, 0.4 + coverage. The test
-   `importance_never_lifts_a_worse_text_match` pins it.
-2. **Within text:**
-   - where the words matched (name > credit > album);
-   - how fully (whole word > long prefix > short prefix);
-   - how much of the name the query covers;
-   - whether the query reads as a phrase from the start of the name;
-   - rare words decide more (idf).
-3. **Importance** breaks near-ties: what you own a lot of, what appears often in your library,
-   what you added recently.
-4. **Id order** is the final tie-break, so results are stable.
+The service `Search` in `chorus-services` rebuilds the whole index when the library changes.
 
-Text features:
-- **match:** each query word's best occurrence, as *field weight* × *prefix quality*, averaged
-  with idf weights. A rare word decides more than a common one.
-  - Field weights: name 1.0, credit 0.6, album 0.4.
-  - Prefix quality: a whole word counts 1. A prefix counts `0.6 + 0.4 × (typed/len)`, so `gizzar`
-    is a strong match for `gizzard` and `gi` a weak one.
-- **coverage:** the share of the document's name (best alias) made of query words. `king` covers
-  all of a song called "King", but a fifth of "King Gizzard & the Lizard Wizard".
-- **start:** the share of query words that match the name's first words *in order*. `night ri`
-  reads as typed in "Night Rider Song", but only half in "Night Song Rider".
+| Step | Time |
+|---|---|
+| A change is noticed | at once through the notifier, or within 5 s by polling |
+| Wait for more changes | 500 ms of quiet, 10 s at most |
+| Between two rebuilds | 10 s, doubling up to 80 s while changes keep coming, as during a scan |
 
-Importance (`Signals`) is normalized to 0..1 across the index:
-- **library_depth:** how many recordings credit the document's first artist (log-scaled). Until
-  listens exist, it's the best signal of what matters to the owner.
-- **recency:** when the document was added.
-- **footprint:** how large its footprint in the library is (log-scaled):
-  - for a track, how many releases carry its recording (single + album + live = a known song);
-  - for an album, how many tracks it has (a full LP over a one-track single);
-  - for an artist, how many releases credit them.
+- Changes to artists, releases, recordings and files count. The generation number is read before the library, so a
+  change during a build causes another build.
+- Searches use the old index until the new one is complete.
+- The first index is built in the background at the start, about 0.8 s for 100,000 tracks. Searches wait for it. If
+  that build fails, searches answer with nothing until one succeeds.
 
-Weights: library_depth 0.2, footprint 0.1, recency 0.05.
+Measured times and memory are in [PERF](PERF.md).
 
-**Adding a signal** (play counts, likes, last played, global popularity from ListenBrainz):
-`Prior::score` destructures `Signals` exhaustively, so a new field won't compile until it has a
-normalization and a weight. Per-user signals (my plays vs. yours) will become a per-user prior
-vector added at query time, which costs one array per user, not a second index.
+## In the code
 
-The ranking tests in `chorus-search/src/lib.rs` pin the behaviour the owner asked about, on a
-library shaped like theirs:
-- `king` puts the song titled "King" first, ahead of 30 King Gizzard tracks;
-- the same title by an artist you own more of wins;
-- the same song on more of your releases wins;
-- the query read in order beats the same words out of order;
-- importance never lifts a worse text match;
-- accents and case never matter.
-
-## Freshness (`chorus-services/src/search.rs`)
-
-The live index is a snapshot tagged with the **library generation**: the newest `change` row for
-`artist`, `release`, `recording` or `assets`. `assets` is included because a known recording
-appearing on a known release, as a new track, records only an `assets` change.
-
-- A background task wakes on the store's in-process change notifier, or every 5 s. The poll
-  catches `chorusd scan` running as a separate process.
-- It waits for writes to settle for 500 ms, but never more than 10 s, so a long scan still shows
-  progress. Then it rebuilds if the generation moved.
-- The rebuild reads the library on the async reader pool and builds the index on a blocking
-  thread. Then it swaps one `Arc`. Queries never wait: they read whichever snapshot is live, at
-  most seconds stale.
-- The generation is read *before* the library. A write landing mid-read makes the snapshot look
-  older than it is, so the next check rebuilds again instead of missing the write.
-- Start-up does **not** wait: chorusd serves at once and builds the first index in the
-  background (about 0.8 s at 100k). A search arriving before that waits for it. If the first
-  build fails, search answers empty and the next rebuild retries.
-
-**Empty queries** (no searchable words) are lists, not searches. Subsonic clients sync the whole
-library with `search3?query=""`. Those come from the store in browse order: artists by name,
-albums by name, tracks by id.
-
-## Measurements
-
-See PERF.md § "In-memory search".
+| Part | Where |
+|---|---|
+| Index and query | `crates/chorus-search/src/index.rs` |
+| Weights and score | `crates/chorus-search/src/model.rs` |
+| Folding and readings | `crates/chorus-search/src/text.rs`, `romanise.rs` |
+| What is indexed | `search_library()` in `chorus-store` |
+| Rebuilding | `crates/chorus-services/src/search.rs` |

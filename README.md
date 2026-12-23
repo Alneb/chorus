@@ -70,19 +70,19 @@ The Android app:
 
 | App | How to get it |
 |---|---|
-| **Web** | Served by the server: open `http://<host>:4533` |
+| **Web** | Served by the server, at its address |
 | **Android** | `chorus-kotlin.apk` from the [releases](https://github.com/Alneb/chorus/releases) |
 | **Linux desktop** | `.flatpak`, `.deb`, `.rpm` or `.AppImage` from the [releases](https://github.com/Alneb/chorus/releases) |
 | **Terminal** | `chorus-*.tar.gz` from the [releases](https://github.com/Alneb/chorus/releases); it gets fixes, no new features |
-| **OpenSubsonic players** (Symfonium, Feishin, Tempus…) | Server `http://<host>:4533`, with a password made in Settings → Devices |
-| **Jellyfin players** (Finamp…) | Server `http://<host>:4533/jellyfin`, then [Quick Connect](docs/design/JELLYFIN.md) |
+| **OpenSubsonic players** (Symfonium, Feishin, Tempus…) | Your server's address, with a password made in Settings → Apps & passwords |
+| **Jellyfin players** (Finamp…) | Your server's address with `/jellyfin` at the end, then [Quick Connect](docs/design/JELLYFIN.md) |
 
 ## Quick start
 
 ```sh
-docker run -d --name chorus -p 4533:4533 \
+docker run -d --name chorus --restart unless-stopped -p 4533:4533 \
   -v chorus-data:/data \
-  -v /path/to/music:/music:ro \
+  -v /path/to/music:/music \
   ghcr.io/alneb/chorus:latest
 
 # the first administrator, with a password
@@ -90,20 +90,23 @@ docker exec -it chorus chorusd user add me --admin
 docker exec -it chorus chorusd user passwd me
 ```
 
-Open `http://<host>:4533` and sign in. Settings → Scrobbling connects ListenBrainz and Last.fm; Settings →
-Devices adds phones and makes the passwords of other music apps.
+On the same computer, open `http://localhost:4533` and sign in. From other devices, open chorus through HTTPS: browsers
+keep its sign-in only there. [Deployment](docs/DEPLOY.md#https-and-a-reverse-proxy) shows how, with Caddy or nginx.
+
+Then **Settings → Scrobbling & history** connects ListenBrainz and Last.fm, and **Settings → Apps & passwords** adds phones
+and makes passwords for other music apps. Add `:ro` to the music folder if chorus should never write to it; downloads into
+the library, tag writing and playlist files need it writable.
 
 `:latest` is the last release, `:X.Y.Z` a given one, and `:edge` follows the main branch.
-[docs/DEPLOY.md](docs/DEPLOY.md) has the rest: sign-in through an identity provider (OIDC), a reverse
-proxy, writable music folders for downloads, playlist files, and running it without Docker.
 
 ## Documentation
 
-- [Deployment](docs/DEPLOY.md) and [security](docs/SECURITY.md)
-- [How it is built](docs/ARCHITECTURE.md), and the [index](docs/INDEX.md) of every design document
-- The [native API](docs/design/API.md) and the [OpenSubsonic](docs/design/SUBSONIC.md) one
-- [Contributing](docs/CONTRIBUTING.md): building from source, the checks, how a release is made
-- [Roadmap](docs/ROADMAP.md) and [known gaps](docs/GAPS.md)
+- **Use it:** [Getting started](docs/guide/GETTING-STARTED.md), [the library](docs/guide/LIBRARY.md),
+  [playing](docs/guide/PLAYING.md), [offline](docs/guide/DOWNLOADS-AND-OFFLINE.md), [other apps](docs/guide/OTHER-APPS.md) and
+  [troubleshooting](docs/guide/TROUBLESHOOTING.md)
+- **Run it:** [Deployment](docs/DEPLOY.md), [security](docs/SECURITY.md) and [known limitations](docs/GAPS.md)
+- **Build on it:** [API](docs/design/API.md), [architecture](docs/ARCHITECTURE.md) and [contributing](docs/CONTRIBUTING.md)
+- [Everything](docs/INDEX.md), and the [roadmap](docs/ROADMAP.md)
 
 ## License
 

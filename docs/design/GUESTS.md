@@ -1,135 +1,103 @@
-# Guest accounts: chorus for a friend
+# Guest accounts
 
-**Status: built: the account, the songs it reaches, its pages and its live
-updates.** Gap [G-442]. The owner's words (2026-12-15): "i dont want to give my friend access to my library, and i dont want them downloading in my server", and
-"i dont want two servers".
+What a guest account can do, what it never learns, and how the server enforces it. It is for administrators who want to
+let somebody listen without sharing their library, and for developers who add an operation.
 
-## What a guest is
-An account on the same server that searches, streams, and keeps playlists, loves, a queue and a
-history of its own. It never learns what the owner has, and nothing it does writes a file to the
-library. An admin makes it a guest, or a group at the sign-in service does (`CHORUS_OIDC_GUEST_GROUP`, [AUTH](AUTH.md)
-§Groups, [DEPLOY](../DEPLOY.md)); admin, curator and guest exclude each other.
+A guest is an account on the same server that searches the stream providers, plays songs, and keeps playlists, loves, a
+queue and a history of its own. It does not see the library, writes no file to the server and takes none from it.
 
-## Refused unless opened
-Every operation checks its rights in one extractor, `Authed<Scope>`. For a guest it answers 403,
-always: the rule sits in `Principal::allows`, so Subsonic, the ListenBrainz-compatible routes and
-the event socket follow it too. An operation opens itself by taking `Open<Scope>` instead, which
-accepts both kinds of account and hands over which one it is. A new operation is therefore closed to guests until
-somebody decides otherwise, and a test keeps the list of open ones: it walks the OpenAPI document as a
-guest and compares what isn't 403 with the list below.
+## Making someone a guest
+
+| Way | How |
+|---|---|
+| By hand | On the Server page under People, with `chorusd user guest <name>`, or `PUT /api/admin/users/{user}/guest` |
+| By a group at the sign-in service | `--oidc-guest-group` (`CHORUS_OIDC_GUEST_GROUP`) |
+| By a group the proxy names | `--proxy-guest-group` (`CHORUS_PROXY_GUEST_GROUP`) |
+
+With a guest group set, a person in none of the groups starts as a guest, and `--oidc-member-group` or
+`--proxy-member-group` names those who share the library. Administrator wins over guest, and guest over member. The rules
+are in [Authentication](AUTH.md#groups).
+
+- A guest is never an administrator or a curator.
+- A member who becomes a guest starts with an empty queue. Their playlists and loves keep the library's songs, unseen,
+  until they are a member again. Music kept on their devices is deleted the next time a device reaches the server.
+
+`GET /api/me` answers `"standing": "guest"`.
 
 ## What is open
-| Area | Operations | What a guest gets |
-|---|---|---|
-| Account | `me`, `my_settings`, devices, password, pairing, log-out, an app signing itself out | their own, as now |
-| Finding | `discover_search`, `discover_find`, `discover_album`, `discover_artist`, `discover_artist_songs`, `discover_artist_info`, `discover_album_info` | what the providers say, **without** the "you have it" marks and without library rows; an address inside the library answers 404 |
-| Playing | `discover_materialise`, `stream`, `streams`, `track_look_up`, `track_skips`, `track_waveform`, covers | a stream; the owner's file only as one (below); a waveform is empty, since only files are measured |
-| Their things | playlists and folders, bringing a deleted playlist back (30 days), queue, loves, history, play events | their own rows, as now |
-| Songs by id | `track`, `list_recording_lyrics`, `fetch_recording_lyrics` | only songs they reached themselves (below); lyrics only from the providers, never from the owner's files or corrections |
-| Live updates | `events`, `sync`, `batch` | changes to their own playlists, loves, listens, queue, devices and settings, and what their own player loads |
 
-Closed: library lists, statistics, snapshots, search of the library, genres, composers, downloads,
-curation, admin, Discover's home page (it is made from the owner's library), shared playlists (they
-name the owner's songs; sharing with a guest is refused), and what hangs on library pages a guest
-doesn't have: ratings, stars, "keep out of shuffle", a song's own page, related artists, saving an
-album, listening statistics, scrobbling services, Subsonic.
+Every operation is refused to guests with `403` unless it is opened for them.
 
-## Two leaks to close
-1. **Songs by id.** A streamed song becomes rows shared by all accounts, and may join a recording the
-   owner has. A guest may ask only about songs in `guest_song (user_id, recording_id)`, written
-   when they play or save a search result. Any other id answers 404, in the same words as one that doesn't exist, also when it was merged into another
-   (members are sent on to the survivor). A test asks every operation that takes a song's id.
-2. **What a song says of itself.** To a guest every song is a provider's stream: the answer names no path,
-   folder, provenance or quality of a file. When a song joined one the owner has, its title, artist, length and
-   cover come from the provider's claim, not from the library's (corrected) values, in a playlist's history too,
-   and it names no album of the library.
+| Area | What a guest gets |
+|---|---|
+| Account | Their profile, settings, password, devices, pairing |
+| Finding | Search, albums and artists at the stream providers, without any mark that the server has them |
+| Playing | Streams, covers, lyrics from the providers |
+| Their own things | Playlists and folders, deleted playlists for 30 days, loves, history, the queue and past queues |
+| Connect | Remote control between their own devices |
+| Live updates | Changes to their own playlists, loves, listens, queue, devices and settings |
 
-## The owner's files
-The owner (2026-12-23): guests may hear the files, "but they could not see whether they are local or streamed".
-A song a guest found plays from the owner's file when there is one, sent as its provider would send it
-(`playback::plan_for_guest`):
+**Closed:** the library's lists, search, statistics and genres; the start page of Discover, which is made from the
+library; song pages, stars, ratings and exclusions; shared playlists; listening statistics and scrobble accounts;
+downloads and archives; curation and administration; and OpenSubsonic apps.
 
-- **Only a song they reached** by searching for it, as above, and only a file at most 2 seconds longer or shorter than the
-  length they were shown: another version would give itself away. Songs over 15 minutes come from the provider.
-- **Never the file itself.** ffmpeg makes it into the provider's kind of stream first (WebM with Opus for YouTube,
-  AAC for SoundCloud, MP3 for Bandcamp, at about their bitrate, in stereo), without tags, pictures or chapters.
-  This copy is made whole, so it has a length and can be asked for in pieces, and is kept in the cache of converted songs. With another
-  quality chosen in the settings both a file and a stream are converted alike.
-- **The same headers**, for a file, a stream and one kept from before: no date, no name of a version, and
-  `no-store`, so a browser keeps no copy.
-- When the file can't be read, the provider's stream plays.
-- An app that asks YouTube by itself still does so, for every song alike: that costs the server nothing. The server
-  sends the file when the app is refused there, and to browsers.
+In code, a handler takes `Authed<Scope>` and is thereby closed, or `Open<Scope>` and is told which kind of account asks. A
+new operation is closed until someone opens it. The test `crates/chorus-api/tests/it/guests.rs` walks the OpenAPI document
+as a guest and compares what answers with the list of open operations.
 
-**What still tells them apart.** Nothing a page or an app shows. Somebody who looks closely, with tools, can learn
-that a song was on this server before they asked, and sometimes that it is a file:
+## What a guest is not told
 
-| What | How much it says | What would close it |
-|---|---|---|
-| **The song's id** holds the time it was made (UUIDv7). A song new to the server has the time of the guest's click, one the owner has, or somebody else played, an older time. Songs scanned together have nearly the same time. | The surest sign, in every answer about a song | Ids of their own for each guest, translated in every operation that takes or gives one: a table and about a week of careful work |
-| **The bytes.** Our copy says it was made by ffmpeg's library ("Lavf"), YouTube's says Google. The bitrate is steadier, a very quiet or very loud master sounds as the owner's does. | Sure, for somebody who opens the file in a program | Sending every stream through ffmpeg too: twice converted, and more work for the server |
-| **The exact length** may differ from the provider's by up to 2 seconds. | Sure, for somebody who compares with YouTube's own | Only files of the very same length, which are few |
-| **The start.** The first play of a file waits for ffmpeg (2 seconds for 4 minutes on a desktop processor, more on a small one), then all of it arrives at once; a stream waits for YouTube and arrives piece by piece. | Weak: a stream somebody played before also arrives at once | Holding files back artificially |
-| **What YouTube refuses.** A song taken down since, or while YouTube refuses this server, still plays from the file. | Weak, and seldom | Nothing worth doing |
-| **Timed lyrics** of the owner's files: the providers aren't asked then, and a guest is told there are none (below). | Weak: many songs have none | Asking the providers all the same |
+Songs are shared rows: a song a guest streams may be one the library has. Two rules keep that from showing.
 
-A song no provider has can't give itself away: a guest never finds it.
+1. **Songs by id.** A guest may ask only about songs they reached themselves, through a search or an album at a provider.
+   Any other id answers `404`, in the same words as one that does not exist, and also when it was merged into another.
+   The songs reached are kept in the table `guest_song`.
+2. **What a song says of itself.** To a guest every song is a provider's stream. Title, artist, length and cover are those
+   of the provider, not the library's corrected ones. No answer names a file, a folder, an origin, a quality or an album
+   of the library.
 
-Two small things remain, and are accepted:
-- The change feed's cursor counts every change on the server, so a guest can tell that *something*
-  happened, and how much, never what.
-- When the owner's files already hold timed lyrics of a song, the providers aren't asked for it, so
-  a guest is told there are none. What a lookup answers a guest is said from the words they are shown
-  alone, never why.
+## The library's files
 
-## What it costs the owner's server
-The guest's streams go through the server, from its address, and each question to YouTube brings its bot check
-nearer. Songs the owner has as files ask nothing: ffmpeg works a few seconds once per song instead. For the others a guest has a budget: 60 songs an hour
-they never opened before (`GUEST_SONGS_AN_HOUR`), counted one by one also when an app asks for many at once; more answers 409. The apps ask
-YouTube by themselves where that works ([CLIENT-LOOKUPS](CLIENT-LOOKUPS.md)), which takes this load off the server for guests and everybody else;
-a guest in a browser still goes through it.
+When the library has a file of a song the guest found, the guest hears that file, but only as a stream that looks like the
+provider's:
 
-## The pages
-`/api/me` says `standing: "guest"`. The web and the phone then have Search, Playlists,
-Loved, History, the player and Settings (`web/src/lib/guest.ts` lists them); any other address shows
-Search. Before anything is typed, Search holds what the guest played last and their playlists, or says in three
-lines how it works. The queue ends when it ends: similar songs are found in the library. An artist's name leads to their page by name; songs and albums of the library have no link.
-Menus leave out whatever the server would refuse. Saving means a playlist or a love; "Download" is
-hidden everywhere (§No downloads).
+- **Only a song they reached**, and only a file whose length differs by at most 2 seconds from the one they were shown.
+  Songs over 15 minutes come from the provider.
+- **Never the file itself.** It is converted to the kind of stream the provider sends (WebM with Opus for YouTube, AAC for
+  SoundCloud, MP3 for Bandcamp), without tags, pictures or chapters. The result is kept in the cache of converted songs.
+- **The same headers** for a file and a stream: no date, no version, and `no-store`, so that a browser keeps no copy.
+- If the file cannot be read, the provider's stream plays.
 
-An admin makes a guest on the Server page, under People. Adding a person asks which it is, a guest or somebody who
-shares the library, and says what each can and cannot do; then it shows the address and name to pass on. An account
-that is there already is changed in its menu. A member who becomes a guest starts with an empty queue; their playlists and loves keep the library's
-songs, unseen, until they are a member again. Administrators and people who may tidy the library can't be guests.
-
-The phone asks the same at sign-in and remembers it for a start without the server; its tabs are then Search,
-Playlists, Loved, History and Settings (`ui/Guest.kt`), and its menus leave out the same.
-
-The apps' own copy of the library (client-core's mirror) leaves out every kind the server refuses, so
-a guest's phone holds only what is theirs, and no music.
+No page and no app shows where a song came from. Somebody who examines the traffic with tools can still find signs that a
+song was already on the server, such as the date in its id or the name of the encoder in its stream.
 
 ## No downloads
-The owner (2026-12-23): guests "may not download files from my server, they could read them". So a guest
-takes no file, neither onto the server nor from it:
 
-- **On the server** the original of a song, a chosen copy of it, the archives of albums and playlists and
-  Subsonic's `download` are refused, and so is asking for a download into the library.
-- **In the apps** nothing is kept on the device, neither what somebody asks to keep nor the songs played lately.
-  The core asks what kind of account it is before it downloads anything, and again when the library changes or the
-  server comes back (`offline/worker.rs`); a guest's device keeps nothing. What a member had kept is deleted when
-  they become a guest, the next time the device reaches the server. Without the server, a guest's app plays nothing.
-- **The pages** for kept music are gone for guests, with their settings and the entries in every menu.
-- The player still reads ahead in the song that plays, and in the next one: that is playing.
+- **On the server**, originals, chosen copies, archives and download requests are refused.
+- **In the apps**, nothing is kept on a guest's device: neither songs they would choose to keep nor the ones played last.
+  The app asks what kind of account it has before it stores anything. Without a connection, a guest's app plays nothing.
+- The player still reads ahead in the current and the next song, because that is part of playing.
 
-**Nobody can stop a person from recording what they hear.** What plays on somebody's device has reached it. The
-server can't tell an app that plays a song from a program that stores the same bytes, so a guest who writes such a
-program, or records the sound card, has the song. These rules keep the apps from doing it; the hourly budget
-below keeps it from being done in bulk with songs they never opened. Invite people you trust.
+Nobody can prevent a person from recording what they hear. These rules keep the apps from doing it. Invite people you
+trust.
 
-## Order
-1. The flag (a migration), `Open`, everything closed, the test that walks the document, the switch
-   on the server's People page.
-2. `guest_song`, the choice among streams, the provider's names.
-3. The pages and the app.
+## What it costs
 
-Each step leaves guests with less than they will have, never more.
+A guest's streams pass through the server, and each new song is a question to the provider from the server's address. Too
+many of them make a provider refuse the server.
+
+- A guest can open 60 songs an hour that they never opened before. Beyond that the answer is `409`. Songs they opened
+  before do not count.
+- A song the library has as a file asks the provider nothing; it is converted once.
+- The apps ask YouTube themselves where that works ([Lookups from clients](CLIENT-LOOKUPS.md)). A browser cannot.
+
+## The pages
+
+The web and Android apps show a guest Search, Playlists, Loved, History, the player and Settings. Before anything is
+typed, Search shows what they played last and their playlists. Menus leave out everything the server would refuse, and an
+artist's name leads to the artist's page at the providers. The queue ends when it ends, because similar songs are found in
+the library.
+
+## Limitations
+
+- The desktop app does not support guest accounts, and the Android app needs more testing with them [G-442].

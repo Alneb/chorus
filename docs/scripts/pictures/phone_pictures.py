@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "apps/android/walk"))
 from phone import APP, Phone  # noqa: E402
-from walk import album, home, open_player, play_album, sign_in  # noqa: E402
+from walk import album, home, open_player, play_album  # noqa: E402
 
 LOOKS = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"theme\">{}</string><string name=\"hours\">{}</string><string name=\"frame\">{}</string><boolean name=\"coverColour\" value=\"true\" /></map>"
 
@@ -27,6 +27,17 @@ def wear(p: Phone, theme: str, hours: str, frame: str = "SHEET") -> None:
     p.start()
     p.see("Shuffle everything", 30)
     time.sleep(2)
+
+
+def sign_in(p: Phone, url: str) -> None:
+    p.start()
+    p.type("Server address", url)
+    p.tap("Continue")
+    p.tap("Name and password", 40)
+    p.type("User name", "owner")
+    p.type("Password", "demo-password", last=True)
+    p.tap("Sign in", last=True)
+    p.see("Shuffle everything", 60)
 
 
 def demo_bar(p: Phone) -> None:
@@ -71,9 +82,6 @@ def main() -> None:
     wear(p, "FERN", "LIGHT", "LINES")
     album(p, "Slow Weather")
     shot("phone-lines")
-    for extra in ("sign-in", "home"):
-        for end in (".png", ".txt"):
-            (out / f"{extra}{end}").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

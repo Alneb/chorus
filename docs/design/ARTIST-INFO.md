@@ -1,84 +1,64 @@
 # Artist and album information
 
-What chorus says about an artist or album beyond its facts [G-247]: a biography or description,
-links to pages about it, and an artist's portrait [G-102]. Pictures (which one wins, how they are
-kept) are in [COVER-ART](COVER-ART.md) §Fetched pictures; this document is about texts and links.
+The texts and links that chorus shows about artists and albums: where they come from, how they are kept and which
+interfaces return them. For administrators and developers. Portraits and covers are in [Cover art](COVER-ART.md).
 
 ## Where it comes from
 
-1. An artist or album is matched with MusicBrainz (METADATA §6.4). Its own record is fetched with
-   `url-rels`; every page it names becomes one `link` claim, `"<kind> <url>"` (`official homepage`,
-   `discogs`, `wikidata`…). Pages marked ended are left out.
-2. A `wikidata` link names an item. With `--wikidata` on, the pass links our artist or album to
-   that item (`source_link.method = 'record'`: "another source's record, itself linked, names it")
-   and reads the item's article in the first configured language that has one.
-3. The introduction of that Wikipedia article is stored as a claim of source `wikidata`, field
-   `biography` (artists) or `description` (albums), with a `link` claim for the article's page.
+1. An artist or album is [matched with MusicBrainz](METADATA.md). Every page that MusicBrainz names becomes a link: the
+   official homepage, Discogs, Wikidata and so on. Pages marked as ended are left out.
+2. A Wikidata link names an item. chorus reads the introduction of the item's Wikipedia article, in the first configured
+   language that has one.
+3. The text is kept as the artist's biography or the album's description, with a link to the article.
 
-Everything is a claim, so the sources explorer (`M` in the TUI) shows it, a person's override wins,
-and "this match is wrong" takes it away: lifting the MusicBrainz link drops the Wikidata link it led
-to, that source's claims and the fetched pictures.
+An artist that MusicBrainz doesn't identify is looked for on Wikidata by exact name, and taken only when one of up to
+three of their album titles in your library is by that artist and by no other of the name.
+
+Texts and links are [claims](METADATA.md). The sources view shows where they come from, and an undone MusicBrainz link
+takes the text, the links and the picture that it led to with it.
+
+## Settings
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--wikidata` | on | Read texts and portraits from Wikidata, Wikipedia and Wikimedia Commons |
+| `--info-languages` | `en` | Languages in order of preference, for example `en,es` |
+
+[Services](SERVICES.md) lists what is sent.
+
+- A text is the article's whole introduction, as plain text. One longer than 12,000 bytes is cut at a paragraph.
+- Of a Wikidata item only its id, name and article are stored, not the whole document.
+- Clients show the source, the language, the licence (CC BY-SA 4.0) and the page with every text. OpenSubsonic has no
+  fields for them, so there the text ends with them.
 
 ## Outside the library
 
-The pages of artists and albums the library doesn't have show the same text and links [G-373]
-(`metadata/about.rs`, `whole/about.rs`), asked for when the page is open and after its albums or songs.
+Pages of artists and albums that aren't in the library show the same texts and links, loaded after the rest of the page.
 
-- **Which of MusicBrainz's it is.** A MusicBrainz page says so. For another page MusicBrainz is asked
-  who it links the address to; else the one artist of that name credited on an album of the page (three
-  titles are tried); an album is the only one of its title, artist and kind. When two fit, nothing is
-  shown. The name alone never decides.
-- **Kept like the rest:** the records in `source_record` for 30 days; "nobody's" in `lookup_cache` for a
-  week, then longer.
-- **At most ten seconds.** After that the answer is 409 and the question goes on, so the next visit has
-  the text. A source that is down is 409 too, never "nothing is known".
-- **No streaming provider is asked:** of their pages only what was read in the last ten minutes is used.
-- **Nothing of Discogs** but the link MusicBrainz names.
+- **Which artist it is.** A MusicBrainz page says so itself. For another page, chorus asks MusicBrainz which artist the
+  address belongs to, then looks for the one artist of that name who made an album on the page, trying three titles. An
+  album must be the only one with its title, artist and kind. When two fit, nothing is shown.
+- **Time limit.** After ten seconds the answer is 409 while the lookup goes on, so the next visit has the text. A source
+  that is down also gives 409, not an empty answer.
+- **Kept** for 30 days. "Not found" is kept for a week, then longer.
+- No streaming provider is asked for this.
 
-## Decisions
-
-- **Off by default.** `--wikidata`, `--cover-art-archive` and `--fanart-key-file` each send ids of
-  what is in the library to another service. MusicBrainz's own links need no new flag.
-- **Ids only, never names.** An item is reached by its link. Searching Wikidata by name would pick
-  the wrong one of two artists called Nirvana.
-- **Languages:** `--info-languages en,es`, the first that has an article; default `en`.
-- **The whole introduction, as plain text,** asked for with `exintro` and `explaintext`. Longer than
-  12,000 bytes is cut at a paragraph.
-- **The digest is kept, not the item.** `source_record` holds the item's id, name and article, not
-  the full document (megabytes of awards and identifiers).
-- **Attribution travels with the text:** every client shows the source, the language, the licence
-  (CC BY-SA 4.0) and the page. Subsonic has no fields for them, so its text ends with them.
-- **Online only for clients.** These are long texts read now and then; the mirror doesn't hold them.
-
-## Surfaces
+## Interfaces
 
 | Where | What |
 |---|---|
-| `GET /api/library/artists/{id}/info` | `InfoDto`: `mbid`, `text`, `links`, `picture` (its `url` signed, under `/artist-image/{id}`) |
-| `GET /api/library/release-groups/{id}/info` | the same for an album, without a picture (it has its cover) |
-| `GET /api/discover/artist/info?at=`, `GET /api/discover/album/info?at=` | the same for any page of an artist or album, `picture` empty |
-| Subsonic `getArtistInfo`, `getArtistInfo2` | `biography`, `musicBrainzId`; an album's or song's id names its main artist |
-| Subsonic `getAlbumInfo`, `getAlbumInfo2` | `notes`, `musicBrainzId` |
-| client-core | `artist_info`, `release_group_info`, `found_artist_info`, `found_album_info`, `info_lines` (wrapped lines for a text client) |
-| TUI | `g i` on an artist, an album or a song (its album) |
-| `chorusd metadata gather` | runs the background pass once |
+| `GET /api/library/artists/{id}/info` | `mbid`, `text`, `links` and `picture` |
+| `GET /api/library/release-groups/{id}/info` | The same for an album, without a picture |
+| `GET /api/discover/artist/info?at=`, `GET /api/discover/album/info?at=` | The same for a page outside the library |
+| OpenSubsonic `getArtistInfo`, `getArtistInfo2` | `biography`, `musicBrainzId`, three picture sizes, and similar artists that the library has |
+| OpenSubsonic `getAlbumInfo`, `getAlbumInfo2` | `notes`, `musicBrainzId`, three picture sizes |
+| Terminal app | `g i` on an artist, an album or a song |
+| `chorusd metadata gather` | Runs the background pass once |
 
-**Image URLs in Subsonic's answers** [G-333]: three sizes of the portrait or cover, as addresses the native
-API signs (good for one to two weeks, no key in them), under the address the app reached the server by.
+Clients read these texts online; they aren't part of the [local copy](MIRROR.md). Similar artists come from ListenBrainz;
+see [Discovery](DISCOVERY.md).
 
-**Refreshing** [G-334]. A kept record is read again when something asks for it after 30 days. A pass with
-no new album to ask about also reads again the linked records kept longest, a few at a time, once they are
-90 days old. One the source no longer has keeps what it said.
+## Refreshing
 
-## Not done
-
-- **Similar artists.** None of these sources gives them; they are discovery's [G-181], and Subsonic's `getArtistInfo(2)` passes on those the library has.
-
-## Prior art
-
-- **Navidrome** (GPL-3.0): external "agents" in a configured order for biographies and images. Taken:
-  an ordered, switchable list. Avoided: values with no source shown.
-- **Jellyfin** (GPL-2.0-or-later; studied, not copied): one provider's biography stored as the
-  field's value. Avoided: a later provider overwrites it with no trace.
-- **Wikimedia's APIs:** `wbgetentities`, `prop=extracts` (TextExtracts) and `prop=imageinfo`, used as
-  documented. No client library: three GET requests don't justify a dependency.
+A stored record is read again when it is asked for after 30 days. The background pass also reads linked records again
+after 90 days, a few at a time. When the source no longer has one, what it said stays.

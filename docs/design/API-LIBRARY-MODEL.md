@@ -1,147 +1,112 @@
-# Library reads on the new data model (A6, scope `library`)
+# API: the library model
 
-The native API's view of the library **as modelled**: release groups (albums) with every edition
-and why one is shown by default, an edition's media and printed tracks, a recording with where it
-appears, who did what, and its copies (the format selector), artist profiles (aliases and
-relations), and a route that streams one chosen copy. It is the "Library reads on the new model"
-list of [API-SURFACE.md](../history/API-SURFACE.md) §"What A6 adds", minus the per-entity history (the
-curation area owns `/api/library/{kind}/{uuid}/history` and `/api/library/stats`).
+The routes that show the library as chorus models it: albums with all their editions, printed track lists, recordings
+with their copies, and artist profiles. It is for client developers; the general conventions are in [API](API.md).
+
+## The model
+
+| Entity | What it is |
+|---|---|
+| Release group | An album, whatever its edition |
+| Release | One edition of an album: a pressing, a remaster, a download |
+| Medium | One disc or side of a release |
+| Track | A place on a medium, with its title as printed |
+| Recording | The song itself, wherever it appears |
+| Copy | A way to play a recording: a file, or a song at a stream provider |
+
+This follows MusicBrainz's data model. [Identity](IDENTITY.md) explains how files are sorted into it.
 
 ## Routes
 
-All `GET`, scope `library` unless noted, every `{id}` a public uuid resolved through `Found<T>`:
-an unknown uuid is `404`, a malformed one (or an integer row id) `400`, a merged-away one `308`
-with `Location` naming the survivor's URL (query string kept).
+All are `GET` and need the `library` scope, except the stream, which needs only its signed URL.
 
-| Route | Answer (chorus-wire `catalog`) | operationId |
-|---|---|---|
-| `/api/library/release-groups` | `Page<ReleaseGroupDto>`: by title (offset paging) or, with `after`, by id (keyset paging for full copies, as the other lists) | `list_release_groups` |
-| `/api/library/release-groups/{id}` | `ReleaseGroupPage`: the group, its editions oldest first, and `default` = `{edition, reason, rule_pick}` | `get_release_group` |
-| `/api/library/releases/{id}` | `EditionPage`: one edition (date, status, country, barcode, packaging, disambiguation, formats, rank) with its media and tracks as printed | `get_release` |
-| `/api/library/recordings/{id}` | `RecordingPage`: credit, ISRC, MBID, version, appearances (track, edition, group, disc, position, printed title), roles | `get_recording` |
-| `/api/library/recordings/{id}/copies` | `CopyList`: the format selector, best first | `list_recording_copies` |
-| `/api/library/recordings/{id}/versions` | `VersionList`: the song at every stream provider (studio, concerts, uploads, covers), without those that are its copies; `silent` names providers that gave no answer | `list_recording_versions` |
-| `/api/library/artists/{id}/profile` | `ArtistProfile`: kind, disambiguation, MBID, aliases (primary first), relations, albums | `get_artist_profile` |
-| `/stream/copies/{id}?s&exp&sig[&format&max_kbps&offset]` | the copy's audio; signed URL, no bearer (same as `/stream/{track}`) | `stream_copy` |
+| Route | Answer |
+|---|---|
+| `/api/library/release-groups` | Albums, by title with `offset` or in id order with `after` |
+| `/api/library/release-groups/{id}` | An album, its editions with the oldest first, and which one is the default and why |
+| `/api/library/releases/{id}` | An edition (date, status, country, barcode, packaging, formats) with its media and tracks as printed |
+| `/api/library/recordings/{id}` | A song: credit, ISRC, MusicBrainz id, version, roles, where it appears, and its other versions here |
+| `/api/library/recordings/{id}/copies` | Its copies, best first |
+| `/api/library/recordings/{id}/versions` | The versions the stream providers have: studio, concerts, uploads, covers. `silent` names providers that gave no answer |
+| `/api/library/artists/{id}/profile` | An artist: kind, disambiguation, aliases, relations, albums |
+| `/api/library/artists/{id}/info`, `/api/library/release-groups/{id}/info` | Text, links and portrait with their sources ([Artist information](ARTIST-INFO.md)) |
+| `/stream/copies/{id}` | One copy's audio |
 
-Client side: `chorus_client_core::catalog` (one typed `Api` method per route; test
-`crates/chorus-client-core/tests/catalog.rs`), and the web client's generated `schema.ts`.
+In Rust, `chorus_client_core::catalog` has a typed method per route.
 
-## Decisions and why
+## Credits
 
-### The old album/track routes stay unchanged (owner, session 007)
-`/api/library/albums`, `/tracks`, `/artists` are the flat, Subsonic-shaped view the mirror and the
-TUI consume today; reshaping them would break every client at once. The new routes are added
-beside them under new paths. A release in the old routes is an edition; `AlbumDto.id` is a
-`ReleaseUid` and is directly usable with `/api/library/releases/{id}`. The owner kept these flat
-routes as they are (session 008): a classic album/artist/track UI may be built on them, and they
-stay at parity like every other route.
+A credit is a list of parts `{artist, name, credited_as, join}`: the linked artist and their main name, the name as
+printed, and the text that joins it to the next part. A client can show "Metric feat. Brie Larson", link each name, and
+still show the printed spelling where it differs from the artist's main name.
 
-### Credits travel as parts
-Every credit (group, edition, track, recording) is a list of `CreditPartDto { artist, name,
-credited_as, join }`: the name **as printed** plus the linked artist's uuid and main name, so a
-client renders "Metric feat. Brie Larson" and links each name, and can show "credited as
-Kendrick Lamar, main name K. Lamar" where they differ. This is MusicBrainz's artist-credit model,
-which the store already follows (`artist_credit`, `artist_credit_name`).
+## The default edition
 
-### The default edition and its reason: recomputed on read
-The stored default (`release_group.default_release_id`) is kept by `settle_groups`
-(`crates/chorus-store/src/library.rs`) in SQL; the *why* is not stored anywhere. Rather than add a
-column that every settle would have to keep in step, the read recomputes it:
-`chorus_domain::catalog::explain_default` is the same rule in Rust (visible first, then an owned
-present lossless local copy, most present copies, most tracks, oldest row), and names the step
-that separated the winner from the runner-up:
+Lists show one edition of each album. Unless a curator pinned one, chorus picks it by these rules, in order:
 
-`pinned` · `only_edition` · `visible` · `owned_lossless` · `most_present_copies` · `most_tracks` ·
-`first_added` · `stale`.
+1. an edition that is not hidden;
+2. one with files here;
+3. one with a lossless file here;
+4. the one with the most present copies;
+5. the one with the most tracks;
+6. the one that was added first.
 
-`stale` means the stored default is not what the rule picks today (a scan that hasn't settled, or
-a pin whose edition went away); `rule_pick` then gives what the rule would pick. Each edition also
-carries its `rank` (`owned_lossless`, `present_copies`, `tracks`) so the UI can show the evidence.
-A store test checks the Rust rule against the SQL settle on real rows, so the two can't drift
-apart silently; domain unit tests cover every reason.
+`default` in an album's answer is `{edition, reason, rule_pick}`. `reason` names the step that decided:
 
-### Hidden rows: excluded, as every existing library read
-*(Since 2026-12-13 `hidden` is only what a person hid, and `owned` says a file is here: the lists name owned albums, the pages answer the rest.)* Every existing read filters `hidden = 0` and a hidden row looks deleted (the sync log presents it
-the same way). The new reads do the same — a hidden release group, edition, recording or artist is
-a `404`, a hidden track is left out of its medium, and the copy list of a visible recording shows
-only present copies — but each store read takes a `HiddenRows` (`Exclude`/`Include`) so the
-per-user "show hidden songs" setting (built since: `show_hidden`, [SETTINGS.md](SETTINGS.md)) only
-has to choose the value. The API module passes one constant, `catalog::HIDDEN`. The group page
-ranks hidden editions too (the rule does) but lists only the ones the caller may see.
+| `reason` | Meaning |
+|---|---|
+| `pinned` | A curator chose it |
+| `only_edition` | There is no other |
+| `visible`, `owned`, `owned_lossless`, `most_present_copies`, `most_tracks`, `first_added` | The rule that separated it from the next best |
+| `stale` | The stored default is not what the rules pick now; `rule_pick` says what they would. The next scan settles it |
 
-### Copies: the format selector
-`CopyDto` has kind (local, cached, remote…), media (audio/video), codec, lossless, bitrate,
-sample rate, bit depth, channels, duration, provenance, service (the download or purchase's
-service, from its folder or chorus's own download), status, the segment (`segment_start_ms`,
-`segment_end_ms`, for CUE-sheet tracks), the file path relative to the library, provider, the
-track and edition whose tags named it (`found_on_*`), `added_at`, `plays_by_default` (the copy the
-plain `/stream/{track}` plays today) and a signed `stream_url`. Order: present first, lossless,
-higher bitrate, oldest.
+Each edition carries its `rank`, the facts the rules looked at, so a client can show the evidence. The rules are
+`chorus_domain::catalog::explain_default`; a store test compares them with the SQL that settles the default after a scan.
 
-`plays_by_default` reuses the stream's own rule (`served_copy`: a present local whole-file copy,
-highest bitrate first), so it is exactly what `/stream/{track}` serves. That rule does not rank
-lossless above lossy: a FLAC with an unknown bitrate can lose to an Opus. Worth revisiting with
-the copy-preference pin (per-user area).
+## Hidden and owned
 
-### `/stream/copies/{id}`: one chosen copy (owner, session 007)
-Same auth and Range handling as `/stream/{track}`: a signed URL (`stream/copies/{uuid}` is the
-signed resource, so a signature for one copy or one track never opens another), checked against
-the signer's current state, the same `format`/`max_kbps`/`offset` wishes, transcoding through the
-same `playback::deliver`. Only a present local whole-file copy streams; a segment, a remote or a
-missing copy is `404` and its `stream_url` is `null`. `stream_url` is also `null` without the
-`stream` scope, as everywhere. To give the URL a typed id, `Copy` became an entity with
-`Uid`/`HasUid` (commit f41d0c9; copies never merge, so a copy uuid never redirects).
+- **Hidden** is a song a curator hid, an album all of whose songs are hidden, or an artist all of whose albums are. A
+  hidden album, edition, song or artist answers `404`, and a hidden track is left out
+  of its medium. A user who turned on `show_hidden` ([Settings](SETTINGS.md)) sees them, marked `hidden`.
+- **Owned** says that a file of it is here. Lists name what is owned; pages also answer for songs that only stream.
 
-### Relations and roles are read, but nothing writes them yet
-`artist_relation` and `credit_role` exist in the schema but no importer fills them, so
-`relations` and `roles` are empty lists today. The reads and their enums
-(`ArtistRelationKind`, `CreditRole`, `FactSource`, `ArtistKind`) are built and tested against the
-schema's CHECK lists (a store test writes every enum value), so they light up when MusicBrainz
-import or manual edits start writing.
+## Copies
 
-### `user_override`: applied since the manual edits (session 008)
-When this was written no read applied overrides and nothing wrote them. The manual-edits step is
-their first writer and applies them to these reads ([MANUAL-EDITS.md](MANUAL-EDITS.md)).
+The list of copies is what a format selector shows. Its fields:
 
-## Code map
+| Fields | Content |
+|---|---|
+| `kind`, `status`, `provider`, `service`, `provenance` | A local file or a stream, whether it is there, and where it came from |
+| `media`, `codec`, `codec_known`, `lossless`, `bitrate_kbps`, `sample_rate`, `bit_depth`, `channels`, `duration_ms` | The audio |
+| `path` | The file's path relative to its library directory |
+| `segment_start_ms`, `segment_end_ms` | The part of a longer file this copy is |
+| `found_on_track`, `found_on_edition` | The track and edition whose tags named the file |
+| `pinned`, `pinned_on` | Whether the caller pinned it, and for which edition |
+| `plays_by_default` | Whether `/stream/{track}` plays this copy |
+| `stream_url` | Its signed URL, `null` without the `stream` scope or when it cannot be streamed |
 
-- `crates/chorus-domain/src/catalog.rs`: the enums, `HiddenRows`, `EditionRank`, `explain_default`.
-- `crates/chorus-domain/src/asset.rs`: `CopyMedia`.
-- `crates/chorus-store/src/catalog.rs`: the reads (`release_groups_page/after`, `release_group`,
-  `group_editions`, `edition`, `edition_media`, `recording_detail`, `recording_copies`,
-  `copy_file`, `artist_profile`), store tests.
-- `crates/chorus-wire/src/catalog.rs`: DTOs.
-- `crates/chorus-api/src/catalog.rs`: routes; `crates/chorus-api/src/library.rs`: `stream_copy`
-  (sharing `respond` and `Signed::wish` with `stream`).
-- `crates/chorus-services/src/playback.rs`: `plan_copy`, `deliver` (shared by both streams).
-- Tests: `crates/chorus-api/tests/library_model.rs`, `crates/chorus-client-core/tests/catalog.rs`.
+Without a pin or a rule, a local file goes before a stream. Then lossless goes before lossy, and bit depth, sample rate
+and bit rate decide the rest. A person's pins and rules override this order ([Which copy plays](COPY-RULES.md)).
 
-## Prior art
+`/stream/copies/{id}` takes the same `format`, `max_kbps`, `offset` and `Range` as `/stream/{track}`. Its signature is for
+that copy only. A copy whose file is missing answers `404`.
 
-- MusicBrainz's data model (release group → release → medium → track → recording, artist credits
-  with join phrases, artist aliases and relationship types): the shapes and the enum values. No
-  code; the store schema already follows it.
-- Navidrome (GPL-3.0) and the OpenSubsonic spec: albums as one flat list, which is why the old
-  routes stay as the Subsonic-shaped view. Jellyfin (GPL-2.0-only; inspiration only): a media
-  item's "media sources" list with a per-source stream, the idea behind the copy list and
-  `/stream/copies/{id}`. No code copied from either.
+## Relations, roles and manual edits
 
-## Questions for the owner
+- An artist's `relations` (member of, collaborator and so on) and a song's `versions` come from MusicBrainz, and only
+  between things that are in the library.
+- A song's `roles` say who wrote it, as its files' tags name them.
+- Edits made by hand are applied to every read. [Manual edits](MANUAL-EDITS.md) lists what can be edited.
 
-1. ~~**The old album list:**~~ **Answered (owner, session 008): keep the flat `/api/library/{albums,artists,tracks}` routes**, at parity like every other route (a classic album/artist/track UI may be built on them). Was: keep `/api/library/albums` as editions forever, or turn it into a
-   release-group list once the clients use the new pages? (Default: keep it; nothing breaks.)
-2. ~~**Default copy rule:**~~ **Answered (owner, session 007): lossless first**, then by quality; a missing bitrate tag never loses to a lossy copy (built in A6 close-out, G-006; copy rules and pins override it). Was: should `/stream/{track}` prefer a lossless copy over a higher-bitrate
-   lossy one (today it ranks by bitrate only)? Or wait for the per-user copy pin?
-3. ~~**308 body:**~~ **Answered (owner, session 007): the survivor's uuid also goes in the body**, `{"error":"merged","into":"<uuid>"}` (built in the A6 close-out). Was: API-SURFACE.md says "308 plus the new uuid in the body"; `Found` sends the
-   survivor's URL in `Location` (body is the error JSON). Enough, or add the uuid to the body?
+## Code
 
-## Built since this was written
-- Per-entity history and library stats: [API-CURATION.md](API-CURATION.md).
-- Applying `user_override`: [MANUAL-EDITS.md](MANUAL-EDITS.md).
+| Part | Where |
+|---|---|
+| Rules and enums | `crates/chorus-domain/src/catalog.rs` |
+| Reads | `crates/chorus-store/src/catalog.rs` |
+| Bodies | `crates/chorus-wire/src/catalog.rs` |
+| Routes | `crates/chorus-api/src/catalog.rs`, streams in `library.rs` |
 
-## Not built
-- Streaming segments and disc copies (`/stream/copies/{id}` answers 404 for them) [G-007]. Remote
-  copies stream since session 017 (DISCOVERY.md §B3 as built).
+## Limitations
 
-_Written in session-007 — 2026-12-09._
+- Copies that are a part of a longer file, or on a disc, cannot be streamed: they answer `404` [G-007].

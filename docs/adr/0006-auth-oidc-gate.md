@@ -1,15 +1,17 @@
-# ADR 0006: OIDC with chorus-issued tokens; Authelia gate modes
+# ADR 0006: OpenID Connect for people, chorus's own credentials for devices
 
-- **Status:** accepted (2026-12-08)
+- **Status:** accepted
+- **Context:** many home servers already have an identity provider or a login gate in front of their services. Subsonic
+  players, Chromecast and Android Auto cannot sign in at such a gate.
 - **Decision:**
-  - Identity comes from generic OIDC (Authelia first), linked by `(iss, sub)`, with local accounts as fallback.
-  - IdP tokens are used only at login. chorus then issues its own: a BFF session cookie (web), per-device rotating refresh token + 15-minute JWT (apps), and scoped OpenSubsonic apiKeys and LB tokens (third-party).
-  - Stream URLs are HMAC-signed and expire.
-  - Gate modes: `none | authelia | authelia-strict`. The app paths bypass the gate but always require chorus tokens.
-- **Amended (session 004, the owner):**
-  - The gate modes are replaced by four **deployment modes**, `--auth-mode local | oidc | oidc-gated | proxy-header` (design/AUTH.md §Deployment modes).
-  - With a gate, **every** path is behind it (no app bypass locations); third-party apps come in over WireGuard or homeserver's `apiBypass`.
-  - `Remote-User` is read only in `proxy-header`.
-  - Local accounts are a full mode (`local`, argon2id passwords), not just a fallback.
-  - Apps keep long-lived, revocable device API keys; there are no access/refresh tokens.
-- **Why:** third-party Subsonic apps, Chromecast and Android Auto cannot carry gate credentials (research/05).
+  - People sign in according to one of four deployment modes, `--auth-mode local | oidc | oidc-gated | proxy-header`.
+    `local`, with passwords in chorus, is a full mode and the default.
+  - An identity from OpenID Connect is linked by issuer and subject. E-mail addresses are never used to match accounts.
+  - Tokens of the identity provider are used only to sign in. Browsers then have a session cookie, and every app or device
+    has its own API key, which lasts until it is revoked.
+  - Stream and cover addresses are signed and expire.
+  - `Remote-User` is read only in `proxy-header` mode, and only from the configured proxy.
+- **Alternatives:** short-lived access tokens with refresh tokens for apps; rejected because a revocable key per device is
+  simpler and works in every player.
+- **Consequences:** behind a gate, every path of chorus is protected, so players that cannot pass it need a trusted network or
+  an exception in the proxy. chorus still requires their own credentials. See [AUTH](../design/AUTH.md).

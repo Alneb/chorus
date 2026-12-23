@@ -1,11 +1,15 @@
-# ADR 0005: chorus is the scrobble hub, with two levels (events and listens)
+# ADR 0005: chorus is the scrobble hub, with events and listens as two levels
 
-- **Status:** accepted (2026-12-08, the owner chose "hub + raw play events")
+- **Status:** accepted
+- **Context:** when every app scrobbles to ListenBrainz or Last.fm by itself, plays are counted twice and the history is
+  spread over several services.
 - **Decision:**
-  - Every app posts to chorus: our clients send PlayEvents; others use the ListenBrainz `/1/` API, Audioscrobbler or OpenSubsonic `scrobble`.
-  - chorus forwards to ListenBrainz and Last.fm through a per-sink outbox.
-  - Raw `PlayEvent`s and counted `Listen`s are separate. Heard time excludes seeks and pauses, capped by wall time.
-  - Listens are keyed by `MessyKey` and linked to recordings with an explained `Match`.
-  - Dedup uses a ±30 s window with a surrogate id (unlike Koito's PK).
-- **Rejected:** clients scrobbling to LB/Last.fm directly (double scrobbles, split history).
-- **Consequences:** every scrobbling app must be repointed at chorus. Last.fm has no delete API, so edits there are local-only, and the user is told so.
+  - Every app reports to chorus: its own apps send play events, others use the ListenBrainz, Last.fm, OpenSubsonic or
+    Jellyfin API.
+  - chorus forwards the listens to each user's accounts through an outbox.
+  - Raw play events and counted listens are stored separately. The time heard excludes seeks and pauses, and cannot exceed
+    the time that has passed.
+  - A listen keeps its original text and is linked to a recording with an explained match.
+- **Alternatives:** clients that scrobble directly; rejected because of double scrobbles and a divided history.
+- **Consequences:** other scrobbling apps have to be pointed at chorus. Last.fm has no call to delete a scrobble, so a listen
+  deleted in chorus remains there.

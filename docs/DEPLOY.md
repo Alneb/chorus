@@ -1,333 +1,561 @@
-# Deploying chorus
+# Deployment
 
-chorus is one binary, `chorusd`, with one SQLite database and one key file. This page covers the
-container image and the settings a real installation needs. Every flag also has an environment
-variable (`chorusd serve --help` lists them).
+How to install, configure, back up and update a chorus server. For whoever runs the server; the people who listen start
+with [Getting started](guide/GETTING-STARTED.md).
 
-## The container image
+chorus is one program, `chorusd`, with one SQLite database and one key file. The container image also holds what it
+needs around it: the web pages, `ffmpeg`, and the extractor that plays songs from streaming services.
 
-Images are published to `ghcr.io/alneb/chorus`: `edge` follows `main`; releases are tagged
-`X.Y.Z`, `X.Y` and `latest`. Or build it yourself: `docker build -t chorus .`.
+- [Requirements](#requirements)
+- [Docker or Podman](#docker-or-podman)
+- [The first administrator](#the-first-administrator)
+- [Volumes](#volumes)
+- [HTTPS and a reverse proxy](#https-and-a-reverse-proxy)
+- [Sign-in](#sign-in)
+- [Apps behind a login gate](#apps-behind-a-login-gate)
+- [Every option](#every-option)
+- [What chorus sends to other services](#what-chorus-sends-to-other-services)
+- [Backups](#backups)
+- [Updating and going back](#updating-and-going-back)
+- [Without Docker](#without-docker)
+- [The desktop app](#the-desktop-app)
+
+## Requirements
+| | |
+|---|---|
+| System | Linux on x86-64 |
+| Processor | For the published image, one with AVX2 (x86-64-v3: Intel since 2013, AMD since 2015). For an older one, build the image yourself with `docker build --build-arg TARGET_CPU=x86-64 -t chorus .` |
+| Disk | Room for the caches: by default up to 25 GB of played streams, 2 GiB of converted songs and 512 MiB of pictures. All three can be made smaller |
+| Address | An HTTPS address for browsers on other computers, see [HTTPS and a reverse proxy](#https-and-a-reverse-proxy) |
+
+## Docker or Podman
+| Tag of `ghcr.io/alneb/chorus` | What it is |
+|---|---|
+| `latest` | The last release |
+| `X.Y.Z`, `X.Y` | That release, or the newest of that series |
+| `edge` | The main branch, before it is released |
 
 ```yaml
 # compose.yaml
 services:
   chorus:
-    image: ghcr.io/alneb/chorus:edge
+    image: ghcr.io/alneb/chorus:latest
+    container_name: chorus
     restart: unless-stopped
     ports: ["4533:4533"]
     volumes:
-      - chorus-data:/data          # chorus.db, server.key, transcode cache, playlist folder
-      - /path/to/music:/music:ro   # the library; chorus never writes to it (see below)
+      - chorus-data:/data
+      - /path/to/music:/music
     environment:
       CHORUS_PUBLIC_URL: https://music.example.org
 volumes:
   chorus-data:
 ```
 
-The image targets **x86-64-v3** CPUs (AVX2: Intel since 2013, AMD since 2015, Intel N100 and the
-like). For an older CPU, build it yourself with `docker build --build-arg TARGET_CPU=x86-64 .`.
-ARM images are not published yet.
-
-Without a container: every release (`.github/workflows/release.yml`, on a tag `vX.Y.Z`) also carries
-`chorusd-X.Y.Z-x86_64-linux.tar.gz` (generic x86-64, no AVX2 needed), an aarch64 build when that
-runner succeeded, and `SHA256SUMS`. `ffmpeg` must be installed on the host.
+Start it with `docker compose up -d`. The same without compose:
 
 ```sh
-tar xzf chorusd-*-x86_64-linux.tar.gz && cd chorusd-*/
-./chorusd --db chorus.db user add me --admin
-./chorusd --db chorus.db user passwd me
-./chorusd --db chorus.db serve --root /path/to/music --scan
+docker run -d --name chorus --restart unless-stopped -p 4533:4533 \
+  -v chorus-data:/data -v /path/to/music:/music \
+  -e CHORUS_PUBLIC_URL=https://music.example.org \
+  ghcr.io/alneb/chorus:latest
 ```
 
-The image is Debian 13 (trixie) with ffmpeg 7.1. It runs `chorusd serve --scan` as an unprivileged
-user (uid 10001) with
-`CHORUS_DB=/data/chorus.db`, `CHORUS_LIBRARY=/music` and `CHORUS_LISTEN=0.0.0.0:4533`.
+With Podman, write `podman` for `docker`. A rootless container sees your files under other user ids, so chorus may not
+be allowed to write to the music folder; `--userns=keep-id:uid=10001` makes chorus in the container the same user as you.
 
-**Back up `/data`.** `server.key` next to the database derives every app password and signed URL:
-without it, every device must be paired again.
+The image runs `chorusd serve --scan` as the unprivileged user id 10001, so every start reads the music folders for
+changes. It sets `CHORUS_DB`, `CHORUS_LIBRARY`, `CHORUS_LISTEN`, `CHORUS_WEB`, `CHORUS_EXTRACT_ENV` and
+`CHORUS_EXTRACT_SOURCE`; leave those as they are.
 
-## A settings file
+**The extractor's sandbox.** Outside a container the extractor runs under bubblewrap. Inside one, bubblewrap usually can't
+start; chorus tries once, logs a warning and lets the container be the sandbox. `CHORUS_EXTRACT_SANDBOX=none` skips the
+try and the warning.
 
-Any flag can be written down instead, in a TOML file with the flag's name as the key:
+## The first administrator
+Accounts are made on the command line until there is an administrator:
+
+```sh
+docker exec -it chorus chorusd user add me --admin
+docker exec -it chorus chorusd user passwd me
+```
+
+The second command asks for the password. With `--password-stdin` it reads it from standard input instead. Then open
+chorus's address and sign in. [People](guide/PEOPLE.md) describes how to add everybody else in the browser.
+
+## Volumes
+| In the container | What it holds | Notes |
+|---|---|---|
+| `/data` | `chorus.db`, `server.key`, the caches, uploads of listening histories, and the extractor's updates | Must be writable. [Back it up](#backups) |
+| `/music` | Your music | Read-only is enough for listening |
+
+### Letting chorus write to the music folder
+chorus writes to your music folders only for these:
+
+- downloads to the server;
+- tags you write into files, and files you move with **Tidy up**;
+- playlist files: every playlist as `.m3u8` and `.xspf`, in `Playlists/` in the first music folder.
+
+For those, the folder must be writable by user id 10001. If you want none of them, mount it with `:ro` and switch
+on the read-only mode: `CHORUS_READ_ONLY_LIBRARY=true`. chorus then writes nothing there, and refuses to start if its
+database, key or caches lie inside a music folder. Reading, and importing the playlist files that are there, goes on.
+
+The mode stays on when you remove the variable. After a restart without it, an administrator turns off **Never write in
+the music folders** under **Server → Settings**, or runs
+`chorusd settings set library_read_only false --by <administrator>` and restarts.
+
+To keep playlist files with a read-only music folder, leave the mode off and put them elsewhere:
+`docker exec chorus mkdir -p /data/playlists`, then set **Folder for playlist files** to `/data/playlists`.
+
+### More music folders
+Mount the folder into the container, for example `-v /mnt/more:/music2`, then add `/music2` under
+**Server → Library → Music folders**. A folder that can't be reached during a scan, such as an unmounted disk, is skipped
+and its songs are kept.
+
+### Noticing new files
+chorus watches the music folders and scans a few seconds after the last change. Two cases need attention:
+
+- **Many folders.** Each folder takes one inotify watch. When the log says "can't watch a library directory", raise the
+  limit on the host: `sysctl fs.inotify.max_user_watches=524288`.
+- **Network shares.** NFS and SMB don't report changes made on another machine. Set **Scan the library every … hours**
+  under **Server → Settings**, or press **Scan now**.
+
+## HTTPS and a reverse proxy
+Browsers keep chorus's sign-in cookie only over HTTPS, or on the computer chorus itself runs on
+(`http://127.0.0.1:4533`). To use the web app from anywhere else, put a reverse proxy with a certificate in front. The
+apps sign in without that cookie and also accept an `http://` address.
+
+1. Set `CHORUS_PUBLIC_URL` to the exact address people open, such as `https://music.example.org`. With another
+   address, browsers are refused the live connection that carries playback between devices.
+2. Give chorus an address of its own (`music.example.org`), not a folder of another site.
+3. Pass `Authorization`, and the WebSocket upgrade for `/api/events` and `/jellyfin/socket`.
+4. Allow large uploads: a listening history may be up to 1 GiB.
+5. Set `CHORUS_FORWARDED_FOR_FROM` to the address the proxy connects from, so that limits on wrong passwords count
+   each visitor and not the proxy. It takes single addresses, separated by commas, and no ranges.
+
+Caddy needs one line, since it passes all of that by itself:
+
+```
+music.example.org {
+    reverse_proxy 127.0.0.1:4533
+}
+```
+
+nginx:
+
+```nginx
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+server {
+    listen 443 ssl;
+    server_name music.example.org;
+    # ssl_certificate and ssl_certificate_key
+
+    client_max_body_size 1g;
+
+    location / {
+        proxy_pass http://127.0.0.1:4533;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+## Sign-in
+`CHORUS_AUTH_MODE` chooses how people sign in to the web pages. Apps always end up with a key of their own, in every
+mode. [Authentication](design/AUTH.md) has the details.
+
+| Mode | Who checks people | Needs |
+|---|---|---|
+| `local` (default) | chorus, with passwords | nothing |
+| `oidc` | An OpenID Connect provider: Authelia, Authentik, Keycloak, Dex and others | `CHORUS_OIDC_ISSUER`, `CHORUS_PUBLIC_URL`, a client at the provider |
+| `oidc-gated` | The same, when a login gate also stands in front of chorus | as `oidc`, and [the gate's exceptions](#apps-behind-a-login-gate) |
+| `proxy-header` | A reverse proxy that sends the name in `Remote-User` | `CHORUS_TRUSTED_PROXIES` |
+
+An option that doesn't belong to the mode stops the start, and the message names it.
+
+### OpenID Connect
+At the provider, register a client with the redirect address `https://music.example.org/auth/oidc/callback` and the
+scopes `openid profile groups`. In Authelia:
+
+```yaml
+identity_providers:
+  oidc:
+    clients:
+      - client_id: chorus
+        client_name: chorus
+        client_secret: '<the hash of the secret>'
+        authorization_policy: two_factor
+        redirect_uris: [https://music.example.org/auth/oidc/callback]
+        scopes: [openid, profile, groups]
+        consent_mode: pre-configured
+        pre_configured_consent_duration: 1 year
+```
+
+For chorus, put the secret itself in a file that only chorus can read, and mount it:
+
+```sh
+CHORUS_AUTH_MODE=oidc
+CHORUS_PUBLIC_URL=https://music.example.org
+CHORUS_OIDC_ISSUER=https://auth.example.org
+CHORUS_OIDC_CLIENT_SECRET_FILE=/run/secrets/chorus-oidc
+```
+
+- An account is made when somebody first signs in.
+- chorus knows a person by the provider's `sub`, not by name. If a new person's name is already an account in chorus, the
+  sign-in is refused. When that account is really theirs, start chorus once with `CHORUS_OIDC_LINK_EXISTING=true`.
+- chorus starts while the provider is down, and retries in the background.
+
+### Groups, friends and family
+Groups at the provider can decide who may do what. Changes count at the person's next sign-in.
+
+| Variable | People in that group |
+|---|---|
+| `CHORUS_OIDC_ADMIN_GROUP` | run the server and share the library. When set, whoever isn't in it stops being an administrator |
+| `CHORUS_OIDC_MEMBER_GROUP` | share the library. Needs the guest group |
+| `CHORUS_OIDC_GUEST_GROUP` | are [guests](guide/PEOPLE.md#guests): they stream, and never see the library |
+| `CHORUS_OIDC_ALLOWED_GROUP` | may sign in at all. Guests need to be in it too. Unset: everybody the provider lets in |
+
+Without a guest group, everybody who signs in shares the library. With one:
+
+- Administrator counts more than guest, and guest more than member.
+- A new person in none of the three starts as a guest. An account that exists already stays what it is.
+- Everybody signs in again every 7 days, because that is when chorus hears that a group changed or that somebody is gone.
+  Until they do, their browsers and apps wait, and then go on by themselves. `CHORUS_OIDC_SIGN_IN_AGAIN_DAYS` changes
+  the number; 0 turns it off. While the provider can't be reached, nobody has to.
+
+To stop somebody at once, use **Lock out…** under **Server → People & apps**.
+
+**Changing the directory behind the provider** (for example Authelia from a users file to LLDAP) must keep each person's
+`sub`. In Authelia, export the ids before and after with `authelia storage user identifiers export` and compare them. If a
+`sub` did change, chorus refuses the sign-in because the name is taken; put the old id back with
+`authelia storage user identifiers import`.
+
+### A proxy header
+```sh
+CHORUS_AUTH_MODE=proxy-header
+CHORUS_TRUSTED_PROXIES=172.18.0.2
+```
+
+chorus believes `Remote-User` only from those addresses. Each is a single address; ranges are refused. The proxy must
+remove a `Remote-User` that a visitor sends. Accounts are not made by themselves: add each with `chorusd user add <name>`.
+`CHORUS_PROXY_ADMIN_GROUP`, `CHORUS_PROXY_MEMBER_GROUP` and `CHORUS_PROXY_GUEST_GROUP` work as for OpenID Connect and
+are read from `Remote-Groups` with every request.
+
+## Apps behind a login gate
+When a gate such as Authelia, Authentik or oauth2-proxy guards every path, apps can't get past its login page. There are
+two ways through.
+
+**The gate lets the apps' paths through.** chorus checks the keys and signatures on them itself, so the gate then guards
+only the web pages:
+
+| Path | For |
+|---|---|
+| `/api/`, `/stream/`, `/cover/`, `/artist-image` | chorus's own apps |
+| `/rest/` | OpenSubsonic apps |
+| `/jellyfin/` | Jellyfin apps |
+| `/1/`, `/2.0/` | Scrobblers that send to chorus |
+
+**The gate accepts a token in a header of its own.** Give that header to each chorus app when it signs in: under
+**Custom headers** in the apps, or in the terminal app with
+`chorus login https://music.example.org --gate 'X-Token-Header: <token>'` (or `CHORUS_GATE`). The app sends it with every
+request. The gate must pass `Authorization` on untouched, because it carries the app's own key.
+
+OpenSubsonic and Jellyfin apps generally need the first way.
+
+## Every option
+Each option can be given as a flag, as an environment variable, or in a settings file. A flag wins over the variable, and
+the variable over the file. `chorusd serve --help` lists them too. An option whose default is `true` is turned off with
+`false`, for example `CHORUS_LRCLIB=false`.
+
+### A settings file
+The names in the file are the flags' names without the dashes in front:
 
 ```toml
 # chorusd.toml
 db = "/var/lib/chorus/chorus.db"
-library = "/path/to/music"
+root = "/path/to/music"
 listen = "0.0.0.0:4533"
 public-url = "https://music.example.org"
-trusted-proxy = ["10.0.0.0/8"]
+forwarded-for-from = ["172.18.0.2"]
 ```
 
-`chorusd --config /etc/chorus/chorusd.toml serve` reads it (or `CHORUS_CONFIG`); without either, a
-`chorusd.toml` in the current folder is read. It counts for every command, so `chorusd user add …` finds the
-same database. A flag wins over its environment variable, and that over the file: in the container the
-image's three variables above stay as they are. An unknown name stops the start and is named. Keep the file
-to yourself (`chmod 600`) when it holds a secret.
+chorus reads the file named by `--config` or `CHORUS_CONFIG`, otherwise a `chorusd.toml` in the current folder. It counts
+for every command, so `chorusd user add …` finds the same database. An unknown name stops the start. If the file holds a
+secret, keep it to yourself with `chmod 600`.
+
+### The server and its files
+| Flag | Variable | Default | What it does |
+|---|---|---|---|
+| `--config` | `CHORUS_CONFIG` | `chorusd.toml` here, if any | The settings file |
+| `--db` | `CHORUS_DB` | `chorus.db` | The database |
+| `--server-key` | `CHORUS_SERVER_KEY` | `server.key` beside the database | The key file |
+| `--root` | `CHORUS_LIBRARY` | required | The first music folder, as an absolute path |
+| `--listen` | `CHORUS_LISTEN` | `127.0.0.1:4533` | Address and port to listen on |
+| `--public-url` | `CHORUS_PUBLIC_URL` | `http://127.0.0.1:4533` | The address people open |
+| `--web` | `CHORUS_WEB` | none | Folder of the web app; without it chorus serves no pages |
+| `--scan` | | off | Scan the music folders at the start |
+| `--watch` | `CHORUS_WATCH` | `true` | Scan when files change |
+| `--read-only-library` | `CHORUS_READ_ONLY_LIBRARY` | off | Never write to a music folder |
+| `--playlist-sync-secs` | `CHORUS_PLAYLIST_SYNC_SECS` | `60` | Seconds between looks at the playlist files; 0 starts without them. First start only |
+| `--jellyfin-discovery` | `CHORUS_JELLYFIN_DISCOVERY` | `false` | Let Jellyfin apps on the network find chorus (UDP port 7359). A container needs the host's network for it |
+| | `RUST_LOG` | `info` | How much is logged, for example `debug` |
+
+"First start only" means that the value is copied into the database at the first start. After that it is changed under
+**Server → Settings**.
+
+### Playback and caches
+| Flag | Variable | Default | What it does |
+|---|---|---|---|
+| `--ffmpeg` | `CHORUS_FFMPEG` | `ffmpeg` | The program that converts songs |
+| `--transcode-cache` | `CHORUS_TRANSCODE_CACHE` | `transcode-cache/` beside the database | Where converted songs are kept |
+| `--transcode-cache-mib` | `CHORUS_TRANSCODE_CACHE_MIB` | `2048` | Its size. First start only |
+| `--art-cache` | `CHORUS_ART_CACHE` | `art-cache/` beside the database | Where pictures are kept |
+| `--art-cache-mib` | `CHORUS_ART_CACHE_MIB` | `512` | Its size. First start only |
+| `--loudness` | `CHORUS_LOUDNESS` | `true` | Measure how loud each file is, so players can even it out |
+| `--audio-checks` | `CHORUS_AUDIO_CHECKS` | `true` | Read each file's audio once, to know it again after it is moved and retagged |
+| `--audio-check-secs` | `CHORUS_AUDIO_CHECK_SECS` | `900` | Seconds between looks for files not read yet |
+
+### Signing in
+| Flag | Variable | Default | What it does |
+|---|---|---|---|
+| `--auth-mode` | `CHORUS_AUTH_MODE` | `local` | `local`, `oidc`, `oidc-gated` or `proxy-header` |
+| `--forwarded-for-from` | `CHORUS_FORWARDED_FOR_FROM` | none | Proxies whose `X-Forwarded-For` is believed |
+| `--insecure-cookies` | | off | For development: cookies without HTTPS. Only when chorus listens on `127.0.0.1` or `::1` |
+| `--oidc-issuer` | `CHORUS_OIDC_ISSUER` | none | The provider's address |
+| `--oidc-client-id` | `CHORUS_OIDC_CLIENT_ID` | `chorus` | chorus's name at the provider |
+| `--oidc-client-secret-file` | `CHORUS_OIDC_CLIENT_SECRET_FILE` | none | File with the client's secret; leave out for a public client |
+| `--oidc-allowed-group` | `CHORUS_OIDC_ALLOWED_GROUP` | none | Only this group may sign in |
+| `--oidc-admin-group` | `CHORUS_OIDC_ADMIN_GROUP` | none | This group administers |
+| `--oidc-member-group` | `CHORUS_OIDC_MEMBER_GROUP` | none | This group shares the library |
+| `--oidc-guest-group` | `CHORUS_OIDC_GUEST_GROUP` | none | This group are guests |
+| `--oidc-sign-in-again-days` | `CHORUS_OIDC_SIGN_IN_AGAIN_DAYS` | `7` | With a guest group: days until everybody signs in again; 0 for never |
+| `--oidc-link-existing` | `CHORUS_OIDC_LINK_EXISTING` | off | Join a first sign-in to the account of the same name |
+| `--oidc-device-client-id` | `CHORUS_OIDC_DEVICE_CLIENT_ID` | `chorus-tui` | The public client the terminal app signs in with |
+| `--trusted-proxy` | `CHORUS_TRUSTED_PROXIES` | none | `proxy-header` only: who may send `Remote-User` |
+| `--proxy-admin-group` | `CHORUS_PROXY_ADMIN_GROUP` | none | `proxy-header` only: this group administers |
+| `--proxy-member-group` | `CHORUS_PROXY_MEMBER_GROUP` | none | `proxy-header` only: this group shares the library |
+| `--proxy-guest-group` | `CHORUS_PROXY_GUEST_GROUP` | none | `proxy-header` only: this group are guests |
+
+### Songs from streaming services
+| Flag | Variable | Default | What it does |
+|---|---|---|---|
+| `--discover` | `CHORUS_DISCOVER` | `true` | Search and play YouTube Music, SoundCloud, Bandcamp and YouTube |
+| `--discover-pre-resolve` | `CHORUS_DISCOVER_PRE_RESOLVE` | `true` | Get a search's top song ready before it is played |
+| `--ytm-native-search` | `CHORUS_YTM_NATIVE_SEARCH` | `true` | Search YouTube Music without the extractor, which is faster |
+| `--extract-env` | `CHORUS_EXTRACT_ENV` | found by itself | The extractor's Python environment |
+| `--extract-source` | `CHORUS_EXTRACT_SOURCE` | found by itself | The extractor's code |
+| `--extract-js` | `CHORUS_EXTRACT_JS` | `deno,quickjs` | JavaScript runtimes to use, the preferred first |
+| `--extract-sandbox` | `CHORUS_EXTRACT_SANDBOX` | `auto` | `auto`, `bwrap`, `systemd-run` or `none` |
+| `--extract-memory-mib` | `CHORUS_EXTRACT_MEMORY_MIB` | `1536` | The most memory the extractor may use |
+| `--extract-updates` | `CHORUS_EXTRACT_UPDATES` | `true` | Keep the extractor current: a daily look, tested before it is used |
+| `--extract-index` | `CHORUS_EXTRACT_INDEX` | `https://pypi.org` | Where its updates come from |
+| `--extract-uv` | `CHORUS_EXTRACT_UV` | `uv` on the path | The program that installs them |
+| `--sponsorblock` | `CHORUS_SPONSORBLOCK` | `false` | Skip the parts of YouTube videos that aren't music |
+| `--sponsorblock-url` | `CHORUS_SPONSORBLOCK_URL` | `https://sponsor.ajay.app` | The SponsorBlock server |
+
+### Lyrics
+| Flag | Variable | Default | What it does |
+|---|---|---|---|
+| `--lrclib` | `CHORUS_LRCLIB` | `true` | Fetch lyrics the files don't have |
+| `--lrclib-url` | `CHORUS_LRCLIB_URL` | `https://lrclib.net` | The LRCLIB server |
+| `--lrclib-interval-ms` | `CHORUS_LRCLIB_INTERVAL_MS` | `1000` | Time between requests; at least 1000 for lrclib.net |
+| `--lrclib-sweep-secs` | `CHORUS_LRCLIB_SWEEP_SECS` | `600` | Seconds between background passes |
+
+### Information and pictures
+| Flag | Variable | Default | What it does |
+|---|---|---|---|
+| `--musicbrainz` | `CHORUS_MUSICBRAINZ` | `true` | Look up albums, artists and unknown listens |
+| `--musicbrainz-url` | `CHORUS_MUSICBRAINZ_URL` | `https://musicbrainz.org` | The MusicBrainz server |
+| `--musicbrainz-contact` | `CHORUS_MUSICBRAINZ_CONTACT` | the project's page | The contact sent with each request |
+| `--musicbrainz-interval-ms` | `CHORUS_MUSICBRAINZ_INTERVAL_MS` | `1000` | Time between requests; at least 1000 for musicbrainz.org |
+| `--musicbrainz-sweep-secs` | `CHORUS_MUSICBRAINZ_SWEEP_SECS` | `600` | Seconds between background passes |
+| `--wikidata` | `CHORUS_WIKIDATA` | `true` | Texts about artists and albums, and photos of artists |
+| `--info-languages` | `CHORUS_INFO_LANGUAGES` | `en` | Languages of the texts, the preferred first: `en,es` |
+| `--similar-artists` | `CHORUS_SIMILAR_ARTISTS` | `true` | Related artists, suggestions and new releases, from ListenBrainz |
+| `--cover-art-archive` | `CHORUS_COVER_ART_ARCHIVE` | off | Fetch covers that are missing |
+| `--fanart-key-file` | `CHORUS_FANART_KEY_FILE` | none | File with a fanart.tv key, for photos of artists |
+| `--discogs-token-file` | `CHORUS_DISCOGS_TOKEN_FILE` | none | File with your Discogs token, to look things up there by hand |
+| `--fpcalc` | `CHORUS_FPCALC` | none | Chromaprint's `fpcalc`, to fingerprint files. The image doesn't have it |
+| `--acoustid-key-file` | `CHORUS_ACOUSTID_KEY_FILE` | none | File with an AcoustID application key, to ask which song a file sounds like. Needs `--fpcalc` |
+| `--acoustid-user-key-file` | `CHORUS_ACOUSTID_USER_KEY_FILE` | none | File with an AcoustID user key; the service requires it from 2027-01-01 |
+| `--catalogue` | `CHORUS_CATALOGUE` | none | A prepared [catalogue file](design/CATALOGUE.md) |
+
+chorus uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink
+Media, LLC.
+
+### Scrobbling
+| Flag | Variable | Default | What it does |
+|---|---|---|---|
+| `--lastfm-api-key` | `CHORUS_LASTFM_API_KEY` | none | The server's Last.fm API key |
+| `--lastfm-api-key-file` | `CHORUS_LASTFM_API_KEY_FILE` | none | The same from a file; not both |
+| `--lastfm-secret-file` | `CHORUS_LASTFM_SECRET_FILE` | none | File with its shared secret |
+| `--lastfm-url` | `CHORUS_LASTFM_URL` | `https://ws.audioscrobbler.com/2.0/` | The Last.fm service |
+| `--lastfm-auth-url` | `CHORUS_LASTFM_AUTH_URL` | `https://www.last.fm/api/auth/` | Where people allow chorus |
+| `--lb-url` | `CHORUS_LB_URL` | `https://api.listenbrainz.org` | The ListenBrainz service |
+| `--outbox-interval-secs` | `CHORUS_OUTBOX_INTERVAL_SECS` | `30` | Seconds between tries to send waiting listens. First start only |
+
+Last.fm needs one API account for the whole server. Create it at <https://www.last.fm/api/account/create>, then enter
+the key and the shared secret in the browser under **Settings → Scrobbling & history**, or give them here. After that
+everybody connects their own account. ListenBrainz needs nothing.
+
+### Settings kept in the database
+The rest is changed in the browser under **Server → Settings**, at once and with undo. On the command line,
+`chorusd settings show` lists it and `chorusd settings set <name> <value> --by <administrator>` changes it from the next
+start on.
+
+| Name | Default | What it is |
+|---|---|---|
+| `library_read_only` | `false` | Never write in the music folders |
+| `scan_every_hours` | `0` | Scan this often; 0 for only when files change |
+| `stream_cache_gb` | `25` | Room for streamed songs |
+| `transcode_cache_mib`, `art_cache_mib` | `2048`, `512` | Room for converted songs and for pictures |
+| `download_dir`, `download_pattern`, `download_format` | chorus's own | Where downloads go, how they are named, their format |
+| `playlist_files` | `true` | Keep every playlist as a file too |
+| `playlist_dir` | `Playlists/` in the first music folder | Where those files are |
+| `playlist_sync_secs` | `60` | Seconds between looks at them |
+| `playlist_import_at_scan` | `true` | Import the playlist files a scan finds |
+| `lyrics_lookup` | `true` | Look up lyrics the files don't have |
+| `outbox_interval_secs` | `30` | Seconds between tries to send waiting listens |
+
+## What chorus sends to other services
+No service is sent your listens unless somebody connects an account for that.
+
+| Service | What it is sent | When |
+|---|---|---|
+| MusicBrainz | Artists, titles and recording codes of albums and of listens chorus can't place | By default |
+| ListenBrainz | MusicBrainz ids of artists in the library, or played here at least five times, one per request. Once a day, a request for the list of new releases | By default |
+| Wikimedia (Wikidata, Wikipedia, Commons) | Ids of articles. For an artist without one, the artist's name with up to three album titles | By default |
+| LRCLIB | Artist, title, album and length of songs without lyrics | By default |
+| YouTube Music, SoundCloud, Bandcamp, YouTube | What people search for and play there. When chorus looks for a stream of a song, its title and artist | By default |
+| PyPI | A request for new versions of the extractor | By default |
+| Cover Art Archive | MusicBrainz ids of albums without a cover | When switched on |
+| fanart.tv | MusicBrainz ids of artists | With a key |
+| Discogs | The artist and title somebody looks up | With a token |
+| AcoustID | Fingerprints of files | With a key |
+| SponsorBlock | The first characters of a hash of a video's id | When switched on |
+| Last.fm, ListenBrainz | The listens of the people who connected an account | When connected |
+
+## Backups
+Two files matter, both in `/data`:
+
+- **`chorus.db`**: accounts, playlists, history, corrections. If `chorus.db-wal` exists beside it, it belongs to it.
+- **`server.key`**: app passwords are derived from it, and connected scrobbling accounts are encrypted with it. Without it
+  those apps and accounts must be set up again.
+
+The caches fill again by themselves. chorus doesn't back up your music files.
+
+**To make a backup**, stop chorus so that the files are complete, and pack them:
+
+```sh
+docker stop chorus
+docker run --rm --volumes-from chorus --entrypoint sh ghcr.io/alneb/chorus:latest \
+  -c 'cd /data && tar cf - chorus.db* server.key' > chorus-backup.tar
+docker start chorus
+```
+
+A copy of `chorus.db` taken while chorus runs may be damaged. To copy it without stopping, use SQLite's own backup, for
+example `sqlite3 chorus.db ".backup copy.db"`.
+
+The backup contains keys. Keep it where only you can read it.
+
+**To restore one**, stop chorus, remove the database that is there, and unpack:
+
+```sh
+docker stop chorus
+docker run --rm -i --volumes-from chorus --entrypoint sh ghcr.io/alneb/chorus:latest \
+  -c 'cd /data && rm -f chorus.db chorus.db-wal chorus.db-shm && tar xf -' < chorus-backup.tar
+docker start chorus
+```
+
+Remove the old `-wal` and `-shm` files as shown: left beside another database, they can damage it. The apps notice the
+older state and fetch their copy of the library again.
+
+## Updating and going back
+[Make a backup](#backups) first, then:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+A new version brings the database up to date when it starts. **An older version can't open a database that a newer one
+has updated**: it stops with a message about a missing migration. To go back, set the older version as the image's tag,
+restore the backup you made before the update, and start. What happened since that backup is lost.
+
+## Without Docker
+Each [release](https://github.com/alneb/chorus/releases) has `chorusd-X.Y.Z-x86_64-linux.tar.gz`, which runs on any x86-64
+processor, and `SHA256SUMS` to check it with. It holds the server only. You need besides:
+
+- **`ffmpeg`**, installed on the system.
+- **The web app**, built from the source of the same version with Node.js: `npm ci && npm run build` in `web/` makes
+  `web/dist`. Without it, chorus serves apps but no pages.
+- **For songs from streaming services**, the source's `extract/` folder, Python 3, `uv`, and `deno` or QuickJS (`qjs`).
+  Without them that part is off. To make the extractor's environment:
+
+  ```sh
+  cd extract
+  uv export --frozen --no-dev --no-emit-project -o /tmp/requirements.txt
+  uv venv /var/lib/chorus/extract-env
+  VIRTUAL_ENV=/var/lib/chorus/extract-env uv pip install --require-hashes -r /tmp/requirements.txt
+  ```
+
+Write a [settings file](#a-settings-file), for example `/etc/chorus/chorusd.toml`:
+
+```toml
+db = "/var/lib/chorus/chorus.db"
+root = "/path/to/music"
+web = "/opt/chorus/web/dist"
+extract-env = "/var/lib/chorus/extract-env"
+extract-source = "/opt/chorus/extract/src"
+public-url = "https://music.example.org"
+```
+
+Make the first administrator and start, as the user chorus shall run as:
+
+```sh
+export CHORUS_CONFIG=/etc/chorus/chorusd.toml
+chorusd user add me --admin
+chorusd user passwd me
+chorusd serve --scan
+```
+
+To start it with the system, put it in a systemd service:
+
+```ini
+[Unit]
+Description=chorus
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=chorus
+Environment=CHORUS_CONFIG=/etc/chorus/chorusd.toml
+ExecStart=/usr/local/bin/chorusd serve --scan
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
 
 ## The desktop app
-
-Each release also carries the desktop app (`apps/chorus`, [design/APP.md](design/APP.md)) for Linux x86_64.
-It comes as a `.deb`, an `.rpm`, an `.AppImage` and a Flatpak bundle, `chorus-X.Y.Z-x86_64.flatpak`. On a
-distribution with Flatpak (Fedora, for one), the Flatpak is the simplest choice:
+Releases also carry the [desktop app](design/APP.md) for Linux on x86-64, as `.flatpak`, `.deb`, `.rpm` and `.AppImage`.
 
 ```sh
-flatpak install --user ./chorus-X.Y.Z-x86_64.flatpak   # also fetches GNOME 51 from Flathub if it is missing
-flatpak run org.chorus.app                             # or "Chorus" in the app grid
+flatpak install --user ./chorus-X.Y.Z-x86_64.flatpak
+flatpak run org.chorus.app
 ```
 
-- **Updating.** Install the next release's bundle the same way. A bundle is not a repository, so
-  `flatpak update` doesn't find new releases yet [G-402].
-- **Removing.** `flatpak uninstall --user org.chorus.app`. Add `--delete-data` to also remove the
-  login and the music kept offline.
-- **Where it keeps its data.** `~/.var/app/org.chorus.app/data/org.chorus.app/` (the login, the
-  library copy, covers, offline music, `app.log`).
-- **Switching from the .deb or .rpm.** The Flatpak doesn't see their data folder
-  (`~/.local/share/org.chorus.app`), so you sign in once more and downloads start again [G-405].
+To update, install the next release's file the same way. `flatpak uninstall --user org.chorus.app` removes the app;
+`--delete-data` also removes the sign-in and the music kept offline, which are in
+`~/.var/app/org.chorus.app/data/org.chorus.app/`.
 
-The Flatpak needs only the network, the display, the GPU and sound. It has no access to your files
-([APP §8.4](design/APP.md#84-permissions)).
-
-## First steps
-
-```sh
-docker exec -it chorus chorusd user add me --admin
-docker exec -it chorus chorusd user passwd me             # for --auth-mode local
-docker exec -it chorus chorusd device add --user me --name "Phone" --kind subsonic_app
-```
-
-`device add` prints the device's API key once and, for a Subsonic app, its app password: use
-that password (not your account password) in the app.
-
-## A read-only library
-
-chorus reads the music. The one thing it writes there is the playlist mirror: every playlist as
-M3U8 + XSPF files, by default in `Playlists/` inside the first library folder. Two ways to keep
-the library untouched:
-
-**Read-only library mode** (nothing at all is written under a library folder):
-
-```sh
-# docker run … -e CHORUS_READ_ONLY_LIBRARY=true …   (or chorusd serve --read-only-library)
-```
-
-The flag sets the `library_read_only` setting at every start. In this mode the mirror neither
-writes nor moves files, `chorusd playlist sync` refuses, and the server refuses to start if its
-database, server key, transcode cache or import spool lies inside a library folder. Turning it off
-again is explicit: drop the flag and run `chorusd settings set library_read_only false --by <admin>`.
-Details: [design/SETTINGS.md](design/SETTINGS.md) §Slice 5.
-
-**Or a writable playlist folder outside the music**, keeping the mirror:
-
-```sh
-docker exec chorus mkdir -p /data/playlists
-docker exec chorus chorusd settings set playlist_dir /data/playlists
-```
-
-Changing the playlist folder later moves the existing playlist files there. Song paths inside the
-files are always relative to the file.
-
-**Playlist files already in the library** (`.m3u8`, `.xspf`, `.jspf`, Navidrome's smart `.nsp`, and
-Spotify playlists as [Exportify](https://exportify.net) saves them, `.csv`) are imported after every
-scan as the oldest enabled admin's playlists, in either case: importing only reads. Turn that off
-with `chorusd settings set playlist_import_at_scan false --by <admin>`. To write no playlist files at
-all: `chorusd settings set playlist_files false --by <admin>`.
-
-More library folders: `chorusd dir add /music2 --label "Second disk"` (mount it into the
-container first). A folder that is unreachable at scan time (an unmounted disk) is skipped and its
-songs are kept.
-
-## Keeping up with the files
-
-Every start scans the library (`--scan`; the image's default command), and a person can scan from
-Settings → Server → Music folders → "Scan now" (`chorusd scan` also works). Between those, the
-server watches the folders: a song, lyric or playlist file written, moved or removed (or a folder
-moved in or out) starts one scan after a few seconds of quiet, so a download, a copy or a
-reorganisation is picked up without touching the server. Scans never overlap. A disk mounted again
-under a library folder is watched again within a minute. Turn the watcher off with `--watch false`
-(`CHORUS_WATCH=false`).
-
-The watcher needs one inotify watch per folder. Older kernels allow 8,192 per user (newer ones scale
-the limit with memory); when the log says it "can't watch a library directory", raise
-`fs.inotify.max_user_watches` on the host (`sysctl fs.inotify.max_user_watches=524288`; a container
-shares the host's limit). Network shares (NFS, SMB) send no events for changes made on
-another machine: scan by hand there.
-
-## Authentication
-
-`--auth-mode` (`CHORUS_AUTH_MODE`) chooses how people sign in; details in
-[design/AUTH.md](design/AUTH.md) §Deployment modes.
-
-| Mode | Who signs people in | Needs |
-|---|---|---|
-| `local` (default) | chorus, with passwords (`chorusd user passwd`) | nothing |
-| `oidc` | an OpenID Connect provider (Authelia, Authentik, Keycloak, Dex…) | `--oidc-issuer`, `--public-url`, a client id and secret file |
-| `oidc-gated` | the same, with chorus behind a forward-auth gate; app routes stay open to device keys | as `oidc` |
-| `proxy-header` | a trusted reverse proxy sending `Remote-User` | `--trusted-proxy` |
-
-Groups at the provider can give access and rights; [Friends and family](#friends-and-family-with-lldap-and-authelia)
-has the steps.
-Behind a reverse proxy, pass its address with `--forwarded-for-from` so login limits see the real
-client address. Serve chorus over HTTPS; `--insecure-cookies` is for local development only.
-
-### Friends and family, with LLDAP and Authelia
-
-chorus reads groups from the sign-in service and needs no directory of its own: LLDAP holds people and groups,
-Authelia signs people in and names their groups to chorus.
-
-| Setting | Members of that group | Example |
-|---|---|---|
-| `CHORUS_OIDC_ADMIN_GROUP` | run the server and share the library | `chorus-admin` |
-| `CHORUS_OIDC_MEMBER_GROUP` | share the library | `chorus-member` |
-| `CHORUS_OIDC_GUEST_GROUP` | are guests: they stream and never see the library ([GUESTS](design/GUESTS.md)) | `chorus-guest` |
-| `CHORUS_OIDC_ALLOWED_GROUP` | may sign in at all; unset: everybody the service lets in | |
-
-**The guest group is what turns this on.** Without it, all is as before: everybody who signs in and isn't an
-administrator shares the library. With it, groups are read at each sign-in: admin counts more than guest, and guest
-more than member. **A new person in none of the three starts as a guest.** An account that is there already and in
-none of them stays what it is.
-
-The steps:
-
-1. **LLDAP.** Make the groups `chorus-admin`, `chorus-member` and `chorus-guest`. Put your own accounts into the first
-   two: once an admin group is set, whoever isn't in it stops being an administrator at their next sign-in.
-2. **Authelia, people.** Point `authentication_backend.ldap` at LLDAP (`implementation: 'lldap'`), with a service
-   account that may read people and groups. If you had a users file before, read
-   [Moving to LLDAP](#moving-authelia-from-a-users-file-to-lldap) first.
-3. **Authelia, chorus.** The client needs the `groups` scope; chorus asks for `openid profile groups`. Nothing more:
-   what Authelia (4.39 and later) leaves out of the ID token, chorus reads from its userinfo endpoint.
-
-   ```yaml
-   identity_providers:
-     oidc:
-       clients:
-         - client_id: chorus
-           client_name: chorus
-           client_secret: '<the hash of the secret>'
-           authorization_policy: two_factor      # or one_factor, or a policy of yours that denies others
-           redirect_uris: [https://music.example.org/auth/oidc/callback]
-           scopes: [openid, profile, groups]
-           consent_mode: pre-configured          # asks once, then remembers the answer
-           pre_configured_consent_duration: 1 year
-   ```
-4. **chorus.** Add the settings and restart:
-
-   ```sh
-   CHORUS_OIDC_ADMIN_GROUP=chorus-admin
-   CHORUS_OIDC_MEMBER_GROUP=chorus-member
-   CHORUS_OIDC_GUEST_GROUP=chorus-guest
-   ```
-5. **Look.** Sign out and in with your own account. Settings → Server → People says "by their group at the sign-in
-   service" beside everybody whose rights a group decided.
-
-**To add a friend:** make their account in LLDAP, put it into `chorus-guest`, and send them chorus's address. Their
-account in chorus appears when they first sign in. If other people have accounts in your LLDAP who should not use
-chorus at all, deny them in Authelia's policy for this client, or put everybody who may into one more group and name
-it in `CHORUS_OIDC_ALLOWED_GROUP`: guests need to be in it, too.
-
-**When a group changes, or somebody is removed.** chorus hears of it when the person signs in; a sign-in counts at
-once for all their browsers, apps and app tokens. So with a guest group **everybody signs in anew every 7 days**
-(`CHORUS_OIDC_SIGN_IN_AGAIN_DAYS`; 0 turns it off). After that their browsers and apps wait. Signing in in a browser
-lets the same ones go on; nothing needs setting up again. If Authelia still remembers the person, it is one click.
-Somebody removed from LLDAP can't sign in any more, so everything of theirs stops after 7 days at the latest. To stop
-somebody **now**: People → Lock out, or Make them a guest (that one lasts if their group says the same).
-
-**While Authelia is down nobody is asked to sign in**, and whoever was waiting goes on, within 5 minutes. chorus asks
-Authelia itself whether it answers. Once it does, whoever is due is asked, again within 5 minutes. So somebody you
-removed could come back for the length of an outage: lock out on the People page whom you want out in any case; that
-holds always. If Authelia answers but LLDAP behind it doesn't, chorus can't see that, and who is due waits until
-LLDAP is back.
-
-Accounts chorus made itself (`chorusd user add`) and that never signed in through Authelia are not touched by any of
-this.
-
-**Mode `proxy-header`** has the same groups as `--proxy-admin-group`, `--proxy-member-group` and
-`--proxy-guest-group`, read from `Remote-Groups` with every request. The proxy makes no accounts, so make a friend's
-with `chorusd user add <name>` and `chorusd user guest <name>` before you give them the address. Apps don't come through the
-proxy and nobody signs in again there: lock out by hand whom you remove.
-
-#### Moving Authelia from a users file to LLDAP
-
-chorus knows a person by the `sub` Authelia sends, not by name. Authelia keeps it in **its own database**, as a random
-id for each user name. It therefore stays the same when people move to LLDAP, if the database is kept and the user
-name is spelt the same, capitals included. This is read from Authelia's source (4.39.28); its documentation
-only promises that `iss` and `sub` stay. Before inviting anybody:
-
-1. Save the ids: `authelia storage user identifiers export --file before.yml`.
-2. Switch to LLDAP and sign in to chorus with each account that was there before.
-3. Export again and compare: no name you had may have a second line. In chorus, People must show no new account.
-
-If an id did change, chorus does not give the account to the new one: with the same name the sign-in is refused, and
-the log says that the name is taken. Then put the old id back (`authelia storage user identifiers import`).
-
-### Apps behind a login gate
-
-When a forward-auth gate (Authelia, Authentik, oauth2-proxy…) stands in front of every path,
-apps can't pass its login page. There are two ways through:
-
-- **The gate lets app routes through** (`/api/`, `/rest/`, `/jellyfin/`, `/stream/`, `/cover/`): chorus checks
-  their device keys and signatures itself, so the gate guards only the web pages.
-- **The gate accepts an app token** in a header of its own (an app-token gate, an API gateway).
-  Give that header (or several, one to a line) to each app when it logs in: `chorus login https://music.example.org --gate
-  'X-Token-Header: <token>'` (or `CHORUS_GATE`), or the app's sign-in screen. It is stored with the
-  device key and sent beside it on every request: the API, the event socket, streams, covers and
-  downloads. chorus's own `Authorization` header still carries the device key, so the gate must
-  pass that one on untouched.
-
-Subsonic apps can do neither; they need the first way, or a gate that takes the token as their
-Basic login.
-
-## Scrobbling
-
-People link their own ListenBrainz and Last.fm accounts (`chorusd sink …` or the API). Last.fm
-also needs an API account for the installation: create one at
-<https://www.last.fm/api/account/create>, then enter its key and shared secret in Settings → Scrobbling (as an
-administrator; nothing needs restarting), or pass `--lastfm-api-key` (or
-`--lastfm-api-key-file`, so the key stays out of the service's definition) and
-`--lastfm-secret-file` (a file holding the shared secret). Settings explains it to people while it is missing. Without it, Last.fm deliveries wait;
-ListenBrainz is unaffected. Details: [design/SCROBBLES.md](design/SCROBBLES.md).
-
-MusicBrainz lookups for listens the library can't match are **on by default** (the owner's
-answer to SCROBBLES.md question 17): they send the artist and title to MusicBrainz, one request a
-second. Turn them off with `--musicbrainz false` (`CHORUS_MUSICBRAINZ=false`). Requests
-name the project's public address as their contact, as MusicBrainz and ListenBrainz ask;
-`--musicbrainz-contact` names a URL of your installation to MusicBrainz instead.
-
-**Similar artists are on by default.** For "related artists" and the Discover home, chorus asks
-ListenBrainz (`labs.api.listenbrainz.org`) which artists are similar. Each request carries one MusicBrainz
-artist id: of an artist in the library, or of one that people on this server have played at least five
-times. No user names, listens, counts, times or tokens are sent, but ListenBrainz can see that this
-server asks about these artists. Once a day it also asks for the list of everything that came out, which says nothing about anybody. `--similar-artists false` (`CHORUS_SIMILAR_ARTISTS=false`) turns it off.
-
-**Artists' photos and texts are on by default**, from Wikimedia (Wikidata, Wikipedia, Commons). It is
-sent the ids of the Wikidata items MusicBrainz names; for an artist MusicBrainz doesn't name yet, the
-artist's name and up to three of their album titles from your library; then the article's title and the
-picture's file name. The page of an artist or album you don't have shows such a text too: MusicBrainz is
-then sent the page's address, or the artist's name with up to three album titles of the page. `--wikidata false` (`CHORUS_WIKIDATA=false`) turns it off. `--info-languages en,es`
-(`CHORUS_INFO_LANGUAGES`) sets the languages of the texts.
-
-Two more sources can fill in covers and portraits. Both are off by default, because
-they send ids of what is in your library to another service:
-
-- `--cover-art-archive` (`CHORUS_COVER_ART_ARCHIVE=true`): covers for albums without one.
-- `--fanart-key-file` (`CHORUS_FANART_KEY_FILE`): a file holding a fanart.tv API key, for portraits.
-- `--discogs-token-file` (`CHORUS_DISCOGS_TOKEN_FILE`): a file holding your own Discogs token (Settings, Developers on discogs.com), to look albums and artists up there by hand. The title and artist you look up are sent. What it answers is shown and not kept; only the link you choose is. This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.
-- `--audio-checks` (`CHORUS_AUDIO_CHECKS`, default on): reads every file once in the background for a checksum of its audio, so a file moved and retagged is recognised. Reads only.
-- `--fpcalc` (`CHORUS_FPCALC`): Chromaprint's `fpcalc`, to fingerprint files too.
-- `--acoustid-key-file`, `--acoustid-user-key-file` (`CHORUS_ACOUSTID_KEY_FILE`, `CHORUS_ACOUSTID_USER_KEY_FILE`): files holding AcoustID keys, to ask which recording a song sounds like. Needs `--fpcalc`; the second key is required by the service from 2027-01-01.
-
-They use the same contact. `chorusd metadata gather` runs them once by hand.
-
-## The extractor's sandbox
-
-Outside a container, the extractor (YouTube Music, YouTube) runs under bubblewrap. Inside one,
-bubblewrap can't mount `/proc`, so chorus tries it once at start, logs a warning and runs the
-extractor without it: the container is then the sandbox. `--extract-sandbox none`
-(`CHORUS_EXTRACT_SANDBOX=none`) skips the try and the warning.
-
-## Transcoding
-
-`ffmpeg` (in the image) transcodes when a client asks for another format or bitrate. Results are
-cached under `/data/transcode-cache` (`--transcode-cache`, budget `--transcode-cache-mib`,
-default 2048).
+## Limitations
+- There is no image for ARM and no desktop app for Windows or macOS [G-136].
+- `flatpak update` doesn't find new releases of the desktop app [G-402].
+- The Flatpak doesn't take over the data of an installed `.deb` or `.rpm`: you sign in and download again [G-405].

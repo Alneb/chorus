@@ -1,70 +1,111 @@
-# Copy rules: which copy plays, per user (session 008)
+# Copy rules: which copy plays
 
-A song can have several **copies** (a FLAC rip, an Opus download, later a streamed or cached one).
-When a user presses play, chorus picks one. This document is how the user steers that pick.
+A song can be in the library more than once: a FLAC rip, an Opus file, a stream from a provider. This page
+describes how chorus chooses the copy that plays, and the API with which a user changes that choice. It is for
+people who build clients and for developers.
 
-## The owner's answers (session 008)
-- An album-level choice is a **rule**, not a file (a copy is one file of one track). A rule picks
-  by **format** (a codec, "lossless", "smallest"), by **source** (a provenance such as "rip" or
-  "download", or a library top folder such as `Originals/`), or says **"stream, don't use mine"**
-  (prefer a streamed or cached copy; meaningful once discovery lands, M8).
-- Rules exist at four **levels**: one edition, the whole album (every edition), an artist, and
-  everything (the user's general preference). The narrower level wins.
-- Rules can differ **per network**: Wi-Fi, mobile data, or always. The phone says which network it
-  is on when it asks for a stream; a client that doesn't say gets the "always" rules.
-- A **song pin** (`copy_preference`, built: `/api/copy-pins`) names one exact copy and beats every rule.
-  It holds on every edition, or on **one edition** (built in session 009), where it beats the
-  every-edition pin: the album plays its FLAC while the compilation keeps its own remaster.
+Every rule belongs to one user. Nobody else's playback changes.
 
-## Resolution, for a track, a user and a network
-1. The user's song pin for the track's recording on the track's edition, else on every edition, if
-   that copy can play (it may be a copy found on another edition of the same recording).
-2. Rules from narrow to wide: edition → album → artist (any artist credited on the recording) →
-   everything. At each level a rule for this network beats an "always" rule.
-3. The first rule that matches at least one playable copy of the track decides, among the copies
-   it matches, by the default order (`copy.pick_rank`: lossless, then bit depth, sample rate,
-   bitrate). A rule that matches nothing falls through to the next level.
-4. Nothing decided: the default pick (`pick_rank`).
+## Which copies can play
 
-The same resolution serves `/stream/{track}`, Subsonic `stream`, play recording (the copy heard)
-and the copy list's `plays_by_default`. Transcoding stays a separate wish of the client
-(`format`, `max_kbps`): a rule picks the *copy*; the client may still ask for a transcode of it.
+Every playable copy of a recording can play on any track of that recording. A track's own copy comes first:
 
-## Schema (replaces `copy_preference.release_id`, which could not express this)
-- `copy_preference` keeps song pins only: `(user_id, recording_id, copy_id)`, one per recording.
-- `copy_rule(id, user_id, level, artist_id | release_group_id | release_id (by level; none for
-  'all'), network ∈ {any, wifi, mobile}, prefer ∈ {codec, lossless, smallest, provenance, root,
-  stream}, codec (for codec), provenance (for provenance), root_id (for root), created_at)`, one rule
-  per (user, level, target, network). CHECKs tie each `prefer` to its one argument.
+| The track has | It chooses among |
+|---|---|
+| a file of its own | its own copies, and the pinned one |
+| a stream of its own, and no file of the song is on the server | its own copies, and the pinned one |
+| neither | every playable copy of the recording |
 
-## Prior art
-- **Plexamp, Symfonium, Finamp:** quality per network (Wi-Fi vs cellular), as transcoding
-  settings on the client. We take the per-network split; we add the copy choice, since chorus
-  holds several copies of one song, which those servers don't model.
-- **Navidrome:** transcoding per player; no per-album choice. **beets:** one file per track.
-- **Roon:** picks among duplicate files by quality, with a per-album "primary version". Closest
-  to our edition/album rules; we generalise it to formats and sources at every level.
+**Why:** the same recording on an album and on a compilation is one song, so a file on one of them serves both.
+An edition that has its own file still sounds like that edition.
 
-## Sync
-A rule change is a private `copy_rules` change for the user; clients refetch the copy lists they
-hold (their `plays_by_default` may change). `plays_by_default` is computed for the "always"
-network; a client on mobile resolves the same rules itself from `GET /api/copy-rules`.
+A guest is only served streams ([GUESTS](GUESTS.md)).
 
-## As built (session 008)
-- **Domain:** `chorus_domain::copy_rule`: `Network`, `RuleLevel`, `RuleTarget`, `Prefer`, `Candidate`, `Rule` and the pure `resolve` (unit-tested: pins, levels, fall-through, networks).
-- **Store:** `copy_rule` table (uuid, one rule per user, target and network; CHECKs tie the level to its target column and `prefer` to its argument); `copy_preference` holds song pins only (its `release_id` dropped). `browse::served_copy(conn, track, user, network)` gathers the pin, the track's playable copies and the reaching rules, then calls `resolve`. Merges repoint `copy_rule`'s release, group and artist.
-- **API:** `GET /api/copy-rules`, `PUT /api/copy-rules` (`CopyRuleIn`: `target` tagged by `level`, `network`, `prefer` flattened: `codec`, `lossless`, `smallest`, `provenance`, `folder`, `stream`), `DELETE /api/copy-rules/{id}`. Scope `playlists`. The native stream takes `network=wifi|mobile`; Subsonic streams and plays use `any`.
-- **Sync and mirror:** change `copy_rules` (no subject row); the client mirrors the rules as one document and refetches every copy list it holds.
-- **Limits, for now:** copy lists' `plays_by_default` is computed for `any`; the copy heard in a play is computed for `any` (a play report doesn't carry the network yet). `folder` names a `library_root.path`; the library-folders refactor will revisit it.
+## How the copy is chosen
 
-## Per-edition pins (session 009)
-The owner wanted pins per edition (session 008: "will be built"). Copy rules at the edition level
-choose by format or source, never one exact file, so they don't cover it.
-- **Schema:** `copy_preference.release_id` (NULL = every edition); one pin per (user, recording,
-  edition), by a unique index on `ifnull(release_id, 0)`. Release merges re-point it (a twin pin
-  on the survivor wins; the other is kept in the undo log).
-- **API:** `PUT /api/copy-pins/{recording} {copy, edition?}`; `DELETE …?edition=`; `GET` lists
-  `edition` (null = every edition). An edition must hold the recording (400 otherwise). Copy lists
-  gain `pinned_on`: the editions this copy is pinned on (`pinned` stays the every-edition pin).
-- **Client:** `Api::set_copy_pin(recording, edition, copy)`. Sync is unchanged: a `copy_pin`
-  change of the recording.
+The first of these steps that gives a copy decides:
+
+1. **A pin.** The user chose one copy of this recording. A pin for this edition comes before a pin for every
+   edition. The pinned copy may belong to another edition, and it must be playable.
+2. **A rule.** Levels are tried from the narrowest to the widest: `edition`, `album`, `artist`, `all`. At each
+   level, a rule for the current network comes before a rule for `any` network. A rule that matches none of the
+   copies is passed over.
+3. **The default.** The copy with the highest quality rank plays.
+
+Three details:
+
+- When several copies match a rule, the one with the highest quality rank plays. Equal ranks are decided by the
+  lowest id, so the answer is always the same.
+- While a file can play, only a pin or a `stream` rule chooses a stream.
+- An `artist` rule counts for any artist credited on the track, its recording or its edition.
+
+A client that doesn't name its network gets only the `any` rules.
+
+## What a rule can prefer
+
+| `prefer` | Chooses | Needs |
+|---|---|---|
+| `lossless` | a lossless copy | |
+| `smallest` | the copy with the lowest bitrate; an unknown bitrate counts as large | |
+| `codec` | a copy in this codec | `codec` |
+| `provenance` | a copy with this origin | `provenance` |
+| `stream` | a provider's stream | |
+
+- `network` is `any`, `wifi` or `mobile`.
+- `codec` is one of `flac`, `alac`, `wav`, `aiff`, `wavpack`, `ape`, `tta`, `pcm`, `truehd`, `dts_hd_ma`, `dsd`,
+  `wma_lossless`, `mp3`, `mp2`, `aac`, `opus`, `vorbis`, `mpc`, `wma`, `ac3`, `eac3`, `dts`, `other`.
+- `provenance` is one of `rip`, `rip_verified`, `transcode`, `download`, `purchase`, `stream_cache`, `stream`,
+  `upload`, `capture`, `unknown`.
+
+There is no rule for a folder. **Why:** a copy's origin stays true when the library is reorganised, and its folder
+doesn't.
+
+## API
+
+All routes need the `playlists` scope.
+
+| Route | Does |
+|---|---|
+| `GET /api/copy-rules` | your rules |
+| `PUT /api/copy-rules` | sets a rule; it replaces the rule with the same target and network |
+| `DELETE /api/copy-rules/{id}` | removes a rule; 404 when it isn't yours |
+| `GET /api/copy-pins` | your pins |
+| `PUT /api/copy-pins/{recording}` | pins a copy: `{"copy": "<id>", "edition": "<id>"}`; without `edition`, on every edition |
+| `DELETE /api/copy-pins/{recording}` | removes a pin; `?edition=` names the one for an edition |
+
+A rule for an album on mobile data:
+
+```json
+{
+  "target": { "level": "album", "album": "<id>" },
+  "network": "mobile",
+  "prefer": "codec",
+  "codec": "opus"
+}
+```
+
+The target names its object under the key of its level: `edition`, `album` or `artist`. The level `all` names none.
+A pin on a copy of another recording answers 400.
+
+`GET /api/library/recordings/{id}/copies` lists the copies of a song. `plays_by_default` marks the one that plays
+without a pin or network, `pinned` the pinned one, and `pinned_on` says for which edition.
+
+## Clients
+
+- The native stream route takes `network=wifi` or `network=mobile`.
+- Subsonic clients can't name a network, so the `any` rules apply to them.
+- The web offers lossless, smallest and stream. The terminal client steps through none, lossless, smallest, Opus,
+  FLAC, MP3 and CD rips.
+- Changes reach the user's other devices through the sync log as `copy_rules` and `copy_pin` ([SYNC](SYNC.md)).
+
+A rule chooses among the copies that exist. Converting a copy for a slow connection is a separate step, with the
+stream parameters `format` and `max_kbps` and the user's stream quality ([SETTINGS](SETTINGS.md)).
+
+## In the code
+
+| Part | Where |
+|---|---|
+| The rules, and the pure function that resolves them | `chorus_domain::copy_rule` |
+| The copies a track can play (`served_copies`, `plays_its_own`) | `crates/chorus-store/src/browse.rs` |
+| Rules: one per user, target and network | table `copy_rule` |
+| Pins: one per user, recording and edition | table `copy_preference`; an empty `release_id` means every edition |

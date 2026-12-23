@@ -1,0 +1,133 @@
+# Your library
+
+How to browse albums, artists, songs and playlists, and how to find something. For everybody who shares the library; what
+a guest sees is described in [People](PEOPLE.md#guests).
+
+## Browse
+In the web app, **Your library** in the side bar has **Albums**, **Artists**, **Songs**, **Loved songs**, **Genres**,
+**Composers** and **Playlists**. On a phone, open the **Library** tab. The Android app also lists **Decades**.
+
+![Albums in the web app](../images/albums.webp)
+
+Each list can be sorted, for example by title, artist, year, or what is newly added. You can also narrow it:
+
+| To see | In the web app | On Android |
+|---|---|---|
+| Everything | **All** | **Everything** |
+| Only what is a file on the server | **On the server** | **On the server** |
+| Only what plays without a connection | **On this device** (desktop app) | **On this phone** |
+
+The heart on Android shows only what you love.
+
+**An album** shows its songs, its **Editions** if there are several, and more by the same artist. Songs that chorus knows
+are missing from it stand in their places and play as streams.
+
+**An artist** shows the discography, with what you have and what you don't. **Only yours** hides the rest.
+**Related artists** come from ListenBrainz and from the songs artists share.
+
+**A song's own page** opens with **About this song** in its menu. It lists the credits, the albums the song is on, other
+versions, and the files it can play from.
+
+## The menu of a song, album or artist
+Right-click it, or press the button with three dots. On a phone, use that button. The main actions are:
+
+| Action | What it does |
+|---|---|
+| **Love** | Puts a song in **Loved songs** and makes mixes prefer it |
+| **Hate this song**, **Hate this artist** | Keeps it out of mixes and smart playlists |
+| **Rate…** | Gives it up to five stars (web only). Five stars also love a song, and one star hates it |
+| **Keep out of shuffle** | Plays it only when you choose it yourself |
+| **Start a mix** | See [Mixes](PLAYING.md#mixes) |
+| **Download to the server** | See [Downloads](DOWNLOADS-AND-OFFLINE.md). Only for people who may tidy the library |
+| **Correct it…** | See [Keeping it tidy](KEEPING-IT-TIDY.md) (web only) |
+
+**To act on several songs**, choose **Pick several** in the menu and select them. In the web app you can also click a song
+and hold Ctrl or Shift for more, drag songs onto a playlist in the side bar, and copy and paste them with Ctrl+C and
+Ctrl+V.
+
+## Where a song comes from: file or stream
+A song in chorus is either a **file** in the server's music folders or a **stream** from YouTube Music, SoundCloud,
+Bandcamp or YouTube. Both stand side by side: you can love a stream, put it in a playlist and scrobble it like a file.
+
+- **To keep an album you don't have**, open it from search and press **Save the album**. It is then in **Albums**, and
+  plays from the streaming services.
+- **To turn a stream into a file**, choose **Download to the server** in its menu.
+- **To see what a song plays from**, open **About this song** and look at **Plays from**.
+
+When a song has several files, chorus takes the best one. To change that for everything, open **Settings → Playing** and
+**When a song has several files**. The choices are **The best one**, **Lossless files first**, **The smallest file** and
+**A stream, not my files**, and mobile data can have its own. For one song, press **Always play this** beside the file
+on its page; **Let chorus choose** undoes it.
+
+## One song on a single and on an album
+The same recording is often on a single, an album and a compilation. chorus treats it as one song that stands on several
+albums. Its plays, love and rating are the same wherever you find it, and one file is enough for all of them: if
+you have only the single's file, the album plays it too. **On these albums** on the song's page lists them.
+
+If chorus put two different recordings together, such as a live version and the studio one, open **Correct it…** and
+choose **That is another recording**.
+
+## Playlists
+**To make a playlist**, press **New playlist** beside **Your playlists** in the side bar, or choose
+**Add to a playlist…** in any menu.
+
+**To change the order**, drag the songs. If you sorted the list by something else, **Save this order** makes that the
+playlist's order.
+
+**To undo a change**, open the playlist's menu and choose **Undo a change…**. On Android this is **Changes**.
+
+**To rename, copy or delete it**, use the same menu: **Rename…**, **Save a copy…**, **Delete…**.
+
+### Smart playlists
+A smart playlist fills itself by rules, for example every loved song from before 1990 that you haven't played for a year.
+
+1. Press **New playlist**, then **New smart playlist…**.
+2. Choose whether songs must meet all of the rules or any of them.
+3. Press **Add a rule** for each condition. Rules can ask about the artist, album, title, genre, composer, year, your love
+   and stars, how often and when you played it, when it came to chorus, its length, where it is, and its quality.
+4. Choose the order and, if you like, the largest number of songs. Press **Save**.
+
+To change it later, choose **Change its rules…** in its menu.
+
+### Folders
+**New folder** is in the same menu as **New playlist**. To move a playlist, choose **Put in a folder…** in its menu.
+**Show in folders** and **Show as one list** in the side bar switch between the two views.
+
+### Share a playlist
+1. Choose **Share…** in the playlist's menu.
+2. Enter the other person's **User name** and press **Share**. They can listen to it.
+3. To let them add and remove songs, choose **Let them change it** in the menu beside their name.
+
+**Make it their playlist…** gives it away, and **Stop sharing** ends it. Both people need an account on your server and
+neither may be a guest.
+
+### Restore a deleted playlist
+A deleted playlist is kept for 30 days. At the end of the **Playlists** page, open **Deleted playlists** and press
+**Bring it back**.
+
+### Playlists from elsewhere
+**To bring in playlists from another app**, put their files in a music folder. chorus reads `.m3u8`, `.xspf`, `.jspf` and
+Navidrome's `.nsp` files with every scan. For Spotify playlists, save them with [Exportify](https://exportify.net) as
+`.csv`. They become playlists of the server's first administrator.
+
+- Songs that chorus isn't sure about are marked with a question mark. **Only those not found** in the web app, or
+  **Songs not found** on Android, lists the ones it has no match for; **Choose the song…** settles one.
+- If you deleted an imported playlist, the next scan doesn't bring it back. **Deleted imports** on the **Playlists** page
+  can let it come back.
+
+In the other direction, chorus keeps every playlist as a file, so other programs can read it. An administrator switches
+that under **Server → Settings** with **Keep every playlist as a file too**.
+
+## Search
+Press **Search**, or `/` in the web app, and type. Results from your library come first, then those of the streaming
+services. **Only yours** leaves the services out.
+
+- The start of a word is enough, in any order: `dam alb` finds Damon Albarn.
+- Accents and capitals don't matter.
+- Before you type, the page suggests artists, new releases, albums and songs you may like.
+
+In the web app, Ctrl+K opens a small window that finds music and pages from anywhere.
+
+## Limitations
+- One file that holds a whole album with a CUE sheet is one song [G-060].
+- Playlists can't be shared by a public link [G-031].

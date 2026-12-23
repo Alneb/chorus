@@ -1,13 +1,10 @@
-# ADR 0003: invariants live in chorus-domain types
+# ADR 0003: invariants are types in `chorus-domain`
 
-- **Status:** accepted (2026-12-08)
-- **Context:** the owner's rule: make bugs compile errors. Previous projects hit real bugs that types
-  would have prevented. coldstore and tuna had:
-  - FAT-unsafe names that silently failed to sync;
-  - transient errors cached as "no match";
-  - mpv and tuna holding two queues.
-- **Decision:** a pure crate, `chorus-domain` (no IO, no async), holds every invariant as a type.
-  The full table is in [ARCHITECTURE.md](../ARCHITECTURE.md#type-architecture-invalid-states-are-unrepresentable).
-  Other crates take these types at their boundaries (e.g. the encoder takes `LosslessFile`, `place` takes `Approved`).
-- **Consequences:** a little ceremony at construction sites, paid for by whole bug classes that cannot happen.
-  Property tests (proptest) cover the constructors that sanitise (`SafeName`).
+- **Status:** accepted
+- **Context:** some mistakes are easy to make and hard to notice: a file name that a phone's file system refuses, a temporary
+  error remembered as "no match", an id of the wrong kind.
+- **Decision:** `chorus-domain`, a crate without IO or async code, expresses such rules as types, and the other crates take
+  these types at their boundaries. The table in
+  [ARCHITECTURE](../ARCHITECTURE.md#type-architecture-invalid-states-are-unrepresentable) lists them.
+- **Consequences:** constructing a value takes a little more code, and whole classes of mistakes do not compile. Property
+  tests cover the constructors that clean their input, such as `SafeName`.

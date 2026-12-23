@@ -1,49 +1,54 @@
-# Capabilities: every feature through every layer [G-112]
+# Capabilities
 
-The owner (2026-12-11): "expand the way we do tests so that features in the code propagate to all
-clients, API etc, and gaps as well". **"Done" = server + native API + client-core + web (which is the
-desktop app too); Subsonic where the protocol has a call. The Kotlin app has a table of its own
-([ANDROID.md](ANDROID.md)).**
+The matrix on this page lists every feature you can see in chorus and shows which layer has it. It is for developers:
+tests read it, so it can't drift from the code.
 
-**The terminal app is frozen** (the owner, 2026-12-22: "make sure the basic things work"): it gets fixes,
-no new features. A new row's TUI cell says `n/a (frozen)`, which needs no gap; the rows it already has
-are still checked.
+A feature is complete when the server, the native API, `chorus-client-core` and the web interface have it, and the
+Subsonic API where that protocol has a call. The web interface is also the desktop app. The Kotlin app has a table of
+its own in [ANDROID](ANDROID.md#10-parity-with-the-web).
 
-## The shape: a table the tests read
-The matrix lives in this file, as one Markdown table: one row per user-visible feature, one column per
-layer. The same pattern as CLIENT-CORE.md's offline plan, which `parity.rs` parses and checks
-against the code. A test (`chorus-client-core/tests/it/capabilities.rs`, planned) parses the table
-and fails when the table and the code disagree:
+The terminal app gets fixes and no new features. A new row's TUI cell says `n/a (frozen)`, which needs no gap. The rows
+it already has are still checked.
 
-| Check | Fails when |
+## Cells
+
+| Cell | Meaning |
 |---|---|
-| every `operationId` in the API column exists in the OpenAPI document | a route was renamed or removed |
-| every OpenAPI operation is in some row, or in the test's exemption list with a reason | a new route has no row yet: write it, so its client and web cells must be filled or gapped |
-| every client-core cell names a `pub async fn` / `pub fn` that exists in `crates/chorus-client-core/src` | a client method is missing or renamed |
-| every TUI cell names an `Action` variant in `crates/chorus-tui/src/action.rs` (or a view: `view:Settings`) | an action the terminal app has was renamed or lost |
-| every Subsonic cell names a method the Subsonic dispatcher knows (`chorus-subsonic`'s method enum), or is `n/a` | a Subsonic method went missing |
-| an empty layer (`—`) has a gap id `G-nnn` in the Gaps column, and that id is registered in GAPS.md | a layer is silently missing |
-| the Web column is a gap id (until phase D) or a page of `web/src/pages` (`Album`) | — |
+| `name` | the layer has the feature under this name |
+| `n/a (why)` | the layer has no such concept, or the feature doesn't belong there |
+| `n/a (automatic: …)` | the layer does it without a user action, so there is no action to name |
+| `n/a (present outside …)` | the layer has it in a place the check can't name; the cell says where |
+| `n/a (frozen)` | the terminal app doesn't have it and won't get it |
+| `—` | missing; the Gaps cell must name a gap registered in [GAPS](../GAPS.md) |
 
-So a feature missing from a layer is either a failing check or a registered gap, never silent.
+What a name is depends on the column.
 
-## Cell vocabulary
-- `name`: the thing exists (an operationId, a client-core function, a TUI action).
-- `n/a (why)`: the layer has no such concept (Subsonic has no playlist ownership transfer).
-- `n/a (frozen)`: the terminal app has no such feature and gets none.
-- `—`: missing; the row's Gaps cell must hold a registered gap for it.
-- `n/a (automatic: …)`: the layer does it with no user action (client-core's player records a
-  listen, the session syncs), so there is no action to name.
-- `n/a (present outside …)`: the layer has it where the check can't name it: the TUI signs in at
-  start-up (`chorus-tui/src/login.rs`, not an `Action`), and the bare M1 web pages live in
-  `web/src/*.svelte`, not under `web/src/pages`. The cell says where, so a reader can check by hand.
-- One Web gap per area: G-200 browsing and search, G-201 the player, G-202 playlists, G-203 a
-  person's marks, G-204 curation, G-205 the account page, G-206 the admin pages (plus older ids
-  where one already named the page: G-050, G-086, G-092, G-131, G-155).
+| Column | Names |
+|---|---|
+| API | an `operationId` of the OpenAPI document |
+| Subsonic | a method of the Subsonic API |
+| client-core | a public function of `chorus-client-core` |
+| TUI | a variant of `Action`, or a view (`view:Settings`) |
+| Web | a page of `web/src/pages` |
+| Gaps | ids in [GAPS](../GAPS.md) that concern the feature, open or closed |
+
+## What is checked
+
+`crates/chorus-client-core/tests/it/capabilities.rs` parses the matrix and fails when:
+
+- a cell names something the code doesn't have;
+- a layer is missing (`—`) without a gap id;
+- a gap id isn't registered in GAPS.md.
+
+A new API operation needs a row. `docs/scripts/debt.py` counts the operations without one (`capability_gaps`), and that
+number may only fall. `docs/scripts/drift.py` and `docs/scripts/android_parity.py` read the matrix too.
+
+To add a feature, add its row, fill the cells of the layers that have it, and register a gap for each layer that should
+have it and doesn't.
+
+Keep the matrix as the last table of this page: every table row after its heading is read as a row of it.
 
 ## The matrix
-Every API operation has a row since session 013; new rows come with new routes; `debt.py` counts the API operations with no row yet
-(`capability_gaps`), and that number may only fall.
 
 | Feature | API | Subsonic | client-core | TUI | Web | Gaps |
 |---|---|---|---|---|---|---|
@@ -149,31 +154,3 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Background jobs and every user's scrobble accounts (admin) | `jobs_status`, `admin_sinks`, `set_lastfm_app` | n/a | n/a (admin on a device only when granted) | n/a (admin on a device only when granted) | `Server` | G-206 |
 | Server settings, with undo (admin) | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a (admin on a device only when granted) | `Server` | G-092 |
 | Library folders (admin) | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | `getMusicFolders` | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | n/a (admin on a device only when granted) | `Server` | G-206 |
-
-## Why a table in a doc, not code
-- The owner's third pain is docs vs reality. A table the tests read is a doc that can't drift.
-- It is readable as the answer to "what is half-done?" without running anything.
-- Prior art: the offline-plan table (CLIENT-CORE.md, `parity.rs`), the gap registry (`gaps.py`),
-  and Rust's own `tests/ui` expectations. Kubernetes' API "feature gates" table and Firefox's
-  `browser-compat-data` (MDN BCD, CC0) also keep a per-feature, per-platform support matrix as
-  data checked in CI. That last one is the closest model: support is data, and tests compare it
-  with reality.
-
-_Written in session-013 — 2026-12-11 (design; the check is G-112's build)._
-
-## What the matrix shows (session 013)
-All 150 API operations sit in 51 rows (`capability_gaps` 137 → 0). Cells marked `—`, per layer
-(no table here on purpose: every `| ` line after §The matrix is read as a matrix row):
-
-- **Subsonic: 2** — the play queue (`getPlayQueue`/`savePlayQueue`, G-153) and scans
-  (`startScan`/`getScanStatus`, G-218).
-- **client-core: 1** — playing one chosen copy (`/stream/copies/{id}`, G-213). Every other route
-  a device key may call has its typed method.
-- **TUI: 24** — the real hole. Measured against the owner's "done" (server + native API +
-  client-core + TUI; Subsonic where it applies), 26 of 51 rows are done and 25 are half-done:
-  24 of those 25 lack the TUI, and 23 of the 24 already have their client-core methods (the
-  25th, Connect, lacks only Subsonic's play queue).
-- **Web: 46** — expected before phase D (G-200–G-206 by area, with G-050, G-086, G-092, G-131,
-  G-155); the other five rows are `n/a` (sign-in, pairing approval, sync, the old list routes).
-
-The terminal app's holes, which this session's order of work was about, were closed until it was frozen.

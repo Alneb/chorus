@@ -1,197 +1,200 @@
-# Chorus Connect: one queue, any device plays it, every device controls it
+# Chorus Connect
 
-M1, session 001. Code:
-- `chorus-domain::queue`: the queue and its edits (pure; property-tested);
-- `chorus-store::queue`: storage and versioned edits; table `play_queue` in `0001_schema.sql`;
-- `chorus-services::connect`: the live hub (presence, active player, commands, transfer); a pure state machine;
-- `chorus-api::queue` (REST) and `chorus-api::sync` (the `/api/events` socket carries Connect).
+Chorus Connect gives every user one queue that any of their devices can play and every device can control. This page
+describes the queue, the live session and the messages between them. It is for people who build clients and for
+developers of the server. How the queue is ordered and shuffled is in [SHUFFLE](SHUFFLE.md).
 
-Tests: the domain unit tests and property tests, the store tests, the hub tests (no sockets), and
-`crates/chorus-api/tests/connect.rs` (real HTTP and two real WebSocket clients).
+- **One queue per user.** The devices take turns being the player.
+- **Nothing moves by itself.** A second device shows "Playing on <device>" with controls. Playback moves only when the
+  user presses play there or picks a device in the list.
 
-## The owner's choices (decisions_owner.md, 2026-12-08)
-- **One queue per user**, Spotify-style. There is one "now playing", and devices take turns being the player. A
-  handoff is "another device becomes the player": nothing to merge. Multi-room with different music in each room was
-  explicitly not chosen.
-- **Nothing jumps devices by surprise.** A second device shows "Playing on <device>" with remote controls. Playback
-  moves only when the user presses play *there* (a takeover) or picks a device in the picker (a transfer).
-
-## Two halves, on purpose
+## Two halves
 
 | | The queue | The live player |
 |---|---|---|
-| What | entries, the current entry, repeat | who is active, playing/paused, position, commands |
-| Where | the store (`play_queue`, one JSON row per user) | memory (`Hub`) |
-| Survives a restart | yes | no, and correctly so: after a restart nothing *is* playing |
-| Transport | REST `GET/POST /api/queue` + a `Change::Queue` in the sync log | the `/api/events` WebSocket |
-| Concurrency | optimistic versions (409 on stale) | one mutex; every message is a snapshot or a command |
+| What | entries, the current entry, shuffle, repeat | who plays, playing or paused, position, orders |
+| Where | the database (`play_queue`, one row per user) | memory |
+| After a restart | still there | empty, because nothing plays |
+| Transport | `GET` and `POST /api/queue`, and the sync log | the WebSocket `/api/events` |
+| Two at once | versions; an outdated edit answers 409 | one session per user; the last order counts |
 
-Position is the bridge: the hub hands it to the store on **pause, transfer and the player disconnecting**
-(`SavePosition`). The position is not versioned (it moves every second); `set_queue_position` writes no change-log row.
+The position belongs to the live half. The server saves it on a pause, on a transfer and when the player goes. It has no
+version, because it changes all the time.
 
-## The queue (`chorus_domain::queue`)
+## The queue
 
-**Invariants, held by private fields + `apply` + `validate` on read-back:**
-- entry ids are unique and never reused, so a stale "remove entry 7" can't hit a different entry;
-- `current` is `None` or an existing entry;
-- at most 10,000 entries;
-- the version grows by exactly 1 per successful edit;
-- a failed edit changes nothing.
+Edits need the `playlists` scope:
 
-A property test runs random sequences of 40 edits and checks all of these plus a storage round trip.
-
-**Edits** (`POST /api/queue` body: `{"expect": <version>, "op": {...}}`):
-
-| op | Effect |
-|---|---|
-| `{"op":"replace","tracks":[…],"start":2}` | play an album from its third track |
-| `{"op":"append","tracks":[…]}` | add to the end |
-| `{"op":"play_next","tracks":[…]}` | insert after the current entry |
-| `{"op":"remove","entries":[…]}` | if the current entry goes, the next surviving entry becomes current |
-| `{"op":"move","entry":e,"before":f}` | `before: null` moves it to the end |
-| `{"op":"arrange","entries":[e,f],"beside":g,"after":true}` | entries still to come go just before or after another one, in the order given, into its part of the queue (what the user queued, or the rest of the list) |
-| `{"op":"jump","entry":e}` | make an entry current: the player advancing, or a tap on a row; resets the position to 0 |
-| `{"op":"clear"}` / `{"op":"set_repeat","repeat":"off\|all\|one"}` | |
-
-**Answers:**
-- **200:** the new queue `{version, entries:[{id, track}], current, repeat, position_ms}`.
-- **409:** `{"error": …, "queue": <current>}`. Someone edited first; re-apply your *intent* on top of the current queue.
-- **422:** the op doesn't fit the queue, or names unknown track ids (`{"tracks": [99]}`).
-- **403:** the credential lacks `playlists`.
-
-**Queues left before:** an edit that starts something else (`PlayContext`, `Replace`, `Clear`) puts the queue it takes the
-place of into `past_queue`, with the song it was at [G-477]: the last 20, not a song alone, not one whose songs are all in
-the new queue, and one per album, playlist or artist. `GET /api/queue/past` lists them; going back to one is a `PlayContext`
-with its songs, so shuffle, if on, mixes them anew.
-
-**The queue goes on by itself** for users who switched on `keep_playing`: an edit that leaves nothing after what plays
-(and nothing that repeats) has the server look for songs like it, in the background, and put 25 the queue hasn't had at the end
-of the context as an edit of its own. If another edit came first, that one asks again. A queue changed offline waits until the
-app is back.
-
-Every edit records `Change::Queue{user, version}`, so other devices learn about it through `/api/sync` and the push.
-
-**Why one JSON row:**
-- a queue is always read and written whole, never queried inside;
-- one row makes every edit atomic;
-- typical queues are small. A 10,000-entry queue is about 300 KB per edit, acceptable for something edited at human
-  speed.
-- The `version` column mirrors the body's.
-
-**Unknown tracks** are checked with `json_each`. That one query is a runtime-checked `sqlx::query_scalar`: sqlx's
-compile-time analysis can't describe table-valued functions ("no such table column: json_each.value"). It is
-covered by a store test.
-
-## The live hub (`chorus_services::connect`)
-
-Rebuilt in session 020 ([REFACTOR-connect](../history/REFACTOR-connect.md)). Every open `/api/events` socket joins its user's
-room and immediately receives `welcome {endpoint}`, `devices {...}` and `player {...}`.
-
-**Client → server** (text frames; they need the `playlists` scope; watching needs only `library`):
 ```json
-{"type":"announce","name":"desk","can_play":true,"instance":"…"}  // appear in the picker
-{"type":"claim","position_ms":0,"entry":4}                        // the user pressed play here
-{"type":"ack","epoch":8}                                          // the answer to a `start`
-{"type":"state","epoch":8,"playing":true,"position_ms":61000,"entry":4,"volume":70,"speed":100}
-{"type":"could_not_play","epoch":8,"why":"no such file"}            // our turn, and nothing sounds
-{"type":"trouble","what":"the next song came 45.7 s after the end; …"}  // for the server's log, changes nothing
-{"type":"command","target":null,"command":{"kind":"pause"}}       // null = the active player
-{"type":"transfer","to":7,"play":true,"position_ms":61000}        // the device picker
+{ "expect": 12, "op": { "op": "append", "tracks": ["<id>"] }, "play": false }
 ```
-Remote commands: `play`, `pause`, `seek{position_ms, entry}`, `next`, `previous`, `volume{percent}`, and `play_entry{entry}`
-(play the queue's current entry from its start; a player whose queue has another one reads it again).
-A `seek` names the entry it was meant for, so one that arrives after the song changed does nothing (an older client names none: it is obeyed) [G-474].
 
-**A song picked for the device that plays** takes one request: `POST /api/queue` with `"play": true` edits the queue, and
-the server sends every device the new queue and the player a `play_entry`. A device that is only a remote sends it so by
-itself (client-core's player does; the page's `#pick`). An edit that waited long for the server loses its `play`: nothing
-starts somewhere hours later. Picked while that device is reconnecting, it is told when it is back; not if another song became current or
-another device took over meanwhile.
+`expect` is the version the client last saw. The operations are listed in
+[SHUFFLE](SHUFFLE.md#the-two-layer-queue).
 
-**Server → client:**
+| Answer | Meaning |
+|---|---|
+| 200 | the new queue: `version`, `entries` (`id`, `track`), `current`, `repeat`, `position_ms`, `state` |
+| 409 | somebody edited first. The body has the current `queue`: apply what the user meant to it and send again |
+| 422 | the operation doesn't fit the queue, or `tracks` names ids that don't exist |
+| 403 | the credential lacks the scope |
+
+`entries` and `current` are the queue as one list. `state` is the whole document with both layers.
+
+- **Entry ids** are unique and never used again, so an old "remove entry 7" can't hit another entry.
+- **The version** grows by one with every successful edit. A failed edit changes nothing.
+- **`play: true`** edits the queue and makes the playing device start the current entry, in one request. An edit that
+  waited long to be sent loses its `play`, so nothing starts hours later. If the player is reconnecting, it is told
+  when it is back, unless another song or device took over.
+
+**Earlier queues.** `GET /api/queue/past` lists the last 20 queues, one for each album, playlist or artist, without
+queues of a single song. `GET /api/queue/past/{id}` gives `source`, `tracks` and `start`, ready for `play_context`.
+
+**Keep playing.** With the user setting `keep_playing`, the server adds up to 25 similar songs when the last song of the
+queue starts and repeat is off. None of them was in the queue already. See
+[a mix around something](SHUFFLE.md#a-mix-around-something).
+
+## The live session
+
+Every open `/api/events` socket joins the session of its user and receives `welcome`, `devices` and `player` at once.
+Watching needs the `library` scope; sending needs `playlists`.
+
+### Messages from a client
+
+```json
+{"type":"announce","name":"desk","can_play":true,"instance":"…"}
+{"type":"claim","position_ms":0,"entry":4,"speed":100}
+{"type":"ack","epoch":8}
+{"type":"state","epoch":8,"playing":true,"position_ms":61000,"entry":4,"volume":70,"speed":100}
+{"type":"could_not_play","epoch":8,"why":"no such file"}
+{"type":"trouble","what":"the next song came late"}
+{"type":"command","target":null,"command":{"kind":"pause"}}
+{"type":"transfer","to":7,"play":true,"position_ms":61000}
+```
+
+| Message | Meaning |
+|---|---|
+| `announce` | appear in the device list. `instance` is an id the client makes when it starts |
+| `claim` | the user pressed play on this device |
+| `ack` | the answer to a `start` |
+| `state` | what the player does: at every change, and at least every 10 s |
+| `could_not_play` | it is this device's turn, and nothing sounds |
+| `trouble` | a line for the server's log; it changes nothing |
+| `command` | an order for a device; `target: null` means the one that plays |
+| `transfer` | move playback to another device |
+
+Orders are `play`, `pause`, `seek` (`position_ms`, `entry`), `next`, `previous`, `volume` (`percent`) and `play_entry`
+(`entry`). `play_entry` plays the queue's current entry from its start; a player whose queue has another one reads it
+again. A `seek` names the entry it was meant for, so it does nothing if the song changed meanwhile.
+
+`speed` is in percent of the recording. A client that doesn't send it plays at 100.
+
+### Messages from the server
+
 ```json
 {"type":"welcome","endpoint":7}
 {"type":"devices","endpoints":[{"id":7,"name":"desk","can_play":true,"presence":"online"}]}
-{"type":"player","active":7,"moving_to":null,"epoch":8,"playing":true,"position_ms":61000,"at":1796…,"entry":4,"volume":70,"speed":100}
+{"type":"player","active":7,"moving_to":null,"epoch":8,"playing":true,"position_ms":61000,"at":0,"entry":4,"volume":70,"speed":100}
 {"type":"command","from":3,"command":{"kind":"start","epoch":9,"position_ms":61000,"play":true}}
-{"type":"queue","queue":{"version":12,…}}   // after every edit, up to 500 entries; needs `playlists`. A longer one is read
+{"type":"queue","queue":{"version":12}}
 {"type":"failed","failure":{"kind":"no_answer","device":"Phone"}}
-{"type":"error","message":"…"}   // a refused message; the socket stays open
+{"type":"error","message":"…"}
 ```
 
-### The session (`connect/session.rs`, pure)
-```
+| Message | Meaning |
+|---|---|
+| `player` | the state of playback. The position is as of sending; a client runs it on from arrival |
+| `command` | an order for this device. `start` and `stop` come only from the server |
+| `queue` | the queue after an edit, when it has 500 entries or fewer; a longer one is read with `GET /api/queue`. Needs `playlists` |
+| `failed` | `no_answer`, `player_lost` or `could_not_play`, with the device's name |
+| `apps` | what the user's apps of other APIs play ([below](#apps-of-other-apis)) |
+| `streams` | how the loading of the user's streamed songs goes ([DISCOVERY](DISCOVERY.md) §7) |
+| `error` | a refused message; the socket stays open |
+
+The same socket carries the sync log ([SYNC](SYNC.md)).
+
+### The session
+
+```text
 Idle ──claim──► Active{who, epoch} ──transfer──► Handing{from, to, epoch, deadline}
                      ▲                               │ ack from `to`: `from` gets `stop`
                      └───────────────────────────────┘ no ack in time: `from` goes on, in a new turn
 ```
-- **A turn (epoch)** is a number that only grows. `start`, `stop`, `ack` and `state` carry it; one from an older turn is
-  ignored. That is how two handoffs in a row, or a report that was still on its way, can't undo each other.
-- **Claim ("play here")** takes effect at once: the user is at that device. The old player gets `stop`.
-- **Transfer** asks first. The old player plays on until the new one answers. Without an answer within 5 s nothing moves, and the
-  user's devices are told (`failed`).
-- **Nobody is told that a new player plays before it says so.** From its answer to its first report the view has `playing: false`
-  and `moving_to` still names it ("Moving to Desk…"); a client reports `playing` only once sound came. After 30 s without it the
-  hub treats it as `could_not_play` (owner, 2026-12-22).
-- **A new player without sound gives the music back.** Until its first report with `playing`, the hub remembers where the
-  music came from; `could_not_play` hands it back there, from where it left, once (never to and fro). Any `could_not_play`
-  is told to the user's other devices (`failed`), also one in the middle of a queue. A page the browser won't let sound says
-  so too.
-- **A device is its `instance`**, an id its client makes when it starts, not its socket. When a connection *breaks*, the
-  device shows as `reconnecting` and stays the player for 15 s; back in time, it has its old endpoint id again. A client
-  that closes its socket has left, except with code 4000, which means that a new connection takes its place.
-- **Silence.** The server pings every 10 s and counts a socket dead after 25 s without a word.
-- **A player paused for ten minutes** is let go: its position is saved and no device is shown as playing.
-- **Nothing is dropped.** A client whose outbox (256) is full is disconnected and starts over from the snapshots, instead
-  of missing a message.
-- **`start`/`stop` can't be forged:** clients may only send the `Remote` type, which has no such variants.
-- **The position** is sent as of the moment of sending; a client runs it on from its arrival. It is saved on pause, on a
-  transfer and when the player goes.
-- **Rooms are per user.** Another user's room is never touched (tested).
+
+- **A turn has a number, the epoch**, which only grows, also across restarts. `start`, `stop`, `ack` and `state` carry
+  it, and one from an older turn is ignored. A late report can't undo a newer handoff.
+- **A claim takes effect at once**, because the user is at that device. The old player gets `stop`.
+- **A transfer asks first.** The old player plays on until the new one answers. Without an answer nothing moves, and the
+  devices get `failed`.
+- **A new player counts as playing once it sounds.** Until its first `state` with `playing: true`, `moving_to` names it and
+  `playing` is false. Without sound in time it is treated as `could_not_play`.
+- **Without sound the music goes back** to the device it came from, to the place where that one stopped. This happens
+  once, so playback never goes to and fro.
+- **A device is its `instance`, not its socket.** When a connection breaks, the device shows as `reconnecting` and stays
+  the player for a while. A client that closes its socket has left.
+- **No message is skipped.** A client that reads too slowly is disconnected and starts again from the full state.
+
+### Limits
+
+| What | Limit |
+|---|---|
+| Answer to a transfer | 5 s |
+| First sound of a new player | 30 s |
+| A broken connection stays the player | 15 s |
+| A paused player is let go | after 10 minutes |
+| Ping; a silent socket is closed | every 10 s; after 25 s |
+| Messages waiting for a client | 256 |
+| Message size | 64 KiB |
+| Device name; reason of a failure | 64; 600 characters |
+| The credential is checked again | every 60 s |
+
+| Close code | Meaning |
+|---|---|
+| 4000 | a new connection of the same device took this one's place |
+| 4401 | the credential is no longer valid |
 
 ### What a client keeps
-Its **seat**: *remote*, *claiming* (play was pressed, the server hasn't confirmed) or *player* in a turn. The rules are
-`connect/seat.rs` in client-core and `web/src/lib/player/seat.ts` in the page; both must answer
-`crates/chorus-client-core/tests/connect-examples.json` alike. Change a rule there first.
-- A device that was cut off and still sounds says so when it is back; the server makes it the player again or tells it
-  to stop.
-- A `start` or `stop` sent before the server heard our claim is ignored: the user's press is newer.
 
-- **Speed** (2026-12-22, percent of how the song was recorded): in `state`, `claim` and `player`, so that the position runs on at it everywhere. A client that doesn't know it sends none: 100.
-- **What was asked shows at once** (`connect/hope.rs`): a pause, a skip, a seek, a volume or a picked song for the device that plays is
-  shown until that device agrees, says something else, or 3 s have passed.
+A client keeps its **seat**: *remote*, *claiming* (play was pressed, and the server hasn't confirmed it) or *player* in a
+turn.
 
-Tests: `connect/session.rs` and `connect/tests.rs` (racing handoffs, a phone dropping off Wi-Fi, no sockets), and
-`crates/chorus-api/tests/it/connect.rs` and `crates/chorus-client-core/tests/it/connect.rs` (real sockets).
+- A device that was cut off and still sounds says so when it is back. The server makes it the player again or tells it to
+  stop.
+- A `start` or `stop` sent before the server heard the claim is ignored, because the user's press is newer.
+- What the user asked for shows at once: a pause, skip, seek, volume or picked song. It stays until the player agrees or
+  says something else, for 3 s at most.
+- A lost connection is tried again after 1 s, then less often, up to every 30 s.
 
-## Apps of other APIs (2026-12-22) [G-461]
-Finamp over the Jellyfin API, or a Subsonic app, plays its own queue. It is therefore **not** an endpoint of the hub: it
-never becomes the player, takes playback from nobody, and isn't a place to move the music to. What it reports is kept by
-`chorus_services::scrobble::apps`, in memory:
-- **Shown** as `{"type": "apps"}` on the event socket, all of the user's apps each time one says something: name, song,
-  playing or paused, position. It goes when the app stops, 90 s after its song should have ended, or after 10 minutes of
-  silence when paused or of unknown length. A Subsonic app names its song only (`scrobble` with `submission=false`), so
-  it has no position.
-- **Controlled** with `POST /api/apps/{device}/command`, the same orders as between devices (`play_entry` excepted), if
-  the app said it takes them and holds its socket open ([JELLYFIN](JELLYFIN.md)). `steers` and `loud` say which; clients draw no buttons for the
-  others. The app's next report says what came of it.
-- Clients list them under the devices in "Play on", and on the History page. `GET /api/listens/now` stays for older
-  clients and says the song as every list does.
+The rules exist twice: in `connect/seat.rs` of client-core and in `web/src/lib/player/seat.ts`. Both must give the answers
+in `crates/chorus-client-core/tests/connect-examples.json`. Change a rule there first.
 
-Left: moving the queue between such an app and a chorus device [G-461].
+<a id="apps-of-other-apis-2026-12-22-g-461"></a>
+## Apps of other APIs
 
-## Known limits, accepted
-- A position saved before the user's first queue edit has no row to land in (`UPDATE` matches nothing). There is
-  nothing to resume in that case anyway, and the test documents it.
-- Hub state is per process. One chorusd is the deployment model, so that's fine.
+An app that uses the Subsonic or Jellyfin API plays a queue of its own. It is not a device of the session: it never
+becomes the player, and playback can't be moved to it. chorus keeps what it reports in memory.
 
-## Gaps and next steps
-- Track details aren't embedded in the queue DTO; clients resolve ids through the library routes or their mirror.
-  Embedding them is cheap to add if the web UI wants it. [G-014]
-- Shuffle isn't built yet. Its design, with the two-layer queue (context + user queue) that replaces this flat
-  queue, is [SHUFFLE.md](SHUFFLE.md): a stored seed + permutation per pass, three algorithms (pure, spread,
-  weighted), the QueueOp changes and their Connect sync semantics. [G-015, G-113, G-150–G-156]
-- ~~Volume is relayed but not part of `PlayerView`.~~ Built in session 020: the player reports it. [G-016]
+- **Shown:** `{"type": "apps"}` lists the user's apps with the song, playing or paused, and the position. A Subsonic app
+  tells only the song. An entry goes when the app stops, 90 s after its song should have ended, or after 10 minutes when
+  it is paused or the length is unknown.
+- **Controlled:** `POST /api/apps/{device}/command` takes the same orders as above, except `play_entry`. The app must have
+  announced that it takes orders and must hold its socket open ([JELLYFIN](JELLYFIN.md)). `steers` and `loud` say whether
+  it takes orders and volume.
 
+`GET /api/listens/now` gives the same songs for clients without the socket.
 
-**Two layers (session 013, SHUFFLE.md):** the queue is now Spotify's context + user queue. `Append` and `PlayNext` go to the user queue (end / front), which plays before the rest of the context and is emptied by a new one (owner, 2026-12-16); `Replace` starts a context of plain tracks; `Move` reorders only the user queue (a context entry moved there is promoted); new ops `PlayContext`, `Advance`/`Previous` (conditional on what plays now), `SetShuffle`, `ClearUserQueue`. `GET /api/queue` keeps the flat `entries`/`current` view and adds `state`, the whole two-layer document, which client-core's provisional queue uses so an offline replay matches the server [G-113, G-151].
+## In the code
+
+| Part | Where |
+|---|---|
+| The queue and its edits | `chorus_domain::queue` |
+| Storage and earlier queues | `chorus_store::queue`, `past_queue` |
+| The session: a pure state machine, and what saves the position | `chorus_services::connect`, `connect/session.rs`, `connect/saver.rs` |
+| Routes and the socket | `chorus_api::queue`, `chorus_api::sync` |
+| Tests over real sockets | `crates/chorus-api/tests/it/connect.rs`, `crates/chorus-client-core/tests/it/connect.rs` |
+
+## Limitations
+
+- The queue can't be moved between an app of another API and a chorus device [G-461].
+- The queue names tracks by id only. Clients read the details from the library routes or their mirror [G-014].
+- The live session is in the memory of one server process. Two processes can't share a user's session.

@@ -1,78 +1,66 @@
-# Audio checksums, fingerprints and moved files
+# Audio checksums and fingerprints
 
-What a file's audio is, whatever its tags say [G-017]; how a file moved outside chorus keeps its
-place in the library [G-195]; and asking AcoustID which recording a song sounds like.
-
-**Status: written in session 017, not compiled or run yet.**
+How chorus recognises a file by its audio, whatever its tags say: following moved files, and asking AcoustID which
+recording a song sounds like. For administrators and developers.
 
 ## Two facts per file
 
-| Fact | Column | Read by | Answers |
+| Fact | Column | Read with | Answers |
 |---|---|---|---|
-| Checksum: SHA-256 of the first audio stream's encoded packets | `file.audio_hash` | `ffmpeg -map 0:a:0 -c copy -f hash` | is this the same encoded audio, retagged or moved? |
-| Fingerprint: Chromaprint's raw sub-fingerprints (little-endian `u32`, first two minutes) | `copy.fingerprint` | `fpcalc -raw -json` | is this the same recording in another encoding? |
+| Checksum: SHA-256 of the first audio stream's encoded packets | `file.audio_hash` | `ffmpeg` | Is this the same encoded audio, retagged or moved? |
+| Fingerprint: Chromaprint, of the first two minutes | `copy.fingerprint` | `fpcalc` | Is this the same recording in another encoding? |
 
-- **Packets, not samples.** Nothing is decoded, so reading costs what the disk costs, and the
-  checksum is the same whatever the tags or the Ogg paging. A re-encode has another checksum: that
-  question belongs to the fingerprint.
-- **Programs, not libraries.** ffmpeg is already needed for transcodes. `fpcalc` is the reference
-  Chromaprint: its output is what AcoustID's database holds. rusty-chromaprint (MIT) stays the
-  alternative; whether it gives the same bits is not measured (research/09).
-- **Read once per file version.** `audio_check` records the size and mtime the facts are about. A
-  file that can't be read has a row too, so it is not tried again until it changes. A missing
-  *program* is an error of the pass, not of the files: nothing is recorded.
-- The background pass reads one file at a time, 100 per round.
+- The checksum doesn't decode the audio, so it is cheap, and new tags don't change it. A re-encoded file has another
+  checksum.
+- Both are read once per version of a file, in the background, one file at a time. `audio_check` remembers the size and
+  time they were read for. A file that can't be read isn't tried again until it changes.
+- When `ffmpeg` or `fpcalc` is missing, the pass reports it and marks no file as unreadable.
 
 ## Moved files
 
-After a complete walk of a library directory, the files the index knows and the walk did not find are
-*lost*. A path the index doesn't know is compared with them (`scanner/moved.rs`):
+After a complete walk of a library directory, a file that the library knows but the walk didn't find is *lost*. Each new
+path is compared with the lost files:
 
-1. the same size and the same tags: a lost file with the same name first;
-2. else, if a lost file has the same length within 100 ms: the same audio checksum.
+1. the same size and the same tags; a lost file with the same name is tried first;
+2. otherwise, a length within 100 ms and the same audio checksum.
 
-A match moves the file's row (`file.path`), so its copy, plays, edits and tag history stay. No match
-is a new file, as before.
+A match keeps the file's entry and changes its path, so plays, marks, edits and history stay. Without a match it is a new
+file.
 
-- **Only when the walk got through:** what is in an unreadable folder is not lost, so it is not a move.
-- **From another library directory** too [G-336], after its own: a file of the other one counts as lost when
-  it is no longer at its place on the disk. A directory that isn't there or is empty (a disk that isn't mounted)
-  has lost nothing. Which directory is scanned first makes no difference.
-- **A copy is not a move:** the original is still there, so nothing is lost and nothing matches.
-- The second step needs the lost file's checksum to have been read before it vanished.
-- It is logged, not journaled: chorus follows what happened on the disk, there is nothing to undo.
+- **Unreadable folders lose nothing.** A move is only seen when the walk was complete.
+- **Between library directories** it works too. A directory that is missing or empty, such as a disk that isn't mounted,
+  counts as having lost nothing.
+- **A copy is not a move:** the original is still there.
+- The second step needs a checksum that was read before the file moved.
+
+Moves that chorus makes itself are described in [Tags and files](TAGS-AND-RENAMER.md#moves).
 
 ## AcoustID
 
-Asked **only when a person asks, for one song** (`m` in the song's Sources popup). The compressed
-fingerprint and the length are sent, nothing else. The answer is a list of MusicBrainz recordings with
-a score; none is linked until the person links it, through the same route as any other candidate.
+AcoustID is asked only when a person asks, about one song. The fingerprint and the length are sent, nothing else. The
+answer is a list of MusicBrainz recordings with a score, and none is linked until the person links it.
 
-- **Off without a key** (`--acoustid-key-file`) and without `--fpcalc`. The user key the service asks
-  for from 2027-01-01 is `--acoustid-user-key-file`. Keys are read from files, never stored or logged.
-- **Its ids are never identity.** One AcoustID can hold several recordings and one recording several
-  AcoustIDs, so the cluster id is dropped and the score is shown as evidence, not as a verdict.
-- At most one request per 350 ms (the service allows three a second).
+- It needs an application key (`--acoustid-key-file`) and `--fpcalc`. From 2027-01-01 the service also requires a user key
+  (`--acoustid-user-key-file`).
+- The score is shown as evidence, not as a verdict. AcoustID's own ids aren't kept, because one of them can stand for
+  several recordings.
+- At most one request is sent per 350 ms.
 
-## Surfaces
+## Settings and interfaces
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--audio-checks` | on | Read checksums and fingerprints in the background. Nothing leaves the server |
+| `--audio-check-secs` | 900 | Seconds between passes |
+| `--fpcalc` | none | The `fpcalc` program. Without it there are no fingerprints |
+| `--acoustid-key-file`, `--acoustid-user-key-file` | none | Files holding the keys |
 
 | Where | What |
 |---|---|
-| `chorusd serve` | `--audio-checks` (default on: it only reads, and nothing leaves the server), `--audio-check-secs`, `--fpcalc`, `--acoustid-key-file`, `--acoustid-user-key-file` |
-| `POST /api/metadata/lookup` | `{"source":"acoustid","recording":"<uuid>"}` |
-| client-core | `metadata_lookup` with `recording` |
-| TUI | the Sources popup of a song (`M`): `m` asks, `Enter` links |
+| `POST /api/metadata/lookup` | `{"source": "acoustid", "recording": "<uuid>"}` |
+| Terminal app | The Sources popup of a song (`M`): `m` asks, `Enter` links |
 
-## Not done
+## Limitations
 
-- **Comparing fingerprints with each other** (a transcode proven of its master, remaster against
-  original): stored, not compared [G-072].
-
-## Prior art
-
-- **Picard** and **beets' chroma plugin**: fpcalc plus AcoustID, the person (or a distance) decides.
-  Taken: the same flow and program. Avoided: looking up whole libraries unasked.
-- **Navidrome** follows moved files by a persistent id made from tags, so a file moved and retagged at
-  once is lost; hence the second step here.
-
-_Written after session-017 — 2026-12-12._
+- Fingerprints are stored but not compared with each other, so a remaster isn't told from an original by its sound
+  [G-072].

@@ -1,88 +1,99 @@
-# The Server page (admin)
+# The Server page
 
-**Status:** being built (session 017, 2026-12-13). The backend (overview, storage, sources, log) is
-written; the page follows.
+The Server page of the web interface shows an administrator how the server is doing and holds its administration. This
+page describes its parts and the API routes behind it, for administrators and developers.
 
-## 1. What the owner asked
+A device can open it too, once it has been granted the right to manage the server: see [AUTH](AUTH.md).
 
-- "the tidy up and admin pages also need a rework they are not very good right now" (2026-12-13).
-- Asked what is wrong with the Server page, they picked all four: **layout and look**, **what's
-  missing**, **wording and clarity**, **background work** (jobs hard to follow).
-- Asked what is missing, all four again: an **overview at the top**, a **server log viewer**,
-  **storage and caches**, **data sources**.
-- Layout: **an overview, then tabs** (Library · People & apps · Sources · Settings · Activity).
-- Admin also works from the apps when a device is granted it ("Admin in apps too": AUTH.md).
+## Overview
 
-The page before: one column of five fieldsets (folders, people, options, streams, background work and
-everybody's apps), no summary, no state at a glance, no way to see what failed without a shell on the
-server.
+The overview stands above the tabs and is always shown.
 
-## 2. Layout
+| Shown | Detail |
+|---|---|
+| Version and uptime | since this server process started |
+| Library | artists, albums, songs and files |
+| Disks | free space where the music and chorus's own data are; places on one file system share an entry |
+| People and apps | apps and devices that aren't revoked, of every user |
+| Scan | whether a library scan is running |
+| Problems | what needs attention, each with a link to the tab that deals with it |
 
-```text
-┌ Server ─────────────────────────────────────────────────────────────┐
-│ Overview: version · up 3 days · 12,345 songs · 1.2 TB free · 2 people│
-│ ⚠ MusicBrainz isn't answering            → Sources                   │
-│ ⚠ 3 errors in the last day               → Activity                  │
-├ Library │ People & apps │ Sources │ Settings │ Activity ─────────────┤
-│ (the chosen tab)                                                      │
-└───────────────────────────────────────────────────────────────────────┘
-```
+A problem is reported when:
 
-- **Overview** (always shown): version, uptime, library size, free space per disk, people and apps,
-  "scanning now", and **problems**, each with the tab that deals with it (a click opens it).
-  Nothing to report shows one line: "All is well."
-- **Library:** music folders (add, rename, turn off, remove; a scan), storage and caches (the database
-  size, each cache's size against its limit, "Empty").
-- **People & apps:** people (add, disable, admin), everybody's apps (last used, managing the server,
-  remove).
-- **Sources:** each outside service's health (below), the stream providers and the extractor.
-- **Settings:** the server settings with their history and undo (unchanged, reworded).
-- **Activity:** background work (scrobbles waiting, MusicBrainz lookups, scans), what the server does by
-  itself, and the log. Each job tells how its last round went and when the next is; it can be run now, and
-  a round can be stopped (not the playlist files': that one writes). One runtime runs them all
-  (`chorus-services` `background.rs`) [G-456]: a panic ends only the pass and is logged; jobs that ask
-  other services count their period over a restart, and run at once after a failed round or an update.
+- a disk has less than 5 % free;
+- an outside service failed at its last call;
+- the sign-in service (OIDC) hasn't been found;
+- the server logged errors in the last 24 hours.
 
-The tab is in the URL (`/server/sources`), so a problem's link and the back button work.
+## Tabs
 
-## 3. The reads (`/api/admin/*`, admin scope)
+The open tab is part of the address (`/server/sources`), so links and the browser's Back button work. `/server` is the
+Library tab.
+
+| Tab | Holds |
+|---|---|
+| Library | the music folders and scans; the size of the database and of each cache, with a button to empty a cache |
+| People & apps | users; the apps and devices of everybody |
+| Sources | the health of each outside service; the stream providers and the extractor |
+| Settings | the server's settings, with their history and undo ([SETTINGS](SETTINGS.md)) |
+| Activity | background work, the jobs the server runs by itself, and the log |
+
+## Routes
+
+All routes are under `/api/admin/` and need the `admin` scope.
 
 | Route | Answers | Notes |
 |---|---|---|
-| `GET overview` | `ServerOverview` | problems: a disk under 5 % free, a failing source, the sign-in service not found, errors in the last 24 h |
-| `GET storage` | `Storage` | database (+ `-wal`, `-shm`) and each cache: bytes, files, limit |
-| `POST storage/{cache}/empty` | `Storage` | `streams`, `transcodes`, `art`; kept songs (`pinned/`) and writes in progress are never touched |
-| `GET sources` | `[SourceHealth]` | every service heard from since the start, and the sign-in service |
-| `GET log?level=` | `[LogLine]` | the last 500 warnings and errors, newest first |
+| `GET overview` | `ServerOverview` | the overview with its problems |
+| `GET storage` | `Storage` | bytes and files of the database and of each cache, and each cache's limit |
+| `POST storage/{cache}/empty` | `Storage` | `cache` is `streams`, `transcodes` or `art` |
+| `GET sources` | `[SourceHealth]` | every service asked since the server started, and the sign-in service |
+| `GET background` | `[BackgroundJob]` | each job: its state, its last round and the next |
+| `POST background/run` | `[BackgroundJob]` | runs a job now; the body names it (`{"name": "…"}`) |
+| `POST background/stop` | `[BackgroundJob]` | stops the round a job is in; it runs again at its next time |
+| `GET log?level=` | `[LogLine]` | the newest warnings and errors first |
 
-### Sources: how health is known
+### Caches
 
-Every provider already reads its answers through `chorus_providers::http` (`read_body`/`read_bytes`)
-and turns transport errors into `ProviderError::from_transport`, both with the service's name. Those two
-places record into one in-memory registry (`chorus_providers::health`): a 2xx or 404 is a success, a
-429/503 with `Retry-After` a wait, any other status or a transport error a failure. No provider changed.
+| Cache | Holds |
+|---|---|
+| `streams` | songs played from the streaming services |
+| `transcodes` | songs converted for a device's sound quality |
+| `art` | covers and artist pictures |
 
-- **In memory only.** A restart starts it again; the log file keeps the history. Nothing to migrate.
-- **Shape, not a list:** a service appears once it has been asked; nothing is hardcoded. One not asked
-  since the start isn't shown (rather than guessed as "off").
-- The sign-in service (OIDC) is added from `AtIdp::found()`: chorus starts while it is down (AUTH.md).
+A cache can be emptied at any time; chorus fills it again when needed. Songs the server keeps on purpose and files that
+are being written stay.
 
-### The log
+### Health of the outside services
 
-A `tracing` layer in `chorusd` (`log_ring::Copy`) copies every WARN and ERROR into a ring of 500
-(`chorus_api::status::LogRing`): time, level, target, message, and the other fields as `key=value`.
-The fields are what the log file shows; they never carry secrets (chorus never logs credentials).
+Every provider reads its answers through `chorus_providers::http`, which records them by service name in
+`chorus_providers::health`.
 
-### Disks
+| State | Meaning |
+|---|---|
+| `ok` | the last answer was fine |
+| `failing` | the last call failed |
+| `waiting` | the service asked chorus to wait (`Retry-After`), or its request budget is used up |
+| `unused` | not asked since the server started |
+| `off` | not set up on this server |
 
-`statvfs` (rustix) on each music folder and the database file; places on one file system (same
-`f_fsid`) share an entry, labels joined.
+A service appears once it has been asked, so there is no fixed list to maintain. YouTube has an entry of its own with
+the number of calls in the last hour and day against its budget.
 
-## 4. Why not …
+The record is in memory only. **Why:** a "failing" kept over a restart would still be shown after the cause was fixed.
+The log file keeps the history.
 
-- **A metrics stack (Prometheus):** the owner wants one page, not a second service. The registry is
-  plain data, so an exporter would be small if one is ever wanted.
-- **Reading the systemd journal:** chorus runs in a container, without the journal; its own layer
-  works everywhere.
-- **Persisting health:** a restart is rare, and a stale "failing" after a fix would mislead.
+### Background jobs
+
+One runtime runs every recurring job (`background.rs` in `chorus-services`).
+
+- A panic ends only the round it happens in, and is logged.
+- A job that asks other services counts its period over a restart. After a failed round or an update it runs at once.
+- A round can be stopped when its job says so (`can_stop`). The one that writes playlist files can't.
+
+### Log
+
+A `tracing` layer copies every warning and error into a ring of the last 500 (`LogRing`). Each line has its time, level,
+target, message and the other fields as `key=value`, as in the log file. chorus never logs credentials.
+
+**Why a copy of its own:** chorus often runs in a container without a system journal, and this works everywhere.

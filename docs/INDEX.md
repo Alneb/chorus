@@ -1,50 +1,59 @@
-# chorus docs
+# chorus documentation
 
-| To know | Read |
+## Use chorus
+| Page | What it covers |
 |---|---|
-| how to run it | [DEPLOY](DEPLOY.md) |
-| how it fits together | [ARCHITECTURE](ARCHITECTURE.md), then the [decisions](#decisions) |
-| what is built, what comes next | [ROADMAP](ROADMAP.md), [GAPS](GAPS.md) (every missing thing, with an id) |
-| how to change it | [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md) |
-| whose work it uses | [CREDITS](CREDITS.md) |
-| the first plan and its reasons | [PLAN](PLAN.md) |
+| [Getting started](guide/GETTING-STARTED.md) | The first sign-in, music folders, your phone, importing your history |
+| [Your library](guide/LIBRARY.md) | Albums, artists, songs, playlists and search |
+| [Playing music](guide/PLAYING.md) | The queue, shuffle, radio, lyrics, several devices, sound and themes |
+| [Downloads and offline use](guide/DOWNLOADS-AND-OFFLINE.md) | Keeping music on the server and on the phone |
+| [History and scrobbling](guide/HISTORY-AND-SCROBBLING.md) | Statistics, ListenBrainz, Last.fm and imports |
+| [Keeping it tidy](guide/KEEPING-IT-TIDY.md) | Missing songs, corrections, tags and files |
+| [People](guide/PEOPLE.md) | Accounts, administrators and guests |
+| [Other apps](guide/OTHER-APPS.md) | OpenSubsonic and Jellyfin players |
+| [Troubleshooting](guide/TROUBLESHOOTING.md) | What to check when something doesn't work |
 
-## Design: how each part works
+## Run chorus
+| Page | What it covers |
+|---|---|
+| [Deployment](DEPLOY.md) | Installing, every option, reverse proxies, sign-in, backups and updates |
+| [Security](SECURITY.md) | Reporting a vulnerability, and the security model |
+| [Known limitations](GAPS.md) | What is missing or unfinished |
+| [Roadmap](ROADMAP.md) | What comes next |
 
-**Data:** [STORE](design/STORE.md) (the schema) · [IDENTITY](design/IDENTITY.md) (one song, many copies) ·
-[METADATA](design/METADATA.md) · [CATALOGUE](design/CATALOGUE.md) (the prepared Spotify data) · [GENRES](design/GENRES.md) ·
-[ARTIST-INFO](design/ARTIST-INFO.md) · [SERVICES](design/SERVICES.md) (who is asked outside, and who holds the keys) · [COVER-ART](design/COVER-ART.md) · [LYRICS](design/LYRICS.md) ·
-[FINGERPRINTS](design/FINGERPRINTS.md) · [MANUAL-EDITS](design/MANUAL-EDITS.md) · [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md)
+## Connect to chorus
+| Page | What it covers |
+|---|---|
+| [API overview](design/API.md) | Conventions, with the parts [library](design/API-LIBRARY-MODEL.md), [per person](design/API-PER-USER.md), [curation](design/API-CURATION.md) and [administration](design/API-ADMIN.md) |
+| [OpenAPI description](api/openapi.json) | Every operation, machine-readable; [how it is made](design/OPENAPI.md) |
+| [OpenSubsonic](design/SUBSONIC.md), [Jellyfin](design/JELLYFIN.md) | What each compatible API supports |
+| [Sync](design/SYNC.md) | How a client keeps a copy up to date |
 
-**Playing:** [CONNECT](design/CONNECT.md) (the queue, several devices) · [SHUFFLE](design/SHUFFLE.md) ·
-[COPY-RULES](design/COPY-RULES.md) (which copy plays) · [DISCOVERY](design/DISCOVERY.md) (streams, search, suggestions) · [TASTE-MODEL](design/TASTE-MODEL.md) (the plan for a model of your taste) · [SEARCH](design/SEARCH.md)
+## Work on chorus
+Start with [Contributing](CONTRIBUTING.md) and the [Architecture](ARCHITECTURE.md).
 
-**Listens:** [SCROBBLES](design/SCROBBLES.md) · [SINKS-IMPORTS](design/SINKS-IMPORTS.md) · [LISTEN-MERGE](design/LISTEN-MERGE.md)
+**Data and matching:** [Store](design/STORE.md) · [Identity](design/IDENTITY.md) · [Metadata](design/METADATA.md) ·
+[Catalogue](design/CATALOGUE.md) · [Services](design/SERVICES.md) · [Genres](design/GENRES.md) · [Artist information](design/ARTIST-INFO.md) ·
+[Cover art](design/COVER-ART.md) · [Lyrics](design/LYRICS.md) · [Fingerprints](design/FINGERPRINTS.md) ·
+[Manual edits](design/MANUAL-EDITS.md) · [Tags and files](design/TAGS-AND-RENAMER.md)
 
-**The API:** [API](design/API.md), with its parts [library](design/API-LIBRARY-MODEL.md), [per person](design/API-PER-USER.md),
-[curation](design/API-CURATION.md), [admin](design/API-ADMIN.md) · [OPENAPI](design/OPENAPI.md) and the [contract](api/openapi.json) ·
-[SYNC](design/SYNC.md) · [AUTH](design/AUTH.md) · [SEPARATE-LIBRARIES](design/SEPARATE-LIBRARIES.md) (a proposal) · [SETTINGS](design/SETTINGS.md) · [SUBSONIC](design/SUBSONIC.md) · [JELLYFIN](design/JELLYFIN.md) ·
-[CAPABILITIES](design/CAPABILITIES.md) (every feature through every layer)
+**Playback and discovery:** [Connect](design/CONNECT.md) · [Shuffle](design/SHUFFLE.md) · [Which copy plays](design/COPY-RULES.md) ·
+[Reading ahead](design/READ-AHEAD.md) · [Discovery and streaming](design/DISCOVERY.md) · [Search](design/SEARCH.md) ·
+[Lookups from clients](design/CLIENT-LOOKUPS.md) · [Taste model](design/TASTE-MODEL.md) (planned)
 
-**The apps:** [WEB](design/WEB.md) · [APP](design/APP.md) (desktop and Android) · [ANDROID](design/ANDROID.md) (the Kotlin app) · [TUI](design/TUI.md) ·
-[CLIENT-CORE](design/CLIENT-CORE.md) · [MIRROR](design/MIRROR.md) and the plan for [OFFLINE](design/OFFLINE.md) · [READ-AHEAD](design/READ-AHEAD.md) (short losses of the network aren't heard) · [SERVER-PAGE](design/SERVER-PAGE.md) ·
-[STYLE](design/STYLE.md) · [DESIGN-UI](design/DESIGN-UI.md) (the first draft) · [ICON](design/ICON.md) · [PERF](design/PERF.md)
+**Accounts, listens and settings:** [Sign-in](design/AUTH.md) · [Guests](design/GUESTS.md) · [Settings](design/SETTINGS.md) ·
+[Scrobbles](design/SCROBBLES.md) · [Services and imports](design/SINKS-IMPORTS.md) · [Merging listens](design/LISTEN-MERGE.md)
 
-## Decisions
-[0001 one binary, one SQLite file](adr/0001-modular-monolith-sqlite.md) · [0002 names](adr/0002-binary-names.md) ·
-[0003 domain types](adr/0003-domain-types.md) · [0004 the tier is derived](adr/0004-tier-is-derived.md) ·
-[0005 the scrobble hub](adr/0005-scrobble-hub.md) · [0006 sign-in](adr/0006-auth-oidc-gate.md) ·
-[0007 one client core](adr/0007-client-core.md) · [0008 one writer](adr/0008-single-writer-pool-and-offline-sqlx.md)
+**Apps:** [Client core](design/CLIENT-CORE.md) · [Local copy and offline](design/MIRROR.md) · [Web](design/WEB.md) · [Android](design/ANDROID.md) ·
+[Desktop](design/APP.md) · [Terminal](design/TUI.md) · [Server page](design/SERVER-PAGE.md) · [Style](design/STYLE.md) · [Icon](design/ICON.md) ·
+[Features by layer](design/CAPABILITIES.md) · [Performance](design/PERF.md)
 
-## Reports (generated)
-`docs/scripts` writes them, and the gate fails when the first two are wrong:
-[STATUS](reports/STATUS.md) (the schema and the API, and who uses them) · [DEBT](reports/DEBT.md) · [LAYERS](reports/LAYERS.md) ·
-[COMPLEXITY](reports/COMPLEXITY.md) · [COHESION](reports/COHESION.md) · [COUPLING](reports/COUPLING.md) ·
-[DUPLICATES](reports/DUPLICATES.md) · [UNUSED](reports/UNUSED.md) · [GAPS-BURNDOWN](reports/GAPS-BURNDOWN.md).
-What each script does is in its first lines.
+**Decisions:** [one binary, one SQLite file](adr/0001-modular-monolith-sqlite.md) · [names](adr/0002-binary-names.md) ·
+[domain types](adr/0003-domain-types.md) · [quality tiers are derived](adr/0004-tier-is-derived.md) · [the scrobble hub](adr/0005-scrobble-hub.md) ·
+[sign-in](adr/0006-auth-oidc-gate.md) · [one client core](adr/0007-client-core.md) · [one writer](adr/0008-single-writer-pool-and-offline-sqlx.md)
 
-## Background
-- [research/](research/): what other projects do and what was measured, by subject. Number 08 measured a private library and isn't published.
-- [history/](history/): finished work, as written then: refactors, audits, earlier plans. They explain why; the design pages say what is true now.
+**Generated reports:** [Status](reports/STATUS.md) · [Technical debt](reports/DEBT.md) · [Layers](reports/LAYERS.md) ·
+[Complexity](reports/COMPLEXITY.md) · [Cohesion](reports/COHESION.md) · [Coupling](reports/COUPLING.md) · [Duplicates](reports/DUPLICATES.md) ·
+[Unused code](reports/UNUSED.md) · [Android parity](reports/ANDROID-PARITY.md) · [Progress on limitations](reports/GAPS-BURNDOWN.md)
 
-The maintainers' working notes are private. A page that cites a session or the owner restates what was decided.
+[Credits](CREDITS.md): the projects and data chorus builds on.

@@ -1,154 +1,180 @@
-# chorus architecture
+# Architecture
 
-_The living description of how chorus is built. The plan ([PLAN.md](PLAN.md)) says what we build, [ROADMAP.md](ROADMAP.md) in which order.
-This file says how it fits together and why. Decisions are recorded one per file in [adr/](adr/)._
+This page describes how chorus is built: its parts, how data flows between them, and the rules the code relies on. It is for
+developers. The reasons behind the main decisions are in [adr/](adr/), and each subject has its own page in
+[design/](design/), listed in the [index](INDEX.md).
 
-**State (session 010, 2026-12-10):** the server core (M1), scrobbles (M2) and the base schema with its API (phase A, A1–A6) are built. client-core (M3) is built except the Connect client, the offline manager and the cpal backend; the terminal client only logs in and is rebuilt in phase C; the web UI has its login and pairing screens. The store in detail: [design/STORE.md](design/STORE.md).
-
-## Shape
+## Overview
 
 ```
-  third-party players        third-party scrobblers        chorus's own clients (screens only)
-  Symfonium, Feishin, …      Pano, Web Scrobbler,          chorus TUI (to be rebuilt)   web UI (Svelte, TS)
-         │                   multi-scrobbler                      │                        │
-         │                          │                     chorus-client-core              │ generated
-         │                          │                     (API client, SQLite mirror,     │ TS client
-         │                          │                      sync engine, player, outbox)    │
-         │ OpenSubsonic /rest       │ /1/  /2.0/                  │ /api + /api/events (WebSocket)
-         ▼                          ▼                             ▼                        ▼
- ┌─────────────────┐       ┌──────────────┐       ┌────────────────────────────────────────────┐
- │ chorus-subsonic │       │  chorus-lb   │       │ chorus-api (axum, OpenAPI)                  │  adapters
- └───┬─────────┬───┘       └──────┬───────┘       └──────┬──────────────────────────────┬──────┘
-     │ reads,  │ playback,        │                      │ scans, playback, scrobbles,  │ reads, per-user
-     │ own     │ scrobbles        │                      │ Connect, search, playlists   │ writes, curation
-     │ writes  ▼                  ▼                      ▼                              │
-     │   ┌──────────────────────────────────────────────────────────────────┐          │
-     │   │ chorus-services: scanner · scans · playback + transcode cache ·    │          │  use cases
-     │   │ scrobbles (rule, resolver, outbox pass) · Connect · search index · │          │
-     │   │ playlist files (M3U8/XSPF/JSPF mirror)                            │          │
-     │   └───────────────┬───────────────────────────────────┬──────────────┘          │
-     │                   │                                   │ chorus-search           │
-     ▼                   ▼                                   │ (in-memory ranking)     ▼
- ┌──────────────────────────────────────────────────────────────────────────────────────────┐
- │ chorus-store: SQLite (WAL, one writer), WriteTx + change log, journal + undo, uuids and   │  store
- │ redirects, read models                                                                    │
- └──────────────────────────────────────────────────────────────────────────────────────────┘
-   chorus-auth: server key, devices, API keys, sessions, passwords, OIDC, sealed credentials
-   chorus-providers: ListenBrainz, Last.fm, MusicBrainz, LRCLIB clients; history importers;
-                     the chorus-extract sidecar supervisor + updater; stream providers (YTM, YouTube)
-   chorus-wire: the /api DTOs, shared by chorus-api and chorus-client-core
-   chorus-domain: pure types and rules (no IO), used by every crate
-   chorus-server (`chorusd`): wires all of the above, runs the background tasks, the admin CLI
-   chorus-jellyfin: Jellyfin's API for Finamp and others under /jellyfin, beside chorus-subsonic
+  OpenSubsonic and         scrobblers              web app          desktop, Android and
+  Jellyfin players                                 (Svelte)         terminal apps
+        │                      │                      │             (chorus-client-core)
+        │                      │                      │                      │
+        │ /rest, /jellyfin     │ /1/, /2.0/           │  /api and /api/events│
+        ▼                      ▼                      ▼                      ▼
+ ┌───────────────────┐  ┌─────────────┐  ┌───────────────────────────────────────┐
+ │ chorus-subsonic   │  │ chorus-lb   │  │ chorus-api                            │  adapters
+ │ chorus-jellyfin   │  │             │  │                                       │
+ └─────────┬─────────┘  └──────┬──────┘  └───────────────────┬───────────────────┘
+           ▼                   ▼                             ▼
+ ┌───────────────────────────────────────────────────────────────────────────────┐
+ │ chorus-services: scans, playback, scrobbles, Connect, playlists, search, …    │  use cases
+ └───────────────┬───────────────────────────────────────────────┬───────────────┘
+                 ▼                                               ▼
+ ┌───────────────────────────────┐               ┌───────────────────────────────┐
+ │ chorus-store: SQLite          │               │ chorus-providers: outside     │
+ │                               │               │ services, stream providers    │
+ └───────────────────────────────┘               └───────────────────────────────┘
 ```
 
-- **Modular monolith.** One binary (`chorusd`), one SQLite file ([ADR 0001](adr/0001-modular-monolith-sqlite.md)). The **files on disk are the library's truth**: the database is an index plus user data, and a rescan rebuilds the index. User data (listens, likes, ratings, playlists, the journal) is not rebuildable and is backed up; listens import and export in ListenBrainz's format.
-- **Binaries** ([ADR 0002](adr/0002-binary-names.md)): `chorusd` (crate `chorus-server`) is the server; `chorus` (crate `chorus-tui`) is the terminal client and CLI. `chorus-perf` is a benchmark runner against the release `chorusd`.
-- **One wire vocabulary.** `chorus-wire` holds the native API's bodies and event-socket messages (DTOs). chorus-api serves them and derives its OpenAPI document from them (committed as `docs/api/openapi.json`, from which the web's TypeScript client is generated); chorus-client-core decodes the same types, so a renamed field breaks the client's build, not a user. It depends only on serde and chorus-domain (utoipa behind a feature), so it builds for Android. See [design/CLIENT-CORE.md §Wire types](design/CLIENT-CORE.md) and [design/OPENAPI.md](design/OPENAPI.md).
-- **Public ids are uuids.** Row ids never leave the server: every entity a client can name has a UUIDv7, a merged-away uuid answers 308 with the survivor, and a deleted one still names itself in the change log ([REFACTOR-public-ids.md](history/REFACTOR-public-ids.md)).
+- **One process, one database.** The server is a modular monolith: one binary, `chorusd`, and one SQLite file
+  ([ADR 0001](adr/0001-modular-monolith-sqlite.md)).
+- **The files are the truth of the library.** The database holds an index of them, which a scan can rebuild, and user data
+  (listens, loves, ratings, playlists, the journal), which it cannot. Back up the database.
+- **Adapters are thin.** Every API calls the same services, so a feature is available to all of them. An adapter has no
+  dependency on `chorus-store`, and the test `crates/chorus-api/tests/it/layers.rs` fails when one reaches the store.
+- **One definition of the native API.** `chorus-wire` holds its types. `chorus-api` serves them and derives
+  [the OpenAPI document](api/openapi.json) from them, the web client is generated from that document, and
+  `chorus-client-core` decodes the same types. See [OPENAPI](design/OPENAPI.md).
+- **Public ids are UUIDs.** Row ids never leave the server. The id of a merged entity answers 308 with the one that remains.
 
-### Hexagonal, as planned and as built
-- **The plan:** adapters never touch the store; they call services. A feature built once (a radio, a lyric source, a like) therefore appears in every client, third-party ones included. `chorus-services`' crate doc still states this rule.
-- **As built (session 012, [REFACTOR-services.md](history/REFACTOR-services.md)):** the rule holds for chorus-api, chorus-subsonic and chorus-jellyfin. Both build one `chorus_services::Services` handle per request (`ApiState::svc()`, `SubsonicState::svc()`) and reach every read and write through its areas (`library`, `catalog`, `ids`, `accounts`, `settings`, `curation`, `edits`, `playlists`, `per_user`, `copies`, `sinks`, `sync`, `queue`, plus the older `Scrobbles`, `Search`, `Scans`, `connect::Hub`, `playback`). Multi-step writes are one service method each, with the transaction inside the service; row types come from `chorus_services::model`; service errors map to HTTP or Subsonic errors in one place per adapter.
-  - **Enforced twice:** chorus-store is not in either adapter's `[dependencies]` (only a dev-dependency, for test fixtures), so naming it does not compile; and `crates/chorus-api/tests/layers.rs` (shared with chorus-subsonic) fails, naming `file:line`, on any `chorus_store`, any store use outside the one accessor, or a write transaction in adapter source.
-  - `chorus-lb` goes through `chorus-services::scrobble` for everything with behaviour; it still names chorus-store for a few row types and its auth checks (not yet covered by the test).
-- **Why it matters:** the rules sit below the adapters (chorus-domain's types, the store's `WriteTx` methods that record their own sync changes and journal entries), and now the composition of several store calls into one use case does too: where both adapters had their own copy (Subsonic's and `/api`'s playlist entry building, for one), one service method replaces both.
+## Crates
 
-## Crate map
-| Crate | Layer | Owns | Depends on (chorus crates) |
-|---|---|---|---|
-| `chorus-domain` | core | ids (`Id<T>`, `Uid<T>`, `Mbid<T>`), names and keys, credits and the splitter, titles and identity rules, assets and provenance, listens and the listen rule, likes, ratings, playlists, the outbox state machine, `Change`, scopes, settings, copy rules, `wire_enum!`. No IO, no async | — |
-| `chorus-metadata` | core | the metadata brain's rules: observations, claims, field policies and consensus, purposes, length profiles, the alias book, the lookup ports; re-exports the domain's rule files until they move here ([design/METADATA.md](design/METADATA.md)). Pure; its adapters are `chorus-metadata-sources` | domain |
-| `chorus-metadata-sources` | adapters | the brain's sources, one Cargo feature each: MusicBrainz (the gated client, moved from chorus-providers; release/recording/artist records) and the Spotify catalogue file (read-only SQLite). Wired by chorus-server alone (the layer test) | domain, metadata, providers (the shared HTTP stack) |
-| `chorus-store` | store | the SQLite schema (`migrations/0001_schema.sql`), the single writer, `WriteTx` and the change log, merges and the journal, every query ([design/STORE.md](design/STORE.md)) | domain, metadata, search |
-| `chorus-search` | core | the in-memory search index and its ranking model ([design/SEARCH.md](design/SEARCH.md)). Pure | — |
-| `chorus-auth` | services | the server key, API keys, derived Subsonic app passwords, signed URLs, argon2id passwords, OIDC, device pairing and the IdP device flow, sealed service credentials ([design/AUTH.md](design/AUTH.md)) | domain, store |
-| `chorus-services` | services | the scanner and background scans (lyrics sidecars and tags included), lyrics reads and the provider sweep ([design/LYRICS.md](design/LYRICS.md)), playback and the transcode cache, scrobbles (the rule, the resolver, the outbox pass, likes and links), Chorus Connect, the search index's life cycle, the playlist file mirror and imports; discovery's provider search with its answer cache (`discover`, [design/DISCOVERY.md](design/DISCOVERY.md)) | domain, wire, store, search, providers |
-| `chorus-providers` | adapters (outgoing) | HTTP clients for ListenBrainz, Last.fm, MusicBrainz and LRCLIB behind capability traits, the streaming history importers ([design/SINKS-IMPORTS.md](design/SINKS-IMPORTS.md)), and discovery's stream side: the `chorus-extract` sidecar's supervisor (`extract`), its updater (`extract::update`) and the `StreamProvider` adapters with their breaker and rate bucket (`stream`; [design/DISCOVERY.md](design/DISCOVERY.md)) | domain |
-| `chorus-wire` | adapters (shared) | every `/api` body and event-socket message | domain |
-| `chorus-api` | adapters (incoming) | the native API under `/api` (what it has: [STATUS](reports/STATUS.md)), the `/api/events` WebSocket, signed `/stream` and cover URLs, login routes per deployment mode, `Authed<S>` scope extractors, the OpenAPI document ([design/API.md](design/API.md), [design/API-SURFACE.md](history/API-SURFACE.md)) | domain, wire, auth, services (store: tests only) |
-| `chorus-subsonic` | adapters (incoming) | OpenSubsonic under `/rest` for third-party players ([design/SUBSONIC.md](design/SUBSONIC.md)) | domain, auth, services (store: tests only) |
-| `chorus-jellyfin` | adapters (incoming) | the music part of Jellyfin's API under `/jellyfin`, for Finamp and other Jellyfin apps ([design/JELLYFIN.md](design/JELLYFIN.md)) | domain, auth, services (store: tests only) |
-| `chorus-lb` | adapters (incoming) | the ListenBrainz `/1/` and Last.fm `/2.0/` ingress for scrobblers ([design/SCROBBLES.md](design/SCROBBLES.md)) | domain, store, auth, services |
-| `chorus-server` | binary | `chorusd`: start-up, the router, the background tasks (outbox, now playing, playlist mirror, housekeeping, the MusicBrainz sweep, the LRCLIB lyrics sweep), forwarding accounts (`sinks::AccountSink`), and the admin CLI (`serve`, `scan`, `stats`, `settings`, `jobs`, `dir`, `user`, `device`, `sink`, `listens`, `playlist`, `import`; `cli_parity.rs` checks both ways that every command maps to API operations or says why not, and every admin route has a command) | all of the above |
-| `chorus-client-core` | client | everything a client does that isn't drawing: the typed API client, login and stored credentials, the SQLite mirror and the sync engine, the `Reads` trait over server and mirror, the safe-write outbox, the player actor and the audio backend trait, the play-event outbox ([design/CLIENT-CORE.md](design/CLIENT-CORE.md), [design/MIRROR.md](design/MIRROR.md)) | domain, wire |
-| `chorus-tui` | client | `chorus`: the terminal player ([design/TUI.md](design/TUI.md)) | client-core, domain |
-| `chorus-perf` | tooling | the performance budgets against the real release binary on a synthetic 100k-track library ([design/PERF.md](design/PERF.md)) | domain, store, auth |
+| Crate | Responsibility | Uses (chorus crates) |
+|---|---|---|
+| `chorus-domain` | Types and rules without IO: ids, names, credits, listens, the queue, shuffle, scopes, settings | none |
+| `chorus-metadata` | Rules for metadata: normal forms, claims from sources, consensus. No IO ([METADATA](design/METADATA.md)) | domain |
+| `chorus-search` | The search index in memory and its ranking. No IO ([SEARCH](design/SEARCH.md)) | none |
+| `chorus-store` | The SQLite schema, all queries, the single writer, the change log, merges and the journal ([STORE](design/STORE.md)) | domain, metadata, search |
+| `chorus-auth` | API keys, app passwords, signed addresses, passwords, OIDC, device pairing, sealed credentials ([AUTH](design/AUTH.md)) | domain, store |
+| `chorus-providers` | Clients for ListenBrainz, Last.fm and LRCLIB, history importers, stream providers, and the supervisor and updater of the extractor ([DISCOVERY](design/DISCOVERY.md)) | domain |
+| `chorus-metadata-sources` | Metadata sources, one Cargo feature each: MusicBrainz, the catalogue file, AcoustID, Cover Art Archive, Discogs, fanart.tv, ListenBrainz, Wikidata | domain, metadata, providers |
+| `chorus-services` | The use cases: scans, playback and transcoding, scrobbles, Connect, playlists, search, discovery, downloads, covers, lyrics | domain, wire, metadata, store, auth, search, providers |
+| `chorus-wire` | The types of the native API and its events | domain |
+| `chorus-api` | The native API under `/api`, the event socket, sign-in, signed media addresses ([API](design/API.md)) | domain, auth, services, wire |
+| `chorus-subsonic` | OpenSubsonic under `/rest` ([SUBSONIC](design/SUBSONIC.md)) | domain, auth, services |
+| `chorus-jellyfin` | The music part of Jellyfin's API under `/jellyfin` ([JELLYFIN](design/JELLYFIN.md)) | domain, auth, services |
+| `chorus-lb` | Scrobbles from other apps: ListenBrainz under `/1/`, Last.fm 2.0 under `/2.0/` ([SCROBBLES](design/SCROBBLES.md)) | domain, services |
+| `chorus-server` | The binary `chorusd`: start-up, wiring, background jobs, administration commands | all server crates |
+| `chorus-client-core` | Everything a client does except drawing: API client, sign-in, local copy and sync, queue, player, offline music ([CLIENT-CORE](design/CLIENT-CORE.md)) | domain, wire |
+| `chorus-tui` | The binary `chorus`: the terminal app ([TUI](design/TUI.md)) | client-core, domain, wire |
+| `chorus-perf` | Performance measurements against the release binary ([PERF](design/PERF.md)) | domain, store, auth |
 
-Outside `crates/`: `web/` (Svelte 5 + Vite, strict TypeScript; login and pairing screens, types generated from the OpenAPI snapshot); `docs/scripts/` (the gate, sqlx offline data, perf, end-to-end OIDC tests, history).
+Outside `crates/`:
+
+| Folder | Content |
+|---|---|
+| `web/` | The web app: Svelte 5, TypeScript ([WEB](design/WEB.md)) |
+| `apps/chorus` | The desktop app and the older Android app: the web app in Tauri, over `chorus-client-core` ([APP](design/APP.md)) |
+| `apps/android` | The Kotlin Android app: Compose screens over `chorus-client-core` through UniFFI ([ANDROID](design/ANDROID.md)) |
+| `apps/phone-test` | A small app that tests background playback on a phone |
+| `extract/` | `chorus-extract`, the Python helper that runs yt-dlp and ytmusicapi |
 
 ## How data flows
-1. **A scan** (`chorusd serve --scan`, `POST /api/admin/scans`, or `chorusd scan`): `chorus-services::scanner` walks one library directory, compares size + mtime, reads changed files with lofty (raw tags kept in `file_tags`, embedded lyrics into `lyrics`), reads new or changed `.lrc` sidecars, writes them through `WriteTx` in batches of 256 (identity from tags: MBID, ISRC, tag keys), runs the identify stage (merges and review items, each merge a journal event), then marks unseen files missing and settles (hides, never deletes). Every batch commits its `Change` rows; the search index is rebuilt; listens are relinked.
-2. **A stream:** a client gets a signed URL from the API (or a Subsonic app calls `stream`). Both end in `chorus-services::playback`: the store's `served_copy` picks the copy (the user's pin, then their copy rules for the network, then `pick_rank`), the transcoder decides original or transcode from the client's wishes, and the answer is the file with HTTP Range or a cached ffmpeg transcode.
-3. **A play becomes a listen and is forwarded:** client-core stores raw play events first and sends them to `/api/plays`; Subsonic apps send `scrobble`; scrobblers send ListenBrainz or Last.fm submissions. Each ends in `chorus-services::scrobble::Scrobbles`: the rule in chorus-domain (`judge`, `counts_as_listen`) decides, the store de-duplicates inside the write transaction and queues one `outbox` row per enabled scrobble account. `chorusd serve`'s outbox task claims due rows per protocol, `AccountSink` builds one `chorus-providers` client per account (credential unsealed with the server key), and an acknowledgement lands in `sink_ack` in the same transaction that marks the delivery sent. The resolver links listens' text to recordings.
-4. **A write reaches every client:** a `WriteTx` method changes rows and records its `Change`; `commit` appends the change rows in the same transaction and bumps a `watch` channel; `/api/events` pushes the new sequence number to connected clients (only changes they may see); client-core's sync engine asks `GET /api/sync?since=<seq>`, plans each `Change` exhaustively, refetches the documents it affects, and writes them and the new cursor into the mirror in one transaction. A cursor the server can't continue from (compacted, or from another database) makes the client take a fresh snapshot through the bulk routes.
-5. **Curation:** a curator decides a review item or merges by hand (`/api/reviews`, `/api/merges`), edits a field (`PATCH /api/library/…`, leaving a `user_override` lock), or writes a credit rule. Each is one journal event with an exact undo (`/api/history/{id}/undo`). A merge writes a redirect, so the old uuid answers 308, and sends `Delete` + `Upsert` changes.
-6. **Connect:** each client is a device; the active one reports its player state over the events socket, others send commands, and the per-user queue in the store changes only by compare-and-swap on its version ([design/CONNECT.md](design/CONNECT.md)).
+
+**A scan.** `chorus-services` walks a library directory and compares sizes and times, so unchanged files are not read again.
+It reads the tags of changed files and writes them in batches. Identification then merges what is certainly the same and
+opens review questions for what is not. Files that are gone are hidden, never deleted from the database. The search index is
+rebuilt afterwards. See [IDENTITY](design/IDENTITY.md).
+
+**A stream.** A client asks for a track. The server picks one copy: the user's pinned copy, then the user's copy rules, then
+the best quality. It sends the original file with HTTP range support, a cached ffmpeg transcode, or a stream from a provider.
+See [COPY-RULES](design/COPY-RULES.md).
+
+**A listen.** chorus's own apps send play events, and other apps submit scrobbles. One rule decides whether a play counts.
+The store removes duplicates and queues one delivery for each scrobble account of the user, and a background job sends them.
+See [SCROBBLES](design/SCROBBLES.md).
+
+**A change.** Every write records what it changed in the same transaction. Clients learn of it over the event socket and
+fetch the difference. See [Sync](#sync-one-state-everywhere).
+
+**A correction.** Edits, merges and splits are journal events that can be undone. See
+[MANUAL-EDITS](design/MANUAL-EDITS.md) and [API-CURATION](design/API-CURATION.md).
 
 ## Type architecture: invalid states are unrepresentable
 
-Every row names a mistake that **does not compile** (or cannot be stored) in chorus, and the module that makes it so.
+Where a type can rule out a mistake, chorus uses one, so that the mistake does not compile or cannot be stored. Files are in
+`crates/chorus-domain/src` unless another crate is named.
 
-| Mistake made impossible | How | Where |
+| Mistake ruled out | How | Where |
 |---|---|---|
-| Release id used as a recording id | `Id<T>` with a phantom entity type | `chorus-domain/src/id.rs` |
-| A row id leaking onto the wire, or a uuid used as a row id | `Uid<T>` is a different type from `Id<T>`; wire types name entities only by `Uid` aliases | `id.rs`, chorus-wire |
-| Artist MBID used as a recording MBID | `Mbid<T>`; nil UUID refused | `id.rs` |
-| Malformed ISRC/UPC; UPC vs EAN spelling mismatch | validated `Isrc`, `Upc` (stored as EAN-13) | `id.rs` |
-| "External id" strings of unknown origin | `ProviderRef` enum, one variant per service and kind | `provider.rs` |
-| A Deezer/Discogs id treated as a stream | `PlayableRef` is the only content of `Asset::Remote` | `asset.rs` |
-| Stored display credit drifting from the credited artists | `ArtistCredit` derives its display; never stored | `credit.rs` |
-| Two "primary" names, or losing an old spelling | `Aliases` keeps exactly one primary; demoted names are kept; a partial unique index in the schema | `credit.rs`, `0001_schema.sql` |
-| "Earth, Wind & Fire" split into three artists | weak separators never split alone; credit rules must spell the printed text exactly | `split.rs` |
-| A FAT-illegal filename reaching the phone | `SafeName` (only constructor sanitises; property-tested) | `name.rs` |
-| Writing outside the library | `LibRoot::join(&LibPath)` is the only absolute path | `path.rs` |
-| Re-encoding a lossy file | the encoder takes `LosslessFile`, obtainable only for lossless codecs | `audio.rs` |
-| A stored "lossless" flag or rank disagreeing with the files | `copy.lossless` and `copy.pick_rank` are generated columns (no tier is stored: ADR 0004) | `0001_schema.sql` |
-| A copy's origin left behind by a move | `Origin::infer` from the path, settled every scan (`settle_origins`) unless the owner set it | `asset.rs`, `origin.rs` |
-| Placing an unreviewed track | typestate `Arrival → Identified → Approved → Placed` | `pipeline.rs` |
-| A recommendation or match without an explanation | `Match<T>`/`Pick<T>` require a non-blank `Why` | `why.rs` |
-| A seek counted as listening | `HeardMs` is produced only by `PlayAccumulator`; the rule takes `HeardMs` | `time.rs`, `listen.rs` |
-| A client over-reporting position | heard time capped by wall time + 2 s | `listen.rs` |
-| A resent play event counted twice; events judged out of order | `judge` sorts by `EventSeq` and drops repeated seqs; the store keys events by (play, seq) | `listen.rs`, chorus-store `scrobble.rs` |
-| A listen without an origin, or an import forwarded to Last.fm | `ListenOrigin` (Played{device}/External{client}/Imported{source}); `forwarded()` is false for imports; schema CHECKs tie origin to its columns | `listen.rs`, the scrobbles section of `0001_schema.sql` |
-| A weak automatic link overwriting a better or manual one | `LinkMethod::may_replace` (manual always wins; others only by higher confidence); `Link` needs a `Match` with a `Why` | `link.rs` |
-| A delivered scrobble sent again | `Delivery` state machine: `Sent` is terminal (`after`/`release` keep it); `settle` never updates a sent row; `sink_ack` (per account) excludes it from claims | `outbox.rs`, chorus-store `scrobble.rs` |
-| A sealed credential moved to another account | the seal's AAD is (user, protocol, base URL) | chorus-auth `seal.rs` |
-| A transient error cached as "no match" | `RetryClass` on every provider error; only `Permanent` is cacheable | `retry.rs` |
-| A token in a log | `Secret<T>`: no Display/Serialize, Debug prints `***`, zeroised | `secret.rs` |
-| A route without an authorisation requirement | `Authed<S: RequiredScope>` extractors over typed scopes; router-wide tests | `scope.rs`, chorus-api |
-| An entity whose changes never sync | exhaustive `Change` with per-variant visibility | `change.rs` |
-| An enum spelled one way in SQL, another in JSON; a schema CHECK behind the enum | `wire_enum!`: one list of names; store tests insert every `ALL` value | `wire.rs`, chorus-store tests |
-| A write that changes synced data without a change-log row | repository writes are `WriteTx` methods that `record` their `Change`; `commit` appends them in the same transaction | chorus-store `write.rs` |
-| A merge that loses rows to a cascade | merges move every referencing row from per-kind reference lists; a test compares the lists with the schema's foreign keys | chorus-store `merge.rs` |
-| SQL that doesn't match the schema | `sqlx::query!` checked at compile time (offline data in `.sqlx/`, checked by the gate) | chorus-store |
+| A release id used as a recording id | `Id<T>` and `Mbid<T>` carry the kind of entity | `id.rs` |
+| A row id sent to a client | `Uid<T>` is another type than `Id<T>`, and wire types use only `Uid` | `id.rs`, `chorus-wire` |
+| A malformed ISRC or barcode | Validated `Isrc` and `Upc` | `id.rs` |
+| An outside id of unknown origin | `ProviderRef`, one variant per service and kind | `provider.rs` |
+| A printed credit that differs from the credited artists | `ArtistCredit` derives its text | `credit.rs` |
+| An artist with two primary names | `Aliases` holds exactly one | `credit.rs` |
+| A file name that some file systems refuse | `SafeName`; its only constructor cleans the text | `name.rs` |
+| Writing outside the library | `LibRoot::join(&LibPath)` is the only way to an absolute path | `path.rs` |
+| A match without an explanation | `Match<T>` requires a `Why` | `why.rs` |
+| Counting a seek as listening | `HeardMs` is produced only by `PlayAccumulator` | `time.rs`, `listen.rs` |
+| A listen without an origin; forwarding an old import by accident | `ListenOrigin` and its `forwarded()` | `listen.rs` |
+| An automatic link that replaces a person's | `LinkMethod::may_replace` | `link.rs` |
+| Sending a delivered scrobble again | The `Delivery` state machine: `Sent` is final | `outbox.rs` |
+| Remembering a temporary error as "no match" | `RetryClass` on every provider error | `retry.rs` |
+| A token in a log | `Secret<T>` cannot be displayed or serialised | `secret.rs` |
+| A route without an authorisation rule | `Authed<S>` extractors with typed scopes | `scope.rs`, `chorus-api` |
+| A changed entity that never syncs | `Change` is matched exhaustively, with the visibility of each variant | `change.rs` |
+| An enum spelled differently in SQL and JSON | `wire_enum!` holds one list of names | `wire.rs` |
+| A stored "lossless" flag that disagrees with the file | Generated columns `copy.lossless` and `copy.pick_rank` | `chorus-store` |
+| A synced write without a change-log entry | Writes are `WriteTx` methods that record their `Change` | `chorus-store`, `write.rs` |
+| A merge that loses rows | A test compares the merge lists with the schema's foreign keys | `chorus-store`, `merge.rs` |
+| SQL that does not fit the schema | `sqlx::query!`, checked when compiling | `chorus-store` |
 
-## Sync (one state everywhere)
-Every write appends a `Change` row in the same transaction. Clients call `GET /api/sync?since=<seq>`, and the WebSocket pushes new sequence numbers live. An offline client catches up incrementally; if its cursor is older than the compaction horizon (compaction is designed, not built) or belongs to another database, it takes a full snapshot. Shared data (the library) and private data (likes, stars, ratings, exclusions, listens, playlists, the queue, settings, copy pins and rules) use the same mechanism, filtered by `Change::visibility`. The client mirror stores the API's own documents (DTOs) with a reference index, so a change refetches exactly the documents that show it. Details: [design/SYNC.md](design/SYNC.md), [design/MIRROR.md](design/MIRROR.md).
+## Sync: one state everywhere
 
-## Devices and Chorus Connect
-Each client is a registered device with capabilities and scopes. The active device reports its player state, and others subscribe and send commands (play, pause, seek, transfer). The queue lives on the server with a version number, so a handoff between devices is a compare-and-swap on that version. Nothing jumps devices by surprise (the owner's choice). See [design/CONNECT.md](design/CONNECT.md).
+Every write appends a `Change` to the change log in the same transaction. The event socket announces the newest sequence
+number, and a client asks `GET /api/sync?since=<seq>` for what it missed. The answer holds only changes that the user may
+see. The client then fetches the affected documents and stores them with the new sequence number in one transaction.
+
+A client starts over with a full copy when its position is no longer in the log or belongs to another database. The log keeps
+60 days, and at least the newest 50,000 changes. Shared data (the library) and private data (loves, ratings, playlists, the
+queue, settings) use the same mechanism. See [SYNC](design/SYNC.md) and [MIRROR](design/MIRROR.md).
+
+## Devices and Connect
+
+Each client is a registered device with its own credentials. The queue lives on the server and has a version, so an edit
+applies only to the version it was made for. The device that plays reports its state; the others show it and send commands.
+See [CONNECT](design/CONNECT.md).
 
 ## Scrobbles
-Raw `PlayEvent`s are kept apart from counted `Listen`s. The ListenBrainz-compatible and Audioscrobbler ingress makes chorus the hub. Listens are keyed by text (`MessyKey`) and linked to recordings with an explained `Match`. A per-account outbox forwards them; each person can have any number of scrobble accounts, each a protocol (ListenBrainz or Last.fm) at an address, so a self-hosted Koito or Maloja sits next to listenbrainz.org ([REFACTOR-scrobble-accounts.md](history/REFACTOR-scrobble-accounts.md)). See [PLAN.md §2](PLAN.md) and [design/SCROBBLES.md](design/SCROBBLES.md).
 
-Where the code is: the rules are pure functions in `chorus-domain` (`listen.rs`: `judge`, `counts_as_listen`, `same_listen`; `outbox.rs`: `Delivery::after`; `link.rs`). `chorus-store/src/scrobble.rs` stores plays, listens (dedup inside the write transaction), links and the outbox; `sink.rs` the accounts. `chorus-services::scrobble` holds `Scrobbles` (one per server, shared by every adapter: it also keeps "now playing"), the resolver and the outbox pass over the `ScrobbleSink` trait. Adapters: `chorus-lb` (`/1/`, `/2.0/`), `chorus-subsonic` (`scrobble`), `chorus-api` (`/api/plays`, `/api/listens`). The HTTP clients live in `chorus-providers` (one per account); `chorus-server::sinks::AccountSink` joins them to the core's per-protocol `ScrobbleSink`, with each account's credential sealed under the server key (`scrobble_account`, chorus-auth `seal`), and `chorusd serve` runs the outbox and now-playing tasks. `chorusd sink …` and `chorusd import …` manage accounts and histories. Likes (`like.rs`, `liked` table) and listen deletes travel the same outbox as typed jobs (`outbox::Job`, table `sink_job`).
+chorus stores raw play events and counted listens separately ([ADR 0005](adr/0005-scrobble-hub.md)). A listen keeps the text
+it came with and is linked to a recording with a reason. A user can have several scrobble accounts, each with a protocol
+(ListenBrainz or Last.fm) and an address, and each with its own deliveries. The rules are pure functions in `chorus-domain`,
+storage is in `chorus-store`, and the resolver and deliveries are in `chorus-services`. See
+[SCROBBLES](design/SCROBBLES.md) and [SINKS-IMPORTS](design/SINKS-IMPORTS.md).
 
 ## Identity and curation
-One recording has many copies; editions group into release groups; artists have many names. Identity never comes from tags: tag keys, MBIDs and ISRCs are evidence, judged by pure rules (`chorus_domain::identity`), and every merge, split and edit is a journal event with an exact undo and a redirect for the merged-away id. Doubtful cases go to a quiet review inbox. See [design/IDENTITY.md](design/IDENTITY.md), [design/API-CURATION.md](design/API-CURATION.md), [design/MANUAL-EDITS.md](design/MANUAL-EDITS.md).
 
-## Performance budgets
-Checked by `chorus-perf` (a runner against the real release binary on a synthetic library of 100k tracks, not criterion: the budgets are about a whole process and HTTP as clients see it). Numbers and diagnoses: [design/PERF.md](design/PERF.md).
+A recording can have many copies; editions belong to release groups; artists can have many names. Tags, MusicBrainz ids and
+ISRCs are evidence, not identity: pure rules judge them, and doubtful cases go to a review inbox. See
+[IDENTITY](design/IDENTITY.md) and [METADATA](design/METADATA.md).
 
-| Measure | Budget |
+## Performance
+
+`chorus-perf` measures these limits against the release binary, with a synthetic library of 100,000 tracks.
+
+| Measure | Limit |
 |---|---|
-| Cold start | < 1 s |
-| p99 API latency (LAN) | < 30 ms |
-| First audio byte, direct | < 150 ms |
-| First audio byte, transcoded | < 400 ms |
-| RSS at 100k tracks | < 200 MB |
+| Cold start | 1 s |
+| API response, 99th percentile | 30 ms |
+| First audio byte, original file | 150 ms |
+| First audio byte, transcoded | 400 ms |
+| Peak memory (PSS) | 256 MiB |
 
-How: SQLite WAL with a single writer (a one-connection pool, [ADR 0008](adr/0008-single-writer-pool-and-offline-sqlx.md)) and a read pool opened up front; an in-memory search index (`chorus-search`, which replaced FTS5); a size+mtime fast-path scanner; HTTP Range on original files; disk caches for transcodes and cover art (embedded pictures first, then the folder image; thumbnails at five fixed edges; [design/COVER-ART.md](design/COVER-ART.md)), trimmed least recently used first. Planned in [PLAN.md §3.5](PLAN.md) but not built: `sendfile` for direct streams and AVIF/WebP thumbnails with immutable URLs [G-101]. The store and scanner in detail, with measurements on the real library: [design/STORE.md](design/STORE.md) (2,739 files indexed in 8 s cold; an unchanged rescan in 63 ms). The run on the final schema is ROADMAP step A7's perf half.
+The main means are SQLite in WAL mode with one writer and separate readers
+([ADR 0008](adr/0008-single-writer-pool-and-offline-sqlx.md)), a search index in memory, scans that skip unchanged files, and
+size-limited disk caches for transcodes, covers and streams. See [PERF](design/PERF.md).
 
-## Auth
-Generic OIDC (Authelia first) or chorus's own passwords, with per-device API keys, derived Subsonic app passwords and HMAC-signed stream URLs. Deployment modes (`--auth-mode`): `local | oidc | oidc-gated | proxy-header`. Devices log in by native pairing or the IdP's device flow. See [design/AUTH.md](design/AUTH.md), [PLAN.md §6](PLAN.md) and [research/05](research/05-oidc-authelia-gate.md).
+## Authentication
+
+People sign in with a password, through OpenID Connect, or through a trusted proxy, depending on `--auth-mode`. Every app and
+device has an API key of its own, and media addresses are signed. See [AUTH](design/AUTH.md) and
+[ADR 0006](adr/0006-auth-oidc-gate.md).
+
+## Limitations
+
+- At 100,000 tracks, peak memory has been measured above its limit [G-029].
+- Cover addresses are not derived from their content, so clients cannot cache them for good [G-101].

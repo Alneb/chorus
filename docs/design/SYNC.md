@@ -1,147 +1,141 @@
-# Sync: one state on every device
+# Sync
 
-M1, session 001. Code: `chorus-domain::change` (the vocabulary), `chorus-store::sync` (reading the
-log), `chorus-api::sync` (`/api/sync`, `/api/events`). Tests: `crates/chorus-store/src/sync.rs`,
-`crates/chorus-api/src/sync.rs`, `crates/chorus-api/tests/sync.rs`.
+How a client keeps a copy of the library and of a person's own data up to date: a change log it pulls, and a WebSocket
+that tells it when to pull. It is for client developers; the copy that chorus's own apps keep is described in
+[Local copy and offline](MIRROR.md).
 
-## The model
+## The change log
 
-Every write that changes synced data records a `Change` in its `WriteTx`. On commit, the changes are
-appended to the `change` table **in the same transaction** (STORE.md), and the newest seq is
-announced on a `watch` channel. So the log can never disagree with the data.
+Every write that changes synced data records a change in the same transaction. The log therefore never disagrees with the
+data, and its order is the order of the commits.
 
-A `Change` is a **notification, not a copy**: `{"entity":"release","id":12,"op":"upsert"}`. The
-client refetches whatever it shows. Why:
-- a change can never carry stale data (the row may have changed again since);
-- the log stays tiny (6,919 rows for a full scan of the real library);
-- a client decides what it caches (the TUI may mirror everything, the phone only its pins).
+A change is a notification, not a copy:
 
-Three exhaustive functions on `Change` force every new kind of synced data to decide, at compile
-time, everything sync needs:
+```json
+{"seq": 41, "at": 1796728392422, "entity": "release", "id": "0190…", "op": "upsert"}
+```
 
-| Function | Question | Example |
+The client fetches again what it shows or stores. **Why:** a change can then never carry stale data, the log stays small,
+and each client decides what it keeps.
+
+| Entity | Whose | Scope needed to see it |
 |---|---|---|
-| `visibility()` | whose is it? | `Like` → private to its user; `Release` → shared |
-| `read_scope()` | which credentials of that user may read it? | `Queue` → `playlists`; `Listen` → `scrobble` |
-| `entity()` | the stable wire name | `"release"` |
+| `artist`, `release`, `recording`, `assets` (a song's files) | Everyone's | `library` |
+| `device`, `settings`, `copy_pin`, `copy_rules`, `alerts` | One person's | `library` |
+| `playlist`, `like`, `album_star`, `artist_star`, `rating`, `exclusion`, `queue` | One person's | `playlists` |
+| `listen` | One person's | `scrobble` |
+| `request` | One person's | `capture` |
 
-`Device` changes need `library` (not `admin`): the device list feeds the Chorus Connect picker,
-which every first-party app shows.
+A client skips an entity it does not know.
 
-## Pull: `GET /api/sync?since=<seq>&limit=<n>`
+## Pull
 
-Requires the `library` scope. `limit` defaults to 500, max 5000.
+`GET /api/sync?since=<cursor>&mark=<mark>&limit=<n>` needs the `library` scope. `limit` is 500 by default and 5,000 at
+most. The answer holds the changes the caller may see, oldest first:
 
-```json
-{ "reset": false,
-  "changes": [{"seq": 41, "at": 1796728392422, "entity": "release", "id": 12, "op": "upsert"}],
-  "cursor": 500, "latest": 6919, "more": true }
-```
+| Field | Meaning |
+|---|---|
+| `changes` | The changes after `since` |
+| `cursor` | Where to ask from next. It also moves past changes the caller may not see |
+| `mark` | Belongs to `cursor`; send both back. It tells this history from that of a restored backup |
+| `more` | The page was full: ask again now |
+| `reset` | The cursor cannot be continued: take a fresh snapshot |
+| `latest` | The newest number in the log |
+| `shapes` | A fingerprint of the form of each kind of document (below) |
+| `server` | The server's own id, the same at every address it has |
 
-- Changes come oldest first. They are the user's own private changes plus the shared ones,
-  filtered by the credential's scopes (`read_scope`).
-- **`cursor`** is where to ask from next. It advances past invisible changes too: other users'
-  rows, and rows outside the scopes. When the page is short, it jumps to `latest`. That is safe
-  because the window (`latest`) is read *before* the page query: every seq ≤ `latest` was committed
-  before the page was read, so the page saw it.
-- **`more`**: the page was full; ask again right away.
-- **`reset`**: the cursor can't be continued. The client then:
-  1. records the returned `cursor`;
-  2. re-snapshots (refetches the lists it mirrors);
-  3. syncs from that `cursor`.
+### The first copy, and after a reset
 
-  Changes landing during the snapshot are replayed afterwards; upserts are idempotent, so the
-  overlap is harmless.
+1. Keep the `cursor` of the answer.
+2. Fetch the snapshot.
+3. Pull from that `cursor`.
 
-### When a cursor needs a reset (`SyncWindow::admits`)
+Changes made during the snapshot are then replayed. That is harmless, because applying a change twice gives the same
+result.
 
-- **Compacted:** `since < floor`, where every seq ≤ `floor` was deleted. Housekeeping deletes changes older than 60
-  days, from the old end only, and always keeps the newest 50,000; the floor follows (`MIN(seq) - 1`).
-- **Foreign:** `since > latest`: the cursor came from another database history (a restored backup, a replaced server).
-  Once the restored log has grown past it, the number says nothing: the page's **`mark`** (when the change at `cursor`
-  was committed) does. A client sends it back with the cursor, and one that doesn't fit is a `reset`.
-- **Outgrown:** the page's **`shapes`** (`MIRROR_SHAPES`: for each kind of document, a fingerprint of its schema) aren't
-  those the client copied with, or the client itself was upgraded: old documents lack the new fields. The client
-  decides this by itself and copies the kinds that differ once more, in place, while the library stays usable; the log
-  goes on from where it was. `shape`, one number for all kinds, is for clients of 0.0.14. A guest, and a key that may
-  not read playlists, is given another `sees` than everyone else, and that one asks for a fresh snapshot: who becomes a guest loses the library from their devices with the next pull, and who becomes a member
-  again gets it, though no change in the log names it all.
-- `latest` is read from `sqlite_sequence`, not `MAX(seq)`, so it never goes backwards even if the
-  newest rows were deleted. `AUTOINCREMENT` guarantees a seq is never reused.
+| Snapshot route | Content of `items` |
+|---|---|
+| `GET /api/sync/snapshot/artists` | Artist profiles |
+| `GET /api/sync/snapshot/release-groups` | Albums with their editions |
+| `GET /api/sync/snapshot/releases` | Editions with media and tracks |
+| `GET /api/sync/snapshot/recordings` | Songs |
+| `GET /api/sync/snapshot/recording-copies` | Songs' copies |
 
-### Changes that name nothing of their own
+Each item is what the route of that one entity answers. `limit` is 100 by default and 500 at most. `after` takes the
+`next` of the page before, which is absent on the last page. The first page also gives a `total` for a progress display.
 
-- **Marks after a merge:** a merge, and its undo, move people's likes, stars, ratings, exclusions, pins and copy rules to
-  another row. Each of those people gets a change of theirs for it (`merge_marks.rs`).
-- **Playlist folders:** making, renaming, moving or deleting one is told as a `playlist` change with the nil id
-  (`00000000-…`): no playlist has it, and every client reads the list again, folders included.
+### When a cursor is reset
 
-### A newer server, an older client
+| Reason | How it is noticed |
+|---|---|
+| **Compacted** | The changes after it were dropped. Changes older than 60 days are deleted each hour, but the newest 50,000 always stay |
+| **Another history** | The cursor is newer than the log, or its `mark` does not fit: the database was restored or replaced |
 
-A change of a kind the client doesn't know is skipped, and so is a page of the library it can't read: what it holds of
-that page stays. Once the client is upgraded its own shapes differ, and it copies those kinds again.
+### When only the form changed
 
-### A brand-new client
+`shapes` has a number for each kind: `albums`, `editions`, `artists`, `recordings`, `copies` and `own` (the person's
+playlists, marks, queue and settings). A client stores the numbers it copied with. When one differs, because the server or
+the client was upgraded, the client copies that kind again, in place, and goes on from its cursor.
 
-`since=0` replays the whole log (6,919 changes on the real library: 14 pages of 500, about 5 ms
-each). That works, but a client that mirrors data should rather:
-1. read `latest` (a sync call with `since` = anything, or the `hello` on the socket);
-2. take a snapshot through the library routes;
-3. continue from `latest`.
+`sees` stands for what this person and key may see. When it changes, only a fresh snapshot is right. Someone who becomes a
+guest thereby loses the library from their devices at the next pull, and someone who becomes a member gets it.
 
-## Push: `GET /api/events` (WebSocket)
+A client that meets a document it cannot read keeps what it had, and copies the kind again once it is upgraded itself.
 
-Requires the `library` scope at upgrade time: a bearer key header for apps, the cookie for the
-web. For the sync the server sends two messages:
+## Push
 
-```json
-{"type":"hello","latest":6919}      // once, on connect
-{"type":"changed","latest":6921}    // something this user may see was committed
-```
+`GET /api/events` is a WebSocket that needs the `library` scope: a bearer key for apps, the cookie for a browser. A
+browser session may open it only from the origin of `--public-url`.
 
-- **No synced data on the socket.** The client pulls `/api/sync` when told. A missed push only delays
-  the pull, so reconnect logic stays trivial: reconnect, read `hello`, pull.
-- **Privacy:** before pushing, the server checks `has_changes_since(user, last_pushed)`, so one
-  user's private activity never wakes another user's clients. Scope filtering is not applied to
-  the *push*: a library-only key may be woken by a queue change and then pull nothing. That is
-  harmless and keeps the push check to one indexed query.
-- **Coalescing:** after a commit the server waits 200 ms before pushing, so a scan's burst of
-  batch commits makes one push. `watch` also coalesces by nature.
-- **In the web UI** (`live.svelte.ts`, `staleness.ts`): only the kept answers that show a changed id are asked again; lists too, unless only files changed. A hidden tab asks nothing until it is looked at, then once per kind. Marks are read per kind (a heart elsewhere reads the likes, not all four lists). Reads go eight at a time, and one refused with 429 waits and goes again (`api/patient.ts`).
-- **Files in the background:** when only `assets` changes wait (a loudness run commits one every
-  second or so for hours), the first is pushed at once and then at most one every 10 s. Any other
-  change still goes at once and takes the waiting ones along.
-- **Re-authentication:** the upgrade request's credentials are re-checked on every push and at
-  least every 60 s. A revoked device, a logged-out or expired session, a different user or a lost
-  scope closes the socket with **close code 4401** ("credentials no longer valid"). The test
-  revokes the socket's own device and sees 4401 immediately: the revocation is itself a `Device`
-  change, which triggers the re-check.
-- **What moves by itself** is sent whole: `downloads` (the download being made, and whether the list
-  changed) to curators, `streams` (the user's own loading streams) to the listener
-  ([REFACTOR-downloads-live](../history/REFACTOR-downloads-live.md)).
-- **Keep-alive:** a ping every 10 s (nginx drops idle WebSockets after 60 s by default). A page can't see pings, so a browser
-  also gets `{"type":"alive"}` with each: 30 s without a word and it connects again (`web/src/lib/pulse.ts`).
-- **An upgrade:** a page that connects again looks whether the start page names another script than its own, and if so loads
-  itself again once it is hidden, silent and nobody is writing in it (`web/src/lib/upgrade.ts`).
-- Client messages are ignored for now. Chorus Connect adds its messages on this same socket.
+| Message | Meaning |
+|---|---|
+| `{"type": "hello", "latest": 6919}` | Sent on connecting. A client that is behind pulls now |
+| `{"type": "changed", "latest": 6921}` | Something the person may see was committed. Pull |
+| `{"type": "alive"}` | To browsers only, every 10 s, because a page cannot see the socket's pings |
+| `{"type": "error", …}` | A message from the client was refused |
+| `streams` | The person's streams that are loading or have just failed |
+| `apps` | The person's Jellyfin and Subsonic apps that play now |
+| `reviews`, `scan`, `downloads` | To curators only ([Curation](API-CURATION.md#pushes-to-curators)) |
+| `welcome`, `devices`, `player`, `command`, `queue`, `failed` | [Connect](CONNECT.md) |
 
-## Measured on the real library (2026-12-08, release build)
+- **No library data travels on the socket.** A missed push only delays the pull, so reconnecting is simple: connect, read
+  `hello`, pull.
+- **The client may send** Connect's messages, which need the `playlists` scope, up to 64 KiB each.
+- **Privacy:** one person's activity never wakes another person's clients.
 
-- 6,919 changes from the initial scan, with devices.
-- `GET /api/sync` with 500 changes: 4.7 ms, 35 KB. With 5,000: 22 ms, 358 KB. A reset answer:
-  1.1 ms.
+| Timing | Value |
+|---|---|
+| Wait after a commit, so that a burst makes one push | 200 ms |
+| Between pushes while only songs' files change | 10 s |
+| Ping | every 10 s |
+| A client that stays silent is disconnected after | 25 s |
+| A client that does not take a message is disconnected after | 10 s |
+| Credentials are checked again | at every push, and at least every 60 s |
 
-## Watch out for
+| Close code | Sent by | Meaning |
+|---|---|---|
+| `4401` | The server | The credentials are no longer valid: the device was revoked, the session ended, or a right was lost |
+| `4000` | The client | It opens a new connection in place of this one, so it has not left |
 
-- A new `Change` variant must pick `visibility` and `read_scope` (compile error otherwise). Pick the
-  *narrowest* scope that a client showing the data has.
-- The scanner records `Assets` for every recording a scan touches, so a rescan with real changes
-  can add thousands of rows. Compaction keeps the log bounded.
-- Writing to the `change` table outside `WriteTx::commit` breaks the "seq order = commit order"
-  assumption the cursor jump relies on. Don't.
+## Changes that name nothing of their own
 
+- A merge, and its undo, move people's likes, stars, ratings, exclusions, pins and copy rules to another row. Each person
+  gets a change of their own for it.
+- A change to a playlist folder is told as a `playlist` change with the nil UUID. Read the list of playlists again.
+- An album whose track list changed is told as a `release` change, also when the album itself stayed the same.
 
-## Found while building the first client (M3)
+## Rules for contributors
 
-- A track joining or leaving a release that survives (a rescan adds or removes one file of an album) used to log only `Recording` changes, so a client showing that album never learned its track list changed. The store now logs `Release{upsert}` for it (`upsert_local_file` when the track row is new, `prune_orphans` for every surviving release that lost a track); test `a_surviving_release_whose_track_list_changes_is_logged`.
-- The client's algorithm (planner, page transactions, resumable snapshot, the change→action table) is in [CLIENT-CORE.md](CLIENT-CORE.md).
+- A new kind of change is a variant of `chorus_domain::change::Change`. The compiler then asks whose it is
+  (`visibility`), which scope may read it (`read_scope`) and what it is called (`entity`). Choose the narrowest scope that
+  a client showing the data has.
+- Never write to the `change` table outside `WriteTx::commit`. The cursor relies on numbers being in commit order.
+- `latest` comes from SQLite's `AUTOINCREMENT` counter, not from the highest row, so it never goes back when old rows are
+  deleted.
+
+| Part | Where |
+|---|---|
+| The changes | `crates/chorus-domain/src/change.rs` |
+| Reading and compacting the log | `crates/chorus-store/src/sync.rs` |
+| Pull and push | `crates/chorus-api/src/sync.rs`, snapshots in `snapshot.rs` |
+| The client's side | `crates/chorus-client-core`, and `web/src/lib/live.svelte.ts` for the web app |

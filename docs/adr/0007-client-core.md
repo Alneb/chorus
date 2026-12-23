@@ -1,13 +1,19 @@
-# ADR 0007: one Rust client-core; Android via UniFFI + Compose + Media3
+# ADR 0007: one client core in Rust for all apps
 
-- **Status:** accepted (2026-12-08). **Amended by the owner (2026-12-12):** the first phone app is Tauri with a native Android service over client-core, the native app comes later ([WEB](../design/WEB.md) §3 tests the suspension problem below first)
+- **Status:** accepted
+- **Context:** sync, offline use, the queue, playback and Connect are hard to get right, and should not be written once per
+  app.
 - **Decision:**
-  - Sync, offline, queue, the player actor (the single owner of playback state), the outbox and Connect live in `chorus-client-core`.
-  - The TUI and Tauri link it directly. Android binds it with UniFFI, with Compose screens and a Media3 `MediaLibraryService` for playback, Auto and Cast. The web uses the generated TS client.
-  - Android starts from a fork of Subtracks v3 (GPL-3).
-- **Rejected:**
-  - Flutter: its audio stack is not on Media3;
-  - Tauri mobile: no Android Auto, webview suspended in the background;
-  - Slint/Dioxus mobile: no MediaSession;
-  - Ladybird: no embedding API;
-  - iced/gpui for the desktop: hard to make look polished.
+  - `chorus-client-core` holds this logic. Its player is the only owner of the playback state; the apps send commands and
+    draw what it reports.
+  - The terminal app and the Tauri apps link it directly. The Kotlin Android app uses it through UniFFI, with Compose for the
+    screens.
+  - The web app in a browser uses a generated TypeScript client and a player of its own.
+- **Alternatives:**
+  - Flutter: a second implementation of playback and sync.
+  - Tauri alone on Android: the system suspends the web view in the background. The older Android app therefore plays from a
+    native service.
+  - Slint and Dioxus on Android: no media session.
+  - iced and gpui for the desktop: more work for a polished interface.
+- **Consequences:** a fix in the core reaches every app. Rules that the browser needs as well are kept equal by shared test
+  examples (`view-examples.json`).

@@ -1,67 +1,95 @@
 # Contributing to chorus
 
-Thanks for your interest. chorus is pre-release and its schema is still being finalised, so open
-an issue to discuss anything larger than a fix before writing it.
+This page is for developers: how to build chorus from source, which checks a change must pass, the conventions of the code,
+and how a release is made. chorus is pre-release, so open an issue before you write anything larger than a fix.
 
 ## Building from source
 
-Stable Rust (edition 2024), Node 24 for the web app, `ffmpeg` at run time, and on Linux the ALSA
-headers (`libasound2-dev`) for the clients' audio.
+| You need | For |
+|---|---|
+| Stable Rust, 1.88 or later (edition 2024) | the server and all clients |
+| Node 24 | the web app |
+| `ffmpeg` | transcoding, and the tests |
+| ALSA headers (`libasound2-dev`) on Linux | sound in the clients |
 
 ```sh
-npm ci --prefix web && npm --prefix web run build     # the web app chorusd serves
-cargo build --release -p chorus-server -p chorus-tui   # target/release/chorusd and chorus
+npm ci --prefix web && npm --prefix web run build       # the web app
+cargo build --release -p chorus-server -p chorus-tui    # target/release/chorusd and target/release/chorus
+target/release/chorusd serve --library /path/to/music --web web/dist --scan
 ```
 
-What each crate holds is in [ARCHITECTURE.md](ARCHITECTURE.md). The desktop app (and the older Android app)
-is a Tauri crate, `apps/chorus` ([design/APP.md](design/APP.md)); the Kotlin Android app is `apps/android`
-([design/ANDROID.md](design/ANDROID.md)); the helper around yt-dlp is `extract/`.
+The code is laid out as follows; [ARCHITECTURE](ARCHITECTURE.md) describes every crate.
 
-## The gate
+| Folder | Content |
+|---|---|
+| `crates/` | the server, the shared client library and the terminal app |
+| `web/` | the web app (Svelte, TypeScript) |
+| `apps/chorus` | the desktop app and the older Android app (Tauri): [APP](design/APP.md) |
+| `apps/android` | the Kotlin Android app, built with `apps/android/build.sh`: [ANDROID](design/ANDROID.md) |
+| `extract/` | the Python helper around yt-dlp: [DISCOVERY](design/DISCOVERY.md) |
+| `docs/scripts/` | checks, reports and tools |
 
-Every change must pass the quality gate, which CI runs on each push and pull request:
+## Checks
+
+Every change must pass the gate. It stops at the first stage that fails and names it.
 
 ```sh
 bash docs/scripts/gate.sh          # everything
-bash docs/scripts/gate.sh rust     # Rust stages only
-bash docs/scripts/gate.sh web      # web stages only
+bash docs/scripts/gate.sh docs     # documentation, reports and code-quality limits
+bash docs/scripts/gate.sh rust     # formatting, lints, tests, SQL data
+bash docs/scripts/gate.sh web      # API client, types, lints, tests, contrast of the themes
 ```
 
-CI (`.github/workflows/ci.yml`) runs `gate.sh rust` and `gate.sh web` as two jobs; a failure shows
-as annotations naming the stage, the compile error or the failing test. The gate checks `rustfmt`, `clippy` (pedantic, warnings are errors), `cargo test --workspace`, that the
-sqlx offline data is current, and for `web/` the generated API client, `svelte-check` and `eslint`.
-Tests need `ffmpeg`; on Linux the client crates need the ALSA headers (`libasound2-dev`).
+| Part | Checks |
+|---|---|
+| `docs` | open items in the design pages have an id in [GAPS](GAPS.md); the schema, API, web app and pages agree; no code-quality number rises above its limit; no query reads a growing table whole |
+| `rust` | `rustfmt`; `clippy` (pedantic, warnings are errors); `cargo test --workspace`; `.sqlx/` is current |
+| `web` | the generated API client is current; `svelte-check`; `eslint`; unit tests; every theme is readable |
 
-## Generated files you commit
+The `docs` part needs Node and the Python package `regex`. CI (`.github/workflows/ci.yml`) runs the three parts as separate
+jobs and shows failures as annotations.
 
-- **`.sqlx/`**: compile-time-checked SQL. After changing a query or the migration, run
-  `bash docs/scripts/sqlx-prepare.sh` (needs `sqlx-cli` 0.9:
-  `cargo install sqlx-cli --no-default-features --features sqlite`).
-- **`docs/api/openapi.json`**: the API contract. After changing a route or a DTO, run
-  `CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::` and review the diff.
-- **`web/src/lib/api/schema.ts`**: `cd web && npm run gen:api` after the OpenAPI snapshot changes.
+## Generated files
+
+Commit these together with the change that affects them.
+
+| File | After changing | Command |
+|---|---|---|
+| `.sqlx/` | a query or a migration | `bash docs/scripts/sqlx-prepare.sh` |
+| `docs/api/openapi.json` | a route or a wire type | `CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::` |
+| `web/src/lib/api/schema.ts` | `openapi.json` | `npm --prefix web run gen:api` |
+| the totals in `docs/GAPS.md` | an entry there | `python3 docs/scripts/gaps.py --write` |
+
+`sqlx-prepare.sh` needs `sqlx-cli` 0.9:
+`cargo install sqlx-cli --no-default-features --features sqlite`.
+
+A migration that has been released is never edited, not even its comments: its checksum would change and existing databases
+would refuse to open. Add a new one in `crates/chorus-store/migrations`.
 
 ## Conventions
 
-- **Make bugs compile errors:** enums over strings, newtypes for ids, exhaustive `match`.
-- **A feature ships with its API, its client method and its tests** in the same change: a route
-  in `chorus-api` (scope and OpenAPI entry), the DTO in `chorus-wire`, a method in
-  `chorus-client-core`. Parity tests fail the build when one is missing.
-- **Comments say why**, briefly; longer reasoning goes in `docs/design/` or an ADR (`docs/adr/`).
-- **Prior art first:** before building something new, survey existing projects and libraries
-  and note what is taken and why in the design note. Credit any reused code in
-  [CREDITS.md](CREDITS.md). chorus is AGPL-3.0-or-later; code under incompatible licences
-  (GPL-2.0-only, CDDL, EPL-1.0, SSPL, non-commercial, proprietary) may inspire a design but is
-  never copied or translated.
-- Documentation lives in `docs/` (only `README.md` at the root) and is indexed in
-  [INDEX.md](INDEX.md).
+- **Turn mistakes into compile errors:** enums instead of strings, newtypes for ids, exhaustive `match`.
+- **Ship a feature through every layer:** the route with its scope in `chorus-api`, its types in `chorus-wire`, its method in
+  `chorus-client-core`, and tests, in one change. Tests fail when a layer is missing;
+  [CAPABILITIES](design/CAPABILITIES.md) lists the features per layer.
+- **Keep the adapters thin.** They call `chorus-services` and never the store.
+- **New features go into the web, desktop and Android apps.** The terminal app receives fixes only.
+- **Comments say why,** briefly. Longer reasoning belongs in `docs/design/`, and decisions with wide effect in `docs/adr/`.
+- **Pages describe the present.** All documentation is in `docs/`, listed in [INDEX](INDEX.md). Mark something that is not
+  built with its id from [GAPS](GAPS.md).
+- **Look for existing work first.** Credit projects and libraries in [CREDITS](CREDITS.md). Code under licences that do not
+  fit AGPL-3.0-or-later (GPL-2.0-only, CDDL, EPL-1.0, SSPL, non-commercial, proprietary) is never copied or translated.
 
 ## Releases
 
-Bump `[workspace.package] version` in `Cargo.toml`, then push an annotated tag `vX.Y.Z`. Its message
-becomes the release text, and `.github/workflows/release.yml` builds and publishes everything. When the look has changed, take
-the README's pictures again: [scripts/pictures](scripts/pictures/README.md).
+1. Set `version` under `[workspace.package]` in `Cargo.toml`.
+2. If the look has changed, renew the pictures of the README: [scripts/pictures](scripts/pictures/README.md).
+3. Push an annotated tag `vX.Y.Z` with the same version. The tag's message, without its first line, becomes the text of the
+   release.
+
+`.github/workflows/release.yml` builds and publishes the packages, and `image.yml` publishes the container image. The release
+fails when the tag and `Cargo.toml` disagree. To try the packaging without publishing, start the release workflow by hand.
 
 ## Licence
 
-By contributing you agree that your contribution is licensed under AGPL-3.0-or-later.
+By contributing you agree that your contribution is licensed under [AGPL-3.0-or-later](../LICENSE).

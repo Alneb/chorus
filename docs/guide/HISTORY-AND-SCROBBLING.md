@@ -1,0 +1,104 @@
+# History and scrobbling
+
+What chorus records of your listening, the statistics it makes of it, and how to exchange it with ListenBrainz, Last.fm
+and other apps. For everybody with an account. A guest has a history, but no statistics and no scrobbling.
+
+## Your history
+Open **History**. **Played** lists what you heard, the newest first, from every app connected to chorus.
+
+A play counts when you heard at least half of the song, or four minutes of it. Songs of 30 seconds or less never count.
+
+**To remove a play**, open its menu and choose **Delete this listen…**, on Android **Take out of the history**.
+ListenBrainz is asked to delete it too. Last.fm can't delete plays for other programs, so take it out there by hand.
+
+**Loved and rated** lists what you loved, hated, rated and hid from shuffle.
+
+## Statistics and Your year
+**History → Statistics** shows your most played artists, albums and songs, and when you listen, for a **Week**, **Month**,
+**Year** or **All time**. **Bands with the same members together** counts a band and its members' other bands as one.
+
+![Statistics in the web app](../images/statistics.webp)
+
+**Your year** sums up one year, or one month of it: what you played most, and what was **New to you**. In the web app open
+it from the statistics; on Android it has its own tab in **History**. **Share as a picture** makes an image of it.
+
+## Songs chorus couldn't place
+A play from an import or another app arrives as a name. When chorus can't tell which song that is, it is listed under
+**History → To check** (web only).
+
+- For a **Best guess**, answer **Yes**, or **Another** to choose a different song.
+- For one that is **Not found**, press **Choose the song**.
+- **Not this one** keeps the play without a song. **Look again** asks MusicBrainz once more.
+
+To correct a single play, choose **Say which song it is…** in its menu.
+
+## Connect ListenBrainz
+chorus then sends each play and love there.
+
+1. Copy your user token from your settings on [listenbrainz.org](https://listenbrainz.org/settings/).
+2. In the web app, open **Settings → Scrobbling & history**, enter the token under ListenBrainz and press **Connect**. On
+   Android, open **Settings → Scrobbling** and tap **Link ListenBrainz**.
+
+For a ListenBrainz-compatible server of your own, use **It is another server than listenbrainz.org** in the web app.
+
+**Bring in the playlists ListenBrainz makes for me**, under **Settings → Playing**, adds its weekly playlists to yours. On
+Android it is **ListenBrainz's weekly playlists** under **More settings**.
+
+## Connect Last.fm
+The server needs an API account of its own first. An administrator does this once: open **Settings → Scrobbling &
+history**, follow the link to Last.fm, enter the **API key** and the **Shared secret**, and press **Save**. Then everybody
+connects their own account:
+
+1. Press **Connect Last.fm**, on Android **Link Last.fm**.
+2. Allow chorus on the page that opens.
+3. Come back and press **I allowed it**, on Android **I approved it**.
+
+## Manage a connected account
+In **Settings → Scrobbling & history**, each account shows when it last worked and what waits.
+
+| Button | What it does |
+|---|---|
+| **Pause**, **Turn on** | Stops and resumes sending; plays wait in between |
+| **Send again** (Android: **Send now**) | Tries at once to send what waits |
+| **Disconnect** (Android: **Remove**) | Forgets the account. What still waits is not sent; what was sent stays there |
+
+If the service is down, plays wait and are sent later.
+
+## Import a history
+Open **Settings → Scrobbling & history → Bring in your history**, choose the service and the files, and press
+**Import**. On Android: **Settings → Bring in your listens → Choose the files**.
+
+| Service | What to give chorus |
+|---|---|
+| ListenBrainz | The `.zip` of your export |
+| Last.fm | The answers of Last.fm's `user.getRecentTracks` as JSON, which export tools save |
+| Spotify | The `Streaming_History_Audio_….json` files of the extended streaming history, from Spotify's privacy page |
+| YouTube Music | The `.zip` from takeout.google.com with **YouTube and YouTube Music**, only the history, in JSON and not HTML |
+| Maloja | The `.json` export |
+
+- Importing the same file twice, or files that overlap, adds nothing twice.
+- Spotify plays under 15 seconds, podcasts and audiobooks are left out.
+- **Send them to your connected accounts too** forwards the plays. Leave it off for the service they came from.
+- An upload may be up to 1 GiB. Larger ones can be imported on the server with
+  `chorusd import <service> <user> <files>`.
+
+## Let other apps send plays to chorus
+A phone's or browser's scrobbler can report to chorus what you hear in other apps, and chorus passes it on. First make a
+key: open **Settings → Apps & passwords**, go to **Connect another app**, enter a name, choose **Scrobbler**, and copy the
+key. It is shown once.
+
+| App | What to enter |
+|---|---|
+| Pano Scrobbler (Android) | Add a custom ListenBrainz server. Address `https://music.example.org/`, token: the key |
+| Web Scrobbler (browsers) | In its ListenBrainz options, address `https://music.example.org/1/submit-listens`, token: the key |
+| multi-scrobbler | A ListenBrainz client with the address `https://music.example.org/`, the key as token, and your chorus name as user name |
+| Apps that speak Last.fm's protocol | Address `https://music.example.org/2.0/`, your chorus user name, and the key as password |
+
+Replace the address with your server's. Then disconnect ListenBrainz and Last.fm in that app: otherwise every play reaches
+them twice.
+
+Music apps that play from chorus, such as OpenSubsonic and Jellyfin apps, need no key for this. Switch on scrobbling to
+the server in the app.
+
+## Limitations
+- The old Audioscrobbler 1.2 protocol isn't supported [G-047].
