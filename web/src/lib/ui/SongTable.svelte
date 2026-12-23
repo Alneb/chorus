@@ -182,7 +182,7 @@
    *  Ctrl+X also takes out, Escape lets go. */
   function keys(e: KeyboardEvent): void {
     // A key on one of the row's own buttons is that button's.
-    if (!(e.target instanceof HTMLElement) || !e.target.matches("[role=option]")) return;
+    if (!(e.target instanceof HTMLElement) || !e.target.matches("[role=row]")) return;
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10, Home: -Infinity, End: Infinity }[e.key];
     if (step !== undefined) {
       e.preventDefault();
@@ -299,7 +299,7 @@
       {#if grips}<span></span>{/if}
     </div>
   {/if}
-  <div bind:this={table} class="rows" role="listbox" aria-label="Songs" aria-multiselectable="true" tabindex="-1" class:list-moving={order.from !== undefined} style:height="{tracks.length * height}px" ondragover={aim} ondrop={drop} ondragleave={(e) => { if (!(e.relatedTarget instanceof Node && table?.contains(e.relatedTarget))) over = undefined; }}>
+  <div bind:this={table} class="rows" role="grid" aria-label="Songs" aria-rowcount={tracks.length} aria-multiselectable="true" tabindex="-1" class:list-moving={order.from !== undefined} style:height="{tracks.length * height}px" ondragover={aim} ondrop={drop} ondragleave={(e) => { if (!(e.relatedTarget instanceof Node && table?.contains(e.relatedTarget))) over = undefined; }}>
     {#if over !== undefined}<i class="here" style:top="{over * height}px"></i>{/if}
     {#each drawn as { t, i } (i)}
       {@const now = playing.has(i)}
@@ -310,7 +310,8 @@
         class:picked={chosen.picked.has(i)}
         class:dragged={dragged.includes(i) || (order.from !== undefined && order.from !== i && chosen.picked.has(order.from) && chosen.picked.has(i))}
         class:row-held={order.from === i}
-        role="option"
+        role="row"
+        aria-rowindex={i + 1}
         aria-selected={chosen.picked.has(i)}
         tabindex={i === reached ? 0 : -1}
         data-row={i}
@@ -326,6 +327,8 @@
         onkeydown={keys}
         {@attach swipe({ ways: { right: () => { if (!isGap(t)) queue(t); } }, share: 0.5, off: () => picking || isGap(t) })}
       >
+        <!-- Buttons may stand in a grid's cell, not in a listbox's option: a screen reader wouldn't reach them there. -->
+        <div class="cell" role="gridcell">
         {#if !narrow || !has("cover")}
           <button type="button" class="no" tabindex="-1" aria-label="Play {t.title}" onclick={(e) => { playOrPick(e, i); }}>
             {#if now}
@@ -379,6 +382,7 @@
           </button>
         {/if}
         {#if grips}<button type="button" class="grip" data-grip tabindex="-1" aria-label="Move {t.title}" onpointerdown={(e) => { order.grab(e, i); }} onclick={(e) => { e.stopPropagation(); }}><Icon name="grip" /></button>{/if}
+        </div>
       </div>
     {/each}
   </div>
@@ -407,6 +411,10 @@
     background: var(--panel);
     color: var(--ink-soft);
     font-size: var(--size-small);
+  }
+  /* Its parts are the row's columns. */
+  .cell {
+    display: contents;
   }
   .same::before {
     content: "· ";

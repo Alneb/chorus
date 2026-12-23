@@ -107,7 +107,7 @@ void test("an album plays whole from a song in its middle, and goes on", () =>
     await page.getByRole("button", { name: "Previous", exact: true }).first().click();
     await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
      // By keys alone: a song is picked, and taken out.
-    await panel.getByRole("listbox", { name: "Next songs" }).focus();
+    await panel.getByRole("grid", { name: "Next songs" }).focus();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Delete");
     await queueIs(page, ["Morning", "Noon", "> Evening"]);

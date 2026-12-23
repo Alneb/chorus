@@ -47,7 +47,7 @@ a {
 /* The page answers a touch itself; the phone's own flash over it looked like a web page. */
 a,
 button,
-[role="option"] {
+[role="row"] {
   -webkit-tap-highlight-color: transparent;
 }
 

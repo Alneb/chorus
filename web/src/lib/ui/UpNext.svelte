@@ -252,20 +252,22 @@
   {#if round.length === 0}<p><small>Nothing after this song. Songs you queue come here.</small></p>{/if}
 {:else}
   <div
-    class="rows" class:list-moving={order.from !== undefined} bind:this={list} role="listbox" aria-label="Next songs" aria-multiselectable="true" tabindex="0"
+    class="rows" class:list-moving={order.from !== undefined} bind:this={list} role="grid" aria-label="Next songs" aria-rowcount={rows.length} aria-multiselectable="true" tabindex="0"
     aria-activedescendant={at !== undefined && picked.has(at) ? rowId(at) : undefined}
     style:height="{rows.length * ROW}px" ondragover={aim} ondrop={drop} onkeydown={keys}
   >
     {#if gap !== undefined}<i class="here" style:top="{gap * ROW}px"></i>{/if}
     {#each drawn as { row, i } ("entry" in row ? row.entry.id : row.head)}
       {#if "head" in row}
-        <div class="head over" class:first={i === 0} style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
+        <div class="head over" class:first={i === 0} role="row" aria-rowindex={i + 1} style:top="{i * ROW}px" style:translate="0 {order.aside(i)}px">
+          <div class="cell" role="gridcell">
           <h3>{row.head === "queued" ? "In your queue" : "Next"}</h3><span class="figures cut">{count(row.head === "queued" ? player.queued.length : player.following.length, "song")}{lasts !== undefined && rows.length === entries.length + 1 ? ` · ${lasts}` : ""}</span>
           {#if row.head === "queued"}<button type="button" class="small" onclick={player.clearQueued}>Clear</button>{/if}
           {#if i === 0}
             <button type="button" class="small" aria-label="Save as a playlist" title="Save as a playlist" onclick={() => { notices.attempt(save()); }}><Icon name="playlists" size={17} /></button>
             {@render turn()}
           {/if}
+          </div>
         </div>
       {:else}
         {@const e = row.entry}
@@ -273,7 +275,7 @@
         {@const mine = order.from === i}
         <div
           class="row place" class:row-held={mine} class:along={order.from !== undefined && !mine && picked.has(e.id) && rows[order.from] !== undefined && held(e.id).size > 1}
-          class:picked={picked.has(e.id)} id={rowId(e.id)} role="option" aria-selected={picked.has(e.id)} tabindex="-1"
+          class:picked={picked.has(e.id)} id={rowId(e.id)} role="row" aria-rowindex={i + 1} aria-selected={picked.has(e.id)} tabindex="-1"
           style:top="{mine ? order.top : i * ROW}px" style:translate="0 {order.aside(i)}px"
           draggable={mouse.current && order.from === undefined}
           ondragstart={(ev) => { dragged = i; drag.start(ev, tracksOf(picked.has(e.id) ? chosen : [e])); }}
@@ -284,9 +286,11 @@
           ondblclick={(ev) => { if (mouse.current && !onLink(ev)) player.jump(e.id); }}
           {@attach swipe({ ways: { left: () => { player.remove([e.id]); }, right: () => { player.remove([e.id]); } }, leaves: ["left", "right"], off: () => picking || order.from !== undefined })}
         >
+          <div class="cell" role="gridcell">
           {@render song(e, t)}
           <button type="button" class="round more" aria-label="More about {t?.title ?? 'this song'}" onclick={(ev) => { ev.stopPropagation(); more(ev, e); }}><Icon name="more" /></button>
           <button type="button" class="grip" data-grip aria-label="Move {t?.title ?? 'this song'}" title="Drag to move" onpointerdown={(ev) => { order.grab(ev, i); }} onclick={(ev) => { ev.stopPropagation(); }} onkeydown={(ev) => { nudge(ev, i); }}><Icon name="grip" /></button>
+          </div>
         </div>
       {/if}
     {/each}
@@ -313,6 +317,10 @@
     padding-block: 12px;
     color: var(--ink-soft);
   }
+  /* Its parts are the row's own. */
+  .cell {
+    display: contents;
+  }
   .drop {
     container-type: inline-size;
     min-height: 100%;
@@ -322,7 +330,7 @@
     margin-bottom: 4px;
   }
   /* The bar of what is picked lies over the end. */
-  .rows [role="option"] {
+  .rows .place {
     scroll-margin-block: 8px 64px;
   }
   .rows {
@@ -458,7 +466,7 @@
       grid-template-columns: 40px minmax(0, 1fr) 44px;
       padding-inline-end: 8px;
     }
-    .place > .figures {
+    .place .cell > .figures {
       grid-area: 1 / 3;
       justify-self: end;
     }
@@ -478,8 +486,8 @@
     .grip:focus-visible {
       opacity: 1;
     }
-    .place:hover > .figures,
-    .place:has(.more:focus-visible) > .figures {
+    .place:hover .cell > .figures,
+    .place:has(.more:focus-visible) .cell > .figures {
       visibility: hidden;
     }
   }
