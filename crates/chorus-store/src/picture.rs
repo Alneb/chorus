@@ -111,10 +111,19 @@ impl WriteTx {
             .execute(self.conn())
             .await?;
         let (kind, front) = if table == "release_image" { (", kind", ", 'front'") } else { ("", "") };
-        // The same bytes from another source already: that row stands. Not OR IGNORE: that also
-        // swallows a CHECK failure (a source the table doesn't list), storing nothing silently.
+        // The same bytes from another source already: that row stands, unless this source is one of the
+        // library's own and ranks before it. Not OR IGNORE: that also swallows a CHECK failure (a source
+        // the table doesn't list), storing nothing silently.
+        let over = match OWN.iter().position(|own| *own == source) {
+            Some(rank) => {
+                let before: Vec<String> = OWN[..rank].iter().map(|s| format!("'{}'", s.as_str())).collect();
+                format!("UPDATE SET source = excluded.source WHERE source NOT IN ({})", before.join(", "))
+            }
+            None => "NOTHING".to_owned(),
+        };
         let sql = format!(
-            "INSERT INTO {table} ({column}, image_hash, source{kind}) VALUES (?, ?, ?{front}) ON CONFLICT DO NOTHING"
+            "INSERT INTO {table} ({column}, image_hash, source{kind}) VALUES (?, ?, ?{front})
+             ON CONFLICT ({column}, image_hash) DO {over}"
         );
         sqlx::query(audited(sql)).bind(id).bind(hash).bind(source.as_str()).execute(self.conn()).await?;
         self.record_pictured(of).await
@@ -483,6 +492,31 @@ mod tests {
         tx.drop_derived(EntityKind::Artist, artist.raw(), Source::Wikidata).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(sources().await, [Source::User, Source::Sidecar]);
+    }
+
+    /// The portrait somebody puts beside the music is often the one a service has: it is theirs then,
+    /// in place of the one that was there before.
+    #[tokio::test]
+    async fn an_own_picture_that_was_fetched_too_is_the_librarys_own() {
+        let (store, _dir) = store().await;
+        let (artist, ..) = library(&store).await;
+        let of = PictureOf::Artist(artist);
+        let mut tx = store.write().await.unwrap();
+        tx.put_picture(of, Source::Sidecar, &picture(1)).await.unwrap();
+        tx.put_picture(of, Source::Fanart, &picture(2)).await.unwrap();
+        tx.put_picture(of, Source::Wikidata, &picture(3)).await.unwrap();
+        tx.put_picture(of, Source::Sidecar, &picture(3)).await.unwrap();
+        tx.commit().await.unwrap();
+        let kept = async || -> Vec<(String, Source)> {
+            let all = store.pictures(of).await.unwrap();
+            all.into_iter().map(|p| (p.hash[..2].to_owned(), p.source)).collect()
+        };
+        assert_eq!(kept().await, [("03".to_owned(), Source::Sidecar), ("02".to_owned(), Source::Fanart)]);
+        // A service that has a person's own picture doesn't take it.
+        let mut tx = store.write().await.unwrap();
+        tx.put_picture(of, Source::Wikidata, &picture(3)).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(kept().await[0], ("03".to_owned(), Source::Sidecar));
     }
 
     #[tokio::test]

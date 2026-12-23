@@ -130,8 +130,14 @@ async fn a_link_brings_claims_and_ids_and_its_undo_takes_them_away_for_good() {
     assert_eq!(text(&store, COUNTRY).await, "");
 
     let owner = Decision { actor: Actor::User(Id::from_raw(1)), ..auto() };
-    assert_eq!(link(&store, &a, &owner).await.added, 2, "a person may");
+    let done = link(&store, &a, &owner).await;
+    assert_eq!(done.added, 2, "a person may");
     assert_eq!(text(&store, COUNTRY).await, "BE");
+    let mut tx = store.write().await.unwrap();
+    tx.undo_event(done.event.unwrap(), &owner.actor).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(text(&store, COUNTRY).await, "", "and take it back");
+    assert_eq!(link(&store, &a, &auto()).await.blocked, 2);
 }
 
 /// One song of a right album is wrong: only its link goes, and undoing that brings it back.

@@ -134,14 +134,14 @@ fn remote_control_reaches_the_player_only() {
     desk.say(&hub, pause, 2);
     assert_eq!(phone.commands(), [Command::Remote(Remote::Pause)]);
     assert_eq!(desk.commands(), []);
-    assert_eq!(phone.report(&hub, epoch, false, 42, 9), Some(SavePosition(42)), "a pause is worth saving");
+    assert_eq!(phone.report(&hub, epoch, false, 42, 9).map(|s| s.ms), Some(42), "a pause is worth saving");
 }
 
 #[test]
 fn a_handoff_stops_the_old_player_once_the_new_one_answered() {
     let hub = Hub::new();
     let (mut phone, mut desk, _) = phone_plays(&hub);
-    assert_eq!(phone.pick(&hub, &desk, 4_000), Some(SavePosition(3_000)));
+    assert_eq!(phone.pick(&hub, &desk, 4_000).map(|s| s.ms), Some(3_000));
     let start = desk.drain().into_iter().find_map(|m| match m {
         ConnectOut::Command { command: Command::Handoff(h @ Handoff::Start { .. }), .. } => Some(h),
         _ => None,
@@ -353,7 +353,7 @@ fn pressing_play_takes_over_and_an_idle_device_does_not() {
 fn a_phone_changing_networks_stays_the_player() {
     let hub = Hub::new();
     let (phone, mut desk, epoch) = phone_plays(&hub);
-    assert_eq!(hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000)), Some(SavePosition(4_000)));
+    assert_eq!(hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000)).map(|s| s.ms), Some(4_000));
     let told = desk.drain();
     let Some(ConnectOut::Devices { endpoints }) = told.last() else { panic!("{told:?}") };
     assert_eq!(endpoints[0].presence, Presence::Reconnecting);
@@ -378,7 +378,7 @@ fn a_phone_that_does_not_come_back_is_dropped() {
     let (phone, mut desk, _) = phone_plays(&hub);
     hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000));
     desk.drain();
-    assert_eq!(hub.tick(U, UnixMs(5_000 + GRACE_MS)), Some(SavePosition(4_000)), "where it was when it went");
+    assert_eq!(hub.tick(U, UnixMs(5_000 + GRACE_MS)).map(|s| s.ms), Some(4_000), "where it was when it went");
     let told = desk.drain();
     let failure = ConnectFailure::PlayerLost { device: "phone".into() };
     assert!(told.contains(&ConnectOut::Failed { failure }), "{told:?}");
@@ -421,7 +421,7 @@ fn a_player_paused_long_ago_is_no_longer_the_player() {
     // Saying so again and again doesn't make the pause younger.
     phone.report(&hub, epoch, false, 900, 2_000 + PAUSED_FOR_MS / 2);
     assert_eq!(hub.tick(U, UnixMs(2_000 + PAUSED_FOR_MS - 1)), None);
-    assert_eq!(hub.tick(U, UnixMs(2_000 + PAUSED_FOR_MS)), Some(SavePosition(900)));
+    assert_eq!(hub.tick(U, UnixMs(2_000 + PAUSED_FOR_MS)).map(|s| s.ms), Some(900));
     assert_eq!(view(&hub, 2_000 + PAUSED_FOR_MS).active, None);
 }
 
@@ -429,7 +429,7 @@ fn a_player_paused_long_ago_is_no_longer_the_player() {
 fn a_closed_tab_is_not_waited_for() {
     let hub = Hub::new();
     let (phone, mut desk, _) = phone_plays(&hub);
-    assert_eq!(hub.leave(U, phone.conn, Departure::Closed, UnixMs(2_500)), Some(SavePosition(1_500)));
+    assert_eq!(hub.leave(U, phone.conn, Departure::Closed, UnixMs(2_500)).map(|s| s.ms), Some(1_500));
     let told = desk.drain();
     assert!(matches!(told.last(), Some(ConnectOut::Devices { endpoints }) if endpoints.len() == 1), "{told:?}");
     assert_eq!(view(&hub, 2_500).active, None);
@@ -584,11 +584,70 @@ fn a_lost_players_position_is_not_the_next_songs() {
         speed: Speed::default(),
     };
     phone.say(&hub, at_first, 2_000);
-    assert_eq!(hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000)), Some(SavePosition(63_000)));
+    assert_eq!(hub.leave(U, phone.conn, Departure::Lost, UnixMs(5_000)).map(|s| s.ms), Some(63_000));
     let second = q.entries()[1].id;
     q.apply(QueueOp::Jump { entry: second }).unwrap();
     let (entries, current) = (q.entries(), q.current());
     let queue = QueueDto { version: q.version(), entries, current, repeat: q.repeat(), position_ms: 0, state: None };
     hub.edited(U, queue, false);
-    assert_eq!(hub.tick(U, UnixMs(5_000 + GRACE_MS)), Some(SavePosition(0)));
+    assert_eq!(hub.tick(U, UnixMs(5_000 + GRACE_MS)).map(|s| s.ms), Some(0));
+}
+
+/// The store was busy (a scan writes) while the phone paused and the desk went on to the next song: the place in
+/// the first song isn't written down as the next one's.
+#[tokio::test]
+async fn a_position_that_waited_is_not_written_on_the_next_song() {
+    use chorus_domain::queue::{Queue, QueueOp};
+    let (store, _dir) = chorus_store::testutil::store().await;
+    let file = |n| {
+        chorus_store::testutil::file(&format!("a/{n}.opus"), &format!("Song {n}"), n, chorus_domain::audio::Codec::Opus)
+    };
+    let mut tracks = Vec::new();
+    for n in [1, 2] {
+        let (_, track) = chorus_store::testutil::add_file(&store, &file(n)).await;
+        tracks.push(store.track(track).await.unwrap().unwrap().uid);
+    }
+    let mut tx = store.write().await.unwrap();
+    let name = chorus_domain::user::UserName::parse("owner").unwrap();
+    let user = tx.create_user(&name, true).await.unwrap();
+    let empty = Queue::default().version();
+    let q = tx.edit_queue(user, empty, QueueOp::Replace { tracks, start: 0 }).await.unwrap().unwrap().queue;
+    tx.commit().await.unwrap();
+
+    let hub = Hub::new();
+    let (phone, _desk, epoch) = phone_plays(&hub);
+    let paused = |position_ms, entry, playing| ClientMsg::State {
+        epoch: Some(epoch),
+        playing,
+        position_ms,
+        entry: Some(entry),
+        volume: None,
+        speed: Speed::default(),
+    };
+    let (first, second) = (q.entries()[0].id, q.entries()[1].id);
+    let svc = crate::Services::new(&store);
+    let written = async |ms| {
+        for _ in 0..200 {
+            if store.queue(user).await.unwrap().position_ms == ms {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        false
+    };
+
+    phone.say(&hub, paused(60_000, first, true), 2_000);
+    // The writer is taken: what the phone says now waits for it.
+    let mut tx = store.write().await.unwrap();
+    let save = phone.say(&hub, paused(61_000, first, false), 3_000);
+    assert!(save.is_some());
+    hub.save_later(svc, user, save);
+    tx.edit_queue(user, q.version(), QueueOp::Jump { entry: second }).await.unwrap().unwrap();
+    tx.commit().await.unwrap();
+    assert!(!written(61_000).await, "the second song doesn't start at the first one's minute");
+
+    phone.say(&hub, paused(5_000, second, true), 4_000);
+    let save = phone.say(&hub, paused(6_000, second, false), 5_000);
+    hub.save_later(svc, user, save);
+    assert!(written(6_000).await);
 }

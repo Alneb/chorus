@@ -575,6 +575,7 @@ impl WriteTx {
             steps.push(Step::Deleted { table: kind.table().into(), row });
 
             let ent = kind.as_str();
+            self.clear_redirects_of(ent, [from, into]).await?;
             let chained = sqlx::query_scalar!(
                 r#"UPDATE redirect SET new_id = ? WHERE entity = ? AND new_id = ? RETURNING old_id AS "id!: i64""#,
                 into,
@@ -856,7 +857,7 @@ impl WriteTx {
                 // The split-off entity goes last, once nothing else points at it.
                 self.refuse_if_split_used(&payload).await?;
             }
-            self.reverse(step).await.map_err(in_its_place)?;
+            self.reverse(step, event).await.map_err(in_its_place)?;
         }
         let why = Decision {
             actor: actor.clone(),
@@ -1077,7 +1078,7 @@ impl WriteTx {
         Ok(())
     }
 
-    async fn reverse(&mut self, step: &Step) -> Result<()> {
+    async fn reverse(&mut self, step: &Step, event: i64) -> Result<()> {
         match step {
             Step::Moved { table, column, from, keys } => {
                 let t = known_table(table).ok_or_else(|| corrupt("event", &table))?;
@@ -1139,7 +1140,11 @@ impl WriteTx {
                 .await?;
             }
             Step::Redirected { entity, old_id } => {
-                sqlx::query!("DELETE FROM redirect WHERE entity = ? AND old_id = ?", entity, old_id)
+                // Its own redirect, also when it had to make room ([`WriteTx::clear_redirects_of`]).
+                sqlx::query("DELETE FROM redirect WHERE entity = ? AND event_id = ? AND (old_id = ? OR old_id < 0)")
+                    .bind(entity)
+                    .bind(event)
+                    .bind(old_id)
                     .execute(self.conn())
                     .await?;
             }

@@ -171,6 +171,26 @@ impl Shelf {
         }
     }
 
+    /// Keep `pins`, or keep them no more. Answers which of them were kept before.
+    pub fn pin(&mut self, pins: &[Pin], on: bool) -> Vec<Pin> {
+        let held = pins.iter().copied().filter(|p| self.pins.contains(p)).collect();
+        let all = Arc::make_mut(&mut self.pins);
+        all.retain(|p| !pins.contains(p));
+        if on {
+            all.extend(pins);
+        }
+        self.cover_pins();
+        held
+    }
+
+    /// Take [`Self::pin`] back for `pins`: kept are those `held` before.
+    pub fn unpin(&mut self, pins: &[Pin], held: &[Pin]) {
+        let all = Arc::make_mut(&mut self.pins);
+        all.retain(|p| !pins.contains(p));
+        all.extend(held.iter().filter(|p| pins.contains(p)));
+        self.cover_pins();
+    }
+
     /// After the pins or the library changed: which songs are kept with something, and with what.
     pub fn cover_pins(&mut self) {
         let mut covered = HashMap::new();
@@ -761,6 +781,20 @@ pub mod tests {
 
     fn by(order: &str) -> Sorting {
         Sorting { by: order.into(), reversed: false }
+    }
+
+    #[test]
+    fn a_failed_change_of_pins_leaves_what_was_kept_before() {
+        let (first, second, loved) = (Pin::Album(n(1)), Pin::Album(n(2)), Pin::Loved);
+        let mut s = shelf();
+        s.pin(&[second, loved], true);
+        let held = s.pin(&[first, second], true);
+        s.unpin(&[first, second], &held);
+        assert_eq!(*s.pins, [loved, second]);
+        let held = s.pin(&[first, second], false);
+        assert_eq!(*s.pins, [loved]);
+        s.unpin(&[first, second], &held);
+        assert_eq!(*s.pins, [loved, second], "the first was never kept");
     }
 
     #[test]

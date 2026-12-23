@@ -8,6 +8,7 @@ use chorus_domain::id::{Id, Uid};
 use chorus_domain::queue::{ContextRef, Queue};
 use chorus_domain::time::UnixMs;
 
+use crate::uid::HasUid;
 use crate::{Result, Store, StoreError, WriteTx};
 
 /// Queues remembered of each user.
@@ -56,18 +57,48 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        rows.into_iter()
-            .map(|r| {
-                Ok(PastQueue {
-                    id: r.id,
-                    left_at: UnixMs(r.left_at),
-                    source: serde_json::from_str(&r.source).map_err(|_| corrupt("source", &r.source))?,
-                    name: r.name,
-                    tracks: serde_json::from_str(&r.tracks).map_err(|_| corrupt("tracks", &r.tracks))?,
-                    at: usize::try_from(r.at).unwrap_or(0),
-                })
-            })
-            .collect()
+        let mut queues = Vec::with_capacity(rows.len());
+        for r in rows {
+            let source = serde_json::from_str(&r.source).map_err(|_| corrupt("source", &r.source))?;
+            let name = match r.name {
+                Some(name) => Some(name),
+                None => self.name_since(&source).await?,
+            };
+            queues.push(PastQueue {
+                id: r.id,
+                left_at: UnixMs(r.left_at),
+                source,
+                name,
+                tracks: serde_json::from_str(&r.tracks).map_err(|_| corrupt("tracks", &r.tracks))?,
+                at: usize::try_from(r.at).unwrap_or(0),
+            });
+        }
+        Ok(queues)
+    }
+
+    /// The name of what `source` was merged into since.
+    async fn name_since(&self, source: &ContextRef) -> Result<Option<String>> {
+        let (sql, id) = match source {
+            ContextRef::Album { id } => {
+                ("SELECT text FROM release_alias WHERE release_id = ? AND is_primary = 1", self.id_since(*id).await?)
+            }
+            ContextRef::AlbumGroup { id } => (
+                "SELECT n.text FROM release_group g JOIN release r ON r.release_group_id = g.id
+                   JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1
+                 WHERE g.id = ? ORDER BY r.id = g.default_release_id DESC, r.id LIMIT 1",
+                self.id_since(*id).await?,
+            ),
+            ContextRef::Artist { id } => {
+                ("SELECT text FROM artist_alias WHERE artist_id = ? AND is_primary = 1", self.id_since(*id).await?)
+            }
+            _ => return Ok(None),
+        };
+        let Some(id) = id else { return Ok(None) };
+        Ok(sqlx::query_scalar(sql).bind(id).fetch_optional(self.reader()).await?)
+    }
+
+    async fn id_since<T: HasUid>(&self, uid: Uid<T>) -> Result<Option<i64>> {
+        Ok(self.resolve_uid(uid).await?.id().map(Id::raw))
     }
 
     /// One of them, without the songs that are gone since.
@@ -140,5 +171,61 @@ impl WriteTx {
         .execute(self.conn())
         .await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::queue::{QueueOp, QueueVersion};
+
+    use super::*;
+    use crate::queue::tests::two_tracks;
+    use crate::testutil::{add_file, file, store};
+
+    /// G-477: the queue another took the place of is kept with the song it was at; not one that lives on in the
+    /// new one, nor a song alone. The same album's comes once.
+    #[tokio::test]
+    async fn a_queue_that_was_replaced_can_be_gone_back_to() {
+        let (store, _dir) = store().await;
+        let (user, a, b) = two_tracks(&store).await;
+        let mut tx = store.write().await.unwrap();
+        let mut version = 0;
+        let mut edit = async |tx: &mut WriteTx, op| {
+            tx.edit_queue(user, QueueVersion(version), op).await.unwrap().unwrap();
+            version += 1;
+        };
+        let play = |source, tracks| QueueOp::PlayContext { source, tracks, start: Some(0), seed: 1 };
+        let album: String = sqlx::query_scalar("SELECT uuid FROM release_group").fetch_one(tx.conn()).await.unwrap();
+        let album = ContextRef::AlbumGroup { id: Uid::parse(&album).unwrap() };
+        edit(&mut tx, play(album.clone(), vec![a, b])).await;
+        edit(&mut tx, QueueOp::Replace { tracks: vec![b, a], start: 0 }).await;
+        assert_eq!(store.past_queues(user).await.unwrap(), []);
+        edit(&mut tx, play(album.clone(), vec![a, b])).await;
+        let second = serde_json::from_str("5").unwrap();
+        edit(&mut tx, QueueOp::Jump { entry: second }).await;
+        edit(&mut tx, play(ContextRef::Tracks, vec![a])).await;
+        edit(&mut tx, QueueOp::Clear).await;
+        tx.commit().await.unwrap();
+
+        let past = store.past_queues(user).await.unwrap();
+        assert_eq!(past.len(), 1, "{past:?}");
+        let q = &past[0];
+        assert_eq!((&q.source, &q.tracks, q.at), (&album, &vec![a, b], 1));
+        assert_eq!(q.name.as_deref(), Some("Untrue"));
+        assert_eq!(store.past_queue(user, q.id).await.unwrap().as_ref(), Some(q));
+        assert_eq!(store.past_queue(user, 99).await.unwrap(), None);
+
+        // The album turned out to be another one: it goes by that one's name.
+        let mut other = file("b/1.flac", "Raver", 1, chorus_domain::audio::Codec::Flac);
+        other.tags.album = "Untrue (Deluxe)".into();
+        add_file(&store, &other).await;
+        let mut tx = store.write().await.unwrap();
+        let groups: Vec<i64> =
+            sqlx::query_scalar("SELECT id FROM release_group ORDER BY id").fetch_all(tx.conn()).await.unwrap();
+        let by_hand = crate::Decision::by_hand(&crate::Actor::User(user));
+        tx.merge(crate::MergeKind::ReleaseGroup, groups[0], groups[1], &by_hand).await.unwrap();
+        tx.commit().await.unwrap();
+        let past = store.past_queues(user).await.unwrap();
+        assert!(past[0].name.as_deref().is_some_and(|n| n.starts_with("Untrue")), "{past:?}");
     }
 }
