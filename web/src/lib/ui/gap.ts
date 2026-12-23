@@ -1,3 +1,5 @@
+import type { Track } from "../data";
+
 /** A row whose song nobody could identify yet: it stands in its place, with the names it came with. */
 export interface Gap {
   readonly gap: true;
@@ -12,3 +14,5 @@ export interface Gap {
   readonly play: () => void;
   readonly more?: ((e: MouseEvent) => void) | undefined;
 }
+
+export const isGap = (t: Track | Gap): t is Gap => "gap" in t;
