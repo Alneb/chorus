@@ -32,6 +32,10 @@ pub const MAX_FOLDERS: usize = 6;
 pub const FOLDER_UTF16: usize = 80;
 /// A file name's longest stem: room for an ending and for the `.part` a writer adds meanwhile.
 pub const STEM_UTF16: usize = 72;
+/// A stem's most in UTF-8 bytes, as Linux file systems count (255 a name): room for the same endings and
+/// for the lyrics and pictures that are named after a song. A folder's is all 255.
+const STEM_UTF8: usize = 225;
+const FOLDER_UTF8: usize = 255;
 /// What a shortened part keeps at least, when the whole path is too long.
 const SHORTEST: usize = 16;
 /// Room for the file's ending (`.opus`) and for the ` (99)` of [`Placed::name`].
@@ -236,6 +240,10 @@ impl Placed {
 
     /// Shorten the longest parts until the whole path fits [`MAX_PATH_UTF16`] with an ending.
     fn fit(mut self) -> Self {
+        self.stem = self.stem.truncate_utf8(STEM_UTF8);
+        for f in &mut self.folders {
+            *f = f.truncate_utf8(FOLDER_UTF8);
+        }
         let length =
             |p: &Self| p.folders.iter().map(|f| f.utf16_len() + 1).sum::<usize>() + p.stem.utf16_len() + ENDING;
         while length(&self) > MAX_PATH_UTF16 {
@@ -559,6 +567,19 @@ mod tests {
         assert!(len <= MAX_PATH_UTF16, "{len}");
         assert!(placed.folders.iter().all(|f| f.as_str().ends_with('…')));
         assert!(placed.stem.utf16_len() <= STEM_UTF16);
+    }
+
+    /// 100 kanji fit a card's 255 units and not a Linux name's 255 bytes.
+    #[test]
+    fn a_name_of_many_kanji_fits_a_linux_name() {
+        let p = NamePattern::parse("{artist}/{title}").unwrap();
+        let long = "夜".repeat(100);
+        let placed = p.place_known(&Facts { artist: &long, title: &long, ..song() }).unwrap();
+        assert!(placed.name(99, "opus").len() <= 255 && placed.folders[0].as_str().len() <= 255, "{placed:?}");
+        assert!(placed.stem.as_str().ends_with('…'));
+        let known = "ü".repeat(100);
+        let placed = p.place_known(&Facts { artist: "Björk", title: &known, ..song() }).unwrap();
+        assert_eq!(placed.stem.as_str(), known, "one that fits is left as it is");
     }
 
     #[test]
