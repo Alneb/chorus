@@ -5,15 +5,18 @@
 
 use std::net::IpAddr;
 
-use chorus_auth::oidc::{Identity, OidcError, OidcPolicy, resolve_user};
+use chorus_auth::oidc::{Identity, OidcError, OidcPolicy, Resolved, resolve_user};
 use chorus_auth::password::{LoginRefusal, PasswordLogins};
 use chorus_auth::{AuthError, NewDevice, device_for_api_key, register_device};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::entity::{Device, User};
 use chorus_domain::id::{DeviceId, Id, Uid};
 use chorus_domain::quality::StreamQuality;
+use chorus_domain::time::UnixMs;
 use chorus_domain::user::UserName;
-use chorus_store::{DeviceRow, Disabled, Leaving, PasswordRow, Seen, SessionMethod, SessionRow, UserRow, UserSummary};
+use chorus_store::{
+    DeviceRow, Disabled, Followed, Leaving, PasswordRow, Says, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
+};
 
 use crate::error::Result;
 use crate::services::{area, pass, write};
@@ -57,9 +60,21 @@ impl Accounts<'_> {
         register_device(self.store, user, name, kind).await
     }
 
-    /// The user an IdP identity maps to, under `policy` (linking or creating as it allows).
-    pub async fn resolve_oidc_user(&self, policy: &OidcPolicy, identity: &Identity) -> Result<UserRow, OidcError> {
+    /// The user an IdP identity maps to, under `policy` (linking or creating as it allows), with the rights
+    /// their groups say.
+    pub async fn resolve_oidc_user(&self, policy: &OidcPolicy, identity: &Identity) -> Result<Resolved, OidcError> {
         resolve_user(self.store, policy, identity).await
+    }
+
+    /// Give a user the rights their groups say, as the proxy named them; `None` if there is no such user.
+    pub async fn follow_groups(&self, user: Id<User>, says: Says) -> Result<Option<Followed>> {
+        write(self.store, async |tx| tx.follow_groups(user, Some(says), false).await).await
+    }
+
+    /// End the sessions of whom the identity provider let in at `before` or earlier; their apps wait until they
+    /// sign in again.
+    pub async fn pause_unseen(&self, before: UnixMs) -> Result<Vec<Id<User>>> {
+        write(self.store, async |tx| tx.pause_unseen(before).await).await
     }
 
     /// Check a username and password (rate limited per username and peer by `logins`).

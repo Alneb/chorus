@@ -81,15 +81,26 @@
     notices.say(`Signed ${u.name} out of ${count(sessions, "browser")}`);
   }
 
-  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.guest === true ? "guest, without the library" : u.curator ? "may tidy the library" : "listener", count(u.devices, "app"), u.has_password ? "" : "no password", `since ${day(u.created_at)}`].filter((x) => x !== "").join(" · ");
+  /** Said where a right is switched that a group at the sign-in service gives or takes. */
+  const BY_GROUP = "A group at your sign-in service decides this, and decides it again at their next sign-in. Change the group there to make it last.";
+
+  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.guest === true ? "guest, without the library" : u.curator ? "may tidy the library" : "listener", count(u.devices, "app"), typeof (u.admin ? u.admin_by_group : u.guest_by_group) === "boolean" ? "by their group at the sign-in service" : "", u.signs_in_again === true ? "their apps wait until they sign in again" : "", u.has_password ? "" : "no password", `since ${day(u.created_at)}`].filter((x) => x !== "").join(" · ");
 
   async function setGuest(u: User): Promise<void> {
     const on = u.guest !== true;
     const text = on
       ? `${GUEST_CAN} ${GUEST_CANNOT} What waits in their player is taken out. ${GUEST_COSTS}`
       : "They will see and play the whole library, like everybody who isn’t a guest.";
-    if (!(await ask.sure({ title: on ? `Make ${u.name} a guest?` : `Open the library to ${u.name}?`, text, action: on ? "Make them a guest" : "Open the library" }))) return;
+    const lasts = typeof u.guest_by_group === "boolean" ? `\n\n${BY_GROUP}` : "";
+    if (!(await ask.sure({ title: on ? `Make ${u.name} a guest?` : `Open the library to ${u.name}?`, text: text + lasts, action: on ? "Make them a guest" : "Open the library" }))) return;
     mustBeDone(await api.PUT("/api/admin/users/{user}/guest", { ...at(u), body: { guest: on } }));
+    await load();
+  }
+
+  async function setAdmin(u: User): Promise<void> {
+    const title = u.admin ? `Should ${u.name} no longer be an administrator?` : `Make ${u.name} an administrator?`;
+    if (typeof u.admin_by_group === "boolean" && !(await ask.sure({ title, text: BY_GROUP, action: "Change it until then" }))) return;
+    mustBeDone(await api.PUT("/api/admin/users/{user}/admin", { ...at(u), body: { admin: !u.admin } }));
     await load();
   }
 
@@ -102,7 +113,7 @@
       }]),
       ...(u.name === me ? [] : [
         ...(u.admin || u.curator === true ? [] : [{ label: u.guest === true ? "Open the library to them…" : "Make them a guest…", act: () => { notices.attempt(setGuest(u)); } }]),
-        ...(u.guest === true ? [] : [{ label: u.admin ? "No longer an administrator" : "Make administrator", act: () => { notices.attempt((async () => { mustBeDone(await api.PUT("/api/admin/users/{user}/admin", { ...at(u), body: { admin: !u.admin } })); await load(); })()); } }]),
+        ...(u.guest === true ? [] : [{ label: u.admin ? "No longer an administrator" : "Make administrator", act: () => { notices.attempt(setAdmin(u)); } }]),
         { label: "Sign out of every browser", act: () => { notices.attempt(signOut(u)); } },
         { label: u.disabled ? "Let in again" : "Lock out…", act: () => { notices.attempt(disable(u)); } },
         { label: "Delete the account…", act: () => { notices.attempt(remove(u)); } },

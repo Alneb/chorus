@@ -9159,6 +9159,11 @@ export interface components {
         /** @description A user as the admin sees them. */
         UserDto: {
             admin: boolean;
+            /**
+             * @description Their groups at the identity provider decided `admin` at the last sign-in, and do so again at the next:
+             *     what is set here lasts until then. `null`: no group decides it.
+             */
+            admin_by_group?: boolean | null;
             created_at: components["schemas"]["UnixMs"];
             /** @description Granted by an admin: may make library-wide changes (an admin may anyway). */
             curator?: boolean;
@@ -9172,10 +9177,17 @@ export interface components {
             erase_at?: components["schemas"]["UnixMs"] | null;
             /** @description Streams and keeps lists of its own, and never sees the library. */
             guest?: boolean;
+            /** @description The same for `guest`. */
+            guest_by_group?: boolean | null;
             /** @description A local password is set (it only signs in with auth mode `local`). */
             has_password: boolean;
             id: components["schemas"]["UserUid"];
             name: string;
+            /**
+             * @description They haven't signed in at the identity provider for longer than this server allows: their apps are
+             *     refused until they do.
+             */
+            signs_in_again?: boolean;
         };
         UserSettingsDto: {
             /** @description When the last song of the queue starts, the server adds more like it. */

@@ -429,7 +429,10 @@ pub(crate) async fn oidc_device_exchange(
         }
     };
     match state.svc().accounts().resolve_oidc_user(&idp.policy, &identity).await {
-        Ok(user) => issue(&state, &user, &name, body.kind, body.admin, "idp-device-flow").await,
+        Ok(resolved) => {
+            let user = crate::login::signed_in(&state, resolved).await;
+            issue(&state, &user, &name, body.kind, body.admin, "idp-device-flow").await
+        }
         Err(OidcError::Auth(e)) => internal(&e),
         Err(e) => refuse(StatusCode::FORBIDDEN, e.to_string()),
     }

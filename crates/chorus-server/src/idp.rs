@@ -3,14 +3,20 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context;
+use chorus_api::ApiState;
 use chorus_api::mode::{AuthMode, Deployment, ProxyTrust};
 use chorus_api::pairing::IdpDevice;
 use chorus_auth::at_idp::AtIdp;
 use chorus_auth::device_flow::DeviceTokens;
 use chorus_auth::oidc::{Oidc, OidcPolicy};
+use chorus_auth::roles::RoleGroups;
+use chorus_domain::time::UnixMs;
 use chorus_server::read_secret;
+use chorus_services::background::Job;
+use chorus_store::{Follows, Store};
 
 /// OpenID Connect login (`--auth-mode oidc` and `oidc-gated`).
 #[derive(Debug, clap::Args)]
@@ -32,6 +38,19 @@ pub(crate) struct OidcArgs {
     /// Members of this IdP group are chorus admins.
     #[arg(long, env = "CHORUS_OIDC_ADMIN_GROUP")]
     pub(crate) oidc_admin_group: Option<String>,
+    /// Members of this IdP group are guests: they stream and never see the library (docs/design/GUESTS.md). With
+    /// it, a new person in neither the admin nor the member group starts as a guest; who has an account already
+    /// stays what they are until a group says otherwise. Unset: groups make nobody a guest.
+    #[arg(long, env = "CHORUS_OIDC_GUEST_GROUP")]
+    pub(crate) oidc_guest_group: Option<String>,
+    /// Members of this IdP group share the library. Goes with --oidc-guest-group.
+    #[arg(long, env = "CHORUS_OIDC_MEMBER_GROUP")]
+    pub(crate) oidc_member_group: Option<String>,
+    /// With --oidc-guest-group, everybody signs in at the IdP again after this many days: that is when chorus hears
+    /// of a changed group, and that somebody is gone. Until they do, their browsers are signed out and their apps
+    /// wait; then the same apps go on. 0: never.
+    #[arg(long, env = "CHORUS_OIDC_SIGN_IN_AGAIN_DAYS", default_value_t = 7)]
+    pub(crate) oidc_sign_in_again_days: u32,
     /// Link a first OIDC login to an existing account with the same `preferred_username` (once
     /// per account). Off: a login whose name is taken is refused.
     #[arg(long, env = "CHORUS_OIDC_LINK_EXISTING")]
@@ -42,6 +61,20 @@ pub(crate) struct OidcArgs {
     pub(crate) oidc_device_client_id: String,
 }
 
+/// proxy-header only: what the groups in `Remote-Groups` decide.
+#[derive(Debug, clap::Args)]
+pub(crate) struct ProxyGroups {
+    /// proxy-header only: members of this `Remote-Groups` group are admins.
+    #[arg(long, env = "CHORUS_PROXY_ADMIN_GROUP")]
+    proxy_admin_group: Option<String>,
+    /// proxy-header only: members of this `Remote-Groups` group are guests, as with --oidc-guest-group.
+    #[arg(long, env = "CHORUS_PROXY_GUEST_GROUP")]
+    proxy_guest_group: Option<String>,
+    /// proxy-header only: members of this `Remote-Groups` group share the library. Goes with --proxy-guest-group.
+    #[arg(long, env = "CHORUS_PROXY_MEMBER_GROUP")]
+    proxy_member_group: Option<String>,
+}
+
 impl OidcArgs {
     /// The browser login and the IdP device flow (an OIDC mode needs both). Both are found at
     /// the IdP at first use and retried in the background, so chorus starts while the IdP is
@@ -50,10 +83,13 @@ impl OidcArgs {
         let issuer = self.oidc_issuer.context("an OIDC mode needs --oidc-issuer")?;
         let secret = self.oidc_client_secret_file.as_deref().map(read_secret).transpose()?;
         let redirect = format!("{}/auth/oidc/callback", self.public_url.trim_end_matches('/'));
+        let roles = roles(self.oidc_admin_group, self.oidc_member_group, self.oidc_guest_group)?;
+        let days = Some(self.oidc_sign_in_again_days).filter(|d| *d > 0 && roles.guest.is_some());
         let policy = OidcPolicy {
             allowed_group: self.oidc_allowed_group,
-            admin_group: self.oidc_admin_group,
+            roles,
             link_existing: self.oidc_link_existing,
+            sign_in_again: days.map(|d| Duration::from_secs(u64::from(d) * 86_400)),
         };
         let tokens = {
             let (issuer, client) = (issuer.clone(), self.oidc_device_client_id.clone());
@@ -86,7 +122,7 @@ pub(crate) fn deployment(
     mode: AuthMode,
     oidc: OidcArgs,
     trusted_proxies: Vec<std::net::IpAddr>,
-    admin_group: Option<String>,
+    proxy_groups: ProxyGroups,
 ) -> anyhow::Result<(Deployment, Option<IdpDevice>)> {
     Ok(match mode {
         AuthMode::Local => (Deployment::local(), None),
@@ -98,6 +134,75 @@ pub(crate) fn deployment(
             let (o, d) = oidc.at_idp()?;
             (Deployment::OidcGated(o), Some(d))
         }
-        AuthMode::ProxyHeader => (Deployment::ProxyHeader(ProxyTrust { trusted_proxies, admin_group }), None),
+        AuthMode::ProxyHeader => {
+            let g = proxy_groups;
+            let roles = roles(g.proxy_admin_group, g.proxy_member_group, g.proxy_guest_group)?;
+            (Deployment::ProxyHeader(ProxyTrust { trusted_proxies, roles }), None)
+        }
     })
+}
+
+/// The groups that give rights. A blank name (an empty variable in a compose file) is none.
+fn roles(admin: Option<String>, member: Option<String>, guest: Option<String>) -> anyhow::Result<RoleGroups> {
+    let named = |g: Option<String>| g.filter(|g| !g.trim().is_empty());
+    let (member, guest) = (named(member), named(guest));
+    anyhow::ensure!(
+        member.is_none() || guest.is_some(),
+        "a member group needs a guest group beside it: without one, everybody who signs in is a member"
+    );
+    Ok(RoleGroups { admin, member, guest })
+}
+
+/// Bring what the store remembers of people's groups in line with these settings, and make the job that asks them
+/// to sign in again, if they must.
+pub(crate) async fn follow_groups(
+    store: &Store,
+    deployment: &Deployment,
+    idp: Option<&IdpDevice>,
+) -> anyhow::Result<Option<Duration>> {
+    let (roles, again) = match (idp, deployment.proxy()) {
+        (Some(d), _) => (Some(&d.policy.roles), d.policy.sign_in_again.map(|every| (every, d.issuer.as_str()))),
+        (None, proxy) => (proxy.map(|p| &p.roles), None),
+    };
+    let follows = Follows {
+        admin: roles.is_some_and(|r| r.admin.is_some()),
+        guest: roles.is_some_and(|r| r.guest.is_some()),
+        again_at: again.map(|(_, issuer)| issuer),
+    };
+    let mut tx = store.write().await?;
+    tx.start_following(follows).await?;
+    tx.commit().await?;
+    Ok(again.map(|(after, _)| after))
+}
+
+/// Hourly: who last signed in at the IdP longer than `after` ago must do so again.
+pub(crate) fn signing_in_again(api: Arc<ApiState>, after: Duration) -> Job {
+    let after = i64::try_from(after.as_millis()).unwrap_or(i64::MAX);
+    Job::new("sign-ins that are due", Duration::from_secs(3600), move || {
+        let api = api.clone();
+        async move {
+            let before = UnixMs(chorus_services::scrobble::now().0.saturating_sub(after));
+            let paused = api.svc().accounts().pause_unseen(before).await?;
+            if !paused.is_empty() {
+                tracing::info!(people = paused.len(), "must sign in at the identity provider again");
+                // Open event sockets look at their rights again.
+                api.logouts.send_modify(|n| *n += 1);
+            }
+            Ok(false)
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_blank_group_is_none_and_a_member_group_needs_a_guest_group() {
+        let name = |g: &str| Some(g.to_owned());
+        let blank = roles(name("chorus-admin"), name(""), name(" ")).unwrap();
+        assert_eq!(blank, RoleGroups { admin: name("chorus-admin"), ..RoleGroups::default() });
+        assert!(roles(None, name("chorus-member"), None).is_err());
+        assert!(roles(None, name("chorus-member"), name("chorus-guest")).is_ok());
+    }
 }

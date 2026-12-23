@@ -74,12 +74,12 @@ use axum::routing::get;
 use chorus_auth::oidc::Oidc;
 use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, hash_api_key};
 use chorus_domain::scope::{RequiredScope, Scope, presets};
-use chorus_services::model::{DeviceRow, UserRow};
+use chorus_services::model::{DeviceRow, Says, UserRow};
 use chorus_services::transcode::Transcoder;
 use chorus_services::{Services, Store};
 pub use chorus_wire::error::ErrorBody;
 use chorus_wire::login::{Me, Via};
-use tracing::warn;
+use tracing::{info, warn};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -670,7 +670,7 @@ pub(crate) async fn principal(
 }
 
 /// The proxy's identity, mapped to an existing user (the proxy can't create accounts). Admin
-/// follows `Remote-Groups` when an admin group is configured. Only mode `proxy-header` has one.
+/// follows `Remote-Groups` when an admin group is configured, and so does who is a guest. Only mode `proxy-header` has one.
 async fn proxy_principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpAddr>) -> Result<Principal, ApiError> {
     let Some(trust) = state.deployment.proxy() else { return Err(ApiError::Unauthenticated) };
     let Some(id) = trust.identity(peer, headers) else { return Err(ApiError::Unauthenticated) };
@@ -686,8 +686,23 @@ async fn proxy_principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpA
         warn!(user = %id.user, "the proxy authenticated a disabled user; refused");
         return Err(ApiError::Unauthenticated);
     }
-    if let Some(g) = &trust.admin_group {
-        user.is_admin = id.groups.iter().any(|x| x == g);
+    let says = trust.roles.says(Some(&id.groups)).unwrap_or_default();
+    let stored_admin = user.is_admin;
+    if let Some(admin) = says.admin {
+        user.is_admin = admin;
+    }
+    let guest = !user.is_admin && says.guest.unwrap_or(user.standing.is_guest());
+    if trust.roles.guest.is_some() && guest != user.standing.is_guest() {
+        // Stored, unlike the admin role: their apps don't come through the proxy and must follow, too.
+        let says = Says { admin: (guest && stored_admin).then_some(false), guest: Some(guest) };
+        let followed = state.svc().accounts().follow_groups(user.id, says).await.map_err(|e| {
+            warn!(error = %e, "could not follow the proxy's groups");
+            ApiError::Internal
+        })?;
+        let Some(followed) = followed else { return Err(ApiError::Unauthenticated) };
+        info!(user = %user.name, guest, "rights updated from the proxy's groups");
+        (user.standing, user.curator) = (followed.standing, followed.curator);
+        login::rights_changed(state, user.id, followed.became_guest).await;
     }
     Ok(Principal::Proxy(user))
 }

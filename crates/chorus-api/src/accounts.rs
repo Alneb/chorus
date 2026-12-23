@@ -394,6 +394,9 @@ pub async fn users(State(state): State<Arc<ApiState>>, _: Authed<AdminScope>) ->
                 devices: s.live_devices,
                 created_at: UnixMs(s.created_ms),
                 erase_at: s.erase_at,
+                admin_by_group: s.says.admin,
+                guest_by_group: s.says.guest,
+                signs_in_again: s.paused,
             })
             .collect(),
     ))
@@ -434,6 +437,9 @@ pub async fn create_user(
         devices: 0,
         created_at: UnixMs(crate::now_ms()),
         erase_at: None,
+        admin_by_group: None,
+        guest_by_group: None,
+        signs_in_again: false,
     };
     Ok((StatusCode::CREATED, Json(dto)))
 }

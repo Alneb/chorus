@@ -10,6 +10,7 @@ use axum::http::{Request, StatusCode, header};
 use chorus_api::mode::{Deployment, ProxyTrust};
 use chorus_api::router;
 use chorus_auth::password::{LoginLimiter, PasswordLogins, hash_password};
+use chorus_auth::roles::RoleGroups;
 use chorus_store::Store;
 use common::{call, from_peer, state, store};
 use serde_json::{Value, json};
@@ -101,7 +102,7 @@ async fn repeated_failures_are_rate_limited_per_username_and_peer() {
 
 #[tokio::test]
 async fn password_routes_answer_404_outside_local_mode() {
-    let trust = ProxyTrust { trusted_proxies: vec!["10.0.0.2".parse().unwrap()], admin_group: None };
+    let trust = ProxyTrust { trusted_proxies: vec!["10.0.0.2".parse().unwrap()], roles: RoleGroups::default() };
     for deployment in
         [Deployment::OidcGated(common::fake_oidc("http://127.0.0.1:4533").await.into()), Deployment::ProxyHeader(trust)]
     {

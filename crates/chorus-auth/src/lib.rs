@@ -29,6 +29,7 @@ pub mod oidc;
 pub mod pairing;
 pub mod password;
 pub mod return_to;
+pub mod roles;
 pub mod seal;
 
 use base64::Engine as _;

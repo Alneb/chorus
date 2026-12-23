@@ -329,7 +329,7 @@ async fn a_deleted_account_can_be_brought_back() {
     w.web("PUT", &format!("/api/admin/users/{}/password", guest.uid), &w.admin, Some(json!({"password": pw}))).await;
     assert_eq!(w.web("POST", "/api/playlists", &w.guest, Some(json!({"name": "Kept"}))).await.0, StatusCode::CREATED);
     let at = |user: chorus_domain::id::UserUid| format!("/api/admin/users/{user}");
-    let restore = format!("{}/restore", at(guest.uid));
+    let restore = format!("/api/admin/users/{}/restore", guest.uid);
     let row = async || {
         let (_, users) = w.web("GET", "/api/admin/users", &w.admin, None).await;
         users.as_array().unwrap().iter().find(|u| u["name"] == "guest").unwrap().clone()

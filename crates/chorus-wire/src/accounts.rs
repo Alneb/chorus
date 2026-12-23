@@ -115,6 +115,17 @@ pub struct UserDto {
     /// then it can be brought back.
     #[serde(default)]
     pub erase_at: Option<UnixMs>,
+    /// Their groups at the identity provider decided `admin` at the last sign-in, and do so again at the next:
+    /// what is set here lasts until then. `null`: no group decides it.
+    #[serde(default)]
+    pub admin_by_group: Option<bool>,
+    /// The same for `guest`.
+    #[serde(default)]
+    pub guest_by_group: Option<bool>,
+    /// They haven't signed in at the identity provider for longer than this server allows: their apps are
+    /// refused until they do.
+    #[serde(default)]
+    pub signs_in_again: bool,
 }
 
 /// `PUT /api/admin/users/{user}/disabled`.

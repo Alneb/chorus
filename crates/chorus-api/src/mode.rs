@@ -23,6 +23,7 @@ use std::sync::Arc;
 use chorus_auth::at_idp::AtIdp;
 use chorus_auth::oidc::Oidc;
 use chorus_auth::password::PasswordLogins;
+use chorus_auth::roles::RoleGroups;
 pub use chorus_domain::login::{AuthMode, LoginMethod};
 use tracing::warn;
 
@@ -31,8 +32,8 @@ use tracing::warn;
 pub struct ProxyTrust {
     /// Peers allowed to assert `Remote-User` (the proxy's address as chorus sees it).
     pub trusted_proxies: Vec<IpAddr>,
-    /// Members of this group (from `Remote-Groups`) are admins.
-    pub admin_group: Option<String>,
+    /// What the groups in `Remote-Groups` decide.
+    pub roles: RoleGroups,
 }
 
 /// What a trusted proxy asserted.
@@ -157,7 +158,7 @@ mod tests {
     #[test]
     fn only_trusted_same_site_proxies_are_believed() {
         let proxy: IpAddr = "10.0.0.2".parse().unwrap();
-        let trust = ProxyTrust { trusted_proxies: vec![proxy], admin_group: Some("admins".into()) };
+        let trust = ProxyTrust { trusted_proxies: vec![proxy], roles: RoleGroups::default() };
         let h = headers(&[("remote-user", "owner"), ("remote-groups", "music, admins")]);
         let id = trust.identity(Some(proxy), &h).unwrap();
         assert_eq!(id.user, "owner");

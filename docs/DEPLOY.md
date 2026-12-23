@@ -166,9 +166,94 @@ another machine: scan by hand there.
 | `oidc-gated` | the same, with chorus behind a forward-auth gate; app routes stay open to device keys | as `oidc` |
 | `proxy-header` | a trusted reverse proxy sending `Remote-User` | `--trusted-proxy` |
 
-`--oidc-allowed-group` and `--oidc-admin-group` map provider groups to access and admin rights.
+Groups at the provider can give access and rights; [Friends and family](#friends-and-family-with-lldap-and-authelia)
+has the steps.
 Behind a reverse proxy, pass its address with `--forwarded-for-from` so login limits see the real
 client address. Serve chorus over HTTPS; `--insecure-cookies` is for local development only.
+
+### Friends and family, with LLDAP and Authelia
+
+chorus reads groups from the sign-in service and needs no directory of its own: LLDAP holds people and groups,
+Authelia signs people in and names their groups to chorus.
+
+| Setting | Members of that group | Example |
+|---|---|---|
+| `CHORUS_OIDC_ADMIN_GROUP` | run the server and share the library | `chorus-admin` |
+| `CHORUS_OIDC_MEMBER_GROUP` | share the library | `chorus-member` |
+| `CHORUS_OIDC_GUEST_GROUP` | are guests: they stream and never see the library ([GUESTS](design/GUESTS.md)) | `chorus-guest` |
+| `CHORUS_OIDC_ALLOWED_GROUP` | may sign in at all; unset: everybody the service lets in | |
+
+**The guest group is what turns this on.** Without it, all is as before: everybody who signs in and isn't an
+administrator shares the library. With it, groups are read at each sign-in: admin counts more than guest, and guest
+more than member. **A new person in none of the three starts as a guest.** An account that is there already and in
+none of them stays what it is.
+
+The steps:
+
+1. **LLDAP.** Make the groups `chorus-admin`, `chorus-member` and `chorus-guest`. Put your own accounts into the first
+   two: once an admin group is set, whoever isn't in it stops being an administrator at their next sign-in.
+2. **Authelia, people.** Point `authentication_backend.ldap` at LLDAP (`implementation: 'lldap'`), with a service
+   account that may read people and groups. If you had a users file before, read
+   [Moving to LLDAP](#moving-authelia-from-a-users-file-to-lldap) first.
+3. **Authelia, chorus.** The client needs the `groups` scope; chorus asks for `openid profile groups`. Nothing more:
+   what Authelia (4.39 and later) leaves out of the ID token, chorus reads from its userinfo endpoint.
+
+   ```yaml
+   identity_providers:
+     oidc:
+       clients:
+         - client_id: chorus
+           client_name: chorus
+           client_secret: '<the hash of the secret>'
+           authorization_policy: two_factor      # or one_factor, or a policy of yours that denies others
+           redirect_uris: [https://music.example.org/auth/oidc/callback]
+           scopes: [openid, profile, groups]
+           consent_mode: implicit                # no question at each sign-in
+   ```
+4. **chorus.** Add the settings and restart:
+
+   ```sh
+   CHORUS_OIDC_ADMIN_GROUP=chorus-admin
+   CHORUS_OIDC_MEMBER_GROUP=chorus-member
+   CHORUS_OIDC_GUEST_GROUP=chorus-guest
+   ```
+5. **Look.** Sign out and in with your own account. Settings → Server → People says "by their group at the sign-in
+   service" beside everybody whose rights a group decided.
+
+**To add a friend:** make their account in LLDAP, put it into `chorus-guest`, and send them chorus's address. Their
+account in chorus appears when they first sign in. If other people have accounts in your LLDAP who should not use
+chorus at all, deny them in Authelia's policy for this client, or put everybody who may into one more group and name
+it in `CHORUS_OIDC_ALLOWED_GROUP`: guests need to be in it, too.
+
+**When a group changes, or somebody is removed.** chorus hears of it when the person signs in; a sign-in counts at
+once for all their browsers, apps and app tokens. So with a guest group **everybody signs in anew every 7 days**
+(`CHORUS_OIDC_SIGN_IN_AGAIN_DAYS`; 0 turns it off). After that their browsers are signed out and their apps wait,
+within the hour. Signing in in a browser lets the same apps go on; nothing needs setting up again. If Authelia still
+remembers the person, it is one click. Somebody removed from LLDAP can't sign in any more, so everything of theirs
+stops after 7 days at the latest, and also when Authelia is down for that long. To stop somebody **now**: People →
+Lock out, or Make them a guest (that one lasts if their group says the same).
+
+Accounts chorus made itself (`chorusd user add`) and that never signed in through Authelia are not touched by any of
+this.
+
+**Mode `proxy-header`** has the same groups as `--proxy-admin-group`, `--proxy-member-group` and
+`--proxy-guest-group`, read from `Remote-Groups` with every request. The proxy makes no accounts, so make a friend's
+with `chorusd user add <name>` and `chorusd user guest <name>` before you give them the address. Apps don't come through the
+proxy and nobody signs in again there: lock out by hand whom you remove.
+
+#### Moving Authelia from a users file to LLDAP
+
+chorus knows a person by the `sub` Authelia sends, not by name. Authelia keeps it in **its own database**, as a random
+id for each user name. It therefore stays the same when people move to LLDAP, if the database is kept and the user
+name is spelt the same, capitals included. This is read from Authelia's source (4.39.28); its documentation
+only promises that `iss` and `sub` stay. Before inviting anybody:
+
+1. Save the ids: `authelia storage user identifiers export --file before.yml`.
+2. Switch to LLDAP and sign in to chorus with each account that was there before.
+3. Export again and compare: no name you had may have a second line. In chorus, People must show no new account.
+
+If an id did change, chorus does not give the account to the new one: with the same name the sign-in is refused, and
+the log says that the name is taken. Then put the old id back (`authelia storage user identifiers import`).
 
 ### Apps behind a login gate
 

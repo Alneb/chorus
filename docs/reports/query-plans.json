@@ -45,12 +45,6 @@
   ],
   "query": "WITH wish AS ( SELECT g.recording_id, l.title, l.artist, g.others, COUNT(*) AS n FROM text_guess g JOIN listen l ON l.user_id = g.user_id AND l.messy_key = g.messy_key GROUP BY g.user_id, g.messy_key UNION ALL SELECT k.recording_id, l.title, l.artist, NULL, COUNT(*) FROM listen_link k JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key GROUP BY k.user_id, k.messy_key UNION ALL SELECT g.recording_id, json_extract(e.hints, '$.title'), json_extract(e.hints, '$.artist'), g.others, 0 FROM entry_guess g JOIN playlist_entry e ON e.id = g.entry_id UNION ALL SELECT e.recording_id, json_extract(e.hints, '$.title'), json_extract(e.hints, '$.artist'), NULL, 0 FROM playlist_entry e WHERE e.recording_id IS NOT NULL) SELECT c.provider AS \"provider!: String\", c.provider_ref AS \"key!: String\", a.text AS \"title!: String\", p.credited_as AS \"artist!: String\", r.duration_ms, w.title AS \"wanted_title!: String\", w.artist AS \"wanted_artist!: String\", w.others AS \"others?: String\" FROM wish w JOIN recording r ON r.id = w.recording_id JOIN copy c ON c.recording_id = r.id JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1 JOIN artist_credit_part p ON p.credit_id = r.credit_id WHERE r.mbid IS NULL AND r.owned = 0 AND c.kind = 'remote' AND c.provider <> 'bandcamp' AND w.title IS NOT NULL AND w.artist IS NOT NULL AND (SELECT COUNT(*) FROM copy o WHERE o.recording_id = r.id) = 1 AND (SELECT COUNT(*) FROM artist_credit_part o WHERE o.credit_id = r.credit_id) = 1 AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = r.id) ORDER BY w.n DESC, c.id, w.title, w.artist"
  },
- "0ca66257141e": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT j.id AS \"id!: i64\", j.account_id, j.body, j.version, j.state, j.attempts, j.next_at, j.last_error, j.reason, j.updated_at, a.generation FROM sink_job j JOIN scrobble_account a ON a.id = j.account_id WHERE j.protocol = ?1 AND a.enabled = 1 AND j.state = 'pending' AND j.next_at <= ?2 ORDER BY j.id LIMIT ?3"
- },
  "0d645ec4f08c": {
   "plan": [
    "scan release by an index"
@@ -228,12 +222,6 @@
    "sort"
   ],
   "query": "SELECT date_year, date_month, date_day FROM release WHERE release_group_id = ? AND date_year IS NOT NULL ORDER BY date_year, ifnull(date_month, 13), ifnull(date_day, 32) LIMIT 1"
- },
- "2ddb769128f8": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes, d.legacy_login AS legacy, d.generation, d.created_at AS created, d.last_seen_at AS last_seen, d.revoked_at AS revoked FROM device d JOIN user u ON u.id = d.user_id ORDER BY u.name, d.id"
  },
  "2fb1b946ab9c": {
   "plan": [
@@ -478,6 +466,12 @@
    "sort"
   ],
   "query": "SELECT d.path AS \"dir!: String\", f.path AS \"path!: String\" FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id JOIN track t ON t.id = c.track_id WHERE t.release_id = ? ORDER BY f.id LIMIT 1"
+ },
+ "66ab5dcd6017": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, (u.disabled_at IS NOT NULL OR u.paused_at IS NOT NULL) AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes, d.legacy_login AS legacy, d.generation, d.created_at AS created, d.last_seen_at AS last_seen, d.revoked_at AS revoked FROM device d JOIN user u ON u.id = d.user_id WHERE u.name = ? COLLATE NOCASE AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL AND u.paused_at IS NULL ORDER BY d.id"
  },
  "672d0c2d52dd": {
   "plan": [
@@ -729,6 +723,12 @@
   ],
   "query": "UPDATE release_group SET default_pinned = 1, default_release_id = (SELECT release_id FROM release_alias WHERE text = 'Untrue (Deluxe)')"
  },
+ "9e1036e9ff92": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, (u.disabled_at IS NOT NULL OR u.paused_at IS NOT NULL) AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes, d.legacy_login AS legacy, d.generation, d.created_at AS created, d.last_seen_at AS last_seen, d.revoked_at AS revoked FROM device d JOIN user u ON u.id = d.user_id WHERE d.user_id = ? ORDER BY d.id"
+ },
  "9ea4952c1c72": {
   "plan": [
    "scan artist",
@@ -743,12 +743,6 @@
    "unreadable: no such column: g.default_release_id"
   ],
   "query": "SELECT g.id AS \"id!: i64\", g.uuid AS \"uid!: String\", g.mbid, g.credit_id AS \"credit!: i64\", g.primary_type, g.secondary_types AS \"secondary!: String\", g.default_release_id AS \"default_id?: i64\", dr.uuid AS \"default_uid?: String\", g.default_pinned AS \"pinned!: i64\", g.created_at AS \"added!: i64\", (SELECT ra.text FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1 WHERE r.release_group_id = g.id ORDER BY (r.id = g.default_release_id) DESC, r.id LIMIT 1) AS \"title!: String\", ifnull(CAST(substr(g.first_date, 1, 4) AS INTEGER), (SELECT MIN(r.date_year) FROM release r WHERE r.release_group_id = g.id)) AS \"first_year?: i64\", (SELECT COUNT(*) FROM release r WHERE r.release_group_id = g.id AND (?2 OR r.hidden = 0)) AS \"editions!: i64\", NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.hidden = 0) AS \"hidden!: bool\", EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.owned = 1) AS \"owned!: bool\" FROM release_group g LEFT JOIN release dr ON dr.id = g.default_release_id WHERE g.id IN (SELECT value FROM json_each(?1))"
- },
- "a149c5c33aa9": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes, d.legacy_login AS legacy, d.generation, d.created_at AS created, d.last_seen_at AS last_seen, d.revoked_at AS revoked FROM device d JOIN user u ON u.id = d.user_id WHERE u.name = ? COLLATE NOCASE AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL ORDER BY d.id"
  },
  "a29af2168c01": {
   "plan": [
@@ -934,11 +928,11 @@
   ],
   "query": "SELECT p.artist_id AS \"artist!: i64\", r.release_group_id AS \"group!: i64\" FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id WHERE p.artist_id IN (SELECT value FROM json_each(?1)) GROUP BY p.artist_id, r.release_group_id ORDER BY p.artist_id, MIN(r.date_year) IS NULL, MIN(r.date_year), r.release_group_id"
  },
- "c2f15b3499d1": {
+ "c2b0fcd8de2e": {
   "plan": [
    "sort"
   ],
-  "query": "SELECT o.listen_id AS \"id!: i64\", o.account_id, o.state, o.attempts, o.next_at, o.last_error, o.reason, o.updated_at, l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, l.page, l.service, a.generation FROM outbox o JOIN listen l ON l.id = o.listen_id JOIN scrobble_account a ON a.id = o.account_id WHERE a.protocol = ?1 AND a.enabled = 1 AND o.state = 'pending' AND o.next_at <= ?2 AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = o.listen_id AND k.account_id = o.account_id) ORDER BY l.listened_at, l.id LIMIT ?3"
+  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, (u.disabled_at IS NOT NULL OR u.paused_at IS NOT NULL) AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes, d.legacy_login AS legacy, d.generation, d.created_at AS created, d.last_seen_at AS last_seen, d.revoked_at AS revoked FROM device d JOIN user u ON u.id = d.user_id ORDER BY u.name, d.id"
  },
  "c536718a0fcc": {
   "plan": [
@@ -1017,12 +1011,6 @@
   ],
   "query": "DELETE FROM release_group WHERE NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = release_group.id)"
  },
- "d196403eb284": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation, u.created_at, u.password_hash IS NOT NULL AS \"has_password!: bool\", (SELECT COUNT(*) FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS \"live!: i64\" FROM user u ORDER BY u.name"
- },
  "d1ba860f1a5b": {
   "plan": [
    "sort"
@@ -1047,17 +1035,17 @@
   ],
   "query": "SELECT g.id AS \"id!: i64\", g.uuid AS \"uuid!: String\", g.mbid, (SELECT a.text FROM release r JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1 WHERE r.release_group_id = g.id ORDER BY r.id = g.default_release_id DESC, r.id LIMIT 1) AS \"title?: String\", (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = g.credit_id) AS \"artists!: String\", (SELECT json_group_array(t.recording_id) FROM release r JOIN track t ON t.release_id = r.id WHERE r.release_group_id = g.id) AS \"recordings!: String\" FROM release_group g ORDER BY g.id"
  },
- "d408857a77ba": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes, d.legacy_login AS legacy, d.generation, d.created_at AS created, d.last_seen_at AS last_seen, d.revoked_at AS revoked FROM device d JOIN user u ON u.id = d.user_id WHERE d.user_id = ? ORDER BY d.id"
- },
  "d45a39133bdb": {
   "plan": [
    "sort"
   ],
   "query": "SELECT recording_id AS \"r!: i64\", release_id AS \"e?: i64\", copy_id AS \"c!: i64\" FROM copy_preference WHERE user_id = ? ORDER BY rowid"
+ },
+ "d5ff32d170f4": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation, u.created_at, u.erase_at, u.said_admin AS \"said_admin: bool\", u.said_guest AS \"said_guest: bool\", u.paused_at IS NOT NULL AS \"paused!: bool\", u.password_hash IS NOT NULL AS \"has_password!: bool\", (SELECT COUNT(*) FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS \"live!: i64\" FROM user u ORDER BY u.name"
  },
  "d738ffd8e94d": {
   "plan": [
@@ -1177,6 +1165,12 @@
   ],
   "query": "UPDATE release SET owned = 1 - owned WHERE owned <> EXISTS (SELECT 1 FROM track t JOIN copy c ON c.track_id = t.id JOIN recording r ON r.id = t.recording_id WHERE t.release_id = release.id AND c.kind = 'local' AND c.status = 'present' AND (r.hidden = 0 OR release.hidden = 1)) RETURNING id AS \"id!: i64\", owned AS \"owned!: bool\""
  },
+ "ede93f7f9979": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT j.id AS \"id!: i64\", j.account_id, j.body, j.version, j.state, j.attempts, j.next_at, j.last_error, j.reason, j.updated_at, a.generation FROM sink_job j JOIN scrobble_account a ON a.id = j.account_id JOIN user u ON u.id = a.user_id AND u.disabled_at IS NULL WHERE j.protocol = ?1 AND a.enabled = 1 AND j.state = 'pending' AND j.next_at <= ?2 ORDER BY j.id LIMIT ?3"
+ },
  "edecf495ef70": {
   "plan": [
    "scan claim"
@@ -1200,6 +1194,12 @@
    "scan outbox by an index"
   ],
   "query": "UPDATE outbox SET last_error = ?"
+ },
+ "f14347feafd5": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT o.listen_id AS \"id!: i64\", o.account_id, o.state, o.attempts, o.next_at, o.last_error, o.reason, o.updated_at, l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, l.page, l.service, a.generation FROM outbox o JOIN listen l ON l.id = o.listen_id JOIN scrobble_account a ON a.id = o.account_id JOIN user u ON u.id = a.user_id AND u.disabled_at IS NULL WHERE a.protocol = ?1 AND a.enabled = 1 AND o.state = 'pending' AND o.next_at <= ?2 AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = o.listen_id AND k.account_id = o.account_id) ORDER BY l.listened_at, l.id LIMIT ?3"
  },
  "f18147a6a43c": {
   "plan": [

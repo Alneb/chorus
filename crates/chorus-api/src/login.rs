@@ -16,10 +16,11 @@ use crate::extract::Query;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
-use chorus_auth::oidc::Login;
+use chorus_auth::oidc::{Login, Resolved};
 use chorus_auth::password::LoginRefusal;
 use chorus_auth::return_to::ReturnTo;
 use chorus_auth::{AuthError, SESSION_TTL_MS, app_password, hash_api_key, new_session_token};
+use chorus_domain::id::UserId;
 use chorus_services::model::{SessionMethod, UserRow};
 use chorus_wire::login::{AuthMethods, NewDeviceKey, PasswordLogin, TokenRequest};
 use serde::Deserialize;
@@ -174,7 +175,7 @@ pub async fn oidc_callback(
         }
     };
     let user = match state.svc().accounts().resolve_oidc_user(&oidc.policy, &identity).await {
-        Ok(u) => u,
+        Ok(r) => signed_in(&state, r).await,
         Err(e) => {
             warn!(error = %e, subject = %identity.subject, "OIDC identity refused");
             return oidc_refused(
@@ -194,6 +195,23 @@ pub async fn oidc_callback(
     resp.headers_mut().append(header::SET_COOKIE, session);
     resp.headers_mut().append(header::SET_COOKIE, clear);
     resp
+}
+
+/// Carry out what a sign-in at the IdP changed; who signed in.
+pub(crate) async fn signed_in(state: &ApiState, r: Resolved) -> UserRow {
+    if r.changed {
+        rights_changed(state, r.user.id, r.became_guest).await;
+    }
+    r.user
+}
+
+/// Somebody's rights are other ones now. A new guest's queue holds the library's songs, which play nothing for
+/// them any more; open event sockets look at their rights again.
+pub(crate) async fn rights_changed(state: &ApiState, user: UserId, became_guest: bool) {
+    if became_guest && crate::queue::empty(state, user).await.is_err() {
+        warn!(user = user.raw(), "could not empty a new guest's queue");
+    }
+    state.logouts.send_modify(|n| *n += 1);
 }
 
 pub(crate) async fn start_session(

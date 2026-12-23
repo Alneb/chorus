@@ -206,9 +206,8 @@ struct ServeArgs {
     /// proxy-header only: address of the proxy allowed to send `Remote-User` (repeatable).
     #[arg(long = "trusted-proxy", env = "CHORUS_TRUSTED_PROXIES", value_delimiter = ',')]
     trusted_proxies: Vec<std::net::IpAddr>,
-    /// proxy-header only: members of this `Remote-Groups` group are admins.
-    #[arg(long, env = "CHORUS_PROXY_ADMIN_GROUP")]
-    proxy_admin_group: Option<String>,
+    #[command(flatten)]
+    proxy_groups: idp::ProxyGroups,
     /// Any mode: address of a reverse proxy whose `X-Forwarded-For` names the client (repeatable),
     /// for the pairing and password-login limits and the approval page. In proxy-header the
     /// --trusted-proxy addresses count too (docs/design/AUTH.md §"Client address").
@@ -326,7 +325,7 @@ async fn serve(
         found_by,
         auth_mode,
         trusted_proxies,
-        proxy_admin_group,
+        proxy_groups,
         forwarded_for_from,
         outbox_interval_secs,
         playlist_sync_secs,
@@ -375,7 +374,8 @@ async fn serve(
     let metadata = sources.all(store, mb_client.clone(), &musicbrainz.agent(), art.clone(), &ears).await?;
     let public_url = oidc.public_url.clone();
     let told = found_by.jellyfin_discovery.then(|| format!("{}/jellyfin", public_url.trim_end_matches('/')));
-    let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group)?;
+    let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_groups)?;
+    let sign_in_again = idp::follow_groups(store, &deployment, idp_device.as_ref()).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
     let lyrics = chorus_server::lyrics::OnDemand { store: store.clone(), lookup: lrclib_client.clone() };
     let sealer = || ServerKey::load_or_create(&key_file).map(|k| chorus_auth::seal::Sealer::for_sinks(&k));
@@ -411,6 +411,7 @@ async fn serve(
         chorus_server::discover::background(&api, db, metadata.clone(), &key_file, sources.similar_artists)?;
     let mut sweeps = metadata_sweeps(&scrobbles, mb_client, metadata, musicbrainz, sources);
     sweeps.extend(discovering.into_iter().chain(measuring).chain(hearing.sweep(store, &ears)));
+    sweeps.extend(sign_in_again.map(|after| idp::signing_in_again(api.clone(), after)));
     let beside = Beside::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watching.watch);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
@@ -850,6 +851,7 @@ async fn list_users(store: &Store) -> anyhow::Result<()> {
         let state = match (u.erase_at, u.user.disabled) {
             (Some(_), _) => "deleted",
             (None, true) => "disabled",
+            (None, false) if u.paused => "signs in",
             (None, false) => "enabled",
         };
         println!("{}  {:<16} {:<5} {:<8} {} device(s)", u.user.uid, u.user.name, role, state, u.live_devices);

@@ -7,7 +7,8 @@ updates.** Gap [G-442]. The owner's words (2026-12-15): "i dont want to give my 
 ## What a guest is
 An account on the same server that searches, streams, and keeps playlists, loves, a queue and a
 history of its own. It never learns what the owner has, and nothing it does writes a file to the
-library. An admin makes it a guest; admin, curator and guest exclude each other.
+library. An admin makes it a guest, or a group at the sign-in service does (`CHORUS_OIDC_GUEST_GROUP`, [AUTH](AUTH.md)
+§Groups, [DEPLOY](../DEPLOY.md)); admin, curator and guest exclude each other.
 
 ## Refused unless opened
 Every operation checks its rights in one extractor, `Authed<Scope>`. For a guest it answers 403,

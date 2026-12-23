@@ -33348,6 +33348,13 @@
           "admin": {
             "type": "boolean"
           },
+          "admin_by_group": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Their groups at the identity provider decided `admin` at the last sign-in, and do so again at the next:\nwhat is set here lasts until then. `null`: no group decides it."
+          },
           "created_at": {
             "$ref": "#/components/schemas/UnixMs"
           },
@@ -33380,6 +33387,13 @@
             "type": "boolean",
             "description": "Streams and keeps lists of its own, and never sees the library."
           },
+          "guest_by_group": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The same for `guest`."
+          },
           "has_password": {
             "type": "boolean",
             "description": "A local password is set (it only signs in with auth mode `local`)."
@@ -33389,6 +33403,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "signs_in_again": {
+            "type": "boolean",
+            "description": "They haven't signed in at the identity provider for longer than this server allows: their apps are\nrefused until they do."
           }
         }
       },
