@@ -115,9 +115,11 @@ impl Api {
         year: u16,
         month: Option<u8>,
         utc_offset_minutes: i32,
+        families: bool,
     ) -> Result<ListenRecap, Failure> {
         let mut query = vec![("year", year.to_string()), ("utc_offset_minutes", utc_offset_minutes.to_string())];
         query.extend(month.map(|m| ("month", m.to_string())));
+        query.extend(families.then(|| ("families", "true".to_owned())));
         self.with_query::<(), _>(Method::GET, "api/listens/recap", &query, None).await
     }
 

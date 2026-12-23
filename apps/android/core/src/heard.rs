@@ -166,9 +166,10 @@ impl Chorus {
         year: u16,
         month: Option<u8>,
         utc_offset_minutes: i32,
+        families: bool,
     ) -> Result<Recap, Trouble> {
         let live = self.signed_in()?;
-        self.on_core(async move { Box::pin(recap(&live, year, month, utc_offset_minutes)).await }).await
+        self.on_core(async move { Box::pin(recap(&live, year, month, utc_offset_minutes, families)).await }).await
     }
 }
 
@@ -332,8 +333,15 @@ fn song(shelf: &Shelf, h: HeardSong) -> Ranked {
     }
 }
 
-async fn recap(live: &Live, year: u16, month: Option<u8>, utc_offset_minutes: i32) -> Result<Recap, Trouble> {
-    let r = live.session.client.api().listen_recap(year, month, utc_offset_minutes).await.map_err(Trouble::of)?;
+async fn recap(
+    live: &Live,
+    year: u16,
+    month: Option<u8>,
+    utc_offset_minutes: i32,
+    families: bool,
+) -> Result<Recap, Trouble> {
+    let r =
+        live.session.client.api().listen_recap(year, month, utc_offset_minutes, families).await.map_err(Trouble::of)?;
     live.know(r.songs.iter().map(|h| h.track.clone()));
     let shelf = live.shelf();
     Ok(Recap {

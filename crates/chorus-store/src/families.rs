@@ -222,5 +222,9 @@ mod tests {
             .map(|f| (f.heard.item.name, f.heard.plays, f.with))
             .collect();
         assert_eq!(told, [("Burial".to_owned(), 4, vec!["Kode9".to_owned()]), ("Actress".to_owned(), 3, vec![])]);
+
+        let year = crate::RecapQuery { year: 2023, month: None, utc_offset_minutes: 0, most: 1, families: true };
+        let told = store.recap(user, year).await.unwrap().artists;
+        assert_eq!((told[0].heard.plays, told[0].with.as_slice()), (4, ["Kode9".to_owned()].as_slice()));
     }
 }

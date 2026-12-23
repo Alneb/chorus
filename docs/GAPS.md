@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 63 | 9 | 0 | 72 |
 | B: discovery (M8 stream tier) | 31 | 18 | 12 | 61 |
 | C: TUI (rest of M3) | 49 | 11 | 9 | 69 |
-| D: web (M6) | 42 | 8 | 3 | 53 |
+| D: web (M6) | 43 | 7 | 3 | 53 |
 | E: clean and complete (M4 + M5) | 25 | 19 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 13 | 10 | 25 | 48 |
-| **all** | 223 | 75 | 65 | 363 |
+| **all** | 224 | 74 | 65 | 363 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 45 | 11 | 5 | 61 |
 | M4 | 27 | 11 | 8 | 46 |
 | M5 | 4 | 10 | 7 | 21 |
-| M6 | 37 | 8 | 3 | 48 |
+| M6 | 38 | 7 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 29 | 17 | 13 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
@@ -291,7 +291,7 @@ would belong to.
 | G-225 | missing | M3 | C | The client-core audit: move what every client needs out of the TUI into client-core (REFACTOR-tui-into-core.md), extend the TUI-uses-only-core check (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
 | G-226 | done | M3 | C | TUI Library control: filters (loved, rated, format, added) and the Library's sort options ahead of G-118 (owner, 2026-12-11: "the library needs more control") **Built (session 016):** `ReleaseGroupDto.added_at` (release_group.created_at), client-core `arrange` (`Filter`: loved, rated, starred, lossless, lossy, added in 30 days; `Sort`: name, recently added, newest release; `Library::arranged`), TUI `v`/`O` on the Library (header says the arrangement), render test `library_control` | [TUI](design/TUI.md) |
 | G-227 | done | M2 | A | YouTube Music listening history import from Google Takeout (owner, session 009: receiving YouTube Music and Spotify plays "is important"; only the `import_source` value existed) **Done (2026-12-22):** the zip or its JSON, in any language; not yet tried on a real export | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
-| G-228 | partial | M6 | D | Wrapped (monthly and yearly, shareable cards) and the artist-family stats toggle (owner, sessions 001 and 005: "full stats + Wrapped"; family stats separate with a toggle) **Built (2026-12-22):** "Your 2026" on the web (Statistics → Your year) and the phone (History → Your year): any year or month, sums, the most played, artists met, the busiest day, the longest run of days; and a picture to share (the web draws one, the phone shares its page). **(2026-12-23)** The statistics can count bands with the same members together. Left: the same in "Your year". | [AUDIT](history/AUDIT-owner-requests.md) |
+| G-228 | done | M6 | D | Wrapped (monthly and yearly, shareable cards) and the artist-family stats toggle (owner, sessions 001 and 005: "full stats + Wrapped"; family stats separate with a toggle) **Built (2026-12-22):** "Your 2026" on the web (Statistics → Your year) and the phone (History → Your year): any year or month, sums, the most played, artists met, the busiest day, the longest run of days; and a picture to share (the web draws one, the phone shares its page). **(2026-12-23)** The statistics and "Your year" can count bands with the same members together (`crates/chorus-store/src/families.rs`). | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-229 | missing | M5 | E | The organiser AI: the learned confidence scorer (MusicBrainz-dump pairs extracted once on the laptop, synthetic transcodes, review decisions as labels, a hand-labelled holdout) and the local LLM for messy filenames on the homeserver after a benchmark (owner, session 005) | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-230 | missing | M5 | E | slskd/Soulseek as a lossless acquisition source (owner, session 001: "slskd, everything") | [AUDIT](history/AUDIT-owner-requests.md) |
 | G-231 | done | M6 | D | chorusd serves the built web UI, so the `/pair` approval page is reachable without a separate web server (open since session 004) **Built (2026-12-12): `chorusd --web DIR` / `CHORUS_WEB`, in the image by default; strict content security policy** | [AUDIT](history/AUDIT-owner-requests.md) |
