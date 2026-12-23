@@ -13,14 +13,13 @@ dealt at random (20 shuffles; sparse graphs show high Q by chance). z is compute
 files of that shape. Those communities are where to cut. SQL tables a function names count as
 shared things too (the store's seams).
 
-## Split candidates (11)
+## Split candidates (10)
 | File | Lines | Q | Q by chance | z | The big communities |
 |---|---|---|---|---|---|
 | `crates/chorus-tui/src/app.rs` | 1851 | 0.32 | 0.28 | 3.8 | 248 lines: `App::on_event`, `App::overlay_list`, `App::name_queue`, `App::copy_pinned` +11<br>240 lines: `App::run`, `App::shuffle_all`, `App::play_selected_copy`, `App::remove_account` +16 |
 | `crates/chorus-client-core/src/api.rs` | 1023 | 0.62 | 0.52 | 4.6 | 176 lines: `Api::history`, `Api::file_move`, `Api::reviews`, `Api::tag_write` +40<br>146 lines: `Api::set_copy_pin`, `Api::set_like`, `Api::set_exclusion`, `Api::set_device_stream_quality` +26<br>110 lines: `Api::start_import`, `Api::call`, `Api::send_edit`, `Api::gated` +15<br>94 lines: `Api::with_query`, `Api::send`, `Api::json_at`, `Api::discover_search` +12 |
 | `crates/chorus-client-core/src/audio/engine.rs` | 906 | 0.50 | 0.28 | 16.3 | 196 lines: `engine::engine`, `Worker::fill`, `Worker::run`, `Worker::track_ended` +6<br>160 lines: `Renderer::play_into`, `Renderer::apply`, `Renderer::catch_up_generation`, `engine::level` +6<br>112 lines: `Worker::handle`, `Worker::opened`, `Worker::undo_switch_if_unheard`, `Worker::seek` +3<br>89 lines: `Worker::forward_notes`, `Worker::open`, `Engine::position`, `Engine::drop` +14 |
 | `crates/chorus-client-core/src/player.rs` | 887 | 0.31 | 0.25 | 3.1 | 193 lines: `player::spawn`, `Actor::run`, `Actor::publish`, `Actor::restore_kept` +6<br>144 lines: `Actor::command`, `Actor::edit`, `Actor::advance_from`, `Actor::after` +7<br>80 lines: `Actor::play`, `Actor::pause`, `Actor::end_play_at`, `Actor::want` +3 |
-| `crates/chorus-metadata-sources/src/musicbrainz/records.rs` | 846 | 0.45 | 0.30 | 4.8 | 244 lines: `Release::record`, `Artist::record`, `Recording::record`, `Track::facts` +12<br>130 lines: `MusicBrainz::relations`, `records::recording_ties`, `MusicBrainz::by_id`, `MusicBrainz::decode` +6<br>104 lines: `MusicBrainz::candidates`, `MusicBrainz::groups_of`, `MusicBrainz::releases_by_track_ids`, `MusicBrainz::contents` +6 |
 | `crates/chorus-services/src/scrobble/tests.rs` | 738 | 0.53 | 0.30 | 6.6 | 330 lines: `tests::a_deleted_listen_is_deleted_at_listenbrainz_only_if_it_had_it`, `tests::the_resolver_links_by_mbid_then_text_and_leaves_ambiguity_alone`, `tests::the_outbox_survives_an_outage_and_sends_each_listen_once`, `tests::forwarded_listens_wake_the_outbox_and_new_tracks_are_reported_as_playing` +11<br>96 lines: `tests::a_play_counts_once_however_its_events_arrive`, `tests::a_song_skipped_early_is_counted_as_a_skip`, `tests::an_old_play_sent_late_is_not_playing_now`, `tests::pano_reporting_the_same_play_is_deduplicated` +2 |
 | `crates/chorus-store/src/claim.rs` | 667 | 0.46 | 0.36 | 2.7 | 188 lines: `WriteTx::put_claims`, `claim::file_claims`, `WriteTx::current_claims`, `Store::claim_counts` +3<br>151 lines: `WriteTx::write_shown`, `WriteTx::settle_claims`, `WriteTx::settle_field`, `claim::shown_in` +3 |
 | `crates/chorus-domain/src/naming.rs` | 592 | 0.43 | 0.27 | 4.4 | 94 lines: `Reader::take`, `NamePattern::parse`, `naming::field`, `naming::check_parts` +2<br>86 lines: `Facts::value`, `naming::fill`, `NamePattern::place_known`, `Field::missing` +3 |
@@ -34,7 +33,6 @@ shared things too (the store's seams).
 | `crates/chorus-client-core/src/audio/engine.rs` | 906 | 3 | 2 | 7 | 0.50 | 16.3 | 34 % | yes |
 | `crates/chorus-services/src/scrobble/tests.rs` | 738 | 7 | 5 | 10 | 0.53 | 6.6 | 55 % | yes |
 | `crates/chorus-services/src/scrobble/links_tests.rs` | 481 | 6 | 5 | 8 | 0.35 | 4.8 | 42 % | yes |
-| `crates/chorus-metadata-sources/src/musicbrainz/records.rs` | 846 | 5 | 4 | 7 | 0.45 | 4.8 | 49 % | yes |
 | `crates/chorus-client-core/src/api.rs` | 1023 | 8 | 6 | 11 | 0.62 | 4.6 | 31 % | yes |
 | `crates/chorus-lb/src/audioscrobbler.rs` | 453 | 2 | 1 | 5 | 0.43 | 4.5 | 36 % | yes |
 | `crates/chorus-domain/src/naming.rs` | 592 | 1 | 0 | 4 | 0.43 | 4.4 | 43 % | yes |
@@ -130,7 +128,7 @@ shared things too (the store's seams).
 | `crates/chorus-domain/src/matching.rs` | 561 | 5 | 4 | 8 | 0.42 |  | 46 % |  |
 | `crates/chorus-services/src/scans.rs` | 486 | 1 | 0 | 3 | 0.42 |  | 60 % |  |
 | `crates/chorus-services/src/library.rs` | 310 | 21 | 20 | 26 | 0.42 |  | 29 % |  |
-| `crates/chorus-metadata-sources/src/musicbrainz/mod.rs` | 522 | 4 | 3 | 6 | 0.42 |  | 46 % |  |
+| `crates/chorus-metadata-sources/src/musicbrainz/mod.rs` | 525 | 4 | 3 | 6 | 0.42 |  | 46 % |  |
 | `crates/chorus-domain/src/title.rs` | 535 | 5 | 4 | 9 | 0.42 |  | 36 % |  |
 | `crates/chorus-api/src/login.rs` | 328 | 2 | 1 | 4 | 0.40 |  | 52 % |  |
 | `crates/chorus-search/src/index.rs` | 363 | 1 | 0 | 4 | 0.40 |  | 38 % |  |
@@ -191,6 +189,7 @@ shared things too (the store's seams).
 | `crates/chorus-store/src/catalog.rs` | 1319 | 1 | 0 | 5 | 0.26 |  | 33 % |  |
 | `crates/chorus-services/src/metadata/pictures.rs` | 475 | 8 | 7 | 11 | 0.25 |  | 40 % |  |
 | `crates/chorus-client-core/src/sync/fetch.rs` | 308 | 1 | 0 | 3 | 0.25 |  | 43 % |  |
+| `crates/chorus-metadata-sources/src/musicbrainz/records.rs` | 305 | 2 | 1 | 5 | 0.25 |  | 40 % |  |
 | `crates/chorus-domain/src/words.rs` | 317 | 2 | 0 | 4 | 0.25 |  | 65 % |  |
 | `crates/chorus-client-core/src/smart_draft.rs` | 332 | 2 | 1 | 3 | 0.25 |  | 60 % |  |
 | `crates/chorus-store/src/separate.rs` | 520 | 1 | 0 | 4 | 0.24 |  | 40 % |  |
