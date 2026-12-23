@@ -228,7 +228,7 @@
     {/if}
     <div {@attach songDrop((t) => { notices.attempt(add(p, t)); }, mine)} {@attach mine ? pasting(p) : undefined}>
     {#if entries.length === 0}
-      <p class="soft empty">{#if p.kind === "smart"}No song meets its rules now.{:else}Nothing in it yet. Add songs from their menu (“Add to a playlist…”), or drag them onto this list in the side bar.{/if}</p>
+      <p class="soft empty">{#if p.kind === "smart"}No song meets its rules now.{:else}Nothing in it yet. Add songs from their menu (“Add to a playlist…”)<span class="drag">, or drag them onto this list in the side bar</span>.{/if}</p>
     {:else if found.length === 0 && finding}
       <p class="soft empty">No song in it has those words.</p>
     {:else}
@@ -269,5 +269,10 @@
   }
   .empty {
     padding: 8px 28px;
+  }
+  @media (max-width: 720px) {
+    .drag {
+      display: none;
+    }
   }
 </style>

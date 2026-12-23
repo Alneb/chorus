@@ -29,7 +29,7 @@
   label {
     display: grid;
     flex: 1 1 200px;
-    gap: 5px;
+    gap: 7px;
   }
   .go {
     align-self: end;
