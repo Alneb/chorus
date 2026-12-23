@@ -5,6 +5,7 @@
 use crate::support;
 use chorus_client_core::api::Api;
 use chorus_client_core::mirror::{Doc, DocKey, DocKind, Mirror};
+use chorus_client_core::offline::Pin;
 use chorus_client_core::reads::{ReadError, Reads};
 use chorus_client_core::sync::{SnapshotKind, SnapshotProgress, SyncEngine};
 use chorus_domain::audio::Codec;
@@ -417,4 +418,24 @@ async fn a_guests_app_mirrors_their_own_things_and_no_library() {
     let next = engine.pass().await.unwrap();
     assert!(!next.snapshot, "{next:?}");
     assert_eq!(n(&mirror, DocKind::Playlist).await, 1);
+}
+
+/// The server deletes streamed songs nobody has, so it is told what is kept here: when that changes, not at every
+/// pass.
+#[tokio::test]
+async fn the_server_is_told_what_is_kept_here() {
+    let server = support::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let engine = SyncEngine::new(server.api(), mirror.clone());
+    let told = async || {
+        engine.pass().await.unwrap();
+        let answers = server.answers.lock().unwrap();
+        answers.iter().filter(|(_, path, status)| path == "/api/sync/kept" && *status == 204).count()
+    };
+    assert_eq!(told().await, 1, "that nothing is kept is news too");
+    assert_eq!(told().await, 1);
+    mirror.set_pin(Pin::Track(server.tracks[0].0), true).await.unwrap();
+    assert_eq!(told().await, 2);
+    assert_eq!(told().await, 2);
 }

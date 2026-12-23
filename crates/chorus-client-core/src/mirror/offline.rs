@@ -3,6 +3,7 @@
 use chorus_domain::id::TrackUid;
 use chorus_domain::quality::Quality;
 use chorus_wire::library::SkipDto;
+use chorus_wire::sync::KeptIn;
 use sqlx::Row;
 
 use super::{Mirror, MirrorError, Result, uid};
@@ -35,6 +36,44 @@ impl Mirror {
                 })
             })
             .collect()
+    }
+
+    /// What to tell the server is kept here, always in one order.
+    pub(crate) async fn kept(&self) -> Result<KeptIn> {
+        let files = sqlx::query_scalar::<_, String>("SELECT track FROM offline_file").fetch_all(&self.pool).await?;
+        let mut kept = KeptIn { tracks: files.iter().map(|t| uid(t)).collect::<Result<_>>()?, ..KeptIn::default() };
+        for pin in self.pins().await? {
+            match pin {
+                Pin::Album(id) => kept.albums.push(id),
+                Pin::Artist(id) => kept.artists.push(id),
+                Pin::Track(id) => kept.tracks.push(id),
+                Pin::Playlist(_) | Pin::Loved => {}
+            }
+        }
+        kept.tracks.sort_unstable();
+        kept.tracks.dedup();
+        kept.albums.sort_unstable();
+        kept.artists.sort_unstable();
+        Ok(kept)
+    }
+
+    /// The sum of what the server was last told is kept here, and when (Unix ms).
+    pub(crate) async fn kept_told(&self) -> Result<Option<(i64, i64)>> {
+        let row = sqlx::query_as::<_, (Option<i64>, Option<i64>)>(
+            "SELECT kept_sum, kept_told_at FROM sync_state WHERE id = 1",
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.and_then(|(sum, at)| sum.zip(at)))
+    }
+
+    pub(crate) async fn set_kept_told(&self, sum: i64, at: i64) -> Result<()> {
+        sqlx::query("UPDATE sync_state SET kept_sum = ?, kept_told_at = ? WHERE id = 1")
+            .bind(sum)
+            .bind(at)
+            .execute(&*self.writing().await)
+            .await?;
+        Ok(())
     }
 
     pub async fn set_pin(&self, pin: Pin, on: bool) -> Result<()> {

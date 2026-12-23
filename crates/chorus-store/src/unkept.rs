@@ -4,9 +4,9 @@
 use std::time::Duration;
 
 use chorus_domain::change::Change;
-use chorus_domain::id::Id;
+use chorus_domain::id::{DeviceId, Id};
 
-use crate::{Result, Store};
+use crate::{Result, Store, WriteTx};
 
 /// Songs whose every copy is a stream found before `?1` and that nothing of anybody's names. A song in one of
 /// the lists of ids or uuids below is somebody's: the rest of `settle_library`'s own list is here too, since a
@@ -15,9 +15,11 @@ const UNKEPT: &str = "
     WITH in_use AS MATERIALIZED (
         SELECT v.value AS uuid FROM play_queue q, json_tree(q.body) v WHERE v.type = 'text'
         UNION SELECT v.value FROM past_queue q, json_tree(q.tracks) v WHERE v.type = 'text'
-        UNION SELECT v.value FROM playlist_deleted d, json_tree(d.kept, '$.entries') v WHERE v.key IN ('song', 'guess', 'copy') AND v.type = 'text'),
+        UNION SELECT v.value FROM playlist_deleted d, json_tree(d.kept, '$.entries') v WHERE v.key IN ('song', 'guess', 'copy') AND v.type = 'text'
+        UNION SELECT v.value FROM device_keep k JOIN device d ON d.id = k.device_id AND d.revoked_at IS NULL, json_each(k.kept) v),
     marked AS MATERIALIZED (
         SELECT release_group_id AS id FROM star WHERE release_group_id IS NOT NULL
+        UNION SELECT id FROM release_group WHERE uuid IN (SELECT uuid FROM in_use)
         UNION SELECT release_group_id FROM rating WHERE release_group_id IS NOT NULL
         UNION SELECT release_group_id FROM exclusion WHERE release_group_id IS NOT NULL
         UNION SELECT id FROM user_override WHERE entity = 'release_group'
@@ -48,13 +50,47 @@ const UNKEPT: &str = "
                              OR t.uuid IN (SELECT uuid FROM in_use)
                              OR EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'track' AND o.id = t.id)))
       AND r.uuid NOT IN (SELECT uuid FROM in_use)
+      AND NOT EXISTS (SELECT 1 FROM artist_credit_part p JOIN artist a ON a.id = p.artist_id
+                      WHERE p.credit_id = r.credit_id AND a.uuid IN (SELECT uuid FROM in_use))
       AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.uuid IN (SELECT uuid FROM in_use))";
+
+/// An app that was here since `?1` and never said what it keeps (one from before it could). A guest's songs are
+/// known without it.
+const SILENT_APPS: &str = "
+    SELECT EXISTS (SELECT 1 FROM device d JOIN user u ON u.id = d.user_id
+                   WHERE d.kind = 'chorus_app' AND d.revoked_at IS NULL AND d.last_seen_at >= ?1 AND u.guest = 0
+                     AND NOT EXISTS (SELECT 1 FROM device_keep k WHERE k.device_id = d.id))";
+/// An app that wasn't here for this long is gone, whatever it kept.
+const APP_GONE_AFTER: Duration = Duration::from_secs(180 * 24 * 3600);
+
+fn millis(d: Duration) -> i64 {
+    i64::try_from(d.as_millis()).unwrap_or(i64::MAX)
+}
+
+impl WriteTx {
+    /// Take down what `device` says it keeps (songs, albums and artists by their public ids), in place of what it
+    /// said before.
+    pub async fn set_device_keeps(&mut self, device: DeviceId, kept: &[String]) -> Result<()> {
+        let kept = serde_json::to_string(kept).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        let now = self.now().0;
+        sqlx::query(
+            "INSERT INTO device_keep (device_id, kept, told_at) VALUES (?, ?, ?)
+             ON CONFLICT (device_id) DO UPDATE SET kept = excluded.kept, told_at = excluded.told_at",
+        )
+        .bind(device.raw())
+        .bind(kept)
+        .bind(now)
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+}
 
 impl Store {
     /// Drop the guesses older than `kept_for` for texts and playlist entries that have their song by now.
     pub async fn drop_spent_guesses(&self, kept_for: Duration) -> Result<u64> {
         let mut tx = self.write().await?;
-        let before = tx.now().0 - i64::try_from(kept_for.as_millis()).unwrap_or(i64::MAX);
+        let before = tx.now().0 - millis(kept_for);
         let mut dropped = 0;
         for guesses in [
             "DELETE FROM text_guess WHERE guessed_at < ?1 AND EXISTS (
@@ -68,12 +104,16 @@ impl Store {
         Ok(dropped)
     }
 
-    /// Drop the streamed songs older than `kept_for` that nobody listened to or kept. How many went. Not run by
-    /// housekeeping yet: a song kept on a phone and never played looks like one of these, since the server
-    /// isn't told what a phone keeps [G-312].
+    /// Drop the streamed songs older than `kept_for` that nobody listened to or kept. How many went: none while
+    /// an app in use hasn't said what it keeps. Not run by housekeeping yet [G-312].
     pub async fn drop_unkept(&self, kept_for: Duration) -> Result<u64> {
         let mut tx = self.write().await?;
-        let before = tx.now().0 - i64::try_from(kept_for.as_millis()).unwrap_or(i64::MAX);
+        let before = tx.now().0 - millis(kept_for);
+        let silent: bool =
+            sqlx::query_scalar(SILENT_APPS).bind(tx.now().0 - millis(APP_GONE_AFTER)).fetch_one(tx.conn()).await?;
+        if silent {
+            return Ok(0);
+        }
         let songs: Vec<i64> = sqlx::query_scalar(UNKEPT).bind(before).fetch_all(tx.conn()).await?;
         if !songs.is_empty() {
             // Without its streams a song is a leftover like any other, and goes with its album and artist.
@@ -94,6 +134,7 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::device::DeviceKind;
     use chorus_domain::entity::Recording;
     use chorus_domain::like::Feeling;
     use chorus_domain::stream::{ProviderId, StreamRef};
@@ -184,6 +225,42 @@ mod tests {
         assert_eq!(store.drop_unkept(FORTNIGHT).await.unwrap(), 0);
         let albums: i64 = sqlx::query_scalar("SELECT count(*) FROM release").fetch_one(store.reader()).await.unwrap();
         assert_eq!(albums, 5, "their singles went with them");
+    }
+
+    #[tokio::test]
+    async fn what_an_app_keeps_stays_and_one_that_said_nothing_holds_everything() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("ada").unwrap(), true).await.unwrap();
+        let app = DeviceKind::ChorusApp;
+        let phone = tx.create_device(user, "phone", app, app.default_scopes(), false).await.unwrap();
+        tx.commit().await.unwrap();
+        for (key, title) in
+            [("aaaaaaaaaaa", "On the phone"), ("bbbbbbbbbbb", "On a kept album"), ("ccccccccccc", "Nobody's")]
+        {
+            stream(&store, key, title).await;
+        }
+        run(
+            &store,
+            "UPDATE recording SET created_at = 0; UPDATE copy SET added_at = 0; UPDATE device SET last_seen_at = unixepoch() * 1000",
+        )
+        .await;
+        assert_eq!(store.drop_unkept(FORTNIGHT).await.unwrap(), 0, "the phone didn't say what it keeps");
+
+        let ids = "SELECT t.uuid FROM track t WHERE t.title = 'On the phone' UNION ALL
+                   SELECT g.uuid FROM release_group g JOIN release r ON r.release_group_id = g.id JOIN track t ON t.release_id = r.id
+                   WHERE t.title = 'On a kept album'";
+        let kept: Vec<String> = sqlx::query_scalar(ids).fetch_all(store.reader()).await.unwrap();
+        assert_eq!(kept.len(), 2);
+        let mut tx = store.write().await.unwrap();
+        tx.set_device_keeps(phone, &kept).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.drop_unkept(FORTNIGHT).await.unwrap(), 1);
+        assert_eq!(left(&store).await, ["On a kept album", "On the phone"]);
+
+        // A phone that was signed out keeps nothing.
+        run(&store, "UPDATE device SET revoked_at = 1").await;
+        assert_eq!(store.drop_unkept(FORTNIGHT).await.unwrap(), 2);
     }
 
     #[tokio::test]

@@ -11,12 +11,13 @@
 use std::sync::Arc;
 
 use axum::extract::State;
+use axum::http::StatusCode;
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::Id;
 use chorus_domain::scope::LibraryScope;
 use chorus_services::model::CatalogKind;
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
-use chorus_wire::sync::{DocSum, SnapshotPage, SumKind, sum};
+use chorus_wire::sync::{DocSum, KeptIn, SnapshotPage, SumKind, sum};
 use serde::{Deserialize, Serialize};
 use utoipa::IntoParams;
 
@@ -25,7 +26,8 @@ use crate::catalog::{
 };
 use crate::extract::{Json, Path, Query};
 use crate::library::store_err;
-use crate::{ApiError, ApiState, Authed, ErrorBody};
+use crate::service_call::service_err;
+use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 /// Detail pages are large: smaller pages than the lists'. A page costs a fixed number of queries
 /// whatever its size, so the cap is about response size (a 500-row page of edition pages is
@@ -172,6 +174,22 @@ pub async fn artists(
     })
     .await?;
     Ok(Json(page))
+}
+
+/// An app says what it keeps for listening without the server, so that the server keeps those songs too. A
+/// browser keeps none.
+#[utoipa::path(put, path = "/api/sync/kept", tag = "sync", operation_id = "tell_kept", request_body = KeptIn,
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 204), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+pub async fn tell_kept(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(kept): Json<KeptIn>,
+) -> Result<StatusCode, ApiError> {
+    if let Principal::Device(d) = &auth.principal {
+        state.svc().accounts().set_device_keeps(d.id, &kept).await.map_err(service_err)?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Every document of one kind by the sum of its content, in the pages of that kind's bulk snapshot: a client

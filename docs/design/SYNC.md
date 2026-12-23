@@ -72,6 +72,12 @@ document's content: its fields in the order of their names, without those that a
 fractions to a thousandth (`chorus_wire::sync::sum`). A client whose document sums otherwise fetches it again. Compare only
 while `shapes` says that both sides know the same fields.
 
+### What an app keeps
+
+`PUT /api/sync/kept` with `{tracks, albums, artists}`: everything the app keeps for listening without the server, each time
+in place of what it said before. The apps send it when it changed, and once a day. The server doesn't delete a streamed song
+that an app keeps ([DISCOVERY](DISCOVERY.md#songs-nobody-kept)).
+
 ### When a cursor is reset
 
 | Reason | How it is noticed |

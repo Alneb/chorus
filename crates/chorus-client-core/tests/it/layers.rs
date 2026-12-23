@@ -29,6 +29,7 @@ use chorus_store::sink_test_support::add_account;
 use chorus_store::testutil::{add_file, artist, file};
 use chorus_wire::curation::LibraryRef;
 use chorus_wire::lyrics::{LyricsOwnIn, LyricsSayIn};
+use chorus_wire::sync::KeptIn;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -318,6 +319,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.search("archangel", Some(5)).await);
     seen.note(&api.sync(0, 10).await);
     seen.note(&api.sync_sums(SumKind::Artists, 0, 10).await);
+    seen.note(&api.tell_kept(&KeptIn::default()).await);
 
     // Curation.
     seen.note(&api.edit_artist(artist, &de(json!({}))).await);

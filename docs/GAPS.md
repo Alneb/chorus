@@ -68,7 +68,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-186 | partial | M8 | B | The terminal app's Discover view has search only: no shelves, no reasons and no feedback on suggestions. | [TUI](design/TUI.md) |
 | G-219 | missing | M8 | B | Music bought on Bandcamp cannot be downloaded from the user's Bandcamp account. | [DISCOVERY](design/DISCOVERY.md) |
 | G-307 | missing | M8 | B | What the stream search learns about songs does not flow back into the metadata, or the other way round. | [METADATA](design/METADATA.md) |
-| G-312 | partial | M8 | B | Streamed songs that nobody kept stay in the database: the rule for deleting them exists, but is not run, since the server isn't told what a phone keeps. | [DISCOVERY](design/DISCOVERY.md) |
+| G-312 | partial | M8 | B | Streamed songs that nobody kept stay in the database: the rule for deleting them exists and spares what the apps keep, but is not run. | [DISCOVERY](design/DISCOVERY.md) |
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
 | G-318 | partial | M8 | B | There is no overview, by cause, of the playlist entries that stay unrecognised. | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose provider names no album is shown as a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |

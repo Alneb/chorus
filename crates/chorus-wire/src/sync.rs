@@ -3,7 +3,7 @@
 use chorus_domain::change::Op;
 pub use chorus_domain::change::SumKind;
 use chorus_domain::id::{
-    ArtistUid, DeviceUid, ListenUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, RequestId,
+    ArtistUid, DeviceUid, ListenUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, RequestId, TrackUid,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -219,6 +219,18 @@ pub fn unsigned(v: Value) -> Value {
         Value::Array(a) => Value::Array(a.into_iter().map(unsigned).collect()),
         v => v,
     }
+}
+
+/// What an app keeps for listening without the server: all of it, each time. Its playlists and loved songs need no
+/// word, the server knows them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct KeptIn {
+    /// The songs that are on the device.
+    pub tracks: Vec<TrackUid>,
+    /// The albums (release groups) and artists kept whole, on the device already or not.
+    pub albums: Vec<ReleaseGroupUid>,
+    pub artists: Vec<ArtistUid>,
 }
 
 /// The number an answer's content comes to: the same on the server that builds it and on the client that kept

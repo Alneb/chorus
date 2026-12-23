@@ -319,6 +319,10 @@ impl Place {
     }
 }
 
+/// How often the server is told again what is kept here though nothing changed: it may have been restored from a
+/// backup, or be a newer one that listens.
+const KEPT_EVERY_MS: i64 = 24 * 60 * 60 * 1000;
+
 /// How often the genres are asked for: the sources that name them are read slowly, over days.
 const GENRES_EVERY_MS: i64 = 24 * 60 * 60 * 1000;
 /// The same after a pass that brought something.
@@ -482,6 +486,7 @@ impl SyncEngine {
         tx.set_server_id(server.as_deref()).await?;
         tx.commit().await?;
         self.keep_genres(&report).await?;
+        self.tell_kept().await?;
         Ok(report)
     }
 
@@ -500,6 +505,27 @@ impl SyncEngine {
             Err(f) if f.is_not_found() || f.is_closed() => self.mirror.put_genres(None, now).await,
             Err(f) => {
                 debug!(error = %f, "sync: the genres didn't come; the next pass asks again");
+                Ok(())
+            }
+        }
+    }
+
+    /// Tell the server what is kept here, when that changed or was long ago: it deletes streamed songs nobody
+    /// has. A failure is the next pass's to make good.
+    async fn tell_kept(&self) -> Result<(), MirrorError> {
+        let (now, kept) = (crate::writes::now().0, self.mirror.kept().await?);
+        let doc = serde_json::to_value(&kept).map_err(|e| MirrorError::Corrupt(e.to_string()))?;
+        let sum = i64::from(chorus_wire::sync::sum(&doc));
+        let told = self.mirror.kept_told().await?;
+        if told.is_some_and(|(s, at)| s == sum && (0..KEPT_EVERY_MS).contains(&(now - at))) {
+            return Ok(());
+        }
+        match self.api.tell_kept(&kept).await {
+            Ok(()) => self.mirror.set_kept_told(sum, now).await,
+            // A server from before it, or a guest's account.
+            Err(f) if f.is_not_found() || f.is_closed() => self.mirror.set_kept_told(sum, now).await,
+            Err(f) => {
+                debug!(error = %f, "sync: the server wasn't told what is kept here; the next pass says it");
                 Ok(())
             }
         }

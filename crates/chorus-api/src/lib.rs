@@ -247,6 +247,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(snapshot::recording_copies))
         .routes(routes!(snapshot::artists))
         .routes(routes!(snapshot::sums))
+        .routes(routes!(snapshot::tell_kept))
         .merge(media_routes())
         .merge(curation_routes())
         .merge(discover_routes())

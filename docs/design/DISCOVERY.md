@@ -249,7 +249,11 @@ The same job does this for listens that name a song the library lacks ([SCROBBLE
 ### Songs nobody kept
 
 Looking at a song or guessing one puts it into the database. A best guess is deleted 14 days after it was made when its
-playlist entry or listen has its song by then. The streamed songs themselves stay [G-312].
+playlist entry or listen has its song by then.
+
+A rule exists for the streamed songs themselves (`Store::drop_unkept`): one goes when nobody played, loved, listed, queued or
+marked it, and no app keeps it ([SYNC](SYNC.md#what-an-app-keeps)). It deletes nothing while an app that was used in the last
+180 days hasn't said what it keeps. The server doesn't run it yet [G-312].
 
 ## 7. The stream cache and owning a song
 

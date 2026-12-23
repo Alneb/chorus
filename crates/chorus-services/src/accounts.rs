@@ -17,6 +17,7 @@ use chorus_domain::user::UserName;
 use chorus_store::{
     DeviceRow, Disabled, Followed, Leaving, PasswordRow, Says, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
+use chorus_wire::sync::KeptIn;
 
 use crate::error::Result;
 use crate::services::{area, pass, write};
@@ -207,6 +208,16 @@ impl Accounts<'_> {
     /// Set (`Some`) or clear a device's stream quality override.
     pub async fn set_device_stream_quality(&self, device: DeviceId, quality: Option<StreamQuality>) -> Result<bool> {
         write(self.store, async |tx| tx.set_device_stream_quality(device, quality).await).await
+    }
+
+    /// Take down what `device` says it keeps for listening without the server.
+    pub async fn set_device_keeps(&self, device: DeviceId, kept: &KeptIn) -> Result<()> {
+        let KeptIn { tracks, albums, artists } = kept;
+        let ids: Vec<String> = (tracks.iter().map(ToString::to_string))
+            .chain(albums.iter().map(ToString::to_string))
+            .chain(artists.iter().map(ToString::to_string))
+            .collect();
+        write(self.store, async |tx| tx.set_device_keeps(device, &ids).await).await
     }
 
     /// End every session of `user`; how many, or `None` if there is no such user.

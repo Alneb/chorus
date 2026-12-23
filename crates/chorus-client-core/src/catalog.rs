@@ -9,7 +9,7 @@ use chorus_wire::edits::{
     SplitCopies, SplitEditions, SplitTracks, TrackMove,
 };
 use chorus_wire::library::Page;
-use chorus_wire::sync::{DocSum, SnapshotPage, SumKind};
+use chorus_wire::sync::{DocSum, KeptIn, SnapshotPage, SumKind};
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -79,6 +79,11 @@ impl Api {
 
     pub async fn snapshot_artists(&self, after: i64, limit: u32) -> Result<SnapshotPage<ArtistProfile>, Failure> {
         self.mirrored(&format!("api/sync/snapshot/artists?after={after}&limit={limit}"), "items").await
+    }
+
+    /// What this device keeps for listening without the server: all of it.
+    pub async fn tell_kept(&self, kept: &KeptIn) -> Result<(), Failure> {
+        self.send_empty(Method::PUT, "api/sync/kept", Some(kept)).await
     }
 
     /// The sums of one kind's documents, in the snapshot's pages: what a mirror compares itself with.
