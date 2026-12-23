@@ -790,7 +790,7 @@ def sign_in(p: Phone, url: str) -> None:
     p.start()
     p.type("Server address", url)
     p.tap("Continue")
-    p.tap("Name and password")
+    p.tap("Name and password", 40)  # the app's first question to the server, on an emulator that has just started
     p.type("User name", "owner")
     look(p, "sign-in")
     p.type("Password", "demo-password", last=True)

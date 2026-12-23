@@ -62,6 +62,28 @@ fun opens(at: Float, was: Boolean, velocity: Float): Boolean {
 fun leaves(aside: Float, velocity: Float): Boolean =
   abs(aside) >= SLIP && (if (abs(velocity) > FLICK) velocity * aside > 0 else abs(aside) > ENOUGH)
 
+private fun now(): Long = System.nanoTime() / 1_000_000
+
+/** How fast something is pulled, in pixels a second, by how far it went. */
+class Pace {
+  private val speed = VelocityTracker()
+  private var gone = 0f
+
+  fun moved(pixels: Float, at: Long) {
+    gone += pixels
+    speed.addPosition(at, Offset(0f, gone))
+  }
+
+  /** A finger that rested before it let go has no speed. */
+  fun letGo(at: Long): Float {
+    speed.addPosition(at, Offset(0f, gone))
+    val fast = speed.calculateVelocity().y
+    speed.resetTracking()
+    gone = 0f
+    return fast
+  }
+}
+
 /** A sheet over the whole screen that follows the finger: 0 below the edge, 1 open. */
 @Stable
 class Sheet(private val scope: CoroutineScope, private val density: Float) {
@@ -69,6 +91,7 @@ class Sheet(private val scope: CoroutineScope, private val density: Float) {
   /** Pixels to the side, while it is pushed out that way. */
   val aside = Animatable(0f)
   private var size = IntSize(1, 1)
+  private val pace = Pace()
   val shown: Boolean get() = at.value > 0f
   /** Where it stands, or goes once it is let go of; a pull alone doesn't change it. */
   var open by mutableStateOf(false)
@@ -82,10 +105,15 @@ class Sheet(private val scope: CoroutineScope, private val density: Float) {
 
   /** At once, so that what scrolls in it knows how much was taken. */
   fun drag(pixels: Float) {
+    pace.moved(pixels, now())
     scope.launch(start = CoroutineStart.UNDISPATCHED) { at.snapTo((at.value - pixels / size.height).coerceIn(0f, 1f)) }
   }
 
-  fun settle(velocity: Float) = go(opens(at.value, open, velocity / density))
+  /** Let go of. What reads touches says the finger's speed over the sheet, which moves along with it: so next to none. */
+  fun settle(velocity: Float) {
+    val own = pace.letGo(now())
+    go(opens(at.value, open, (if (abs(own) > abs(velocity)) own else velocity) / density))
+  }
 
   fun push(pixels: Float) {
     scope.launch(start = CoroutineStart.UNDISPATCHED) { aside.snapTo(aside.value + pixels) }
