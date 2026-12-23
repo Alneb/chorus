@@ -1,5 +1,6 @@
 package org.chorus.android
 
+import org.chorus.android.ui.GUEST_PAGES
 import org.chorus.android.ui.Nav
 import org.chorus.android.ui.Screen
 import org.chorus.android.ui.Side
@@ -17,6 +18,15 @@ class NavTest {
       Screen.Aside(Side.SHARING, "1"), Screen.Aside(Side.MARKS),
     )
     assertEquals(pages, pages.map { screen(it.text()) })
+  }
+
+  @Test fun aGuestGoesBackToSearch() {
+    val nav = Nav(emptyMap(), Screen.Search, GUEST_PAGES)
+    assertEquals(false, nav.deep)
+    nav.tab(Screen.Open(Place.Loved))
+    nav.back()
+    assertEquals(Screen.Search, nav.here)
+    assertEquals(GUEST_PAGES, GUEST_PAGES.map { screen(it.text()) })
   }
 
   @Test fun aPageThatTurnedOutToBeAnotherIsNotComeBackTo() {

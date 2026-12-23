@@ -287,7 +287,9 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     if (place is Place.Artist) add(Choice(Glyph.CLOSE, if (page.refused) "No longer hated" else "Hate this artist", fill = page.refused, group = Group.LIBRARY) { model.refuse(place.id, page.title, !page.refused) })
     add(Choice(Glyph.STAR, rated(page.stars.toInt()), fill = page.stars > 0u, group = Group.LIBRARY) { menus.ask(Question.Rate(page.title, place, page.stars.toInt())) })
   }
-  if (list != null) add(Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) { model.lovePlaylist(list.id) })
+  // Loving a whole list and sharing one are not a guest's.
+  val member = !model.guest.value
+  if (list != null && member) add(Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) { model.lovePlaylist(list.id) })
   page.byId?.takeIf { place is Place.Album || place is Place.Composer }?.let { id -> add(Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) }) }
   if (list != null) {
     if (page.gaps.isNotEmpty()) add(Choice(Glyph.SEARCH, "Songs not found (${page.gaps.size})", group = Group.GO) { nav.go(Screen.Aside(Side.UNKNOWN, list.id)) })
@@ -302,7 +304,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     if (page.mine) {
       if (page.smart) add(Choice(Glyph.SETTINGS, "Change its rules", group = Group.MORE) { nav.go(Screen.Aside(Side.RULES, list.id)) })
       add(Choice(Glyph.EDIT, "Rename", group = Group.MORE) { menus.ask(Question.Name("Rename the playlist", "Rename", page.title) { model.renamePlaylist(list.id, it) }) })
-      add(Choice(Glyph.ARTISTS, "Share", group = Group.MORE) { nav.go(Screen.Aside(Side.SHARING, list.id)) })
+      if (member) add(Choice(Glyph.ARTISTS, "Share", group = Group.MORE) { nav.go(Screen.Aside(Side.SHARING, list.id)) })
       add(Choice(Glyph.ALBUMS, "Put in a folder", group = Group.MORE) { menus.folder(model, list.id, page.title) })
     }
     add(Choice(Glyph.LIST, "Save a copy", group = Group.MORE) { menus.ask(Question.Name("Copy the playlist", "Copy", "", "Name") { name -> model.copyPlaylist(list.id, name) { nav.open(Place.Playlist(it)) } }) })
@@ -310,7 +312,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if (record || list != null) add(Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(place) })
   if (list != null && page.mine) add(
     Choice(Glyph.TRASH, "Delete the playlist", group = Group.LAST) {
-      menus.ask(Question.Sure("Delete ${page.title}?", "The songs stay in your library.", "Delete") { model.deletePlaylist(list.id) { if ((nav.stack.last() as? Screen.Open)?.place == place) nav.back() } })
+      menus.ask(Question.Sure("Delete ${page.title}?", if (member) "The songs stay in your library." else "You can bring it back for 30 days.", "Delete") { model.deletePlaylist(list.id) { if ((nav.stack.last() as? Screen.Open)?.place == place) nav.back() } })
     },
   )
 }

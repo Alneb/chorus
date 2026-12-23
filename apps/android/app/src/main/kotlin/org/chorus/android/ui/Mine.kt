@@ -45,7 +45,7 @@ fun ServerSettings() {
   Answered({ model.core.settings() }, "Reading your settings…", "settings") { read, _ ->
     var now by remember(read) { mutableStateOf(read) }
     Chosen(now) { to -> model.attempt { now = model.core.changeSetting(to).also { model.answers.keep("settings", it) } } }
-    Files()
+    if (!LocalGuest.current) Files()
   }
 }
 
@@ -107,6 +107,8 @@ private fun Chosen(s: Settings, set: (Setting) -> Unit) {
     Choose("On this phone only", listOf("As above") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }
     Text("Playing", Modifier.padding(top = 18.dp), style = Type.heading)
     Choose("Shuffle", s.shufflers, s.shuffler.toInt()) { set(Setting.Shuffler(it.toUInt())) }
+    // The rest is about the library.
+    if (LocalGuest.current) return@Column
     Toggle("Go on when the queue ends", "Songs like the last one follow it.", s.goOn) { set(Setting.GoOn(it)) }
     Toggle("Show what I hid", "Hidden songs, albums and artists stay in the lists.", s.showHidden) { set(Setting.ShowHidden(it)) }
     Toggle("ListenBrainz’s weekly playlists", "They appear among your playlists.", s.weeklies) { set(Setting.Weeklies(it)) }

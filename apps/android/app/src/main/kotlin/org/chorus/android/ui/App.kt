@@ -109,14 +109,15 @@ fun Message(title: String, text: String, does: String?, act: () -> Unit) {
 @Composable
 private fun Shell() {
   val model = LocalModel.current
-  val nav = rememberNav()
+  val guest by model.guest.collectAsStateWithLifecycle()
+  val nav = rememberNav(if (guest) GUEST_PAGES else Nav.TABS)
   val sheet = rememberPlayerSheet()
   val heard by model.player.collectAsStateWithLifecycle()
   val status by model.status.collectAsStateWithLifecycle()
   val away = status.reached != Reached.HERE
   val picking = remember { Picking() }
   val cover = remember { mutableStateOf<String?>(null) }
-  CompositionLocalProvider(LocalNav provides nav, LocalAway provides away, LocalPicking provides picking, LocalPageCover provides cover) {
+  CompositionLocalProvider(LocalNav provides nav, LocalAway provides away, LocalPicking provides picking, LocalPageCover provides cover, LocalGuest provides guest) {
     BackHandler(nav.deep) { nav.back() }
     AskToNotify(status.left > 0u)
     // Asked before the page's: the one added last is.
@@ -251,7 +252,7 @@ private fun Tabs(nav: Nav, modifier: Modifier) {
     modifier.fillMaxWidth().navigationBarsPadding().padding(top = 4.dp, bottom = 6.dp).selectableGroup(),
     Arrangement.SpaceEvenly,
   ) {
-    for ((tab, glyph, says) in TABS) {
+    for ((tab, glyph, says) in if (LocalGuest.current) GUEST_TABS else TABS) {
       val on = nav.tab == tab
       Column(
         Modifier

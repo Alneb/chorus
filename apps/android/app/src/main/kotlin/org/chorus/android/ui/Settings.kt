@@ -34,6 +34,8 @@ fun SettingsScreen() {
   val pages = LocalUriHandler.current
   val account = remember { model.core.account() }
   val menus = LocalMenus.current
+  // What a guest has no part in isn't offered.
+  val guest = LocalGuest.current
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
     Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.BACK, "Back", LocalNav.current::back)
@@ -48,16 +50,20 @@ fun SettingsScreen() {
     Column(Modifier.padding(horizontal = GUTTER)) {
       if (account != null) {
         Text("Account", Modifier.padding(top = 18.dp), style = Type.heading)
-        Goes("Scrobbling", "Where your listens are sent") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
-        Goes("Bring in your listens", "From ListenBrainz, Last.fm, Spotify, YouTube Music or Maloja") { nav.go(Screen.Aside(Side.IMPORTS)) }
-        Goes("What you marked", "Hearts, stars and hidden things, each with a way back") { nav.go(Screen.Aside(Side.MARKS)) }
+        if (!guest) {
+          Goes("Scrobbling", "Where your listens are sent") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
+          Goes("Bring in your listens", "From ListenBrainz, Last.fm, Spotify, YouTube Music or Maloja") { nav.go(Screen.Aside(Side.IMPORTS)) }
+          Goes("What you marked", "Hearts, stars and hidden things, each with a way back") { nav.go(Screen.Aside(Side.MARKS)) }
+        }
         Goes("Your devices", "Opens in the browser") { model.webPage(pages, "settings/apps") }
         Goes("Sign out", "${account.user} on ${account.server}, this phone being “${account.device}”") {
           menus.ask(Question.Sure("Sign out?", "The server forgets this phone, and you sign in again the next time.", "Sign out") { model.signOut() })
         }
       }
-      Text("In your library", Modifier.padding(top = 18.dp, bottom = 8.dp), style = Type.heading)
-      Facts(asked<List<Told>>(Unit, emptyList(), "totals") { model.core.totals() }, 0.dp)
+      if (!guest) {
+        Text("In your library", Modifier.padding(top = 18.dp, bottom = 8.dp), style = Type.heading)
+        Facts(asked<List<Told>>(Unit, emptyList(), "totals") { model.core.totals() }, 0.dp)
+      }
       Text("chorus ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 18.dp), style = Type.small, color = soft)
     }
   }
@@ -74,7 +80,7 @@ private fun LookSettings(looks: Looks, choose: (Looks) -> Unit) {
     Choose("Light or dark", Hours.entries.map { it.says }, looks.hours.ordinal) { choose(looks.copy(hours = Hours.entries[it])) }
     Choose("Layout", Frame.entries.map { it.says }, looks.frame.ordinal) { choose(looks.copy(frame = Frame.entries[it])) }
     Toggle("Colours from covers", "The player and an album’s page take a little of the cover’s colour", looks.coverColour) { choose(looks.copy(coverColour = it)) }
-    Goes("Home page", "Which shelves it has, and in what order") { nav.go(Screen.Aside(Side.HOME)) }
+    if (!LocalGuest.current) Goes("Home page", "Which shelves it has, and in what order") { nav.go(Screen.Aside(Side.HOME)) }
   }
 }
 

@@ -114,7 +114,7 @@ fun SearchScreen() {
     problem?.let { Soft(it) }
     if (words.isBlank()) {
       SearchedLately { words = it }
-      return Suggestions()
+      return if (LocalGuest.current) GuestStart() else Suggestions()
     }
     val f = found ?: return
     Chips(Among.entries.map { it.says }, kind.ordinal, Modifier.padding(bottom = 8.dp)) { kind = Among.entries[it] }

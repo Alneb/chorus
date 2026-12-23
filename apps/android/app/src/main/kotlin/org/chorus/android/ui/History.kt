@@ -95,6 +95,8 @@ fun HistoryScreen() {
   val view = nav.past
   Column(Modifier.fillMaxSize()) {
     Text("History", Modifier.padding(GUTTER, 14.dp, GUTTER, 4.dp), style = Type.title)
+    // What it adds up to is made with the library.
+    if (LocalGuest.current) return@Column Played()
     Chips(VIEWS, view, Modifier.padding(vertical = 8.dp)) { nav.past = it }
     when (view) {
       0 -> Played()

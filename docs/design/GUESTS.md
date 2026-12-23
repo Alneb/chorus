@@ -58,7 +58,7 @@ YouTube by themselves where that works ([CLIENT-LOOKUPS](CLIENT-LOOKUPS.md)), wh
 a guest in a browser still goes through it.
 
 ## The pages
-`/api/me` says `standing: "guest"`. The web, and the apps that show it, then have Search, Playlists,
+`/api/me` says `standing: "guest"`. The web and the phone then have Search, Playlists,
 Loved, History, the player and Settings (`web/src/lib/guest.ts` lists them); any other address shows
 Search. Before anything is typed, Search holds what the guest played last and their playlists, or says in three
 lines how it works. The queue ends when it ends: similar songs are found in the library. An artist's name leads to their page by name; songs and albums of the library have no link.
@@ -69,6 +69,9 @@ An admin makes a guest on the Server page, under People. Adding a person asks wh
 shares the library, and says what each can and cannot do; then it shows the address and name to pass on. An account
 that is there already is changed in its menu. A member who becomes a guest starts with an empty queue; their playlists and loves keep the library's
 songs, unseen, until they are a member again. Administrators and people who may tidy the library can't be guests.
+
+The phone asks the same at sign-in and remembers it for a start without the server; its tabs are then Search,
+Playlists, Loved, History and Settings (`ui/Guest.kt`), and its menus leave out the same.
 
 The apps' own copy of the library (client-core's mirror) leaves out every kind the server refuses, so
 a guest's phone holds only what is theirs.
