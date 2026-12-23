@@ -130,8 +130,8 @@ mod tests {
     use chorus_domain::id::Mbid;
     use chorus_domain::source::Source;
     use chorus_services::info::AboutText;
-    use chorus_services::recommend::NamedArtist;
     use chorus_services::model::KnownArtist;
+    use chorus_services::recommend::NamedArtist;
 
     use super::*;
 

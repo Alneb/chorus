@@ -896,8 +896,6 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn an_upload_called_like_an_album_is_asked_about_only_when_it_may_be_its_song() {
         use chorus_domain::stream::{ProviderId, StreamRef};
-        let (store, _dir) = store().await;
-        add_file(&store, &kate("a/1.opus", "Paper Moon", "Harbour", 240_000)).await;
         let upload = |id: &str, ms| crate::NewStream {
             stream: StreamRef::parse(ProviderId::SoundCloud, id).unwrap(),
             title: "Paper Moon".into(),
@@ -908,6 +906,9 @@ pub(crate) mod tests {
             place: crate::TrackPlace::default(),
         };
         for (id, ms, asked) in [("132761225", 169_000, 0), ("132761226", 241_000, 1)] {
+            // Each beside the album alone: two uploads of one name would be one song (G-479).
+            let (store, _dir) = crate::testutil::store().await;
+            add_file(&store, &kate("a/1.opus", "Paper Moon", "Harbour", 240_000)).await;
             let mut tx = store.write().await.unwrap();
             tx.materialise_stream(&upload(id, ms)).await.unwrap();
             tx.commit().await.unwrap();
