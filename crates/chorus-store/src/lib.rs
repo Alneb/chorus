@@ -68,6 +68,10 @@ mod packed;
 mod past_queue;
 mod picture;
 mod playlist;
+mod playlist_access;
+mod playlist_create;
+mod playlist_entry;
+mod playlist_folder;
 mod playlist_mirror;
 mod queue;
 mod rating;
@@ -155,9 +159,10 @@ pub use merge::{
 pub use namesake::MixedAlbum;
 pub use past_queue::PastQueue;
 pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseToPicture};
-pub use playlist::{
-    DeletedImport, EntryRow, EntryToLookUp, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy,
-};
+pub use playlist::{DeletedImport, PlaylistRow};
+pub use playlist_access::{MemberRow, TransferBy};
+pub use playlist_entry::{EntryRow, EntryToLookUp, NewEntry, Place};
+pub use playlist_folder::FolderRow;
 pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{QueueRefusal, StoredQueue};
 pub use recap::{Recap, RecapQuery, Streak};
