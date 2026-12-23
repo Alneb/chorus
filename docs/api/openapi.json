@@ -21586,6 +21586,13 @@
           "name": {
             "type": "string"
           },
+          "near": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoverArtist"
+            },
+            "description": "The library's artists near one it doesn't have, the nearest first. Empty for the library's own\n(`/api/discover/artists/{id}/related`), and where nobody has said."
+          },
           "picture_url": {
             "type": [
               "string",

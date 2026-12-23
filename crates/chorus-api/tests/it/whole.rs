@@ -7,11 +7,13 @@ use chorus_api::mode::Deployment;
 use chorus_api::ports::{BoxFuture, LyricsFetch, Ports};
 use chorus_api::router;
 use chorus_domain::audio::Codec;
-use chorus_domain::entity::Recording;
-use chorus_domain::id::Id;
+use chorus_domain::entity::{Artist, Recording};
+use chorus_domain::id::{Id, Mbid};
 use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef};
 use chorus_domain::time::UnixMs;
+use chorus_metadata::lookup::{Record, Related, RelatedRecord};
+use chorus_metadata::model::{Facts, RecordKind, RecordRef, Share, Source};
 use chorus_services::Services;
 use chorus_services::discover::{Canned, Discover, RemoteAlbum, RemoteArtist, RemoteHit};
 use chorus_services::lyrics_fetch::{Fetched, LookupError, LookupNow, LyricsLookup, SongFacts, lookup_now};
@@ -318,6 +320,50 @@ async fn an_artist_known_by_name_has_one_page() {
     assert_eq!(titles, ["Tunes", "Untrue"], "each album once: {page}");
     let (status, _) = common::call(&app, req("GET", "/api/discover/artist?at=name:Nobody", &key, None)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The page of an artist nobody here has says who of the library is near them, but not to a guest.
+#[tokio::test]
+async fn an_unknown_artist_stands_near_those_of_the_library() {
+    let w = World::with(None, &[("MPREb_untrue01", "Untrue")]).await;
+    let store = &w.state.store;
+    let kode9: Mbid<Artist> = Mbid::parse("22222222-2222-4222-8222-222222222222").unwrap();
+    let mut f = file("Sync/Kode9/Memories/01.opus", "Glass", 1, Codec::Opus);
+    for a in f.tags.artists.iter_mut().chain(&mut f.tags.album_artists) {
+        (a.name, a.mbid) = ("Kode9".into(), Some(kode9));
+    }
+    add_file(store, &f).await;
+    let artist = |id: &str| RecordRef::new(Source::MusicBrainz, RecordKind::Artist, id).unwrap();
+    let burial = RelatedRecord {
+        relation: Related::Similar,
+        reference: artist("11111111-1111-4111-8111-111111111111"),
+        name: "Burial".into(),
+        credited_as: None,
+        share: Share::of(1, 1),
+    };
+    let mut tx = store.write().await.unwrap();
+    tx.put_record(&Record {
+        reference: artist(&kode9.to_string()),
+        facts: Facts::default(),
+        tracks: vec![],
+        stated: vec![],
+        related: vec![burial],
+        payload: "{}".into(),
+    })
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let page = "/api/discover/artist?at=ytmusic:UCburial0000000000000000";
+    let near = w.call("GET", page, None).await["near"].clone();
+    assert_eq!((near.as_array().unwrap().len(), &near[0]["name"]), (1, &json!("Kode9")), "{near}");
+    assert!(near[0]["id"].is_string(), "{near}");
+
+    let alice = store.user_by_name("alice").await.unwrap().unwrap().id;
+    let mut tx = store.write().await.unwrap();
+    tx.set_guest(alice, true).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(w.call("GET", page, None).await["near"], json!([]), "whose library it is, isn't told");
 }
 
 /// The owner has Untrue and Burial; to a guest these pages are the provider's and the source's alone,

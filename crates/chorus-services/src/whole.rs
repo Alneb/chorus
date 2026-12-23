@@ -27,8 +27,8 @@ use std::time::Duration;
 
 use chorus_auth::{ServerKey, open_token, sign_token};
 use chorus_domain::catalog::HiddenRows;
-use chorus_domain::entity::{Recording, Release};
-use chorus_domain::id::{ArtistUid, Id, Isrc, RecordingId, ReleaseUid, UserId};
+use chorus_domain::entity::{Artist, Recording, Release};
+use chorus_domain::id::{ArtistUid, Id, Isrc, Mbid, RecordingId, ReleaseUid, UserId};
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::release::PartialDate;
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef, TrackKind};
@@ -40,7 +40,7 @@ use chorus_metadata::model::{Facts, FieldId, RecordKind, RecordRef, ReleaseField
 use chorus_metadata::normal::{Length, NameKey};
 use chorus_metadata::rules::release::align;
 use chorus_providers::stream::{Kinds, RemoteAlbum, RemoteHit, StreamError};
-use chorus_store::{AlbumList, ListedSong, MixedAlbum, ReleaseFacts, RowSource, Store, TrackRow};
+use chorus_store::{AlbumList, KnownArtist, ListedSong, MixedAlbum, ReleaseFacts, RowSource, Store, TrackRow};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
@@ -67,6 +67,8 @@ const SOURCE_WAIT: Duration = Duration::from_secs(3);
 const ALBUMS_READ: usize = 3;
 /// Artists of one name looked at on a provider.
 const NAMESAKES: usize = 3;
+/// Artists of ours named as near to one the library doesn't have.
+const NEAR: u32 = 12;
 /// Rows asked of each provider for an artist known by name only.
 const NAMED_ROWS: u8 = 20;
 
@@ -201,6 +203,8 @@ pub struct AlbumCard {
 pub struct FullArtist {
     pub at: ArtistAt,
     pub name: String,
+    /// The library's artists near one it doesn't have, the nearest first.
+    pub near: Vec<(Mbid<Artist>, KnownArtist)>,
     /// The latest first.
     pub albums: Vec<AlbumCard>,
     pub list: ListFrom,

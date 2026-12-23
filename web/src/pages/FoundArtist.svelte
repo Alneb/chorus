@@ -5,12 +5,13 @@
   import { artistSongs, fullArtist } from "../lib/data";
   import { count } from "../lib/format";
   import { others } from "../lib/discography";
-  import { playListed, remembered, type Listed } from "../lib/found";
+  import { artistCard, playListed, remembered, type Listed } from "../lib/found";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
   import { parse, router } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Discography from "../lib/ui/Discography.svelte";
+  import FoundCards from "../lib/ui/FoundCards.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
@@ -56,6 +57,7 @@
     {#key a.at}
       <Popular at={a.at} />
       <Discography name={a.name} albums={[]} elsewhere={others(a.albums)} />
+      <FoundCards title="Near artists you have" cards={(a.near ?? []).map((n) => artistCard(n))} row round />
     {/key}
   {/snippet}
 </Load>

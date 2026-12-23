@@ -170,6 +170,42 @@ impl Store {
         .collect()
     }
 
+    /// The library's visible artists whose kept records name this one as a neighbour, the nearest first:
+    /// [`Store::artist_edges`] read backwards, for an artist nobody here has.
+    pub async fn ours_near(&self, to: Mbid<Artist>, most: u32) -> Result<Vec<(Mbid<Artist>, KnownArtist)>> {
+        let to = to.to_string();
+        sqlx::query!(
+            r#"SELECT a.mbid AS "mbid!: String", a.uuid AS "uid!: String", al.text AS "name!: String"
+               FROM artist_edge e JOIN source_record r ON r.id = e.record_id AND r.kind = 'artist'
+                 AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue')
+               JOIN artist a ON a.mbid = r.external_id AND a.hidden = 0 AND a.owned = 1
+               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
+               WHERE e.to_mbid = ? GROUP BY a.id ORDER BY MAX(e.share) DESC, al.text LIMIT ?"#,
+            to,
+            most
+        )
+        .fetch_all(self.reader())
+        .await?
+        .into_iter()
+        .map(|r| {
+            Ok((mbid("artist", &r.mbid)?, KnownArtist { uid: crate::browse::uid_of("artist", r.uid)?, name: r.name }))
+        })
+        .collect()
+    }
+
+    /// The one neighbour of this name in the kept records; none when two artists share it.
+    pub async fn neighbour_named(&self, name: &str) -> Result<Option<Mbid<Artist>>> {
+        let name = name.trim();
+        let found = sqlx::query_scalar!(
+            r#"SELECT DISTINCT to_mbid AS "to!: String" FROM artist_edge WHERE name = ? COLLATE NOCASE LIMIT 2"#,
+            name
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let [one] = found.as_slice() else { return Ok(None) };
+        mbid("artist_edge", one).map(Some)
+    }
+
     /// The MusicBrainz id of an artist of ours, when it has one.
     pub async fn artist_mbid(&self, artist: chorus_domain::id::ArtistId) -> Result<Option<Mbid<Artist>>> {
         let id = artist.raw();
@@ -224,7 +260,7 @@ pub(crate) mod tests {
         Mbid::parse(s).unwrap()
     }
 
-    fn says(source: Source, near: &[(&str, u32)]) -> Record {
+    pub(crate) fn says(source: Source, near: &[(&str, u32)]) -> Record {
         let related = |(to, score): &(&str, u32)| RelatedRecord {
             relation: Related::Similar,
             reference: RecordRef::new(Source::MusicBrainz, RecordKind::Artist, *to).unwrap(),

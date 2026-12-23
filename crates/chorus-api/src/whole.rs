@@ -12,7 +12,7 @@ use chorus_services::discover::identify::{Identified, NotFound};
 use chorus_services::whole::{
     AlbumAt, AlbumCard, ArtistAt, FullAlbum, FullArtist, FullTrack, ListFrom, PlayWith, SaveState, Whole,
 };
-use chorus_wire::discover::RemoteHitDto;
+use chorus_wire::discover::{DiscoverArtist, RemoteHitDto};
 use chorus_wire::playlists::EntryLookup;
 use chorus_wire::whole::{
     AlbumCardDto, AlbumSaved, AlbumSavingDto, ArtistSongsDto, CreditedArtistDto, FindSong, FullAlbumDto, FullArtistDto,
@@ -140,10 +140,17 @@ fn card_dto(state: &ApiState, urls: &Urls, c: AlbumCard) -> AlbumCardDto {
 }
 
 fn artist_dto(state: &ApiState, urls: &Urls, a: FullArtist) -> FullArtistDto {
+    let near = a.near.into_iter().map(|(mbid, k)| DiscoverArtist {
+        mbid,
+        name: k.name,
+        id: Some(k.uid),
+        picture_url: urls.signed(state, SignedKind::ArtistImage, k.uid),
+    });
     FullArtistDto {
         picture_url: portrait(state, urls, &a.at),
         at: a.at.to_string(),
         name: a.name,
+        near: near.collect(),
         albums: a.albums.into_iter().map(|c| card_dto(state, urls, c)).collect(),
         list_from: list_from(a.list),
         complete: a.complete,

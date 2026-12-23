@@ -5510,6 +5510,11 @@ export interface components {
             list_from: string;
             name: string;
             /**
+             * @description The library's artists near one it doesn't have, the nearest first. Empty for the library's own
+             *     (`/api/discover/artists/{id}/related`), and where nobody has said.
+             */
+            near?: components["schemas"]["DiscoverArtist"][];
+            /**
              * @description Their picture, served by chorusd: the library's, else their record's (Wikidata, fanart.tv,
              *     the catalogue file).
              */

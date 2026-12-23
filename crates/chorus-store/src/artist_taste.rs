@@ -149,7 +149,7 @@ mod tests {
     use chorus_metadata::model::Source;
 
     use super::*;
-    use crate::artist_graph::tests::{ACTRESS, BURIAL, KODE9, id};
+    use crate::artist_graph::tests::{ACTRESS, BURIAL, KODE9, id, says};
     use crate::testutil::{add_file, file, scrobbler, store};
 
     async fn listen(
@@ -164,6 +164,35 @@ mod tests {
         text.artist_mbids = named.map(id).into_iter().collect();
         let l = NewListen { user, at: UnixMs(at), text, origin: ListenOrigin::External { client }, recording };
         tx.insert_listen(&l, None, None).await.unwrap();
+    }
+
+    /// An artist nobody here has is placed by the library's own whose lists name them.
+    #[tokio::test]
+    async fn an_unknown_artist_is_near_those_of_ours_that_name_them() {
+        let (store, _dir) = store().await;
+        let mut f = file("Sync/a.opus", "Archangel", 1, Codec::Opus);
+        for a in f.tags.artists.iter_mut().chain(&mut f.tags.album_artists) {
+            a.mbid = Some(id(BURIAL));
+        }
+        add_file(&store, &f).await;
+        let mut tx = store.write().await.unwrap();
+        tx.put_record(&says(Source::ListenBrainz, &[(KODE9, 100), (ACTRESS, 30)])).await.unwrap();
+        tx.commit().await.unwrap();
+        let near = store.ours_near(id(KODE9), 5).await.unwrap();
+        assert_eq!(near.iter().map(|(m, k)| (*m, k.name.as_str())).collect::<Vec<_>>(), [(id(BURIAL), "Burial")]);
+        assert_eq!(store.ours_near(id(BURIAL), 5).await.unwrap(), [], "nobody names them");
+        let named = format!("Artist {KODE9}");
+        assert_eq!(store.neighbour_named(&named).await.unwrap(), Some(id(KODE9)), "however it is written");
+        assert_eq!(store.neighbour_named("Nobody").await.unwrap(), None);
+        let mut tx = store.write().await.unwrap();
+        let mut two = says(Source::Catalogue, &[(KODE9, 100), (ACTRESS, 30)]);
+        for r in &mut two.related {
+            r.name.clone_from(&named);
+        }
+        tx.put_record(&two).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.neighbour_named(&named).await.unwrap(), None, "two artists of one name");
+        assert_eq!(store.ours_near(id(KODE9), 5).await.unwrap().len(), 1, "two lists, one artist");
     }
 
     #[tokio::test]

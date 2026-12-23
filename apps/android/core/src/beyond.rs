@@ -592,13 +592,21 @@ async fn far_artist(live: &Live, at: &str) -> Result<Far, Failure> {
         To::Here { place } => Some(place),
         _ => None,
     };
+    let near = Cards {
+        title: "Near artists you have".into(),
+        cards: whole.near.into_iter().map(|a| person(&shelf, a)).collect(),
+        round: true,
+    };
+    let facts = plural(whole.albums.len(), "album");
+    let mut shelves = shelves(&shelf, whole.albums);
+    shelves.extend((!near.cards.is_empty()).then_some(near));
     Ok(Far {
         by: Vec::new(),
-        facts: plural(whole.albums.len(), "album"),
+        facts,
         cover: whole.picture_url,
         // Nobody can tell, or nobody answers: the page is whole without them.
         songs: songs.unwrap_or_default(),
-        shelves: shelves(&shelf, whole.albums),
+        shelves,
         foot: if whole.complete { String::new() } else { "There may be more albums than these.".to_owned() },
         saved: None,
         here,

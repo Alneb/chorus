@@ -4,7 +4,7 @@
 use chorus_domain::id::ReleaseUid;
 use serde::{Deserialize, Serialize};
 
-use crate::discover::RemoteHitDto;
+use crate::discover::{DiscoverArtist, RemoteHitDto};
 use crate::library::TrackDto;
 use crate::playlists::EntryLookup;
 
@@ -110,6 +110,10 @@ pub struct FullArtistDto {
     /// the catalogue file).
     #[serde(default)]
     pub picture_url: Option<String>,
+    /// The library's artists near one it doesn't have, the nearest first. Empty for the library's own
+    /// (`/api/discover/artists/{id}/related`), and where nobody has said.
+    #[serde(default)]
+    pub near: Vec<DiscoverArtist>,
     pub albums: Vec<AlbumCardDto>,
     pub list_from: String,
     pub complete: bool,

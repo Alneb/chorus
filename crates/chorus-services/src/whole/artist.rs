@@ -1,7 +1,7 @@
 //! An artist's page: every album, ours with theirs (a source's discography, else a provider's).
 
 use chorus_domain::entity::{Artist, Release};
-use chorus_domain::id::{ArtistUid, Id};
+use chorus_domain::id::{ArtistUid, Id, Mbid};
 use chorus_domain::release::PartialDate;
 use chorus_domain::stream::{ProviderId, RemoteRef};
 use chorus_domain::title::{RecordingVersion, Title};
@@ -9,11 +9,11 @@ use chorus_metadata::lookup::Record;
 use chorus_metadata::model::{FieldId, RecordKind, RecordRef, ReleaseGroupField, Source};
 use chorus_metadata::normal::NameKey;
 use chorus_providers::stream::{Kinds, RemoteArtist, RemoteHit};
-use chorus_store::{AlbumRow, Editions, Store};
+use chorus_store::{AlbumRow, Editions, KnownArtist, Store};
 
 use super::pictures::record_picture;
 use super::{
-    ALBUMS_READ, AlbumAt, AlbumCard, ArtistAt, FullArtist, ListFrom, NAMED_ROWS, NAMESAKES, SEARCH_WAIT, Whole,
+    ALBUMS_READ, AlbumAt, AlbumCard, ArtistAt, FullArtist, ListFrom, NAMED_ROWS, NAMESAKES, NEAR, SEARCH_WAIT, Whole,
     in_time, quietly, unanswered, unknown,
 };
 use crate::discover::cover::Picture;
@@ -188,6 +188,7 @@ impl Whole<'_> {
         ours: Option<Vec<AlbumRow>>,
         complete: bool,
     ) -> Result<FullArtist> {
+        let near = if ours.is_none() { self.near(&at, &name).await? } else { Vec::new() };
         let ours = ours.unwrap_or_default();
         let files = self.store.files_held(&ours.iter().map(|r| r.id).collect::<Vec<_>>()).await?;
         let ours = ours.into_iter().map(|row| (files.get(&row.id).copied().unwrap_or(0), row)).collect();
@@ -196,7 +197,25 @@ impl Whole<'_> {
             let dated = |c: &AlbumCard| c.date.map(|d| d.to_string());
             dated(b).cmp(&dated(a)).then_with(|| a.title.cmp(&b.title))
         });
-        Ok(FullArtist { at, name, albums, list, complete })
+        Ok(FullArtist { at, name, near, albums, list, complete })
+    }
+
+    /// The artists of ours beside one the library doesn't have, from the records kept already: nobody
+    /// is asked. By their MusicBrainz id where the page has one, else by a name only one artist has.
+    async fn near(&self, at: &ArtistAt, name: &str) -> Result<Vec<(Mbid<Artist>, KnownArtist)>> {
+        if self.closed {
+            return Ok(Vec::new());
+        }
+        let stated = match at {
+            ArtistAt::Record(r) if r.source == Source::MusicBrainz => Mbid::parse(r.external_id()).ok(),
+            _ => None,
+        };
+        let who = match stated {
+            Some(id) => Some(id),
+            None => self.store.neighbour_named(name).await?,
+        };
+        let Some(who) = who else { return Ok(Vec::new()) };
+        Ok(self.store.ours_near(who, NEAR).await?)
     }
 }
 

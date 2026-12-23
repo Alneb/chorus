@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT to_mbid AS \"to!: String\" FROM artist_edge WHERE name = ? COLLATE NOCASE LIMIT 2",
+  "describe": {
+    "columns": [
+      {
+        "name": "to!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_edge",
+            "name": "to_mbid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "853e30d784cf527b64b231861e8806e62f3d1faeb3362995adec7333144740f0"
+}
