@@ -106,8 +106,21 @@ impl Scrobbles {
         let mut keys = Vec::new();
         let mut done = PlaylistLikes::default();
         for entry in self.store.playlist_entries(user, playlist).await? {
-            match entry_target(entry.matched, &entry.hints) {
-                Some(target) => keys.push(self.like_key(user, target).await?),
+            let key = match entry_target(entry.matched, &entry.hints) {
+                Some(LikeTarget::Recording(song)) => match self.like_key(user, LikeTarget::Recording(song)).await {
+                    // Its last copy is gone from the library: the entry still says what it is.
+                    Err(ScrobbleError::UnknownRecording(_)) => named(&entry.hints).map(|text| LikeKey {
+                        recording: Some(song),
+                        recording_mbid: text.recording_mbid,
+                        text: Some(text),
+                    }),
+                    key => Some(key?),
+                },
+                Some(target) => Some(self.like_key(user, target).await?),
+                None => None,
+            };
+            match key {
+                Some(key) => keys.push(key),
                 None => done.skipped += 1,
             }
         }
@@ -324,7 +337,12 @@ fn entry_target(matched: EntryMatch, hints: &EntryHints) -> Option<LikeTarget> {
     if let EntryMatch::Resolved(recording) = matched {
         return Some(LikeTarget::Recording(recording));
     }
+    named(hints).map(|text| LikeTarget::Text(Box::new(text)))
+}
+
+/// The song as its playlist entry names it.
+fn named(hints: &EntryHints) -> Option<ListenText> {
     let mut text = ListenText::new(hints.artist.as_deref()?, hints.title.as_deref()?, hints.album.as_deref()).ok()?;
     text.recording_mbid = hints.recording_mbid.as_deref().and_then(|m| chorus_domain::id::Mbid::parse(m).ok());
-    Some(LikeTarget::Text(Box::new(text)))
+    Some(text)
 }

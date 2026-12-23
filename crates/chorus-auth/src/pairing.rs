@@ -50,8 +50,9 @@ impl Default for Timing {
 /// A device name as a person typed it: trimmed, 1 to [`MAX_DEVICE_NAME`] characters (checked at
 /// `start`, so a bad name fails before anyone approves it).
 pub fn device_name_ok(typed: &str) -> Option<String> {
+    // SQLite counts a text up to its first NUL.
     let name = typed.trim();
-    (!name.is_empty() && name.chars().count() <= MAX_DEVICE_NAME).then(|| name.to_owned())
+    (!name.is_empty() && !name.contains('\0') && name.chars().count() <= MAX_DEVICE_NAME).then(|| name.to_owned())
 }
 
 /// A short code a person types: [`USER_CODE_LEN`] letters of [`ALPHABET`], shown `XXXX-XXXX`.
@@ -370,6 +371,15 @@ mod tests {
     use super::*;
 
     const S: Duration = Duration::from_secs(1);
+
+    #[test]
+    fn a_device_is_named_with_something_visible() {
+        assert_eq!(device_name_ok(" phone ").as_deref(), Some("phone"));
+        for name in ["", "  ", "\0", "a\0b"] {
+            assert_eq!(device_name_ok(name), None, "{name:?}");
+        }
+        assert_eq!(device_name_ok(&"x".repeat(MAX_DEVICE_NAME + 1)), None);
+    }
 
     fn owner() -> UserRow {
         UserRow {

@@ -529,6 +529,33 @@ async fn like_all_loves_every_song_once_and_keeps_earlier_feelings() {
     assert_eq!(w.call("POST", &like_all, &w.keys.stranger, Some(json!({}))).await.0, StatusCode::NOT_FOUND);
 }
 
+/// A song whose last copy left the library is still loved by what the playlist calls it; it used to stop
+/// the whole playlist.
+#[tokio::test]
+async fn like_all_goes_on_past_a_song_the_library_lost() {
+    let w = World::new().await;
+    let url = w.night().await;
+    let dir = w.store.library_dirs().await.unwrap()[0].id;
+    let mut tx = w.store.write().await.unwrap();
+    tx.remove_library_dir(dir, true).await.unwrap();
+    tx.commit().await.unwrap();
+    let (status, done) = w.call("POST", &format!("{url}/like-all"), &w.keys.owner, Some(json!({}))).await;
+    assert_eq!((status, done), (StatusCode::OK, json!({"liked": 3, "kept": 0, "skipped": 0})));
+    let (_, likes) = w.call("GET", "/api/likes", &w.keys.owner, None).await;
+    let songs: Vec<&Value> = likes.as_array().unwrap().iter().map(|l| &l["recording"]).collect();
+    assert!(w.recs.iter().all(|r| songs.contains(&&json!(r))), "{likes}");
+}
+
+/// SQLite counts a text up to its first NUL: such a name passed as one and failed in the database.
+#[tokio::test]
+async fn a_name_of_nothing_visible_is_refused() {
+    let w = World::new().await;
+    for path in ["/api/playlists", "/api/playlist-folders"] {
+        let (status, why) = w.call("POST", path, &w.keys.owner, Some(json!({"name": "\u{0}"}))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {why}");
+    }
+}
+
 /// A playlist line no stream is sure of plays its best guess, kept for every later view with the
 /// rows it was chosen from (owner, 2026-12-14: the best guess with a "?"); a sure one plays the stream;
 /// one nobody has says so. A person's match makes the guess sure.

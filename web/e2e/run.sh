@@ -52,7 +52,7 @@ for who in tester friend; do
   echo "$who-password" | "${run[@]}" --rm -i --entrypoint chorusd "$image" user passwd "$who" --password-stdin > /dev/null
 done
 "${run[@]}" -d --name "$name" -p "127.0.0.1:$port:4533" \
-  -e CHORUS_INSECURE_COOKIES=true -e CHORUS_PUBLIC_URL="http://127.0.0.1:$web" \
+  -e CHORUS_PUBLIC_URL="http://127.0.0.1:$web" \
   -e CHORUS_MUSICBRAINZ=false -e CHORUS_WIKIDATA=false -e CHORUS_SIMILAR_ARTISTS=false -e CHORUS_LRCLIB=false \
   -e CHORUS_DISCOVER=false "$image" > /dev/null
 for _ in $(seq 60); do

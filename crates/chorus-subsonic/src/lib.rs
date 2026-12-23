@@ -38,6 +38,7 @@ mod scans;
 mod similar;
 mod user;
 
+use std::cmp::Reverse;
 use std::sync::Arc;
 
 use axum::Router;
@@ -457,6 +458,7 @@ async fn album_page(
     let (offset, size) = (p.number("offset", 0, u32::MAX), p.number("size", 10, 500));
     let order = match p.require("type")? {
         "starred" => return starred_albums(svc, st, offset, size).await,
+        "highest" => return rated_albums(svc, st, offset, size).await,
         "recent" => return heard_albums(svc, user, HeardOrder::Recent, offset, size).await,
         "frequent" => return heard_albums(svc, user, HeardOrder::Most, offset, size).await,
         "newest" => AlbumOrder::Newest,
@@ -469,11 +471,10 @@ async fn album_page(
             return svc.library().albums_of_years(years, Editions::Every, offset, size).await.map_err(|e| internal(&e));
         }
         other => {
-            // `highest` is left out.
             return Err(SubsonicError::new(
                 ErrorCode::Generic,
                 format!(
-                    "album list type `{other}` is not supported yet; use newest, recent, frequent, random, starred, byGenre, byYear or alphabeticalByName"
+                    "album list type `{other}` is unknown; use newest, recent, frequent, highest, random, starred, byGenre, byYear, alphabeticalByName or alphabeticalByArtist"
                 ),
             ));
         }
@@ -713,6 +714,21 @@ async fn starred_albums(
     ids.sort_unstable();
     let rows = svc.library().album_rows(&ids).await.map_err(|e| internal(&e))?;
     Ok(rows.into_iter().skip(offset as usize).take(size as usize).collect())
+}
+
+/// The albums the user rated, the best first (then in the order they were added), one page.
+async fn rated_albums(
+    svc: Services<'_>,
+    st: &Personal,
+    offset: u32,
+    size: u32,
+) -> Result<Vec<AlbumRow>, SubsonicError> {
+    let mut rated: Vec<_> = st.album_ratings.iter().map(|(album, stars)| (Reverse(stars.get()), album.raw())).collect();
+    rated.sort_unstable();
+    let page: Vec<i64> = rated.into_iter().skip(offset as usize).take(size as usize).map(|(_, id)| id).collect();
+    let mut rows = svc.library().album_rows(&page).await.map_err(|e| internal(&e))?;
+    rows.sort_by_cached_key(|row| page.iter().position(|id| *id == row.id.raw()));
+    Ok(rows)
 }
 
 /// `getStarred2` / `getStarred` (`key`): everything the user starred, in the ID3 shapes.

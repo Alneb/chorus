@@ -126,7 +126,8 @@ fn entry_match(resolution: &str, recording: Option<i64>) -> Result<EntryMatch> {
 
 fn name_ok(name: &str) -> Result<&str> {
     let n = name.trim();
-    if n.is_empty() || n.contains('/') {
+    // SQLite counts a text up to its first NUL.
+    if n.is_empty() || n.contains(['/', '\0']) {
         return Err(StoreError::Refused(format!("a playlist or folder name can't be empty or hold '/': {name:?}")));
     }
     Ok(n)
