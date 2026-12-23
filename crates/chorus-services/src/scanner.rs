@@ -151,6 +151,16 @@ impl Scanner {
         }
     }
 
+    /// These files are as the index has them: this scan saw them. In batches, so that no write lasts long.
+    async fn touch(&self, scan: ScanId, unchanged: &[String]) -> Result<(), ScanError> {
+        for chunk in unchanged.chunks(BATCH * 8) {
+            let mut tx = self.store.write().await?;
+            tx.touch_files(scan, chunk).await?;
+            tx.commit().await?;
+        }
+        Ok(())
+    }
+
     /// Run a full scan (stages in the module docs).
     pub async fn scan(&self) -> Result<ScanReport, ScanError> {
         let started = Instant::now();
@@ -216,11 +226,7 @@ impl Scanner {
         let (unchanged, to_read) = diff(found, &known);
         let mut reread: HashSet<String> = HashSet::new();
         info!(stage = "diff", unchanged = unchanged.len(), to_read = to_read.len(), "diff finished");
-        for chunk in unchanged.chunks(BATCH * 8) {
-            let mut tx = self.store.write().await?;
-            tx.touch_files(scan, chunk).await?;
-            tx.commit().await?;
-        }
+        self.touch(scan, &unchanged).await?;
         self.keep_unread(scan, &unread).await?;
 
         let total = Some(to_read.len() as u64);
@@ -391,11 +397,7 @@ impl Scanner {
             }
         }
         info!(stage = "lyrics", to_read = todo.len(), unchanged = unchanged.len(), "reading lyrics sidecars");
-        for chunk in unchanged.chunks(BATCH * 8) {
-            let mut tx = self.store.write().await?;
-            tx.touch_files(scan, chunk).await?;
-            tx.commit().await?;
-        }
+        self.touch(scan, &unchanged).await?;
         let (mut attached, mut orphans, mut empty) = (0u64, 0u64, 0u64);
         while !todo.is_empty() {
             self.go_on()?;

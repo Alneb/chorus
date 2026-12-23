@@ -4,7 +4,7 @@ use chorus_domain::change::Op;
 use chorus_domain::id::{Id, PlaylistEntryId, PlaylistId, UserId};
 use chorus_domain::playlist::SortKey;
 
-use crate::playlist::NewEntry;
+use crate::playlist_entry::NewEntry;
 use crate::{Result, StoreError, WriteTx};
 
 /// One entry of a playlist as a file now has it, in the file's order.
@@ -129,7 +129,7 @@ mod tests {
     use chorus_domain::playlist::{EntryHints, EntryMatch};
 
     use super::*;
-    use crate::playlist::Place;
+    use crate::playlist_entry::Place;
     use crate::testutil::{DIR, add_file, file, store};
 
     #[tokio::test]

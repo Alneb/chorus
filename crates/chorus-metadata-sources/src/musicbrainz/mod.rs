@@ -1,5 +1,5 @@
 //! MusicBrainz: one gated client with two uses: the metadata brain's [`MetadataSource`]
-//! (`records.rs`: releases, recordings and artists as records; METADATA.md §9.1), and the listen
+//! (`source.rs`, over `records.rs`: releases, recordings and artists as records; METADATA.md §9.1), and the listen
 //! resolver's three recording calls (docs/design/SCROBBLES.md §Matching). Calls of the documented
 //! web service (<https://musicbrainz.org/doc/MusicBrainz_API>, checked 2026-12-09), JSON only:
 //! * `GET /ws/2/recording?query=recording:"…" AND artist:"…"&limit=…` (Lucene search);
@@ -52,7 +52,10 @@ use tracing::{debug, info};
 
 use chorus_providers::http::{self, Answer, ProviderError, now, retry_after};
 
+mod document;
 mod records;
+mod source;
+mod ties;
 
 /// The public instance.
 pub const DEFAULT_BASE_URL: &str = "https://musicbrainz.org";

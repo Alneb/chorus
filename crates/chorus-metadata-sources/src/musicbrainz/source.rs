@@ -1,0 +1,243 @@
+//! MusicBrainz as a [`MetadataSource`]: what is asked of the client, and in which words it searches.
+
+use std::collections::BTreeMap;
+
+use chorus_metadata::lookup::{Capabilities, MetadataSource, Query, Record, SourceError};
+use chorus_metadata::model::{Facts, RecordKind, RecordRef, Source};
+use chorus_metadata::normal::Title;
+use chorus_metadata::relations::Relations;
+use chorus_providers::http::ProviderError;
+
+use super::document::{Artist, Group, GroupPage, Recording, RecordingPage, Release, ReleasePage};
+use super::ties::{artist_ties, recording_ties};
+use super::{MusicBrainz, phrase};
+
+/// Genres come along (CC BY-NC-SA, used by this server only) so MD4 needn't ask again.
+const RELEASE_INC: &str = "recordings+artist-credits+isrcs+labels+release-groups+media+genres";
+const RECORDING_INC: &str = "artist-credits+isrcs+releases+release-groups+genres";
+const ARTIST_INC: &str = "aliases+artist-rels+url-rels+genres";
+const GROUP_INC: &str = "url-rels+genres";
+/// Tracks asked about in one search: enough to name an album, short enough for a URL.
+const IDS_PER_QUERY: usize = 25;
+/// The search server's page limit.
+const MAX_PAGE: u32 = 100;
+
+impl MetadataSource for MusicBrainz {
+    fn source(&self) -> Source {
+        Source::MusicBrainz
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            kinds: &[RecordKind::Release, RecordKind::ReleaseGroup, RecordKind::Recording, RecordKind::Artist],
+            by_isrc: true,
+            by_barcode: true,
+            text_search: true,
+        }
+    }
+
+    async fn by_id(&self, reference: &RecordRef) -> Result<Option<Record>, SourceError> {
+        let (entity, inc) = match reference.kind {
+            RecordKind::Release => ("release", RELEASE_INC),
+            RecordKind::Recording => ("recording", RECORDING_INC),
+            RecordKind::Artist => ("artist", ARTIST_INC),
+            RecordKind::ReleaseGroup => ("release-group", GROUP_INC),
+            other => return Err(unsupported(other)),
+        };
+        let id = reference.external_id();
+        // The id becomes part of a path: only a real MBID may.
+        if chorus_domain::id::Mbid::<()>::parse(id).is_err() {
+            return Ok(None);
+        }
+        match self.entity(entity, id, inc).await.map_err(failed)? {
+            Some(body) => self.decode(reference, &body).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    fn decode(&self, reference: &RecordRef, payload: &str) -> Result<Record, SourceError> {
+        let read = |e: serde_json::Error| failed(ProviderError::transient(format!("unreadable answer: {e}")));
+        let mut record = match reference.kind {
+            RecordKind::Release => serde_json::from_str::<Release>(payload).map_err(read)?.record(),
+            RecordKind::Recording => serde_json::from_str::<Recording>(payload).map_err(read)?.record(),
+            RecordKind::Artist => serde_json::from_str::<Artist>(payload).map_err(read)?.record(),
+            RecordKind::ReleaseGroup => serde_json::from_str::<Group>(payload).map_err(read)?.record(),
+            other => return Err(unsupported(other)),
+        }
+        .ok_or_else(|| failed(ProviderError::permanent("an answer without an id")))?;
+        payload.clone_into(&mut record.payload);
+        Ok(record)
+    }
+
+    async fn candidates(&self, query: &Query, limit: usize) -> Result<Vec<Record>, SourceError> {
+        if query.kind == RecordKind::Recording {
+            return match recording_query(&query.facts) {
+                Some(q) => self.find_recordings(&q, limit).await,
+                None => Ok(Vec::new()),
+            };
+        }
+        if query.kind != RecordKind::Release {
+            return Err(unsupported(query.kind));
+        }
+        if let Some(barcode) = query.facts.barcode.as_deref().filter(|b| b.bytes().all(|c| c.is_ascii_digit())) {
+            return self.find_releases(&format!("barcode:{barcode}"), limit).await;
+        }
+        let ids = track_ids(&query.tracks);
+        if !ids.is_empty() {
+            return self.releases_by_track_ids(&ids, limit).await;
+        }
+        match text_query(&query.facts) {
+            Some(q) => self.find_releases(&q, limit).await,
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// An artist's albums are its release groups; an album's editions are its releases.
+    async fn contents(&self, of: &RecordRef, limit: usize) -> Result<Vec<Record>, SourceError> {
+        let id = of.external_id();
+        if chorus_domain::id::Mbid::<()>::parse(id).is_err() {
+            return Ok(Vec::new());
+        }
+        match of.kind {
+            RecordKind::Artist => self.groups_of(id, limit).await,
+            RecordKind::ReleaseGroup => self.find_releases(&format!("rgid:{id}"), limit).await,
+            other => Err(unsupported(other)),
+        }
+    }
+
+    async fn artists_at(&self, pages: &[String]) -> Result<Vec<(String, String)>, SourceError> {
+        MusicBrainz::artists_at(self, pages).await.map_err(failed)
+    }
+
+    /// An artist's are in the record kept of them; an album's recordings are asked about together.
+    async fn relations(&self, of: &RecordRef, kept: Option<&str>) -> Result<Option<Relations>, SourceError> {
+        let id = of.external_id();
+        if chorus_domain::id::Mbid::<()>::parse(id).is_err() {
+            return Ok(None);
+        }
+        let (entity, inc) = match of.kind {
+            RecordKind::Artist => ("artist", ARTIST_INC),
+            RecordKind::Release => ("release", "recordings+recording-level-rels+recording-rels+work-rels"),
+            RecordKind::Recording => ("recording", "recording-rels+work-rels"),
+            other => return Err(unsupported(other)),
+        };
+        let asked;
+        let body = if let Some(kept) = kept {
+            kept
+        } else {
+            asked = self.entity(entity, id, inc).await.map_err(failed)?;
+            let Some(body) = asked.as_deref() else { return Ok(None) };
+            body
+        };
+        let mut out = Relations::default();
+        match of.kind {
+            RecordKind::Artist => {
+                let artist: Artist = super::parse(body).map_err(failed)?;
+                out.artists = artist_ties(artist.relations);
+            }
+            RecordKind::Release => {
+                let release: Release = super::parse(body).map_err(failed)?;
+                let tracks = release.media.into_iter().flat_map(|m| m.tracks);
+                tracks.filter_map(|t| t.recording).for_each(|r| recording_ties(r, &mut out));
+            }
+            _ => recording_ties(super::parse(body).map_err(failed)?, &mut out),
+        }
+        Ok(Some(out))
+    }
+}
+
+fn failed(e: ProviderError) -> SourceError {
+    SourceError { origin: Source::MusicBrainz, class: e.class, message: e.message }
+}
+
+fn unsupported(kind: RecordKind) -> SourceError {
+    failed(ProviderError::permanent(format!("{kind} records aren't looked up here")))
+}
+
+/// One search term per track we know an id of: the recording's MBID, else its first ISRC. Only plain
+/// ids: they go into a query unquoted.
+fn track_ids(tracks: &[Facts]) -> Vec<String> {
+    let plain = |s: &&String| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    tracks
+        .iter()
+        .filter_map(|t| {
+            let mbid = t.mbid.as_ref().filter(plain).map(|m| format!("rid:{m}"));
+            mbid.or_else(|| t.isrcs.iter().find(plain).map(|i| format!("isrc:{i}")))
+        })
+        .take(IDS_PER_QUERY)
+        .collect()
+}
+
+/// One song: by its ISRC, else by title and artist.
+fn recording_query(f: &Facts) -> Option<String> {
+    let isrc = f.isrcs.iter().find(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric()));
+    if let Some(isrc) = isrc {
+        return Some(format!("isrc:{isrc}"));
+    }
+    let title = Title::parse(f.title.as_deref()?);
+    Some(format!("recording:{} AND ({})", phrase(title.core()), by_any(&f.artists)?))
+}
+
+/// Any of the first few artists: whom MusicBrainz names first needn't be whom we do.
+fn by_any(artists: &[String]) -> Option<String> {
+    let terms = artists.iter().take(3).map(|a| format!("artist:{a} OR artistname:{a}", a = phrase(a)));
+    let terms = terms.collect::<Vec<_>>().join(" OR ");
+    (!terms.is_empty()).then_some(terms)
+}
+
+/// Title and artists. The title without its decorations: "Untrue (Deluxe Edition)" is filed
+/// under "Untrue", and the judge compares the rest.
+fn text_query(f: &Facts) -> Option<String> {
+    let title = Title::parse(f.title.as_deref()?);
+    let title = phrase(title.core());
+    Some(match by_any(&f.artists) {
+        Some(artists) => format!("release:{title} AND ({artists})"),
+        None => format!("release:{title}"),
+    })
+}
+
+impl MusicBrainz {
+    async fn groups_of(&self, artist: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
+        let mut found: Vec<Group> = Vec::new();
+        while found.len() < limit {
+            let of = ("artist", artist);
+            let body = self.browse("release-group", of, MAX_PAGE, found.len()).await.map_err(failed)?;
+            let page: GroupPage = super::parse(&body).map_err(failed)?;
+            let empty = page.groups.is_empty();
+            found.extend(page.groups);
+            if empty || found.len() >= page.total {
+                break;
+            }
+        }
+        Ok(found.into_iter().take(limit).filter_map(Group::record).collect())
+    }
+
+    async fn find_releases(&self, query: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
+        let limit = u32::try_from(limit).unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
+        let body = self.find("release", query, limit).await.map_err(failed)?;
+        let page: ReleasePage = super::parse(&body).map_err(failed)?;
+        Ok(page.releases.into_iter().filter_map(Release::record).collect())
+    }
+
+    async fn find_recordings(&self, query: &str, limit: usize) -> Result<Vec<Record>, SourceError> {
+        let limit = u32::try_from(limit).unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
+        let body = self.find("recording", query, limit).await.map_err(failed)?;
+        let page: RecordingPage = super::parse(&body).map_err(failed)?;
+        Ok(page.recordings.into_iter().filter_map(Recording::record).collect())
+    }
+
+    /// The releases holding the most of these tracks, from one recording search.
+    async fn releases_by_track_ids(&self, ids: &[String], limit: usize) -> Result<Vec<Record>, SourceError> {
+        let body = self.find("recording", &ids.join(" OR "), MAX_PAGE).await.map_err(failed)?;
+        let page: RecordingPage = super::parse(&body).map_err(failed)?;
+        // By id, so equal counts keep one order.
+        let mut found: BTreeMap<String, (usize, Release)> = BTreeMap::new();
+        for r in page.recordings.into_iter().flat_map(|r| r.releases) {
+            found.entry(r.id.clone()).or_insert((0, r)).0 += 1;
+        }
+        let mut found: Vec<(usize, Release)> = found.into_values().collect();
+        // Most tracks first; then the release with the fewest other tracks (the album, not a box).
+        found.sort_by_key(|(n, r)| (std::cmp::Reverse(*n), r.track_total()));
+        Ok(found.into_iter().take(limit).filter_map(|(_, r)| r.record()).collect())
+    }
+}
