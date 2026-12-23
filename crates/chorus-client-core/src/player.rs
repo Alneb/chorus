@@ -730,34 +730,9 @@ impl Actor {
                 Transport::Loading if self.current.as_ref().is_some_and(|c| c.want_play) => self.pause().await,
                 _ => self.play().await,
             },
-            Command::Next => {
-                if let Some((entry, play)) = self.current.as_ref().map(|c| (c.entry, c.want_play)) {
-                    let next = self.advance_from(entry, false);
-                    self.start_or(next, play, EndReason::Skipped, Transport::Stopped).await;
-                }
-            }
-            Command::Previous => {
-                if let Some(c) = &self.current {
-                    let (entry, play) = (c.entry, c.want_play);
-                    let target = if self.position() > RESTART_AFTER { None } else { self.before(entry) };
-                    // No previous entry, or far enough in: play this one again (a new play).
-                    self.start(target.unwrap_or(entry), play, EndReason::Skipped).await;
-                }
-            }
-            Command::Seek(to) => {
-                if self.current.as_ref().is_some_and(|c| c.loaded) {
-                    let from = self.backend.position();
-                    self.seek(from, to).await;
-                } else {
-                    let from = self.position();
-                    let Some(c) = self.current.as_mut() else { return Ok(()) };
-                    (c.start_at, c.sought) = (to, Some(to));
-                    // One that broke off goes on elsewhere.
-                    if c.play.is_some() {
-                        self.emit(PlayEventKind::Seeked { from, to }).await;
-                    }
-                }
-            }
+            Command::Next => self.next().await,
+            Command::Previous => self.previous().await,
+            Command::Seek(to) => self.go_to(to).await,
             Command::SetVolume(v) => {
                 self.volume = v;
                 self.backend.set_volume(v);
@@ -768,15 +743,47 @@ impl Actor {
             }
             Command::Adopt(dto) => self.adopt(&dto, false).await,
             Command::AdoptRestored(dto) => self.adopt(&dto, true).await,
-            Command::StartAt { at, play } => {
-                let entry = self.queue.current().or_else(|| self.queue.entries().first().map(|e| e.id));
-                if let Some(e) = entry {
-                    self.start_from(e, play, EndReason::Stopped, at).await;
-                }
-            }
+            Command::StartAt { at, play } => self.begin(at, play).await,
             Command::OtherPlayer(other) => self.other_plays(other).await,
         }
         Ok(())
+    }
+
+    async fn next(&mut self) {
+        let Some((entry, play)) = self.current.as_ref().map(|c| (c.entry, c.want_play)) else { return };
+        let next = self.advance_from(entry, false);
+        self.start_or(next, play, EndReason::Skipped, Transport::Stopped).await;
+    }
+
+    async fn previous(&mut self) {
+        let Some((entry, play)) = self.current.as_ref().map(|c| (c.entry, c.want_play)) else { return };
+        let target = if self.position() > RESTART_AFTER { None } else { self.before(entry) };
+        // No previous entry, or far enough in: play this one again (a new play).
+        self.start(target.unwrap_or(entry), play, EndReason::Skipped).await;
+    }
+
+    /// Go on at `to` in the current song; one that still loads starts there.
+    async fn go_to(&mut self, to: Position) {
+        if self.current.as_ref().is_some_and(|c| c.loaded) {
+            let from = self.backend.position();
+            self.seek(from, to).await;
+            return;
+        }
+        let from = self.position();
+        let Some(c) = self.current.as_mut() else { return };
+        (c.start_at, c.sought) = (to, Some(to));
+        // One that broke off goes on elsewhere.
+        if c.play.is_some() {
+            self.emit(PlayEventKind::Seeked { from, to }).await;
+        }
+    }
+
+    /// Start the queue's current entry, or its first, from `at`.
+    async fn begin(&mut self, at: Position, play: bool) {
+        let entry = self.queue.current().or_else(|| self.queue.entries().first().map(|e| e.id));
+        if let Some(e) = entry {
+            self.start_from(e, play, EndReason::Stopped, at).await;
+        }
     }
 
     async fn play(&mut self) {
@@ -802,12 +809,7 @@ impl Actor {
                 }
                 self.refresh_preload();
             }
-            Transport::Idle | Transport::Stopped => {
-                let entry = self.queue.current().or_else(|| self.queue.entries().first().map(|e| e.id));
-                if let Some(e) = entry {
-                    self.start(e, true, EndReason::Stopped).await;
-                }
-            }
+            Transport::Idle | Transport::Stopped => self.begin(Position(0), true).await,
         }
     }
 
