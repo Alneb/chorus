@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT MAX(seq) AS \"seq: i64\" FROM\n                     (SELECT seq, at FROM change WHERE seq <= ?1 ORDER BY seq LIMIT ?2) WHERE at < ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "seq: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "f1fb4060885dcf59c76678469e16f1ea2907c326554cf126c9d431188b437c0b"
+}

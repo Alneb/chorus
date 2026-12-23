@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT t.recording_id AS \"id!: i64\", g.name AS \"name!: String\" FROM track_genre tg\n               JOIN genre g ON g.id = tg.genre_id AND g.hidden = 0 JOIN track t ON t.id = tg.track_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "genre",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f26cd01610a47f3d72bddb7ade2501db4b2a744b7c7632eff88669dc3c382576"
+}

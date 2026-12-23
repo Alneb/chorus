@@ -192,6 +192,27 @@ pub struct Page<T> {
     pub next: Option<i64>,
 }
 
+/// `GET /api/library/holes`: an album most of which is here as files, but not all.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct HoledAlbumDto {
+    pub album: AlbumDto,
+    /// How many of its songs have a file.
+    pub have: u32,
+    /// The songs without one, in the album's order.
+    pub holes: Vec<HoleDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct HoleDto {
+    pub disc: u32,
+    pub number: u32,
+    /// Its name, where it is known.
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ArtistPage {

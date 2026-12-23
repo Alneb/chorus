@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN recording rec ON rec.id = t.recording_id\n                   WHERE rec.hidden = 0 AND rec.owned = 1 ORDER BY t.title COLLATE NOCASE, t.id LIMIT ?1 OFFSET ?2",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8714791441573b5af0e5ffcb5f478bed216829bfe5bbfbe69eadd75a0dc0d3ec"
+}

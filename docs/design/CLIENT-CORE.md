@@ -453,6 +453,7 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `composers` | `GET /api/composers` | online | `composers` |
 | `composer_tracks` | `GET /api/composers/{id}/tracks` | online | `composer_tracks` |
 | `album_years` | `GET /api/library/years` | online | `album_years` |
+| `holed_albums` | `GET /api/library/holes` | online | `holed_albums` |
 | `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
 | `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |

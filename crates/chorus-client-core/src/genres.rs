@@ -4,7 +4,7 @@
 
 use chorus_domain::id::{ArtistUid, GenreUid};
 use chorus_wire::genres::{ComposerDto, GenreDto, GenreIndex, YearDto};
-use chorus_wire::library::{AlbumDto, Page, TrackDto};
+use chorus_wire::library::{AlbumDto, HoledAlbumDto, Page, TrackDto};
 
 use crate::api::{Api, Failure};
 use crate::client::Client;
@@ -53,6 +53,11 @@ impl Api {
     /// The years the library's albums are from. (Their albums: the mirror has every album's year.)
     pub async fn album_years(&self) -> Result<Vec<YearDto>, Failure> {
         self.get("api/library/years").await
+    }
+
+    /// The albums most of which is on the server as files, but not all.
+    pub async fn holed_albums(&self) -> Result<Vec<HoledAlbumDto>, Failure> {
+        self.get("api/library/holes").await
     }
 }
 

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE playlist SET rules = ? WHERE id = ? AND kind = 'smart'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "40b86e4a29ed871970f93b4201acf1b1e6de7e968500d33bd8158e65ce548a91"
+}

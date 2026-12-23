@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.credit_id AS \"credit!: i64\", p.credited_as, p.join_phrase, a.text AS \"name?: String\"\n               FROM artist_credit_part p LEFT JOIN artist_alias a ON a.artist_id = p.artist_id AND a.is_primary = 1\n               ORDER BY p.credit_id, p.position",
+  "describe": {
+    "columns": [
+      {
+        "name": "credit!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "credit_id"
+          }
+        }
+      },
+      {
+        "name": "credited_as",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "credited_as"
+          }
+        }
+      },
+      {
+        "name": "join_phrase",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "join_phrase"
+          }
+        }
+      },
+      {
+        "name": "name?: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2727f977507a71a40076a3ab93be630c862a54ad05c814abbd9b4bcf0dcfe1d1"
+}
