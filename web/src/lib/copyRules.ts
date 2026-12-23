@@ -18,15 +18,15 @@ function same(a: Target, b: Target): boolean {
   return b.level === "all";
 }
 
-/** The rule for exactly this, whatever the network. */
-export const ruleFor = (all: readonly Rule[], target: Target): Rule | undefined => all.find((r) => r.network === "any" && same(r.target, target));
+/** The rule for exactly this on this network (`any`: whatever the network). */
+export const ruleFor = (all: readonly Rule[], target: Target, network: Rule["network"] = "any"): Rule | undefined => all.find((r) => r.network === network && same(r.target, target));
 
 export async function drop(rule: Rule): Promise<void> {
   mustBeDone(await api.DELETE("/api/copy-rules/{id}", { params: { path: { id: rule.id } } }));
 }
 
-export async function wish(target: Target, prefer: Wish): Promise<void> {
-  must(await api.PUT("/api/copy-rules", { body: { target, prefer } }));
+export async function wish(target: Target, prefer: Wish, network: Rule["network"] = "any"): Promise<void> {
+  must(await api.PUT("/api/copy-rules", { body: { target, prefer, network } }));
 }
 
 export function told(r: Rule): string {
