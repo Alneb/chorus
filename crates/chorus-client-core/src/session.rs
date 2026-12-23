@@ -32,7 +32,7 @@ use crate::audio::{AudioBackend, BackendEvent, fake};
 use crate::client::Client;
 use crate::clock::{Clock, SystemClock};
 use crate::connect::{self, ConnectHandle, ConnectParts, ConnectView};
-use crate::cover::{self, Covers};
+use crate::cover::Covers;
 use crate::credentials::Stored;
 use crate::line::{Reach, Watch};
 use crate::lookup::LookUps;
@@ -168,7 +168,6 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let client = Client::new(api.clone(), mirror.clone());
     let kept = kept_beside(&path, &api, &mirror);
     let (covers, lyrics) = (kept.covers.clone(), kept.lyrics.clone());
-    prune(&covers);
     let outbox = Outbox::new(mirror.clone());
     outbox.spawn_flusher(api.clone());
     let plays = outbox.clone();
@@ -247,16 +246,6 @@ fn kept_beside(path: &Path, api: &Api, mirror: &Mirror) -> offline::Parts {
         lyrics: LyricsStore::new(api.clone(), folder("lyrics")),
         look_ups: LookUps::new(),
     }
-}
-
-/// Keep the cover cache within its budget, beside everything else.
-fn prune(covers: &Covers) {
-    let dir = covers.dir().to_owned();
-    tokio::task::spawn_blocking(move || match cover::prune(&dir, cover::DEFAULT_BUDGET) {
-        Ok(0) => {}
-        Ok(n) => info!(n, "cover cache: deleted the oldest covers"),
-        Err(e) => warn!(error = %e, "cover cache: couldn't prune"),
-    });
 }
 
 /// Watch the line to the server: when it breaks or is back, everything that waits for it hears at once.

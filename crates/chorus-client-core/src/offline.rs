@@ -39,6 +39,7 @@ use crate::lyrics::LyricsStore;
 use crate::mirror::{Mirror, MirrorError};
 use crate::player::{BoxFuture, CopyChoice, Playable, TrackSource};
 
+mod covers;
 mod fetch;
 mod worker;
 

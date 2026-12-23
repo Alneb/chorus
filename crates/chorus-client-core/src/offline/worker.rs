@@ -22,6 +22,7 @@ use tokio::task::JoinSet;
 use tokio::time::Instant;
 use tracing::{debug, info, warn};
 
+use super::covers::{KeptCovers, editions};
 use super::fetch::{DownloadError, from_server, from_youtube, remove};
 use super::{AHEAD, Kept, Offline, OfflineFile, OfflineView, Parts, Pin};
 use crate::api::{Admission, Failure};
@@ -101,7 +102,7 @@ struct Worker {
     /// What the pins keep, in download order.
     wanted: Vec<TrackUid>,
     /// Fetching the covers of what the pins keep.
-    covers: Option<tokio::task::JoinHandle<()>>,
+    covers: KeptCovers,
     /// Fetching the words of what is here.
     words: Option<tokio::task::JoinHandle<()>>,
     /// The words of what earlier runs kept were asked for.
@@ -128,7 +129,7 @@ impl Worker {
             here: HashMap::new(),
             pins: Vec::new(),
             wanted: Vec::new(),
-            covers: None,
+            covers: KeptCovers::default(),
             words: None,
             looked: false,
             guest: None,
@@ -255,7 +256,9 @@ impl Worker {
     async fn keep_nothing(&mut self, playing: Option<TrackUid>) -> Result<(), DownloadError> {
         self.jobs.shutdown().await;
         self.running.clear();
-        for task in [self.covers.take(), self.words.take()].into_iter().flatten() {
+        self.covers.stop();
+        self.covers.prune(&self.parts.covers, &BTreeSet::new());
+        if let Some(task) = self.words.take() {
             task.abort();
         }
         let pins = self.parts.mirror.pins().await?;
@@ -326,13 +329,23 @@ impl Worker {
                 s.of = lib.tracks.values().map(|t| (t.id, t.recording)).collect();
                 s.keep(self.here.keys().copied());
             });
-            self.pins = pins.iter().map(|p| (*p, p.title(&lib), self.one_each(p.tracks(&lib), &lib))).collect();
+            let mut shown: Vec<TrackUid> = self.here.keys().copied().collect();
+            self.pins.clear();
+            for p in &pins {
+                let tracks = p.tracks(&lib);
+                shown.extend(&tracks);
+                let songs = self.one_each(tracks, &lib);
+                self.pins.push((*p, p.title(&lib), songs));
+            }
             let mut seen = HashSet::new();
             self.wanted = self.pins.iter().flat_map(|p| &p.2).filter(|t| seen.insert(**t)).copied().collect();
-            self.keep_covers(&lib);
+            self.covers.keep(&self.parts.covers, self.parts.api.line(), editions(shown, &lib));
             if first || !pins.is_empty() {
                 self.keep_words(&lib);
             }
+        } else {
+            self.covers.stop();
+            self.covers.prune(&self.parts.covers, &BTreeSet::new());
         }
         self.view.send_modify(|v| (v.pins, v.settings) = (pins, settings));
         Ok(())
@@ -370,24 +383,6 @@ impl Worker {
                 let (parts, pinned) = (self.parts.clone(), self.wanted.contains(&track));
                 self.jobs.spawn(async move { (track, download(&parts, track, quality, pinned).await) });
             }
-        }
-    }
-
-    /// Fetch the covers the pins need that aren't here, one at a time beside the downloads. One
-    /// that can't be had now is asked for again with the next change.
-    fn keep_covers(&mut self, lib: &Library) {
-        let albums: BTreeSet<_> = self.wanted.iter().filter_map(|t| lib.track(*t)?.album).collect();
-        let editions: Vec<_> = albums.iter().filter_map(|a| lib.album(*a)?.edition).collect();
-        let covers = self.parts.covers.clone();
-        let task = tokio::spawn(async move {
-            for edition in editions {
-                if let Err(e) = covers.file(Of::Edition(edition)).await {
-                    debug!(%edition, error = %e, "offline: no cover now");
-                }
-            }
-        });
-        if let Some(old) = self.covers.replace(task) {
-            old.abort();
         }
     }
 

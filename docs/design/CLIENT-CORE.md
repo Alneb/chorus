@@ -561,7 +561,7 @@ At start the queue the mirror remembers is loaded, paused at its last position.
 
 | Module | Notes |
 |---|---|
-| `cover` | keeps covers on disk within 256 MiB, at most 1024 px a side. "No cover" is remembered for 30 s at first, up to an hour |
+| `cover` | keeps covers on disk within 256 MiB, not counting those of kept music, which are asked for until they are here, at most 1024 px a side. "No cover" is remembered for 30 s at first, up to an hour |
 | `accent` | picks a colour from a cover and makes it readable on a dark or light ground (contrast 4.5:1) |
 | `lyrics` | the server's lyrics, else the copy on the device; a line lights up 200 ms early ([LYRICS](LYRICS.md)) |
 | `search` | waits up to 3 s for the server's ranked search, then uses the mirror |
