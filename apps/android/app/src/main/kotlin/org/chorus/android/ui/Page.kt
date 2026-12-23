@@ -306,7 +306,16 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
       full?.takeIf { it.here < it.all }?.let { Text("${it.here} of ${songs(it.all.toInt())} on the server", style = Type.number, color = colours.soft) }
       val all = page.songs.size
       if (page.kept && page.here.toInt() < all) Text(if (LocalAway.current) "${page.here} of $all are here; the rest wait for your server" else "Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
-      Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).offset(x = (-12).dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+      // Close together: all of them fit beside the play button, on a narrow phone too.
+      Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
+        if (place is Place.Album || place is Place.Artist) Press(
+          Glyph.HEART,
+          if (place is Place.Album) "Love this album" else "Love this artist",
+          { model.star(place, !page.starred) },
+          fill = page.starred,
+          tint = if (page.starred) colours.accent else colours.ink,
+          state = if (page.starred) "On" else "Off",
+        )
         if (keepable(place)) Press(
           if (page.kept) Glyph.KEPT else Glyph.KEEP,
           if (page.kept) "Kept on this phone; tap to remove" else "Download to this phone",
