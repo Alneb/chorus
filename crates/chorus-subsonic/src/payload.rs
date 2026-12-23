@@ -458,6 +458,7 @@ mod tests {
             album_count: 1,
             has_image: false,
             image_mark: None,
+            cover: None,
         };
         let idx = artist_index(
             &[row(1, "The Beatles"), row(2, "Burial"), row(3, "!!!"), row(4, "Ágnes")],

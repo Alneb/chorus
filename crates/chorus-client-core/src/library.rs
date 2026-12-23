@@ -334,7 +334,10 @@ impl Library {
             Hit::Album(g) => of(&g).map(Of::Edition),
             Hit::Track(t) => of(&self.track(t)?.album?).map(Of::Edition),
             Hit::Artist(a) => {
-                let otherwise = self.artist(a)?.albums.iter().find_map(of)?;
+                let albums = &self.artist(a)?.albums;
+                // No album with a cover: they may have a portrait all the same.
+                let any = || albums.iter().find_map(|g| self.albums.get(g)?.edition);
+                let otherwise = albums.iter().find_map(of).or_else(any)?;
                 Some(Of::Artist { artist: a, otherwise })
             }
             Hit::Playlist(p) => {

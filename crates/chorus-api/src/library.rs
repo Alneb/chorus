@@ -199,7 +199,10 @@ impl Paging {
 }
 
 pub(crate) fn artist_dto(state: &ApiState, urls: &Urls, a: &ArtistRow) -> ArtistDto {
-    ArtistDto { id: a.uid, name: a.name.clone(), album_count: a.album_count, picture_url: portrait_url(state, urls, a) }
+    // Without a portrait, the cover of one of their albums (COVER-ART.md §An artist's picture).
+    let cover = || urls.signed(state, SignedKind::Cover, a.cover?);
+    let picture_url = portrait_url(state, urls, a).or_else(cover);
+    ArtistDto { id: a.uid, name: a.name.clone(), album_count: a.album_count, picture_url }
 }
 
 pub(crate) fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {

@@ -33,6 +33,8 @@ pub struct ArtistRow {
     /// Another one whenever the pictures kept of them change: part of the picture's address, so a client
     /// that keeps the old one asks again.
     pub image_mark: Option<String>,
+    /// Without a portrait: the edition whose cover stands for them.
+    pub cover: Option<Uid<Release>>,
 }
 
 /// A release as listed.
@@ -253,6 +255,8 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
+        let bare: Vec<i64> = rows.iter().filter(|r| r.pictured.is_none()).map(|r| r.id).collect();
+        let mut covers = self.covers_of_artists(&bare).await?;
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             let uid = uid_of("artist", r.uid)?;
@@ -265,35 +269,37 @@ impl Store {
                     album_count: u32_of(r.albums),
                     has_image: r.pictured.is_some(),
                     image_mark: r.pictured,
+                    cover: covers.remove(&r.id),
                 },
             ));
         }
         Ok(in_order(ids, out))
     }
 
-    pub async fn artist(&self, id: Id<Artist>) -> Result<Option<ArtistRow>> {
-        let raw = id.raw();
-        let row = sqlx::query!(
-            r#"SELECT al.text AS "name!: String", a.uuid AS "uid!: String",
-                      (SELECT COUNT(DISTINCT r.release_group_id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0 AND r.owned = 1) AS "albums!: i64",
-                      (SELECT group_concat(substr(lower(hex(i.image_hash)), 1, 8) || substr(i.source, 1, 2), '') FROM artist_image i WHERE i.artist_id = ?1) AS "pictured: String"
-               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
-               WHERE al.artist_id = ?1 AND al.is_primary = 1"#,
-            raw
+    /// The edition whose cover stands for each of these artists: one of theirs with files first, then one with
+    /// a kept picture, then the newest.
+    async fn covers_of_artists(&self, ids: &[i64]) -> Result<HashMap<i64, Uid<Release>>> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT artist, uuid FROM (
+                 SELECT c.artist_id AS artist, r.uuid, row_number() OVER (PARTITION BY c.artist_id ORDER BY r.owned DESC,
+                     (EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id)
+                      OR EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id)) DESC,
+                     r.date_year DESC, r.id) AS n
+                 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id AND r.hidden = 0
+                 WHERE c.artist_id IN (SELECT value FROM json_each(?)))
+             WHERE n = 1",
         )
-        .fetch_optional(self.reader())
+        .bind(id_list(ids)?)
+        .fetch_all(self.reader())
         .await?;
-        row.map(|r| {
-            Ok(ArtistRow {
-                id,
-                uid: uid_of("artist", r.uid)?,
-                name: r.name,
-                album_count: u32_of(r.albums),
-                has_image: r.pictured.is_some(),
-                image_mark: r.pictured,
-            })
-        })
-        .transpose()
+        rows.into_iter().map(|(artist, uuid)| Ok((artist, uid_of("release", uuid)?))).collect()
+    }
+
+    pub async fn artist(&self, id: Id<Artist>) -> Result<Option<ArtistRow>> {
+        Ok(self.artist_rows(&[id.raw()]).await?.into_iter().next())
     }
 
     pub async fn album(&self, id: Id<Release>) -> Result<Option<AlbumRow>> {
@@ -750,6 +756,30 @@ mod tests {
     fn hydrated_rows_come_back_in_selection_order() {
         let rows = vec![(3, "c"), (1, "a"), (2, "b")];
         assert_eq!(in_order(&[2, 9, 3, 1, 2], rows), vec!["b", "c", "a", "b"]);
+    }
+
+    #[tokio::test]
+    async fn an_artist_without_a_portrait_has_the_cover_of_an_album() {
+        let (store, _dir) = store().await;
+        crate::testutil::add_file(&store, &file("Untrue/01.opus", "Archangel", 1, 128)).await;
+        let artist = store.artists_page(1, 0).await.unwrap().remove(0);
+        let album = store.albums(AlbumOrder::Newest, Editions::Every, 0, 1).await.unwrap().remove(0);
+        assert_eq!((artist.image_mark.clone(), artist.cover), (None, Some(album.uid)));
+        assert_eq!(store.artist(artist.id).await.unwrap(), Some(artist.clone()));
+        let mut tx = store.write().await.unwrap();
+        let portrait = crate::NewPicture {
+            hash: [1; 32],
+            mime: "image/jpeg",
+            size: None,
+            page: None,
+            credit: None,
+            licence: None,
+        };
+        let of = crate::PictureOf::Artist(artist.id);
+        tx.put_picture(of, chorus_domain::source::Source::Fanart, &portrait).await.unwrap();
+        tx.commit().await.unwrap();
+        let now = store.artist(artist.id).await.unwrap().unwrap();
+        assert!(now.image_mark.is_some() && now.cover.is_none(), "their own picture");
     }
 
     /// Each order is its own query now (ids first, then hydration): every one must list every
