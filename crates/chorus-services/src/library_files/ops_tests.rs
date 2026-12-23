@@ -200,7 +200,7 @@ async fn half_an_undo_can_be_finished() {
     let rest = undo(&b.store, &b.ears, b.user, &p.uuid).await.unwrap();
     assert_eq!((rest.counts.done, rest.counts.failed), (1, 0));
     for file in [&b.file, &two] {
-        assert!(NativeTags::read(file, type_of(file).unwrap()).unwrap().get(TagField::Genre).is_empty());
+        assert_eq!(NativeTags::read(file, type_of(file).unwrap()).unwrap().get(TagField::Genre), Vec::<String>::new());
     }
     let whole = b.store.library_op(&p.uuid).await.unwrap().unwrap().undone_by;
     assert_eq!(whole.as_deref(), Some(rest.uuid.as_str()));
