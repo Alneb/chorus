@@ -56,6 +56,7 @@
   }
   p {
     color: var(--ink-soft);
+    white-space: pre-line;
   }
   input {
     height: 46px;

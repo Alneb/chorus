@@ -47,6 +47,7 @@ mod identify_pairs;
 mod import_job;
 mod jobs;
 mod journal;
+mod leaving;
 mod library;
 mod library_dir;
 mod library_op;
@@ -143,6 +144,7 @@ pub use identify::IdentifyReport;
 pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};
 pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilter, ReviewRow, ScanRow, SideFacts};
+pub use leaving::{LEAVING_FOR_MS, Leaving};
 pub use library::{
     AlbumFrom, EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts,
 };

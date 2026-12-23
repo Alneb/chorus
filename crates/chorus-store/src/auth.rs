@@ -6,6 +6,7 @@
 use chorus_domain::change::Change;
 use chorus_domain::entity::User;
 use chorus_domain::id::{Id, Uid};
+use chorus_domain::time::UnixMs;
 use chorus_domain::user::{Standing, UserName};
 
 use crate::{Result, Store, StoreError, WriteTx};
@@ -193,7 +194,7 @@ impl Store {
     pub async fn users(&self) -> Result<Vec<UserSummary>> {
         let rows = sqlx::query!(
             r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS "disabled!: bool", u.generation, u.created_at,
-                      u.password_hash IS NOT NULL AS "has_password!: bool",
+                      u.erase_at, u.password_hash IS NOT NULL AS "has_password!: bool",
                       (SELECT COUNT(*) FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS "live!: i64"
                FROM user u ORDER BY u.name"#
         )
@@ -210,6 +211,7 @@ impl Store {
                         r.generation,
                     )?,
                     created_ms: r.created_at,
+                    erase_at: r.erase_at.map(UnixMs),
                     has_password: r.has_password,
                     live_devices: u32::try_from(r.live).unwrap_or(u32::MAX),
                 })
@@ -230,6 +232,8 @@ pub struct Disabled {
 pub struct UserSummary {
     pub user: UserRow,
     pub created_ms: i64,
+    /// Deleted by an administrator: when it is erased (`leaving.rs`).
+    pub erase_at: Option<UnixMs>,
     /// Whether a local password is set (it only signs in with `--auth-mode local`).
     pub has_password: bool,
     /// Devices not revoked.
@@ -339,14 +343,15 @@ impl WriteTx {
 
     /// Disable (or enable again) a user. Disabling ends their sessions (the generation is bumped,
     /// so URLs signed for them die too) and revokes every device of theirs; nothing of their
-    /// data is deleted. Enabling lets them sign in again; revoked devices stay revoked (pair
+    /// data is deleted, and what waits for their scrobble accounts waits on. Enabling lets them sign in again
+    /// (an account that was to be erased stays, too: `leaving.rs`); revoked devices stay revoked (pair
     /// again). The last enabled admin can't be disabled. `None`: no such user.
     pub async fn set_disabled(&mut self, user: Id<User>, disabled: bool) -> Result<Option<Disabled>> {
         let (u, now) = (user.raw(), self.now().0);
         let at = disabled.then_some(now);
         let n = sqlx::query!(
-            "UPDATE user SET disabled_at = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(disabled_at, ?) END WHERE id = ?",
-            at,
+            "UPDATE user SET disabled_at = CASE WHEN ?1 IS NULL THEN NULL ELSE COALESCE(disabled_at, ?1) END,
+                             erase_at = CASE WHEN ?1 IS NULL THEN NULL ELSE erase_at END WHERE id = ?2",
             at,
             u
         )

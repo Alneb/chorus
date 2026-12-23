@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, type Schemas } from "../../api/client";
   import { must, mustBeDone } from "../../data";
-  import { count, day } from "../../format";
+  import { count, date, day } from "../../format";
   import { notices } from "../../notices.svelte";
   import { ask } from "../ask.svelte";
   import Icon from "../Icon.svelte";
@@ -48,10 +48,32 @@
   }
 
   async function disable(u: User): Promise<void> {
-    const text = "They are signed out everywhere and their apps must be set up again. Their playlists and history stay.";
+    const text = "They are signed out everywhere and their apps must be set up again. Nothing is sent to their ListenBrainz or Last.fm. Their playlists and history stay.";
     if (!u.disabled && !(await ask.sure({ title: `Lock ${u.name} out?`, text, action: "Lock out" }))) return;
     must(await api.PUT("/api/admin/users/{user}/disabled", { ...at(u), body: { disabled: !u.disabled } }));
     await load();
+  }
+
+  /** An account that is deleted stays this long, and can be brought back (`LEAVING_FOR_MS`, chorus-store). */
+  const LEAVING_FOR = 30 * 86_400_000;
+
+  async function remove(u: User): Promise<void> {
+    const text = [
+      `Now: ${u.name} is signed out everywhere and can’t sign in, and nothing more is sent to their ListenBrainz or Last.fm.`,
+      `On ${date(Date.now() + LEAVING_FOR)}: their playlists, loves, history and settings are erased, and the keys to those services. A playlist they share goes to somebody in it.`,
+      "Until then you can bring them back. What they already sent to ListenBrainz or Last.fm stays there.",
+    ].join("\n\n");
+    if (!(await ask.sure({ title: `Delete ${u.name}’s account?`, text, action: "Delete the account" }))) return;
+    const { erase_at } = must(await api.DELETE("/api/admin/users/{user}", at(u)));
+    notices.say(`${u.name}’s account is off. It is erased on ${date(erase_at)}.`);
+    await load();
+  }
+
+  async function restore(u: User): Promise<void> {
+    mustBeDone(await api.POST("/api/admin/users/{user}/restore", at(u)));
+    await load();
+    const locked = users.find((x) => x.id === u.id)?.disabled === true;
+    notices.say(locked ? `${u.name} is back, and still locked out as before` : `${u.name} is back. Their apps must be set up again.`);
   }
 
   async function signOut(u: User): Promise<void> {
@@ -83,6 +105,7 @@
         ...(u.guest === true ? [] : [{ label: u.admin ? "No longer an administrator" : "Make administrator", act: () => { notices.attempt((async () => { mustBeDone(await api.PUT("/api/admin/users/{user}/admin", { ...at(u), body: { admin: !u.admin } })); await load(); })()); } }]),
         { label: "Sign out of every browser", act: () => { notices.attempt(signOut(u)); } },
         { label: u.disabled ? "Let in again" : "Lock out…", act: () => { notices.attempt(disable(u)); } },
+        { label: "Delete the account…", act: () => { notices.attempt(remove(u)); } },
       ]),
     ]);
   }
@@ -94,8 +117,13 @@
     <ul>
       {#each users as u (u.id)}
         <li>
-          <span class="what"><b class="cut">{u.name}</b><small>{role(u)}</small></span>
-          <button type="button" class="round" aria-label="More about {u.name}" onclick={(e) => { more(e, u); }}><Icon name="more" /></button>
+          {#if typeof u.erase_at === "number"}
+            <span class="what"><b class="cut">{u.name}</b><small>deleted · can’t sign in · everything of theirs is erased on {date(u.erase_at)}</small></span>
+            <button type="button" class="quiet small" onclick={() => { notices.attempt(restore(u)); }}>Bring back</button>
+          {:else}
+            <span class="what"><b class="cut">{u.name}</b><small>{role(u)}</small></span>
+            <button type="button" class="round" aria-label="More about {u.name}" onclick={(e) => { more(e, u); }}><Icon name="more" /></button>
+          {/if}
           {#if changing === u.id}
             <form onsubmit={(e) => { notices.attempt(setPassword(e, u)); }}>
               <input class="field" type="password" aria-label="New password for {u.name}" placeholder="New password" autocomplete="new-password" bind:value={next} />

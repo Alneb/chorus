@@ -30,6 +30,8 @@ const COMMANDS: &[(&str, &[&str], &str)] = &[
     ("user logout", &["admin_logout_user"], ""),
     ("user disable", &["admin_set_disabled"], ""),
     ("user enable", &["admin_set_disabled"], ""),
+    ("user delete", &["admin_delete_user"], ""),
+    ("user restore", &["admin_restore_user"], ""),
     ("user list", &["admin_users"], ""),
     ("user admin", &["admin_set_admin"], ""),
     ("user curate", &["set_curator"], ""),

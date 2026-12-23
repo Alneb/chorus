@@ -95,7 +95,7 @@ async fn move_file(_: &LibraryWrite, src: &Path, dst: &Path) -> Result<bool, Syn
 }
 
 /// Remove each of `dirs` and its parents up to (not including) `top` while they are empty.
-async fn prune(_: &LibraryWrite, dirs: &[PathBuf], top: &Path) {
+pub(super) async fn prune(_: &LibraryWrite, dirs: &[PathBuf], top: &Path) {
     let mut dirs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     // Deepest first, so a parent is tried after its children.
     dirs.sort_by_key(|d| std::cmp::Reverse(d.components().count()));

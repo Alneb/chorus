@@ -445,6 +445,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an account. At once: every sign-in refused, sessions ended, devices revoked, nothing more sent to its
+         *     scrobble accounts. After 30 days all that is its own is erased, those accounts' keys too; shared playlists go
+         *     to somebody who is in them. Nothing is deleted at ListenBrainz or Last.fm. Until then
+         *     `POST /api/admin/users/{user}/restore` brings it back. Not yourself, and never the last enabled admin.
+         */
+        delete: operations["admin_delete_user"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user}/admin": {
         parameters: {
             query?: never;
@@ -551,6 +573,26 @@ export interface paths {
         /** Set a user's password (it signs in with auth mode `local` only). */
         put: operations["admin_set_password"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring a deleted account back, with all that is its own: it signs in again (its devices pair again), and what
+         *     waited for its scrobble accounts is sent. One that was disabled before it was deleted stays disabled.
+         */
+        post: operations["admin_restore_user"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5820,6 +5862,14 @@ export interface components {
         LbToken: components["schemas"]["AccountTarget"] & {
             token: string;
         };
+        /** @description A deleted account: when it is erased, and what ended at once. */
+        LeavingDto: {
+            /** Format: int64 */
+            devices_revoked: number;
+            erase_at: components["schemas"]["UnixMs"];
+            /** Format: int64 */
+            sessions_ended: number;
+        };
         /** @description Hundredths of a unit: whole numbers compare and round-trip exactly. */
         Level: {
             /**
@@ -9119,6 +9169,7 @@ export interface components {
             devices: number;
             /** @description An admin disabled the account: no sign-in works; the data is kept. */
             disabled?: boolean;
+            erase_at?: components["schemas"]["UnixMs"] | null;
             /** @description Streams and keeps lists of its own, and never sees the library. */
             guest?: boolean;
             /** @description A local password is set (it only signs in with auth mode `local`). */
@@ -9378,6 +9429,7 @@ export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
 export type SchemaLastFmStarted = components['schemas']['LastFmStarted'];
 export type SchemaLayer = components['schemas']['Layer'];
 export type SchemaLbToken = components['schemas']['LbToken'];
+export type SchemaLeavingDto = components['schemas']['LeavingDto'];
 export type SchemaLevel = components['schemas']['Level'];
 export type SchemaLibraryDirDto = components['schemas']['LibraryDirDto'];
 export type SchemaLibraryDirPatch = components['schemas']['LibraryDirPatch'];
@@ -10959,6 +11011,61 @@ export interface operations {
             };
         };
     };
+    admin_delete_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the user */
+                user: components["schemas"]["UserUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeavingDto"];
+                };
+            };
+            /** @description yourself, or the last admin */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     admin_set_admin: {
         parameters: {
             query?: never;
@@ -11268,6 +11375,59 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_restore_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the user */
+                user: components["schemas"]["UserUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the account isn't deleted */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

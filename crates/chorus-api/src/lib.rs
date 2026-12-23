@@ -395,6 +395,8 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(accounts::admin_logout))
         .routes(routes!(accounts::set_admin))
         .routes(routes!(accounts::set_disabled))
+        .routes(routes!(accounts::delete_user))
+        .routes(routes!(accounts::restore_user))
         .routes(routes!(accounts::all_devices))
         .routes(routes!(accounts::admin_revoke_device))
         .routes(routes!(library_dirs::list, library_dirs::add))

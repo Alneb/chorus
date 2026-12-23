@@ -57,14 +57,14 @@ would belong to.
 | A: base schema + close-out | 63 | 9 | 0 | 72 |
 | B: discovery (M8 stream tier) | 30 | 18 | 13 | 61 |
 | C: TUI (rest of M3) | 49 | 11 | 9 | 69 |
-| D: web (M6) | 41 | 9 | 3 | 53 |
+| D: web (M6) | 41 | 10 | 2 | 53 |
 | E: clean and complete (M4 + M5) | 25 | 19 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 13 | 10 | 25 | 48 |
-| **all** | 221 | 76 | 66 | 363 |
+| **all** | 221 | 77 | 65 | 363 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 44 | 4 | 7 | 55 |
+| M1 | 44 | 5 | 6 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
 | M4 | 27 | 11 | 8 | 46 |
@@ -84,7 +84,7 @@ would belong to.
 ## The registry
 | Id | Status | Milestone | Phase | Gap | Source |
 |---|---|---|---|---|---|
-| G-001 | missing | M1 | D | Deleting a user. **In the schema already, with a test:** shared playlists go to the member who joined first, editors before viewers, private ones are deleted (schema audit Q3, trigger `user_hands_over_playlists`). **Missing:** nothing deletes a user yet; what happens to their listens and scrobble accounts is the owner's to decide; and the trigger may hand a playlist to a disabled account or a guest | [API-ADMIN](design/API-ADMIN.md), [API-FINISH](history/API-FINISH.md), [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
+| G-001 | partial | M1 | D | Deleting a user (owner, 2026-12-23): off at once, erased after 30 days, brought back until then; shared playlists go to the member who joined first, never a guest or somebody disabled. **Written (2026-12-23):** `leaving.rs`, the daily job, the two admin operations, the People page, `chorusd user delete/restore`. **Missing:** none of it was compiled or its tests run | [API-ADMIN](design/API-ADMIN.md), [API-FINISH](history/API-FINISH.md), [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-002 | done | M2 | D | Import progress that survives a restart: built in session 013 (owner 2026-12-11: resumable): `import_job`/`import_file` tables, the spool kept per job, `imports::resume` at `chorusd serve` start-up, public `ImportJobUid` ids, the list from the database | [API-ADMIN](design/API-ADMIN.md) |
 | G-003 | done | M1 | D | Persist the last scan's identify summary (in memory only) **Built (2026-12-22):** `scan.found`, with the scan | [API-CURATION](design/API-CURATION.md) |
 | G-004 | partial | M5 | E | A durable general jobs table; cancelling a scan **Built (2026-12-23):** an admin or curator ends the running scan. Left: the jobs table | [API-CURATION](design/API-CURATION.md), [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |

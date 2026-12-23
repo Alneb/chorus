@@ -385,7 +385,7 @@ async fn write_atomic(permit: &LibraryWrite, abs: &Path, bytes: &[u8]) -> Result
 }
 
 /// Delete a file chorus wrote, only if it still holds what chorus wrote.
-async fn remove_if_ours(_: &LibraryWrite, places: &Places, row: &PlaylistFileRow) -> Result<(), SyncError> {
+pub(super) async fn remove_if_ours(_: &LibraryWrite, places: &Places, row: &PlaylistFileRow) -> Result<(), SyncError> {
     let Some(abs) = places.file(&row.location) else { return Ok(()) };
     if let Some(b) = read_if_exists(&abs).await?
         && *blake3::hash(&b).as_bytes() == row.hash

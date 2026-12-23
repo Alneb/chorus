@@ -488,6 +488,22 @@ void test("every page opens, on a desktop and on a phone", async () => {
   }
 });
 
+void test("a deleted account is off at once and can be brought back", async () => {
+  await flow("delete an account", DESK, async (page) => {
+    await page.goto("/server/people");
+    await page.getByLabel("Name of a new person").fill("leaver");
+    await page.getByText("Somebody who shares your library").click();
+    await page.getByRole("button", { name: "Add leaver" }).click();
+    await page.getByRole("button", { name: "More about leaver" }).click();
+    await page.getByText("Delete the account…").click();
+    await page.getByText("Until then you can bring them back.").waitFor();
+    await page.getByRole("button", { name: "Delete the account", exact: true }).click();
+    await page.getByText("everything of theirs is erased on").waitFor();
+    await page.getByRole("button", { name: "Bring back" }).click();
+    await page.getByRole("button", { name: "More about leaver" }).waitFor();
+  });
+});
+
 void test("a person made a guest has their own places, and nothing of the library", async () => {
   await flow("make a guest", DESK, async (page) => {
     await page.goto("/server/people");

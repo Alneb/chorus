@@ -13,6 +13,7 @@ use chorus_domain::settings::ServerSettings;
 use chorus_domain::time::UnixMs;
 use chorus_services::art::ArtCache;
 use chorus_services::background::Job;
+use chorus_services::playlist_files::erase::erase_accounts;
 use chorus_services::playlist_files::sync::{Tried, rematch_unmatched};
 use chorus_services::scans::Scans;
 use chorus_services::transcode::Transcoder;
@@ -80,6 +81,19 @@ pub fn job(store: Store, art: ArtCache) -> Job {
             Ok(false)
         }
     })
+}
+
+/// Erase the accounts deleted 30 days ago, once a day. It removes files, so it is never cut off.
+pub fn erasing(store: Store) -> Job {
+    Job::new("deleted accounts", Duration::from_secs(24 * 3600), move || {
+        let store = store.clone();
+        async move {
+            erase_accounts(&store, chorus_services::scrobble::now()).await?;
+            Ok(false)
+        }
+    })
+    .when_due()
+    .whole()
 }
 
 /// The transcode and art caches' limits, in bytes.

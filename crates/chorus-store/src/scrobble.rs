@@ -1428,6 +1428,22 @@ mod tests {
         assert_eq!(w.store.recording_duration(w.recording).await.unwrap(), Some(DurationMs(200_000)));
     }
 
+    /// Locked out, a person sends nothing, whatever waited; let in again, it goes.
+    #[tokio::test]
+    async fn a_disabled_persons_deliveries_wait() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        add_account(&mut tx, w.user, Sink::LastFm).await;
+        tx.create_user(&chorus_domain::user::UserName::parse("other").unwrap(), true).await.unwrap();
+        tx.commit().await.unwrap();
+        insert(&w, &listen(&w, 1_000_000, ListenOrigin::Played { device: w.phone }, "Archangel")).await;
+        let mut tx = w.store.write().await.unwrap();
+        tx.set_disabled(w.user, true).await.unwrap();
+        assert_eq!(tx.claim_due(Sink::LastFm, UnixMs(i64::MAX), 10, 1).await.unwrap().len(), 0);
+        tx.set_disabled(w.user, false).await.unwrap();
+        assert_eq!(tx.claim_due(Sink::LastFm, UnixMs(i64::MAX), 10, 1).await.unwrap().len(), 1);
+    }
+
     #[tokio::test]
     async fn a_library_track_reads_as_listen_text() {
         let w = world().await;

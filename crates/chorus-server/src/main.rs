@@ -571,6 +571,7 @@ impl Beside {
         // Expired sessions and the playlist-entry re-match, hourly.
         api.background.start(chorus_server::housekeeping::job(store.clone(), api.art.clone()));
         let settings = api.server_settings.subscribe();
+        api.background.start(chorus_server::housekeeping::erasing(store.clone()));
         api.background.start(chorus_server::housekeeping::scanning(store.clone(), api.scans.clone(), settings));
         // After the startup scan, so new library files are matched first.
         api.background.start(chorus_server::playlists::mirroring(store.clone(), api.server_settings.subscribe()));
@@ -640,6 +641,11 @@ enum UserCmd {
     Disable { name: String },
     /// Enable a disabled user again (their devices stay revoked: register or pair new ones).
     Enable { name: String },
+    /// Delete a user: disabled now, and erased with everything of theirs in 30 days (`user restore` until then).
+    /// Never the last enabled admin.
+    Delete { name: String },
+    /// Bring a deleted user back, as they were.
+    Restore { name: String },
     /// List users.
     List,
     /// Make a user an admin, or (`--off`) no longer one. Never the last enabled admin.
@@ -790,6 +796,22 @@ async fn user_cmd(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
         }
         UserCmd::Disable { name } => set_disabled(store, &name, true).await?,
         UserCmd::Enable { name } => set_disabled(store, &name, false).await?,
+        UserCmd::Delete { name } => {
+            let user = store.user_by_name(&name).await?.with_context(|| format!("no user `{name}`"))?;
+            let mut tx = store.write().await?;
+            tx.start_leaving(user.id).await?.with_context(|| format!("user `{name}` vanished"))?;
+            tx.commit().await?;
+            println!(
+                "{name} is disabled, and erased 30 days after being deleted; `chorusd user restore {name}` until then"
+            );
+        }
+        UserCmd::Restore { name } => {
+            let user = store.user_by_name(&name).await?.with_context(|| format!("no user `{name}`"))?;
+            let mut tx = store.write().await?;
+            anyhow::ensure!(tx.stop_leaving(user.id).await?, "{name} isn't deleted");
+            tx.commit().await?;
+            println!("{name} is back (devices stay revoked: register or pair new ones)");
+        }
         UserCmd::Admin { name, off } => {
             let user = store.user_by_name(&name).await?.with_context(|| format!("no user `{name}`"))?;
             let mut tx = store.write().await?;
@@ -825,7 +847,11 @@ async fn list_users(store: &Store) -> anyhow::Result<()> {
         } else {
             "user"
         };
-        let state = if u.user.disabled { "disabled" } else { "enabled" };
+        let state = match (u.erase_at, u.user.disabled) {
+            (Some(_), _) => "deleted",
+            (None, true) => "disabled",
+            (None, false) => "enabled",
+        };
         println!("{}  {:<16} {:<5} {:<8} {} device(s)", u.user.uid, u.user.name, role, state, u.live_devices);
     }
     Ok(())

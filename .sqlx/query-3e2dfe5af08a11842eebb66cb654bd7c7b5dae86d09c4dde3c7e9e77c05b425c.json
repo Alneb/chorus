@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE user SET disabled_at = CASE WHEN ?1 IS NULL THEN NULL ELSE COALESCE(disabled_at, ?1) END,\n                             erase_at = CASE WHEN ?1 IS NULL THEN NULL ELSE erase_at END WHERE id = ?2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "3e2dfe5af08a11842eebb66cb654bd7c7b5dae86d09c4dde3c7e9e77c05b425c"
+}

@@ -319,6 +319,52 @@ async fn login(w: &World, user: &str, password: &str) -> StatusCode {
     common::call(&w.app, r).await.0
 }
 
+/// Deleted: out at once, all kept until the day it says, and back as it was before then.
+#[tokio::test]
+async fn a_deleted_account_can_be_brought_back() {
+    let w = World::new().await;
+    let guest = w.store.user_by_name("guest").await.unwrap().unwrap();
+    let owner = w.store.user_by_name("owner").await.unwrap().unwrap();
+    let pw = "guest's own password";
+    w.web("PUT", &format!("/api/admin/users/{}/password", guest.uid), &w.admin, Some(json!({"password": pw}))).await;
+    assert_eq!(w.web("POST", "/api/playlists", &w.guest, Some(json!({"name": "Kept"}))).await.0, StatusCode::CREATED);
+    let at = |user: chorus_domain::id::UserUid| format!("/api/admin/users/{user}");
+    let restore = format!("{}/restore", at(guest.uid));
+    let row = async || {
+        let (_, users) = w.web("GET", "/api/admin/users", &w.admin, None).await;
+        users.as_array().unwrap().iter().find(|u| u["name"] == "guest").unwrap().clone()
+    };
+    assert_eq!(row().await["erase_at"], json!(null));
+    assert_eq!(w.web("POST", &restore, &w.admin, None).await.0, StatusCode::CONFLICT, "not deleted");
+
+    // Only an administrator, not themselves, and somebody there is.
+    assert_eq!(w.web("DELETE", &at(owner.uid), &w.guest, None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(w.web("DELETE", &at(owner.uid), &w.admin, None).await.0, StatusCode::BAD_REQUEST);
+    let nobody = chorus_domain::id::UserUid::from_u128(0x7e57_0099);
+    assert_eq!(w.web("DELETE", &at(nobody), &w.admin, None).await.0, StatusCode::NOT_FOUND);
+
+    let (status, done) = w.web("DELETE", &at(guest.uid), &w.admin, None).await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!((&done["sessions_ended"], &done["devices_revoked"]), (&json!(1), &json!(1)));
+    let days = (done["erase_at"].as_i64().unwrap() - guest_now()) / 86_400_000;
+    assert!((29..=30).contains(&days), "{done}");
+    let now = row().await;
+    assert_eq!((&now["disabled"], &now["erase_at"]), (&json!(true), &done["erase_at"]), "{now}");
+    assert_eq!(w.web("GET", "/api/me", &w.guest, None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(common::call(&w.app, req("GET", "/api/me", &w.guest_key, None)).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(login(&w, "guest", pw).await, StatusCode::FORBIDDEN);
+
+    assert_eq!(w.web("POST", &restore, &w.admin, None).await.0, StatusCode::NO_CONTENT);
+    let back = row().await;
+    assert_eq!((&back["disabled"], &back["erase_at"]), (&json!(false), &json!(null)), "{back}");
+    assert_eq!(login(&w, "guest", pw).await, StatusCode::NO_CONTENT);
+    assert_eq!(w.store.playlists(guest.id).await.unwrap().len(), 1, "the playlist is there");
+}
+
+fn guest_now() -> i64 {
+    chorus_domain::time::UnixMs::from(std::time::SystemTime::now()).0
+}
+
 #[tokio::test]
 async fn a_disabled_user_signs_in_nowhere_and_keeps_their_data() {
     let w = World::new().await;
