@@ -5,8 +5,8 @@
 use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupDto, ReleaseGroupPage};
 use chorus_wire::edits::{
-    ArtistEdit, CopyEdit, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, SplitEditions,
-    SplitTracks, TrackMove,
+    ArtistEdit, CopyEdit, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, SplitAlbums,
+    SplitEditions, SplitTracks, TrackMove,
 };
 use chorus_wire::library::Page;
 use chorus_wire::sync::SnapshotPage;
@@ -129,6 +129,11 @@ impl Api {
         editions: &SplitEditions,
     ) -> Result<ReleaseGroupPage, Failure> {
         self.send(Method::POST, &format!("api/library/release-groups/{id}/split"), Some(editions)).await
+    }
+
+    /// Give albums of an artist to another one of the same name; the new artist's page.
+    pub async fn split_artist(&self, id: ArtistUid, albums: &SplitAlbums) -> Result<ArtistProfile, Failure> {
+        self.send(Method::POST, &format!("api/library/artists/{id}/split"), Some(albums)).await
     }
 
     pub async fn credit_rules(&self) -> Result<Vec<CreditRule>, Failure> {

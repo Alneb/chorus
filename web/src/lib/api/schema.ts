@@ -1713,6 +1713,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/artists/{id}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Two artists of one name taken for one: these albums go to a new artist of that name. Stars and
+         *     ratings of the artist stay on the original. Kept apart from now on; undo joins them again.
+         */
+        post: operations["split_artist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/copies/{id}": {
         parameters: {
             query?: never;
@@ -8680,6 +8700,16 @@ export interface components {
          */
         Speed: number;
         /**
+         * @description `POST /api/library/artists/{id}/split`: these albums are by another artist of the same name, and
+         *     so are the songs that are only on them. At least one album stays. Undoable while nothing new uses
+         *     the new artist.
+         */
+        SplitAlbums: {
+            albums: components["schemas"]["ReleaseGroupUid"][];
+            /** @description A few words that tell the new artist from the other ("US grunge band"). */
+            disambiguation: string;
+        };
+        /**
          * @description `POST /api/library/release-groups/{id}/split`: these editions become their own album. At least
          *     one edition stays. Undoable while nothing new uses the new album.
          */
@@ -9821,6 +9851,7 @@ export type SchemaSourceLinkOut = components['schemas']['SourceLinkOut'];
 export type SchemaSourceState = components['schemas']['SourceState'];
 export type SchemaSourceStatus = components['schemas']['SourceStatus'];
 export type SchemaSpeed = components['schemas']['Speed'];
+export type SchemaSplitAlbums = components['schemas']['SplitAlbums'];
 export type SchemaSplitEditions = components['schemas']['SplitEditions'];
 export type SchemaSplitTracks = components['schemas']['SplitTracks'];
 export type SchemaStanding = components['schemas']['Standing'];
@@ -14388,6 +14419,56 @@ export interface operations {
             };
             /** @description merged: `Location` names the survivor */
             308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    split_artist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitAlbums"];
+            };
+        };
+        responses: {
+            /** @description the new artist */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistProfile"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -18,7 +18,7 @@ use chorus_services::model::{Actor, Edit, HasUid, Separate};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::edits::{
     ArtistEdit, CopyEdit, CreditPartIn, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit,
-    SplitEditions, SplitTracks, TrackMove,
+    SplitAlbums, SplitEditions, SplitTracks, TrackMove,
 };
 
 use crate::catalog::{View, artist_profile_page, copy_list, edition_page, recording_page, release_group_page};
@@ -277,6 +277,24 @@ pub async fn split_release_group(
     let releases = rows(&state, body.editions, "release").await?;
     let into = separate(&state, &auth, Separate::Group { from: id, releases }).await?;
     let page = release_group_page(&state, &View::of(&state, &auth.principal).await?, Id::from_raw(into)).await?;
+    Ok((StatusCode::CREATED, Json(page)))
+}
+
+/// Two artists of one name taken for one: these albums go to a new artist of that name. Stars and
+/// ratings of the artist stay on the original. Kept apart from now on; undo joins them again.
+#[utoipa::path(post, path = "/api/library/artists/{id}/split", tag = "curation", operation_id = "split_artist",
+    params(("id" = ArtistUid, Path)), request_body = SplitAlbums,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 201, body = ArtistProfile, description = "the new artist"), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn split_artist(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Artist>,
+    Json(body): Json<SplitAlbums>,
+) -> Result<(StatusCode, Json<ArtistProfile>), ApiError> {
+    let albums = rows(&state, body.albums, "release_group").await?;
+    let into = separate(&state, &auth, Separate::Artist { from: id, albums, about: body.disambiguation }).await?;
+    let page = artist_profile_page(&state, &View::of(&state, &auth.principal).await?, Id::from_raw(into)).await?;
     Ok((StatusCode::CREATED, Json(page)))
 }
 

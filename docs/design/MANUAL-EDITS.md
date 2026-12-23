@@ -66,12 +66,16 @@ If chorus joined two things with a merge, undo the merge. For the rest, split:
 | A recording that is two songs | `POST /api/library/recordings/{id}/split` | `{"tracks": [...]}` |
 | An edition that is two | `POST /api/library/releases/{id}/split` | `{"tracks": [...]}` |
 | An album that holds editions of another | `POST /api/library/release-groups/{id}/split` | `{"editions": [...]}` |
+| Two artists of the same name | `POST /api/library/artists/{id}/split` | `{"albums": [...], "disambiguation": "UK band"}` |
 
 - What is named goes to the new entity; something must stay behind.
 - The two are never merged again by themselves, and scans keep them apart.
 - What belongs to a file follows it: its plays, and the playlist entries and choices pinned to it. Likes, ratings and
   other playlist entries stay with the original.
 - The new recording takes its name from its first track. It gets no MusicBrainz id or ISRC.
+- For an artist, the albums named go to a new artist of the same name, with the songs that are only on them. The
+  `disambiguation` tells the two apart. Songs and streams that arrive later go to the artist of their album. An album or a
+  stream that says nothing but the name goes to the first artist.
 - The undo is refused once the new part has been used, for example liked. Merge the two instead.
 
 ## Credit rules
@@ -117,5 +121,4 @@ by itself, such as syncing playlist files, isn't in the history.
 
 ## Limitations
 
-- An artist can't be split into two artists of the same name [G-021].
 - Copies on the same track can't be split [G-022].

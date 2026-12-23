@@ -5,7 +5,7 @@
 
 use chorus_domain::asset::{Provenance, Service};
 use chorus_domain::catalog::ArtistKind;
-use chorus_domain::id::{EventUid, ReleaseUid, TrackUid};
+use chorus_domain::id::{EventUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::release::{PrimaryType, ReleaseStatus};
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
@@ -96,6 +96,17 @@ pub struct SplitTracks {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SplitEditions {
     pub editions: Vec<ReleaseUid>,
+}
+
+/// `POST /api/library/artists/{id}/split`: these albums are by another artist of the same name, and
+/// so are the songs that are only on them. At least one album stays. Undoable while nothing new uses
+/// the new artist.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SplitAlbums {
+    pub albums: Vec<ReleaseGroupUid>,
+    /// A few words that tell the new artist from the other ("US grunge band").
+    pub disambiguation: String,
 }
 
 /// `POST /api/library/tracks/{id}/move`: put a track (and its copies) on a disc of an edition.

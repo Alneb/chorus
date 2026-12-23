@@ -476,6 +476,7 @@ document must be in it exactly once, so a new route needs a row.
 | `snapshot_recordings` | `GET /api/sync/snapshot/recordings` | online | `snapshot_recordings` |
 | `snapshot_release_groups` | `GET /api/sync/snapshot/release-groups` | online | `snapshot_release_groups` |
 | `snapshot_releases` | `GET /api/sync/snapshot/releases` | online | `snapshot_releases` |
+| `split_artist` | `POST /api/library/artists/{id}/split` | online | `split_artist` |
 | `split_recording` | `POST /api/library/recordings/{id}/split` | online | `split_recording` |
 | `split_release` | `POST /api/library/releases/{id}/split` | online | `split_release` |
 | `split_release_group` | `POST /api/library/release-groups/{id}/split` | online | `split_release_group` |

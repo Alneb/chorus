@@ -287,6 +287,8 @@ pub use separate::Separate;
 mod playlist_journal;
 #[path = "reject.rs"]
 mod reject;
+#[path = "separate_artist.rs"]
+mod separate_artist;
 pub use playlist_journal::{EntryEdit, PlaylistEditRow};
 #[path = "credit_rule.rs"]
 mod credit_rule;

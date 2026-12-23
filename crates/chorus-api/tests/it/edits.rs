@@ -621,6 +621,40 @@ async fn an_album_splits_off_an_edition() {
     assert_eq!(count(&group).await, 2, "undo: one album again");
 }
 
+/// Two bands of one name: an album goes to an artist of its own, a rescan keeps it there, undo makes
+/// them one again.
+#[tokio::test]
+async fn an_artist_that_is_two_splits() {
+    let w = World::new().await;
+    let mut other = file("Sync/Burial/Swamp/01.opus", "Fen", 1, Codec::Opus);
+    other.tags.album = "Swamp".into();
+    w.add(other).await;
+    let (untrue, swamp) = (group_id(&w, "Untrue").await, group_id(&w, "Swamp").await);
+    let by = async |group: &str| {
+        let page = w.ok("GET", &format!("/api/library/release-groups/{group}"), None).await;
+        page["group"]["credit"][0]["artist"].as_str().unwrap().to_owned()
+    };
+    let burial = by(&untrue).await;
+    assert_eq!(by(&swamp).await, burial);
+    let split = format!("/api/library/artists/{burial}/split");
+    for bad in [json!({"albums": [], "disambiguation": "metal band"}), json!({"albums": [swamp], "disambiguation": ""})]
+    {
+        let (status, v) = w.call("POST", &split, Some(bad.clone())).await;
+        assert!(status.is_client_error(), "{bad}: {v}");
+    }
+    let body = json!({"albums": [swamp], "disambiguation": "metal band"});
+    let (status, _) = w.call_as(&w.friend, "POST", &split, Some(body.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, page) = w.call("POST", &split, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{page}");
+    assert_eq!((page["name"].as_str(), page["disambiguation"].as_str()), (Some("Burial"), Some("metal band")));
+    let metal = page["id"].as_str().unwrap().to_owned();
+    w.rescan().await;
+    assert_eq!((by(&untrue).await, by(&swamp).await), (burial.clone(), metal), "a rescan keeps them two");
+    w.undo(&w.last_event("separate").await).await;
+    assert_eq!(by(&swamp).await, burial, "undo: one again");
+}
+
 #[tokio::test]
 async fn an_albums_artist_is_corrected_on_every_edition_survives_a_rescan_and_undoes() {
     let w = World::new().await;

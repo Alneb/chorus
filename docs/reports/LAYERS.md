@@ -6,13 +6,13 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **250**
-- called by client-core: **208 of 250 (83 %)**
-- reached from the TUI (through client-core): **107 of 250 (43 %)** certain, at most 127 counting ambiguous names
-- called by the web: **240 of 250 (96 %)**
-- client-core public functions the TUI reaches: **379 of 841 (45 %)** certain, at most 638
-- client code: client-core 27,810 lines, chorus-tui 12,134 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
-- ambiguous names (183: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- API operations: **256**
+- called by client-core: **214 of 256 (84 %)**
+- reached from the TUI (through client-core): **108 of 256 (42 %)** certain, at most 128 counting ambiguous names
+- called by the web: **246 of 256 (96 %)**
+- client-core public functions the TUI reaches: **377 of 850 (44 %)** certain, at most 649
+- client code: client-core 29,106 lines, chorus-tui 12,134 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- ambiguous names (193: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -88,7 +88,9 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/devices/{id}/stream-quality` | `device_stream_quality` | `Api::device_stream_quality` | yes | yes |
 | `PUT /api/devices/{id}/stream-quality` | `set_device_stream_quality` | `Api::set_device_stream_quality` | yes | yes |
 | `GET /api/discover/album` | `discover_album` | `Api::full_album` | yes | yes |
+| `GET /api/discover/album/info` | `discover_album_info` | `Api::found_album_info` | — | yes |
 | `GET /api/discover/artist` | `discover_artist` | `Api::full_artist` | yes | yes |
+| `GET /api/discover/artist/info` | `discover_artist_info` | `Api::found_artist_info` | — | yes |
 | `GET /api/discover/artist/songs` | `discover_artist_songs` | `Api::artist_songs` | — | yes |
 | `GET /api/discover/artists/{id}/related` | `discover_related_artists` | `Api::related_artists` | — | yes |
 | `POST /api/discover/dismiss` | `discover_dismiss_artist` | `Api::dismiss_artist` | yes | yes |
@@ -126,9 +128,11 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `DELETE /api/library/artists/{id}/picture` | `unchoose_artist_picture` | — | — | yes |
 | `PUT /api/library/artists/{id}/picture` | `choose_artist_picture` | — | — | yes |
 | `GET /api/library/artists/{id}/profile` | `get_artist_profile` | `Api::artist`, `Api::shuffled`, `Api::artist_profile`, `fetch::path` | yes | yes |
+| `POST /api/library/artists/{id}/split` | `split_artist` | `Api::split_artist` | — | yes |
 | `PATCH /api/library/copies/{id}` | `edit_copy` | `Api::edit_copy` | — | yes |
 | `GET /api/library/credit-rules` | `list_credit_rules` | `Api::shuffled`, `Api::credit_rules` | — | yes |
 | `PUT /api/library/credit-rules` | `put_credit_rule` | `Api::put_credit_rule` | — | yes |
+| `GET /api/library/holes` | `holed_albums` | `Api::shuffled`, `Api::holed_albums` | — | yes |
 | `GET /api/library/mix-around` | `mix_around` | `Api::shuffled`, `Api::mix_around` | yes | yes |
 | `GET /api/library/random-tracks` | `random_tracks` | `Api::shuffled`, `Api::random_tracks` | yes | yes |
 | `GET /api/library/recordings/{id}` | `get_recording` | `Api::shuffled`, `Api::recording`, `fetch::path` | yes | yes |
@@ -207,8 +211,10 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PATCH /api/playlist-folders/{id}` | `patch_folder` | `Api::patch_folder` | — | yes |
 | `GET /api/playlists` | `list_playlists` | `Api::playlists`, `fetch::path` | yes | yes |
 | `POST /api/playlists` | `create_playlist` | `Api::create_playlist`, `Api::create_playlist_as`, `Api::create_smart_playlist` | yes | yes |
+| `GET /api/playlists/deleted` | `deleted_playlists` | `Api::playlist`, `Api::deleted_playlists`, `fetch::path` | yes | yes |
 | `GET /api/playlists/deleted-imports` | `deleted_imports` | `Api::playlist`, `Api::deleted_imports`, `fetch::path` | yes | yes |
 | `POST /api/playlists/deleted-imports/restore` | `restore_import` | `Api::restore_import` | yes | yes |
+| `POST /api/playlists/deleted/{id}/restore` | `restore_playlist` | `Api::restore_playlist` | — | yes |
 | `POST /api/playlists/preview` | `preview_smart_playlist` | `Api::preview_smart_playlist` | yes | yes |
 | `DELETE /api/playlists/{id}` | `delete_playlist` | `Api::delete_playlist` | yes | yes |
 | `GET /api/playlists/{id}` | `get_playlist` | `Api::playlist`, `Api::deleted_playlists`, `Api::deleted_imports`, `fetch::path` | yes | yes |

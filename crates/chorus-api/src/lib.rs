@@ -304,6 +304,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(edits::split_recording))
         .routes(routes!(edits::split_release))
         .routes(routes!(edits::split_release_group))
+        .routes(routes!(edits::split_artist))
         .routes(routes!(edits::credit_rules, edits::put_credit_rule))
 }
 

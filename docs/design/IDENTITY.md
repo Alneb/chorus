@@ -149,6 +149,6 @@ rate and bitrate. Rules and pins that change this are in [Which copy plays](COPY
 
 - Relations between artists can't be stated by hand [G-018].
 - Remixes, edits and samples from MusicBrainz are stored but not shown [G-019].
-- An artist can't be split into two of the same name [G-021], nor two copies on one track into two songs [G-022].
+- Two copies on one track can't be split into two songs [G-022].
 - Fingerprints are not compared, and how reliably remasters are told apart has not been measured [G-072].
 - Downloads made by early versions may have no `service`. It can be set by hand [G-412].

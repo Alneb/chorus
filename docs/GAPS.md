@@ -131,7 +131,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-004 | partial | M5 | E | A running scan can be cancelled, but there is no durable general jobs table yet. | [API-CURATION](design/API-CURATION.md) |
 | G-018 | partial | M4 | E | Artist relations come from MusicBrainz only: they cannot be stated by hand, and there is no radio for an artist family. | [IDENTITY](design/IDENTITY.md) |
 | G-019 | partial | M4 | E | Works, covers and versions are linked, but MusicBrainz's remixes, edits and samples are stored without being shown. | [IDENTITY](design/IDENTITY.md) |
-| G-021 | missing | M4 | E | One artist entry cannot be split into two artists with the same name. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-022 | missing | M5 | E | Copies filed under the same track (one song in two formats) cannot be split apart. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |
@@ -221,6 +220,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-016 | done | M3 | C | The volume is part of the player state that Connect shares between devices. | [CONNECT](design/CONNECT.md) |
 | G-017 | done | M4 | E | Files have audio hashes and fingerprints, so a file that was moved and retagged at once is recognised. | [FINGERPRINTS](design/FINGERPRINTS.md) |
 | G-020 | done | M5 | E | An edition's facts are decided by all of its files together rather than by the first file. | [IDENTITY](design/IDENTITY.md) |
+| G-021 | done | M4 | E | One artist entry can be split into two artists with the same name, album by album. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-023 | done | M1 | D | A playlist's history includes renames and member changes, which its owner can take back. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-024 | done | M6 | D | After splitting a song, the web app lists the likes, ratings and entries that stayed with the original. | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-025 | done | M3 | C | Playlists can be created, renamed and reordered offline. | [MIRROR](design/MIRROR.md) |
@@ -454,16 +454,16 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 32 | 17 | 12 | 61 |
 | C: terminal app and shared client | 50 | 11 | 8 | 69 |
 | D: web app | 46 | 5 | 2 | 53 |
-| E: library quality | 28 | 18 | 16 | 62 |
+| E: library quality | 29 | 18 | 15 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 232 | 70 | 63 | 365 |
+| **all** | 233 | 70 | 62 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
-| M4 | 29 | 9 | 8 | 46 |
+| M4 | 30 | 9 | 7 | 46 |
 | M5 | 4 | 10 | 7 | 21 |
 | M6 | 40 | 5 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |

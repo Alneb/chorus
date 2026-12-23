@@ -6678,6 +6678,84 @@
         ]
       }
     },
+    "/api/library/artists/{id}/split": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Two artists of one name taken for one: these albums go to a new artist of that name. Stars and\nratings of the artist stay on the original. Kept apart from now on; undo joins them again.",
+        "operationId": "split_artist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitAlbums"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the new artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/copies/{id}": {
       "patch": {
         "tags": [
@@ -31727,6 +31805,26 @@
         "format": "int32",
         "description": "How fast a song is played, in percent of how it was recorded. The pitch stays.",
         "minimum": 0
+      },
+      "SplitAlbums": {
+        "type": "object",
+        "description": "`POST /api/library/artists/{id}/split`: these albums are by another artist of the same name, and\nso are the songs that are only on them. At least one album stays. Undoable while nothing new uses\nthe new artist.",
+        "required": [
+          "albums",
+          "disambiguation"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseGroupUid"
+            }
+          },
+          "disambiguation": {
+            "type": "string",
+            "description": "A few words that tell the new artist from the other (\"US grunge band\")."
+          }
+        }
       },
       "SplitEditions": {
         "type": "object",

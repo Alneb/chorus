@@ -317,6 +317,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.split_recording(rec, &de(json!({"tracks": [track]}))).await);
     seen.note(&api.split_release(release, &de(json!({"tracks": [track]}))).await);
     seen.note(&api.split_release_group(group, &de(json!({"editions": [release]}))).await);
+    seen.note(&api.split_artist(artist, &de(json!({"albums": [group], "disambiguation": "UK band"}))).await);
     seen.note(&api.credit_rules().await);
     seen.note(
         &api.put_credit_rule(&de(

@@ -117,5 +117,4 @@ If chorus may not write to the music folders, tags can't be written and files ca
 [Letting chorus write to the music folder](../DEPLOY.md#letting-chorus-write-to-the-music-folder).
 
 ## Limitations
-- Two different artists of the same name can't be separated yet [G-021].
 - Two files that chorus takes for the same song can't be separated from each other on one album [G-022].

@@ -274,7 +274,7 @@ impl WriteTx {
         let release = self.resolve_release(&f.tags, Some((dir, path)), release_key(&f.tags)).await?;
         let release = self.release_of_file(release, &f.tags).await?;
         // The credit as printed on this track; a new recording takes it as its own.
-        let artists = self.resolve_artists(&f.tags.artists, AliasSource::FileTag).await?;
+        let artists = self.resolve_artists_on(release, &f.tags.artists, AliasSource::FileTag).await?;
         let credit = self.credit_for(&f.tags.artists, &artists).await?;
         let tagged = self.resolve_recording(&f.tags, credit, f.duration).await?;
         // A copy split off by hand stays on its own recording while its tags still say the old one.
@@ -826,7 +826,11 @@ impl WriteTx {
         credit: i64,
         duration: Option<DurationMs>,
     ) -> Result<Id<Recording>> {
-        match self.find_recording(t).await? {
+        let found = match self.find_recording(t).await? {
+            Some(id) => self.not_the_namesakes(id, t, credit).await?,
+            None => None,
+        };
+        match found {
             Some(id) => {
                 let mbid = t.recording_mbid.map(|m| m.to_string());
                 self.add_recording_ids(id, mbid.as_deref(), &t.isrcs).await?;
