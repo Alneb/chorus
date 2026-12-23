@@ -286,68 +286,7 @@ class Model(private val context: Context) : Listener {
     for (id in songs) core.love(id, true)
     backTaking("Loved ${songs(songs.size)}") { attempt { for (id in songs - had) core.love(id, false) } }
   }
-  /** `within`: the folder it goes into; it is made all the same when it can't be put there. */
-  fun makePlaylist(name: String, with: Place?, within: Folder? = null, made: (String) -> Unit = {}) = attempt {
-    val id = core.makePlaylist(name, with)
-    said.value = within?.let { putIn(id, name, it) } ?: "Made $name"
-    withContext(Dispatchers.Main) { made(id) }
-  }
-  fun makeSmartPlaylist(name: String, within: Folder? = null, made: (String) -> Unit) = attempt {
-    val id = core.makeSmartPlaylist(name)
-    within?.let { said.value = putIn(id, name, it) }
-    withContext(Dispatchers.Main) { made(id) }
-  }
-  /** A playlist just made goes into its folder; what to say of it. */
-  private suspend fun putIn(id: String, name: String, folder: Folder): String = try {
-    core.putInFolder(id, folder.id)
-    "Made $name in ${folder.name}"
-  } catch (e: Trouble) {
-    "Made $name, but not in ${folder.name}: ${e.said()}"
-  }
 
-  fun addTo(playlist: Playlist, place: Place) = attempt {
-    val added = core.addToPlaylist(playlist.id, place)
-    backTaking("Added to ${playlist.name}") { attempt { core.takeOut(playlist.id, added) } }
-  }
-  /** Not twice by mistake; twice when asked. */
-  fun hasAlready(playlist: Playlist, name: String, place: Place) {
-    val text = "${playlist.name} has $name already"
-    remedy.value = Remedy(text, "Add again") { addTo(playlist, place) }
-    said.value = text
-  }
-  /** The server knows where it stood: without it there is no way back to offer. */
-  fun takeOut(playlist: String, entry: String, name: String) = attempt {
-    core.takeOut(playlist, listOf(entry))
-    val text = "Taken out: $name"
-    if (status.value.reached == Reached.HERE) backTaking(text) { attempt { core.putBack(playlist) } } else said.value = text
-  }
-  /** On failure the page is read again, so the row goes back where the server has it. */
-  fun moveInPlaylist(id: String, entry: String, before: String?) = attempt {
-    try {
-      core.moveInPlaylist(id, entry, before)
-    } finally {
-      turn.update { it + 1 }
-    }
-  }
-  /** Look at a playlist in another order; the same one again turns round. It plays in the order shown. */
-  fun sortPlaylist(id: String, by: String) = attempt { core.sortPlaylist(id, by) }
-
-  /** The order on the screen becomes the playlist's own. */
-  fun saveOrder(id: String) = attempt {
-    core.saveOrder(id)
-    said.value = "Saved. “Changes” in the playlist’s menu takes it back."
-  }
-  fun renamePlaylist(id: String, name: String) = attempt { core.renamePlaylist(id, name) }
-  fun deletePlaylist(id: String, gone: () -> Unit) = attempt {
-    core.deletePlaylist(id)
-    backTaking("Deleted. For 30 days it can also come back at the end of your playlists.") { attempt { core.restorePlaylist(id, true) } }
-    withContext(Dispatchers.Main) { gone() }
-  }
-  fun copyPlaylist(id: String, name: String, made: (String) -> Unit) = attempt {
-    val copy = core.copyPlaylist(id, name)
-    withContext(Dispatchers.Main) { made(copy) }
-  }
-  fun lovePlaylist(id: String) = attempt { said.value = core.lovePlaylist(id) }
   fun hate(song: Song) = attempt {
     core.hate(song.id, !song.hated)
     backTaking("${if (song.hated) "No longer hated" else "Hated"}: ${song.title}") {
@@ -526,7 +465,7 @@ class Model(private val context: Context) : Listener {
   }
 
   /** Say what was done, and offer to take it back: `undo`, to the queue when nothing else is said. */
-  private fun backTaking(text: String, undo: () -> Unit = core::takeBack) {
+  fun backTaking(text: String, undo: () -> Unit = core::takeBack) {
     remedy.value = Remedy(text, "Undo", undo)
     said.value = text
   }
