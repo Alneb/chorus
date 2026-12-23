@@ -1,12 +1,10 @@
 <script lang="ts">
   import { api, type Schemas } from "../lib/api/client";
-  import { learn, must, playingNow, recentListens, recording, track, type Track } from "../lib/data";
+  import { learn, must, playingNow, recentListens, type Track } from "../lib/data";
   import { apps } from "../lib/apps.svelte";
   import AppPlays from "../lib/ui/AppPlays.svelte";
-  import { menuAt } from "../lib/ui/actions";
-  import { clock, count, day, dayStart } from "../lib/format";
-  import { placed } from "../lib/found";
-  import { days, identify, itIsRight, linkText } from "../lib/listening";
+  import { count, dayStart } from "../lib/format";
+  import { days, identify } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
   import { joined } from "../lib/rejoined";
@@ -14,41 +12,17 @@
   import Load from "../lib/ui/Load.svelte";
   import Beat from "../lib/ui/Beat.svelte";
   import Cover from "../lib/ui/Cover.svelte";
-  import { chooseGuess, guessed, trackOf, unasked } from "../lib/song";
+  import { trackOf, unasked } from "../lib/song";
   import FindBox from "../lib/ui/FindBox.svelte";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
-  import Icon from "../lib/ui/Icon.svelte";
-  import { menu } from "../lib/ui/menu.svelte";
+  import HistoryRow from "../lib/ui/HistoryRow.svelte";
   import { playingOn } from "../lib/ui/devices";
-  import { router } from "../lib/router.svelte";
-  import { albumTo, artistTo, songTo } from "../lib/ui/links";
   import { near } from "../lib/ui/near";
   import SongNames from "../lib/ui/SongNames.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import { sorts } from "../lib/ui/sorting.svelte";
-  import Source from "../lib/ui/Source.svelte";
   import { standing } from "../lib/standing.svelte";
-  import { words } from "../lib/ui/words.svelte";
-  import To from "../lib/ui/To.svelte";
   type Listen = Schemas["ListenDto"];
-
-  const ORIGINS = { played: "Played in chorus", external: "Played elsewhere, sent by a scrobbler", imported: "Imported from an export" } as const;
-
-  const services = { listenbrainz: "ListenBrainz", lastfm: "Last.fm" } as const;
-
-  /** Where a listen was not delivered yet, and why; nothing when every service has it. */
-  function undelivered(l: Listen): string | undefined {
-    const late = (l.deliveries ?? []).filter((d) => d.state !== "sent");
-    const says = { pending: "waits to be sent", held: "is held until you sign in again", failed: "refused it", sent: "has it" } as const;
-    return late.length === 0 ? undefined : late.map((d) => `${services[d.service]} ${says[d.state]}${d.reason ? ` (${d.reason})` : ""}`).join("; ");
-  }
-
-  /** What is known of how it was heard: the device, and how much of it. */
-  function heard(l: Listen): string {
-    const part = l.heard_ms ? `${clock(l.heard_ms)} heard` : "";
-    const end = l.ended === "skipped" ? "then skipped" : l.ended === "completed" ? "to the end" : "";
-    return [l.device ? `on ${l.device}` : "", [part, end].filter((x) => x !== "").join(", "), l.service ?? ""].filter((x) => x !== "").join(" · ");
-  }
 
   // Nothing tells of a song that another kind of app starts, so it is asked for while somebody looks.
   let turn = $state(0);
@@ -126,8 +100,6 @@
     end = next.length < (standing.guest ? 1 : PAGE);
   }
 
-  const gone = (l: Listen) => (): void => { older = older.filter((x) => x.id !== l.id); };
-
   /** Listens on screen whose song nobody looked for yet are looked up now, a few at a time (the
    *  background lookup does the rest, the most played first). Asked once per text and visit. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
@@ -152,84 +124,15 @@
     return newest;
   }
 
-  /** The listen's menu: a linked one is its song's (plus delete); one known by words only (or by a
-   *  best guess, which its “?” settles), its own. The song comes with the listen; only a server
-   *  before `song` needs the second request. */
-  async function choose(e: MouseEvent, l: Listen): Promise<void> {
-    const at = menu.place(e);
-    const song = l.recording;
-    const sure = l.song?.kind === "sure" ? l.song.track : undefined;
-    const id = sure?.id ?? (song === null || song === undefined || standing.guest ? undefined : (await recording(song)).appearances[0]?.track);
-    if (id === undefined) menuAt(at, { kind: "listen", listen: l, gone: gone(l) });
-    else menuAt(at, { kind: "songs", tracks: [sure ?? (await track(id))], place: { in: "listen", listen: l, gone: gone(l) } });
-  }
-
+  /** The one whose song is being looked for. */
   let looking: string | undefined = $state();
+  const gone = (l: Listen): void => { older = older.filter((x) => x.id !== l.id); };
 
-  /** A listen known by name only: find its song, then do what a known one does. */
-  async function find(l: Listen, then: "open" | "play"): Promise<void> {
-    if (standing.guest) {
-      words.type(`${l.artist} ${l.title}`);
-      router.go({ page: "search" });
-      return;
-    }
-    looking = l.id;
-    try {
-      const { track, offers } = await identify(l.key);
-      if (track !== null && track !== undefined) {
-        if (then === "open") router.go({ page: "song", id: track.recording });
-        else player.play({ kind: "tracks" }, [track.id]);
-        return;
-      }
-      const best = offers[0]?.hit;
-      if (best === null || best === undefined) {
-        notices.say(`“${l.title}” wasn’t found on the streaming services.`);
-        return;
-      }
-      const guess = await placed(best);
-      player.play({ kind: "tracks" }, [guess.id]);
-      notices.say(`Playing the best guess: “${guess.title}” by ${guess.artist}.`, itIsRight(l.key, guess));
-    } finally {
-      looking = undefined;
-    }
-  }
 </script>
 
 <HistoryHead page="history">
   <span class="tools"><FindBox bind:words={typed} what="your history" /><!-- Its place stays: the field doesn't move while one types in it. --><span class:away={finding} inert={finding}><SortBy view="history" /></span></span>
 </HistoryHead>
-
-{#snippet when(l: Listen, byDay: boolean)}
-  {@const at = new Date(l.at)}
-  <time class="figures soft" datetime={at.toISOString()} title={[at.toLocaleString("en-GB"), heard(l)].filter((x) => x !== "").join("\n")}>{byDay ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : day(l.at)}</time>
-{/snippet}
-
-<!-- One listen: when, its cover (plays it), its names (each goes to its page), where it played from,
-     how long it is, whether a scrobble service still waits for it, its menu. -->
-{#snippet row(l: Listen, byDay: boolean)}
-  {@const id = l.recording}
-  {@const t = trackOf(l.song)}
-  {@const guess = l.song}
-  <li oncontextmenu={(e) => { notices.attempt(choose(e, l)); }}>
-    <button type="button" class="pic" tabindex="-1" aria-label="Play {l.title}" onclick={() => { if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); else notices.attempt(find(l, "play")); }}>
-      <Cover url={t?.cover_url} name={t?.album ?? l.release ?? l.title} size={40} />
-    </button>
-    <span class="names">
-      {#if t === undefined && (id === null || id === undefined)}
-        <button type="button" class="title cut" disabled={looking !== undefined} title="Find this song" onclick={() => { notices.attempt(find(l, "open")); }}>{looking === l.id ? "Looking for it…" : l.title}</button>
-      {:else}
-        <b class="cut"><To to={songTo(t?.recording ?? id)}>{l.title}</To></b>
-      {/if}
-      <small class="cut"><To to={artistTo(t?.artist_id)} artist={l.artist}>{l.artist}</To>{#if guessed(guess) && !standing.guest} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, async (x) => { await linkText(l.key, x.recording); }); }}>?</button>{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>{#if l.ended === "skipped"}<span title={heard(l)}> · skipped</span>{/if}</small>
-    </span>
-    <span class="soft cut album"><To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>
-    <span class="from">{#if l.played_from}<Source streamed={l.played_from.streamed} then />{:else if t !== undefined}<Source streamed={t.streamed} track={t.id} />{:else if l.page}<a class="soft" href={l.page} target="_blank" rel="noreferrer" title="Open where it was heard" aria-label="Open where {l.title} was heard"><Icon name="link" size={15} /></a>{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>
-    <small class="figures soft length">{clock(t?.duration_ms)}</small>
-    {#if undelivered(l) !== undefined}<span class="late" title={undelivered(l)} aria-label={undelivered(l)} role="img">!</span>{:else}<span></span>{/if}
-    {@render when(l, byDay)}
-    <button type="button" class="round" aria-label="More about {l.title}" onclick={(e) => { notices.attempt(choose(e, l)); }}><Icon name="more" /></button>
-  </li>
-{/snippet}
 
 <!-- What plays right now, over the list (owner, 2026-12-14, item 1): the player's own song, here or on
      another of one's devices; else what an app that only reports to the server says it plays. -->
@@ -272,13 +175,13 @@
         <section>
           <!-- The last day shown may go on below what was read: no count until it is whole. -->
           <h2>{name} {#if i < named.length - 1 || whole}<small>{count(listens.length, "song")}</small>{/if}</h2>
-          <ol>{#each listens as l (l.id)}{@render row(l, true)}{/each}</ol>
+          <ol>{#each listens as l (l.id)}<HistoryRow {l} byDay bind:looking {gone} />{/each}</ol>
         </section>
       {/each}
     {:else}
       <section>
         <h2>{q === "" ? "Every listen" : `Having “${q}”`} <small>{count(all.length, q === "" ? "song" : "play")}{whole ? "" : " shown"}</small></h2>
-        <ol class="dated">{#each all as l (l.id)}{@render row(l, false)}{/each}</ol>
+        <ol>{#each all as l (l.id)}<HistoryRow {l} byDay={false} bind:looking {gone} />{/each}</ol>
       </section>
     {/if}
     {#if all.length > 0 && !whole}
@@ -325,53 +228,12 @@
     color: var(--ink-soft);
     font-weight: 500;
   }
-  li {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 2fr) minmax(0, 1.4fr) 28px 44px 18px 48px 40px;
-    gap: 14px;
-    align-items: center;
-    min-height: 56px;
-    margin: 0 -10px;
-    padding: 0 10px;
-    border-radius: var(--radius-control);
-  }
-  .dated li {
-    grid-template-columns: 44px minmax(0, 2fr) minmax(0, 1.4fr) 28px 44px 18px 128px 40px;
-  }
-  .dated time {
-    text-align: end;
-    white-space: nowrap;
-  }
-  li:hover {
-    background: var(--hover);
-  }
-  .pic {
-    --cover-radius: 6px;
-  }
   .names {
     display: grid;
     min-width: 0;
   }
   .names small {
     color: var(--ink-soft);
-  }
-  .title {
-    max-width: 100%;
-    font-weight: 700;
-    text-align: start;
-  }
-  .title:hover {
-    text-decoration: underline;
-  }
-  .from {
-    display: grid;
-    place-items: center;
-  }
-  .length {
-    text-align: end;
-  }
-  .phone-only {
-    display: none;
   }
   .playing {
     padding-block: 6px 20px;
@@ -397,28 +259,9 @@
     gap: 7px;
     color: var(--accent);
   }
-  time {
-    font-size: var(--size-small);
-    text-align: end;
-  }
-  .late {
-    font-weight: 700;
-    text-align: center;
-    color: var(--ink-soft);
-  }
   .soft {
     color: var(--ink-soft);
   }
-  .doubt {
-    width: 18px;
-    height: 18px;
-    margin-inline-start: 4px;
-    border-radius: 50%;
-    background: var(--hover);
-    font-weight: 700;
-    color: var(--ink);
-  }
-  /* A phone: the album joins the artist's line; time, cover, names, source, menu. */
   @media (max-width: 720px) {
     .tools {
       flex-direction: row;
@@ -427,27 +270,9 @@
     p {
       padding-inline: 18px;
     }
-    li,
-    .dated li {
-      grid-template-columns: 46px minmax(0, 1fr);
-      grid-auto-flow: column;
-      grid-auto-columns: auto;
-      gap: 12px;
-      min-height: 60px;
-      padding-inline-end: 0;
-    }
     h2 {
       margin-inline: -18px;
       padding-inline: 18px;
-    }
-    .album,
-    .length,
-    .from,
-    li > span:empty {
-      display: none;
-    }
-    .phone-only {
-      display: inline;
     }
     .now {
       grid-template-columns: 56px minmax(0, 1fr);
