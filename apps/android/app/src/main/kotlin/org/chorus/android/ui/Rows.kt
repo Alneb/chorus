@@ -9,9 +9,11 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -448,8 +450,8 @@ fun Menus(content: @Composable () -> Unit) {
         }
         val close = { scope.launch { state.hide() }.invokeOnCompletion { if (menu === now) menu = null }; Unit }
         val quick = now.choices.filter { it.group == Group.QUICK }
-        if (quick.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp), Arrangement.spacedBy(6.dp)) {
-          for (choice in quick) QuickChoice(choice, Modifier.weight(1f)) { choice.act(); close() }
+        if (quick.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(6.dp)) {
+          for (choice in quick) QuickChoice(choice, Modifier.weight(1f).fillMaxHeight()) { choice.act(); close() }
         }
         for ((group, choices) in now.choices.filter { it.group != Group.QUICK }.groupBy { it.group }.toList().sortedBy { it.first?.ordinal ?: -1 }) {
           when {
