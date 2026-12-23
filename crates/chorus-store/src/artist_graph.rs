@@ -89,6 +89,11 @@ impl WriteTx {
     }
 }
 
+/// An artist of the library as its row says.
+fn known(id: &str, uid: String, name: String) -> Result<(Mbid<Artist>, KnownArtist)> {
+    Ok((mbid("artist", id)?, KnownArtist { uid: crate::browse::uid_of("artist", uid)?, name }))
+}
+
 impl Store {
     /// The neighbours of these artists, each source's nearest first. `CROSS JOIN` keeps the asked
     /// ids outermost: left to itself SQLite walked every artist record of the three sources and
@@ -164,9 +169,7 @@ impl Store {
         .fetch_all(self.reader())
         .await?
         .into_iter()
-        .map(|r| {
-            Ok((mbid("artist", &r.mbid)?, KnownArtist { uid: crate::browse::uid_of("artist", r.uid)?, name: r.name }))
-        })
+        .map(|r| known(&r.mbid, r.uid, r.name))
         .collect()
     }
 
@@ -187,9 +190,7 @@ impl Store {
         .fetch_all(self.reader())
         .await?
         .into_iter()
-        .map(|r| {
-            Ok((mbid("artist", &r.mbid)?, KnownArtist { uid: crate::browse::uid_of("artist", r.uid)?, name: r.name }))
-        })
+        .map(|r| known(&r.mbid, r.uid, r.name))
         .collect()
     }
 
