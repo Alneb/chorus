@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -111,10 +112,10 @@ fun HomeScreen() {
   val lists by model.lists.collectAsStateWithLifecycle()
   val heard by model.player.collectAsStateWithLifecycle()
   val owner = LocalLifecycleOwner.current
-  val seed = rememberSaveable { Random.nextLong() }
+  var seed by rememberSaveable { mutableStateOf(Random.nextLong()) }
   fun read() = model.core.home(seed.toULong(), utcOffset())
   var home by remember { mutableStateOf(read()) }
-  LaunchedEffect(turn) { home = withContext(Dispatchers.Default) { read() } }
+  LaunchedEffect(turn, seed) { home = withContext(Dispatchers.Default) { read() } }
   var alerts by remember { mutableStateOf(emptyList<Alert>()) }
   // Another song, or the app looked at again: something more was played.
   LaunchedEffect(heard.player.song?.id) {
@@ -128,7 +129,7 @@ fun HomeScreen() {
     Bar()
     Empty()
   }
-  Page(if (LocalAway.current) home.here() else home, lists.albums, alerts)
+  Page(if (LocalAway.current) home.here() else home, lists.albums, alerts) { seed = Random.nextLong() }
 }
 
 /** Of what the home page shows, what plays without the server. */
@@ -142,7 +143,7 @@ private fun Home.here() = copy(
 )
 
 @Composable
-private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>) {
+private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>, others: () -> Unit) {
   val away = LocalAway.current
   val shelves by Shelves.chosen.collectAsStateWithLifecycle()
   val here = remember(albums, away) { if (away) albums.filter { it.here > 0u }.take(HERE_SHOWN) else emptyList() }
@@ -160,12 +161,12 @@ private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>) {
         if (here.isEmpty()) Text("No album yet. With a connection, open one and tap the arrow: it then plays anywhere.", Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft)
         else Covers(here, tile)
       }
-      for (shelf in shelves.shown()) shelf(shelf, home, tile)
+      for (shelf in shelves.shown()) shelf(shelf, home, tile, others)
     }
   }
 }
 
-private fun LazyListScope.shelf(which: Shelf, home: Home, tile: Dp) {
+private fun LazyListScope.shelf(which: Shelf, home: Home, tile: Dp, others: () -> Unit) {
   when (which) {
     Shelf.RECENT -> if (home.recent.isNotEmpty()) item("recent") { Again(home.recent.take(AGAIN)) }
     Shelf.OFTEN -> if (home.songs.isNotEmpty()) {
@@ -189,8 +190,8 @@ private fun LazyListScope.shelf(which: Shelf, home: Home, tile: Dp) {
       Covers(home.newest, tile)
     }
     Shelf.RANDOM -> if (home.random.isNotEmpty()) item("random") {
-      Section("Picked at random")
-      Covers(home.random, tile)
+      Headed("Picked at random") { Link("Others", others) }
+      key(home.random.first().id) { Covers(home.random, tile) }
     }
   }
 }
