@@ -123,6 +123,7 @@ impl StreamProvider for Canned {
     fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
         Box::pin(async move {
             let a = self.audio.as_ref().ok_or(StreamError::NotFound)?;
+            let row = self.rows.iter().find(|h| matches!(&h.target, RemoteRef::Track { stream, .. } if stream == r));
             Ok(Resolved {
                 stream: r.clone(),
                 url: a.url.clone(),
@@ -136,7 +137,7 @@ impl StreamProvider for Canned {
                 headers: Vec::new(),
                 expires_at: None,
                 available_at: None,
-                duration_ms: None,
+                duration_ms: row.and_then(|h| h.duration_ms),
                 skips: a.skips.clone(),
             })
         })

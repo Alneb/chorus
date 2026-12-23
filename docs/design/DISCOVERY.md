@@ -96,6 +96,9 @@ still starts.
 YouTube holds what isn't on YouTube Music, such as concerts and uploads. SoundCloud tracks that play only in its own apps
 are left out. Sound is passed on as it comes and is not converted, unless the listener's settings ask for it.
 
+**Lengths.** Bandcamp's search tells no length; the page of a song does. chorus reads up to 40 such pages an hour and
+keeps the lengths, since two songs of one name are told apart by them. A page without one is read again after a week.
+
 **One service never breaks the others.**
 
 - **Pause after failures:** 3 failures within 60 s pause a service for 5 minutes. Then one request tries it again. Playing

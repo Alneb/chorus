@@ -97,6 +97,7 @@ mod settings;
 mod settle;
 mod sink;
 mod smart;
+mod stream_length;
 mod suggestion;
 mod sync;
 mod taste;

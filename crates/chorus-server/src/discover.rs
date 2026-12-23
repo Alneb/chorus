@@ -46,7 +46,7 @@ use chorus_services::Services;
 use chorus_services::art::ArtCache;
 use chorus_services::background::Job;
 use chorus_services::discover::stream_cache::Pinned;
-use chorus_services::discover::{DbState, Discover, StreamCache};
+use chorus_services::discover::{DbState, Discover, StreamCache, length};
 use chorus_services::downloads::Fetcher;
 use chorus_services::metadata::Metadata;
 use chorus_services::playlists::Finder;
@@ -556,7 +556,8 @@ pub fn background(
     let mut sweeps = vec![
         looking_for_saved(store.clone(), discover.clone(), metadata, art.clone(), key.clone()),
         looking_up_playlist_songs(store.clone(), discover.clone(), art.clone(), key.clone()),
-        crate::smart::filling(store),
+        crate::smart::filling(store.clone()),
+        learning_lengths(store, discover.clone()),
         looking_up_listens(api.scrobbles.clone(), discover, art, key),
     ];
     sweeps.extend(keeping(api, db).context("preparing the stream cache")?);
@@ -617,6 +618,23 @@ pub fn looking_up_listens(scrobbles: Scrobbles, discover: Discover, art: ArtCach
         }
     })
     .when_due()
+}
+
+/// Learn the lengths of streamed songs whose service's search told none (DISCOVERY.md §Lengths).
+pub fn learning_lengths(store: Store, discover: Discover) -> Job {
+    let asked = Arc::new(tokio::sync::Mutex::new(length::Asked::default()));
+    Job::new("stream lengths", ENTRIES_EVERY, move || {
+        let (store, discover, asked) = (store.clone(), discover.clone(), asked.clone());
+        budget::asked_by(Who::Itself, async move {
+            let now = chorus_services::scrobble::now();
+            let mut asked = asked.lock().await;
+            let learned = length::fill(&store, &discover, &mut asked, ENTRY_BUDGET, ENTRY_PAUSE, now).await?;
+            if learned > 0 {
+                info!(learned, "streamed songs got their length");
+            }
+            Ok(false)
+        })
+    })
 }
 
 /// Look for the songs of saved albums in the background (DISCOVERY.md §Saving an album).
