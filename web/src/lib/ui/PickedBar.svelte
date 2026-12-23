@@ -25,7 +25,7 @@
 
 <div class="picked-bar" role="toolbar" aria-label="Songs picked">
   <button type="button" class="round" aria-label="Stop picking" onclick={close}><Icon name="close" /></button>
-  <button type="button" class="n" title="Pick all" onclick={all}><b>{n}</b> picked</button>
+  <button type="button" class="n" title="Pick all" aria-label="{n} picked. Pick all" onclick={all}><b>{n}</b><span> picked</span></button>
   {#each buttons as a (a)}
     <button type="button" class="round" class:on={a === "love" && loved} disabled={n === 0} aria-label={specOf(a).label} title={specOf(a).label} onclick={(e) => { act(a, e); }}>
       <Icon name={specOf(a).icon ?? "more"} fill={a === "love" && loved} />
@@ -51,6 +51,7 @@
     box-shadow: 0 8px 26px rgb(0 0 0 / 0.35);
   }
   .n {
+    flex: none;
     min-height: 40px;
     padding: 0 8px 0 2px;
     white-space: nowrap;
@@ -59,6 +60,18 @@
     flex: 0 1 40px;
     min-width: 34px;
     color: var(--ink);
+  }
+  /* Beside the next songs there is room for the number alone. */
+  @container (max-width: 330px) {
+    .n span {
+      display: none;
+    }
+    .n {
+      padding-inline: 2px;
+    }
+    .round {
+      min-width: 28px;
+    }
   }
   .on {
     color: var(--accent);

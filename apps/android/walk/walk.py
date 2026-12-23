@@ -343,15 +343,15 @@ def how_a_list_is_looked_at(p: Phone) -> None:
     library_tab(p, "Songs")
     p.see("Letters")
     look(p, "library-letters")
+    p.tap("Only what you love")
+    look(p, "library-loved")
+    p.tap("Only what you love")
+    p.see("Letters")
     library_tab(p, "Genres")
     p.tap("Name, A–Z")
     p.tap("Number of songs, most first")
     p.see("Number of songs, most first")
     look(p, "library-genres-most")
-    p.tap("Only what you love")
-    look(p, "library-loved")
-    p.tap("Only what you love")
-    p.see("Letters")
 
 
 @step

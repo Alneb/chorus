@@ -106,6 +106,11 @@ void test("an album plays whole from a song in its middle, and goes on", () =>
     await panel.getByRole("heading", { name: "Played before" }).waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Previous", exact: true }).first().click();
     await queueIs(page, ["Morning", "Noon", "> Evening", "Midnight"]);
+     // By keys alone: a song is picked, and taken out.
+    await panel.getByRole("listbox", { name: "Next songs" }).focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Delete");
+    await queueIs(page, ["Morning", "Noon", "> Evening"]);
   }));
 
 /** An album with a song that isn't here: "Noon" streams, and gets its place with the first wish for it

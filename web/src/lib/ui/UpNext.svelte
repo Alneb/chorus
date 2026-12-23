@@ -40,6 +40,8 @@
   // --- Picking -----------------------------------------------------------------------------------
   let picked: ReadonlySet<EntryId> = $state.raw(new Set());
   let anchor: EntryId | undefined;
+  /** The row the arrow keys are at. */
+  let at: EntryId | undefined = $state();
   /** Picking by taps, begun from a row's menu. */
   let picking = $state(false);
   const chosen = $derived(entries.filter((e) => picked.has(e.id)));
@@ -51,11 +53,12 @@
     const [a, b] = [entries.findIndex((e) => e.id === anchor), entries.findIndex((e) => e.id === id)];
     if (shift && a >= 0) {
       picked = new Set(entries.slice(Math.min(a, b), Math.max(a, b) + 1).map((e) => e.id));
+      at = id;
       return;
     }
     const others = toggle ? [...picked].filter((e) => e !== id) : [];
     picked = new Set(toggle && picked.has(id) ? others : [...others, id]);
-    anchor = id;
+    anchor = at = id;
   }
   /** What a row's menu or handle acts on: all picked rows when it is one of them. */
   const held = (id: EntryId): ReadonlySet<EntryId> => (picked.has(id) ? picked : new Set([id]));
@@ -160,10 +163,33 @@
     else player.jump(e.id);
   }
 
+  /** The arrows: the next row up or down, with Shift all the way to it. */
+  function step(by: number, shift: boolean): void {
+    const from = entries.findIndex((e) => e.id === at && picked.has(e.id));
+    const to = entries[from < 0 ? (by > 0 ? 0 : entries.length - 1) : Math.max(0, Math.min(entries.length - 1, from + by))];
+    if (to === undefined) return;
+    pick(to.id, shift, false);
+    // The rows come and go as the list scrolls, so the list has the focus.
+    list?.focus({ preventScroll: true });
+    requestAnimationFrame(() => { list?.querySelector(`#${rowId(to.id)}`)?.scrollIntoView({ block: "nearest" }); });
+  }
+  const rowId = (id: EntryId): string => `next-${id}`;
+
+  /** The picked rows together, one place up or down. */
+  function shove(by: number): void {
+    const held = rows.flatMap((r, i) => ("entry" in r && picked.has(r.entry.id) ? [i] : []));
+    const from = by < 0 ? held[0] : held.at(-1);
+    if (from !== undefined) letGo(from, Math.max(1, Math.min(rows.length - 1, from + by)));
+  }
+
   function keys(ev: KeyboardEvent): void {
+    const by = ev.key === "ArrowUp" ? -1 : ev.key === "ArrowDown" ? 1 : 0;
     const key = ev.key.toLowerCase();
     const ctrl = ev.ctrlKey || ev.metaKey;
-    if (ctrl && key === "v" && clip.tracks.length > 0) player.enqueue(clip.tracks.map((t) => t.id));
+    if (by !== 0 && !ctrl) {
+      if (ev.altKey) shove(by);
+      else step(by, ev.shiftKey);
+    } else if (ctrl && key === "v" && clip.tracks.length > 0) player.enqueue(clip.tracks.map((t) => t.id));
     else if (ctrl && key === "a") picked = new Set(entries.map((e) => e.id));
     else if (ev.key === "Escape" && picked.size > 0) stop();
     else if (chosen.length === 0) return;
@@ -226,7 +252,8 @@
   {#if round.length === 0}<p><small>Nothing after this song. Songs you queue come here.</small></p>{/if}
 {:else}
   <div
-    class="rows" class:list-moving={order.from !== undefined} bind:this={list} role="listbox" aria-label="Next songs" aria-multiselectable="true" tabindex="-1"
+    class="rows" class:list-moving={order.from !== undefined} bind:this={list} role="listbox" aria-label="Next songs" aria-multiselectable="true" tabindex="0"
+    aria-activedescendant={at !== undefined && picked.has(at) ? rowId(at) : undefined}
     style:height="{rows.length * ROW}px" ondragover={aim} ondrop={drop} onkeydown={keys}
   >
     {#if gap !== undefined}<i class="here" style:top="{gap * ROW}px"></i>{/if}
@@ -246,7 +273,7 @@
         {@const mine = order.from === i}
         <div
           class="row place" class:row-held={mine} class:along={order.from !== undefined && !mine && picked.has(e.id) && rows[order.from] !== undefined && held(e.id).size > 1}
-          class:picked={picked.has(e.id)} role="option" aria-selected={picked.has(e.id)} tabindex="-1"
+          class:picked={picked.has(e.id)} id={rowId(e.id)} role="option" aria-selected={picked.has(e.id)} tabindex="-1"
           style:top="{mine ? order.top : i * ROW}px" style:translate="0 {order.aside(i)}px"
           draggable={mouse.current && order.from === undefined}
           ondragstart={(ev) => { dragged = i; drag.start(ev, tracksOf(picked.has(e.id) ? chosen : [e])); }}
@@ -287,17 +314,27 @@
     color: var(--ink-soft);
   }
   .drop {
+    container-type: inline-size;
     min-height: 100%;
     border-radius: var(--radius-control);
   }
   p {
     margin-bottom: 4px;
   }
+  /* The bar of what is picked lies over the end. */
+  .rows [role="option"] {
+    scroll-margin-block: 8px 64px;
+  }
   .rows {
     position: relative;
     overflow-x: clip;
     margin: -12px -8px 0;
     outline: none;
+  }
+  .rows:focus-visible:not(:has(.picked)) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    border-radius: var(--radius-control);
   }
   .head {
     display: flex;
