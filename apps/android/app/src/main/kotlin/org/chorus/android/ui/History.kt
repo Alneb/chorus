@@ -107,6 +107,7 @@ fun HistoryScreen() {
 @Composable
 private fun Played() {
   val model = LocalModel.current
+  val nav = LocalNav.current
   val scope = rememberCoroutineScope()
   val past by model.past.collectAsStateWithLifecycle()
   val heard by model.player.collectAsStateWithLifecycle()
@@ -140,7 +141,7 @@ private fun Played() {
     seeking -> Unit
     !past.read -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Reading your history…", color = LocalColours.current.soft) }
     past.listens.isEmpty() && problem != null -> Message("Your history isn't here", problem, "Try again") { scope.launch { model.readPast() } }
-    past.listens.isEmpty() -> Message("Nothing played yet", "Songs you play show up here.", null) {}
+    past.listens.isEmpty() -> Message("Nothing played yet", "Songs you play show up here.", "Open your library") { nav.tab(Screen.Library) }
   }
   // One place for both lists: the field one types in stays.
   if (seeking || past.listens.isNotEmpty()) {

@@ -73,7 +73,7 @@ private fun Keeping() {
   val turn by model.turn.collectAsStateWithLifecycle()
   var read by remember { mutableStateOf(model.core.downloads()) }
   LaunchedEffect(status, turn) { read = withContext(Dispatchers.Default) { model.core.downloads() } }
-  val d = read ?: return
+  val d = read ?: return Soft("Looking at what is on this phone…")
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item("room") { Room(d, status) }
     if (d.failed.isNotEmpty()) item("failed") { FailedSongs(d) { model.core.retryDownloads() } }
@@ -120,7 +120,7 @@ private fun FailedSongs(d: Downloads, again: () -> Unit) {
   Column(Modifier.padding(horizontal = GUTTER), Arrangement.spacedBy(8.dp)) {
     for (f in d.failed.take(FAILED_SHOWN)) Column {
       Text(f.title, style = Type.strong)
-      Text(f.why, style = Type.small, color = LocalColours.current.soft)
+      Text(f.why.replaceFirstChar { it.uppercase() }, style = Type.small, color = LocalColours.current.soft)
     }
     if (d.failed.size > FAILED_SHOWN) Text("and ${d.failed.size - FAILED_SHOWN} more", style = Type.small, color = LocalColours.current.soft)
     Quiet("Try again", onClick = again)

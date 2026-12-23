@@ -129,7 +129,18 @@ fun HomeScreen() {
     Bar()
     Empty()
   }
-  Page(if (LocalAway.current) home.here() else home, lists.albums, alerts) { seed = Random.nextLong() }
+  Page(if (LocalAway.current) home.here() else home, lists.albums, alerts, lists.read) { seed = Random.nextLong() }
+}
+
+/** The home page has something for this shelf. */
+private fun Home.has(shelf: Shelf): Boolean = when (shelf) {
+  Shelf.RECENT -> recent.isNotEmpty()
+  Shelf.OFTEN -> songs.isNotEmpty()
+  Shelf.WEEK -> week != null
+  Shelf.MONTH -> month.isNotEmpty()
+  Shelf.MISSED -> missed.isNotEmpty()
+  Shelf.NEWEST -> newest.isNotEmpty()
+  Shelf.RANDOM -> random.isNotEmpty()
 }
 
 /** Of what the home page shows, what plays without the server. */
@@ -143,8 +154,9 @@ private fun Home.here() = copy(
 )
 
 @Composable
-private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>, others: () -> Unit) {
+private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>, read: Boolean, others: () -> Unit) {
   val away = LocalAway.current
+  val nav = LocalNav.current
   val shelves by Shelves.chosen.collectAsStateWithLifecycle()
   val here = remember(albums, away) { if (away) albums.filter { it.here > 0u }.take(HERE_SHOWN) else emptyList() }
   BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -162,6 +174,10 @@ private fun Page(home: Home, albums: List<Album>, alerts: List<Alert>, others: (
         else Covers(here, tile)
       }
       for (shelf in shelves.shown()) shelf(shelf, home, tile, others)
+      if (read && !away && shelves.shown().none { home.has(it) }) item("none") {
+        Soft("Nothing to show here yet. What you add and play turns up on this page.")
+        Quiet("Open your library", Modifier.padding(horizontal = GUTTER)) { nav.tab(Screen.Library) }
+      }
     }
   }
 }

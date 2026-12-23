@@ -395,7 +395,7 @@ impl Worker {
                         self.waiting.insert(track, Instant::now() + PAUSE);
                     }
                     Verdict::Skip => {
-                        self.skipped.insert(track, e.to_string());
+                        self.skipped.insert(track, e.why());
                     }
                 }
             }
