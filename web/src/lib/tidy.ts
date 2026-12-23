@@ -47,6 +47,7 @@ export function evidence(e: Schemas["Evidence"]): string {
     case "tracks": return `${String(e.agreeing)} of ${String(e.of)} songs agree`;
     case "user": return "somebody said so";
     case "download": return "its file was made from its stream";
+    case "same_cover": return "the same name and the same cover";
     case "claim": return `${source(e.source)} says ${e.value}`;
   }
 }
