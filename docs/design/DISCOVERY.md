@@ -420,6 +420,9 @@ least one while it has some left. At most 3 suggestions rest mainly on the same 
 
 **Daily lists.** Albums and songs are prepared once a day, 30 for each user. What was shown rests for 14 days.
 
+**Songs to try play at once.** When the day's list is made, a service is asked for each song. A row that surely is the
+song is kept with it, and its cover too; one that isn't sure is looked for when somebody plays it.
+
 **Not interested.** `POST /api/discover/dismiss` stops an artist from being suggested, or takes that back.
 
 **Related artists.** `GET /api/discover/artists/{id}/related` lists an artist's bands and members, then artists of the library

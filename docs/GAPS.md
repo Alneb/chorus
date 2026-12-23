@@ -75,7 +75,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
 | G-318 | done | M8 | B | A playlist's songs that stay unrecognised are counted and shown by cause (`web/src/lib/unsure.ts`, `Gap::why` in `crates/chorus-client-core/src/library/lists.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose provider names no album is shown as a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
-| G-378 | missing | M8 | B | Suggested songs are looked up only when they are played, which delays their start. | [DISCOVERY](design/DISCOVERY.md) |
+| G-378 | done | M8 | B | Suggested songs are looked up when the day's list is made, so they start without a search (`Whole::ready` in `crates/chorus-services/src/whole/pictures.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-381 | partial | M8 | B | Streams of a live song are not labelled as a different version, and covers by other artists are only filtered out. | [DISCOVERY](design/DISCOVERY.md) |
 | G-384 | missing | M8 | B | Linking with the catalogue file runs a slow query that has not been optimised. | [CATALOGUE](design/CATALOGUE.md) |
 | G-385 | missing | M8 | B | Lookups in the catalogue file prefer popular entries when several fit. | [CATALOGUE](design/CATALOGUE.md) |
@@ -185,7 +185,7 @@ Everything that is not scheduled, and the desktop, Android and Jellyfin work.
 | G-139 | missing | M2 | F | A confirmed link between a listen and a song applies to one user and is not shared with the others. | [SCROBBLES](design/SCROBBLES.md) |
 | G-141 | missing | M14 | F | Concert videos in the library cannot be played. | [ROADMAP](ROADMAP.md) |
 | G-188 | missing | M8 | F | A YouTube Music account cannot be connected. | [DISCOVERY](design/DISCOVERY.md) |
-| G-248 | partial | M9 | F | Top songs of an artist nobody has played yet are missing, because ListenBrainz's popularity is not used. | [SUBSONIC](design/SUBSONIC.md) |
+| G-248 | partial | M9 | F | Without a map of music, an artist nobody has played yet has no top songs in Subsonic apps: ListenBrainz's popularity is not used. | [SUBSONIC](design/SUBSONIC.md) |
 | G-254 | missing | M14 | F | UPnP/DLNA and Sonos players are not supported. | [ROADMAP](ROADMAP.md) |
 | G-337 | partial | M12 | F | The apps' bridge to the shared client library has no single, exhaustive table of operations. | [APP](design/APP.md) |
 | G-340 | partial | M12 | F | The desktop app is released for Linux; details of its integration with the desktop are not complete. | [APP](design/APP.md) |
@@ -454,12 +454,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 65 | 7 | 0 | 72 |
-| B: discovery and streaming | 34 | 17 | 10 | 61 |
+| B: discovery and streaming | 35 | 17 | 9 | 61 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 31 | 19 | 12 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 242 | 68 | 55 | 365 |
+| **all** | 243 | 68 | 54 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -470,7 +470,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 6 | 9 | 6 | 21 |
 | M6 | 42 | 3 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 35 | 17 | 9 | 61 |
+| M8 | 36 | 17 | 8 | 61 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

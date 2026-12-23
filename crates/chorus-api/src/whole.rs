@@ -82,12 +82,16 @@ fn portrait(state: &ApiState, urls: &Urls, at: &ArtistAt) -> Option<String> {
     }
 }
 
-fn song_dto(state: &ApiState, urls: &Urls, t: FullTrack, cover_url: Option<String>) -> FullTrackDto {
-    let play = match t.play {
+pub(crate) fn play_dto(state: &ApiState, urls: &Urls, play: PlayWith) -> PlayWithDto {
+    match play {
         PlayWith::Ours(row) => PlayWithDto::Ours { track: Box::new(track_dto(state, urls, &row)) },
         PlayWith::Hit(id) => PlayWithDto::Hit { id },
         PlayWith::Find(id) => PlayWithDto::Find { id },
-    };
+    }
+}
+
+fn song_dto(state: &ApiState, urls: &Urls, t: FullTrack, cover_url: Option<String>) -> FullTrackDto {
+    let play = play_dto(state, urls, t.play);
     FullTrackDto {
         disc: t.disc,
         number: t.number,
