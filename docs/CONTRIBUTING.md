@@ -59,7 +59,8 @@ Tests need `ffmpeg`; on Linux the client crates need the ALSA headers (`libasoun
 ## Releases
 
 Bump `[workspace.package] version` in `Cargo.toml`, then push an annotated tag `vX.Y.Z`. Its message
-becomes the release text, and `.github/workflows/release.yml` builds and publishes everything.
+becomes the release text, and `.github/workflows/release.yml` builds and publishes everything. When the look has changed, take
+the README's pictures again: [scripts/pictures](scripts/pictures/README.md).
 
 ## Licence
 

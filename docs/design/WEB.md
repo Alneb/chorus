@@ -6,7 +6,7 @@ _Approved by the owner on 2026-12-12. Replaces the parts of [DESIGN-UI](DESIGN-U
 
 | Topic | Decision |
 |---|---|
-| Look | The mockup "Listening room", solid colours, five themes: [STYLE](STYLE.md). Chosen on clickable mockups (`docs/design/mockups/`). Not Material, not Atlas's styles |
+| Look | The mockup "Listening room", solid colours, thirteen themes: [STYLE](STYLE.md). Chosen on clickable mockups. Not Material, not Atlas's styles |
 | Layout | Several layouts, independent of the style. References: Spotify desktop (three panes), Apple Music (wide) |
 | First page | Home with shelves, discovery included (G-314) |
 | Sound | The browser plays in the page. Desktop and phone always play through `chorus-client-core` |
@@ -111,7 +111,7 @@ Neither copy can drift alone: both are tested against `crates/chorus-client-core
 - It never fails the build. The existing checks still do: names in the matrix exist, API and mirror agree.
 
 ## 5. The look: how it was chosen
-`python3 docs/design/mockups/src/build.py` builds one page per style from a shared app with invented records.
+One page per style was built from a shared app with invented records (the pages are in the git history before 0.0.17).
 
 | Mockup | Owner's answer |
 |---|---|

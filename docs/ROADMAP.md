@@ -7,17 +7,15 @@ What gets built, in order. One page on purpose: every open item with its details
 library; suggestions, mixes and downloads; the web app, the Android apps, the terminal app, and the
 OpenSubsonic and Jellyfin APIs for other players.
 
-## 1. Built, waiting for its release
-What was agreed on 2026-12-22 for the apps, and the parts of the next step that were ready:
-- **Playback** that always goes on to the next song or says why; the queue goes on with similar songs;
-  earlier queues; speed from 0.5 to 2.
-- **Sign-in** in both apps: server address, custom headers, the browser, name and password, a code.
-- **Pages redesigned:** Settings, Server and Tidy up; the full player; the wide layout; album, artist and song pages.
-- **History that explains itself:** what plays now, where and on which device, what was skipped, and
-  the best guess beside each old listen that has no sure song.
-- **Android:** a home you arrange, Downloads like the library, a widget [G-448].
-- **Discovery:** new releases by the artists you like, and one search over everything.
-- **Library:** pieces of one album join it, a song's page lists its versions [G-019], cleaner titles.
+## 1. Built lately
+In 0.0.16 and 0.0.17; what each release brought is in its [notes](https://github.com/Alneb/chorus/releases).
+- **One file of a song**, whichever album or single it is on, on the server and the phone [G-480].
+- **Playback** that goes on: a stream is read ahead, and a short loss of the network isn't heard [G-421].
+- **The apps:** redesigned pages, thirteen themes, lists that keep their place, words and queue that close with a short pull.
+- **Library:** albums that lack songs and their download [G-176], safer tag writing and file moves with a preview and
+  undo [G-193, G-194], fewer doubles [G-382], deleted playlists that come back.
+- **People:** accounts for friends who see nothing of your library [G-442], and accounts deleted with 30 days to change
+  one's mind [G-001].
 
 First comes trying all of it on real phones and the real library, and fixing what turns up.
 
@@ -36,13 +34,12 @@ Two lines of work that can run side by side.
 1. **Better matching:** more songs linked to MusicBrainz, and fewer questions [G-235, G-382].
 2. **Genres** from more sources; they feed the taste model too [G-330].
 3. **Mass tag editor:** values for many songs at once, with a preview and undo [G-199].
-4. **File reorganiser:** names and folders by a pattern you set, with a preview and undo [G-193, G-194].
-5. **Relations from MusicBrainz:** covers by others, samples, who is in which band [G-018, G-019].
+4. **Relations from MusicBrainz:** covers by others, samples, who is in which band [G-018, G-019].
 
 ## 3. Later
 - Bandcamp purchases as FLAC [G-219]; songs caught from other apps [G-185].
 - Concerts, your own videos and YouTube's, on the artist's page only [G-141, G-476].
-- Accounts for friends [G-442].
+- Separate libraries, one per person: a [proposal](design/SEPARATE-LIBRARIES.md) [G-041].
 - The code split into feature crates.
 
 ## In every step

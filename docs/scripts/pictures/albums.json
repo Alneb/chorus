@@ -1,0 +1,16 @@
+[
+ {"artist":"The Paper Lanterns","album":"Harbour Lights","year":2008,"genre":"Indie Rock","songs":["Broken Letters","Ferry Weather","The Lamps on Quay Street","Salt in the Wiring","Winter Engine","Someone Else's Coat","Marble Dust","Low Bridge","Gulls","Last Boat Home"]},
+ {"artist":"The Paper Lanterns","album":"Every Quiet Machine","year":2012,"genre":"Indie Rock","songs":["Switchboard","Soft Alarm","Every Quiet Machine","Copper Thread","Night Shift","The Lift Remembers","Idle"]},
+ {"artist":"Ivory Static","album":"Glasshouse","year":2020,"genre":"Electronic","songs":["Condensation","Greenhouse Effect","Winter Window","Pale Fern","Panes","Overwinter","Slow Leaf","First Frost"]},
+ {"artist":"Ivory Static","album":"Night Bus Atlas","year":2016,"genre":"Electronic","songs":["Route 12","Upper Deck","Request Stop","Sodium","Terminus","Empty Seats","Dawn Depot"]},
+ {"artist":"Dahlia Okoye","album":"Copper Sun","year":2021,"genre":"Soul","songs":["Copper Sun","Hold the Morning","Honest Work","Sugar and Rust","My Mother's Radio","Slow Burn","Stay for Coffee","Evening Gold"]},
+ {"artist":"Dahlia Okoye","album":"Letters I Kept","year":2024,"genre":"Soul","songs":["Dear You","Postage","Letters I Kept","Unsigned","Blue Envelope","Return to Sender","P.S."]},
+ {"artist":"Marrow & Pine","album":"Slow Weather","year":2019,"genre":"Folk","songs":["Marble Mirror","Fence Posts","Slow Weather","Hollow Garden","Rain on Tin","The Long Field","Wren"]},
+ {"artist":"Marrow & Pine","album":"The Orchard Tapes","year":2022,"genre":"Folk","songs":["Windfall","Ladder","Electric Hours","Cider","Old Dog","Frost Candles","Gate"]},
+ {"artist":"Kestrel Division","album":"Low Orbit","year":2015,"genre":"Techno","songs":["Ignition","Low Orbit","Apogee","Telemetry","Dark Side","Re-entry"]},
+ {"artist":"Las Horas","album":"Mar de Fondo","year":2017,"genre":"Latin","songs":["Mar de Fondo","La Marea","Calle del Agua","Sal","Vuelvo Tarde","Faro","Madrugada"]},
+ {"artist":"Mira Holloway","album":"Paperback Summer","year":2025,"genre":"Pop","songs":["Chapter One","Sunburn","Paperback Summer","Dog-Eared","Ice Cream Money","Spoilers","Back Cover"]},
+ {"artist":"Noor Valente","album":"Piano for Empty Rooms","year":2018,"genre":"Classical","songs":["Room I","Room II","Room III","Stairwell","Room IV","Window Seat","Room V"]},
+ {"artist":"Old Tannery Quintet","album":"Blue Hour Sessions","year":1998,"genre":"Jazz","songs":["Blue Hour","Marble Hours","Tannery Row","Ask Me Later","Closing Time","One for the Stairs"]},
+ {"artist":"Fennimore","album":"A Field Guide to Small Hours","year":2011,"genre":"Ambient","songs":["1:40","Moth","Fridge Hum","3:15","Owl","Almost Light"]}
+]

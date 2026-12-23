@@ -14,7 +14,7 @@
 **Data:** [STORE](design/STORE.md) (the schema) · [IDENTITY](design/IDENTITY.md) (one song, many copies) ·
 [METADATA](design/METADATA.md) · [CATALOGUE](design/CATALOGUE.md) (the prepared Spotify data) · [GENRES](design/GENRES.md) ·
 [ARTIST-INFO](design/ARTIST-INFO.md) · [SERVICES](design/SERVICES.md) (who is asked outside, and who holds the keys) · [COVER-ART](design/COVER-ART.md) · [LYRICS](design/LYRICS.md) ·
-[FINGERPRINTS](design/FINGERPRINTS.md) · [MANUAL-EDITS](design/MANUAL-EDITS.md) · [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) (not built)
+[FINGERPRINTS](design/FINGERPRINTS.md) · [MANUAL-EDITS](design/MANUAL-EDITS.md) · [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md)
 
 **Playing:** [CONNECT](design/CONNECT.md) (the queue, several devices) · [SHUFFLE](design/SHUFFLE.md) ·
 [COPY-RULES](design/COPY-RULES.md) (which copy plays) · [DISCOVERY](design/DISCOVERY.md) (streams, search, suggestions) · [TASTE-MODEL](design/TASTE-MODEL.md) (the plan for a model of your taste) · [SEARCH](design/SEARCH.md)
@@ -27,8 +27,8 @@
 [CAPABILITIES](design/CAPABILITIES.md) (every feature through every layer)
 
 **The apps:** [WEB](design/WEB.md) · [APP](design/APP.md) (desktop and Android) · [ANDROID](design/ANDROID.md) (the Kotlin app) · [TUI](design/TUI.md) ·
-[CLIENT-CORE](design/CLIENT-CORE.md) · [MIRROR](design/MIRROR.md) and the plan for [OFFLINE](design/OFFLINE.md) · [READ-AHEAD](design/READ-AHEAD.md) (planned) · [SERVER-PAGE](design/SERVER-PAGE.md) ·
-[STYLE](design/STYLE.md) · [DESIGN-UI](design/DESIGN-UI.md) · [ICON](design/ICON.md) · [PERF](design/PERF.md)
+[CLIENT-CORE](design/CLIENT-CORE.md) · [MIRROR](design/MIRROR.md) and the plan for [OFFLINE](design/OFFLINE.md) · [READ-AHEAD](design/READ-AHEAD.md) (short losses of the network aren't heard) · [SERVER-PAGE](design/SERVER-PAGE.md) ·
+[STYLE](design/STYLE.md) · [DESIGN-UI](design/DESIGN-UI.md) (the first draft) · [ICON](design/ICON.md) · [PERF](design/PERF.md)
 
 ## Decisions
 [0001 one binary, one SQLite file](adr/0001-modular-monolith-sqlite.md) · [0002 names](adr/0002-binary-names.md) ·

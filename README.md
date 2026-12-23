@@ -9,7 +9,7 @@ One server for the music you own, the music you stream and everything you have l
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg" alt="License: AGPL-3.0-or-later"></a>
 </p>
 
-![The web app: an album open, with the player and the library's places above it](docs/images/album.png)
+![The home page of the web app: albums to go back to, the month's most played songs, the week in bars and the queue](docs/images/home.webp)
 
 chorus runs on your own machine. It puts your files and streams from YouTube Music, YouTube, SoundCloud
 and Bandcamp into one library, keeps your listening history, and plays it all in its own apps or in any
@@ -28,14 +28,39 @@ OpenSubsonic or Jellyfin player.
 - **Clean metadata.** MusicBrainz, covers, genres and synced lyrics. It asks only when it is in real
   doubt, and every correction can be undone.
 - **Several devices, several people.** Move the music from the phone to the computer while it plays.
-  Everybody has their own likes, playlists and history.
-- **Offline.** The Android app keeps songs, albums and playlists on the phone.
+  Everybody has their own likes, playlists and history, and a guest sees nothing of your library.
+- **Statistics.** Your weeks, months and years, and when you last played any song or artist.
+- **Offline.** The Android app keeps songs, albums and playlists on the phone, and your whole library can be browsed there.
+- **Your files stay yours.** Tags are written and files moved only when you ask, with a preview and an undo.
+
+## How it looks
+
+Thirteen themes, light and dark, with a rounded page or thin lines, and the player below or on top.
 
 <table>
 <tr>
-<td width="60%"><img src="docs/images/player.png" alt="The full player: a large cover and what plays next, in the cover's colour"></td>
-<td width="20%"><img src="docs/images/phone-home.png" alt="The home page on a phone"></td>
-<td width="20%"><img src="docs/images/phone-player.png" alt="The player on a phone"></td>
+<td width="50%"><img src="docs/images/album.webp" alt="An album, in the theme Harbour"></td>
+<td width="50%"><img src="docs/images/player.webp" alt="The full player with synced lyrics, in the theme Iris"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/albums.webp" alt="The albums, in the theme Citrus by day"></td>
+<td width="50%"><img src="docs/images/statistics.webp" alt="The statistics of a month, in the theme Pine with thin lines"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/wide.webp" alt="An album with the player on top, in the theme Cherry"></td>
+<td width="50%"><img src="docs/images/songs.webp" alt="The songs, in the theme Reef by day"></td>
+</tr>
+</table>
+
+The Android app:
+
+<table>
+<tr>
+<td width="20%"><img src="docs/images/phone-home.webp" alt="Home on the phone"></td>
+<td width="20%"><img src="docs/images/phone-player.webp" alt="The player on the phone, in the theme Harbour"></td>
+<td width="20%"><img src="docs/images/phone-lyrics.webp" alt="Synced lyrics on the phone"></td>
+<td width="20%"><img src="docs/images/phone-album.webp" alt="An album on the phone, in the theme Citrus by day"></td>
+<td width="20%"><img src="docs/images/phone-lines.webp" alt="An album on the phone, in the theme Fern with thin lines"></td>
 </tr>
 </table>
 

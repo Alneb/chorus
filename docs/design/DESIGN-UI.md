@@ -1,6 +1,6 @@
 # chorus design direction (draft for the owner to react to)
 
-> **Partly replaced (owner, 2026-12-12):** Material and Atlas's styles are out, and the look is being chosen on mockups. See [WEB](WEB.md). The wireframes and the list of ideas still stand.
+> **Partly replaced (owner, 2026-12-12):** Material and Atlas's styles are out, and the look has been chosen since: [STYLE](STYLE.md) and [WEB](WEB.md) say how it is. The wireframes and the list of ideas still stand.
 
 _M0 design study. Sources:
 - Atlas's `docs/guides/UI-STYLE.md` (itself distilled from the artifact-design skill, Vercel's interface guidelines, Practical Typography, and the GNOME and KDE HIGs);

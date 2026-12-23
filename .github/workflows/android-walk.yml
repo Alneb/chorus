@@ -1,5 +1,6 @@
 # A change to the walk alone (apps/android/walk) tries it on the branch's last APK; android-kotlin.yml walks
-# with each APK it builds [G-448]. The pictures of every screen are the run's artifact.
+# with each APK it builds [G-448]. The pictures of every screen are the run's artifact;
+# the part "pictures" takes the README's (docs/scripts/pictures).
 name: Android walk
 
 on:
@@ -8,6 +9,7 @@ on:
     branches: ["work/**"]
     paths:
       - "apps/android/walk/**"
+      - "docs/scripts/pictures/**"
       - ".github/actions/android-walk/**"
       - ".github/workflows/android-walk.yml"
 
@@ -25,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1/3, 2/3, 3/3]
+        part: [1/3, 2/3, 3/3, pictures]
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
