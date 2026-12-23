@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use chorus_domain::same_artist::{ArtistFacts, judge_artists, loose_name, tells_an_album};
 use chorus_domain::title::Title;
 use chorus_metadata::rules::Verdict;
+use serde::Deserialize;
 use sqlx::sqlite::SqliteConnection;
 
 use crate::Result;
@@ -70,6 +71,44 @@ async fn artists(conn: &mut SqliteConnection) -> Result<Vec<Candidate<Known>>> {
     rows.into_iter().map(known).collect()
 }
 
+/// What an artist's kept MusicBrainz record says of its names.
+#[derive(Deserialize)]
+struct Listed {
+    name: String,
+    #[serde(default)]
+    aliases: Vec<ListedName>,
+}
+
+#[derive(Deserialize)]
+struct ListedName {
+    name: String,
+}
+
+/// The names MusicBrainz has for the artists that are there more than once, from the records kept of them.
+async fn read_listed(
+    conn: &mut SqliteConnection,
+    cands: &mut [Candidate<Known>],
+    shared: &[(&str, &[usize])],
+) -> Result<()> {
+    for (mbid, of) in shared {
+        let kept: Option<Vec<u8>> = sqlx::query_scalar(
+            "SELECT payload FROM source_record WHERE source = 'musicbrainz' AND kind = 'artist' AND external_id = ?",
+        )
+        .bind(*mbid)
+        .fetch_optional(&mut *conn)
+        .await?;
+        // A record that can't be read says nothing: the two stay a question.
+        let text = kept.and_then(|p| crate::packed::unpack(&p));
+        let Some(record) = text.and_then(|t| serde_json::from_str::<Listed>(&t).ok()) else { continue };
+        let names: Vec<String> =
+            std::iter::once(record.name).chain(record.aliases.into_iter().map(|a| a.name)).collect();
+        for i in *of {
+            cands[*i].facts.facts.listed.push(((*mbid).to_owned(), names.clone()));
+        }
+    }
+    Ok(())
+}
+
 /// The songs and albums of these artists: only of those with a namesake, so that a scan needn't read all.
 async fn read_works(conn: &mut SqliteConnection, cands: &mut [Candidate<Known>], of: &HashSet<usize>) -> Result<()> {
     let at: HashMap<i64, usize> = of.iter().map(|i| (cands[*i].id, *i)).collect();
@@ -114,6 +153,12 @@ pub(crate) async fn artists_judged(conn: &mut SqliteConnection) -> Result<Read<K
             buckets.entry(key).or_default().push(i);
         }
     }
+    let shared: Vec<(&str, &[usize])> = buckets
+        .iter()
+        .filter(|(_, of)| of.len() > 1)
+        .filter_map(|(key, of)| Some((key.strip_prefix("mb\u{1f}")?, of.as_slice())))
+        .collect();
+    read_listed(&mut *conn, &mut cands, &shared).await?;
     let buckets: Vec<Vec<usize>> = buckets.into_values().filter(|b| b.len() > 1).collect();
     read_works(&mut *conn, &mut cands, &buckets.iter().flatten().copied().collect()).await?;
     // Five spellings of one composer are four questions, each beside the one with the most songs, not ten.
@@ -171,6 +216,39 @@ mod tests {
         let open = "SELECT COUNT(*) FROM review_item WHERE kind = 'merge_artists' AND state = 'open'";
         assert_eq!(count(&store, open).await, 1);
         assert_eq!((identify(&store).await.reviews_opened, artists(&store).await), (0, 2));
+    }
+
+    /// A composer in two scripts, both of whom MusicBrainz knows as one, was a question to the owner.
+    #[tokio::test]
+    async fn two_names_musicbrainz_lists_for_one_artist_are_one() {
+        let id = "31e7b30b-f960-408f-908b-c8e277308eab";
+        for (listed, merged, asked) in [("加藤花", 1, 0), ("Somebody Else", 0, 1)] {
+            let (store, _dir) = store().await;
+            add_file(&store, &by("Hana Kato", "A/1.opus", "Puerto", "Marea", 200_000)).await;
+            add_file(&store, &by("加藤 花", "B/1.opus", "Faro", "Niebla", 230_000)).await;
+            let mut tx = store.write().await.unwrap();
+            sqlx::query(
+                "INSERT INTO source_link (artist_id, source, kind, external_id, state, method, confidence, decided_at)
+                 SELECT id, 'musicbrainz', 'artist', ?, 'linked', 'alignment', 0.9, 0 FROM artist",
+            )
+            .bind(id)
+            .execute(tx.conn())
+            .await
+            .unwrap();
+            let record = serde_json::json!({"id": id, "name": "Hana Kato", "aliases": [{"name": listed}]}).to_string();
+            sqlx::query(
+                "INSERT INTO source_record (source, kind, external_id, payload, fetched_at)
+                 VALUES ('musicbrainz', 'artist', ?, ?, 0)",
+            )
+            .bind(id)
+            .bind(crate::packed::pack(&record))
+            .execute(tx.conn())
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            let r = identify(&store).await;
+            assert_eq!((r.artists_merged, r.reviews_opened), (merged, asked), "{listed}");
+        }
     }
 
     #[tokio::test]

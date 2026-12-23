@@ -6,7 +6,8 @@
 //!
 //! 1. MusicBrainz has one artist for both (its id in a tag, or found by an album's track list or an ISRC,
 //!    never by name). Names that aren't alike ("Rhapsody", "Rhapsody of Fire") are a question then: an
-//!    album's list may credit another person than the file;
+//!    album's list may credit another person than the file. It is none when MusicBrainz lists both names for
+//!    that artist (a former name, another script);
 //! 2. two different ones there → two artists;
 //! 3. a song of one title and length ([`REVIEW_LENGTH_MS`]), or an album of one title, by both. An album
 //!    called like the artist or a "Greatest Hits" is no such sign;
@@ -38,6 +39,8 @@ pub struct ArtistFacts {
     pub names: Vec<String>,
     /// Its MusicBrainz id, and those it was found to have by more than its name.
     pub mbids: Vec<String>,
+    /// The names MusicBrainz lists for each of those ids that another artist here has too.
+    pub listed: Vec<(String, Vec<String>)>,
     /// A person wrote what tells it from another of its name.
     pub told_apart: bool,
     /// The title cores and lengths of what it is credited on.
@@ -66,6 +69,14 @@ fn songs_in_common(a: &ArtistFacts, b: &ArtistFacts) -> usize {
     a.songs.iter().filter(|(title, ms)| !title.is_empty() && of_b(title, *ms)).count()
 }
 
+/// Whether MusicBrainz's artist `mbid` goes by a name of each.
+fn listed_as_both(mbid: &str, a: &ArtistFacts, b: &ArtistFacts) -> bool {
+    let listed = a.listed.iter().chain(&b.listed).find(|(id, _)| id == mbid);
+    listed.is_some_and(|(_, names)| {
+        any_in_common(&a.names, names, loose_name) && any_in_common(&b.names, names, loose_name)
+    })
+}
+
 /// Are these two one artist? (Rules in the module docs.)
 pub fn judge_artists(a: &ArtistFacts, b: &ArtistFacts) -> (Verdict, Vec<Evidence>) {
     const NO: (Verdict, Vec<Evidence>) = (Verdict::Distinct, Vec::new());
@@ -74,7 +85,11 @@ pub fn judge_artists(a: &ArtistFacts, b: &ArtistFacts) -> (Verdict, Vec<Evidence
         return NO;
     }
     if let Some(value) = a.mbids.iter().find(|m| b.mbids.contains(m)) {
-        let verdict = if alike { Verdict::Merge { confidence: 0.97 } } else { Verdict::Review { confidence: 0.8 } };
+        let verdict = if alike || listed_as_both(value, a, b) {
+            Verdict::Merge { confidence: 0.97 }
+        } else {
+            Verdict::Review { confidence: 0.8 }
+        };
         return (verdict, vec![Evidence::Mbid { value: value.clone() }]);
     }
     if !alike || (!a.mbids.is_empty() && !b.mbids.is_empty()) {
@@ -148,7 +163,16 @@ mod tests {
         let bare = artist("Los Faroles", &[]);
         assert!(matches!(judge(&known(a.clone(), "x"), &known(bare, "x")), Verdict::Merge { .. }));
         let renamed = artist("Los Faroles del Puerto", &[]);
-        assert!(matches!(judge(&known(a, "x"), &known(renamed, "x")), Verdict::Review { .. }), "another name");
+        let (a, renamed) = (known(a, "x"), known(renamed, "x"));
+        assert!(matches!(judge(&a, &renamed), Verdict::Review { .. }), "another name");
+        let listing = |id: &str, names: &[&str]| ArtistFacts {
+            listed: vec![(id.into(), names.iter().map(|n| (*n).to_owned()).collect())],
+            ..a.clone()
+        };
+        let both = ["Los Faroles", "Los Fároles del Puerto"];
+        assert!(matches!(judge(&listing("x", &both), &renamed), Verdict::Merge { .. }), "MusicBrainz knows both");
+        assert!(matches!(judge(&listing("x", &both[..1]), &renamed), Verdict::Review { .. }), "only the one");
+        assert!(matches!(judge(&listing("y", &both), &renamed), Verdict::Review { .. }), "somebody else's names");
     }
 
     #[test]

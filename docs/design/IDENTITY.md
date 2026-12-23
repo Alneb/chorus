@@ -107,7 +107,8 @@ source or a file uses is kept as an alias.
 | The names differ only in accents, with nothing shared | A question |
 | Two different MusicBrainz ids | Two |
 | A person wrote a disambiguation for one of them | Two |
-| One MusicBrainz id, but the names aren't alike | A question |
+| One MusicBrainz id, and MusicBrainz lists both names for it (another script, a former name) | One |
+| One MusicBrainz id otherwise, and the names aren't alike | A question |
 
 **Credits.** Strong separators (`;`, ` / `, `feat.`) split a printed credit into artists. Weak ones (`&`, `,`, `and`)
 don't, because "Earth, Wind & Fire" is one artist. When the library knows each of the names on its own, a credit rule is
