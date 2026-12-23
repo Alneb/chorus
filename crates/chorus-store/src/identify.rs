@@ -35,6 +35,7 @@ use crate::identify_artists::{Known, artists_judged};
 pub(crate) use crate::identify_pairs::subjects;
 use crate::identify_pairs::{Candidate, Judging, Links, joining, judge_buckets, links};
 use crate::merge::{Actor, Decision, MergeKind};
+use crate::misplaced::misplaced;
 use crate::search::generation;
 use crate::{Result, Store, WriteTx};
 
@@ -167,6 +168,7 @@ pub(crate) async fn recording_candidates(
         linked.entry(id).or_default().push(mbid);
     }
     let mut named = credited(&mut *conn, only.as_deref()).await?;
+    let misplaced = misplaced(&mut *conn).await?;
     let rows = sqlx::query!(
             r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String", r.duration_ms,
                       (SELECT text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1) AS "title?: String",
@@ -208,7 +210,10 @@ pub(crate) async fn recording_candidates(
                 duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
                 releases: albums
                     .iter()
-                    .map(|a| Placement { release: a.release, at: a.number.map(|n| (a.disc, n)) })
+                    .map(|a| Placement {
+                        misplaced: misplaced.contains(&(a.release, r.id)),
+                        ..Placement::at(a.release, a.number.map(|n| (a.disc, n)))
+                    })
                     .collect(),
                 heard_on: HeardOn::of(&says),
                 albums: albums.iter().filter_map(|a| a.title.as_deref()).map(album_key).collect(),
@@ -485,8 +490,11 @@ impl WriteTx {
     async fn apply_recordings(&mut self, read: Read<RecordingFacts>, report: &mut IdentifyReport) -> Result<()> {
         let Read { cands, judging } = read;
         report.buckets_skipped += judging.skipped.len() as u64;
-        // The one that names every guest, so that none is lost.
-        let keeps = |c: &Candidate<RecordingFacts>| (!c.facts.mbids.is_empty(), c.facts.artists.len());
+        // The one at its own place, then the one that names every guest, so that neither is lost.
+        let keeps = |c: &Candidate<RecordingFacts>| {
+            let f = &c.facts;
+            (!f.mbids.is_empty(), !f.releases.iter().any(|p| p.misplaced), f.artists.len())
+        };
         let conflict = |a: &RecordingFacts, b: &RecordingFacts| {
             let known = !a.mbids.is_empty() && !b.mbids.is_empty();
             identity::two_tracks(a, b)

@@ -420,7 +420,7 @@ impl WriteTx {
             let t = Title::parse(t);
             t.core_key() == album.core_key() && t.version() == album.version()
         };
-        Ok(rows.into_iter().filter(|r| named(&r.title)).map(|r| Placement { release: r.release, at: None }).collect())
+        Ok(rows.into_iter().filter(|r| named(&r.title)).map(|r| Placement::at(r.release, None)).collect())
     }
 
     /// The track a recording is heard on here: one that can play first, then a visible album's.

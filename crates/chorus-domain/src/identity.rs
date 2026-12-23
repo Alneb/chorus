@@ -17,6 +17,8 @@
 //!    "Lord of Light" twice). At **one place of one release** (the CD's rip and a download of it),
 //!    equal in name and within [`SAME_PLACE_MS`] → merge (owner, 2026-12-16: *Thick as a Brick*,
 //!    whose 1997 remaster runs 10 s longer, was listed twice);
+//!    So is one that stands at another song's place, within [`SAME_LENGTH_MS`]: a file made while only the
+//!    album's singles were out (owner, 2026-12-23: two songs at place 1);
 //!    A plain title on an album and on that album in other takes ("Untrue" and "Untrue (Instrumentals)",
 //!    "(Remixes)", "(Acoustic)") → distinct, however equal the lengths;
 //!    The credits needn't name the same people: "Song (feat. B)" by A is "Song" by A and B (owner,
@@ -142,7 +144,7 @@ impl Evidence {
     pub const fn phrase(&self) -> Option<&'static str> {
         match self {
             Self::EditionWord => Some("an edition word"),
-            Self::SameAlbum => Some("one album, one of them without a track number"),
+            Self::SameAlbum => Some("one album, one of them without a number of its own"),
             Self::AlbumTitle => Some("an album of the same name"),
             Self::Single => Some("one of them is a single or an upload of its own"),
             Self::Compilation => Some("one of them is from a compilation"),
@@ -168,6 +170,14 @@ pub struct Placement {
     pub release: i64,
     /// Disc and track number; `None` when its source printed none.
     pub at: Option<(i64, i64)>,
+    /// Another song's place: its number was given before the album had its order.
+    pub misplaced: bool,
+}
+
+impl Placement {
+    pub const fn at(release: i64, at: Option<(i64, i64)>) -> Self {
+        Self { release, at, misplaced: false }
+    }
 }
 
 /// One album a recording is on, as far as it says what kind of album it is. The default says nothing.
@@ -270,6 +280,8 @@ enum Together {
     Nowhere,
     /// One has no number where the other has one: it may be the other.
     Unnumbered,
+    /// One stands at another song's place, so its number says nothing.
+    Misplaced,
     /// Both at one place of one release: two copies of that track.
     SamePlace,
     /// Two tracks of one release.
@@ -281,6 +293,10 @@ fn together(a: &[Placement], b: &[Placement]) -> Together {
     for (x, y) in a.iter().flat_map(|x| b.iter().map(move |y| (x, y))).filter(|(x, y)| x.release == y.release) {
         if x.at.is_some() && x.at == y.at {
             found = Together::SamePlace;
+            continue;
+        }
+        if x.misplaced || y.misplaced {
+            found = Together::Misplaced;
             continue;
         }
         if x.at.is_some() == y.at.is_some() {
@@ -393,6 +409,7 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
         Together::Apart => return (Verdict::Distinct, Vec::new()),
         Together::SamePlace => (true, SAME_PLACE_MS),
         Together::Unnumbered => (true, REVIEW_LENGTH_MS),
+        Together::Misplaced => (true, SAME_LENGTH_MS),
         Together::Nowhere => (false, REVIEW_LENGTH_MS),
     };
     let Some(d) = delta(a.duration_ms, b.duration_ms) else { return by_albums(a, b, text) };
@@ -771,8 +788,8 @@ mod tests {
         other_artist.artists = vec![2];
         assert_eq!(verdict(&a, &other_artist), Verdict::Distinct);
         let (mut x, mut y) = (rec("Untitled", Some(60_000)), rec("Untitled", Some(60_500)));
-        x.releases = vec![Placement { release: 7, at: Some((1, 1)) }];
-        y.releases = vec![Placement { release: 7, at: Some((1, 2)) }];
+        x.releases = vec![Placement::at(7, Some((1, 1)))];
+        y.releases = vec![Placement::at(7, Some((1, 2)))];
         assert_eq!(verdict(&x, &y), Verdict::Distinct, "two tracks of one album");
     }
 
@@ -782,7 +799,7 @@ mod tests {
     fn an_unnumbered_copy_is_the_albums_song() {
         let on = |title: &str, ms: u64, at: Option<(i64, i64)>| {
             let mut r = rec(title, Some(ms));
-            r.releases = vec![Placement { release: 7, at }];
+            r.releases = vec![Placement::at(7, at)];
             r
         };
         let flac = on("Lord Of Light", 332_000, Some((1, 1)));
@@ -798,13 +815,26 @@ mod tests {
         );
     }
 
+    /// A download made before the album was out numbers its singles 1 and 2.
+    #[test]
+    fn a_copy_at_another_songs_place_is_the_albums_song() {
+        let on = |title: &str, ms: u64, number: i64, misplaced: bool| {
+            let at = Placement { misplaced, ..Placement::at(7, Some((1, number))) };
+            RecordingFacts { releases: vec![at], ..rec(title, Some(ms)) }
+        };
+        let own = on("Marea", 308_354, 2, false);
+        assert!(matches!(verdict(&on("Marea", 308_400, 1, true), &own), Verdict::Merge { .. }));
+        assert_eq!(verdict(&on("Marea", 308_400, 1, false), &own), Verdict::Distinct, "two songs of one name");
+        assert_eq!(verdict(&on("Marea", 311_000, 1, true), &own), Verdict::Distinct, "another cut");
+    }
+
     /// Owner, 2026-12-16, *Thick as a Brick*: the CD's two parts and the download of its remaster,
     /// each at the same place, with other ISRCs and up to 10 s longer, were four rows.
     #[test]
     fn two_copies_at_one_place_of_an_album_are_one_song() {
         let on = |title: &str, ms: u64, number: i64, isrc: &str| {
             let mut r = rec(title, Some(ms));
-            r.releases = vec![Placement { release: 1, at: Some((1, number)) }];
+            r.releases = vec![Placement::at(1, Some((1, number)))];
             r.isrcs = vec![isrc.parse().unwrap()];
             r
         };
