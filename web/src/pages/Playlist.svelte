@@ -18,7 +18,6 @@
   import Icon from "../lib/ui/Icon.svelte";
   import { ruling, sharing } from "../lib/ui/sharing.svelte";
   import Rules from "../lib/ui/Rules.svelte";
-  import KeepHere from "../lib/ui/KeepHere.svelte";
   import Load from "../lib/ui/Load.svelte";
   import Match from "../lib/ui/Match.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
@@ -213,8 +212,7 @@
           <Icon name="shuffle" />Shuffle
         </button>
         {#if rules !== undefined && rules !== null && p.access === "owner"}<button type="button" class="quiet" aria-pressed={ruling.open === id} onclick={() => { ruling.open = ruling.open === id ? undefined : id; }}><Icon name="settings" />Rules</button>{/if}
-        <KeepHere kind="playlist" {id} title={p.name} />
-        <Fetch title={p.name} songs={tracks.map((t) => t.recording)} missing={ownable(tracks).length} start={(format) => download(ownable(tracks), format)} />
+        <Fetch title={p.name} pin={{ kind: "playlist", id }} songs={tracks.map((t) => t.recording)} missing={ownable(tracks).length} start={(format) => download(ownable(tracks), format)} />
         <button type="button" class="round" aria-label="More about {p.name}" onclick={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}><Icon name="more" /></button>
       {/snippet}
       {#snippet views()}{#if rows.length > 1}<SortBy view={{ playlist: id }} />{/if}{/snippet}
