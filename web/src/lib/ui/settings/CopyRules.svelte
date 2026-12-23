@@ -1,5 +1,6 @@
 <script lang="ts">
   import { drop, ruleFor, rules, told, WISHES, wish, type Rule, type Wish } from "../../copyRules";
+  import { count } from "../../format";
   import { changes } from "../../changes.svelte";
   import { notices } from "../../notices.svelte";
   import type { Ref } from "../../tidy";
@@ -37,7 +38,8 @@
 </script>
 
 <fieldset>
-  <legend>When a song has several files</legend>
+  <details>
+  <summary>When a song has several files <small>{general === undefined ? "The best one plays" : told(general)}{narrower.length > 0 ? ` · ${count(narrower.length, "exception")}` : ""}</small></summary>
   <Load {load}>
     <label class="choice"><input type="radio" name="copies" checked={general === undefined} onchange={() => { notices.attempt(choose(undefined)); }} />The best one</label>
     {#each WISHES as [w, label] (w)}<label class="choice"><input type="radio" name="copies" checked={general?.prefer === w} onchange={() => { notices.attempt(choose(w)); }} />{label}</label>{/each}
@@ -59,4 +61,5 @@
       </ul>
     {/if}
   </Load>
+  </details>
 </fieldset>

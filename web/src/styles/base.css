@@ -494,8 +494,37 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 .sections summary {
+  padding-block: 6px;
   cursor: pointer;
   font-weight: 600;
+}
+
+.sections summary small {
+  margin-left: 8px;
+  color: var(--ink-soft);
+  font-size: var(--size-small, 0.85rem);
+  font-weight: 400;
+}
+
+/* A card that is all folded away: its line stands where the others have their name. */
+.sections fieldset > details:only-child {
+  margin: -10px 0 -4px;
+}
+
+.sections fieldset > details:only-child > summary {
+  font-size: var(--size-heading);
+  font-weight: 700;
+}
+
+.sections :is(.choice, ul) + details {
+  border-top: 1px solid var(--line);
+}
+
+.sections details > :is(p, small) {
+  display: block;
+  padding: 4px 0 10px;
+  color: var(--ink-soft);
+  line-height: 1.45;
 }
 
 /* On or off. */

@@ -36,12 +36,12 @@
   <Load load={methods}>
     {#snippet children(has)}
       {#if has}
-        <form onsubmit={(e) => { notices.attempt(change(e)); }}>
+        <details><summary>Change the password</summary><form onsubmit={(e) => { notices.attempt(change(e)); }}>
           <input hidden name="username" autocomplete="username" value={user} />
           <input class="field" type="password" aria-label="Password now" placeholder="Password now" autocomplete="current-password" bind:value={current} />
           <input class="field" type="password" aria-label="New password" placeholder="New password" autocomplete="new-password" bind:value={fresh} />
           <button type="submit" class="quiet" disabled={fresh === ""}>Change password</button>
-        </form>
+        </form></details>
       {/if}
     {/snippet}
   </Load>
