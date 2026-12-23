@@ -17,10 +17,15 @@ export const ownable = (tracks: readonly Track[]): Track[] =>
 /** Whether one of these songs is on its way into the library. */
 export const coming = (tracks: readonly Track[]): boolean => curation.allowed && tracks.some((t) => streams(t) && downloading.going.has(t.recording));
 
-/** Ask for these songs' files, made as `format` (left out: the server's setting). */
-export async function download(tracks: readonly Track[], format?: Format): Promise<void> {
+/** Ask for these songs' files, made as `format` (left out: the server's setting). How many weren't on their way. */
+export async function ask(tracks: readonly Track[], format?: Format): Promise<number> {
   const recordings = tracks.map((t) => t.recording);
-  const { waiting } = await downloading.asking(recordings, api.POST("/api/downloads", { body: { recordings, format: format ?? null } }).then(must));
+  return (await downloading.asking(recordings, api.POST("/api/downloads", { body: { recordings, format: format ?? null } }).then(must))).waiting;
+}
+
+/** The same, and say so. */
+export async function download(tracks: readonly Track[], format?: Format): Promise<void> {
+  const waiting = await ask(tracks, format);
   notices.say(waiting === 0 ? "On the way already." : `The server is downloading ${count(waiting, "song")}. See Downloads.`);
 }
 

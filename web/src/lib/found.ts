@@ -2,7 +2,7 @@
 import { api, type Schemas } from "./api/client";
 import { changes } from "./changes.svelte";
 import { learn, must, type Track } from "./data";
-import { download, ownable } from "./downloads";
+import { ask, ownable } from "./downloads";
 import { count } from "./format";
 import { notices } from "./notices.svelte";
 import { player, type Source } from "./player";
@@ -166,19 +166,28 @@ export async function saveAlbum(at: string): Promise<void> {
   else notices.say("Saved. It’s under Albums, Saved.");
 }
 
-/** Save an album and download every song of it that has a stream now, in one go (the owner,
- *  2026-12-13: "can we easily download whole albums?"). Songs still being looked for are said. */
-export async function downloadAlbum(at: string, format?: Schemas["DownloadFormat"]): Promise<void> {
-  const s = must(await api.POST("/api/discover/save", { body: { at } }));
+interface Fetched {
+  /** Songs asked for now, and those still being looked for. */
+  asked: number;
+  left: number;
+  /** None of its songs has a stream yet. */
+  nothing: boolean;
+}
+
+/** Save an album and ask for the file of every song of it that has a stream now, in one go (the owner,
+ *  2026-12-13: "can we easily download whole albums?"). */
+export async function fetchAlbum(at: string, format?: Schemas["DownloadFormat"]): Promise<Fetched> {
+  const { album, left } = must(await api.POST("/api/discover/save", { body: { at } }));
   changes.saw("library");
-  const later = s.left > 0 ? ` ${count(s.left, "song")} still being looked for: download them when they appear.` : "";
-  if (s.album === null || s.album === undefined) {
-    notices.say(`None of its songs has a stream yet.${later}`);
-    return;
-  }
-  const { tracks } = must(await api.GET("/api/library/albums/{id}", { params: { path: { id: s.album } } }));
+  if (album === null || album === undefined) return { asked: 0, left, nothing: true };
+  const { tracks } = must(await api.GET("/api/library/albums/{id}", { params: { path: { id: album } } }));
   const own = ownable(tracks);
-  if (own.length > 0) await download(own, format);
-  else notices.say(`All of it is here already.${later}`);
-  if (own.length > 0 && later !== "") notices.say(later.trim());
+  return { asked: own.length === 0 ? 0 : await ask(own, format), left, nothing: false };
+}
+
+/** The same, and say what came of it: also the songs still being looked for. */
+export async function downloadAlbum(at: string, format?: Schemas["DownloadFormat"]): Promise<void> {
+  const { asked, left, nothing } = await fetchAlbum(at, format);
+  const what = nothing ? "None of its songs has a stream yet." : asked === 0 ? "All of it is here or on its way." : `The server is downloading ${count(asked, "song")}. See Downloads.`;
+  notices.say(left > 0 ? `${what} ${count(left, "song")} still being looked for: download them when they appear.` : what);
 }

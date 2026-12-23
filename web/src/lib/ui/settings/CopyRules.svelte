@@ -7,12 +7,15 @@
   import Named from "../tidy/Named.svelte";
   let all: Rule[] = $state.raw([]);
   const general = $derived(ruleFor(all, { level: "all" }));
-  const narrower = $derived(all.filter((r) => r !== general));
+  /** On mobile data only: the apps say which network they are on, a browser can't. */
+  const mobile = $derived(ruleFor(all, { level: "all" }, "mobile"));
+  const narrower = $derived(all.filter((r) => r !== general && r !== mobile));
   const load = async (): Promise<void> => { all = await rules(); };
 
-  async function choose(w: Wish | undefined): Promise<void> {
-    if (w !== undefined) await wish({ level: "all" }, w);
-    else if (general !== undefined) await drop(general);
+  async function choose(w: Wish | undefined, network: "any" | "mobile" = "any"): Promise<void> {
+    const now = network === "any" ? general : mobile;
+    if (w !== undefined) await wish({ level: "all" }, w, network);
+    else if (now !== undefined) await drop(now);
     await load();
     changes.saw("library");
   }
@@ -39,6 +42,13 @@
     <label class="choice"><input type="radio" name="copies" checked={general === undefined} onchange={() => { notices.attempt(choose(undefined)); }} />The best one</label>
     {#each WISHES as [w, label] (w)}<label class="choice"><input type="radio" name="copies" checked={general?.prefer === w} onchange={() => { notices.attempt(choose(w)); }} />{label}</label>{/each}
     {#if general !== undefined && !WISHES.some(([w]) => w === general.prefer)}<p>Now: {told(general)}</p>{/if}
+    <label class="choice">On mobile data, in your apps
+      <select class="field" value={mobile?.prefer ?? ""} onchange={(e) => { const to = e.currentTarget.value; notices.attempt(choose(WISHES.find(([w]) => w === to)?.[0], "mobile")); }}>
+        <option value="">The same</option>
+        {#each WISHES as [w, label] (w)}<option value={w}>{label}</option>{/each}
+        {#if mobile !== undefined && !WISHES.some(([w]) => w === mobile.prefer)}<option value={mobile.prefer}>{told(mobile)}</option>{/if}
+      </select>
+    </label>
     {#if narrower.length > 0}
       <ul>
         {#each narrower as r (r.id)}

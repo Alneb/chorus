@@ -27,15 +27,22 @@ export function mine(groups: readonly Group[]): Mine[] {
   });
 }
 
+const kindOf = (a: Schemas["AlbumCardDto"]): Shelf => {
+  const kind = a.album_type ?? "album";
+  return kind === "single" || kind === "ep" ? SHELVES[1] : kind === "album" ? SHELVES[0] : SHELVES[2];
+};
+
+/** What "all their albums" still lacks: those with no file here, without live albums and compilations. */
+export const wanted = (albums: readonly Schemas["AlbumCardDto"][]): Schemas["AlbumCardDto"][] => albums.filter((a) => a.held === 0 && kindOf(a) !== SHELVES[2]);
+
 /** The artist's albums with no file here, from everywhere chorus knows them. */
 export function others(albums: readonly Schemas["AlbumCardDto"][]): Elsewhere[] {
   return albums.filter((a) => a.held === 0).map((a) => {
     const year = Number(a.date?.slice(0, 4) ?? "");
-    const kind = a.album_type ?? "album";
     return {
       to: a.ours === null || a.ours === undefined ? ({ page: "found", what: "album", at: a.at } as const) : ({ page: "album", id: a.ours } as const),
       title: a.title, note: a.date?.slice(0, 4) ?? "", cover: a.cover_url, year: year > 0 ? year : null, added: null,
-      shelf: kind === "single" || kind === "ep" ? SHELVES[1] : kind === "album" ? SHELVES[0] : SHELVES[2],
+      shelf: kindOf(a),
     };
   });
 }

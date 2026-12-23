@@ -99,7 +99,7 @@ Neither copy can drift alone: both are tested against `crates/chorus-client-core
 - **Albums are listed once**, whatever their editions: the default edition stands for them, and the
   album's page leads to the others. Subsonic still lists each edition, since it knows none.
 - **Playlist folders** are a tree in the side bar, and places of their own on the Playlists page.
-- **Which copy plays** [G-203 part]: a rule for everything in Settings, for an artist or album from its menu.
+- **Which copy plays** [G-203]: a rule for everything in Settings, with another for the apps on mobile data (a browser can't tell which network it is on); for an artist or album from its menu.
 - **Two API types with one name** gave the pages the wrong list of sound qualities (the later one won in `openapi.json`). `schema_names_are_unique` now fails on that.
 - **Compressed files:** the build leaves a `.gz` beside each script and stylesheet and chorusd sends it (94 kB instead of 295 kB).
 - **openapi-fetch stays at 0.15.2:** 0.17's `Readable<T>` rewrites the response types and mangles the branded ids.
