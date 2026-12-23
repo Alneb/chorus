@@ -1,0 +1,191 @@
+//! Artists that are there twice, because two sources write their name differently (rules in
+//! `chorus_domain::same_artist`). They are joined before the songs are judged: a song of "Joaquin" and the
+//! same one of "Joaquín" are one only once the two are one artist.
+
+use std::collections::{HashMap, HashSet};
+
+use chorus_domain::same_artist::{ArtistFacts, judge_artists, loose_name, tells_an_album};
+use chorus_domain::title::Title;
+use chorus_metadata::rules::Verdict;
+use sqlx::sqlite::SqliteConnection;
+
+use crate::Result;
+use crate::identify::{Read, linked_mbids};
+use crate::identify_pairs::{Candidate, judge_buckets};
+
+/// An artist, and what decides which of two rows stays.
+#[derive(Default)]
+pub(crate) struct Known {
+    pub(crate) facts: ArtistFacts,
+    has_mbid: bool,
+    owned: bool,
+}
+
+impl Known {
+    /// The one MusicBrainz knows, then the one of the files, then the one with more songs.
+    pub(crate) fn rank(&self) -> (bool, bool, usize) {
+        (self.has_mbid, self.owned, self.facts.songs.len())
+    }
+
+    /// MusicBrainz or a person says they are two.
+    pub(crate) fn is_not(&self, other: &Self) -> bool {
+        let (a, b) = (&self.facts, &other.facts);
+        let two_ids = !a.mbids.is_empty() && !b.mbids.is_empty() && !a.mbids.iter().any(|m| b.mbids.contains(m));
+        two_ids || a.told_apart || b.told_apart
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    id: i64,
+    uuid: String,
+    mbid: Option<String>,
+    owned: bool,
+    told_apart: bool,
+    names: String,
+}
+
+async fn artists(conn: &mut SqliteConnection) -> Result<Vec<Candidate<Known>>> {
+    let mut linked: HashMap<i64, Vec<String>> = HashMap::new();
+    for (id, mbid) in linked_mbids(&mut *conn, "artist").await? {
+        linked.entry(id).or_default().push(mbid);
+    }
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT a.id, a.uuid, a.mbid, a.owned,
+                a.disambiguation IS NOT NULL AND ifnull(json_extract(a.sources, '$.disambiguation'), '') = 'user' AS told_apart,
+                (SELECT json_group_array(n.text) FROM artist_alias n
+                  WHERE n.artist_id = a.id AND n.kind IN ('name', 'credited_as')) AS names
+         FROM artist a ORDER BY a.id",
+    )
+    .fetch_all(conn)
+    .await?;
+    let known = |r: Row| -> Result<Candidate<Known>> {
+        let mut mbids = linked.remove(&r.id).unwrap_or_default();
+        let has_mbid = r.mbid.is_some();
+        mbids.extend(r.mbid);
+        let names = serde_json::from_str(&r.names).map_err(|e| crate::merge::corrupt("artist_alias", &e))?;
+        let facts = ArtistFacts { names, mbids, told_apart: r.told_apart, ..ArtistFacts::default() };
+        Ok(Candidate { id: r.id, uuid: r.uuid, facts: Known { facts, has_mbid, owned: r.owned } })
+    };
+    rows.into_iter().map(known).collect()
+}
+
+/// The songs and albums of these artists: only of those with a namesake, so that a scan needn't read all.
+async fn read_works(conn: &mut SqliteConnection, cands: &mut [Candidate<Known>], of: &HashSet<usize>) -> Result<()> {
+    let at: HashMap<i64, usize> = of.iter().map(|i| (cands[*i].id, *i)).collect();
+    let ids = crate::browse::id_list(&at.keys().copied().collect::<Vec<_>>())?;
+    let songs: Vec<(i64, String, Option<i64>)> = sqlx::query_as(
+        "SELECT p.artist_id, n.text, r.duration_ms FROM artist_credit_part p JOIN recording r ON r.credit_id = p.credit_id
+           JOIN recording_alias n ON n.recording_id = r.id AND n.is_primary = 1
+          WHERE p.artist_id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (artist, title, ms) in songs {
+        let core = Title::parse(&title).core_key().into_string();
+        cands[at[&artist]].facts.facts.songs.push((core, ms.and_then(|ms| u64::try_from(ms).ok())));
+    }
+    let albums: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT p.artist_id, n.text FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id
+           JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1
+          WHERE p.artist_id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(&ids)
+    .fetch_all(conn)
+    .await?;
+    for (artist, title) in albums {
+        let facts = &mut cands[at[&artist]].facts.facts;
+        facts.albums.extend(tells_an_album(&title, &facts.names));
+    }
+    Ok(())
+}
+
+/// Every artist, judged against those of a like name or of one MusicBrainz id.
+pub(crate) async fn artists_judged(conn: &mut SqliteConnection) -> Result<Read<Known>> {
+    let mut cands = artists(&mut *conn).await?;
+    let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, c) in cands.iter().enumerate() {
+        let facts = &c.facts.facts;
+        let names =
+            facts.names.iter().map(|n| loose_name(n)).filter(|n| !n.is_empty()).map(|n| format!("name\u{1f}{n}"));
+        let keys: HashSet<String> = names.chain(facts.mbids.iter().map(|m| format!("mb\u{1f}{m}"))).collect();
+        for key in keys {
+            buckets.entry(key).or_default().push(i);
+        }
+    }
+    let buckets: Vec<Vec<usize>> = buckets.into_values().filter(|b| b.len() > 1).collect();
+    read_works(&mut *conn, &mut cands, &buckets.iter().flatten().copied().collect()).await?;
+    // Five spellings of one composer are four questions, each beside the one with the most songs, not ten.
+    let first = |b: &Vec<usize>| b.iter().copied().max_by_key(|i| (cands[*i].facts.rank(), std::cmp::Reverse(*i)));
+    let firsts: HashSet<usize> = buckets.iter().filter_map(first).collect();
+    let mut judging = judge_buckets(&cands, buckets, |a, b| judge_artists(&a.facts, &b.facts));
+    judging
+        .worth
+        .retain(|j| !matches!(j.verdict, Verdict::Review { .. }) || firsts.contains(&j.a) || firsts.contains(&j.b));
+    Ok(Read { cands, judging })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::identify::tests::{count, identify, kate};
+    use crate::merge::Actor;
+    use crate::testutil::{add_file, artist, store};
+    use crate::{NewLocalFile, Store};
+
+    fn by(name: &str, path: &str, album: &str, title: &str, ms: u64) -> NewLocalFile {
+        let mut f = kate(path, album, title, ms);
+        f.tags.artists = vec![artist(name)];
+        f.tags.album_artists = vec![artist(name)];
+        f
+    }
+
+    async fn artists(store: &Store) -> i64 {
+        count(store, "SELECT COUNT(*) FROM artist").await
+    }
+
+    /// One artist, written with and without accents by two sources, was two with half the songs each; the
+    /// song of both was there twice.
+    #[tokio::test]
+    async fn one_artist_written_two_ways_is_joined_by_a_song_of_both() {
+        let (store, _dir) = store().await;
+        add_file(&store, &by("Los Fároles", "A/1.opus", "Puerto", "Marea", 200_000)).await;
+        add_file(&store, &by("Los Faroles", "B/1.opus", "Faro", "Marea", 201_000)).await;
+        assert_eq!(artists(&store).await, 2);
+        let r = identify(&store).await;
+        assert_eq!((r.artists_merged, r.recordings_merged, r.reviews_opened), (1, 1, 0), "{r:?}");
+        assert_eq!(artists(&store).await, 1);
+        // Found by either name from now on.
+        add_file(&store, &by("LOS FAROLES", "C/1.opus", "Niebla", "Niebla", 180_000)).await;
+        assert_eq!(artists(&store).await, 1);
+        assert_eq!(identify(&store).await.artists_merged, 0);
+    }
+
+    #[tokio::test]
+    async fn two_artists_of_nearly_one_name_are_asked_about_once() {
+        let (store, _dir) = store().await;
+        add_file(&store, &by("Los Fároles", "A/1.opus", "Puerto", "Marea", 200_000)).await;
+        add_file(&store, &by("Los Faroles", "B/1.opus", "Faro", "Niebla", 200_000)).await;
+        let r = identify(&store).await;
+        assert_eq!((r.artists_merged, r.reviews_opened), (0, 1), "{r:?}");
+        let open = "SELECT COUNT(*) FROM review_item WHERE kind = 'merge_artists' AND state = 'open'";
+        assert_eq!(count(&store, open).await, 1);
+        assert_eq!((identify(&store).await.reviews_opened, artists(&store).await), (0, 2));
+    }
+
+    #[tokio::test]
+    async fn artists_parted_again_stay_two() {
+        let (store, _dir) = store().await;
+        add_file(&store, &by("Los Fároles", "A/1.opus", "Puerto", "Marea", 200_000)).await;
+        add_file(&store, &by("Los Faroles", "B/1.opus", "Puerto", "Niebla", 200_000)).await;
+        assert_eq!(identify(&store).await.artists_merged, 1, "an album of both");
+        let event: i64 = sqlx::query_scalar("SELECT id FROM event WHERE json_extract(payload, '$.entity') = 'artist'")
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!((identify(&store).await.artists_merged, artists(&store).await), (0, 2));
+    }
+}

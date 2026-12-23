@@ -21,11 +21,12 @@ impl WriteTx {
         let sides = serde_json::to_string(&sides).unwrap_or_default();
         // Unchecked: sqlx can't describe `json_each`. One hop reaches the survivor (`uid.rs`).
         let since: HashMap<String, String> = sqlx::query_as(
-            "SELECT d.old_uuid, coalesce(s.uuid, g.uuid, r.uuid) FROM redirect d
+            "SELECT d.old_uuid, coalesce(s.uuid, g.uuid, r.uuid, a.uuid) FROM redirect d
                LEFT JOIN recording s ON d.entity = 'recording' AND s.id = d.new_id
                LEFT JOIN release_group g ON d.entity = 'release_group' AND g.id = d.new_id
                LEFT JOIN release r ON d.entity = 'release' AND r.id = d.new_id
-             WHERE d.old_uuid IN (SELECT value FROM json_each(?)) AND coalesce(s.uuid, g.uuid, r.uuid) IS NOT NULL",
+               LEFT JOIN artist a ON d.entity = 'artist' AND a.id = d.new_id
+             WHERE d.old_uuid IN (SELECT value FROM json_each(?)) AND coalesce(s.uuid, g.uuid, r.uuid, a.uuid) IS NOT NULL",
         )
         .bind(sides)
         .fetch_all(self.conn())

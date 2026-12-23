@@ -94,6 +94,12 @@ fn is_apostrophe(c: char) -> bool {
     matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{02BC}' | '\u{00B4}' | '`')
 }
 
+/// An acute accent standing alone is an apostrophe ("Don´t"). NFKC would make a space and a mark of it, so
+/// it is read before.
+fn acute_as_apostrophe(s: &str) -> impl Iterator<Item = char> {
+    s.chars().map(|c| if c == '\u{00B4}' { '\'' } else { c })
+}
+
 /// A word, and whether the separator before it contained a dot (for "R.E.M.").
 struct Word {
     text: String,
@@ -101,7 +107,8 @@ struct Word {
 }
 
 fn words(s: &str) -> Vec<String> {
-    let folded: String = caseless::default_case_fold_str(&s.nfkc().collect::<String>()).nfkc().collect();
+    let folded: String =
+        caseless::default_case_fold_str(&acute_as_apostrophe(s).nfkc().collect::<String>()).nfkc().collect();
     let mut out: Vec<Word> = Vec::new();
     let mut current = String::new();
     let mut gap_has_dot = false;
@@ -203,6 +210,7 @@ mod tests {
         assert_eq!(a("Mr.Children"), a("Mr. Children"));
         assert_eq!(a("Guns N' Roses"), "guns n roses");
         assert_eq!(t("Don’t Stop Me Now"), t("Dont Stop Me Now"));
+        assert_eq!(t("Don´t Stop Me Now"), t("Don't Stop Me Now"));
         assert_eq!(a("AC/DC"), "ac dc");
         assert_eq!(t("Help!"), t("help"));
         assert_eq!(a("A. R. Rahman"), "ar rahman");

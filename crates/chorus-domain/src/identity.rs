@@ -17,8 +17,19 @@
 //!    "Lord of Light" twice). At **one place of one release** (the CD's rip and a download of it),
 //!    equal in name and within [`SAME_PLACE_MS`] → merge (owner, 2026-12-16: *Thick as a Brick*,
 //!    whose 1997 remaster runs 10 s longer, was listed twice);
+//!    So is one that stands at another song's place, within [`SAME_LENGTH_MS`]: a file made while only the
+//!    album's singles were out (owner, 2026-12-23: two songs at place 1);
 //!    A plain title on an album and on that album in other takes ("Untrue" and "Untrue (Instrumentals)",
 //!    "(Remixes)", "(Acoustic)") → distinct, however equal the lengths;
+//!    The credits needn't name the same people: "Song (feat. B)" by A is "Song" by A and B (owner,
+//!    2026-12-23). Both must start with the same artist, name no guest against the other
+//!    ([`crate::guests`]), be the plain take, and run within [`SAME_LENGTH_MS`]. A title that names the
+//!    guest, one album or a single tells that only the credit differs; without any of these a singer beside
+//!    the same singer with an orchestra is a question. Guests who disagree keep two songs apart even where
+//!    the credits are equal: "(feat. B)" and "(feat. C)";
+//!    A title in two scripts ("雨 - Ame") names the song that is only "雨" or only "Ame" elsewhere, and one with
+//!    an upload's words ("Rain (Official Audio)", "Topic - Rain") the song without them, for the plain
+//!    take and within [`SAME_LENGTH_MS`];
 //! 5. durations within [`SAME_LENGTH_MS`] → merge (the owner's "strict" rule: equal titles once a
 //!    remaster suffix is gone, same artists, within 2 s). **But** when both carry ISRCs and they
 //!    differ, only with a remaster word in a song or album title; otherwise review (owner,
@@ -58,6 +69,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::guests::Guests;
+use crate::key::NameKey;
 use crate::release::SecondaryType;
 use crate::title::{LIVE_ALBUM, RecordingVersion, Title, is_in_other_takes, mentions_live, names_compilation};
 
@@ -135,7 +148,7 @@ impl Evidence {
     pub const fn phrase(&self) -> Option<&'static str> {
         match self {
             Self::EditionWord => Some("an edition word"),
-            Self::SameAlbum => Some("one album, one of them without a track number"),
+            Self::SameAlbum => Some("one album, one of them without a number of its own"),
             Self::AlbumTitle => Some("an album of the same name"),
             Self::Single => Some("one of them is a single or an upload of its own"),
             Self::Compilation => Some("one of them is from a compilation"),
@@ -161,6 +174,14 @@ pub struct Placement {
     pub release: i64,
     /// Disc and track number; `None` when its source printed none.
     pub at: Option<(i64, i64)>,
+    /// Another song's place: its number was given before the album had its order.
+    pub misplaced: bool,
+}
+
+impl Placement {
+    pub const fn at(release: i64, at: Option<(i64, i64)>) -> Self {
+        Self { release, at, misplaced: false }
+    }
 }
 
 /// One album a recording is on, as far as it says what kind of album it is. The default says nothing.
@@ -219,6 +240,10 @@ pub struct RecordingFacts<A = i64> {
     pub isrcs: Vec<String>,
     /// The credited artists, sorted: the same people whatever the join phrases.
     pub artists: Vec<A>,
+    /// The one the credit names first; `None` where the order isn't known.
+    pub lead: Option<A>,
+    /// Who else plays, by the credit and the title.
+    pub guests: Guests,
     pub title: Title,
     pub duration_ms: Option<u64>,
     /// Where it stands on each release it appears on. Empty for a catalogue track: its album rowids are another
@@ -259,6 +284,8 @@ enum Together {
     Nowhere,
     /// One has no number where the other has one: it may be the other.
     Unnumbered,
+    /// One stands at another song's place, so its number says nothing.
+    Misplaced,
     /// Both at one place of one release: two copies of that track.
     SamePlace,
     /// Two tracks of one release.
@@ -270,6 +297,10 @@ fn together(a: &[Placement], b: &[Placement]) -> Together {
     for (x, y) in a.iter().flat_map(|x| b.iter().map(move |y| (x, y))).filter(|(x, y)| x.release == y.release) {
         if x.at.is_some() && x.at == y.at {
             found = Together::SamePlace;
+            continue;
+        }
+        if x.misplaced || y.misplaced {
+            found = Together::Misplaced;
             continue;
         }
         if x.at.is_some() == y.at.is_some() {
@@ -317,28 +348,81 @@ fn in_other_takes<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
         && a.albums.iter().any(|x| b.albums.iter().any(|y| is_in_other_takes(x, y)))
 }
 
-/// The same artists, title core and version (rule 4).
-fn same_name<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<Evidence> {
-    let core = a.title.core_key();
-    let same = a.artists == b.artists && core == b.title.core_key() && same_version(a, b);
-    (same && !core.is_empty()).then(|| Evidence::Text { core: core.into_string() })
+/// The name two titles share: the core, or half of one written in two scripts, where the lengths agree.
+fn one_title<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<NameKey> {
+    let name = a.title.name_in_common(&b.title)?;
+    let plain = [a, b].iter().all(|r| r.title.version() == RecordingVersion::Original);
+    let whole = a.title.core_key() == b.title.core_key();
+    (whole || (plain && within_length(a, b))).then_some(name)
+}
+
+fn within_length<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
+    delta(a.duration_ms, b.duration_ms).is_some_and(|d| d <= SAME_LENGTH_MS)
+}
+
+/// How two recordings of one title are credited.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Credited {
+    /// To the same artists.
+    Alike,
+    /// One leaves out a guest the other names, and something tells it is only left out.
+    GuestLeftOut,
+    /// One names more people, and nothing tells why.
+    MorePeople,
+}
+
+/// The same artists, but for a guest one of them may leave out (rule 4).
+fn credited<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<Credited> {
+    if !a.guests.agree(&b.guests) {
+        return None;
+    }
+    if a.artists == b.artists {
+        return Some(Credited::Alike);
+    }
+    let plain = [a, b].iter().all(|r| r.title.version() == RecordingVersion::Original && !r.is_live());
+    if a.lead.is_none() || a.lead != b.lead || !plain || !within_length(a, b) {
+        return None;
+    }
+    let told = [a, b].iter().any(|r| !r.title.guests().is_empty() || r.is_single());
+    let one_album = album_in_common(a, b) || together(&a.releases, &b.releases) != Together::Nowhere;
+    Some(if told || one_album { Credited::GuestLeftOut } else { Credited::MorePeople })
+}
+
+/// The same title core and version, by the same artists (rule 4).
+fn same_name<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<(Evidence, Credited)> {
+    let name = one_title(a, b)?;
+    if !same_version(a, b) {
+        return None;
+    }
+    credited(a, b).map(|c| (Evidence::Text { core: name.into_string() }, c))
+}
+
+/// Who plays along on one is another than on the other: never one song by way of a third.
+pub fn guests_disagree<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
+    !a.guests.agree(&b.guests)
+}
+
+/// What their ids alone say (rules 1 to 3).
+fn by_id<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<(Verdict, Vec<Evidence>)> {
+    let merge = |confidence, evidence| Some((Verdict::Merge { confidence }, vec![evidence]));
+    if let Some(m) = shared(&a.mbids, &b.mbids) {
+        return merge(1.0, Evidence::Mbid { value: m.clone() });
+    }
+    if !a.mbids.is_empty() && !b.mbids.is_empty() {
+        return Some((Verdict::Distinct, Vec::new()));
+    }
+    if let Some(m) = shared(&a.linked, &b.linked) {
+        return merge(0.97, Evidence::Mbid { value: m.clone() });
+    }
+    shared(&a.isrcs, &b.isrcs).and_then(|i| merge(0.99, Evidence::Isrc { value: i.clone() }))
 }
 
 /// Are these two recordings one? (Rules in the module docs.)
 pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> (Verdict, Vec<Evidence>) {
-    if let Some(m) = shared(&a.mbids, &b.mbids) {
-        return (Verdict::Merge { confidence: 1.0 }, vec![Evidence::Mbid { value: m.clone() }]);
+    if let Some(judged) = by_id(a, b) {
+        return judged;
     }
-    if !a.mbids.is_empty() && !b.mbids.is_empty() {
-        return (Verdict::Distinct, Vec::new());
-    }
-    if let Some(m) = shared(&a.linked, &b.linked) {
-        return (Verdict::Merge { confidence: 0.97 }, vec![Evidence::Mbid { value: m.clone() }]);
-    }
-    if let Some(i) = shared(&a.isrcs, &b.isrcs) {
-        return (Verdict::Merge { confidence: 0.99 }, vec![Evidence::Isrc { value: i.clone() }]);
-    }
-    let Some(text) = same_name(a, b) else { return (Verdict::Distinct, Vec::new()) };
+    let Some((text, credited)) = same_name(a, b) else { return (Verdict::Distinct, Vec::new()) };
     if in_other_takes(a, b) {
         return (Verdict::Distinct, Vec::new());
     }
@@ -346,6 +430,7 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
         Together::Apart => return (Verdict::Distinct, Vec::new()),
         Together::SamePlace => (true, SAME_PLACE_MS),
         Together::Unnumbered => (true, REVIEW_LENGTH_MS),
+        Together::Misplaced => (true, SAME_LENGTH_MS),
         Together::Nowhere => (false, REVIEW_LENGTH_MS),
     };
     let Some(d) = delta(a.duration_ms, b.duration_ms) else { return by_albums(a, b, text) };
@@ -359,6 +444,10 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
         beside_a_live_one(a, b, d)
     } else {
         by_length(a, b, d)
+    };
+    let verdict = match verdict {
+        Verdict::Merge { .. } if credited == Credited::MorePeople => Verdict::Review { confidence: 0.6 },
+        other => other,
     };
     if verdict == Verdict::Distinct {
         return (verdict, Vec::new());
@@ -514,382 +603,5 @@ fn by_album_name(a: &GroupFacts, b: &GroupFacts, text: Evidence) -> (Verdict, Ve
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn rec(title: &str, ms: Option<u64>) -> RecordingFacts {
-        RecordingFacts {
-            mbids: vec![],
-            linked: Vec::new(),
-            isrcs: vec![],
-            artists: vec![1],
-            title: Title::parse(title),
-            duration_ms: ms,
-            releases: vec![],
-            heard_on: HeardOn::Unknown,
-            albums: vec![],
-            remastered: crate::title::mentions_remaster(title),
-        }
-    }
-
-    fn on(title: &str, ms: Option<u64>, album: &str) -> RecordingFacts {
-        RecordingFacts { albums: vec![crate::title::album_key(album)], ..rec(title, ms) }
-    }
-
-    /// The owner's questions of 2026-12-16: an upload a few seconds off, and Bandcamp's rows, which
-    /// have no length.
-    #[test]
-    fn albums_that_agree_decide_what_a_length_leaves_open() {
-        let owned = on("Echoes", Some(438_000), "Breathless");
-        let edition = on("Echoes (Remastered 2023)", Some(441_500), "Breathless (2023 Remastered & Expanded Edition)");
-        assert!(matches!(verdict(&owned, &edition), Verdict::Merge { .. }), "one album, two editions");
-        let upload = on("Echoes", Some(441_500), "Echoes");
-        assert!(matches!(verdict(&owned, &upload), Verdict::Merge { .. }), "an upload filed as a single");
-        let sessions = on("Echoes", Some(441_500), "The Barn Sessions");
-        assert!(matches!(verdict(&owned, &sessions), Verdict::Review { .. }), "another album: another take?");
-        let coded = |r: &RecordingFacts, i: &str| RecordingFacts { isrcs: vec![i.into()], ..r.clone() };
-        let (a, b) = (coded(&owned, "A"), coded(&on("Echoes", Some(441_500), "Breathless"), "B"));
-        assert!(matches!(verdict(&a, &b), Verdict::Review { .. }), "different ISRCs: another mix?");
-
-        assert!(matches!(verdict(&owned, &on("Echoes", None, "Breathless")), Verdict::Merge { .. }));
-        assert_eq!(verdict(&owned, &on("Echoes", None, "Live at the Barn")), Verdict::Distinct);
-        assert_eq!(verdict(&owned, &on("Echoes", None, "Breathless (Live)")), Verdict::Distinct);
-        assert_eq!(verdict(&owned, &on("Echoes", None, "Echoes")), Verdict::Distinct);
-    }
-
-    /// An album's instrumentals run exactly as long as its songs, under the same titles.
-    #[test]
-    fn an_album_of_other_takes_is_not_the_album() {
-        let song = on("Archangel", Some(238_000), "Untrue");
-        for other in ["Untrue (Instrumentals)", "Untrue (Instrumental)", "Untrue (Acoustic)", "Untrue (Remix)"] {
-            assert_eq!(verdict(&song, &on("Archangel", Some(238_000), other)), Verdict::Distinct, "{other}");
-        }
-        // An edition of the album, and an album that only sounds like one, are judged as ever.
-        for same in ["Untrue (2017 Remix / Expanded Edition)", "Untrue (Deluxe)", "Rival Dealer"] {
-            assert!(matches!(verdict(&song, &on("Archangel", Some(238_000), same)), Verdict::Merge { .. }), "{same}");
-        }
-    }
-
-    fn verdict(a: &RecordingFacts, b: &RecordingFacts) -> Verdict {
-        let one = judge_recordings(a, b).0;
-        assert_eq!(one, judge_recordings(b, a).0, "symmetric");
-        one
-    }
-
-    #[test]
-    fn identifiers_decide_first() {
-        let (mut a, mut b) = (rec("A", Some(100_000)), rec("Totally different", Some(300_000)));
-        a.isrcs = vec!["GBAYE1800888".into()];
-        b.isrcs = vec!["GBAYE1800888".into(), "X".into()];
-        assert!(matches!(verdict(&a, &b), Verdict::Merge { .. }), "a shared ISRC");
-        a.mbids = vec!["m1".into()];
-        b.mbids = vec!["m2".into()];
-        assert_eq!(verdict(&a, &b), Verdict::Distinct, "MusicBrainz split them");
-        b.mbids.push("m1".into());
-        assert_eq!(judge_recordings(&a, &b).1, vec![Evidence::Mbid { value: "m1".into() }]);
-    }
-
-    /// The owner's strict rule (decisions_owner.md §A3), on research/09's Kate Bush pair.
-    #[test]
-    fn a_remaster_within_two_seconds_merges() {
-        let (a, b) = (rec("Cloudbusting", Some(309_000)), rec("Cloudbusting - 2018 Remaster", Some(310_000)));
-        assert!(matches!(verdict(&a, &b), Verdict::Merge { .. }));
-        let far = rec("Cloudbusting - 2018 Remaster", Some(313_000));
-        assert!(matches!(verdict(&a, &far), Verdict::Review { .. }), "4 s apart: ask");
-        let other = rec("Cloudbusting - 2018 Remaster", Some(330_000));
-        assert_eq!(verdict(&a, &other), Verdict::Distinct);
-        assert!(matches!(verdict(&a, &rec("Cloudbusting", None)), Verdict::Review { .. }), "no length: ask");
-    }
-
-    /// Owner (session 006): different ISRCs merge on name + length only with a remaster word.
-    #[test]
-    fn different_isrcs_need_a_remaster_word() {
-        let mut a = rec("Moonchild (including The Dream and The Illusion)", Some(733_080));
-        let mut b = rec("Moonchild - Including \"The Dream\" and \"The Illusion\"", Some(732_807));
-        a.isrcs = vec!["GBCTX9900194".into()];
-        b.isrcs = vec!["GBCTX1400803".into()];
-        assert!(matches!(verdict(&a, &b), Verdict::Review { .. }), "a new mix could look like this");
-        b.remastered = true; // its album: "(Expanded & Remastered Original Album Mix)"
-        assert!(matches!(verdict(&a, &b), Verdict::Merge { .. }));
-        b.isrcs.clear();
-        b.remastered = false;
-        assert!(matches!(verdict(&a, &b), Verdict::Merge { .. }), "one side without an ISRC: the length rule");
-    }
-
-    /// The catalogue's text fallback: a merge beats a review, then the earlier candidate wins.
-    #[test]
-    fn best_match_prefers_a_merge_then_the_closest_length() {
-        let mut song = rec("Echoes", Some(441_000));
-        song.isrcs = vec!["FR6V80444766".into()];
-        let with = |title: &str, ms: u64, isrc: &str, remastered: bool| {
-            let mut c = rec(title, Some(ms));
-            c.isrcs = vec![isrc.into()];
-            c.remastered = remastered;
-            c
-        };
-        let reissue = with("Echoes", 441_000, "GBF077820290", false);
-        let remaster = with("Echoes - Remastered 2023", 442_500, "GBUM72301060", true);
-        let other = with("Song Within A Song", 441_000, "GBF077621300", false);
-        let (i, v, _) = best_match(&song, &[other.clone(), reissue.clone(), remaster.clone()]).unwrap();
-        assert_eq!(i, 2, "the remaster merges, so it beats the closer plain reissue (a review)");
-        assert!(matches!(v, Verdict::Merge { .. }));
-        let (i, v, _) = best_match(&song, &[with("Echoes", 444_000, "X", false), reissue]).unwrap();
-        assert_eq!(i, 0, "two reviews: the earlier (more popular) one");
-        assert!(matches!(v, Verdict::Review { .. }));
-        assert!(best_match(&song, &[other]).is_none());
-        // Name keys work as the artist identity too (the catalogue's artists are not chorus ids).
-        let keyed = |title: &str, artist: &str| RecordingFacts {
-            linked: Vec::new(),
-            mbids: vec![],
-            isrcs: vec![],
-            artists: vec![crate::key::NameKey::artist(artist)],
-            title: Title::parse(title),
-            duration_ms: Some(200_000),
-            releases: vec![],
-            heard_on: HeardOn::Unknown,
-            albums: vec![],
-            remastered: false,
-        };
-        let one = keyed("Cloudbusting", "Kate Bush");
-        assert!(best_match(&one, &[keyed("Cloudbusting", "KATE BUSH")]).is_some());
-        assert!(best_match(&one, &[keyed("Cloudbusting", "Kate Bushes")]).is_none());
-    }
-
-    #[test]
-    fn versions_artists_and_shared_releases_keep_recordings_apart() {
-        let a = rec("Red", Some(388_000));
-        assert_eq!(verdict(&a, &rec("Red - Live", Some(388_500))), Verdict::Distinct);
-        let mut other_artist = rec("Red", Some(388_000));
-        other_artist.artists = vec![2];
-        assert_eq!(verdict(&a, &other_artist), Verdict::Distinct);
-        let (mut x, mut y) = (rec("Untitled", Some(60_000)), rec("Untitled", Some(60_500)));
-        x.releases = vec![Placement { release: 7, at: Some((1, 1)) }];
-        y.releases = vec![Placement { release: 7, at: Some((1, 2)) }];
-        assert_eq!(verdict(&x, &y), Verdict::Distinct, "two tracks of one album");
-    }
-
-    /// Owner, 2026-12-15, *Still Fools*: an OPUS with no track number (5:33) beside the FLAC track 1
-    /// (5:32) was a second row of the album.
-    #[test]
-    fn an_unnumbered_copy_is_the_albums_song() {
-        let on = |title: &str, ms: u64, at: Option<(i64, i64)>| {
-            let mut r = rec(title, Some(ms));
-            r.releases = vec![Placement { release: 7, at }];
-            r
-        };
-        let flac = on("Lord Of Light", 332_000, Some((1, 1)));
-        let (v, why) = judge_recordings(&on("Lord of Light", 333_000, None), &flac);
-        assert!(matches!(v, Verdict::Merge { .. }), "{v:?}");
-        assert!(why.contains(&Evidence::SameAlbum));
-        assert!(matches!(verdict(&on("Lord of Light", 336_500, None), &flac), Verdict::Merge { .. }), "a silent tail");
-        assert_eq!(verdict(&on("Lord of Light", 360_000, None), &flac), Verdict::Distinct, "another take");
-        assert_eq!(verdict(&on("Lord of Light (Live)", 332_000, None), &flac), Verdict::Distinct);
-        assert_eq!(
-            verdict(&on("Lord of Light", 332_000, None), &on("Lord of Light", 332_000, None)),
-            Verdict::Distinct
-        );
-    }
-
-    /// Owner, 2026-12-16, *Thick as a Brick*: the CD's two parts and the download of its remaster,
-    /// each at the same place, with other ISRCs and up to 10 s longer, were four rows.
-    #[test]
-    fn two_copies_at_one_place_of_an_album_are_one_song() {
-        let on = |title: &str, ms: u64, number: i64, isrc: &str| {
-            let mut r = rec(title, Some(ms));
-            r.releases = vec![Placement { release: 1, at: Some((1, number)) }];
-            r.isrcs = vec![isrc.parse().unwrap()];
-            r
-        };
-        let cd = on("Thick as a Brick (Part 2)", 1_260_000, 2, "GBAYK1200122");
-        let remaster = on("Thick as a Brick (Pt. II) - 1997 Remaster", 1_270_040, 2, "GBAYK9700044");
-        assert!(matches!(verdict(&cd, &remaster), Verdict::Merge { .. }));
-        let first = on("Thick as a Brick (Pt. I) - 1997 Remaster", 1_260_000, 1, "GBAYK9700043");
-        assert_eq!(verdict(&cd, &first), Verdict::Distinct);
-        let edit = on("Thick as a Brick (Part 2)", 169_000, 2, "GBAYK9700045");
-        assert_eq!(verdict(&cd, &edit), Verdict::Distinct, "an excerpt");
-    }
-
-    fn only_on(title: &str, ms: u64, albums: &[AlbumSays]) -> RecordingFacts {
-        RecordingFacts { heard_on: HeardOn::of(albums), ..rec(title, Some(ms)) }
-    }
-
-    fn album(title: &str) -> AlbumSays {
-        AlbumSays { title: title.into(), ..AlbumSays::default() }
-    }
-
-    /// Tidy up's real questions (owner, 2026-12-15): the trivial one is decided, the open one is asked.
-    #[test]
-    fn a_compilation_reissues_the_song() {
-        let british = AlbumSays { others: true, ..album("British 60s Pop") };
-        let one = only_on("The House of the Rising Sun", 269_000, &[british]);
-        let hits = album("Rock 'n' Roll - The Greatest Years - 1963-64, Vol. 1");
-        let mut other = only_on("The House of the Rising Sun", 272_100, &[hits]);
-        let (v, why) = judge_recordings(&one, &other);
-        assert!(matches!(v, Verdict::Merge { .. }), "{v:?}");
-        assert!(why.contains(&Evidence::Compilation), "it says why");
-        // Two ISRCs 3 s apart may be a new recording for the compilation: still a question.
-        let mut coded = one.clone();
-        coded.isrcs = vec!["GBAYE6400001".into()];
-        other.isrcs = vec!["USA370500001".into()];
-        assert!(matches!(verdict(&coded, &other), Verdict::Review { .. }));
-        other.duration_ms = Some(270_000);
-        assert!(matches!(verdict(&coded, &other), Verdict::Merge { .. }), "of one length, an ISRC is only a reissue's");
-        // Neither album is a compilation: "Nights" 5:00 and "Brasilian Skies" 4:55 is a real question.
-        let nights = only_on("Nights", 300_000, &[album("Nights")]);
-        assert!(matches!(
-            verdict(&nights, &only_on("Nights", 295_000, &[album("Brasilian Skies")])),
-            Verdict::Review { .. }
-        ));
-    }
-
-    #[test]
-    fn a_live_albums_song_is_not_asked_about_beside_the_studio_one() {
-        let live =
-            AlbumSays { types: vec![SecondaryType::Live], ..album("Radical Action to Unseat the Hold of Monkey Mind") };
-        let concert = only_on("Red", 388_000, &[live]);
-        assert_eq!(verdict(&concert, &only_on("Red", 384_500, &[album("Red")])), Verdict::Distinct);
-        let hits = only_on("Red", 384_500, &[album("The Essential King Crimson")]);
-        assert_eq!(verdict(&concert, &hits), Verdict::Distinct, "nor merged with a compilation's studio take");
-    }
-
-    /// A concert as long as the other take, to the second: nothing but a person merges them, however
-    /// the ISRCs, a remaster word or a compilation would explain the rest.
-    #[test]
-    fn a_live_albums_song_of_the_same_length_is_asked_about() {
-        let coded = |r: RecordingFacts, isrc: &str| RecordingFacts { isrcs: vec![isrc.into()], ..r };
-        let concert = only_on("Red", 388_000, &[album("Live in Toronto")]);
-        let others = [album("Greatest Hits"), album("Red"), album("Red (Remastered)"), AlbumSays::default()];
-        for other in others {
-            let remastered = crate::title::mentions_remaster(&other.title);
-            let studio = RecordingFacts { remastered, ..only_on("Red", 389_000, std::slice::from_ref(&other)) };
-            let (v, why) = judge_recordings(&concert, &studio);
-            assert!(matches!(v, Verdict::Review { .. }), "{other:?}: {v:?}");
-            assert!(why.contains(&Evidence::LiveAlbum), "it says why");
-            let v = verdict(&coded(concert.clone(), "GBAAA7400001"), &coded(studio, "GBAAA9600001"));
-            assert!(matches!(v, Verdict::Review { .. }), "ISRCs differ, {other:?}: {v:?}");
-        }
-        let again = only_on("Red", 389_000, &[album("Live at Orpheum")]);
-        assert!(matches!(verdict(&concert, &again), Verdict::Merge { .. }), "both are live: the usual rules");
-        let shared = [coded(concert, "GBAAA7400001"), coded(only_on("Red", 389_000, &[album("Red")]), "GBAAA7400001")];
-        assert!(matches!(verdict(&shared[0], &shared[1]), Verdict::Merge { .. }), "one ISRC is one recording");
-    }
-
-    /// A stream whose service named no album may be the concert: it isn't ruled out.
-    #[test]
-    fn a_live_albums_plain_title_is_the_take_that_says_live() {
-        let monkey = "Radical Action (To Unseat the Hold of Monkey Mind)";
-        let cd = AlbumSays { types: vec![SecondaryType::Live], ..album(monkey) };
-        let live = |title: &str, ms, a: &AlbumSays, isrc: &str| RecordingFacts {
-            isrcs: vec![isrc.to_owned()],
-            albums: vec![crate::title::album_key(&a.title)],
-            ..only_on(title, ms, std::slice::from_ref(a))
-        };
-        let other = album("Radical Action (To Unseat the Hold of Monkey Mind) (Live)");
-        let one = live("Epitaph", 520_000, &cd, "GBCTX1600001");
-        assert!(matches!(
-            verdict(&one, &live("Epitaph - Live", 521_000, &other, "GBCTX1600099")),
-            Verdict::Merge { .. }
-        ));
-        let applause = live("Epitaph - Live", 524_500, &other, "GBCTX1600099");
-        assert!(matches!(verdict(&one, &applause), Verdict::Merge { .. }), "cut elsewhere in the applause");
-        let evening = album("Live in Chicago");
-        assert_eq!(verdict(&one, &live("Epitaph - Live", 524_000, &evening, "GBCTX1600001x")), Verdict::Distinct);
-        let studio = live("Epitaph", 520_000, &album("In the Court of the Crimson King"), "GBCTX6900001");
-        assert_eq!(verdict(&studio, &live("Epitaph - Live", 520_000, &other, "GBCTX1600099")), Verdict::Distinct);
-    }
-
-    #[test]
-    fn a_song_of_no_known_album_is_not_ruled_out_beside_a_live_one() {
-        let concert = only_on("Red", 388_000, &[album("Live in Toronto")]);
-        assert!(matches!(verdict(&concert, &only_on("Red", 384_500, &[])), Verdict::Review { .. }));
-        assert_eq!(verdict(&concert, &only_on("Red", 360_000, &[])), Verdict::Distinct);
-    }
-
-    #[test]
-    fn one_regular_album_makes_a_recording_regular() {
-        let hits = album("Greatest Hits");
-        assert_eq!(HeardOn::of(std::slice::from_ref(&hits)), HeardOn::Compilations);
-        assert_eq!(HeardOn::of(&[hits, album("Hounds of Love")]), HeardOn::Regular);
-        assert_eq!(HeardOn::of(&[album("Live in Paris")]), HeardOn::Live);
-        assert_eq!(HeardOn::of(&[]), HeardOn::Unknown);
-        assert_eq!(HeardOn::of(&[AlbumSays::default()]), HeardOn::Unknown);
-        assert_eq!(HeardOn::of(&[AlbumSays::default(), album("Live in Paris")]), HeardOn::Live);
-    }
-
-    fn group(title: &str, recordings: &[i64]) -> GroupFacts {
-        GroupFacts {
-            mbid: None,
-            artists: vec![1],
-            title: Title::parse(title),
-            recordings: recordings.to_vec(),
-            lengths_ms: vec![Some(200_000); recordings.len()],
-            self_titled: false,
-            stand_in: false,
-        }
-    }
-
-    /// The name of a self-titled album is only the band's: another album of it may be "the deluxe edition".
-    #[test]
-    fn an_album_called_like_its_artist_needs_more_than_its_name() {
-        let own = |title: &str, songs: &[i64]| GroupFacts { self_titled: true, ..group(title, songs) };
-        let (first, deluxe) = (own("The Lanterns", &[1, 2]), own("The Lanterns (Deluxe Edition)", &[3, 4]));
-        assert!(matches!(judge_groups(&first, &deluxe).0, Verdict::Review { .. }));
-        assert!(matches!(judge_groups(&deluxe, &first).0, Verdict::Review { .. }));
-        let shares = own("The Lanterns (Deluxe Edition)", &[2, 3]);
-        assert!(matches!(judge_groups(&first, &shares).0, Verdict::Merge { .. }), "a song in common");
-        let known = |g: &GroupFacts| GroupFacts { mbid: Some("m".into()), ..g.clone() };
-        assert!(matches!(judge_groups(&known(&first), &known(&deluxe)).0, Verdict::Merge { .. }), "one record");
-    }
-
-    /// The inbox of 2026-12-23: 29 questions, 20 of them an upload beside the album or single of its name.
-    #[test]
-    fn an_upload_filed_alone_is_no_album_to_ask_about() {
-        let long = |g: GroupFacts, ms: Option<u64>| GroupFacts { lengths_ms: vec![ms], ..g };
-        let upload = |title: &str, ms| GroupFacts { stand_in: true, ..long(group(title, &[9]), ms) };
-        let album = GroupFacts { mbid: Some("m".into()), ..long(group("Paper Moon", &[1]), Some(240_000)) };
-        let judge = |a: &GroupFacts, b: &GroupFacts| {
-            let one = judge_groups(a, b).0;
-            assert_eq!(one, judge_groups(b, a).0, "symmetric");
-            one
-        };
-        assert_eq!(judge(&album, &upload("Paper Moon", Some(169_000))), Verdict::Distinct);
-        assert_eq!(judge(&album, &upload("Paper Moon (Deluxe Edition)", Some(169_000))), Verdict::Distinct);
-        // It may be the album's song under another credit: a person tells.
-        assert!(matches!(judge(&album, &upload("Paper Moon", Some(241_000))), Verdict::Review { .. }));
-        assert!(matches!(judge(&album, &upload("Paper Moon", None)), Verdict::Review { .. }));
-        let edition = upload("Paper Moon (Deluxe Edition)", Some(241_000));
-        assert!(matches!(judge(&album, &edition), Verdict::Review { .. }), "its word makes it no edition");
-        // The same song after all: one recording.
-        let same = GroupFacts { recordings: vec![1], ..upload("Paper Moon", Some(240_000)) };
-        assert!(matches!(judge(&album, &same), Verdict::Merge { .. }));
-        // An album of its own is asked about as ever.
-        let other = long(group("Paper Moon", &[5]), Some(169_000));
-        assert!(matches!(judge(&album, &other), Verdict::Review { .. }));
-    }
-
-    #[test]
-    fn editions_group_on_edition_words_or_shared_recordings() {
-        let plain = group("Meliora", &[1, 2]);
-        assert!(matches!(judge_groups(&plain, &group("Meliora (Deluxe Edition)", &[8, 9])).0, Verdict::Merge { .. }));
-        let live = group("Radical Action (Live)", &[5]);
-        assert_eq!(judge_groups(&group("Radical Action", &[6]), &live).0, Verdict::Distinct);
-        for other in ["Meliora (Dark Remix)", "Meliora (Taylor's Version)", "Meliora (Acoustic Version)"] {
-            assert_eq!(judge_groups(&plain, &group(other, &[7])).0, Verdict::Distinct, "{other}");
-        }
-        let remixed = group("Meliora (2004 Remix / Expanded Edition)", &[7]);
-        assert!(matches!(judge_groups(&plain, &remixed).0, Verdict::Merge { .. }), "an edition, remixed");
-        assert!(matches!(judge_groups(&group("Radical Action", &[5]), &live).0, Verdict::Merge { .. }));
-        assert!(
-            matches!(
-                judge_groups(&group("Peter Gabriel", &[1]), &group("Peter Gabriel", &[2])).0,
-                Verdict::Review { .. }
-            ),
-            "two plain equal titles: ask"
-        );
-        let mut a = group("Meliora", &[1]);
-        let mut b = group("Meliora (Deluxe Edition)", &[1]);
-        a.mbid = Some("g1".into());
-        b.mbid = Some("g2".into());
-        assert_eq!(judge_groups(&a, &b).0, Verdict::Distinct);
-    }
-}
+#[path = "identity_tests.rs"]
+mod tests;

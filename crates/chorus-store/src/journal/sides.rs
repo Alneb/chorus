@@ -1,7 +1,7 @@
 //! The two sides of a review item, as the library holds them today.
 
 use chorus_domain::curation::LibraryEntity;
-use chorus_domain::entity::{Recording, Release, ReleaseGroup};
+use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{Id, Uid};
 
 use super::corrupt;
@@ -18,7 +18,8 @@ pub struct SideFacts {
     pub duration_ms: Option<i64>,
     /// Recordings: the albums it is on (at most [`SIDE_ALBUMS`]). Releases and groups: empty.
     pub albums: Vec<String>,
-    /// Releases and groups: their tracks. Recordings: their files.
+    /// Releases and groups: their tracks. Recordings: their files. Artists: their
+    /// songs.
     pub count: i64,
     /// What tells an edition or a take apart, as its source words it ("Deluxe", "live").
     pub version: Option<String>,
@@ -46,28 +47,72 @@ fn folder_of(path: Option<&str>) -> Option<String> {
 const SIDE_ALBUMS: i64 = 5;
 
 impl Store {
-    /// One side of a review item as it is today; `None` when it no longer exists (or for an
-    /// entity kind no review opens yet: artists).
+    /// One side of a review item as it is today; `None` when it no longer exists.
     pub async fn review_side(&self, entity: LibraryEntity, uuid: &str) -> Result<Option<SideFacts>> {
         let mut conn = self.reader().acquire().await?;
         let holder = match entity {
             LibraryEntity::Recording => self.holder::<Recording>(&mut conn, uuid).await?,
             LibraryEntity::Release => self.holder::<Release>(&mut conn, uuid).await?,
             LibraryEntity::ReleaseGroup => self.holder::<ReleaseGroup>(&mut conn, uuid).await?,
-            LibraryEntity::Artist => None,
+            LibraryEntity::Artist => self.holder::<Artist>(&mut conn, uuid).await?,
         };
         let Some(id) = holder else { return Ok(None) };
         match entity {
             LibraryEntity::Recording => self.recording_side(id).await,
             LibraryEntity::Release => self.release_side(id).await,
             LibraryEntity::ReleaseGroup => self.group_side(id).await,
-            LibraryEntity::Artist => Ok(None),
+            LibraryEntity::Artist => self.artist_side(id).await,
         }
     }
 
     async fn holder<T: crate::HasUid>(&self, conn: &mut sqlx::SqliteConnection, uuid: &str) -> Result<Option<i64>> {
         let Ok(public) = Uid::<T>::parse(uuid) else { return Ok(None) };
         Ok(crate::uid::resolve_in(conn, public).await?.id().map(Id::raw))
+    }
+
+    /// An artist: its name, what tells it from another, some albums and how many songs.
+    async fn artist_side(&self, id: i64) -> Result<Option<SideFacts>> {
+        #[derive(sqlx::FromRow)]
+        struct Row {
+            uuid: String,
+            name: String,
+            version: Option<String>,
+            mbid: Option<String>,
+            songs: i64,
+            albums: String,
+        }
+        let row: Option<Row> = sqlx::query_as(
+            "SELECT a.uuid, n.text AS name, a.disambiguation AS version, a.mbid,
+                    (SELECT COUNT(*) FROM recording r
+                      WHERE r.credit_id IN (SELECT credit_id FROM artist_credit_part WHERE artist_id = a.id)) AS songs,
+                    (SELECT json_group_array(title) FROM (SELECT DISTINCT ra.text AS title FROM artist_credit_part p
+                       JOIN release r ON r.credit_id = p.credit_id
+                       JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
+                      WHERE p.artist_id = a.id ORDER BY ra.text LIMIT ?2)) AS albums
+             FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1 WHERE a.id = ?1",
+        )
+        .bind(id)
+        .bind(SIDE_ALBUMS)
+        .fetch_optional(self.reader())
+        .await?;
+        row.map(|r| {
+            Ok(SideFacts {
+                holder: r.uuid,
+                title: r.name,
+                artist: None,
+                year: None,
+                duration_ms: None,
+                albums: serde_json::from_str(&r.albums).map_err(|_| corrupt("release_alias", "text", r.albums))?,
+                count: r.songs,
+                version: r.version,
+                codecs: Vec::new(),
+                folder: None,
+                provider: None,
+                code: None,
+                mbid: r.mbid,
+            })
+        })
+        .transpose()
     }
 
     async fn recording_side(&self, id: i64) -> Result<Option<SideFacts>> {

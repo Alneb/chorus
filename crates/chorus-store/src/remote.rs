@@ -14,6 +14,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::{Copy, Recording, Release, Track};
+use chorus_domain::guests::Guests;
 use chorus_domain::id::Id;
 use chorus_domain::identity::{AlbumSays, HeardOn, Placement, RecordingFacts, Verdict};
 use chorus_domain::key::NameKey;
@@ -121,6 +122,8 @@ impl WriteTx {
         if s.artists.is_empty() {
             return Err(StoreError::Uncredited(s.stream.to_string()));
         }
+        let read = self.read_stream_credit(s).await?;
+        let s: &NewStream = &read;
         if let Some(known) = self.stream_copy(&s.stream).await? {
             let track = self.onto_listed(s, known.track, false, listed).await?;
             self.number_stream(s, track).await?;
@@ -153,7 +156,8 @@ impl WriteTx {
         let s = &NewStream { title: read.unwrap_or_else(|| written.clone()), ..s.clone() };
         let facts = s.facts();
         let artists = self.resolve_artists(&facts.artists, AliasSource::Provider).await?;
-        let judged = self.judge_stream(s, artists.iter().map(|a| a.raw()).collect(), but).await?;
+        let credit: Vec<i64> = artists.iter().map(|a| a.raw()).collect();
+        let judged = self.judge_stream(s, &credit, but).await?;
         let same = judged
             .iter()
             .filter_map(|j| match j.verdict {
@@ -219,6 +223,8 @@ impl WriteTx {
     /// [`WriteTx::settle_library`] then clears what is left empty.
     pub async fn replace_stream(&mut self, s: &NewStream) -> Result<Option<Id<Recording>>> {
         let Some(was) = self.stream_copy(&s.stream).await? else { return Ok(None) };
+        let read = self.read_stream_credit(s).await?;
+        let s: &NewStream = &read;
         let (recording, track, placed) = self.place_stream(s, Some(was.recording), &[]).await?;
         if recording == was.recording {
             return Ok(None);
@@ -352,18 +358,21 @@ impl WriteTx {
     async fn judge_stream(
         &mut self,
         s: &NewStream,
-        mut artists: Vec<i64>,
+        credit: &[i64],
         but: Option<Id<Recording>>,
     ) -> Result<Vec<crate::identify::JudgedRecording>> {
+        let Some(first) = credit.first().copied() else { return Ok(Vec::new()) };
+        let mut artists = credit.to_vec();
         artists.sort_unstable();
         artists.dedup();
-        let Some(first) = artists.first().copied() else { return Ok(Vec::new()) };
-        let title = Title::parse(&s.title);
-        let core = title.core_key();
+        let others: Vec<String> = s.artists.iter().skip(1).map(|a| a.name.clone()).collect();
+        let wanted = Title::parse(&s.title);
         let rows = crate::versions::titles_of(self.conn(), first).await?;
         let near: Vec<i64> = rows
             .into_iter()
-            .filter(|(id, title)| but.is_none_or(|b| b.raw() != *id) && Title::parse(title).core_key() == core)
+            .filter(|(id, title)| {
+                but.is_none_or(|b| b.raw() != *id) && Title::parse(title).name_in_common(&wanted).is_some()
+            })
             .map(|(id, _)| id)
             .collect();
         let releases = self.releases_titled(&near, s.album.as_deref()).await?;
@@ -373,8 +382,10 @@ impl WriteTx {
             mbids: Vec::new(),
             isrcs: Vec::new(),
             artists,
+            lead: Some(first),
+            guests: Guests::of(&others, wanted.guests()),
             remastered: [Some(s.title.as_str()), s.album.as_deref()].into_iter().flatten().any(mentions_remaster),
-            title,
+            title: wanted,
             duration_ms: s.duration.map(|d| d.0),
             releases,
             heard_on: HeardOn::of(&says),
@@ -402,7 +413,7 @@ impl WriteTx {
             let t = Title::parse(t);
             t.core_key() == album.core_key() && t.version() == album.version()
         };
-        Ok(rows.into_iter().filter(|r| named(&r.title)).map(|r| Placement { release: r.release, at: None }).collect())
+        Ok(rows.into_iter().filter(|r| named(&r.title)).map(|r| Placement::at(r.release, None)).collect())
     }
 
     /// The track a recording is heard on here: one that can play first, then a visible album's.
@@ -762,223 +773,5 @@ impl Store {
 }
 
 #[cfg(test)]
-mod tests {
-    use chorus_domain::audio::Codec;
-    use chorus_domain::copy_rule::Network;
-    use chorus_domain::like::Feeling;
-
-    use super::*;
-    use crate::testutil::{add_file, artist, file, store};
-    use crate::{PlaySource, RowSource};
-
-    fn hit(id: &str, who: &str, title: &str, ms: u64) -> NewStream {
-        NewStream {
-            stream: StreamRef::parse(ProviderId::YtMusic, id).unwrap(),
-            title: title.into(),
-            artists: vec![artist(who)],
-            album: Some("Untrue".into()),
-            year: Some(2007),
-            duration: Some(DurationMs(ms)),
-            place: TrackPlace::default(),
-        }
-    }
-
-    async fn take(store: &Store, s: &NewStream) -> Materialised {
-        let mut tx = store.write().await.unwrap();
-        let m = tx.materialise_stream(s).await.unwrap();
-        tx.commit().await.unwrap();
-        m
-    }
-
-    #[tokio::test]
-    async fn a_stream_named_wrongly_moves_under_its_right_name_with_everything_done_to_it() {
-        let (store, _dir) = store().await;
-        let single =
-            |who: &str, title: &str| NewStream { album: None, year: None, ..hit("4IJI6soiQhI", who, title, 201_000) };
-        let wrong = take(&store, &single("Touch Off", "UVERworld")).await;
-        let mut tx = store.write().await.unwrap();
-        let user = tx.create_user(&chorus_domain::user::UserName::parse("u").unwrap(), true).await.unwrap();
-        let key = crate::LikeKey { recording: Some(wrong.recording), text: None, recording_mbid: None };
-        tx.set_like(user, &key, Some(Feeling::Love)).await.unwrap();
-        let right = tx.replace_stream(&single("UVERworld", "Touch Off")).await.unwrap().unwrap();
-        tx.settle_library().await.unwrap();
-        assert_eq!(tx.replace_stream(&single("UVERworld", "Touch Off")).await.unwrap(), None, "already there");
-        tx.commit().await.unwrap();
-        let now = take(&store, &single("UVERworld", "Touch Off")).await;
-        assert_eq!((now.recording, now.copy, now.placed), (right, wrong.copy, Placed::Known));
-        let track = store.track(now.track).await.unwrap().unwrap();
-        assert_eq!(
-            (track.title.as_str(), track.artist.as_str(), track.album.as_str()),
-            ("Touch Off", "UVERworld", "Touch Off")
-        );
-        assert!(store.track(wrong.track).await.unwrap().is_none_or(|t| t.recording == right));
-        let kept = store.streams_to_keep().await.unwrap();
-        assert_eq!(kept.len(), 1, "still loved");
-    }
-
-    #[tokio::test]
-    async fn a_song_filed_alone_goes_onto_the_album_that_lists_it() {
-        let (store, _dir) = store().await;
-        let alone =
-            take(&store, &NewStream { album: None, ..hit("4IJI6soiQhI", "Burial", "Archangel", 201_000) }).await;
-        let listed = NewStream {
-            place: TrackPlace { disc: None, number: Some(2) },
-            ..hit("4IJI6soiQhI", "Burial", "Archangel", 201_000)
-        };
-        let now = take(&store, &listed).await;
-        assert_eq!((now.recording, now.copy), (alone.recording, alone.copy));
-        let row = store.track(now.track).await.unwrap().unwrap();
-        assert_eq!((row.album.as_str(), row.number), ("Untrue", Some(2)));
-        assert_eq!(take(&store, &listed).await.track, now.track, "once");
-        // The single's own stream is the single's; the song is one, and usually the album's.
-        let single = NewStream {
-            stream: StreamRef::parse(ProviderId::YtMusic, "S6xFAJoDCns").unwrap(),
-            album: Some("Archangel".into()),
-            place: TrackPlace { disc: None, number: Some(1) },
-            ..hit("4IJI6soiQhI", "Burial", "Archangel", 201_000)
-        };
-        let single = take(&store, &single).await;
-        assert_eq!(single.recording, now.recording);
-        assert_eq!(store.track(single.track).await.unwrap().unwrap().album, "Archangel");
-        let usual = store.playable_tracks(&[now.recording]).await.unwrap().remove(&now.recording).unwrap();
-        assert_eq!(usual.album, "Untrue");
-        // Heard alone again, it stays on its album.
-        let again =
-            take(&store, &NewStream { album: None, ..hit("4IJI6soiQhI", "Burial", "Archangel", 201_000) }).await;
-        assert_eq!(again.track, now.track);
-    }
-
-    #[tokio::test]
-    async fn an_upload_called_like_an_owned_album_leaves_it() {
-        let (store, _dir) = store().await;
-        add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
-        assert_eq!(store.strays().await.unwrap(), []);
-        // As it was filed before: on the album of its name.
-        let upload = NewStream {
-            stream: StreamRef::parse(ProviderId::SoundCloud, "132761225").unwrap(),
-            ..hit("4IJI6soiQhI", "Burial", "Untrue", 169_000)
-        };
-        let was = take(&store, &upload).await;
-        let stray = store.strays().await.unwrap().remove(0);
-        let mut tx = store.write().await.unwrap();
-        assert!(tx.replace_stream(&stray).await.unwrap().is_some());
-        tx.settle_library().await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(store.strays().await.unwrap(), []);
-        let now = take(&store, &upload).await;
-        assert_eq!(now.copy, was.copy);
-        let album = store.tracks_page(10, 0).await.unwrap().remove(0).album_id;
-        assert_eq!(store.album_tracks(album).await.unwrap().len(), 1, "the album has its own song only");
-    }
-
-    async fn shown(store: &Store) -> (u64, u64) {
-        let c = store.counts().await.unwrap();
-        (c.recordings, c.artists)
-    }
-
-    #[tokio::test]
-    async fn a_stream_of_an_owned_song_is_another_copy_and_the_file_still_plays() {
-        let (store, _dir) = store().await;
-        let (rec, track) = add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
-        let s = hit("4IJI6soiQhI", "burial", "Archangel", 201_000);
-        let m = take(&store, &s).await;
-        assert_eq!((m.recording, m.track, m.placed), (rec, track, Placed::Attached));
-        assert_eq!(take(&store, &s).await, Materialised { placed: Placed::Known, ..m }, "idempotent");
-        assert_eq!(store.recording_of_stream(&s.stream).await.unwrap(), Some(rec));
-        let best = store.best_source(track, None, Network::Any).await.unwrap().unwrap();
-        assert!(matches!(best, PlaySource::File(_)), "Opus streams never beat an owned file by themselves");
-        let PlaySource::Stream(got) = store.copy_source(m.copy).await.unwrap().unwrap() else { panic!("a stream") };
-        assert_eq!(got.stream, s.stream);
-        let copies = store.recording_copies(rec, chorus_domain::catalog::HiddenRows::Exclude, None).await.unwrap();
-        assert!(copies.iter().all(|c| c.streamable) && copies.len() == 2);
-    }
-
-    #[tokio::test]
-    async fn a_stream_without_an_album_never_joins_the_album_named_like_it() {
-        let (store, _dir) = store().await;
-        let (_, track) = add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
-        let owned = store.track(track).await.unwrap().unwrap().album_id;
-        let upload = NewStream { album: None, ..hit("4IJI6soiQhI", "Burial", "Untrue", 169_000) };
-        let m = take(&store, &upload).await;
-        assert_ne!(store.track(m.track).await.unwrap().unwrap().album_id, owned);
-        assert_eq!(store.album_tracks(owned).await.unwrap().len(), 1);
-        // The album's own song of that name, from a row that says so, does.
-        let named = take(&store, &hit("tIOBLlehkpA", "Burial", "Untrue", 376_000)).await;
-        assert_eq!(store.track(named.track).await.unwrap().unwrap().album_id, owned);
-    }
-
-    #[tokio::test]
-    async fn a_streamed_albums_songs_stand_in_its_order_even_one_heard_before() {
-        let (store, _dir) = store().await;
-        let place = |number| TrackPlace { disc: Some(1), number: Some(number) };
-        let (archangel, raver) =
-            (hit("4IJI6soiQhI", "Burial", "Archangel", 1), hit("tIOBLlehkpA", "Burial", "Raver", 2));
-        let m = take(&store, &archangel).await;
-        take(&store, &NewStream { place: place(1), ..raver }).await;
-        take(&store, &NewStream { place: place(2), ..archangel }).await;
-        let album = store.track(m.track).await.unwrap().unwrap().album_id;
-        let rows = store.album_tracks(album).await.unwrap();
-        let rows: Vec<_> = rows.iter().map(|t| (t.title.as_str(), t.number)).collect();
-        assert_eq!(rows, [("Raver", Some(1)), ("Archangel", Some(2))]);
-    }
-
-    #[tokio::test]
-    async fn a_stream_stays_out_of_the_lists_whoever_loves_it() {
-        let (store, _dir) = store().await;
-        add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
-        let mut tx = store.write().await.unwrap();
-        let user = tx.create_user(&chorus_domain::user::UserName::parse("me").unwrap(), false).await.unwrap();
-        tx.commit().await.unwrap();
-        let before = shown(&store).await;
-        let m = take(&store, &hit("4IJI6soiQhI", "Four Tet", "Moth", 300_000)).await;
-        assert_eq!(m.placed, Placed::New);
-        assert_eq!(shown(&store).await, before, "played once: not in the library");
-        let row = store.track(m.track).await.unwrap().expect("a queue can still show and play it");
-        assert_eq!((row.title.as_str(), row.source), ("Moth", RowSource::Stream(ProviderId::YtMusic)));
-        assert_eq!(row.artist, "Four Tet");
-        // In every other way a song like the rest: its pages open, and the sources are asked.
-        let album = store.album(row.album_id).await.unwrap().expect("its album's page");
-        assert_eq!((album.song_count, store.album_tracks(row.album_id).await.unwrap().len()), (1, 1));
-        let page = store.recording_detail(m.recording, chorus_domain::catalog::HiddenRows::Exclude).await.unwrap();
-        assert!(!page.expect("its own page").owned);
-        let words = chorus_domain::lyrics::LyricsSource::Lrclib;
-        assert!(
-            store.lyrics_candidates(words, chorus_domain::time::UnixMs(0), 10).await.unwrap().contains(&m.recording)
-        );
-
-        // Loved, it is among the loved songs (owner, 2026-12-13), and still in no library list.
-        let mut tx = store.write().await.unwrap();
-        let key = crate::LikeKey { recording: Some(m.recording), text: None, recording_mbid: None };
-        tx.set_like(user, &key, Some(Feeling::Love)).await.unwrap();
-        tx.commit().await.unwrap();
-        assert_eq!(shown(&store).await, before);
-        assert_eq!(store.tracks_page(10, 0).await.unwrap().len(), 1);
-        assert_eq!(store.artists().await.unwrap().len(), 1);
-
-        // Its file arrives: now it is the library's.
-        let mut f = file("a/moth.flac", "Moth", 1, Codec::Flac);
-        f.tags.artists = vec![crate::testutil::artist("Four Tet")];
-        f.tags.album_artists = f.tags.artists.clone();
-        add_file(&store, &f).await;
-        assert_eq!(shown(&store).await, (before.0 + 1, before.1 + 1));
-    }
-
-    #[tokio::test]
-    async fn a_doubtful_match_is_its_own_song_with_a_question() {
-        let (store, _dir) = store().await;
-        let (rec, _) = add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
-        let elsewhere = NewStream { album: Some("Tunes".into()), ..hit("4IJI6soiQhI", "Burial", "Archangel", 204_000) };
-        let m = take(&store, &elsewhere).await;
-        assert!(m.placed == Placed::New && m.recording != rec);
-        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM review_item WHERE kind = 'merge_recordings'")
-            .fetch_one(store.reader())
-            .await
-            .unwrap();
-        assert_eq!(n, 1);
-        let same = take(&store, &hit("bIOBLlehkpA", "Burial", "Archangel", 204_000)).await;
-        assert_eq!((same.placed, same.recording), (Placed::Attached, rec), "named as its album's, it is that song");
-        // Another version is another song, and nobody is asked.
-        let live = take(&store, &hit("tIOBLlehkpA", "Burial", "Archangel (Live)", 200_000)).await;
-        assert!(live.placed == Placed::New && live.recording != m.recording);
-    }
-}
+#[path = "remote_tests.rs"]
+mod tests;

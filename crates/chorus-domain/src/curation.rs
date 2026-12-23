@@ -48,8 +48,8 @@ impl ReviewKind {
             Self::MergeRecordings => Some(LibraryEntity::Recording),
             Self::MergeReleases => Some(LibraryEntity::Release),
             Self::GroupEditions => Some(LibraryEntity::ReleaseGroup),
-            Self::MergeArtists
-            | Self::SplitCredit
+            Self::MergeArtists => Some(LibraryEntity::Artist),
+            Self::SplitCredit
             | Self::LinkListen
             | Self::MatchMb
             | Self::TagWrite
@@ -190,6 +190,7 @@ mod tests {
     #[test]
     fn merge_kinds_name_their_entity() {
         assert_eq!(ReviewKind::GroupEditions.merges(), Some(LibraryEntity::ReleaseGroup));
+        assert_eq!(ReviewKind::MergeArtists.merges(), Some(LibraryEntity::Artist));
         assert_eq!(ReviewKind::MatchMb.merges(), None);
         assert_eq!(ReviewKind::parse("merge_recordings"), Some(ReviewKind::MergeRecordings));
     }

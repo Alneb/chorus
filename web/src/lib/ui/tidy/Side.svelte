@@ -41,7 +41,7 @@
     const f = it.now;
     if (f === null || f === undefined) return [];
     const length = f.duration_ms === null || f.duration_ms === undefined ? "" : clock(f.duration_ms);
-    const songs = f.id.kind === "release" ? count(f.count, "song") : f.id.kind === "release_group" ? count(f.count, "edition") : "";
+    const songs = f.id.kind === "release" || f.id.kind === "artist" ? count(f.count, "song") : f.id.kind === "release_group" ? count(f.count, "edition") : "";
     return [f.year === null || f.year === undefined ? "" : String(f.year), songs, length].filter((x) => x !== "");
   });
 </script>

@@ -51,7 +51,8 @@ pub(crate) const fn merge_kind(kind: ReviewKind) -> Option<MergeKind> {
         Some(LibraryEntity::Recording) => Some(MergeKind::Recording),
         Some(LibraryEntity::ReleaseGroup) => Some(MergeKind::ReleaseGroup),
         Some(LibraryEntity::Release) => Some(MergeKind::Release),
-        Some(LibraryEntity::Artist) | None => None,
+        Some(LibraryEntity::Artist) => Some(MergeKind::Artist),
+        None => None,
     }
 }
 

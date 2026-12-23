@@ -87,7 +87,7 @@ const TABLE: &[(Says, Words)] = &[
         "hd", "hq", "4k", "8k", "uhd", "1080p", "720p", "2160p", "60fps",
     ]),
     (Says::Beside, &[
-        "music", "musical", "musicale", "with", "con", "com", "avec", "mit", "met", "med", "amb", "и", "с", "y", "and",
+        "music", "musical", "musicale", "visual", "with", "con", "com", "avec", "mit", "met", "med", "amb", "и", "с", "y", "and",
         "full", "completo", "completa", "new", "nuevo", "high", "quality", "alta", "calidad", "definicion", "definition",
         "付き",
     ]),
@@ -298,6 +298,7 @@ mod tests {
             "M/V",
             "4K HD",
             "Lyric Video",
+            "Official Visual Video",
         ] {
             assert!(Text::of(t).is_about_upload(), "{t}");
         }
@@ -307,6 +308,7 @@ mod tests {
             "HD Remaster",
             "Con Te Partirò",
             "New",
+            "Visual",
             "公式ライブ映像",
             "Video Killed the Radio Star",
             "",
