@@ -134,6 +134,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Record a listen (scrobble) | `play` |  |  |
 | Listen history (browse, what plays now, delete a listen) | `history`, `sounding`, `forget_listen` |  |  |
 | Recently and most played albums and songs | `home`, `read_heard` |  |  |
+| How often one song or artist was played, first and last | `played` |  |  |
 | Most played artists, and listening statistics | `statistics` |  |  |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | web only: curating the library stays on the web |  |  |
 | Names and lyrics in other scripts, with their Latin reading | `latin` |  |  |
