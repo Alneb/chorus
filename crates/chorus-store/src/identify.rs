@@ -949,7 +949,8 @@ pub(crate) mod tests {
             add_file(&store, &f).await;
         }
         let r = identify(&store).await;
-        assert_eq!((r.buckets_skipped, r.reviews_settled), (1, 0), "{r:?}");
+        // By its artists and by its lead artist.
+        assert_eq!((r.buckets_skipped, r.reviews_settled), (2, 0), "{r:?}");
         assert_eq!(store.open_reviews().await.unwrap(), 1);
     }
 
