@@ -322,7 +322,7 @@ fn default_rules() -> String {
 /// Where a plan puts a file.
 fn goes<'a>(items: &'a [OpItem], path: &str) -> Option<&'a str> {
     let item = items.iter().find(|i| i.item.path.as_path().to_str() == Some(path)).unwrap();
-    match (&item.item.change, item.state) {
+    match (&item.item.change, item.item.state) {
         (ItemChange::Move { to, .. }, ItemState::Planned) => Some(to),
         _ => None,
     }

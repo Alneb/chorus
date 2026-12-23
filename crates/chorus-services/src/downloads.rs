@@ -22,7 +22,7 @@ use chorus_domain::id::{Id, UserId};
 use chorus_domain::identity::Evidence;
 use chorus_domain::naming::Placed;
 use chorus_domain::settings::ServerSettings;
-use chorus_domain::stream::{ProviderId, StreamRef};
+use chorus_domain::stream::StreamRef;
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::StreamError;
 use chorus_store::{
@@ -803,7 +803,12 @@ mod tests {
         assert_eq!(made_from(&path).as_deref(), Some("https://example.org/x"));
         let placed = |discs| {
             pattern
-                .place(&filing::facts(&t, "George Harrison", source_folder(ProviderId::YtMusic), discs))
+                .place(&filing::facts(
+                    &t,
+                    "George Harrison",
+                    source_folder(chorus_domain::stream::ProviderId::YtMusic),
+                    discs,
+                ))
                 .display("opus")
         };
         let folder = "YTMusic/George Harrison/All Things- Must Pass (1970)";
