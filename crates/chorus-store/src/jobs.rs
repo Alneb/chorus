@@ -10,7 +10,7 @@
 use chorus_domain::id::{Id, ScrobbleAccountId, UserId};
 use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, JobKind, Sink};
 
-use crate::scrobble::{DeliveryColumns, OutgoingListen, delivery_columns};
+use crate::delivery::{DeliveryColumns, OutgoingListen, delivery_columns};
 use crate::sink::{AccountRef, generation};
 use chorus_domain::time::UnixMs;
 

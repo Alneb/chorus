@@ -224,6 +224,7 @@ mod tests {
             device: None,
             ended: None,
             heard_ms: None,
+            played_from: None,
             page: None,
             service: None,
         };

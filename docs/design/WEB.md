@@ -141,7 +141,8 @@ art and the choices are in [REFACTOR-phone-ui.md](../history/REFACTOR-phone-ui.m
   plays or picks the row (`onLink`).
 - **Where a song plays from** (item 5): `Source.svelte`, a disc for a file in the library (the mark b16c6d41 gave the format cell), the
   stream mark in the accent colour for a stream, beside `formatFrom` (which names the service). It reads the track's
-  `streamed`, so it shows the copy that plays by default [G-396].
+  `streamed`, so it shows the copy that plays by default; a row of the history shows what sounded then
+  (`ListenDto.played_from`, from the play's copy). That a song has both a file and a stream is on its page only [G-396].
 - **One sort control** (item 12): `SortBy.svelte` over `sorting.svelte.ts`, remembered per view (each playlist its own)
   in this browser. Album, playlist, artist, search, loved and history lists sort on the client;
   each list's orders and names are client-core's (`ListKind`) [G-392]. Plays and stars are orders too

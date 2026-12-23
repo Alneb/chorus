@@ -101,7 +101,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:245 clippy::cast_precision_loss`
 - `crates/chorus-services/src/lyrics_fetch.rs:258 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit.rs:455 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:346 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:348 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:1329 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:344 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
@@ -199,8 +199,8 @@ None.
 - `crates/chorus-store/src/merge.rs:525 merge_rows (104 lines)`
 - `crates/chorus-store/src/playlist_mirror/edit.rs:37 apply_file_edit (87 lines)`
 - `crates/chorus-store/src/review.rs:93 decide_review (93 lines)`
-- `crates/chorus-store/src/scrobble.rs:726 append_play_events (101 lines)`
-- `crates/chorus-store/src/scrobble.rs:923 insert_listen (83 lines)`
+- `crates/chorus-store/src/scrobble.rs:585 append_play_events (101 lines)`
+- `crates/chorus-store/src/scrobble.rs:782 insert_listen (83 lines)`
 - `crates/chorus-store/src/search.rs:147 search_library (99 lines)`
 - `crates/chorus-store/src/versions.rs:151 versions_here (82 lines)`
 - `crates/chorus-subsonic/src/lib.rs:499 dispatch (109 lines)`
@@ -217,7 +217,7 @@ None.
 - `crates/chorus-store/src/library.rs 1727 lines`
 - `crates/chorus-store/src/merge.rs 1488 lines`
 - `crates/chorus-store/src/playlist.rs 1842 lines`
-- `crates/chorus-store/src/scrobble.rs 1732 lines`
+- `crates/chorus-store/src/scrobble.rs 1443 lines`
 - `crates/chorus-tui/src/app.rs 1851 lines`
 
 ### Layer exemptions (operations excused from a layer or a 2xx test) (55)

@@ -3,6 +3,7 @@
 use chorus_domain::id::{DeviceUid, ListenUid, RecordingUid, TrackUid};
 use chorus_domain::listen::{EndReason, OriginKind, PlayEventKind};
 use chorus_domain::outbox::{DeliveryState, Sink};
+use chorus_domain::stream::ProviderId;
 use chorus_domain::time::{Speed, UnixMs};
 use serde::{Deserialize, Serialize};
 
@@ -87,11 +88,23 @@ pub struct ListenDto {
     /// How much of it was heard, for one chorus counted itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard_ms: Option<u64>,
+    /// What sounded then, whatever the song plays from today; absent when it isn't known (any more).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub played_from: Option<PlayedFrom>,
     /// The page it was heard on (`http(s)`), and the service, where known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service: Option<String>,
+}
+
+/// The copy a play was heard from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlayedFrom {
+    /// The provider it streamed from; absent when it was a file here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streamed: Option<ProviderId>,
 }
 
 /// One listen at one scrobble account.

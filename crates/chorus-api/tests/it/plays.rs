@@ -69,6 +69,7 @@ async fn a_play_posted_in_two_batches_is_one_listen() {
         (v[0]["title"].clone(), v[0]["origin"].clone(), v[0]["at"].clone()),
         (json!("Archangel"), json!("played"), json!(t))
     );
+    assert_eq!(v[0]["played_from"], json!({}), "a file here sounded");
     for (uri, name) in [
         ("/api/listens/songs?by=most", "/track/title"),
         ("/api/listens/albums", "/album/name"),

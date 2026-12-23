@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT l.id AS \"id!: i64\", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,\n                      l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client,\n                      l.origin, l.device_id, l.import_source, l.page, l.service, k.recording_id,\n                      d.name AS \"device?: String\", p.ended AS \"ended?: String\", p.heard_ms AS \"heard_ms?: i64\"\n               FROM json_each(?1) j JOIN listen l ON l.id = j.value\n               LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               LEFT JOIN device d ON d.id = l.device_id\n               LEFT JOIN play p ON p.id = l.play_id\n               ORDER BY j.key",
+  "query": "SELECT l.id AS \"id!: i64\", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,\n                      l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client,\n                      l.origin, l.device_id, l.import_source, l.page, l.service, k.recording_id,\n                      d.name AS \"device?: String\", p.ended AS \"ended?: String\", p.heard_ms AS \"heard_ms?: i64\",\n                      c.kind AS \"copy_kind?: String\", c.provider AS \"copy_provider?: String\"\n               FROM json_each(?1) j JOIN listen l ON l.id = j.value\n               LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               LEFT JOIN device d ON d.id = l.device_id\n               LEFT JOIN play p ON p.id = l.play_id\n               LEFT JOIN copy c ON c.id = p.copy_id\n               ORDER BY j.key",
   "describe": {
     "columns": [
       {
@@ -277,6 +277,28 @@
             "name": "heard_ms"
           }
         }
+      },
+      {
+        "name": "copy_kind?: String",
+        "ordinal": 25,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "copy_provider?: String",
+        "ordinal": 26,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider"
+          }
+        }
       }
     ],
     "parameters": {
@@ -307,8 +329,10 @@
       true,
       true,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "93050b84c43bc13c5c47db4a3f00e74fbe768ad55144bcf4435f36b6f2064c91"
+  "hash": "0b890daaf315ab3988caa072f6f89848c89dd7b51349b3502be889dfc66ef19b"
 }

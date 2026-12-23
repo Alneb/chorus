@@ -23023,6 +23023,17 @@
             ],
             "description": "The page it was heard on (`http(s)`), and the service, where known."
           },
+          "played_from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlayedFrom",
+                "description": "What sounded then, whatever the song plays from today; absent when it isn't known (any more)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recording": {
             "oneOf": [
               {
@@ -25849,6 +25860,23 @@
           },
           "from": {
             "$ref": "#/components/schemas/Layer"
+          }
+        }
+      },
+      "PlayedFrom": {
+        "type": "object",
+        "description": "The copy a play was heard from.",
+        "properties": {
+          "streamed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderId",
+                "description": "The provider it streamed from; absent when it was a file here."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

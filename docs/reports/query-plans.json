@@ -314,6 +314,12 @@
   ],
   "query": "WITH keyed AS MATERIALIZED ( SELECT messy_key, count(*) AS plays, max(listened_at) AS last FROM listen WHERE user_id = ?1 AND listened_at >= ?2 AND listened_at <= ?8 GROUP BY messy_key), heard AS MATERIALIZED ( SELECT k.recording_id AS rec, sum(l.plays) AS plays, max(l.last) AS last FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key JOIN recording c ON c.id = k.recording_id AND c.hidden = 0 WHERE ?7 IS NULL OR c.owned = ?7 GROUP BY k.recording_id), placed AS MATERIALIZED ( SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id JOIN release_group g ON g.id = r.release_group_id WHERE t.recording_id = h.rec AND r.hidden = 0 ORDER BY r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, h.plays, h.last FROM heard h) SELECT CASE WHEN ?3 THEN t.release_id ELSE t.id END AS \"id!: i64\", sum(p.plays) AS \"plays!: i64\", max(p.last) AS \"last!: i64\" FROM placed p JOIN track t ON t.id = p.track GROUP BY 1 ORDER BY CASE WHEN ?4 THEN sum(p.plays) END DESC, max(p.last) DESC, 1 LIMIT ?5 OFFSET ?6"
  },
+ "3d39ca46d19b": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT l.id AS \"id!: i64\", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, l.origin, l.device_id, l.import_source, l.page, l.service, k.recording_id, d.name AS \"device?: String\", p.ended AS \"ended?: String\", p.heard_ms AS \"heard_ms?: i64\", c.kind AS \"copy_kind?: String\", c.provider AS \"copy_provider?: String\" FROM json_each(?1) j JOIN listen l ON l.id = j.value LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key LEFT JOIN device d ON d.id = l.device_id LEFT JOIN play p ON p.id = l.play_id LEFT JOIN copy c ON c.id = p.copy_id ORDER BY j.key"
+ },
  "40e16db9203d": {
   "plan": [
    "scan liked by an index"
@@ -768,12 +774,6 @@
    "sort"
   ],
   "query": "WITH keyed AS MATERIALIZED ( SELECT l.id, l.listened_at AS at, CASE ?2 WHEN 'title' THEN l.title WHEN 'artist' THEN l.artist WHEN 'album' THEN l.release WHEN 'length' THEN ifnull(l.duration_ms, c.duration_ms) ELSE -l.listened_at END AS k FROM listen l LEFT JOIN listen_link n ON n.user_id = l.user_id AND n.messy_key = l.messy_key LEFT JOIN recording c ON c.id = n.recording_id WHERE l.user_id = ?1) SELECT id AS \"id!: i64\" FROM keyed ORDER BY k IS NULL, CASE WHEN NOT ?3 THEN k END COLLATE NOCASE, CASE WHEN ?3 THEN k END COLLATE NOCASE DESC, at DESC, id DESC LIMIT ?4 OFFSET ?5"
- },
- "a90331b45da2": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT l.id AS \"id!: i64\", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, l.origin, l.device_id, l.import_source, l.page, l.service, k.recording_id, d.name AS \"device?: String\", p.ended AS \"ended?: String\", p.heard_ms AS \"heard_ms?: i64\" FROM json_each(?1) j JOIN listen l ON l.id = j.value LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key LEFT JOIN device d ON d.id = l.device_id LEFT JOIN play p ON p.id = l.play_id ORDER BY j.key"
  },
  "a976fa9df1bc": {
   "plan": [

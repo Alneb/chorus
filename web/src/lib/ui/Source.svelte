@@ -14,11 +14,14 @@
     named?: boolean;
     /** The song itself: says too when it is kept on this device, and plays without the server. */
     track?: string | undefined;
+    /** Of a play that is over: what sounded then, whatever the song plays from today. */
+    then?: boolean;
   }
-  const { streamed, named = false, track }: Props = $props();
+  const { streamed, named = false, track, then = false }: Props = $props();
   const kept = $derived(track !== undefined && offline.has(track));
   const from = $derived(streamed === null || streamed === undefined ? "A file in your library" : streamed === "some" ? "Streams: chorus finds the service when you play it" : `Streams from ${provider(streamed)}`);
-  const what = $derived(kept ? `Downloaded on this device. ${from}` : from);
+  const was = $derived(streamed === null || streamed === undefined || streamed === "some" ? "Played your file" : `Streamed from ${provider(streamed)}`);
+  const what = $derived(then ? was : kept ? `Downloaded on this device. ${from}` : from);
 </script>
 
 <span class="source" class:streamed={streamed !== null && streamed !== undefined} title={what} role="img" aria-label={what}>

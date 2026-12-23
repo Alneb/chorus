@@ -231,7 +231,13 @@ fn listen(shelf: &Shelf, l: ListenDto, here: &str) -> Listen {
 fn how(l: &ListenDto, here: &str) -> Option<String> {
     let skipped = (l.ended == Some(EndReason::Skipped)).then(|| "skipped".to_owned());
     let on = l.device.as_deref().filter(|d| *d != here).map(|d| format!("on {d}"));
-    let all: Vec<_> = skipped.into_iter().chain(on).collect();
+    // What sounded then, where the song plays from something else today.
+    let today = l.song.track().map(|t| t.streamed);
+    let from =
+        l.played_from.map(|f| f.streamed).filter(|then| today.is_some_and(|now| now.is_some() != then.is_some()));
+    let from =
+        from.map(|then| then.map_or("from a file".to_owned(), |p| format!("streamed from {}", shelf::service(p))));
+    let all: Vec<_> = skipped.into_iter().chain(on).chain(from).collect();
     (!all.is_empty()).then(|| all.join(" · "))
 }
 
@@ -412,5 +418,28 @@ mod tests {
         assert_eq!(late(std::slice::from_ref(&sent)), None);
         let refused = to(Sink::LastFm, DeliveryState::Failed, Some("too old"));
         assert_eq!(late(&[sent, refused]).as_deref(), Some("Last.fm refused it (too old)"));
+    }
+
+    #[test]
+    fn a_listen_says_what_sounded_where_the_song_plays_from_something_else_today() {
+        let id = "00000000-0000-7000-8000-000000000001";
+        let heard = |then: serde_json::Value, now: Option<&str>| {
+            let l: ListenDto = serde_json::from_value(serde_json::json!({
+                "id": id, "at": 0, "artist": "Burial", "title": "Archangel", "release": null, "origin": "played",
+                "recording": id, "key": "k", "played_from": then,
+                "song": {"kind": "sure", "track": {
+                    "id": id, "recording": id, "title": "Archangel", "artist": "Burial", "artist_id": null,
+                    "album": "Untrue", "album_id": id, "disc": null, "number": null, "year": null, "duration_ms": null,
+                    "codec": "opus", "bitrate_kbps": null, "streamed": now,
+                }},
+            }))
+            .unwrap();
+            how(&l, "this phone")
+        };
+        let stream = serde_json::json!({"streamed": "youtube"});
+        assert_eq!(heard(stream.clone(), None).as_deref(), Some("streamed from YouTube"));
+        assert_eq!(heard(stream, Some("youtube")), None, "the row says so already");
+        assert_eq!(heard(serde_json::json!({}), Some("youtube")).as_deref(), Some("from a file"));
+        assert_eq!(heard(serde_json::Value::Null, None), None, "nobody knows");
     }
 }

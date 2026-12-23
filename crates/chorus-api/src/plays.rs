@@ -22,7 +22,9 @@ use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{ListenOrder, ListenRange};
 use chorus_services::scrobble::{NowPlaying, ScrobbleError};
-use chorus_wire::plays::{ListenDelivery, ListenDto, NowOut, PlayEventsIn, PlayEventsOut, PlayOut, PlayingNow};
+use chorus_wire::plays::{
+    ListenDelivery, ListenDto, NowOut, PlayEventsIn, PlayEventsOut, PlayOut, PlayedFrom, PlayingNow,
+};
 use chorus_wire::song::SongIs;
 use serde::Deserialize;
 use tracing::warn;
@@ -287,6 +289,7 @@ pub async fn listens(
                 device: l.device,
                 ended: l.play.and_then(|p| p.ended),
                 heard_ms: l.play.map(|p| p.heard.0),
+                played_from: l.play.and_then(|p| p.from).map(|streamed| PlayedFrom { streamed }),
                 page: l.text.page,
                 service: l.text.service,
             })

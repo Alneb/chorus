@@ -6007,6 +6007,7 @@ export interface components {
             origin: components["schemas"]["OriginKind"];
             /** @description The page it was heard on (`http(s)`), and the service, where known. */
             page?: string | null;
+            played_from?: components["schemas"]["PlayedFrom"] | null;
             recording?: components["schemas"]["RecordingUid"] | null;
             release?: string | null;
             service?: string | null;
@@ -6911,6 +6912,10 @@ export interface components {
         Played: {
             entry: components["schemas"]["Entry"];
             from: components["schemas"]["Layer"];
+        };
+        /** @description The copy a play was heard from. */
+        PlayedFrom: {
+            streamed?: components["schemas"]["ProviderId"] | null;
         };
         /** @description How often the user played one song or one artist, first and last; no times when never. */
         PlayedOut: {
@@ -9475,6 +9480,7 @@ export type SchemaPlayEventsOut = components['schemas']['PlayEventsOut'];
 export type SchemaPlayOut = components['schemas']['PlayOut'];
 export type SchemaPlayWithDto = components['schemas']['PlayWithDto'];
 export type SchemaPlayed = components['schemas']['Played'];
+export type SchemaPlayedFrom = components['schemas']['PlayedFrom'];
 export type SchemaPlayedOut = components['schemas']['PlayedOut'];
 export type SchemaPlayerView = components['schemas']['PlayerView'];
 export type SchemaPlayingNow = components['schemas']['PlayingNow'];

@@ -32,6 +32,7 @@ mod claim;
 mod composer;
 mod copy_pin;
 mod copy_rule;
+mod delivery;
 mod download;
 mod extractor;
 mod fragments;
@@ -122,6 +123,7 @@ pub use claim::{ClaimCount, NewClaim};
 pub use composer::ComposerRow;
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
+pub use delivery::{Claimed, ListenDelivery, OutgoingListen};
 pub use download::{Download, DownloadFacts, DownloadRow, DownloadState, Filed, FiledAt};
 pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
 pub use genre::{GenreRow, genre_key};
@@ -164,8 +166,8 @@ pub use remote::{FoundStream, LoneStream, Materialised, NewStream, Placed, Track
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanFound, ScanId};
 pub use scrobble::{
-    Claimed, DeletedListen, ListenDelivery, ListenInsert, ListenOrder, ListenRange, OutgoingListen, PlayHeader,
-    PlayProgress, PlayRefusal, RecordingNames, StoredLink, StoredListen, StoredPlay, TrackListenFacts, UnlinkedKey,
+    DeletedListen, ListenInsert, ListenOrder, ListenRange, PlayHeader, PlayProgress, PlayRefusal, RecordingNames,
+    StoredLink, StoredListen, StoredPlay, TrackListenFacts, UnlinkedKey,
 };
 #[cfg(any(test, feature = "test-util"))]
 pub use sink::test_support as sink_test_support;
