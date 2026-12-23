@@ -89,6 +89,17 @@ impl Outcome {
     }
 }
 
+/// A review item as it is stored.
+struct OpenReview {
+    kind: String,
+    subjects: String,
+    evidence: String,
+    features: Option<String>,
+    state: String,
+    event_id: Option<i64>,
+    undone_by: Option<i64>,
+}
+
 impl WriteTx {
     /// Decide an open review item as `user`.
     pub async fn decide_review(
@@ -98,19 +109,7 @@ impl WriteTx {
         user: Id<chorus_domain::entity::User>,
     ) -> Result<Outcome> {
         let item_id = item.raw();
-        let row = sqlx::query!(
-            r#"SELECT kind AS "kind!: String", subjects AS "subjects!: String", evidence AS "evidence!: String",
-                      features, scorer, state AS "state!: String", event_id,
-                      (SELECT undone_by FROM event e WHERE e.id = review_item.event_id) AS undone_by
-               FROM review_item WHERE id = ?"#,
-            item_id
-        )
-        .fetch_optional(self.conn())
-        .await?
-        .ok_or(StoreError::NotFound("review"))?;
-        if row.state != "open" {
-            return Err(StoreError::Refused(format!("this review item is already {}", row.state)));
-        }
+        let row = self.open_review(item_id).await?;
         let review_kind = ReviewKind::parse(&row.kind).ok_or_else(|| StoreError::Corrupt {
             table: "review_item",
             column: "kind",
@@ -183,6 +182,25 @@ impl WriteTx {
             self.label_review(label, true).await?;
         }
         Ok(outcome)
+    }
+
+    /// The item, while it waits for an answer.
+    async fn open_review(&mut self, item_id: i64) -> Result<OpenReview> {
+        let row = sqlx::query_as!(
+            OpenReview,
+            r#"SELECT kind AS "kind!: String", subjects AS "subjects!: String", evidence AS "evidence!: String",
+                      features, state AS "state!: String", event_id,
+                      (SELECT undone_by FROM event e WHERE e.id = review_item.event_id) AS undone_by
+               FROM review_item WHERE id = ?"#,
+            item_id
+        )
+        .fetch_optional(self.conn())
+        .await?
+        .ok_or(StoreError::NotFound("review"))?;
+        if row.state != "open" {
+            return Err(StoreError::Refused(format!("this review item is already {}", row.state)));
+        }
+        Ok(row)
     }
 
     /// Training data: the question's kind, subjects and features, and the person's answer.

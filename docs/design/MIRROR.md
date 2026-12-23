@@ -72,6 +72,7 @@ When two entries were merged, `doc_moved` leads from the old id to the one that 
 |---|---|
 | `sync_state` | the cursor of the last sync, the server's id, the document shapes |
 | `doc_search`, `doc_search_words` | the full-text index and its words |
+| `edition_track` | which edition a song is on, kept by triggers on `doc` |
 | `genre_index` | which songs have which genre; asked once a day, or an hour after a change |
 | `write_outbox`, `play_outbox`, `queue_pending` | what waits to be sent: changes, plays, edits of the queue |
 | `write_outbox_refused`, `play_outbox_refused` | what the server refused, with the reason |

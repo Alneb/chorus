@@ -211,38 +211,9 @@ pub async fn sync_playlist(
     let Some(place) = store.playlist_place(playlist).await? else { return Ok(report) };
     let mirrored = mirror_paths(store, playlist, &place).await?;
 
-    // 1. Read back outside edits (only files chorus writes: an imported source is read on import).
-    let mut edited_away = HashSet::new();
+    // 1. Read back outside edits.
     let recorded = store.playlist_files(playlist).await?;
-    for row in recorded.iter().cloned() {
-        if !row.location.is_mirror() {
-            continue;
-        }
-        let Some(abs) = places.file(&row.location) else { continue };
-        let Some(bytes) = read_if_exists(&abs).await? else { continue };
-        if *blake3::hash(&bytes).as_bytes() == row.hash {
-            continue;
-        }
-        let Some(doc) = super::read(row.format, &bytes) else {
-            tracing::warn!(path = %row.location, "a playlist file no longer parses; left as it is, rewritten from the DB");
-            continue;
-        };
-        // As it is now: the other file's edit, read a moment ago, is a change this one doesn't know of.
-        let now = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
-        let conflict = row.revision != now.revision;
-        let edit =
-            read_edit(store, FileAt { format: row.format, file: &abs, places }, playlist, &doc, conflict, true, cache)
-                .await?;
-        let mut tx = store.write().await?;
-        let r = tx.apply_file_edit(playlist, &edit).await?;
-        tx.commit().await?;
-        tracing::info!(path = %row.location, conflict, added = r.added, removed = r.removed, reordered = r.reordered, "playlist file edited outside chorus: read back");
-        report.edits_read += 1;
-        report.conflicts += u32::from(conflict);
-        report.entries_added += r.added;
-        report.entries_removed += r.removed;
-        edited_away.insert(row.location);
-    }
+    let edited_away = read_back(store, places, playlist, &recorded, cache, &mut report).await?;
 
     // 2. Write the current entries.
     let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
@@ -293,6 +264,49 @@ pub async fn sync_playlist(
         tx.commit().await?;
     }
     Ok(report)
+}
+
+/// Take over the edits made to the playlist's files outside chorus (only of files it writes: an imported source is
+/// read on import). Which files were edited.
+async fn read_back(
+    store: &Store,
+    places: &Places,
+    playlist: PlaylistId,
+    recorded: &[PlaylistFileRow],
+    cache: &mut FindCache,
+    report: &mut SyncReport,
+) -> Result<HashSet<FileLocation>, SyncError> {
+    let mut edited_away = HashSet::new();
+    for row in recorded.iter().cloned() {
+        if !row.location.is_mirror() {
+            continue;
+        }
+        let Some(abs) = places.file(&row.location) else { continue };
+        let Some(bytes) = read_if_exists(&abs).await? else { continue };
+        if *blake3::hash(&bytes).as_bytes() == row.hash {
+            continue;
+        }
+        let Some(doc) = super::read(row.format, &bytes) else {
+            tracing::warn!(path = %row.location, "a playlist file no longer parses; left as it is, rewritten from the DB");
+            continue;
+        };
+        // As it is now: the other file's edit, read a moment ago, is a change this one doesn't know of.
+        let now = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
+        let conflict = row.revision != now.revision;
+        let edit =
+            read_edit(store, FileAt { format: row.format, file: &abs, places }, playlist, &doc, conflict, true, cache)
+                .await?;
+        let mut tx = store.write().await?;
+        let r = tx.apply_file_edit(playlist, &edit).await?;
+        tx.commit().await?;
+        tracing::info!(path = %row.location, conflict, added = r.added, removed = r.removed, reordered = r.reordered, "playlist file edited outside chorus: read back");
+        report.edits_read += 1;
+        report.conflicts += u32::from(conflict);
+        report.entries_added += r.added;
+        report.entries_removed += r.removed;
+        edited_away.insert(row.location);
+    }
+    Ok(edited_away)
 }
 
 /// A playlist entry as the file at `abs` says it: the library's names win for a matched entry (the

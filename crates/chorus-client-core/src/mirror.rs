@@ -15,7 +15,7 @@
 //! Queries are runtime-checked (`sqlx::query`): the workspace's offline query data describes the
 //! server's schema, not this one. Every query is exercised by a test.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -219,34 +219,32 @@ impl Mirror {
 
     /// The edition that prints `track`.
     pub async fn edition_of(&self, track: TrackUid) -> Result<Option<EditionPage>> {
-        // Tracks have no document or index of their own; a search of the text is quick enough for
-        // the one song a player names (no index to keep in step with every sync).
-        let rows = sqlx::query("SELECT id, body FROM doc WHERE kind = 'edition' AND instr(body, ?) > 0")
-            .bind(track.to_string())
-            .fetch_all(&self.pool)
-            .await?;
-        let pages: Vec<EditionPage> = decode_rows(DocKind::Edition, &rows)?;
-        Ok(pages.into_iter().find(|p| p.media.iter().flat_map(|m| &m.tracks).any(|t| t.id == track)))
+        let row = sqlx::query(
+            "SELECT d.id, d.body FROM edition_track e JOIN doc d ON d.rowid = e.edition WHERE e.track = ? LIMIT 1",
+        )
+        .bind(track.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|r| decode(DocKey::of(DocKind::Edition, r.try_get(0)?)?, r.try_get(1)?)).transpose()
     }
 
-    /// [`Self::edition_of`] for many songs, in one reading of the editions: a device with a few hundred
-    /// songs kept searched the whole library's text that many times. Each edition is read as text and only
-    /// those naming a wanted song are decoded.
+    /// [`Self::edition_of`] for many songs, each edition read once.
     pub async fn editions_of(&self, tracks: &[TrackUid]) -> Result<HashMap<TrackUid, Arc<EditionPage>>> {
-        let wanted: HashMap<String, TrackUid> = tracks.iter().map(|t| (t.to_string(), *t)).collect();
-        let mut found = HashMap::with_capacity(tracks.len());
+        let wanted: HashSet<TrackUid> = tracks.iter().copied().collect();
+        let mut found = HashMap::with_capacity(wanted.len());
         if wanted.is_empty() {
             return Ok(found);
         }
-        let rows = sqlx::query("SELECT id, body FROM doc WHERE kind = 'edition'").fetch_all(&self.pool).await?;
-        for row in &rows {
-            let body: &str = row.try_get(1)?;
-            let named = |at: usize| body.get(at + ID.len()..at + ID.len() + 36).and_then(|id| wanted.get(id));
-            if !body.match_indices(ID).any(|(at, _)| named(at).is_some_and(|t| !found.contains_key(t))) {
-                continue;
-            }
-            let page: Arc<EditionPage> = Arc::new(decode(DocKey::of(DocKind::Edition, row.try_get(0)?)?, body)?);
-            for t in page.media.iter().flat_map(|m| &m.tracks).filter(|t| wanted.contains_key(&t.id.to_string())) {
+        let ids = serde_json::Value::from_iter(wanted.iter().map(ToString::to_string)).to_string();
+        let rows = sqlx::query(
+            "SELECT id, body FROM doc WHERE rowid IN (
+                 SELECT edition FROM edition_track WHERE track IN (SELECT value FROM json_each(?)))",
+        )
+        .bind(ids)
+        .fetch_all(&self.pool)
+        .await?;
+        for page in decode_rows::<EditionPage>(DocKind::Edition, &rows)?.into_iter().map(Arc::new) {
+            for t in page.media.iter().flat_map(|m| &m.tracks).filter(|t| wanted.contains(&t.id)) {
                 found.entry(t.id).or_insert_with(|| page.clone());
             }
         }
@@ -333,9 +331,6 @@ impl Mirror {
         self.get(DocKey::Queue).await
     }
 }
-
-/// How an id starts in a stored document's text.
-const ID: &str = "\"id\":\"";
 
 /// Rows of `id, body`, all of `kind`.
 fn decode_rows<T: DeserializeOwned>(kind: DocKind, rows: &[sqlx::sqlite::SqliteRow]) -> Result<Vec<T>> {

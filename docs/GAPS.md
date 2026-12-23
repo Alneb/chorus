@@ -92,7 +92,7 @@ receives fixes only, so entries about its screens are not planned.
 | G-012 | partial | M3 | C | Pins, the smart cache and downloads exist in the shared client library, but the terminal app has no screens for them. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-015 | partial | M3 | C | The shuffle feature is not complete; the remaining work is listed under [G-152] and [G-224]. | [SHUFFLE](design/SHUFFLE.md) |
 | G-064 | partial | M3 | C | The terminal app has no visualiser and no command palette. | [TUI](design/TUI.md) |
-| G-067 | missing | M3 | C | The client's local copy has no index from a track id to its document, which costs time in very large libraries. | [MIRROR](design/MIRROR.md) |
+| G-067 | done | M3 | C | The client's local copy finds the album of a song by an index. | [MIRROR](design/MIRROR.md) |
 | G-068 | missing | M3 | C | The in-process test server is duplicated between test suites instead of living in a shared crate. | [TUI](design/TUI.md) |
 | G-070 | missing | M3 | C | The columns of the terminal app's queue cannot be configured. | [TUI](design/TUI.md) |
 | G-091 | partial | M3 | C | Lines of lyrics cannot be selected and copied in the terminal app. | [TUI](design/TUI.md) |
@@ -453,17 +453,17 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 64 | 8 | 0 | 72 |
 | B: discovery and streaming | 33 | 18 | 11 | 62 |
-| C: terminal app and shared client | 50 | 12 | 7 | 69 |
+| C: terminal app and shared client | 51 | 12 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 31 | 18 | 13 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 238 | 70 | 58 | 366 |
+| **all** | 239 | 70 | 57 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
-| M3 | 45 | 11 | 5 | 61 |
+| M3 | 46 | 11 | 4 | 61 |
 | M4 | 31 | 9 | 6 | 46 |
 | M5 | 6 | 9 | 6 | 21 |
 | M6 | 41 | 4 | 3 | 48 |

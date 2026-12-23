@@ -110,25 +110,24 @@ impl Scrobbles {
         let mut tx = self.store.write().await?;
         let done = tx.link_manually(user, key, recording, &why).await?;
         tx.commit().await?;
-        if let Some(d) = &done {
-            self.likes_moved(d);
-            info!(
-                user = user.raw(),
-                key = key.as_str(),
-                recording = recording.raw(),
-                listens = d.listens,
-                likes = d.likes,
-                "key linked by hand"
-            );
-        }
+        self.relinked(user, key, done.as_ref(), "linked");
         Ok(done)
     }
 
-    /// Likes that moved are news for the services that get them.
-    fn likes_moved(&self, done: &Relinked) {
-        if done.likes > 0 {
+    /// Say what a person did with a link; likes that moved are news for the services that get them.
+    fn relinked(&self, user: UserId, key: &MessyKey, done: Option<&Relinked>, how: &str) {
+        let Some(d) = done else { return };
+        if d.likes > 0 {
             self.outbox_wake.notify_one();
         }
+        info!(
+            user = user.raw(),
+            key = key.as_str(),
+            listens = d.listens,
+            likes = d.likes,
+            how,
+            "a key's link was changed by hand"
+        );
     }
 
     /// A person removes `key`'s link; with `keep`, the resolver won't link it again until a
@@ -142,17 +141,7 @@ impl Scrobbles {
         let mut tx = self.store.write().await?;
         let done = tx.unlink(user, key, keep).await?;
         tx.commit().await?;
-        if let Some(d) = &done {
-            self.likes_moved(d);
-            info!(
-                user = user.raw(),
-                key = key.as_str(),
-                keep,
-                listens = d.listens,
-                likes = d.likes,
-                "key unlinked by hand"
-            );
-        }
+        self.relinked(user, key, done.as_ref(), if keep { "unlinked for good" } else { "unlinked" });
         Ok(done)
     }
 

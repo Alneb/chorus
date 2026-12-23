@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT kind AS \"kind!: String\", subjects AS \"subjects!: String\", evidence AS \"evidence!: String\",\n                      features, scorer, state AS \"state!: String\", event_id,\n                      (SELECT undone_by FROM event e WHERE e.id = review_item.event_id) AS undone_by\n               FROM review_item WHERE id = ?",
+  "query": "SELECT kind AS \"kind!: String\", subjects AS \"subjects!: String\", evidence AS \"evidence!: String\",\n                      features, state AS \"state!: String\", event_id,\n                      (SELECT undone_by FROM event e WHERE e.id = review_item.event_id) AS undone_by\n               FROM review_item WHERE id = ?",
   "describe": {
     "columns": [
       {
@@ -48,19 +48,8 @@
         }
       },
       {
-        "name": "scorer",
-        "ordinal": 4,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "review_item",
-            "name": "scorer"
-          }
-        }
-      },
-      {
         "name": "state!: String",
-        "ordinal": 5,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +60,7 @@
       },
       {
         "name": "event_id",
-        "ordinal": 6,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +71,7 @@
       },
       {
         "name": "undone_by",
-        "ordinal": 7,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -100,11 +89,10 @@
       false,
       false,
       true,
-      true,
       false,
       true,
       true
     ]
   },
-  "hash": "83f23c70d360f558c668ab7083e6a1bf28b30c5104ae8f72f76bbbb21436cac4"
+  "hash": "66d6c8ceac48db0872146ab82e850a66438579021026d14204db1f227db7e051"
 }

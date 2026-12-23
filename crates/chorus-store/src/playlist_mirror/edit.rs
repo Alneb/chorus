@@ -73,9 +73,17 @@ impl WriteTx {
             return Ok(report);
         }
         report.reordered = before != wanted;
-        // Rewrite every key in file order: simplest correct answer, and outside edits are rare.
+        report.added = self.write_in_file_order(playlist, owner, desired).await?;
+        self.touched(playlist, Op::Upsert).await?;
+        Ok(report)
+    }
+
+    /// Rewrite every key in the file's order: the simplest correct answer, and outside edits are rare. How many
+    /// entries are new.
+    async fn write_in_file_order(&mut self, playlist: PlaylistId, owner: UserId, desired: &[Desired]) -> Result<u32> {
         let keys = SortKey::run_after(None, desired.len());
         let (u, now) = (owner.raw(), self.now().0);
+        let (p, mut added) = (playlist.raw(), 0);
         let mut seen = std::collections::HashSet::new();
         for (d, key) in desired.iter().zip(&keys) {
             let k = key.as_str();
@@ -114,12 +122,11 @@ impl WriteTx {
                     )
                     .execute(self.conn())
                     .await?;
-                    report.added += 1;
+                    added += 1;
                 }
             }
         }
-        self.touched(playlist, Op::Upsert).await?;
-        Ok(report)
+        Ok(added)
     }
 }
 
