@@ -16,11 +16,11 @@
 //!
 //! One task owns the downloads ([`worker`]); a UI reads [`OfflineView`] and calls [`Offline`].
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 
-use chorus_domain::id::{ArtistUid, PlaylistUid, ReleaseGroupUid, TrackUid};
+use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::quality::Quality;
 use chorus_domain::skip::SkipSegment;
@@ -207,7 +207,9 @@ pub struct OfflineView {
     pub kept: Vec<Kept>,
     /// What no pin keeps: the smart cache's part of `bytes`.
     pub loose_bytes: u64,
-    /// The tracks that play without the server.
+    /// The files kept here: one for a song, whatever number of albums it is on.
+    pub files: usize,
+    /// The tracks that play without the server: every one of a song that is kept [G-480].
     pub here: Arc<HashSet<TrackUid>>,
     pub bytes: u64,
     /// Pinned songs still to download.
@@ -233,7 +235,7 @@ impl OfflineView {
             return "nothing kept here yet".to_owned();
         }
         let plural = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
-        let mut parts = vec![plural(self.here.len(), "song"), size_label(self.bytes)];
+        let mut parts = vec![plural(self.files, "song"), size_label(self.bytes)];
         if self.waiting + self.downloading > 0 {
             parts.push(format!("{} to download", self.waiting + self.downloading));
         }
@@ -242,17 +244,55 @@ impl OfflineView {
     }
 }
 
+/// Which song each track is, and which track's file is kept of a song: a single and its album have one file [G-480].
+#[derive(Debug, Default)]
+struct Songs {
+    of: HashMap<TrackUid, RecordingUid>,
+    kept: HashMap<RecordingUid, TrackUid>,
+}
+
+impl Songs {
+    /// The track whose file plays `track`: the one kept of its song, else itself.
+    fn file_of(&self, track: TrackUid) -> TrackUid {
+        self.of.get(&track).and_then(|r| self.kept.get(r)).copied().unwrap_or(track)
+    }
+
+    /// Note which files are here now. The smallest id of a song's, so that two readings agree.
+    fn keep(&mut self, here: impl Iterator<Item = TrackUid>) {
+        self.kept.clear();
+        for t in here {
+            if let Some(r) = self.of.get(&t) {
+                self.kept.entry(*r).and_modify(|k| *k = t.min(*k)).or_insert(t);
+            }
+        }
+    }
+
+    /// Every track of the songs that are kept.
+    fn playable(&self) -> impl Iterator<Item = TrackUid> {
+        self.of.iter().filter(|(_, r)| self.kept.contains_key(r)).map(|(t, _)| *t)
+    }
+}
+
 /// Where the files are.
 #[derive(Debug, Clone)]
-pub struct Files(PathBuf);
+pub struct Files(PathBuf, Arc<RwLock<Songs>>);
 
 impl Files {
     pub fn new(dir: PathBuf) -> Self {
-        Self(dir)
+        Self(dir, Arc::default())
     }
 
     pub fn dir(&self) -> &Path {
         &self.0
+    }
+
+    /// The track whose file plays `track` ([`Songs::file_of`]).
+    fn file_of(&self, track: TrackUid) -> TrackUid {
+        self.1.read().unwrap_or_else(PoisonError::into_inner).file_of(track)
+    }
+
+    fn songs<T>(&self, change: impl FnOnce(&mut Songs) -> T) -> T {
+        change(&mut self.1.write().unwrap_or_else(PoisonError::into_inner))
     }
 
     pub fn path(&self, track: TrackUid) -> PathBuf {
@@ -335,13 +375,14 @@ impl<S: TrackSource + 'static> TrackSource for LocalFirst<S> {
     fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Playable, String>> {
         let (mirror, files, server) = (self.mirror.clone(), self.files.clone(), self.server.clone());
         let asked_for_a_copy = self.choice.is_set(track);
+        let from = files.file_of(track);
         Box::pin(async move {
-            if !asked_for_a_copy && let Some(f) = kept(&mirror, &files, track).await {
-                if let Err(e) = mirror.touch_offline_file(track).await {
+            if !asked_for_a_copy && let Some(f) = kept(&mirror, &files, from).await {
+                if let Err(e) = mirror.touch_offline_file(from).await {
                     warn!(error = %e, "offline: couldn't note the play");
                 }
                 return Ok(Playable {
-                    source: Source::File(files.path(track)),
+                    source: Source::File(files.path(from)),
                     streamed: !f.skips.is_empty(),
                     duration: f.duration_ms.map(DurationMs),
                     sound: f.sound,
@@ -407,5 +448,23 @@ mod tests {
         v.bytes = 4_400_000_000;
         v.waiting = 3;
         assert_eq!(v.line(), "2 songs · 4 GB · 3 to download");
+    }
+}
+
+#[cfg(test)]
+mod song_tests {
+    use super::*;
+
+    /// The owner's rule (2026-12-23): the single and the album play one file.
+    #[test]
+    fn one_kept_file_plays_every_track_of_its_song() {
+        let [single, on_album, other] = [1, 2, 3].map(TrackUid::from_u128);
+        let [song, another] = [1, 2].map(RecordingUid::from_u128);
+        let mut songs = Songs { of: [(single, song), (on_album, song), (other, another)].into(), ..Songs::default() };
+        songs.keep([single].into_iter());
+        assert_eq!((songs.file_of(on_album), songs.file_of(single), songs.file_of(other)), (single, single, other));
+        assert_eq!(songs.playable().collect::<HashSet<_>>(), HashSet::from([single, on_album]));
+        songs.keep(std::iter::empty());
+        assert_eq!(songs.file_of(on_album), on_album);
     }
 }

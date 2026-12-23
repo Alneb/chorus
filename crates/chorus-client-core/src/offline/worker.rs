@@ -287,7 +287,7 @@ impl Worker {
 
     async fn turn(&mut self, reread: bool, feeds: &Feeds) -> Result<(), DownloadError> {
         self.ask_guest().await;
-        let playing = feeds.snapshots.borrow().queue.current_track();
+        let playing = feeds.snapshots.borrow().queue.current_track().map(|t| self.parts.files.file_of(t));
         if self.guest == Some(true) {
             // Positions change constantly: once nothing is left, there is nothing to look for.
             let kept = self.here.keys().any(|t| Some(*t) != playing);
@@ -300,7 +300,8 @@ impl Worker {
             self.read_pins().await?;
         }
         let settings = self.view.borrow().settings;
-        self.ahead = if settings.smart { feeds.snapshots.borrow().up_next(AHEAD) } else { Vec::new() };
+        let ahead = if settings.smart { feeds.snapshots.borrow().up_next(AHEAD) } else { Vec::new() };
+        self.ahead = ahead.into_iter().map(|t| self.parts.files.file_of(t)).collect();
         if reread {
             self.settle(settings.smart).await?;
         }
@@ -319,16 +320,32 @@ impl Worker {
         let settings = self.parts.mirror.offline_settings().await?;
         (self.pins, self.wanted) = (Vec::new(), Vec::new());
         let first = !std::mem::replace(&mut self.looked, true);
-        if !pins.is_empty() || (first && !self.here.is_empty()) {
+        if !pins.is_empty() || !self.here.is_empty() {
             let lib = Library::load(&self.parts.mirror).await?;
-            self.pins = pins.iter().map(|p| (*p, p.title(&lib), p.tracks(&lib))).collect();
+            self.parts.files.songs(|s| {
+                s.of = lib.tracks.values().map(|t| (t.id, t.recording)).collect();
+                s.keep(self.here.keys().copied());
+            });
+            self.pins = pins.iter().map(|p| (*p, p.title(&lib), self.one_each(p.tracks(&lib), &lib))).collect();
             let mut seen = HashSet::new();
             self.wanted = self.pins.iter().flat_map(|p| &p.2).filter(|t| seen.insert(**t)).copied().collect();
             self.keep_covers(&lib);
-            self.keep_words(&lib);
+            if first || !pins.is_empty() {
+                self.keep_words(&lib);
+            }
         }
         self.view.send_modify(|v| (v.pins, v.settings) = (pins, settings));
         Ok(())
+    }
+
+    /// The tracks whose files keep these songs: the one that is here of each, else the one every pin agrees on.
+    fn one_each(&self, tracks: Vec<TrackUid>, lib: &Library) -> Vec<TrackUid> {
+        let mut seen = HashSet::new();
+        let file = |t: TrackUid| match self.parts.files.file_of(t) {
+            here if self.here.contains_key(&here) => here,
+            _ => lib.track(t).and_then(|x| lib.by_recording.get(&x.recording)).copied().unwrap_or(t),
+        };
+        tracks.into_iter().map(file).filter(|t| seen.insert(*t)).collect()
     }
 
     /// Start as many downloads as there is room for.
@@ -493,11 +510,17 @@ impl Worker {
         let bytes = self.here.values().map(|f| f.bytes).sum();
         let loose = self.here.values().filter(|f| !f.pinned).map(|f| f.bytes).sum();
         let kept = self.kept();
+        // A song newer than the last look at the library is there by its own track.
+        let here: HashSet<TrackUid> = self.parts.files.songs(|s| {
+            s.keep(self.here.keys().copied());
+            s.playable().chain(self.here.keys().copied()).collect()
+        });
         self.view.send_if_modified(|v| {
-            let same = v.here.len() == self.here.len() && self.here.keys().all(|t| v.here.contains(t));
+            let same = *v.here == here;
             if !same {
-                v.here = Arc::new(self.here.keys().copied().collect());
+                v.here = Arc::new(here);
             }
+            v.files = self.here.len();
             let now = (bytes, waiting, self.running.len(), left, wanted);
             let moved = now != (v.bytes, v.waiting, v.downloading, v.left, v.wanted)
                 || v.problem != self.problem
