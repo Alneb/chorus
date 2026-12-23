@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api } from "../lib/api/client";
-  import { around, everything, must, type Order, type Track } from "../lib/data";
+  import { around, everything, messageOf, must, type Order, type Track } from "../lib/data";
   import { byOrder, deviceMusic } from "../lib/deviceMusic.svelte";
   import { notices } from "../lib/notices.svelte";
   import { offline } from "../lib/offline.svelte";
@@ -9,6 +9,7 @@
   import { prefs } from "../lib/prefs.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
+  import ListEnd from "../lib/ui/ListEnd.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
   import Sort from "../lib/ui/Sort.svelte";
   import Where from "../lib/ui/Where.svelte";
@@ -18,6 +19,8 @@
   let tracks: Track[] = $state.raw([]);
   let done = $state(false);
   let loading = false;
+  /** Why the next rows couldn't be read. */
+  let trouble: string | undefined = $state();
   /** Away from the server only this device's music plays. */
   const where = $derived(offline.available && offline.away ? "device" : prefs.where === "device" && !offline.available ? "all" : prefs.where);
   const here = $derived(where === "device" ? byOrder(deviceMusic.songs, order, (t) => ({ name: t.title, artist: t.artist, year: t.year, length: t.duration_ms ?? 0 })) : []);
@@ -33,13 +36,19 @@
       if (of !== order || from !== where) return;
       tracks = [...tracks, ...items];
       done = items.length < SIZE || of === "random";
+    } catch (e) {
+      if (of === order && from === where) trouble = messageOf(e);
     } finally {
       if (of === order && from === where) loading = false;
     }
   }
   const more = (): void => {
-    notices.attempt(load());
+    if (trouble === undefined) void load();
   };
+  function retry(): void {
+    trouble = undefined;
+    more();
+  }
 
   function sortBy(o: Order): void {
     order = o;
@@ -49,7 +58,7 @@
     tracks = [];
     done = false;
     loading = false;
-    more();
+    retry();
   }
 
   /** The whole list from this song on, not only the rows on the page. */
@@ -86,6 +95,7 @@
 </LibraryHead>
 <SongTable tracks={shown} {more} columns={["cover", "album", "year", "format"]} play={(i) => { notices.attempt(play(i)); }} />
 {#if where === "device" && here.length === 0}<p>Nothing is on this device yet. Open an album, an artist or a playlist and press the arrow: its songs then play without a connection.</p>{/if}
+{#if where !== "device"}<ListEnd waiting={!done && tracks.length === 0} {trouble} again={retry} nothing={!done || tracks.length > 0 ? undefined : where === "server" ? "No song is on the server as a file. “All” also shows what streams." : "Your library is empty. Add a music folder on the server and scan it."} />{/if}
 
 <style>
   p {

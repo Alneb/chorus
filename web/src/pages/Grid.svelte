@@ -1,16 +1,16 @@
 <script lang="ts">
   import { untrack } from "svelte";
   // Albums or artists in a grid, more as you scroll.
-  import { GRID, gridAlbums, gridArtists, type Album, type AlbumList, type Artist, type Order } from "../lib/data";
+  import { GRID, gridAlbums, gridArtists, messageOf, type Album, type AlbumList, type Artist, type Order } from "../lib/data";
   import { byOrder, deviceMusic } from "../lib/deviceMusic.svelte";
   import { count } from "../lib/format";
-  import { notices } from "../lib/notices.svelte";
   import { offline } from "../lib/offline.svelte";
   import { prefs } from "../lib/prefs.svelte";
   import AlbumCard from "../lib/ui/AlbumCard.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import { Pages } from "../lib/pages";
+  import ListEnd from "../lib/ui/ListEnd.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Sort from "../lib/ui/Sort.svelte";
   import Where from "../lib/ui/Where.svelte";
@@ -60,6 +60,20 @@
   });
   const pages = $derived(kind === "albums" ? ofAlbums : ofArtists);
 
+  /** Why the next rows couldn't be read. */
+  let trouble: string | undefined = $state();
+  async function reading(page: Promise<void>): Promise<void> {
+    trouble = undefined;
+    await page.catch((e: unknown) => { trouble = messageOf(e); });
+  }
+
+  const nothing = $derived.by(() => {
+    if (saved) return "No saved albums yet. Open an album you don’t have and press Save album.";
+    if (span !== null) return "No album of these years is here.";
+    if (where === "server") return `No ${kind === "albums" ? "album" : "artist"} is on the server as files. “All” also shows what streams.`;
+    return "Your library is empty. Add a music folder on the server and scan it.";
+  });
+
   function sortBy(o: Order): void {
     order = o;
     again();
@@ -67,7 +81,7 @@
 
   function again(): void {
     done = false;
-    notices.attempt(pages.again());
+    void reading(pages.again());
   }
   let before = untrack(() => where);
   $effect(() => {
@@ -79,7 +93,7 @@
   $effect(() => {
     if (end === undefined) return;
     const seen = new IntersectionObserver(
-      (entries) => { notices.attempt(pages.near(entries.at(-1)?.isIntersecting === true)); },
+      (entries) => { void reading(pages.near(entries.at(-1)?.isIntersecting === true)); },
       { root: end.closest("[data-view]"), rootMargin: "600px" },
     );
     seen.observe(end);
@@ -108,8 +122,7 @@
   {/if}
 </div>
 {#if where === "device"}{#if deviceMusic.songs.length === 0}<p>Nothing is on this device yet. Open an album, an artist or a playlist and press the arrow: its songs then play without a connection.</p>{/if}
-{:else if done && saved && albums.length === 0}<p>No saved albums yet. Open an album you don’t have and press Save album.</p>
-{:else if done && albums.length + artists.length === 0}<p>Your library is empty. Add a music folder on the server and scan it.</p>{/if}
+{:else}<ListEnd waiting={!done && albums.length + artists.length === 0} {trouble} again={() => { void reading(pages.more()); }} nothing={done && albums.length + artists.length === 0 ? nothing : undefined} />{/if}
 <div bind:this={end}></div>
 
 <style>

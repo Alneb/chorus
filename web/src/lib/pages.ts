@@ -37,6 +37,11 @@ export class Pages<T> {
     return this.#read(false);
   }
 
+  /** The next page, also when its end isn't in sight or the last try failed. */
+  more(): Promise<void> {
+    return this.#read(true);
+  }
+
   async #remembered(list: number): Promise<void> {
     const items = await this.#of.last?.().catch(() => undefined);
     if (items !== undefined && list === this.#list && this.#items.length === 0 && !this.#done) this.#of.show(items, false);
@@ -59,6 +64,8 @@ export class Pages<T> {
         await new Promise((resolve) => setTimeout(resolve, 50));
         if (list !== this.#list) return;
       }
+    } catch (e) {
+      if (list === this.#list) throw e;
     } finally {
       if (this.#reading === list) this.#reading = undefined;
     }
