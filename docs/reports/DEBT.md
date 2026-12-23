@@ -123,7 +123,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/player/tests.rs:3 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/layers.rs:198 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/parity.rs:439 clippy::too_many_lines`
+- `crates/chorus-client-core/tests/it/parity.rs:441 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/support/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/writes.rs:24 clippy::too_many_lines`
 - `crates/chorus-jellyfin/tests/it/main.rs:3 clippy::unwrap_used, clippy::expect_used`
@@ -277,12 +277,12 @@ None.
 - `crates/chorus-client-core/tests/it/layers.rs:89 EXEMPT ("apply_move", "moving files is browser-only"),`
 - `crates/chorus-client-core/tests/it/layers.rs:90 EXEMPT ("undo_move", "moving files is browser-only"),`
 - `crates/chorus-client-core/tests/it/layers.rs:92 EXEMPT ("events", "the event socket, opened by the Connect client"),`
-- `crates/chorus-client-core/tests/it/layers.rs:693 NO_2XX_IN_SWEEP ("admin_extractor_hold", "the test server runs no extractor updater (409)"),`
-- `crates/chorus-client-core/tests/it/layers.rs:694 NO_2XX_IN_SWEEP ("oidc_device_exchange", "needs an identity provider"),`
-- `crates/chorus-client-core/tests/it/layers.rs:695 NO_2XX_IN_SWEEP ("undo_tag_write", "the fixture's songs are only rows: nothing is written, so no`
-- `crates/chorus-client-core/tests/it/layers.rs:697 NO_2XX_IN_SWEEP ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),`
-- `crates/chorus-client-core/tests/it/layers.rs:698 NO_2XX_IN_SWEEP ("sink_lastfm_start", "needs the installation's Last.fm key"),`
-- `crates/chorus-client-core/tests/it/layers.rs:699 NO_2XX_IN_SWEEP ("sink_lastfm_finish", "needs a Last.fm handshake"),`
+- `crates/chorus-client-core/tests/it/layers.rs:695 NO_2XX_IN_SWEEP ("admin_extractor_hold", "the test server runs no extractor updater (409)"),`
+- `crates/chorus-client-core/tests/it/layers.rs:696 NO_2XX_IN_SWEEP ("oidc_device_exchange", "needs an identity provider"),`
+- `crates/chorus-client-core/tests/it/layers.rs:697 NO_2XX_IN_SWEEP ("undo_tag_write", "the fixture's songs are only rows: nothing is written, so no`
+- `crates/chorus-client-core/tests/it/layers.rs:699 NO_2XX_IN_SWEEP ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),`
+- `crates/chorus-client-core/tests/it/layers.rs:700 NO_2XX_IN_SWEEP ("sink_lastfm_start", "needs the installation's Last.fm key"),`
+- `crates/chorus-client-core/tests/it/layers.rs:701 NO_2XX_IN_SWEEP ("sink_lastfm_finish", "needs a Last.fm handshake"),`
 
 </details>
 

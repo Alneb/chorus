@@ -193,6 +193,22 @@ async fn call_scans(api: &chorus_client_core::api::Api, seen: &mut Seen) {
     seen.note(&api.scan_status().await);
 }
 
+/// What the listens add up to; apart, as one function making every call outgrows a test's stack.
+async fn call_what_was_heard(
+    api: &chorus_client_core::api::Api,
+    seen: &mut Seen,
+    rec: chorus_domain::id::RecordingUid,
+) {
+    seen.note(&api.heard_albums(true, Some(30), 5).await);
+    seen.note(&api.heard_songs(false, None, 5).await);
+    seen.note(&api.skipped_songs(None, 5).await);
+    seen.note(&api.play_counts().await);
+    seen.note(&api.song_played(rec).await);
+    seen.note(&api.heard_artists(true, None, 5).await);
+    seen.note(&api.listen_stats(Some(30), 60).await);
+    seen.note(&api.listen_recap(2026, Some(12), 60).await);
+}
+
 /// Call every client-core method once against `server` (answers mostly don't matter: a 403 or
 /// 404 still reached the route); what each call failed with is kept, to find decode failures.
 #[allow(clippy::too_many_lines)] // one call per client method, in one place on purpose
@@ -260,6 +276,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.artists_after(0, 10).await);
     seen.note(&api.artist(artist).await);
     seen.note(&api.artist_info(artist).await);
+    seen.note(&api.artist_played(artist).await);
     let group = api.snapshot_release_groups(0, 10).await.unwrap().items[0].group.id;
     seen.note(&api.release_group_info(group).await);
     seen.note(&api.albums_after(0, 10).await);
@@ -452,13 +469,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.listens(None, Some(5)).await);
     seen.note(&api.playing_now().await);
     seen.note(&api.steer_app(fake.cast(), de(json!({"kind": "pause"}))).await);
-    seen.note(&api.heard_albums(true, Some(30), 5).await);
-    seen.note(&api.heard_songs(false, None, 5).await);
-    seen.note(&api.skipped_songs(None, 5).await);
-    seen.note(&api.play_counts().await);
-    seen.note(&api.heard_artists(true, None, 5).await);
-    seen.note(&api.listen_stats(Some(30), 60).await);
-    seen.note(&api.listen_recap(2026, Some(12), 60).await);
+    Box::pin(call_what_was_heard(&api, &mut seen, rec)).await;
     seen.note(&api.delete_listen(fake.cast()).await);
     seen.note(&api.unlinked(Some(5), None).await);
     seen.note(&api.suspicious(None, Some(5)).await);
@@ -502,7 +513,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
 #[tokio::test]
 async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason() {
     let server = support::start().await;
-    call_every_method(&server).await;
+    Box::pin(call_every_method(&server)).await;
     // Map what the server saw to operations.
     let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
     let hits = server.hits.lock().unwrap().clone();
@@ -709,12 +720,12 @@ async fn every_2xx_answer_decodes_in_client_core() {
     let server = support::start().await;
     // The real changes first, on the fresh fixture (the sweep's splits and merges reshape it).
     let mut changes = Seen::default();
-    call_with_real_changes(&server, &mut changes).await;
-    let mut seen = call_every_method(&server).await;
+    Box::pin(call_with_real_changes(&server, &mut changes)).await;
+    let mut seen = Box::pin(call_every_method(&server)).await;
     seen.calls += changes.calls;
-    call_with_more_in_the_library(&server).await;
-    call_with_a_question_and_an_account(&server).await;
-    sign_in_to_the_end(&server).await;
+    Box::pin(call_with_more_in_the_library(&server)).await;
+    Box::pin(call_with_a_question_and_an_account(&server)).await;
+    Box::pin(sign_in_to_the_end(&server)).await;
     assert!(seen.calls > 100, "the sweep ran ({} calls)", seen.calls);
     assert!(seen.undecodable.is_empty(), "2xx answers client-core could not decode: {:#?}", seen.undecodable);
 

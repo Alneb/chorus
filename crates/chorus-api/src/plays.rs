@@ -229,12 +229,12 @@ pub async fn listens(
 ) -> Result<Json<Vec<ListenDto>>, ApiError> {
     let (user, limit) = (auth.principal.user().id, q.limit.unwrap_or(50).min(1_000));
     let words = q.q.as_deref().map(str::trim).filter(|w| !w.is_empty());
-    let rows = match (q.order, q.before) {
-        (Some(_), _) if words.is_some() => {
+    let rows = match (q.order, q.before, words) {
+        (Some(_), _, Some(_)) => {
             return Err(ApiError::BadRequest("`q` answers the newest first, without `order`"));
         }
-        (Some(_), Some(_)) => return Err(ApiError::BadRequest("`order` pages with `offset`, not with `before`")),
-        (Some(order), None) => {
+        (Some(_), Some(_), None) => return Err(ApiError::BadRequest("`order` pages with `offset`, not with `before`")),
+        (Some(order), None, None) => {
             let order = match order {
                 ListenSort::Time => ListenOrder::Time,
                 ListenSort::Title => ListenOrder::Title,
@@ -244,13 +244,13 @@ pub async fn listens(
             };
             state.svc().per_user().listens_by(user, (order, q.reversed), q.offset, limit).await
         }
-        (None, before) => match words {
-            Some(words) => state.svc().per_user().listens_found(user, words, before.map(UnixMs), limit).await,
-            None => {
-                let range = before.map_or(ListenRange::Latest, |b| ListenRange::Before(UnixMs(b)));
-                state.svc().per_user().recent_listens(user, range, limit).await
-            }
-        },
+        (None, before, Some(words)) => {
+            state.svc().per_user().listens_found(user, words, before.map(UnixMs), limit).await
+        }
+        (None, before, None) => {
+            let range = before.map_or(ListenRange::Latest, |b| ListenRange::Before(UnixMs(b)));
+            state.svc().per_user().recent_listens(user, range, limit).await
+        }
     }
     .map_err(|e| {
         warn!(error = %e, "reading listens failed");

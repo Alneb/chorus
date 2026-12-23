@@ -129,6 +129,8 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("heard_albums", "counted from the listens, which aren't mirrored"),
     ("heard_songs", "see heard_albums"),
     ("play_counts", "see heard_albums"),
+    ("song_played", "see heard_albums"),
+    ("artist_played", "see heard_albums"),
     ("heard_artists", "see heard_albums"),
     ("listen_stats", "see heard_albums"),
     ("listen_recap", "see heard_albums"),
