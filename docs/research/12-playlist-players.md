@@ -206,7 +206,7 @@ Record the results (player, version, pass or fail) in the session log. Turn each
 
 ## What chorus took (session 006, after the owner's answers)
 - **Spotify:** nothing. The owner is leaving Spotify; the word in their request meant **Jellyfin**. A Spotify-CSV → YouTube Music matcher is planned for phase B instead (ROADMAP B).
-- **Phone copy (`Sync/Playlists/`):** not built. The owner plans for chorus clients to download their own tracks to each device. Device playlists belong to that offline sync (decisions_owner.md). [G-073]
+- **Phone copy (`Sync/Playlists/`):** left out: the owner chose that chorus clients download their own tracks to each device. The phone app keeps playlists that way, with the songs added later (built, 2026-12-23). [G-073]
 - **Built:**
   - An entry with no file has no `#EXTINF`/`#EXTALB`. Its text moves into `#EXTCHORUS` (`title=`, `artist=`, `album=`, `ms=`, percent-escaped). This is the Rhythmbox fix.
   - Stored locations no longer depend on the file they came from: library-relative inside the library, absolute outside it, URLs as written. They are re-based for every file written. This fixes the stale locations.
