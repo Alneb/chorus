@@ -126,6 +126,8 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use chorus_domain::audio::Codec;
 
     use super::*;
