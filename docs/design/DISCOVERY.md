@@ -556,7 +556,7 @@ MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`, `download.rs`, `nam
   <total> (<n>%)…”, then the browser audio element's buffered percentage (“Buffering 42%”), or
   “Couldn’t play: <reason>” (also the notice when playback fails). The server's stream route and
   Subsonic's stream handler both feed the board. `Buffering %` from client-core's native player is
-  not exposed yet, and the core/TUI player does not read the board [G-421].
+  not exposed yet, and the TUI does not read the board [G-421]; the phone asks for it (`loading`).
 
 <a id="catalogue"></a>
 ## 8. The catalogue (Spotify metadata)

@@ -83,7 +83,8 @@ private fun Opened(screen: Screen.Far, far: Far, list: LazyListState, changed: (
   val model = LocalModel.current
   val playing = playingSong()
   var all by rememberSaveable { mutableStateOf(false) }
-  val about = asked<About?>(screen, null, "about ${screen.text()}") { model.core.aboutFar(screen.at, screen.album) }
+  // Asked once the page is answered: by its albums the server tells an artist from a namesake.
+  val about = asked<About?>(screen, null, "about ${screen.text()}") { model.core.aboutFar(far.at, screen.album) }
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 20.dp)) {
@@ -110,7 +111,7 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
   val nav = LocalNav.current
   val menus = LocalMenus.current
   fun more() = menus.open(
-    far.title, far.by.joinToString(", ") { it.name }, far.cover,
+    if (screen.album) far.title else "Popular songs of ${far.title}", far.by.joinToString(", ") { it.name }, far.cover,
     listOf(
       Choice(Glyph.NEXT, "Play next", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, true, far.title) } },
       Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK) { model.placeAll(far.songs) { model.enqueue(it, false, far.title) } },
@@ -129,7 +130,7 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
       far.saved?.let { Text(it, style = Type.small, color = colours.soft) }
       if (far.songs.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         if (screen.album && far.saved == null) Press(Glyph.HEART, "Save to your library", { model.save(far, changed) }, Modifier.offset(x = (-12).dp))
-        if (screen.album) Press(Glyph.MORE, "More about ${far.title}", ::more)
+        Press(Glyph.MORE, "More about ${far.title}", ::more)
         Spacer(Modifier.weight(1f))
         Press(Glyph.SHUFFLE, "Shuffle", { model.playListed(far.songs, null, true) })
         RoundPlay(54.dp, false, { model.playListed(far.songs, null, false) })
