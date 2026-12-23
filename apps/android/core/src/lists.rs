@@ -45,10 +45,13 @@ pub enum Sought {
     },
 }
 
-/// An imported playlist that was deleted.
+/// A deleted playlist. For a while it can come back `whole`, by its id; after that an imported one can still be let
+/// back by the next import, by its source.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Deleted {
-    pub source: String,
+    pub key: String,
+    pub whole: bool,
+    pub songs: u32,
     pub name: String,
     pub at_ms: i64,
 }
@@ -188,26 +191,46 @@ impl Chorus {
         .await
     }
 
-    /// Imported playlists that were deleted: an import leaves them out until they are let back.
+    /// The playlists that were deleted and can come back, the last deleted first; then the imported ones an import
+    /// leaves out until they are let back.
     pub async fn deleted_playlists(self: Arc<Self>) -> Result<Vec<Deleted>, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
-            let all = live.session.client.api().deleted_imports().await.map_err(Trouble::of)?;
-            let one = |d: chorus_wire::playlists::DeletedImportDto| Deleted {
-                source: d.source,
-                name: d.name,
-                at_ms: d.deleted_at.0,
-            };
-            Ok(all.into_iter().map(one).collect())
+            let api = live.session.client.api();
+            let (kept, imports) = (api.deleted_playlists().await, api.deleted_imports().await);
+            let mut all: Vec<Deleted> = (kept.map_err(Trouble::of)?.into_iter())
+                .map(|d| Deleted {
+                    key: d.id.to_string(),
+                    whole: true,
+                    songs: d.entries,
+                    name: d.name,
+                    at_ms: d.deleted_at.0,
+                })
+                .collect();
+            for d in imports.map_err(Trouble::of)? {
+                // One deletion of an imported playlist leaves both: it is listed once, as what comes back whole.
+                if !all.iter().any(|k| k.whole && k.name == d.name && k.at_ms == d.deleted_at.0) {
+                    let at_ms = d.deleted_at.0;
+                    all.push(Deleted { key: d.source, whole: false, songs: 0, name: d.name, at_ms });
+                }
+            }
+            Ok(all)
         })
         .await
     }
 
-    /// Let one come back with the next import.
-    pub async fn restore_playlist(self: Arc<Self>, source: String) -> Result<(), Trouble> {
+    /// Bring a deleted playlist back `whole`, by its id; else let an imported one come back with the next import, by
+    /// its source.
+    pub async fn restore_playlist(self: Arc<Self>, key: String, whole: bool) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
-            live.session.client.api().restore_import(&source).await.map_err(Trouble::of)?;
+            let api = live.session.client.api();
+            if whole {
+                api.restore_playlist(key.parse().map_err(Trouble::of)?).await.map_err(Trouble::of)?;
+                changed(&live).await;
+            } else {
+                api.restore_import(&key).await.map_err(Trouble::of)?;
+            }
             Ok(())
         })
         .await

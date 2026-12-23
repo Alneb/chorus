@@ -141,6 +141,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("unlinked", "listens and link management: online-only"),
     ("import_list", "imports are server jobs"),
     ("import_get", "imports are server jobs"),
+    ("deleted_playlists", "bringing a playlist back needs the server: online-only"),
     ("deleted_imports", "playlist import bookkeeping: online-only"),
     ("album_archive", "a ZIP for a browser to save; the apps keep songs by themselves"),
     ("playlist_archive", "a ZIP for a browser to save; the apps keep songs by themselves"),

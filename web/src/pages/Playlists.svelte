@@ -3,7 +3,7 @@
   import { count, day } from "../lib/format";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
-  import { deletedImports, eraseFolder, foldersIn, listsWithin, newFolder, pathTo, renameFolder, restore, type Folder } from "../lib/playlists";
+  import { deletedPlaylists, eraseFolder, foldersIn, lateImports, listsWithin, newFolder, pathTo, renameFolder, restore, unerase, type DeletedPlaylist, type Folder } from "../lib/playlists";
   import { href, router } from "../lib/router.svelte";
   import { choosePlaylistKind, NEW_LISTS } from "../lib/ui/actions";
   import { ask } from "../lib/ui/ask.svelte";
@@ -69,6 +69,16 @@
     ]);
   }
 
+  async function gone() {
+    const kept = await deletedPlaylists();
+    return { kept, imports: await lateImports(kept) };
+  }
+
+  async function takeBack(d: DeletedPlaylist): Promise<void> {
+    await unerase(d.id);
+    notices.say(`“${d.name}” is back.`);
+  }
+
   async function bringBack(source: string): Promise<void> {
     await restore(source);
     notices.say("It comes back with the next import of its folder.");
@@ -116,14 +126,26 @@
     {/if}
   {/snippet}
 </Load>
-{#if !standing.guest}<Load on={changes.playlists} load={deletedImports}>
-  {#snippet children(gone)}
-    {#if gone.length > 0}
+{#if !standing.guest}<Load on={changes.playlists} load={gone}>
+  {#snippet children({ kept, imports })}
+    {#if kept.length > 0}
       <details>
-        <summary>Deleted imports <small>{count(gone.length, "playlist")}</small></summary>
+        <summary>Deleted playlists <small>{count(kept.length, "playlist")}</small></summary>
+        <p>They come back with their songs, their order and who they are shared with, for 30 days.</p>
+        <ul>
+          {#each kept as d (d.id)}
+            <li><b class="cut">{d.name}</b><small>{count(d.entries, "song")}, deleted {day(d.deleted_at).toLowerCase()}</small>
+              <button type="button" class="quiet small" onclick={() => { notices.attempt(takeBack(d)); }}>Bring it back</button></li>
+          {/each}
+        </ul>
+      </details>
+    {/if}
+    {#if imports.length > 0}
+      <details>
+        <summary>Deleted imports <small>{count(imports.length, "playlist")}</small></summary>
         <p>They came from files, and stay away until you want them back.</p>
         <ul>
-          {#each gone as d (d.source)}
+          {#each imports as d (d.source)}
             <li><b class="cut">{d.name}</b><small>deleted {day(d.deleted_at).toLowerCase()}</small>
               <button type="button" class="quiet small" onclick={() => { notices.attempt(bringBack(d.source)); }}>Let it come back</button></li>
           {/each}

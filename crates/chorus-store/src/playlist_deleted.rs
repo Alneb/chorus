@@ -9,19 +9,7 @@ use crate::browse::{u32_of, uid_of};
 use crate::{Result, Store, StoreError, WriteTx};
 
 /// How long a deleted playlist can come back: 30 days.
-pub const KEPT_FOR_MS: i64 = 30 * 86_400_000;
-
-/// The sources a playlist was imported from, as its tombstones name them (the services' `Places::portable`).
-/// `?1` is the playlist.
-macro_rules! sources {
-    () => {
-        "SELECT CASE f.place WHEN 'library_dir' THEN 'chorus-dir:' || d.uuid || '/' || f.path ELSE f.path END
-         FROM playlist_file f LEFT JOIN library_dir d ON d.id = f.dir_id
-         WHERE f.playlist_id = ?1 AND f.place <> 'playlist_dir'
-         UNION SELECT coalesce(source_uri, 'chorus:' || generator) FROM playlist
-         WHERE id = ?1 AND coalesce(source_uri, generator) IS NOT NULL"
-    };
-}
+const KEPT_FOR_MS: i64 = 30 * 86_400_000;
 
 /// A deleted playlist that can come back.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,26 +56,28 @@ impl WriteTx {
                      'folder', (SELECT f.uuid FROM playlist_folder f WHERE f.id = p.folder_id),
                      'retire_at', p.retire_at, 'retired', p.retired, 'revision', p.revision,
                      'created_at', p.created_at,
-                     'members', (SELECT json_group_array(json_object('user', m.user_id, 'role', m.role, 'at', m.added_at))
-                                 FROM playlist_member m WHERE m.playlist_id = p.id),
-                     'files', (SELECT json_group_array(json_object('place', f.place, 'path', f.path, 'format', f.format,
+                     'members', json((SELECT json_group_array(json_object('user', m.user_id, 'role', m.role, 'at', m.added_at))
+                                 FROM playlist_member m WHERE m.playlist_id = p.id)),
+                     'files', json((SELECT json_group_array(json_object('place', f.place, 'path', f.path, 'format', f.format,
                                    'dir', (SELECT d.uuid FROM library_dir d WHERE d.id = f.dir_id),
                                    'hash', hex(f.hash), 'at', f.synced_at))
-                               FROM playlist_file f WHERE f.playlist_id = p.id AND f.place <> 'playlist_dir'),
-                     'entries', (SELECT json_group_array(json_object('uuid', e.uuid, 'key', e.sort_key,
+                               FROM playlist_file f WHERE f.playlist_id = p.id AND f.place <> 'playlist_dir')),
+                     'entries', json((SELECT json_group_array(json_object('uuid', e.uuid, 'key', e.sort_key,
                                      'song', r.uuid, 'copy', (SELECT c.uuid FROM copy c WHERE c.id = e.pinned_copy_id),
                                      'hints', json(e.hints), 'resolution', e.resolution,
                                      -- What it is called, should the song itself be gone by then.
-                                     'said', json_object('title', r.title, 'artist', a.text),
+                                     'said', json_object(
+                                         'title', (SELECT a.text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1),
+                                         'artist', (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)
+                                                    FROM artist_credit_part c WHERE c.credit_id = r.credit_id)),
                                      'at', e.added_at, 'by', e.added_by,
                                      'tried_at', l.tried_at, 'outcome', l.outcome,
                                      'guess', (SELECT g.uuid FROM recording g WHERE g.id = q.recording_id),
                                      'others', json(q.others), 'guessed_at', q.guessed_at))
                                  FROM playlist_entry e LEFT JOIN recording r ON r.id = e.recording_id
-                                 LEFT JOIN artist_credit a ON a.id = r.credit_id
                                  LEFT JOIN playlist_entry_lookup l ON l.entry_id = e.id
                                  LEFT JOIN entry_guess q ON q.entry_id = e.id
-                                 WHERE e.playlist_id = p.id))
+                                 WHERE e.playlist_id = p.id)))
              FROM playlist p WHERE p.id = ?1",
         )
         .bind(playlist.raw())
@@ -102,6 +92,16 @@ impl WriteTx {
     pub async fn restore_playlist(&mut self, owner: UserId, uuid: PlaylistUid) -> Result<PlaylistId> {
         let now = self.now().0;
         let uuid = uuid.to_string();
+        // Its uuid and its row are in use again.
+        sqlx::query(
+            "DELETE FROM retired_uid WHERE entity = 'playlist'
+             AND uuid = (SELECT d.uuid FROM playlist_deleted d WHERE d.uuid = ?1 AND d.owner_id = ?2 AND d.deleted_at > ?3)",
+        )
+        .bind(&uuid)
+        .bind(owner.raw())
+        .bind(now - KEPT_FOR_MS)
+        .execute(self.conn())
+        .await?;
         // The folder it was in, when it is still there; else the top.
         let made: Option<i64> = sqlx::query_scalar(
             "INSERT INTO playlist (id, uuid, owner_id, folder_id, name, kind, generator, rules, source_uri, retire_at,
@@ -119,7 +119,8 @@ impl WriteTx {
         .bind(KEPT_FOR_MS)
         .fetch_optional(self.conn())
         .await?;
-        let p = made.ok_or(StoreError::NotFound("deleted playlist"))?;
+        let made = made.ok_or(StoreError::NotFound("deleted playlist"))?;
+        let p = self.own_id("playlist", made).await?;
         for part in [
             // A song by its uuid, or the one it was merged into.
             "WITH kept AS MATERIALIZED (
@@ -130,7 +131,7 @@ impl WriteTx {
              INSERT INTO playlist_entry (uuid, playlist_id, sort_key, recording_id, pinned_copy_id, hints, resolution, added_at, added_by)
              SELECT v ->> 'uuid', ?1, v ->> 'key', song,
                  (SELECT c.id FROM copy c WHERE c.uuid = v ->> 'copy'),
-                 CASE WHEN song IS NULL AND v ->> 'song' IS NOT NULL THEN json_patch(v -> 'said', v -> 'hints') ELSE v -> 'hints' END,
+                 CASE WHEN song IS NULL AND v ->> 'song' IS NOT NULL THEN json_patch(json_patch('{}', v -> 'said'), v -> 'hints') ELSE v -> 'hints' END,
                  CASE WHEN song IS NOT NULL THEN 'resolved' WHEN v ->> 'resolution' = 'resolved' THEN 'unresolved' ELSE v ->> 'resolution' END,
                  v ->> 'at', (SELECT u.id FROM user u WHERE u.id = v ->> 'by')
              FROM kept",
@@ -153,13 +154,9 @@ impl WriteTx {
                  d.kept ->> 'revision', f.value ->> 'at'
              FROM playlist_deleted d, json_each(d.kept, '$.files') f LEFT JOIN library_dir l ON l.uuid = f.value ->> 'dir'
              WHERE d.uuid = ?2 AND (l.id IS NOT NULL OR f.value ->> 'dir' IS NULL)",
-            concat!(
-                "DELETE FROM playlist_import_tombstone
-                 WHERE owner_id = (SELECT owner_id FROM playlist WHERE uuid = ?2) AND source IN (",
-                sources!(),
-                ")"
-            ),
-            "DELETE FROM retired_uid WHERE entity = 'playlist' AND uuid = ?2 AND ?1 IS NOT NULL",
+            // The tombstones its deletion left, at that moment and under its name.
+            "DELETE FROM playlist_import_tombstone WHERE ?1 IS NOT NULL AND (owner_id, name, deleted_at) =
+                 (SELECT d.owner_id, d.name, d.deleted_at FROM playlist_deleted d WHERE d.uuid = ?2)",
             "DELETE FROM playlist_deleted WHERE uuid = ?2 AND ?1 IS NOT NULL",
         ] {
             sqlx::query(part).bind(p).bind(&uuid).execute(self.conn()).await?;
@@ -196,7 +193,10 @@ mod tests {
         let now = tx.now();
         tx.commit().await.unwrap();
         let gone = w.store.deleted_playlists(w.owner, now).await.unwrap();
-        assert_eq!(gone.iter().map(|d| (d.uid, d.name.as_str(), d.entries)).collect::<Vec<_>>(), [(before.uid, "Rain", 3)]);
+        assert_eq!(
+            gone.iter().map(|d| (d.uid, d.name.as_str(), d.entries)).collect::<Vec<_>>(),
+            [(before.uid, "Rain", 3)]
+        );
         assert_eq!(w.store.deleted_playlists(w.friend, now).await.unwrap(), []);
         assert_eq!(w.store.deleted_playlists(w.owner, UnixMs(now.0 + KEPT_FOR_MS)).await.unwrap(), []);
 

@@ -4,7 +4,7 @@ import { must, playlists, type Playlist } from "../data";
 import { count } from "../format";
 import { marks } from "../marks.svelte";
 import { notices } from "../notices.svelte";
-import { copy, edits, erase, folderPath, newFolder, putIn, rename, told, undo } from "../playlists";
+import { copy, edits, erase, folderPath, newFolder, putIn, rename, told, undo, unerase } from "../playlists";
 import { router } from "../router.svelte";
 import { ask } from "./ask.svelte";
 import { menu, type Item } from "./menu.svelte";
@@ -31,11 +31,12 @@ export async function askLikeAll(p: Playlist): Promise<void> {
 }
 
 export async function askErase(p: Playlist): Promise<void> {
-  const text = `“${p.name}” and its order are gone for good. The songs stay in your library.`;
+  const text = `“${p.name}” and its order go away. For 30 days they can come back, at the end of the Playlists page. The songs stay in your library.`;
   if (!(await ask.sure({ title: "Delete this playlist?", text, action: "Delete" }))) return;
   // Away first: its page would ask for a list that is gone.
   if (router.route.page === "playlist" && router.route.id === p.id) router.go({ page: "playlists" });
   await erase(p.id);
+  notices.say(`“${p.name}” is deleted.`, { label: "Undo", act: async () => { await unerase(p.id); } });
 }
 
 export async function chooseUndo(e: MouseEvent, id: Uid): Promise<void> {

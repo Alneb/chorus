@@ -349,6 +349,7 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `delete` | `DELETE /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
 | `delete_copy_rule` | `DELETE /api/copy-rules/{id}` | online | `delete_copy_rule` |
 | `deleted_imports` | `GET /api/playlists/deleted-imports` | online | `deleted_imports` |
+| `deleted_playlists` | `GET /api/playlists/deleted` | online | `deleted_playlists` |
 | `delete_folder` | `DELETE /api/playlist-folders/{id}` | online | `delete_folder` |
 | `delete_listen` | `DELETE /api/listens/{id}` | online | `delete_listen` |
 | `delete_playlist` | `DELETE /api/playlists/{id}` | online | `delete_playlist` |
@@ -471,6 +472,7 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `remove_entries` | `POST /api/playlists/{id}/entries/remove` | queued | Op::RemoveEntries (`remove_entries` sends it) |
 | `resolve` | `POST /api/listens/resolve` | online | `resolve_listens` |
 | `romanise` | `POST /api/romanise` | online | `romanise` |
+| `restore_playlist` | `POST /api/playlists/deleted/{id}/restore` | online | `restore_playlist` |
 | `restore_import` | `POST /api/playlists/deleted-imports/restore` | online | `restore_import` |
 | `scan_status` | `GET /api/admin/scans` | online | `scan_status` |
 | `search` | `GET /api/search` | online | `search` |

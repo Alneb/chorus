@@ -238,7 +238,7 @@ impl WriteTx {
         Ok(before)
     }
 
-    /// Delete a playlist (owner only). One that chorus makes leaves `chorus:<generator>`, so it isn't
+    /// Delete a playlist (owner only); for a while it can come back ([`WriteTx::restore_playlist`]). One that chorus makes leaves `chorus:<generator>`, so it isn't
     /// made again; an imported one leaves a tombstone per source (its
     /// files outside the playlist folder, in the portable form `chorus-dir:<dir uuid>/<path>` or
     /// absolute, and its `source_uri`), so importing again skips it. The portable form names the
@@ -246,6 +246,7 @@ impl WriteTx {
     pub async fn delete_playlist(&mut self, user: UserId, playlist: PlaylistId) -> Result<()> {
         self.require(user, playlist, Access::manages).await?;
         self.tell_everyone(playlist, Op::Delete).await?;
+        self.keep_deleted(playlist).await?;
         let (p, now) = (playlist.raw(), self.now().0);
         // The same text as the services' `Places::portable` (the import test holds them together).
         sqlx::query!(
