@@ -72,23 +72,7 @@ pub(crate) fn spawn(parts: Parts, feeds: Feeds) -> Offline {
     let (tx, view) = watch::channel(OfflineView::default());
     let handle = Offline { mirror: parts.mirror.clone(), changed: changed.clone(), view };
     tokio::spawn(async move {
-        let mut w = Worker {
-            parts,
-            view: tx,
-            here: HashMap::new(),
-            pins: Vec::new(),
-            wanted: Vec::new(),
-            covers: None,
-            words: None,
-            looked: false,
-            ahead: Vec::new(),
-            skipped: BTreeMap::new(),
-            waiting: HashMap::new(),
-            paused: None,
-            problem: None,
-            jobs: JoinSet::new(),
-            running: HashSet::new(),
-        };
+        let mut w = Worker::new(parts, tx);
         w.run(&changed, feeds).await;
     });
     handle
@@ -131,6 +115,26 @@ struct Worker {
 }
 
 impl Worker {
+    fn new(parts: Parts, view: watch::Sender<OfflineView>) -> Self {
+        Self {
+            parts,
+            view,
+            here: HashMap::new(),
+            pins: Vec::new(),
+            wanted: Vec::new(),
+            covers: None,
+            words: None,
+            looked: false,
+            ahead: Vec::new(),
+            skipped: BTreeMap::new(),
+            waiting: HashMap::new(),
+            paused: None,
+            problem: None,
+            jobs: JoinSet::new(),
+            running: HashSet::new(),
+        }
+    }
+
     async fn run(&mut self, changed: &Notify, feeds: Feeds) {
         if let Err(e) = self.open().await {
             warn!(error = %e, "offline: can't read what is kept here; nothing will download");
@@ -238,7 +242,8 @@ impl Worker {
         if reread {
             self.settle(settings.smart).await?;
         }
-        self.evict(if settings.smart { settings.smart_bytes } else { 0 }, feeds).await?;
+        let playing = feeds.snapshots.borrow().queue.current_track();
+        self.evict(if settings.smart { settings.smart_bytes } else { 0 }, playing).await?;
         // Away nothing arrives; the line says when that changes.
         if self.paused.is_some() || self.parts.api.line().away().is_some() {
             return Ok(());
@@ -334,15 +339,21 @@ impl Worker {
 
     /// Delete unpinned files, least recently played first, until they fit in `budget`. The
     /// playing song's file and the next ones stay.
-    async fn evict(&mut self, budget: u64, feeds: &Feeds) -> Result<(), DownloadError> {
-        let mut loose: Vec<(i64, TrackUid, u64)> =
-            self.here.values().filter(|f| !f.pinned).map(|f| (f.used_at, f.track, f.bytes)).collect();
-        let mut total: u64 = loose.iter().map(|f| f.2).sum();
+    async fn evict(&mut self, budget: u64, playing: Option<TrackUid>) -> Result<(), DownloadError> {
+        let mut total: u64 = self.here.values().filter(|f| !f.pinned).map(|f| f.bytes).sum();
         if total <= budget {
             return Ok(());
         }
+        // The table says when each was last played: a play is written there, not told here.
+        let rows = self.parts.mirror.offline_files().await?;
+        let played: HashMap<TrackUid, i64> = rows.iter().map(|f| (f.track, f.used_at)).collect();
+        let mut loose: Vec<(i64, TrackUid, u64)> = self
+            .here
+            .values()
+            .filter(|f| !f.pinned)
+            .map(|f| (played.get(&f.track).copied().unwrap_or(f.used_at), f.track, f.bytes))
+            .collect();
         loose.sort_unstable();
-        let playing = feeds.snapshots.borrow().queue.current_track();
         for (_, track, bytes) in loose {
             if total <= budget {
                 break;
@@ -469,4 +480,58 @@ async fn download(
         }
     });
     Ok(OfflineFile { track, bytes, quality, pinned, duration_ms: t.duration_ms, skips, sound, used_at: 0 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::Api;
+    use crate::audio::sound::TrackSound;
+    use crate::cover::Covers;
+    use crate::lookup::LookUps;
+    use crate::lyrics::LyricsStore;
+    use crate::mirror::Mirror;
+    use crate::offline::Files;
+
+    /// The song nobody played for longest goes first, by plays since this began too: not the one that
+    /// has just been downloaded, nor one that was old and is played again.
+    #[tokio::test]
+    async fn the_longest_unplayed_goes_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let api = Api::new("http://127.0.0.1:1", "chk_x".into()).unwrap();
+        let parts = Parts {
+            mirror: Mirror::open(&dir.path().join("m.db"), "http://127.0.0.1:1", "owner").await.unwrap(),
+            files: Files::new(dir.path().join("songs")),
+            covers: Covers::new(api.clone(), dir.path().join("covers")),
+            lyrics: LyricsStore::new(api.clone(), dir.path().join("lyrics")),
+            look_ups: LookUps::new(),
+            api,
+        };
+        let (tx, _view) = watch::channel(OfflineView::default());
+        let mut w = Worker::new(parts, tx);
+        w.open().await.unwrap();
+        let songs = [1, 2, 3].map(TrackUid::from_u128);
+        for track in songs {
+            std::fs::write(w.parts.files.path(track), [0; 10]).unwrap();
+            let f = OfflineFile {
+                track,
+                bytes: 10,
+                quality: Quality::Low,
+                pinned: false,
+                duration_ms: None,
+                skips: Vec::new(),
+                sound: TrackSound::default(),
+                used_at: 0,
+            };
+            w.finished(track, Ok(f)).await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        w.parts.mirror.touch_offline_file(songs[0]).await.unwrap();
+        w.evict(20, None).await.unwrap();
+        let here = |w: &Worker| songs.map(|t| w.here.contains_key(&t));
+        assert_eq!(here(&w), [true, false, true], "the first was played again");
+        w.evict(10, None).await.unwrap();
+        assert_eq!(here(&w), [true, false, false]);
+        assert!(!w.parts.files.path(songs[1]).exists());
+    }
 }

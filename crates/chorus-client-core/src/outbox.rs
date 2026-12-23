@@ -24,6 +24,8 @@ use crate::mirror::{Mirror, MirrorError};
 
 /// Events per request (the server takes up to 10,000, and 1,000 per play).
 pub const BATCH: u32 = 500;
+/// So many plays the server fails at (500), one after the other: it is the server, not the plays.
+const FAILS_IN_A_ROW: usize = 3;
 
 /// One raw play event, as the player produced it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +59,27 @@ pub enum Flushed {
     Done { sent: u64, refused: u64 },
     /// Stopped early; the rest waits (the failure says whether to retry or to log in again).
     Stopped { sent: u64, refused: u64, failure: Failure },
+}
+
+/// What a flush did so far.
+#[derive(Debug, Default)]
+struct Tally {
+    sent: u64,
+    refused: u64,
+    /// The plays the server fails at: left for the next flush.
+    failing: Vec<String>,
+    /// The last failure that leaves something waiting.
+    failure: Option<Failure>,
+}
+
+impl Tally {
+    fn ended(self) -> Flushed {
+        let Self { sent, refused, failure, .. } = self;
+        match failure {
+            None => Flushed::Done { sent, refused },
+            Some(failure) => Flushed::Stopped { sent, refused, failure },
+        }
+    }
 }
 
 /// The outbox over a mirror database.
@@ -126,6 +149,25 @@ impl Outbox {
         rows.iter().map(event_of).collect()
     }
 
+    /// The next batch, without the events of `failing` plays.
+    async fn oldest_but(&self, failing: &[String]) -> Result<Vec<PlayEventIn>, OutboxError> {
+        if failing.is_empty() {
+            return self.oldest(BATCH, None).await;
+        }
+        let but = serde_json::to_string(failing).map_err(|e| OutboxError::Corrupt(e.to_string()))?;
+        sqlx::query(
+            "SELECT play, seq, track, at, event FROM play_outbox
+             WHERE play NOT IN (SELECT value FROM json_each(?)) ORDER BY rowid LIMIT ?",
+        )
+        .bind(but)
+        .bind(BATCH)
+        .fetch_all(self.mirror.pool())
+        .await?
+        .iter()
+        .map(event_of)
+        .collect()
+    }
+
     /// The first play waiting that this version can't read (a newer one wrote it), and why.
     async fn unreadable(&self) -> Result<Option<(String, String)>, OutboxError> {
         let rows = sqlx::query("SELECT play, seq, track, at, event FROM play_outbox ORDER BY rowid")
@@ -174,56 +216,78 @@ impl Outbox {
     }
 
     /// Send everything pending, oldest first, until done or a failure that isn't the events'
-    /// fault (unreachable, or credentials). Refused plays are set aside (see the module docs).
+    /// fault (unreachable, or credentials). Refused plays are set aside (see the module docs); one the
+    /// server fails at (500) waits for the next flush, and the plays after it go on.
     pub async fn flush(&self, api: &Api) -> Result<Flushed, OutboxError> {
-        let (mut sent, mut refused) = (0, 0);
+        let mut done = Tally::default();
         loop {
-            let batch = match self.oldest(BATCH, None).await {
+            let batch = match self.oldest_but(&done.failing).await {
                 Err(OutboxError::Corrupt(why)) => {
                     // One row nobody can read would hold every later play for ever.
                     let Some((play, why)) = self.unreadable().await? else { return Err(OutboxError::Corrupt(why)) };
                     warn!(play, why, "outbox: a play this version can't read; set aside");
-                    refused += self.set_aside(&play, &why).await?;
+                    done.refused += self.set_aside(&play, &why).await?;
                     continue;
                 }
                 read => read?,
             };
             if batch.is_empty() {
-                return Ok(Flushed::Done { sent, refused });
+                return Ok(done.ended());
             }
             match api.post_plays(&batch).await {
                 Ok(_) | Err(Failure::Unknown(_)) => {
                     self.delete(&batch).await?;
-                    sent += batch.len() as u64;
+                    done.sent += batch.len() as u64;
                 }
-                Err(f) => match f.admission() {
-                    Admission::Retry | Admission::HoldForCredentials => {
-                        return Ok(Flushed::Stopped { sent, refused, failure: f });
+                Err(f) if f.is_its_fault() || f.admission() == Admission::Refused => {
+                    if self.one_by_one(api, &batch, &mut done).await? {
+                        return Ok(done.ended());
                     }
-                    Admission::Refused => {
-                        // Find the culprit(s): one play at a time.
-                        let mut plays: Vec<&str> = batch.iter().map(|e| e.play.as_str()).collect();
-                        plays.sort_unstable();
-                        plays.dedup();
-                        for play in plays {
-                            let events = self.oldest(u32::MAX, Some(play)).await?;
-                            match api.post_plays(&events).await {
-                                // Taken, though the answer says something new: as for the whole batch.
-                                Ok(_) | Err(Failure::Unknown(_)) => {
-                                    self.delete(&events).await?;
-                                    sent += events.len() as u64;
-                                }
-                                Err(f) if f.admission() == Admission::Refused => {
-                                    warn!(play, reason = %f, "outbox: the server refused a play; set aside");
-                                    refused += self.set_aside(play, &f.to_string()).await?;
-                                }
-                                Err(f) => return Ok(Flushed::Stopped { sent, refused, failure: f }),
-                            }
-                        }
-                    }
-                },
+                }
+                Err(f) => {
+                    done.failure = Some(f);
+                    return Ok(done.ended());
+                }
             }
         }
+    }
+
+    /// Something in `batch` isn't taken: send its plays one at a time, to find which. `true`: stop here.
+    async fn one_by_one(&self, api: &Api, batch: &[PlayEventIn], done: &mut Tally) -> Result<bool, OutboxError> {
+        let mut in_a_row = 0;
+        let mut plays: Vec<&str> = Vec::new();
+        for e in batch {
+            if !plays.contains(&e.play.as_str()) {
+                plays.push(&e.play);
+            }
+        }
+        for play in plays {
+            let events = self.oldest(u32::MAX, Some(play)).await?;
+            match api.post_plays(&events).await {
+                // Taken, though the answer says something new: as for the whole batch.
+                Ok(_) | Err(Failure::Unknown(_)) => {
+                    self.delete(&events).await?;
+                    done.sent += events.len() as u64;
+                    in_a_row = 0;
+                }
+                Err(f) if f.admission() == Admission::Refused => {
+                    warn!(play, reason = %f, "outbox: the server refused a play; set aside");
+                    done.refused += self.set_aside(play, &f.to_string()).await?;
+                    in_a_row = 0;
+                }
+                Err(f) => {
+                    let its_fault = f.is_its_fault();
+                    done.failure = Some(f);
+                    in_a_row += 1;
+                    if !its_fault || in_a_row >= FAILS_IN_A_ROW {
+                        return Ok(true);
+                    }
+                    info!(play, "outbox: the server fails at this play; it waits");
+                    done.failing.push(play.to_owned());
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// Flush in the background: on start, whenever an event is pushed, and after failures with

@@ -134,12 +134,12 @@ impl Failure {
         matches!(self, Self::Status { status, .. } if *status == StatusCode::FORBIDDEN)
     }
 
-    /// The server says the object doesn't exist (any more).
     /// The server failed at what was asked (500): it is there, and may well do something else.
     pub(crate) fn is_its_fault(&self) -> bool {
         matches!(self, Self::Status { status: StatusCode::INTERNAL_SERVER_ERROR, .. })
     }
 
+    /// The server says the object doesn't exist (any more).
     pub fn is_not_found(&self) -> bool {
         matches!(self, Self::Status { status, .. } if *status == StatusCode::NOT_FOUND)
     }
