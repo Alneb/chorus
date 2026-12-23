@@ -876,3 +876,51 @@ async fn album_info_names_pictures_an_app_can_fetch() {
         }
     }
 }
+
+/// [`json`] of a POST with a JSON body.
+async fn post(app: &axum::Router, uri: &str, body: &str) -> Value {
+    let req = Request::post(uri).header(header::CONTENT_TYPE, "application/json").body(Body::from(body.to_owned()));
+    let resp = app.clone().oneshot(req.unwrap()).await.unwrap();
+    let v: Value = serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    v["subsonic-response"].clone()
+}
+
+#[tokio::test]
+async fn an_app_that_says_what_it_plays_is_told_how_the_song_comes() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let (song, album, _) = ids(&app, &auth).await;
+    let extensions = json(&app, "/rest/getOpenSubsonicExtensions?f=json").await;
+    assert!(extensions.to_string().contains("\"transcoding\""));
+
+    let ask = format!("/rest/getTranscodeDecision?{auth}&mediaType=song&mediaId={song}");
+    let mp3_only = r#"{"name": "Radio", "platform": "x", "maxTranscodingAudioBitrate": 96000,
+        "directPlayProfiles": [{"containers": ["mp3"], "audioCodecs": ["mp3"], "protocols": ["http"]}],
+        "transcodingProfiles": [{"container": "mp3", "audioCodec": "mp3", "protocol": "http"}]}"#;
+    let told = post(&app, &ask, mp3_only).await;
+    let d = &told["transcodeDecision"];
+    assert_eq!((&d["canDirectPlay"], &d["canTranscode"]), (&json!(false), &json!(true)), "{told}");
+    assert_eq!(
+        d["sourceStream"],
+        json!({"protocol": "http", "container": "ogg", "codec": "opus", "audioChannels": 2, "audioBitrate": 160_000, "audioSamplerate": 48_000})
+    );
+    assert_eq!((&d["transcodeParams"], &d["transcodeStream"]["audioBitrate"]), (&json!("mp3-96"), &json!(96_000)));
+
+    // What it was told to ask for is what it gets: an MP3 (ffmpeg then fails on this file, which is no music).
+    let stream = format!("/rest/getTranscodeStream?{auth}&mediaType=song&mediaId={song}&transcodeParams=");
+    let resp = app.clone().oneshot(Request::get(format!("{stream}mp3-96")).body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!((resp.status(), resp.headers()[header::CONTENT_TYPE].to_str().unwrap()), (StatusCode::OK, "audio/mpeg"));
+    // Errors are HTTP statuses there.
+    assert_eq!(get(&app, &format!("{stream}wav-96"), None).await.0, StatusCode::BAD_REQUEST);
+    let no_song = stream.replace(&song, NO_TRACK);
+    assert_eq!(get(&app, &format!("{no_song}mp3-96"), None).await.0, StatusCode::NOT_FOUND);
+
+    // A song it plays still comes transcoded while the listener's stream quality says so.
+    let d = post(&app, &ask, r#"{"directPlayProfiles": [{}]}"#).await["transcodeDecision"].clone();
+    assert_eq!((&d["canDirectPlay"], &d["transcodeReason"]), (&json!(false), &json!(["StreamQualityOfTheListener"])));
+
+    assert_eq!(json(&app, &ask).await["error"]["code"], 0, "it is a POST");
+    assert_eq!(post(&app, &ask, "no json").await["error"]["code"], 0);
+    assert_eq!(post(&app, &ask.replace(&song, &album), "{}").await["error"]["code"], 70);
+    assert_eq!(post(&app, &ask.replace("=song", "=podcast"), "{}").await["error"]["code"], 70);
+    assert_eq!(post(&app, &ask.replace(&auth, &pano), "{}").await["error"]["code"], 50, "a scrobbler may not stream");
+}

@@ -25,7 +25,7 @@ use crate::art::{self, ArtCache};
 use crate::discover::hits::{guest_song, open_hit};
 use crate::discover::{Ahead, Discover};
 use crate::error::{Result, ServiceError};
-use crate::playback::{self, LookUp, Media, Planned, PlaybackError, StreamWish};
+use crate::playback::{self, LookUp, Media, Planned, PlaybackError, Playing, StreamWish};
 use crate::services::{Services, area, pass, write};
 use crate::transcode::{SourceKey, Transcoder};
 
@@ -167,6 +167,16 @@ impl Library<'_> {
         wish: StreamWish<'_>,
     ) -> Result<Planned, PlaybackError> {
         playback::plan(self.store, media, track, user, wish).await
+    }
+
+    /// What [`Self::plan_stream`] would play of `track`, for an app that says what it can play.
+    pub async fn playing(
+        &self,
+        track: Id<Track>,
+        user: Option<UserId>,
+        wish: StreamWish<'_>,
+    ) -> Result<Option<Playing>> {
+        Ok(playback::playing(self.store, track, user, wish).await?)
     }
 
     /// Plan the delivery of one chosen copy (the format selector).

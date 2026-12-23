@@ -10,13 +10,14 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use chorus_domain::audio::Codec;
+use chorus_domain::audio::{AudioClass, Codec};
+use chorus_domain::catalog::HiddenRows;
 use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{self, Track};
 use chorus_domain::id::{DeviceId, Id, UserId};
-use chorus_domain::quality::Quality;
+use chorus_domain::quality::{Quality, StreamFormat};
 use chorus_domain::stream::{StreamRef, VideoId};
-use chorus_store::{PlaySource, PlayableStream, Store, StoreError};
+use chorus_store::{CopyRow, PlaySource, PlayableStream, Store, StoreError};
 use thiserror::Error;
 use tokio::sync::mpsc;
 use tracing::info;
@@ -170,6 +171,66 @@ pub async fn look_up(
     Ok((!clients.is_empty()).then(|| LookUp { video: video.clone(), clients }))
 }
 
+/// What plays for a track, and how the listener wants it: what an app's own abilities are held against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Playing {
+    pub codec: Codec,
+    /// The file's extension, or what the service sends.
+    pub container: String,
+    pub bitrate_kbps: Option<u32>,
+    pub sample_rate: Option<u32>,
+    pub bit_depth: Option<u32>,
+    pub channels: Option<u32>,
+    /// The transcode a plain request gets, by the listener's stream quality; `None`: the original.
+    pub quality: Option<(StreamFormat, u32)>,
+}
+
+impl Playing {
+    /// The most a transcode of it is worth: a lossy song holds no more than it has.
+    pub fn worth_kbps(&self) -> Option<u32> {
+        self.bitrate_kbps.filter(|_| self.codec.class() == AudioClass::Lossy)
+    }
+}
+
+/// What [`plan`] would play of `track` with the same `user` and `wish`.
+pub async fn playing(
+    store: &Store,
+    track: Id<Track>,
+    user: Option<UserId>,
+    wish: StreamWish<'_>,
+) -> Result<Option<Playing>, StoreError> {
+    let Some(source) = store.best_source(track, user, wish.network).await? else { return Ok(None) };
+    let (codec, bitrate_kbps) = (source.codec(), source.bitrate_kbps());
+    let preset = match user {
+        Some(u) if !wish.says_how() => Some(store.stream_quality(u, wish.device).await?.on(wish.preset_network)),
+        _ => None,
+    };
+    let quality = match choose(codec, bitrate_kbps, &wish, preset) {
+        Delivery::Original => None,
+        Delivery::Transcode(p) => Some((p.format, p.kbps)),
+    };
+    let container = match &source {
+        PlaySource::File(f) => f.at.abs().extension().unwrap_or_default().to_string_lossy().into_owned(),
+        PlaySource::Stream(s) => s.stream.provider().container().to_owned(),
+    };
+    let copies = match store.track(track).await? {
+        Some(t) => store.recording_copies(t.recording, HiddenRows::Include, user).await?,
+        None => Vec::new(),
+    };
+    let same = copies.into_iter().filter(|c| c.codec == codec && c.bitrate_kbps == bitrate_kbps);
+    let copy = same.max_by_key(|c| c.choice.plays);
+    let of = |read: fn(&CopyRow) -> Option<u32>| copy.as_ref().and_then(read);
+    Ok(Some(Playing {
+        codec,
+        container,
+        bitrate_kbps,
+        sample_rate: of(|c| c.sample_rate),
+        bit_depth: of(|c| c.bit_depth),
+        channels: of(|c| c.channels),
+        quality,
+    }))
+}
+
 /// A provider's stream, or another service's row of the same song when this one is refused.
 async fn deliver_somehow(
     store: &Store,
@@ -318,142 +379,7 @@ fn choose(codec: Codec, kbps: Option<u32>, wish: &StreamWish<'_>, preset: Option
 
 /// The shared HTTP conversion (feature `http`).
 #[cfg(feature = "http")]
-pub mod http {
-    use axum::body::Body;
-    use axum::extract::Request;
-    use axum::http::{HeaderValue, StatusCode, header};
-    use axum::response::{IntoResponse, Response};
-    use tower::ServiceExt;
-    use tower_http::services::ServeFile;
-
-    use super::Planned;
-    use crate::discover::{ByteRange, FetchError, StreamAudio};
-    use crate::stream_status::Watch;
-
-    /// How long a client may keep a picture.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum Keep {
-        /// A day: art only changes with a rescan (Subsonic's URLs, which say nothing of time).
-        Day,
-        /// Until its signed URL expires, unasked (`immutable`): within a window the URL repeats
-        /// for the same picture (chorus-api `SignedKind::expiry`), so this is what lets every
-        /// view after the first show it without the server.
-        Until(std::time::Duration),
-        /// This long, by anyone (`public, immutable`): the address names the picture itself (a
-        /// provider's picture, a record's), whoever asked for it.
-        Shared(std::time::Duration),
-    }
-
-    impl Keep {
-        fn header(self) -> HeaderValue {
-            match self {
-                Self::Day => HeaderValue::from_static("public, max-age=86400"),
-                // Private: the URL is one person's (or device's) signature.
-                Self::Until(left) => HeaderValue::try_from(format!("private, max-age={}, immutable", left.as_secs()))
-                    .unwrap_or_else(|_| HeaderValue::from_static("private, no-cache")),
-                Self::Shared(left) => HeaderValue::try_from(format!("public, max-age={}, immutable", left.as_secs()))
-                    .unwrap_or_else(|_| HeaderValue::from_static("public, no-cache")),
-            }
-        }
-    }
-
-    /// Serve a cover image (an art cache entry, `art`), to be kept as `keep` says.
-    pub async fn cover(path: std::path::PathBuf, req: Request, keep: Keep) -> Response {
-        let mut resp = respond(Planned::File { path, content_type: None }, req).await;
-        if resp.status().is_success() || resp.status() == StatusCode::NOT_MODIFIED {
-            resp.headers_mut().insert(header::CACHE_CONTROL, keep.header());
-        }
-        resp
-    }
-
-    /// Turn a plan into a response. `req` supplies Range and conditional headers for files.
-    pub async fn respond(planned: Planned, req: Request) -> Response {
-        match planned {
-            Planned::File { path, content_type } => {
-                let mut resp = match ServeFile::new(path).oneshot(req).await {
-                    Ok(r) => r.into_response(),
-                    Err(never) => match never {},
-                };
-                if let Some(ct) = content_type {
-                    resp.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(ct));
-                }
-                resp
-            }
-            Planned::Live { rx, content_type, watch } => {
-                let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(watched(rx, watch)));
-                ([(header::CONTENT_TYPE, HeaderValue::from_static(content_type))], body).into_response()
-            }
-            Planned::Remote(audio, watch) => {
-                let asked = req.headers().get(header::RANGE).and_then(|v| ByteRange::parse(v.to_str().ok()?));
-                remote(*audio, asked, watch).await
-            }
-        }
-    }
-
-    /// Forward a body's pieces while telling `watch` how many bytes went by (and why it broke). It
-    /// ends with the body or with the client, whichever goes first, and so does `watch`.
-    fn watched<T: AsRef<[u8]> + Send + 'static>(
-        mut rx: tokio::sync::mpsc::Receiver<std::io::Result<T>>,
-        watch: Option<Watch>,
-    ) -> tokio::sync::mpsc::Receiver<std::io::Result<T>> {
-        let Some(watch) = watch else { return rx };
-        let (tx, out) = tokio::sync::mpsc::channel(16);
-        tokio::spawn(async move {
-            loop {
-                let piece = tokio::select! {
-                    piece = rx.recv() => piece,
-                    () = tx.closed() => return,
-                };
-                let Some(piece) = piece else { return };
-                match &piece {
-                    Ok(bytes) => watch.add(bytes.as_ref().len() as u64),
-                    Err(e) => watch.fail(&e.to_string()),
-                }
-                if tx.send(piece).await.is_err() {
-                    return;
-                }
-            }
-        });
-        out
-    }
-
-    /// A provider's stream as an HTTP answer: 200, or 206 for a `Range` request.
-    async fn remote(audio: StreamAudio, asked: Option<ByteRange>, watch: Option<Watch>) -> Response {
-        let stream = audio.resolved().stream.clone();
-        let o = match audio.open(asked.unwrap_or(ByteRange::WHOLE)).await {
-            Ok(o) => o,
-            Err(FetchError::PastEnd { total }) => {
-                let total = total.map_or_else(|| "*".to_owned(), |t| t.to_string());
-                return (StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{total}"))])
-                    .into_response();
-            }
-            Err(e) => {
-                tracing::warn!(%stream, "the provider's stream did not open: {e}");
-                if let Some(w) = &watch {
-                    w.fail(&e.to_string());
-                }
-                return (StatusCode::BAD_GATEWAY, "the provider did not give the stream").into_response();
-            }
-        };
-        if let Some(w) = &watch {
-            w.fetching(o.total.or_else(|| o.end.map(|e| e.saturating_sub(o.start))));
-        }
-        let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(watched(o.body, watch)));
-        let mut resp = ([(header::CONTENT_TYPE, HeaderValue::from_static(o.content_type))], body).into_response();
-        let headers = resp.headers_mut();
-        headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-        if let Some(end) = o.end {
-            headers.insert(header::CONTENT_LENGTH, HeaderValue::from(end - o.start));
-            if let (Some(_), Some(total)) = (asked, o.total)
-                && let Ok(v) = HeaderValue::from_str(&format!("bytes {}-{}/{total}", o.start, end.saturating_sub(1)))
-            {
-                headers.insert(header::CONTENT_RANGE, v);
-                *resp.status_mut() = StatusCode::PARTIAL_CONTENT;
-            }
-        }
-        resp
-    }
-}
+pub mod http;
 
 #[cfg(test)]
 mod tests {

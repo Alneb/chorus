@@ -22,6 +22,8 @@
 //! library itself: no curation over Subsonic (owner, session 006). `startScan` re-reads the files,
 //! and needs the `curate` scope no Subsonic app has by default.
 
+mod audio;
+mod deciding;
 mod folders;
 mod genres;
 mod ids;
@@ -41,7 +43,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::any;
 use chorus_domain::id::UserId;
 use chorus_domain::rating::{Stars, Target};
@@ -49,7 +51,7 @@ use chorus_domain::time::UnixMs;
 use chorus_services::model::{
     AlbumOrder, AlbumRow, ArtistRow, DeviceRow, Editions, HeardOrder, HeardQuery, Personal, TrackRow, Years,
 };
-use chorus_services::playback::{self, PlaybackError, StreamWish};
+use chorus_services::playback;
 use chorus_services::transcode::Transcoder;
 use chorus_services::{Services, Store};
 use tracing::warn;
@@ -84,7 +86,6 @@ pub struct SubsonicState {
 
 use chorus_services::discover::Discover;
 use chorus_services::listing::{FirstPage, ListKind, ListSort, ListWish, Lists};
-use chorus_services::playback::Media;
 
 impl SubsonicState {
     /// The state over these parts, with an empty per-user marks cache.
@@ -138,6 +139,8 @@ enum Method {
     GetArtistInfo2,
     GetAlbumInfo,
     Stream,
+    GetTranscodeDecision,
+    GetTranscodeStream,
     Download,
     GetCoverArt,
     Scrobble,
@@ -197,6 +200,8 @@ impl Method {
             "getArtistInfo2" => Self::GetArtistInfo2,
             "getAlbumInfo" | "getAlbumInfo2" => Self::GetAlbumInfo,
             "stream" => Self::Stream,
+            "getTranscodeDecision" => Self::GetTranscodeDecision,
+            "getTranscodeStream" => Self::GetTranscodeStream,
             "download" => Self::Download,
             "getCoverArt" => Self::GetCoverArt,
             "scrobble" => Self::Scrobble,
@@ -263,7 +268,11 @@ impl Method {
             | Self::DeletePlaylist
             | Self::SavePlayQueue { .. } => Kind::Personal,
             Self::GetPlaylist | Self::CreatePlaylist | Self::GetPlayQueue { .. } => Kind::PersonalSongs,
-            Self::Stream | Self::Download | Self::GetCoverArt => Kind::Media,
+            Self::Stream
+            | Self::GetTranscodeDecision
+            | Self::GetTranscodeStream
+            | Self::Download
+            | Self::GetCoverArt => Kind::Media,
             Self::Scrobble | Self::ReportPlayback => Kind::Scrobble,
             Self::StartScan | Self::GetScanStatus => Kind::Scans,
         }
@@ -579,8 +588,10 @@ async fn dispatch(
         | Method::DeletePlaylist => {
             playlists::answer(svc, method, p, f, need_device(device, "playlists need a device")?, &st).await?
         }
-        Method::Stream => stream(app, p, req, false, device.map(|d| (d.user.id, d.id))).await?,
-        Method::Download => download(app, p, req, device).await?,
+        Method::Stream => audio::stream(app, p, req, false, device.map(audio::who)).await?,
+        Method::GetTranscodeDecision => deciding::decision(app, p, f, device.map(audio::who), req).await?,
+        Method::GetTranscodeStream => deciding::made(app, p, device.map(audio::who), req).await,
+        Method::Download => audio::download(app, p, req, device).await?,
         Method::GetCoverArt => cover(app, p, device.map(|d| d.user.id), req).await?,
         Method::GetLyricsBySongId => lyrics::by_song_id(svc, device.map(|d| d.user.id), p, f).await?,
         Method::GetLyrics => lyrics::by_name(svc, &app.search, device.map(|d| d.user.id), p, f).await?,
@@ -798,72 +809,6 @@ async fn set_rating(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Resu
     .ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
     svc.per_user().set_rating(user, target, stars).await.map_err(|e| internal(&e))?;
     Ok(())
-}
-
-/// `download` of a song is `stream`'s original; of an album or a playlist, its originals in one ZIP archive.
-async fn download(
-    app: &SubsonicState,
-    p: &Params,
-    req: Request,
-    device: Option<&DeviceRow>,
-) -> Result<Response, SubsonicError> {
-    let who = device.map(|d| (d.user.id, d.id));
-    let user = need_device(device, "a download belongs to a user")?.user.id;
-    let archive = match SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))? {
-        Some(SubsonicId::Album(album)) => app.svc().library().archive(user, album).await,
-        Some(SubsonicId::Playlist(list)) => app.svc().playlists().archive(user, list).await,
-        _ => return stream(app, p, req, true, who).await,
-    };
-    let archive = archive.map_err(playlists::refused)?;
-    Ok(archive.ok_or_else(|| SubsonicError::not_found("file"))?.answer())
-}
-
-/// `stream` (original or transcode, per [`decide`]) and `download` (always the original).
-/// `user`'s copy pin, if any, chooses the copy (the native stream's rule).
-async fn stream(
-    app: &SubsonicState,
-    p: &Params,
-    req: Request,
-    download: bool,
-    who: Option<(chorus_domain::id::UserId, chorus_domain::id::DeviceId)>,
-) -> Result<Response, SubsonicError> {
-    let user = who.map(|w| w.0);
-    let Some(SubsonicId::Track(id)) = SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))?
-    else {
-        return Err(SubsonicError::not_found("song"));
-    };
-    // `download` is always the original file (spec); `stream` may transcode.
-    let wish = StreamWish {
-        format: p.get("format"),
-        max_kbps: p.get("maxBitRate").and_then(|v| v.parse().ok()),
-        offset_secs: p.get("timeOffset").and_then(|v| v.parse().ok()),
-        original_only: download,
-        // Subsonic apps don't say which network they are on: the rules for every network, and
-        // the mobile preset of the stream quality unless the device overrides it (owner, session
-        // 010: a phone app is the usual Subsonic client, so data-saving is the safe guess).
-        network: chorus_domain::copy_rule::Network::Any,
-        preset_network: chorus_domain::copy_rule::Network::Mobile,
-        device: who.map(|w| w.1),
-    };
-    match app
-        .svc()
-        .library()
-        .plan_stream(Media { transcoder: &app.transcoder, discover: &app.discover }, id, user, wish)
-        .await
-    {
-        Ok(planned) => Ok(playback::http::respond(planned, req).await),
-        Err(PlaybackError::NotFound) => Err(SubsonicError::not_found("file")),
-        Err(e) => {
-            warn!(error = %e, "stream failed");
-            if let Some(wait) = e.again_after() {
-                // An audio player reads the status, not a Subsonic error in a 200.
-                let wait = [(axum::http::header::RETRY_AFTER, wait.as_secs().max(1).to_string())];
-                let why = "the service this song streams from can't give it now";
-                return Ok((StatusCode::SERVICE_UNAVAILABLE, wait, why).into_response());
-            }
-            Err(SubsonicError::new(ErrorCode::Generic, "streaming failed; see the server log"))
-        }
-    }
 }
 
 /// `search3` and `search2`: artists, albums and songs, each paged on its own.
