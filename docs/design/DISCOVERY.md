@@ -241,6 +241,9 @@ A saved album without files is under Loved albums, not among the library's album
 A background job looks for streams of the playlist songs that the library lacks, so they play like the others.
 
 - A sure match is taken. For an unsure one the best guess is kept, and clients show it with a "?".
+- A guess needs a reason: a title like the song's, and with it the artist, the album or the length. A title in other
+  words passes when all three of those agree; one in another script, when the artist and the length do. A row without
+  that is no answer, and an old guess goes with it.
 - A pass runs every hour and looks up 40 songs, with 3 s between two.
 - A song that wasn't found is tried again after 14 days, or after a day when not every service answered.
 

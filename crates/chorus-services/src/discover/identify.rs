@@ -10,7 +10,7 @@ use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::stream_match::{
     AliasRelation, AliasSource, Aliases, ArtistBasis, MatchProfile, Offer, OfferKind, Pick, SongOrigin, StreamScore,
-    VersionAgreement, Wanted, rank_versions, rank_with,
+    VersionAgreement, Wanted, could_be, rank_versions, rank_with,
 };
 use chorus_providers::stream::{Kinds, RemoteHit};
 use chorus_store::Store;
@@ -92,12 +92,13 @@ fn agreed(ranked: &[(usize, StreamScore)], offers: &[Offer<'_>]) -> Option<usize
 }
 
 /// The verdict over the rows (playable ones; albums and artists are not asked for). `names`: what else
-/// the artists are called.
+/// the artists are called. A row that has too little in common with the song is no answer ([`could_be`]).
 pub(crate) fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) -> Identified {
     let playable: Vec<&RemoteHit> =
         hits.iter().filter(|h| matches!(h.target, RemoteRef::Track { .. }) && !h.artists.is_empty()).collect();
     let offers: Vec<Offer<'_>> = playable.iter().map(|h| offer(h)).collect();
-    let ranked = rank_with(wanted, &[], &offers, names);
+    let mut ranked = rank_with(wanted, &[], &offers, names);
+    ranked.retain(|(i, s)| could_be(wanted, &offers[*i], s));
     let sure = ranked.iter().find(|(_, s)| s.pick(MatchProfile::Stream) == Pick::Take).map(|(i, _)| *i);
     // Without a length to compare, a same-titled other recording can't be told apart, unless there is none.
     let sure = match wanted.duration_ms {
@@ -264,6 +265,17 @@ mod tests {
             ..row("Radiohead - Karma Police", "some fan", 264_000, RecordingVersion::Original)
         };
         assert!(matches!(judged(&[upload]), Identified::Unsure { .. }), "an upload says too little");
+    }
+
+    /// A search answers with something for any words: another song is no guess for one no service has.
+    #[test]
+    fn rows_that_have_nothing_of_the_song_are_no_answer() {
+        let other = row("Trip Trip Trip", "Some Band", 263_000, RecordingVersion::Original);
+        let same_people = row("Creep", "Radiohead", 238_000, RecordingVersion::Original);
+        assert_eq!(
+            judge(&WANTED, &Aliases::default(), &[other, same_people]),
+            Identified::NotFound(NotFound::NoResult)
+        );
     }
 
     /// "少年の朝の歌" by 平野義久 (2026-12-22): the service writes the artist in Latin letters.

@@ -153,7 +153,8 @@ impl Store {
             .collect())
     }
 
-    /// Remember a stream lookup for an entry (see [`Self::entries_to_look_up`]).
+    /// Remember a stream lookup for an entry (see [`Self::entries_to_look_up`]). When nothing has its song, the
+    /// guess of before goes.
     pub async fn note_entry_lookup(&self, entry: PlaylistEntryId, at: UnixMs, outcome: StreamLookup) -> Result<()> {
         let (e, t, outcome) = (entry.raw(), at.0, outcome.as_str());
         let mut tx = self.write().await?;
@@ -166,6 +167,9 @@ impl Store {
         )
         .execute(tx.conn())
         .await?;
+        sqlx::query!("DELETE FROM entry_guess WHERE entry_id = ?1 AND ?2 = 'no_result'", e, outcome)
+            .execute(tx.conn())
+            .await?;
         tx.commit().await?;
         Ok(())
     }
@@ -551,6 +555,16 @@ mod tests {
         let row = &w.store.playlists(w.owner).await.unwrap()[0];
         assert_eq!((row.entries, row.unresolved), (1, 1));
         assert_eq!(w.store.unmatched_entries(None, 10).await.unwrap(), vec![(ids[0], hints)]);
+
+        let guess = crate::KeptGuess { recording: w.recs[1], others: "[]".into() };
+        let mut tx = w.store.write().await.unwrap();
+        tx.keep_entry_guess(ids[0], &guess).await.unwrap();
+        tx.commit().await.unwrap();
+        for (outcome, kept) in [(StreamLookup::Unsure, 1), (StreamLookup::Failed, 1), (StreamLookup::NoResult, 0)] {
+            w.store.note_entry_lookup(ids[0], UnixMs(1), outcome).await.unwrap();
+            let guesses = w.store.entry_guesses(&ids).await.unwrap();
+            assert_eq!(guesses.len(), kept, "{outcome:?}: a guess goes once nothing has the song");
+        }
 
         let mut tx = w.store.write().await.unwrap();
         assert!(tx.set_entry_match(ids[0], EntryMatch::Resolved(w.recs[2])).await.unwrap());
