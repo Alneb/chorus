@@ -157,8 +157,8 @@
           {#if items.length > 0}<button type="button" class="change" aria-haspopup="menu" onclick={(e) => { menu.open(e, items, "Lyrics"); }}>Change the lyrics…</button>{/if}
           {#if adjusting === track.recording && v.content.type === "synced"}
             <div class="timing" role="group" aria-label="When the words come">
-              <button type="button" class="quiet small" onclick={() => { say(all, v, v.offset_ms + 250, v.first === true); }}>Sooner</button>
               <span class="figures" aria-live="polite">{moved(v.offset_ms)}</span>
+              <button type="button" class="quiet small" onclick={() => { say(all, v, v.offset_ms + 250, v.first === true); }}>Sooner</button>
               <button type="button" class="quiet small" onclick={() => { say(all, v, v.offset_ms - 250, v.first === true); }}>Later</button>
               <button type="button" class="go" onclick={() => { adjusting = undefined; }}>Done</button>
             </div>
@@ -238,6 +238,7 @@
     position: sticky;
     bottom: 8px;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     padding: 8px;
@@ -248,8 +249,11 @@
     font-size: var(--size-text);
   }
   .timing span {
-    flex: 1;
+    flex: 1 0 100%;
     text-align: center;
+  }
+  .timing .go {
+    margin-left: auto;
   }
   .plain p {
     user-select: text;
