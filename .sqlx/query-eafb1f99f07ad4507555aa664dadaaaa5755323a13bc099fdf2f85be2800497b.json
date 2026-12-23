@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT e.id AS \"id!: i64\" FROM release r\n               JOIN release e ON e.release_group_id = r.release_group_id AND e.id <> r.id AND e.hidden = 0\n               JOIN release_group g ON g.id = r.release_group_id\n               WHERE r.id = ? ORDER BY (e.id IS g.default_release_id) DESC, e.owned DESC, e.id LIMIT 12",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "eafb1f99f07ad4507555aa664dadaaaa5755323a13bc099fdf2f85be2800497b"
+}

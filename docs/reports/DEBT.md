@@ -17,7 +17,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Web features the Kotlin app lacks (in full or in part) | 0 | 0 | docs/design/ANDROID.md §10, measured by docs/scripts/android_parity.py (docs/reports/ANDROID-PARITY.md) |
 | Files doing several unrelated jobs (cohesion split candidates) | 10 | 10 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/reports/COHESION.md) |
-| Copied blocks in production code (jscpd clones) | 52 | 52 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
+| Copied blocks in production code (jscpd clones) | 49 | 49 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 11 | 11 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 45 | 45 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
@@ -102,8 +102,8 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-services/src/lyrics_fetch.rs:258 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit.rs:468 clippy::too_many_arguments`
 - `crates/chorus-store/src/lib.rs:359 clippy::unwrap_used, clippy::missing_panics_doc`
-- `crates/chorus-store/src/merge.rs:1361 clippy::too_many_lines`
-- `crates/chorus-store/src/separate.rs:344 clippy::too_many_arguments`
+- `crates/chorus-store/src/merge.rs:1366 clippy::too_many_lines`
+- `crates/chorus-store/src/separate.rs:343 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
 - `crates/chorus-tui/src/app.rs:834 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
 - `crates/chorus-tui/src/art.rs:269 deprecated`
@@ -208,7 +208,7 @@ None.
 
 - `crates/chorus-store/src/catalog.rs 1320 lines`
 - `crates/chorus-store/src/library.rs 1733 lines`
-- `crates/chorus-store/src/merge.rs 1552 lines`
+- `crates/chorus-store/src/merge.rs 1557 lines`
 - `crates/chorus-store/src/scrobble.rs 1442 lines`
 - `crates/chorus-tui/src/app.rs 1851 lines`
 
@@ -304,7 +304,7 @@ None.
 ### Files doing several unrelated jobs (cohesion split candidates) (10)
 
 - `crates/chorus-tui/src/app.rs 1851 lines, 2 big groups, z = 3.8`
-- `crates/chorus-store/src/merge.rs 1552 lines, 4 big groups, z = 2.5`
+- `crates/chorus-store/src/merge.rs 1557 lines, 4 big groups, z = 2.7`
 - `crates/chorus-client-core/src/audio/engine.rs 906 lines, 4 big groups, z = 16.3`
 - `crates/chorus-client-core/src/player.rs 887 lines, 3 big groups, z = 3.1`
 - `crates/chorus-services/src/scrobble/tests.rs 738 lines, 2 big groups, z = 6.6`
@@ -314,7 +314,7 @@ None.
 - `crates/chorus-lb/src/audioscrobbler.rs 453 lines, 2 big groups, z = 4.5`
 - `crates/chorus-domain/src/queue/tests.rs 446 lines, 2 big groups, z = 2.6`
 
-### Copied blocks in production code (jscpd clones) (52)
+### Copied blocks in production code (jscpd clones) (49)
 
 | File | Count |
 |---|---:|
@@ -322,7 +322,6 @@ None.
 | `crates/chorus-store/src/catalog.rs` | 3 |
 | `crates/chorus-api/src/moves.rs` | 2 |
 | `crates/chorus-store/src/browse.rs` | 2 |
-| `crates/chorus-store/src/merge.rs` | 2 |
 | `crates/chorus-api/src/status.rs` | 2 |
 | `crates/chorus-api/src/whole.rs` | 2 |
 | `crates/chorus-perf/src/main.rs` | 2 |
@@ -330,13 +329,13 @@ None.
 | `crates/chorus-client-core/src/journal.rs` | 1 |
 | `web/src/pages/Artist.svelte` | 1 |
 | `crates/chorus-client-core/src/cover.rs` | 1 |
-| `crates/chorus-store/src/album_list.rs` | 1 |
 | `crates/chorus-store/src/journal/sides.rs` | 1 |
 | `crates/chorus-metadata-sources/src/coverart.rs` | 1 |
 | `crates/chorus-services/src/playlist_files/jspf.rs` | 1 |
 | `crates/chorus-api/src/lyrics.rs` | 1 |
 | `crates/chorus-client-core/src/mirror/doc.rs` | 1 |
 | `crates/chorus-store/src/claim.rs` | 1 |
+| `crates/chorus-store/src/merge.rs` | 1 |
 | `crates/chorus-api/src/curation.rs` | 1 |
 | `crates/chorus-api/src/likes.rs` | 1 |
 | `crates/chorus-auth/src/lib.rs` | 1 |
@@ -356,7 +355,6 @@ None.
 | `crates/chorus-store/src/mark.rs` | 1 |
 | `crates/chorus-store/src/versions.rs` | 1 |
 | `docs/scripts/debt.py` | 1 |
-| `web/src/lib/ui/tidy/MoveFiles.svelte` | 1 |
 
 <details><summary>every location</summary>
 
@@ -364,7 +362,6 @@ None.
 - `crates/chorus-client-core/src/journal.rs:235-249 = crates/chorus-metadata/src/rules/mod.rs:182-196 (15 lines)`
 - `web/src/pages/Artist.svelte:118-130 = web/src/pages/FoundArtist.svelte:84-96 (13 lines)`
 - `crates/chorus-client-core/src/cover.rs:406-416 = crates/chorus-services/src/art.rs:552-562 (11 lines)`
-- `crates/chorus-store/src/album_list.rs:429-439 = crates/chorus-store/src/remote.rs:111-121 (11 lines)`
 - `crates/chorus-store/src/journal/sides.rs:95-105 = crates/chorus-store/src/journal/sides.rs:142-152 (11 lines)`
 - `crates/chorus-api/src/per_user.rs:292-300 = crates/chorus-api/src/per_user.rs:309-317 (9 lines)`
 - `crates/chorus-metadata-sources/src/coverart.rs:9-17 = crates/chorus-metadata-sources/src/fanart.rs:6-13 (9 lines)`
@@ -375,7 +372,7 @@ None.
 - `crates/chorus-store/src/browse.rs:470-477 = crates/chorus-store/src/browse.rs:499-506 (8 lines)`
 - `crates/chorus-store/src/catalog.rs:197-204 = crates/chorus-wire/src/catalog.rs:251-258 (8 lines)`
 - `crates/chorus-store/src/claim.rs:519-526 = crates/chorus-store/src/source_link.rs:714-721 (8 lines)`
-- `crates/chorus-store/src/merge.rs:1143-1150 = crates/chorus-store/src/merge.rs:1178-1185 (8 lines)`
+- `crates/chorus-store/src/merge.rs:1148-1155 = crates/chorus-store/src/merge.rs:1183-1190 (8 lines)`
 - `crates/chorus-api/src/curation.rs:9-15 = crates/chorus-api/src/playlists.rs:12-18 (7 lines)`
 - `crates/chorus-api/src/likes.rs:10-16 = crates/chorus-api/src/links.rs:17-23 (7 lines)`
 - `crates/chorus-api/src/per_user.rs:150-156 = crates/chorus-api/src/per_user.rs:165-171 (7 lines)`
@@ -385,7 +382,6 @@ None.
 - `crates/chorus-services/src/scrobble/links.rs:111-117 = crates/chorus-services/src/scrobble/links.rs:143-149 (7 lines)`
 - `crates/chorus-store/src/catalog.rs:644-650 = crates/chorus-store/src/catalog.rs:853-859 (7 lines)`
 - `crates/chorus-store/src/catalog.rs:711-717 = crates/chorus-store/src/catalog.rs:974-980 (7 lines)`
-- `crates/chorus-store/src/merge.rs:1091-1097 = crates/chorus-store/src/separate.rs:428-434 (7 lines)`
 - `crates/chorus-api/src/accounts.rs:48-53 = crates/chorus-api/src/accounts.rs:80-85 (6 lines)`
 - `crates/chorus-api/src/genres.rs:96-101 = crates/chorus-api/src/genres.rs:111-116 (6 lines)`
 - `crates/chorus-api/src/moves.rs:147-152 = crates/chorus-api/src/tag_writes.rs:140-145 (6 lines)`
@@ -411,7 +407,6 @@ None.
 - `crates/chorus-store/src/mark.rs:247-252 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
 - `crates/chorus-store/src/versions.rs:213-218 = crates/chorus-store/src/versions.rs:226-231 (6 lines)`
 - `docs/scripts/debt.py:357-362 = docs/scripts/gaps.py:431-436 (6 lines)`
-- `web/src/lib/ui/tidy/MoveFiles.svelte:122-127 = web/src/lib/ui/tidy/WriteTags.svelte:97-102 (6 lines)`
 
 </details>
 

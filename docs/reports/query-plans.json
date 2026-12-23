@@ -787,6 +787,12 @@
   ],
   "query": "SELECT c.provider AS \"provider!: String\", c.provider_ref AS \"key!: String\", t.title, t.recording_id AS \"recording!: i64\", ifnull(t.duration_ms, c.duration_ms) AS \"duration: i64\" FROM track t JOIN release r ON r.id = t.release_id AND r.owned = 0 JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1 JOIN copy c ON c.id = (SELECT o.id FROM copy o WHERE o.track_id = t.id AND o.kind = 'remote' AND o.playable = 1 ORDER BY o.pick_rank DESC, o.id LIMIT 1) WHERE t.credit_id IN ( SELECT p.credit_id FROM artist_alias a JOIN artist_credit_part p ON p.artist_id = a.artist_id WHERE a.key = ?) AND lower(n.text) = lower(t.title) ORDER BY t.id"
  },
+ "aac391269ed8": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT e.id AS \"id!: i64\" FROM release r JOIN release e ON e.release_group_id = r.release_group_id AND e.id <> r.id AND e.hidden = 0 JOIN release_group g ON g.id = r.release_group_id WHERE r.id = ? ORDER BY (e.id IS g.default_release_id) DESC, e.owned DESC, e.id LIMIT 12"
+ },
  "aade5eb64178": {
   "plan": [
    "sort"
