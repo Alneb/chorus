@@ -63,7 +63,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | The whole library shuffled, as ids, for a queue as long as the library | `shuffled` | n/a (`getRandomSongs` answers songs) | `shuffled` | n/a (`PlayMix` draws its own) | `Home`, `Songs`, `Genre` | |
 | A sorted library as ids, so a song played from it queues the whole list | `track_ids` | n/a (a client pages through `search3` or an album list) | `track_ids` | n/a (it queues from its mirror) | `Songs` | |
 | Many reads in one request | `batch` | n/a (Subsonic has no such call) | n/a (it reads its mirror; the app passes the web page's own through) | n/a (it reads the mirror) | n/a (no page of its own: every page reads through it) | |
-| Browse by genre | `genres`, `genre_tracks`, `genre_albums` | `getGenres`, `getSongsByGenre`, `getAlbumList2` | `genres`, `genre_tracks`, `genre_albums`, `genre_line` | `Genres`, `PlayMix` | `Genres`, `Genre` | G-200 |
+| Browse by genre | `genres`, `genre_tracks`, `genre_albums`, `genre_index` | `getGenres`, `getSongsByGenre`, `getAlbumList2` | `genres`, `genre_tracks`, `genre_albums`, `genre_line` | `Genres`, `PlayMix` | `Genres`, `Genre` | G-200 |
 | Browse by composer (the files' tags) | `composers`, `composer_tracks` | n/a (no such call) | `composers`, `composer_tracks`, `composer_line` | `Composers` | `Genres`, `Genre` | G-119 |
 | Browse by year and decade | `album_years`, `albums` | `getAlbumList2`, `getAlbumList` | `album_years`, `arranged` | `Sort`, `view:Library` | `Grid` | G-120 |
 | Search the library | `search` | `search3`, `search2`, `search` | `search`, `server_hits` | `Search`, `view:Search` | `Search` | G-200 |

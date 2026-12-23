@@ -12,6 +12,7 @@ _M1, session 001 (2026-12-08). Auth is in [AUTH.md](AUTH.md); playback rules in 
 | `GET /api/library/tracks?offset&limit` or `?after&limit` | library | `Page<TrackDto>` by id (keyset with `after`; `order` is a 400) |
 | `GET /api/library/albums/{id}` | library | `{album, tracks}` |
 | `GET /api/genres` | library | every genre with its song and album counts ([GENRES](GENRES.md)) |
+| `GET /api/genres/index?version` | library | `{version, genres: [{genre, tracks: [id], albums: [id]}]}`: all of it by ids, for a device that browses genres offline; `genres` is `null` while `version` is the current one |
 | `GET /api/genres/{id}/tracks`, `/albums` | library | a genre's songs or albums, paged (`offset`, `limit`) |
 | `GET /api/library/artists/{id}/info`, `GET /api/library/release-groups/{id}/info` | library | the text, links and (artists) portrait the metadata sources gave, each with its source ([ARTIST-INFO](ARTIST-INFO.md)) |
 | `GET /artist-image/{id}?s&exp&sig` | signed | the portrait that `info` gives the URL of; `size` as for `/cover` |

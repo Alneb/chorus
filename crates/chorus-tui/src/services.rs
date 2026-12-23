@@ -698,12 +698,12 @@ impl Services {
         });
     }
 
-    /// The genres or composers (online only) [G-245, G-119].
+    /// The genres or composers [G-245, G-119].
     pub fn load_genres(&self, kind: GroupKind) {
         let client = self.session.client.clone();
         self.spawn(async move {
             let list = match kind {
-                GroupKind::Genres => client.api().genres().await.map(|l| l.into_iter().map(Into::into).collect()),
+                GroupKind::Genres => client.genres().await.map(|l| l.into_iter().map(Into::into).collect()),
                 GroupKind::Composers => client.composers().await.map(|l| l.into_iter().map(Into::into).collect()),
             };
             Event::Genres(kind, list.map_err(|e| e.to_string()))
@@ -715,7 +715,7 @@ impl Services {
         let client = self.session.client.clone();
         self.spawn(async move {
             let songs = match of {
-                Of::Genre(id) => client.api().genre_tracks(id, 0, PAGE).await,
+                Of::Genre(id) => client.genre_tracks(id, 0, PAGE).await,
                 Of::Composer(id) => client.composer_tracks(id, 0, PAGE).await,
             };
             Event::GenreSongs(of, songs.map(|p| p.items).map_err(|e| e.to_string()))

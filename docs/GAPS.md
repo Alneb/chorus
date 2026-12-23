@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 63 | 8 | 0 | 71 |
 | B: discovery (M8 stream tier) | 30 | 16 | 15 | 61 |
 | C: TUI (rest of M3) | 49 | 10 | 10 | 69 |
-| D: web (M6) | 40 | 9 | 4 | 53 |
+| D: web (M6) | 41 | 8 | 4 | 53 |
 | E: clean and complete (M4 + M5) | 24 | 20 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 12 | 10 | 26 | 48 |
-| **all** | 218 | 73 | 71 | 362 |
+| **all** | 219 | 72 | 71 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 45 | 11 | 5 | 61 |
 | M4 | 26 | 12 | 8 | 46 |
 | M5 | 4 | 9 | 7 | 20 |
-| M6 | 35 | 8 | 5 | 48 |
+| M6 | 36 | 7 | 5 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 28 | 15 | 16 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
@@ -160,7 +160,7 @@ would belong to.
 | G-074 | done | M1 | A | Read-only library mode: one switch, nothing written under the library, playlist import still reads (built session 012; on the admin settings API, a refused sync is a 409) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |
 | G-075 | done | M1 | A | The services refactor: adapters never touch the store, a test forbids it (merged 34ac2bc; chorus-lb behind services bf704dc) | [ROADMAP](ROADMAP.md) |
 | G-076 | done | M3 | A | Test: the TUI depends only on client-core, domain and wire (client-core `tests/tui_deps.rs`, session 012) | [ROADMAP](ROADMAP.md) |
-| G-077 | partial | M3 | A | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 28 operations still get no 2xx from the fixture: `NO_2XX_IN_SWEEP`) | [ROADMAP](ROADMAP.md) |
+| G-077 | partial | M3 | A | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 6 operations still get no 2xx from the fixture: `NO_2XX_IN_SWEEP`) | [ROADMAP](ROADMAP.md) |
 | G-078 | done | M3 | A | The offline plan (what works offline, what doesn't), enforced by a test (CLIENT-CORE.md §The offline plan, session 012) | [ROADMAP](ROADMAP.md), [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-079 | done | M3 | C | The TUI redesign: cover column, accent from the cover, borderless, player bar, popups, touch (merged 319253c, session 012); what is left is the Now view and help rework (G-222) | [ROADMAP](ROADMAP.md) |
 | G-080 | done | M2 | A | Q3: forwarding imported listens is opt-in per import **Built (2026-12-22):** `forward=true`, `chorusd import --forward`, and a checkbox beside the web's import | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
@@ -381,7 +381,7 @@ would belong to.
 | G-363 | done | M4 | B | `hidden` means two things in the schema: what a person hid, and what isn't in the library's lists (streams not kept, files gone). Split them, so that a song whose file is gone stays a song and plays from a provider (owner, 2026-12-13) | [DISCOVERY](design/DISCOVERY.md) |
 | G-330 | partial | M4 | E | Genres from the other sources: the catalogue's artist genres, ListenBrainz, Last.fm, Discogs and Bandcamp tags as `genre` claims, each kept apart **Built (2026-12-22, never run on a real library):** ListenBrainz (artists, albums, songs) and the catalogue (artists). Discogs' API may not be kept, so only its CC0 dumps could. Left: Last.fm, Bandcamp | [GENRES](design/GENRES.md) |
 | G-331 | missing | M4 | E | Curating genres: rename, hide and merge genres, MusicBrainz's genre tree with its ids, `map_genre` reviews, and a person's own tags | [GENRES](design/GENRES.md) |
-| G-332 | partial | M6 | D | Genres offline: the mirror holds none, so an offline client can't browse by genre. **2026-12-22:** composers are browsed offline, from the songs' credits. Left: genres, which need a field on the recording's page | [GENRES](design/GENRES.md) |
+| G-332 | done | M6 | D | Genres offline: the mirror holds none, so an offline client can't browse by genre. **2026-12-22:** composers are browsed offline, from the songs' credits. **2026-12-23:** genres too, from one index the client keeps (`GET /api/genres/index`) | [GENRES](design/GENRES.md) |
 | G-333 | done | M4 | E | Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)` without image URLs: they need a signed address an app can fetch without credentials **Done (2026-12-22):** `getArtistInfo(2)` and `getAlbumInfo(2)` name three sizes as signed addresses | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-334 | done | M4 | F | Kept source records older than 30 days are refreshed only when something asks for them; no pass walks the old ones **Done (2026-12-22):** `match_pass` with nothing new to ask reads again up to 10 linked records older than 90 days, the oldest first (`records_older`) | [ARTIST-INFO](design/ARTIST-INFO.md) |
 | G-335 | done | M4 | F | An artist's own picture: read `artist.jpg` in their folder, and let a person choose or upload a picture for an artist or album **Done (2026-12-22):** `artist.jpg` in the artist's folder, or a picture chosen on the web's edit page (`art/portraits.rs`). An album's cover stays its file's | [COVER-ART](design/COVER-ART.md) |

@@ -444,6 +444,7 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `random_tracks` | `GET /api/library/random-tracks` | online | `random_tracks` |
 | `mix_around` | `GET /api/library/mix-around` | online | `mix_around` |
 | `genres` | `GET /api/genres` | online | `genres` |
+| `genre_index` | `GET /api/genres/index` | online | `genre_index` |
 | `genre_tracks` | `GET /api/genres/{id}/tracks` | online | `genre_tracks` |
 | `genre_albums` | `GET /api/genres/{id}/albums` | online | `genre_albums` |
 | `composers` | `GET /api/composers` | online | `composers` |

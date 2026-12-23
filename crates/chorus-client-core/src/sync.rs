@@ -317,6 +317,11 @@ impl Place {
     }
 }
 
+/// How often the genres are asked for: the sources that name them are read slowly, over days.
+const GENRES_EVERY_MS: i64 = 24 * 60 * 60 * 1000;
+/// The same after a pass that brought something.
+const GENRES_AFTER_CHANGES_MS: i64 = 60 * 60 * 1000;
+
 /// Keeps one mirror in step with one server.
 #[derive(Debug, Clone)]
 pub struct SyncEngine {
@@ -474,7 +479,28 @@ impl SyncEngine {
         tx.set_synced_at(crate::writes::now().0).await?;
         tx.set_server_id(server.as_deref()).await?;
         tx.commit().await?;
+        self.keep_genres(&report).await?;
         Ok(report)
+    }
+
+    /// Ask which songs have which genre, when it is time: no change says that a genre moved. After a `pass`
+    /// that brought something new songs may wait for theirs. A failure is the next pass's to make good.
+    async fn keep_genres(&self, pass: &PassReport) -> Result<(), MirrorError> {
+        let now = crate::writes::now().0;
+        let held = self.mirror.genres_asked().await?;
+        let every = if pass.snapshot || pass.refetched > 0 { GENRES_AFTER_CHANGES_MS } else { GENRES_EVERY_MS };
+        if held.as_ref().is_some_and(|(at, _)| (0..every).contains(&(now - at))) {
+            return Ok(());
+        }
+        match self.api.genre_index(held.and_then(|(_, version)| version).as_deref()).await {
+            Ok(told) => self.mirror.put_genres(Some(&told), now).await,
+            // A server from before it, or a guest's account.
+            Err(f) if f.is_not_found() || f.is_closed() => self.mirror.put_genres(None, now).await,
+            Err(f) => {
+                debug!(error = %f, "sync: the genres didn't come; the next pass asks again");
+                Ok(())
+            }
+        }
     }
 
     /// Keep where merged ids went: a snapshot holds only what is there, and says nothing of them.

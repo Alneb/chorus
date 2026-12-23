@@ -360,6 +360,12 @@ async fn a_genre_lists_its_songs_and_albums(app: &axum::Router, key: &str) {
     let id = genres[0]["id"].as_str().unwrap().to_owned();
     assert_eq!(read(format!("/api/genres/{id}/tracks")).await["items"][0]["title"], "Odessa");
     assert_eq!(read(format!("/api/genres/{id}/albums?limit=1")).await["items"][0]["name"], "Swim");
+    let index = read("/api/genres/index".into()).await;
+    let one = &index["genres"][0];
+    assert_eq!((&one["genre"], one["tracks"].as_array().map(Vec::len)), (&genres[0], Some(1)), "{index}");
+    let version = index["version"].as_str().unwrap();
+    let same = read(format!("/api/genres/index?version={version}")).await;
+    assert_eq!((&same["version"], &same["genres"]), (&index["version"], &Value::Null), "nothing new, nothing sent");
     let mix = read(format!("/api/library/random-tracks?genre={id}")).await;
     assert_eq!(mix["items"].as_array().map(Vec::len), Some(1));
     let unknown = chorus_domain::id::GenreUid::from_u128(0x7e57_0009);

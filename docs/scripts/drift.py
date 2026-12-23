@@ -51,7 +51,7 @@ NOT_WEB = {
     **dict.fromkeys(["oidc_login", "oidc_callback"], "a link the browser follows"),
     **dict.fromkeys(["device_approve", "device_deny"], "Pair.svelte chooses between the two paths"),
     **dict.fromkeys(["snapshot_artists", "snapshot_recording_copies", "snapshot_recordings", "snapshot_release_groups",
-                     "snapshot_releases"], "the apps' offline copy of the library"),
+                     "snapshot_releases", "genre_index"], "the apps' offline copy of the library"),
     **dict.fromkeys(["get_review", "decide_review"], "Tidy up reads the list and decides in batches"),
     "copy_pins": "a song's page carries its own pin", "list_release_groups": "the grids read the albums list",
     "random_tracks": "the web shuffles the whole library itself",

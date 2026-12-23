@@ -4,7 +4,7 @@
 //! player bar names its song with one, and the album and artist pages are built on them.
 //!
 //! **Not [`crate::reads::Reads`]:** those are mirrored answers, equal to the server's. These are
-//! derived (and so are a search's answer, `/api/search`, and the composers), and say less: no loudness, the codec only when the copy is known, URLs unsigned (a
+//! derived (and so are a search's answer, `/api/search`, the composers and the genres' songs), and say less: no loudness, the codec only when the copy is known, URLs unsigned (a
 //! player takes its sound from [`crate::offline`], the app its covers from [`crate::cover`]).
 
 use std::collections::HashMap;
@@ -23,7 +23,9 @@ use crate::mirror::{DocKey, DocKind, Mirror};
 use crate::reads::{Answer, Query, ReadError, ReadResult, Reads, json, page_size};
 
 mod composers;
+mod genres;
 pub use composers::{composer_tracks, composers};
+pub use genres::{genre_albums, genre_tracks, genres};
 
 /// A flat GET answered from the mirror; `None` for a route or a query this can't answer.
 pub async fn answer(mirror: &Mirror, path_and_query: &str) -> Option<Answer> {
@@ -34,13 +36,8 @@ pub async fn answer(mirror: &Mirror, path_and_query: &str) -> Option<Answer> {
         let limit = query.number("limit").ok()?.unwrap_or(SEARCHED);
         return Some(json(search(mirror, &decoded(query.get("q")?)?, limit).await));
     }
-    match segments.as_slice() {
-        ["api", "composers"] => return Some(json(composers(mirror).await)),
-        ["api", "composers", id, "tracks"] if query.only(&["offset", "limit"]) => {
-            let (offset, limit) = (query.number("offset").ok()?.unwrap_or(0), query.number("limit").ok()?);
-            return Some(json(composer_tracks(mirror, id.parse().ok()?, offset, limit).await));
-        }
-        _ => {}
+    if let ["api", by @ ("genres" | "composers"), rest @ ..] = segments.as_slice() {
+        return grouped(mirror, by, rest, &query).await;
     }
     let ["api", "library", rest @ ..] = segments.as_slice() else { return None };
     Some(match rest {
@@ -54,6 +51,28 @@ pub async fn answer(mirror: &Mirror, path_and_query: &str) -> Option<Answer> {
         ["artists"] if query.only(&["offset", "limit"]) => {
             json(artists(mirror, query.number("offset").ok()?.unwrap_or(0), query.number("limit").ok()?).await)
         }
+        _ => return None,
+    })
+}
+
+/// The genres or composers, and what one of them has.
+async fn grouped(mirror: &Mirror, by: &str, rest: &[&str], query: &Query<'_>) -> Option<Answer> {
+    // Not told of any genre yet: as without a mirror.
+    if by == "genres" && matches!(mirror.genres().await, Ok(None)) {
+        return None;
+    }
+    let [id, what] = rest else {
+        let list = rest.is_empty().then_some(by)?;
+        return Some(if list == "genres" { json(genres(mirror).await) } else { json(composers(mirror).await) });
+    };
+    if !query.only(&["offset", "limit"]) {
+        return None;
+    }
+    let (offset, limit) = (query.number("offset").ok()?.unwrap_or(0), query.number("limit").ok()?);
+    Some(match (by, *what) {
+        ("genres", "tracks") => json(genre_tracks(mirror, id.parse().ok()?, offset, limit).await),
+        ("genres", "albums") => json(genre_albums(mirror, id.parse().ok()?, offset, limit).await),
+        ("composers", "tracks") => json(composer_tracks(mirror, id.parse().ok()?, offset, limit).await),
         _ => return None,
     })
 }
