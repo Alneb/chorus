@@ -53,6 +53,8 @@ struct Shared {
     gain: AtomicU32,
     /// Bumped by load, seek and stop: the renderer drops older audio.
     generation: AtomicU64,
+    /// The one the worker is at: an older one means a command waits for it.
+    handled: AtomicU64,
     /// The newest generation with its head start in the ring: the renderer begins none before.
     ready: AtomicU64,
     /// The renderer's position (ms in its current load), valid when `pos_generation` is current.
@@ -62,6 +64,13 @@ struct Shared {
     pos_load: AtomicU64,
     /// Frames the renderer had to fill with silence while a track was playing (diagnostics).
     underrun_frames: AtomicU64,
+}
+
+impl Shared {
+    /// A load, a seek or a stop waits for the worker: what it is at is of no use any more.
+    fn overtaken(&self) -> bool {
+        self.generation.load(Ordering::Acquire) != self.handled.load(Ordering::Acquire)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -420,7 +429,9 @@ impl Worker {
         loop {
             self.forward_notes();
             let decoding = self.current.as_ref().is_some_and(|t| !t.done);
-            let busy = (decoding || self.staged_from < self.staged.len()) && self.samples.slots() > 0;
+            let busy = (decoding || self.staged_from < self.staged.len())
+                && self.samples.slots() > 0
+                && !self.shared.overtaken();
             let cmd = if busy {
                 self.cmds.try_recv().ok()
             } else {
@@ -501,7 +512,9 @@ impl Worker {
     }
 
     fn seek(&mut self, to: Position) {
-        self.undo_switch_if_unheard();
+        if !self.undo_switch_if_unheard() {
+            return;
+        }
         let Some(mut t) = self.current.take() else { return };
         match t.decoder.seek(to).and_then(|()| self.conformer_for(&t.decoder)) {
             Ok(c) => {
@@ -510,19 +523,21 @@ impl Worker {
                 self.mark(t.load, MarkKind::Start { start_ms: to.0, announce: false });
                 self.current = Some(t);
             }
+            // The next command needs it.
+            Err(_) if self.shared.overtaken() => self.current = Some(t),
             Err(e) => self.fail(t.load, to, &e),
         }
     }
 
     /// The renderer is still in the track before a gapless switch: make it current again and the
-    /// next one a preload from its start (both were flushed).
-    fn undo_switch_if_unheard(&mut self) {
+    /// next one a preload from its start (both were flushed). `false`: called away before it was done.
+    fn undo_switch_if_unheard(&mut self) -> bool {
         let heard = self.shared.pos_load.load(Ordering::Acquire);
         if self.previous.as_ref().is_none_or(|p| p.load.0 != heard) {
             self.previous = None;
-            return;
+            return true;
         }
-        let Some(prev) = self.previous.take() else { return };
+        let Some(prev) = self.previous.take() else { return true };
         // The next one may be gone already (it broke at its first bytes): the one that is heard still counts.
         if let Some(mut next) = self.current.replace(prev) {
             match next.decoder.seek(Position(0)).and_then(|()| self.conformer_for(&next.decoder)) {
@@ -531,15 +546,21 @@ impl Worker {
                     next.done = false;
                     self.next = Some((next.load, Some(next)));
                 }
+                Err(_) if self.shared.overtaken() => {
+                    self.previous = self.current.replace(next);
+                    return false;
+                }
                 Err(e) => self.fail(next.load, Position(0), &e),
             }
         }
+        true
     }
 
     fn open(&self, load: LoadId, source: Source) {
         let tx = self.cmd_tx.clone();
+        let shared = self.shared.clone();
         let spawned = std::thread::Builder::new().name("chorus-audio-open".into()).spawn(move || {
-            let result = source::open(&source);
+            let result = source::open(&source, Arc::new(move || shared.overtaken()));
             let _ = tx.send(Cmd::Opened { load, result });
         });
         if let Err(e) = spawned {
@@ -549,18 +570,25 @@ impl Worker {
 
     fn opened(&mut self, load: LoadId, result: Result<TrackDecoder, DecodeError>) {
         if let Some(Opening { start, announce, .. }) = self.opening.filter(|o| o.load == load) {
-            self.opening = None;
-            let track = result.and_then(|mut decoder| {
-                if start.0 > 0 {
-                    decoder.seek(start)?;
+            let mut decoder = match result {
+                Ok(d) => d,
+                Err(e) => {
+                    self.opening = None;
+                    self.fail(load, start, &e);
+                    return;
                 }
-                let conformer = self.conformer_for(&decoder)?;
-                Ok(Track { load, decoder, conformer, done: false })
-            });
-            match track {
-                Ok(t) => {
+            };
+            let sought = if start.0 > 0 { decoder.seek(start) } else { Ok(()) };
+            if self.shared.overtaken() {
+                // Again behind the command that waits: a seek only changes where this load starts.
+                let _ = self.cmd_tx.send(Cmd::Opened { load, result: Ok(decoder) });
+                return;
+            }
+            self.opening = None;
+            match sought.and_then(|()| self.conformer_for(&decoder)) {
+                Ok(conformer) => {
                     self.mark(load, MarkKind::Start { start_ms: start.0, announce });
-                    self.current = Some(t);
+                    self.current = Some(Track { load, decoder, conformer, done: false });
                 }
                 Err(e) => self.fail(load, start, &e),
             }
@@ -596,6 +624,7 @@ impl Worker {
         self.stretch.clear();
         self.stretch.set_speed(self.chain.speed());
         self.generation = generation;
+        self.shared.handled.store(generation, Ordering::Release);
         self.starting = None;
     }
 
@@ -639,6 +668,8 @@ impl Worker {
         let block = match t.decoder.next_block() {
             Ok(Some(block)) => t.conformer.push(block).map(|s| (s.to_vec(), false)),
             Ok(None) => t.conformer.finish().map(|s| (s.to_vec(), true)),
+            // A read given up for the command that waits, which may still need the track.
+            Err(_) if self.shared.overtaken() => return,
             Err(e) => {
                 self.current = None;
                 let at = self.position();
@@ -746,6 +777,7 @@ pub(crate) fn engine(spec: Spec) -> (Engine, Renderer, UnboundedReceiver<Backend
         playing: AtomicBool::new(false),
         gain: AtomicU32::new(1.0f32.to_bits()),
         generation: AtomicU64::new(0),
+        handled: AtomicU64::new(0),
         ready: AtomicU64::new(0),
         pos_ms: AtomicU64::new(0),
         pos_generation: AtomicU64::new(0),
@@ -888,6 +920,8 @@ impl AudioBackend for Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
+        // It may wait for a stream.
+        self.new_generation(Position(0));
         self.send(Cmd::Shutdown);
         if let Some(w) = self.worker.take() {
             let _ = w.join();
