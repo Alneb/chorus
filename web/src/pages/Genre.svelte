@@ -15,7 +15,7 @@
   const SIZE = 200;
   let tracks: Track[] = $state.raw([]);
   let done = false;
-  let loading = false;
+  let reading: Promise<void> | undefined;
   const page = async (offset: number): Promise<Track[]> => {
     const query = { limit: SIZE, offset };
     return of.page === "genre"
@@ -23,16 +23,21 @@
       : must(await api.GET("/api/composers/{id}/tracks", { params: { path: { id: of.id }, query } })).items;
   };
 
+  async function next(): Promise<void> {
+    const items = await page(tracks.length);
+    tracks = [...tracks, ...items];
+    done = items.length < SIZE;
+  }
+
+  /** The next page; whoever asks while it is read waits for the same one. */
   async function more(): Promise<void> {
-    if (loading || done) return;
-    loading = true;
-    try {
-      const items = await page(tracks.length);
-      tracks = [...tracks, ...items];
-      done = items.length < SIZE;
-    } finally {
-      loading = false;
-    }
+    if (!done) await (reading ??= next().finally(() => (reading = undefined)));
+  }
+
+  /** All of them, also those not read yet. */
+  async function play(): Promise<void> {
+    while (!done) await more();
+    player.play({ kind: "library" }, tracks.map((t) => t.id));
   }
 
   async function mix(genre: Schemas["GenreUid"]): Promise<void> {
@@ -51,7 +56,7 @@
   {#snippet children(g)}
     <PageHead title={g.name.charAt(0).toUpperCase() + g.name.slice(1)}>
       <p class="soft">{count(g.songs, "song")} · {count(g.albums, "album")}</p>
-      {#snippet acts()}<button type="button" class="go" onclick={() => { if (of.page === "genre") notices.attempt(mix(of.id)); else player.play({ kind: "library" }, tracks.map((t) => t.id)); }}><Icon name={of.page === "genre" ? "shuffle" : "play"} />{of.page === "genre" ? "Play a mix" : "Play"}</button>{/snippet}
+      {#snippet acts()}<button type="button" class="go" onclick={() => { notices.attempt(of.page === "genre" ? mix(of.id) : play()); }}><Icon name={of.page === "genre" ? "shuffle" : "play"} />{of.page === "genre" ? "Play a mix" : "Play"}</button>{/snippet}
     </PageHead>
   {/snippet}
 </Load>
