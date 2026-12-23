@@ -17,7 +17,7 @@ void test("how often something was played is said as one says it", () => {
 
 void test("a day to come is named by its date, with the year when it is another one", () => {
   const now = new Date(2026, 11, 23, 12).getTime();
-  assert.equal(date(new Date(2026, 11, 30).getTime(), now), "December 30");
-  assert.equal(date(new Date(2027, 0, 22).getTime(), now), "January 22, 2027");
-  assert.equal(day(new Date(2026, 10, 3).getTime(), now), "November 3");
+  assert.equal(date(new Date(2026, 11, 30).getTime(), now), "30 December");
+  assert.equal(date(new Date(2027, 0, 22).getTime(), now), "22 January 2027");
+  assert.equal(day(new Date(2026, 10, 3).getTime(), now), "3 November");
 });

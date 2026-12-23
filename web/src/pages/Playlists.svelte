@@ -238,6 +238,12 @@
     .over {
       padding: 0 18px 14px;
     }
+    nav,
+    .folders,
+    .none,
+    details {
+      padding-inline: 18px;
+    }
     .roomy {
       display: none;
     }

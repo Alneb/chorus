@@ -22,7 +22,11 @@
   );
 </script>
 
-<LibraryHead page={what}><FindBox bind:words={typed} {what} /><SortBy view={what} /></LibraryHead>
+<LibraryHead page={what} />
+<div class="over">
+  <FindBox bind:words={typed} {what} />
+  <SortBy view={what} />
+</div>
 <Load waiting="Loading…" on={changes.library} load={rows}>
   {#snippet children(all)}
     {@const shown = sorts.arrange(what, all.filter((g) => says(typed, g.name)), (g) => ({ title: g.name, songs: g.songs }))}
@@ -37,6 +41,16 @@
 </Load>
 
 <style>
+  .over {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 0 28px 16px;
+  }
+  .over :global(.find) {
+    flex: 1;
+    max-width: 340px;
+  }
   ul {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -69,6 +83,9 @@
     color: var(--ink-soft);
   }
   @media (max-width: 720px) {
+    .over {
+      padding: 0 18px 14px;
+    }
     ul {
       padding-inline: 18px;
     }

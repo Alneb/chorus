@@ -46,7 +46,7 @@
       <Load load={async () => (standing.guest ? undefined : recording(t.recording))}>
         {#snippet children(r)}
           <dl>
-            {#if r !== undefined}<dt>Rating</dt><dd><Stars of={{ kind: "recording", id: t.recording }} title={t.title} /></dd>{/if}
+            {#if r !== undefined}<dt class="rating">Rating</dt><dd><Stars of={{ kind: "recording", id: t.recording }} title={t.title} /></dd>{/if}
             <dt>Album</dt><dd><To to={albumTo(t.album_id)}>{t.album}</To></dd>
             {#if t.year !== null && t.year !== undefined}<dt>Year</dt><dd>{t.year}</dd>{/if}
             <dt>Plays from</dt><dd><Source streamed={t.streamed} track={t.id} /> {formatFrom(t)}</dd>
@@ -124,6 +124,10 @@
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 9px 16px;
+    align-items: baseline;
+  }
+  .rating {
+    align-self: center;
   }
   .more {
     display: inline-block;

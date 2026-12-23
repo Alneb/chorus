@@ -28,6 +28,8 @@ export function streamLine({ activity, playing, waiting, streamed, provider, buf
     const got = activity.bytes > 0 ? `Fetching ${amount(activity.bytes, activity.total)}` : `Fetching from ${name}`;
     return `${got}${share !== undefined ? ` (${String(share)}%)` : ""}…`;
   }
+  // All of it is here: only the sound still has to begin.
+  if (buffered !== undefined && buffered >= 99.5) return "Starting…";
   if (buffered !== undefined) return `Buffering ${String(Math.round(buffered))}%`;
   return streamed ? `Asking ${name} where the audio is…` : "Buffering…";
 }

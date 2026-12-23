@@ -19,8 +19,8 @@ ListenBrainz is asked to delete it too. Last.fm can't delete plays for other pro
 
 ![Statistics in the web app](../images/statistics.webp)
 
-**Your year** sums up one year, or one month of it: what you played most, and what was **New to you**. In the web app open
-it from the statistics; on Android it has its own tab in **History**. **Share as a picture** makes an image of it.
+**Your year** sums up one year, or one month of it: what you played most, and what was **New to you**. It has
+its own tab in **History**. **Share as a picture** makes an image of it.
 
 ## Songs chorus couldn't place
 A play from an import or another app arrives as a name. When chorus can't tell which song that is, it is listed under

@@ -365,6 +365,9 @@
     .small {
       min-height: 44px;
     }
+    .row .more {
+      width: 44px;
+    }
   }
   .row {
     display: grid;

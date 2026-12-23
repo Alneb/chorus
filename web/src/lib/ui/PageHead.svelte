@@ -109,15 +109,13 @@
       grid-template-columns: 1fr;
       padding: 20px 18px 14px;
     }
+    /* It leaves room for the first songs below (as in the Kotlin app, ui/Covers.kt `headCover`). */
     .picture {
-      --cover-radius: 22px;
+      --cover-radius: 18px;
+      width: 58vw;
     }
-    /* An artist's portrait and a playlist's covers leave room for the songs below; an album's cover is the page. */
     .picture:has(:global(.circle)) {
       width: 46vw;
-    }
-    .picture:has(:global(.covers)) {
-      width: 58vw;
     }
     h1,
     .long {
