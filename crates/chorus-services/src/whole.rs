@@ -58,6 +58,8 @@ use crate::services::Services;
 const PURPOSE: &str = "wanted-song";
 /// How long a page waits for a provider's search when nobody else knows the album.
 const SEARCH_WAIT: Duration = Duration::from_secs(3);
+/// How many mixed albums are asked about in one pass: other programs ask from the same address.
+const PART_AT_ONCE: usize = 5;
 /// How long a page of ours waits for a metadata source. The question goes on after that, and its
 /// answer is there the next time.
 const SOURCE_WAIT: Duration = Duration::from_secs(3);
@@ -437,7 +439,7 @@ impl Whole<'_> {
     /// listing for each at a time; without an answer nothing is changed or remembered.
     pub async fn part_mixed(&self) -> Result<u32> {
         let mut left = 0;
-        for mixed in self.store.mixed_albums().await? {
+        for mixed in self.store.mixed_albums().await?.into_iter().take(PART_AT_ONCE) {
             let Some(found) = self.unasked(&mixed).await? else { continue };
             let done = match found {
                 Some(at) => {
