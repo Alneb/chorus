@@ -101,7 +101,7 @@ pub(crate) async fn may_follow<T: HasUid>(state: &ApiState, caller: &Principal, 
 }
 
 fn guest_track(state: &ApiState, urls: &Urls, at: GuestTrack) -> TrackDto {
-    let GuestTrack { track, recording, release, song } = at;
+    let GuestTrack { track, recording, song } = at;
     let cover = song.picture.and_then(|p| found_path(&state.key, &Picture::provider(song.provider, p)));
     TrackDto {
         id: track,
@@ -110,7 +110,8 @@ fn guest_track(state: &ApiState, urls: &Urls, at: GuestTrack) -> TrackDto {
         title: song.title,
         artist: song.artist,
         artist_id: None,
-        album_id: release,
+        // Not the album it stands on here: two songs of one album of the library would say so.
+        album_id: track.cast(),
         disc: None,
         number: None,
         year: song.year,

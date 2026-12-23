@@ -24,6 +24,12 @@
   ],
   "query": "SELECT a.mbid AS \"mbid!: String\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\" FROM artist_edge e JOIN source_record r ON r.id = e.record_id AND r.kind = 'artist' AND r.source IN ('musicbrainz', 'listenbrainz', 'catalogue') JOIN artist a ON a.mbid = r.external_id AND a.hidden = 0 AND a.owned = 1 JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1 WHERE e.to_mbid = ? GROUP BY a.id ORDER BY MAX(e.share) DESC, al.text LIMIT ?"
  },
+ "0830f0135888": {
+  "plan": [
+   "sort"
+  ],
+  "query": "SELECT g.recording_id AS \"id!: i64\", g.title, g.artist, g.album, g.year, g.duration_ms, g.provider, g.picture, rec.uuid AS \"recording!: String\", t.uuid AS \"track!: String\" FROM json_each(?2) j JOIN guest_song g ON g.recording_id = j.value AND g.user_id = ?1 JOIN user u ON u.id = g.user_id AND u.guest = 1 JOIN recording rec ON rec.id = g.recording_id JOIN track t ON t.id = (SELECT c.track_id FROM copy c WHERE c.recording_id = g.recording_id AND c.playable = 1 AND c.track_id IS NOT NULL AND c.kind IN ('cached', 'remote') ORDER BY c.pick_rank DESC, c.id LIMIT 1)"
+ },
  "08fb5fa2dae1": {
   "plan": [
    "scan artist_alias by an index",
@@ -1254,12 +1260,6 @@
    "scan copy"
   ],
   "query": "UPDATE copy SET kind = 'remote', provider = ?, provider_ref = 'x'"
- },
- "fb02a70d07a6": {
-  "plan": [
-   "sort"
-  ],
-  "query": "SELECT g.recording_id AS \"id!: i64\", g.title, g.artist, g.album, g.year, g.duration_ms, g.provider, g.picture, rec.uuid AS \"recording!: String\", t.uuid AS \"track!: String\", rl.uuid AS \"release!: String\" FROM json_each(?2) j JOIN guest_song g ON g.recording_id = j.value AND g.user_id = ?1 JOIN user u ON u.id = g.user_id AND u.guest = 1 JOIN recording rec ON rec.id = g.recording_id JOIN track t ON t.id = (SELECT c.track_id FROM copy c WHERE c.recording_id = g.recording_id AND c.playable = 1 AND c.track_id IS NOT NULL AND c.kind IN ('cached', 'remote') ORDER BY c.pick_rank DESC, c.id LIMIT 1) JOIN release rl ON rl.id = t.release_id"
  },
  "fd05e5335af1": {
   "plan": [

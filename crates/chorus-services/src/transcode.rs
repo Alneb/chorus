@@ -24,6 +24,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use chorus_domain::audio::{AudioClass, Codec};
+use chorus_domain::stream::ProviderId;
 use thiserror::Error;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::process::{Child, ChildStderr, ChildStdout, Command};
@@ -186,6 +187,8 @@ pub struct Transcoder {
     /// The cache's byte budget, its size kept in memory (`disk_cache::Budget`).
     budget: Arc<disk_cache::Budget>,
     making: Making,
+    /// Held while a file is made [`Self::like_a_stream`]: a player asks for several pieces of a song at once.
+    copying: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Transcoder {
@@ -202,7 +205,7 @@ impl Transcoder {
         let cache_dir = cache_dir.into();
         std::fs::create_dir_all(&cache_dir).map_err(TranscodeError::Cache)?;
         let budget = Arc::new(disk_cache::Budget::new(cache_dir.clone(), budget_bytes, "transcode"));
-        Ok(Self { ffmpeg: ffmpeg.into(), cache_dir, budget, making: Making::default() })
+        Ok(Self { ffmpeg: ffmpeg.into(), cache_dir, budget, making: Making::default(), copying: Arc::default() })
     }
 
     fn cache_path(&self, key: SourceKey<'_>, p: Profile) -> PathBuf {
@@ -235,8 +238,44 @@ impl Transcoder {
     /// Make [`Self::remuxed`].
     pub async fn remux(&self, source: Source<'_>, key: SourceKey<'_>) -> Result<PathBuf, TranscodeError> {
         let entry = self.entry(key, &["remux"], "m4a");
+        self.made(entry, source, &["-c", "copy"], &["-movflags", "+faststart", "-f", "mp4"]).await
+    }
+
+    /// The song of `file` as `provider` would send it, whole: its container, codec and about its bitrate, in
+    /// stereo, with no tag, picture or chapter (design/GUESTS.md §The owner's files). A song takes a few seconds;
+    /// they are made one after another.
+    pub async fn like_a_stream(
+        &self,
+        file: &Path,
+        key: SourceKey<'_>,
+        provider: ProviderId,
+    ) -> Result<PathBuf, TranscodeError> {
+        let container = provider.container();
+        let entry = self.entry(key, &["stream"], container);
+        let _alone = self.copying.lock().await;
+        if let Some(done) = hit(entry.clone()) {
+            return Ok(done);
+        }
+        // Bitexact: made again after the cache let it go, it is the same bytes, and a player goes on where it was.
+        let plain = ["-map_chapters", "-1", "-ac", "2", "-fflags", "+bitexact", "-flags:a", "+bitexact"];
+        let (codec, wrap): (&[&str], &[&str]) = match container {
+            "webm" => (&["-c:a", "libopus", "-b:a", "128k"], &["-f", "webm"]),
+            "m4a" => (&["-c:a", "aac", "-b:a", "160k", "-ar", "44100"], &["-movflags", "+faststart", "-f", "mp4"]),
+            _ => (&["-c:a", "libmp3lame", "-b:a", "128k", "-ar", "44100"], &["-f", "mp3"]),
+        };
+        self.made(entry, Source::File(file), &[&plain[..], codec].concat(), wrap).await
+    }
+
+    /// Have ffmpeg make `entry` of `source` ([`Self::to_file`]).
+    async fn made(
+        &self,
+        entry: PathBuf,
+        source: Source<'_>,
+        codec: &[&str],
+        container: &[&str],
+    ) -> Result<PathBuf, TranscodeError> {
         let part = disk_cache::Part::of(&entry);
-        self.to_file(source, &["-c", "copy"], &["-movflags", "+faststart", "-f", "mp4"], &part.0).await?;
+        self.to_file(source, codec, container, &part.0).await?;
         tokio::fs::rename(&part.0, &entry).await.map_err(TranscodeError::Cache)?;
         self.budget.added(tokio::fs::metadata(&entry).await.map_or(0, |m| m.len())).await;
         Ok(entry)

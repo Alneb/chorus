@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
-use axum::http::header;
+use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, picture_expiry, signed_path, verify_signature};
 use chorus_domain::entity::{Playlist, Release};
@@ -197,11 +197,12 @@ pub async fn stream(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = state.svc().library().plan_stream(state.media(), track, Some(user), q.wish(device)).await;
+    let (library, wish) = (state.svc().library(), q.wish(device));
     if !guest {
-        return respond(planned, "track", req).await;
+        return respond(library.plan_stream(state.media(), track, Some(user), wish).await, "track", req).await;
     }
-    // When the bytes came here, or that they were here already, is about somebody else's listening.
+    let planned = library.plan_for_guest(state.media(), track, user, wish).await;
+    // When the bytes came here, or that they were here already, is about the library, or somebody else's listening.
     for asks in [header::IF_MODIFIED_SINCE, header::IF_UNMODIFIED_SINCE, header::IF_NONE_MATCH, header::IF_MATCH] {
         req.headers_mut().remove(asks);
     }
@@ -209,6 +210,8 @@ pub async fn stream(
     for tells in [header::LAST_MODIFIED, header::ETAG] {
         answer.headers_mut().remove(tells);
     }
+    // Nor does a browser keep the song.
+    answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     answer
 }
 
@@ -344,7 +347,7 @@ async fn respond(planned: Result<playback::Planned, PlaybackError>, what: &'stat
 /// every view only repeated the 404 and flashed the letter each time.
 pub(crate) fn no_picture(what: &'static str) -> Response {
     let mut answer = ApiError::NotFound(what).into_response();
-    let keep = axum::http::HeaderValue::from_static("private, max-age=3600");
+    let keep = HeaderValue::from_static("private, max-age=3600");
     answer.headers_mut().insert(header::CACHE_CONTROL, keep);
     answer
 }

@@ -290,11 +290,8 @@ impl Discover {
     }
 
     /// How an app asks `stream`'s provider for it by itself (docs/design/CLIENT-LOOKUPS.md): empty when
-    /// the provider wants more than one plain request, or the song is here already.
+    /// the provider wants more than one plain request.
     pub fn look_up_clients(&self, stream: &StreamRef) -> Vec<LookUpClient> {
-        if self.kept(stream).is_some() {
-            return Vec::new();
-        }
         self.provider(stream.provider()).map(|p| p.look_up_clients()).unwrap_or_default()
     }
 

@@ -4,13 +4,17 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::entity::{Recording, Release, Track};
+use chorus_domain::entity::{Copy, Recording, Track};
 use chorus_domain::id::{Id, Uid, UserId};
+use chorus_domain::identity::SAME_LENGTH_MS;
 use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
-use crate::browse::uid_of;
+use crate::browse::{PlaySource, PlayableFile, uid_of};
 use crate::{Result, Store, StoreError, WriteTx};
+
+/// A longer song comes from its provider for a guest: a file is made ready whole before it plays, and they would wait.
+const LONGEST_FILE_MS: i64 = 15 * 60 * 1000;
 
 /// A song as its provider names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,7 +34,6 @@ pub struct GuestSong {
 pub struct GuestTrack {
     pub track: Uid<Track>,
     pub recording: Uid<Recording>,
-    pub release: Uid<Release>,
     pub song: GuestSong,
 }
 
@@ -45,15 +48,14 @@ impl Store {
         let list = crate::browse::id_list(&recordings.iter().map(|r| r.raw()).collect::<Vec<_>>())?;
         let rows = sqlx::query!(
             r#"SELECT g.recording_id AS "id!: i64", g.title, g.artist, g.album, g.year, g.duration_ms, g.provider, g.picture,
-                      rec.uuid AS "recording!: String", t.uuid AS "track!: String", rl.uuid AS "release!: String"
+                      rec.uuid AS "recording!: String", t.uuid AS "track!: String"
                FROM json_each(?2) j JOIN guest_song g ON g.recording_id = j.value AND g.user_id = ?1
                JOIN user u ON u.id = g.user_id AND u.guest = 1
                JOIN recording rec ON rec.id = g.recording_id
                JOIN track t ON t.id = (SELECT c.track_id FROM copy c
                                        WHERE c.recording_id = g.recording_id AND c.playable = 1 AND c.track_id IS NOT NULL
                                          AND c.kind IN ('cached', 'remote')
-                                       ORDER BY c.pick_rank DESC, c.id LIMIT 1)
-               JOIN release rl ON rl.id = t.release_id"#,
+                                       ORDER BY c.pick_rank DESC, c.id LIMIT 1)"#,
             u,
             list
         )
@@ -71,7 +73,6 @@ impl Store {
                     GuestTrack {
                         track: uid_of("track", r.track)?,
                         recording: uid_of("recording", r.recording)?,
-                        release: uid_of("release", r.release)?,
                         song: GuestSong {
                             title: r.title,
                             artist: r.artist,
@@ -85,6 +86,30 @@ impl Store {
                 ))
             })
             .collect()
+    }
+
+    /// The library's file that may play in the place of `track`'s stream for `user`, a guest who reached the song
+    /// (design/GUESTS.md §The owner's files): as long as what they were shown, or they would hear another version.
+    /// `None` for a member.
+    pub async fn guest_file(&self, user: UserId, track: Id<Track>) -> Result<Option<PlayableFile>> {
+        let copy: Option<i64> = sqlx::query_scalar(
+            "SELECT c.id FROM track t JOIN user u ON u.id = ?1 AND u.guest = 1
+             JOIN guest_song g ON g.user_id = u.id AND g.recording_id = t.recording_id AND g.duration_ms <= ?4
+             JOIN copy c ON c.recording_id = t.recording_id AND c.kind = 'local' AND c.playable = 1
+                        AND ABS(c.duration_ms - g.duration_ms) <= ?3
+             WHERE t.id = ?2 ORDER BY c.pick_rank DESC, c.id LIMIT 1",
+        )
+        .bind(user.raw())
+        .bind(track.raw())
+        .bind(SAME_LENGTH_MS.cast_signed())
+        .bind(LONGEST_FILE_MS)
+        .fetch_optional(self.reader())
+        .await?;
+        let Some(copy) = copy else { return Ok(None) };
+        Ok(match self.copy_source(Id::<Copy>::from_raw(copy)).await? {
+            Some(PlaySource::File(file)) => Some(file),
+            Some(PlaySource::Stream(_)) | None => None,
+        })
     }
 
     /// Whether `user` reached the song of `stream` before.
