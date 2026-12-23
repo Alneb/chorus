@@ -293,7 +293,7 @@ impl Playlists<'_> {
             title: row.hints.title.as_deref().unwrap_or_default(),
             artist: row.hints.artist.as_deref().unwrap_or_default(),
         };
-        let hit = match with.discover.identify(&row.hints).await? {
+        let hit = match with.discover.identify(self.store, &row.hints).await? {
             Identified::Sure(hit) => hit,
             Identified::Unsure { hits, partly } => {
                 if let Some(guess) = best_guess(self.store, with, &hits, wanted).await? {

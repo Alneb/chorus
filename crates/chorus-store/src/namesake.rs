@@ -3,6 +3,11 @@
 //!
 //! * A stream of it gets a release of its own, which its other songs find ([`WriteTx::release_of_stream`]).
 //!   A fuller edition of our album, which shares its songs, still joins it.
+//! * An album called like its artist has a name that says only who plays: there a song the list kept of
+//!   ours lacks goes to the other one too, although its row had no number to clash with a file's
+//!   (most rows of a search have none).
+//! * The files of a second album called like its artist, of another year, are an album too
+//!   ([`WriteTx::release_of_file`]).
 //! * Where the two are mixed already, a provider's listing of the streams' album tells: when it has them and
 //!   hardly any song of ours, they leave ([`WriteTx::part_album`]), as one undoable event.
 //! * What was asked is kept in `match_label`: no listing is asked for twice, and nothing is parted again
@@ -11,6 +16,7 @@
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::Release;
 use chorus_domain::id::Id;
+use chorus_domain::title::is_self_titled;
 use serde_json::json;
 
 use crate::album_list::{ListedSong, Row, same_title, single};
@@ -23,7 +29,8 @@ const NAMESAKE: &str = "\u{1f}other";
 /// `match_label.kind` of the listings asked for.
 const ASKED: &str = "namesake";
 
-/// An album of ours where a stream stands at the place of a file with another title.
+/// An album of ours where a stream stands at the place of a file with another title, or, when it is called
+/// like its artist, without a place and missing from the list kept of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MixedAlbum {
     pub release: Id<Release>,
@@ -39,6 +46,17 @@ pub struct MixedAlbum {
 /// Whether one of the files is this song.
 fn ours(rows: &[Row], title: &str) -> bool {
     rows.iter().any(|r| r.filed && same_title(&r.title, title))
+}
+
+/// Whether one of the files stands at this place.
+fn is_held(rows: &[Row], disc: Option<u32>, number: Option<u32>) -> bool {
+    let (disc, number) = (i64::from(disc.unwrap_or(1)), number.map(i64::from));
+    number.is_some() && rows.iter().any(|r| r.filed && r.disc == disc && r.position == number)
+}
+
+/// Whether the name of the album says only who plays.
+fn is_named_by_artist(facts: &TagFacts) -> bool {
+    facts.album_artists.first().is_some_and(|a| is_self_titled(&facts.album, &a.name))
 }
 
 /// Whether an album with these `songs` is another one than that of the files in `rows`: it has few of
@@ -60,9 +78,13 @@ impl Store {
              FROM release r JOIN release_alias n ON n.release_id = r.id AND n.is_primary = 1
              JOIN artist_credit_part p ON p.credit_id = r.credit_id AND p.position = 0
              JOIN track t ON t.release_id = r.id JOIN copy c ON c.track_id = t.id AND c.kind = 'remote'
-             JOIN track o ON o.medium_id = t.medium_id AND o.position = t.position AND o.title <> t.title
              WHERE r.owned = 1 AND r.hidden = 0
-               AND EXISTS (SELECT 1 FROM copy f WHERE f.track_id = o.id AND f.kind <> 'remote')
+               AND (EXISTS (SELECT 1 FROM track o JOIN copy f ON f.track_id = o.id AND f.kind <> 'remote'
+                             WHERE o.medium_id = t.medium_id AND o.position = t.position AND o.title <> t.title)
+                 OR t.position IS NULL AND t.number IS NULL AND lower(n.text) = lower(p.credited_as)
+                   AND EXISTS (SELECT 1 FROM album_list k WHERE k.release_id = r.id AND k.songs IS NOT NULL)
+                   AND NOT EXISTS (SELECT 1 FROM album_list k, json_each(k.songs) s
+                                    WHERE k.release_id = r.id AND lower(json_extract(s.value, '$.title')) = lower(t.title)))
                AND NOT EXISTS (SELECT 1 FROM copy f WHERE f.track_id = t.id AND f.kind <> 'remote')
              GROUP BY r.id ORDER BY r.id",
         )
@@ -81,10 +103,10 @@ impl Store {
 
 impl WriteTx {
     /// The release a stream of an album belongs on: the one of its name, unless that is another album of
-    /// ours. It is when a file of another title holds the stream's place and nothing says that it is a fuller
-    /// edition: `songs` (the titles of the stream's album), the list kept of ours, or most of our songs
-    /// streaming there too. Once there is such a second release, the album's other
-    /// songs go to it as well.
+    /// ours. It is when a file of another title holds the stream's place, or an album called like its artist
+    /// has a kept list without the song, and nothing says that it is a fuller edition: `songs` (the titles of
+    /// the stream's album), the list kept of ours, or most of our songs streaming there too. Once there is such a
+    /// second release, the album's other songs go to it as well.
     pub(crate) async fn release_of_stream(
         &mut self,
         s: &crate::NewStream,
@@ -100,18 +122,47 @@ impl WriteTx {
             return Ok(release);
         }
         let kept = self.kept_list(release).await?;
-        if kept.iter().any(|k| ours(&rows, &k.title)) && kept.iter().any(|k| same_title(&k.title, &s.title)) {
+        let list_is_ours = kept.iter().any(|k| ours(&rows, &k.title));
+        if list_is_ours && kept.iter().any(|k| same_title(&k.title, &s.title)) {
             return Ok(release);
         }
         if let Some(other) = self.namesake(release).await? {
             return Ok(other);
         }
-        let (disc, number) = (i64::from(s.place.disc.unwrap_or(1)), s.place.number.map(i64::from));
-        let held = number.is_some() && rows.iter().any(|r| r.filed && r.disc == disc && r.position == number);
-        if !held || songs.is_empty() && self.mostly_streams(release, s.stream.provider().as_str()).await? {
+        let unlisted = list_is_ours && is_named_by_artist(facts);
+        let clashes = is_held(&rows, s.place.disc, s.place.number) || unlisted;
+        if !clashes || songs.is_empty() && self.mostly_streams(release, s.stream.provider().as_str()).await? {
             return Ok(release);
         }
         self.make_namesake(release, facts).await
+    }
+
+    /// The release the files of an album belong on, given the one of its name. Two albums called like their
+    /// artist are told apart by their year: one of another year whose place is held by a file of another title
+    /// begins the second album, and its other songs follow it there.
+    pub(crate) async fn release_of_file(&mut self, release: Id<Release>, facts: &TagFacts) -> Result<Id<Release>> {
+        let year = facts.edition.date.map(|d| i64::from(d.year()));
+        let Some(year) = year.filter(|_| is_named_by_artist(facts)) else { return Ok(release) };
+        let key = release_key(facts);
+        // Found by an id, a folder or by hand: that says more than the name.
+        let here: Option<Option<i64>> =
+            sqlx::query_scalar("SELECT date_year FROM release WHERE id = ? AND tag_key = ? AND ? IS NULL")
+                .bind(release.raw())
+                .bind(&key)
+                .bind(facts.release_mbid.map(|m| m.to_string()))
+                .fetch_optional(self.conn())
+                .await?;
+        if here.flatten().is_none_or(|y| y == year) {
+            return Ok(release);
+        }
+        let rows = self.rows_to_number(release.raw()).await?;
+        if ours(&rows, &facts.title) {
+            return Ok(release);
+        }
+        if let Some(other) = self.namesake(release).await? {
+            return Ok(other);
+        }
+        if is_held(&rows, facts.disc, facts.track) { self.make_namesake(release, facts).await } else { Ok(release) }
     }
 
     /// The songs of the list kept of `release`, if there is one.
@@ -183,9 +234,12 @@ impl WriteTx {
     pub async fn part_album(&mut self, release: Id<Release>, album: Option<(&str, &[&str])>) -> Result<u32> {
         let rows = self.rows_to_number(release.raw()).await?;
         let songs = album.map_or(&[][..], |a| a.1);
+        let kept = self.kept_list(release).await?;
+        // One without a number may be a song of ours that both albums have.
+        let listed = |r: &Row| kept.iter().any(|k| same_title(&k.title, &r.title));
         let away: Vec<&Row> = rows
             .iter()
-            .filter(|r| r.loose && r.is_numbered() && songs.iter().any(|s| same_title(s, &r.title)))
+            .filter(|r| r.loose && (r.is_numbered() || !listed(r)) && songs.iter().any(|s| same_title(s, &r.title)))
             .filter(|r| !ours(&rows, &r.title))
             .collect();
         // Settled: nothing left to ask, or this is the album they are from, whichever that is.
@@ -463,5 +517,103 @@ mod tests {
             assert_eq!(album_of(&store, m).await, ours);
         }
         assert_eq!(store.album_tracks(ours).await.unwrap().len(), 5);
+    }
+
+    /// The list of an owned album called like its artist, as it is looked up for the songs without a number.
+    async fn know_list(store: &Store, release: Id<Release>, songs: &[&str]) {
+        let songs: Vec<ListedSong> = (1..)
+            .zip(songs)
+            .map(|(n, t)| ListedSong { number: Some(n), title: (*t).into(), ..ListedSong::default() })
+            .collect();
+        let mut tx = store.write().await.unwrap();
+        tx.put_album_list(release, Some(("musicbrainz", "x", &songs))).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// A row of a search: it names the album and gives no number.
+    fn found(n: u32, title: &str) -> crate::NewStream {
+        crate::NewStream { place: crate::TrackPlace::default(), ..stream(n, title) }
+    }
+
+    #[tokio::test]
+    async fn a_search_row_the_list_lacks_is_not_on_an_album_called_like_its_artist() {
+        let (store, _dir, release) = owned().await;
+        know_list(&store, release, &[&OURS[..], &["Bonus Song"]].concat()).await;
+        let bonus = take(&store, &found(9, "Bonus Song")).await;
+        assert_eq!(album_of(&store, bonus).await, release, "the list has it");
+        let other = take(&store, &found(5, "Rivers")).await;
+        assert_ne!(album_of(&store, other).await, release);
+        let next = take(&store, &found(1, "Sweet Daisy")).await;
+        assert_eq!(album_of(&store, next).await, album_of(&store, other).await, "its next song finds it");
+        identify(&store).await;
+        assert_eq!(count(&store, "SELECT COUNT(DISTINCT release_group_id) FROM release").await, 2, "no edition of it");
+    }
+
+    #[tokio::test]
+    async fn another_name_says_which_album_it_is_although_the_list_lacks_the_song() {
+        let (store, _dir, ours) = untrue().await;
+        know_list(&store, ours, &["Archangel", "Near Dark"]).await;
+        let bonus = crate::NewStream { place: crate::TrackPlace::default(), ..listed(3, "Hidden Song") };
+        let m = take(&store, &bonus).await;
+        assert_eq!(album_of(&store, m).await, ours);
+        assert_eq!(store.mixed_albums().await.unwrap(), []);
+    }
+
+    /// Those mixed before the list was known are parted by the provider's listing, undoably.
+    #[tokio::test]
+    async fn streams_without_a_number_leave_an_album_called_like_its_artist() {
+        let (store, _dir, release) = owned().await;
+        for (n, title) in (1..).zip(THEIRS) {
+            take(&store, &found(n, title)).await;
+        }
+        assert_eq!(store.album_tracks(release).await.unwrap().len(), 13);
+        assert_eq!(store.mixed_albums().await.unwrap(), [], "nothing tells yet");
+        know_list(&store, release, &OURS).await;
+        assert_eq!(store.mixed_albums().await.unwrap().remove(0).release, release);
+        assert_eq!(part(&store, release, Some(("ytmusic:theirs", &THEIRS))).await, 5);
+        identify(&store).await;
+        assert_eq!(store.album_tracks(release).await.unwrap().len(), 8);
+        let event = count(&store, "SELECT MAX(id) FROM event WHERE kind = 'set_override'").await;
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.album_tracks(release).await.unwrap().len(), 13);
+    }
+
+    fn bought(folder: &str, n: u32, title: &str, year: i32) -> crate::NewLocalFile {
+        let mut f = file(&format!("{folder}/{n}.flac"), title, n, Codec::Flac);
+        f.tags.album = "The Lanterns".into();
+        f.tags.artists = vec![artist("The Lanterns")];
+        f.tags.album_artists = f.tags.artists.clone();
+        f.tags.edition.date = chorus_domain::release::PartialDate::year_only(year);
+        f
+    }
+
+    #[tokio::test]
+    async fn the_files_of_a_second_album_called_like_its_artist_are_an_album() {
+        let (store, _dir) = store().await;
+        for (folder, year, songs) in
+            [("one", 2016, ["Harbour", "Low Tide"]), ("two", 2024, ["Signal Fire", "Undertow"])]
+        {
+            for (n, title) in (1..).zip(songs) {
+                add_file(&store, &bought(folder, n, title, year)).await;
+            }
+        }
+        // Another scan finds each where it was.
+        add_file(&store, &bought("two", 1, "Signal Fire", 2024)).await;
+        identify(&store).await;
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 2);
+        assert_eq!(count(&store, "SELECT COUNT(DISTINCT release_group_id) FROM release").await, 2);
+        assert_eq!(count(&store, "SELECT MAX(n) FROM (SELECT COUNT(*) n FROM track GROUP BY release_id)").await, 2);
+    }
+
+    /// The second disc without a disc number, and a reissue's file: one album.
+    #[tokio::test]
+    async fn files_of_one_year_or_one_song_stay_together() {
+        let (store, _dir) = store().await;
+        add_file(&store, &bought("one/cd1", 1, "Harbour", 2016)).await;
+        add_file(&store, &bought("one/cd2", 1, "Signal Fire", 2016)).await;
+        add_file(&store, &bought("reissue", 1, "Harbour (Remastered)", 2020)).await;
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 1);
     }
 }

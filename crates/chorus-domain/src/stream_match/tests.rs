@@ -138,6 +138,69 @@ fn lost_slashes_bilingual_titles_credit_groups_and_numbers() {
     assert!(!upload_names("Moth", Some("Live Wire Dreams"), "Ember"));
 }
 
+/// The shapes of soundtrack uploads: the game, the title and "OST" between bars, a track number in front.
+#[test]
+fn an_uploads_title_is_read_between_its_bars() {
+    let album = "Return to Grey Harbour (Original Game Soundtrack)";
+    let names = [album.to_owned(), "Kai Moreno".to_owned(), "someone".to_owned()];
+    for row in [
+        "Return to Grey Harbour | The Tide | OST | someone",
+        "034 - The Tide | Return to Grey Harbour HQ OST",
+        "|Kai Moreno| The Tide",
+        "Return to Grey Harbour \u{ff5c} The Tide",
+    ] {
+        assert!(same_title("The Tide", row, &names), "{row}");
+    }
+    // The title theme is called like the game, which every row of it names.
+    assert!(!same_title("Return to Grey Harbour", "Return to Grey Harbour | The Tide | OST", &names));
+    // Another take says so of the whole row.
+    assert!(!same_title("The Tide", "Return to Grey Harbour | The Tide | Piano Cover", &names));
+    assert!(!same_title("The Tide", "Return to Grey Harbour | High Tide | OST", &names));
+
+    let sure = |title: &str, want: &str, secs| {
+        let channel = vec!["someone".to_owned()];
+        let mut o = offer(title, &channel, secs);
+        o.kind = OfferKind::Video;
+        let w = Wanted {
+            title: want,
+            artist: "Kai Moreno",
+            album: Some(album),
+            duration_ms: Some(132_000),
+            origin: SongOrigin::Release,
+        };
+        score(&w, &o).sure(MatchProfile::Own)
+    };
+    assert!(sure("Return to Grey Harbour | The Tide | OST | someone", "The Tide", 132));
+    assert!(!sure("Return to Grey Harbour | The Tide | OST | someone", "The Tide", 139), "another length");
+    assert!(!sure("Return to Grey Harbour | The Tide | OST", "Return to Grey Harbour", 132));
+    assert!(!sure("Some Other Game | The Tide | OST", "The Tide", 132), "neither the artist nor the game");
+}
+
+#[test]
+fn a_soundtrack_is_named_by_its_work() {
+    for album in [
+        "Star Quest (Original Game Soundtrack)",
+        "Star Quest [OST]",
+        "Star Quest - Original Soundtrack",
+        "Star Quest OST",
+        "Star Quest Original Motion Picture Score",
+        "Star Quest",
+    ] {
+        assert_eq!(work_key(album), "star quest", "{album}");
+        assert!(upload_names("Kai Moreno", Some(album), "Star Quest - Night Forest"), "{album}");
+    }
+    assert_eq!(work_key("Original Soundtrack"), "original soundtrack");
+    assert_eq!(work_key("Soundtrack"), "soundtrack");
+}
+
+#[test]
+fn a_group_of_the_albums_words_is_no_part_of_the_title() {
+    let album = ["The Lakeside Barn Sessions: Volumes 1 and 2".to_owned()];
+    assert!(same_title("Morning Song", "Morning Song (Lakeside Barn Sessions Volume 1)", &album));
+    assert!(!same_title("Morning Song", "Morning Song (Lakeside Barn Sessions Volume 3)", &["Volume 1".to_owned()]));
+    assert!(!same_title("Morning Song", "Morning Song (Volume 2)", &album), "two words say too little");
+}
+
 /// A fan upload (a video, the artist only named in its title) with every field exact.
 fn upload(title: &str, channel: &str, secs: u64) -> (Vec<String>, String, u64) {
     (vec![channel.to_owned()], title.to_owned(), secs)
