@@ -566,6 +566,27 @@ async fn ratings_are_set_shown_and_removed() {
     assert!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"].get("userRating").is_none());
 }
 
+/// `highest`: the albums one rated, the best first; those without a rating aren't in it.
+#[tokio::test]
+async fn the_best_rated_albums_come_first() {
+    let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
+    let other = chorus_store::testutil::file("Sync/Burial/Untrue/01.opus", "Archangel", 1, Codec::Opus);
+    chorus_store::testutil::add_file(scrobbles.store(), &other).await;
+    let listed = async |kind: &str| -> Vec<String> {
+        let list = json(&app, &format!("/rest/getAlbumList2?{auth}&type={kind}")).await;
+        let albums = list["albumList2"]["album"].as_array().unwrap_or_else(|| panic!("{list}"));
+        albums.iter().map(|a| a["id"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(listed("highest").await, [""; 0]);
+    let all = listed("alphabeticalByArtist").await;
+    assert!(all.len() >= 2, "{all:?}");
+    for (album, stars) in all.iter().take(2).zip([3, 5]) {
+        json(&app, &format!("/rest/setRating?{auth}&id={album}&rating={stars}")).await;
+    }
+    assert_eq!(listed("highest").await, [all[1].clone(), all[0].clone()]);
+    assert_eq!(listed("highest&offset=1").await, [all[0].clone()]);
+}
+
 /// Q16 + G-143 (owner): a song rated 5 is also loved and rated 1 hated, so Subsonic apps that only
 /// have stars reach ListenBrainz and Last.fm; the rating wins (2026-12-11): 2–4 clear love and
 /// hate, and only clearing the rating (0) leaves the feeling. Albums and artists keep only the rating.

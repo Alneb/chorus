@@ -45,7 +45,8 @@ impl UserName {
     /// A name typed by an admin. Surrounding spaces are dropped.
     pub fn parse(raw: &str) -> Result<Self, BadUserName> {
         let name = raw.trim();
-        if name.is_empty() {
+        // SQLite counts a text up to its first NUL.
+        if name.is_empty() || name.contains('\0') {
             return Err(BadUserName::Blank);
         }
         if name.contains(['@', '/']) {
@@ -80,6 +81,7 @@ mod tests {
     fn names_are_trimmed_and_refuse_at_and_slash() {
         assert_eq!(UserName::parse("  alice ").unwrap().as_str(), "alice");
         assert_eq!(UserName::parse("  "), Err(BadUserName::Blank));
+        assert_eq!(UserName::parse("\0"), Err(BadUserName::Blank));
         assert_eq!(UserName::parse("a@b"), Err(BadUserName::Reserved));
         assert_eq!(UserName::parse("a/b"), Err(BadUserName::Reserved));
     }

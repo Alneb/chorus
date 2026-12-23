@@ -31,7 +31,7 @@ sh "$work/songs.sh"
 # In a process of its own, so that stopping it stops the server.
 chorusd() {
   exec env -i HOME="$work/home" PATH="$PATH" CHORUS_DB="$work/data/chorus.db" CHORUS_LIBRARY="$work/music" \
-    CHORUS_LISTEN="127.0.0.1:$port" CHORUS_PUBLIC_URL="http://127.0.0.1:$web" CHORUS_INSECURE_COOKIES=true \
+    CHORUS_LISTEN="127.0.0.1:$port" CHORUS_PUBLIC_URL="http://127.0.0.1:$web" \
     CHORUS_MUSICBRAINZ=false CHORUS_WIKIDATA=false CHORUS_SIMILAR_ARTISTS=false CHORUS_LRCLIB=false CHORUS_DISCOVER=false \
     "$root/target/debug/chorusd" "$@"
 }

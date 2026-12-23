@@ -178,10 +178,9 @@ pub async fn register_device(
     name: &str,
     kind: DeviceKind,
 ) -> Result<NewDevice, AuthError> {
-    let name = name.trim();
-    if name.is_empty() || name.chars().count() > MAX_DEVICE_NAME {
+    let Some(name) = &pairing::device_name_ok(name) else {
         return Err(AuthError::DeviceName(format!("a device name needs 1 to {MAX_DEVICE_NAME} characters")));
-    }
+    };
     let (api_key, hash) = new_api_key()?;
     let mut tx = store.write().await?;
     let id = match tx.create_device(user, name, kind, kind.default_scopes(), kind.legacy_login_by_default()).await {
