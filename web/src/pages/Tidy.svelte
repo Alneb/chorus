@@ -46,6 +46,7 @@
       <legend>Tags of many songs</legend>
       <ManyTags />
     </fieldset>
+    <WrittenTags />
     <fieldset>
       <legend>Where files belong</legend>
       <MoveFiles {admin} />
