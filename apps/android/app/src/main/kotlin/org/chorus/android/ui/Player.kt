@@ -2,14 +2,10 @@ package org.chorus.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -26,13 +21,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,13 +33,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
-import kotlin.math.roundToInt
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.chorus.android.Heard
 import org.chorus.android.Model
@@ -55,44 +43,6 @@ import uniffi.chorus.Beside
 import uniffi.chorus.Button
 import uniffi.chorus.Player
 import uniffi.chorus.Song
-
-/** Pixels a second past which a drag is a flick, whatever its length. */
-private const val FLICK = 900f
-
-/** A sheet over the whole screen that follows the finger: 0 below the edge, 1 open. */
-@Stable
-class Sheet(private val scope: CoroutineScope) {
-  val at = Animatable(0f)
-  var height by mutableFloatStateOf(1f)
-  val shown: Boolean get() = at.value > 0f
-  val open: Boolean get() = at.targetValue == 1f
-
-  fun drag(pixels: Float) {
-    scope.launch { at.snapTo((at.value - pixels / height).coerceIn(0f, 1f)) }
-  }
-
-  fun settle(velocity: Float) = go(if (abs(velocity) > FLICK) velocity < 0 else at.value > 0.5f)
-
-  fun go(open: Boolean) {
-    scope.launch { at.animateTo(if (open) 1f else 0f, spring(stiffness = Spring.StiffnessMediumLow)) }
-  }
-}
-
-@Stable
-class PlayerSheets(val player: Sheet, val queue: Sheet, val words: Sheet)
-
-@Composable
-fun rememberPlayerSheet(): PlayerSheets {
-  val scope = rememberCoroutineScope()
-  return remember { PlayerSheets(Sheet(scope), Sheet(scope), Sheet(scope)) }
-}
-
-/** Under an open sheet nothing is there for a screen reader either. */
-fun Modifier.unread(below: Sheet): Modifier = if (below.open) clearAndSetSemantics {} else this
-
-@Composable
-fun Modifier.pulls(sheet: Sheet): Modifier =
-  draggable(rememberDraggableState(sheet::drag), Orientation.Vertical, onDragStopped = { sheet.settle(it) })
 
 /** Sideways over what plays: the next or the previous song, as the picture follows the finger. */
 @Composable
@@ -211,17 +161,17 @@ fun PlayerSheet(heard: Heard, sheets: PlayerSheets) {
   val sheet = sheets.player
   val song = heard.player.song
   LaunchedEffect(song == null) { if (song == null) { sheets.queue.go(false); sheets.words.go(false); sheet.go(false) } }
-  Box(Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat().coerceAtLeast(1f); sheets.queue.height = sheet.height; sheets.words.height = sheet.height }) {
+  Box(Modifier.fillMaxSize().onSizeChanged { size -> listOf(sheet, sheets.queue, sheets.words).forEach { it.fits(size) } }) {
     if (song != null && sheet.shown) {
       BackHandler(sheet.open) { sheet.go(false) }
-      Box(Modifier.offset { IntOffset(0, ((1f - sheet.at.value) * sheet.height).roundToInt()) }.unread(sheets.queue).unread(sheets.words)) { Tinted(song.cover, Modifier.fillMaxSize()) { Full(heard, song, sheets) } }
+      Box(Modifier.follows(sheet).unread(sheets.queue).unread(sheets.words)) { Tinted(song.cover, Modifier.fillMaxSize()) { Full(heard, song, sheets) } }
       if (sheets.queue.shown) {
         BackHandler(sheets.queue.open) { sheets.queue.go(false) }
-        Box(Modifier.offset { IntOffset(0, ((1f - sheets.queue.at.value) * sheet.height).roundToInt()) }) { Tinted(song.cover, Modifier.fillMaxSize()) { QueueScreen(heard.player, sheets.queue) } }
+        Box(Modifier.follows(sheets.queue)) { Tinted(song.cover, Modifier.fillMaxSize()) { QueueScreen(heard.player, sheets.queue) } }
       }
       if (sheets.words.shown) {
         BackHandler(sheets.words.open) { sheets.words.go(false) }
-        Box(Modifier.offset { IntOffset(0, ((1f - sheets.words.at.value) * sheet.height).roundToInt()) }) { Tinted(song.cover, Modifier.fillMaxSize()) { WordsScreen(heard, song, sheets.words) } }
+        Box(Modifier.follows(sheets.words)) { Tinted(song.cover, Modifier.fillMaxSize()) { WordsScreen(heard, song, sheets.words) } }
       }
     }
   }

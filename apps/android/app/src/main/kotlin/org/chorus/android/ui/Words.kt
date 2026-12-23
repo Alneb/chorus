@@ -117,8 +117,8 @@ fun WordsScreen(heard: Heard, song: Song, sheet: Sheet) {
       Read.Failed(e.said())
     }
   }
-  Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
-    Row(Modifier.pulls(sheet).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+  Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.pulls(sheet).pushes(sheet).systemBarsPadding()) {
+    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.DOWN, "Close the lyrics", { sheet.go(false) })
       Column(Modifier.weight(1f)) {
         Text(song.title, style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
