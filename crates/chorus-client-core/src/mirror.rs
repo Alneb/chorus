@@ -31,6 +31,7 @@ use thiserror::Error;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 mod doc;
+mod genres;
 pub(crate) mod moved;
 mod offline;
 mod pending;

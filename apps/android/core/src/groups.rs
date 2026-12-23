@@ -49,7 +49,6 @@ impl Chorus {
     pub async fn heaps(self: Arc<Self>, by: By) -> Result<Vec<Heap>, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
-            let api = live.session.client.api();
             let note = |songs: u32, albums: u32| format!("{} · {}", counted(songs, "song"), counted(albums, "album"));
             Ok(match by {
                 By::Genre => {
@@ -58,7 +57,7 @@ impl Chorus {
                         name: g.name,
                         note: note(g.songs, g.albums),
                     };
-                    api.genres().await.map_err(Trouble::of)?.into_iter().map(line).collect()
+                    live.session.client.genres().await.map_err(Trouble::of)?.into_iter().map(line).collect()
                 }
                 By::Composer => {
                     let line = |c: ComposerDto| Heap {
@@ -123,9 +122,10 @@ async fn gather(live: &Live, place: Place) -> Result<(), Trouble> {
     let (name, tracks) = match &place {
         Place::Genre { id } => {
             let id = id.parse().map_err(Trouble::of)?;
-            let all = api.genres().await.map_err(Trouble::of)?;
+            let client = &live.session.client;
+            let all = client.genres().await.map_err(Trouble::of)?;
             let genre = all.into_iter().find(|g| g.id == id).ok_or_else(gone)?;
-            (genre.name, every(|from| api.genre_tracks(id, from, PAGE)).await)
+            (genre.name, every(|from| client.genre_tracks(id, from, PAGE)).await)
         }
         Place::Composer { id } => {
             let id = id.parse().map_err(Trouble::of)?;

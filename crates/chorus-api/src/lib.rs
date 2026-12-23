@@ -267,6 +267,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(mixes::shuffled))
         .routes(routes!(mixes::track_ids))
         .routes(routes!(genres::genres))
+        .routes(routes!(genres::genre_index))
         .routes(routes!(genres::genre_tracks))
         .routes(routes!(genres::genre_albums))
         .routes(routes!(composers::composers))

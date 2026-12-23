@@ -5101,6 +5101,46 @@
         ]
       }
     },
+    "/api/genres/index": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Every genre with its songs and albums by id: what a device keeps to browse genres without the server. Asked\nwith the `version` it holds, `genres` is `null` while nothing changed.",
+        "operationId": "genre_index",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreIndex"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/genres/{id}/albums": {
       "get": {
         "tags": [
@@ -21541,6 +21581,55 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "GenreIndex": {
+        "type": "object",
+        "description": "Every genre with its songs, for a device that browses them without the server.",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "genres": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/GenreSongs"
+            },
+            "description": "`null`: as in the `version` asked with."
+          },
+          "version": {
+            "type": "string",
+            "description": "Another one when anything in `genres` is: ask with it, and only news is sent."
+          }
+        }
+      },
+      "GenreSongs": {
+        "type": "object",
+        "description": "A genre, and what `/api/genres/{id}/tracks` and `…/albums` list of it, in their order.",
+        "required": [
+          "genre",
+          "tracks",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseUid"
+            }
+          },
+          "genre": {
+            "$ref": "#/components/schemas/GenreDto"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackUid"
+            }
           }
         }
       },

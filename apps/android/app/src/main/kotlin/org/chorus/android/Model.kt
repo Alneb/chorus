@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import uniffi.chorus.Account
 import uniffi.chorus.Album
@@ -224,7 +226,7 @@ class Model(private val context: Context) : Listener {
     readings.clear()
     _lists.value = Lists()
     _part.value = Portion(Where.ALL, Lists())
-    past.value = Past()
+    pages.withLock { past.value = Past() }
     offer.value = Offer()
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut
@@ -343,7 +345,10 @@ class Model(private val context: Context) : Listener {
     past.copy(listens = past.listens + older, end = older.isEmpty(), problem = null)
   }
 
-  private suspend fun reading(next: suspend (Past) -> Past) {
+  /** The history is read and changed in turn: what was asked for earlier must not put back what went since. */
+  private val pages = Mutex()
+
+  private suspend fun reading(next: suspend (Past) -> Past) = pages.withLock {
     try {
       past.value = next(past.value)
     } catch (e: Trouble) {
@@ -353,7 +358,7 @@ class Model(private val context: Context) : Listener {
 
   fun forget(listen: Listen) = attempt {
     core.forgetListen(listen.id)
-    past.update { p -> p.copy(listens = p.listens.filter { it.id != listen.id }) }
+    pages.withLock { past.update { p -> p.copy(listens = p.listens.filter { it.id != listen.id }) } }
     said.value = "Taken out of your history"
   }
 

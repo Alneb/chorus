@@ -1,9 +1,9 @@
-//! Genre, composer [G-119] and year [G-120] browsing for clients; genres are [G-245] (docs/design/GENRES.md). Online only: the counts and the
-//! songs of a genre come from the server, whose sources keep changing them; the mirror holds no
-//! genres. Composers it does hold, in every song's credits: [`Client::composers`] needs no server.
+//! Genre [G-245], composer [G-119] and year [G-120] browsing for clients (docs/design/GENRES.md). The server
+//! answers; without it, [`Client`]'s methods read the mirror: the composers from every song's credits, the
+//! genres from the index the sync asks for now and then ([`Api::genre_index`]) [G-332].
 
 use chorus_domain::id::{ArtistUid, GenreUid};
-use chorus_wire::genres::{ComposerDto, GenreDto, YearDto};
+use chorus_wire::genres::{ComposerDto, GenreDto, GenreIndex, YearDto};
 use chorus_wire::library::{AlbumDto, Page, TrackDto};
 
 use crate::api::{Api, Failure};
@@ -29,6 +29,12 @@ impl Api {
         self.get(&format!("api/genres/{genre}/albums?offset={offset}&limit={limit}")).await
     }
 
+    /// Every genre with its songs and albums by id, unless it is the `version` held.
+    pub async fn genre_index(&self, version: Option<&str>) -> Result<GenreIndex, Failure> {
+        let held = version.map(|v| format!("?version={v}")).unwrap_or_default();
+        self.get(&format!("api/genres/index{held}")).await
+    }
+
     /// Everyone who wrote a song of the library, by name.
     pub async fn composers(&self) -> Result<Vec<ComposerDto>, Failure> {
         self.get("api/composers").await
@@ -51,6 +57,34 @@ impl Api {
 }
 
 impl Client {
+    /// [`Api::genres`]; without the server, those it last told of.
+    pub async fn genres(&self) -> Result<Vec<GenreDto>, Failure> {
+        match self.api().genres().await {
+            Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => flat::genres(self.reads()).await.map_err(|_| e),
+            answer => answer,
+        }
+    }
+
+    /// [`Api::genre_tracks`]; without the server, those it last told of.
+    pub async fn genre_tracks(&self, genre: GenreUid, offset: u32, limit: u32) -> Result<Page<TrackDto>, Failure> {
+        match self.api().genre_tracks(genre, offset, limit).await {
+            Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => {
+                flat::genre_tracks(self.reads(), genre, offset, Some(limit)).await.map_err(|_| e)
+            }
+            answer => answer,
+        }
+    }
+
+    /// [`Api::genre_albums`]; without the server, those it last told of.
+    pub async fn genre_albums(&self, genre: GenreUid, offset: u32, limit: u32) -> Result<Page<AlbumDto>, Failure> {
+        match self.api().genre_albums(genre, offset, limit).await {
+            Err(e @ (Failure::Unreachable(_) | Failure::Away(_))) => {
+                flat::genre_albums(self.reads(), genre, offset, Some(limit)).await.map_err(|_| e)
+            }
+            answer => answer,
+        }
+    }
+
     /// [`Api::composers`]; without the server, those the mirror knows.
     pub async fn composers(&self) -> Result<Vec<ComposerDto>, Failure> {
         match self.api().composers().await {

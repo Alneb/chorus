@@ -106,9 +106,10 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("downloads", "live server state; a fetched song reaches the mirror as a file"),
     ("get_review", "curation inbox: online-only"),
     ("library_stats", "curation dashboard: online-only"),
-    ("genres", "every source keeps changing them: counts and songs come from the server (GENRES.md)"),
+    ("genres", "every source keeps changing them; offline `flat` reads the index the sync last got (GENRES.md)"),
     ("genre_tracks", "see genres"),
     ("genre_albums", "see genres"),
+    ("genre_index", "what the sync keeps for the three above"),
     ("composers", "the server's list; offline `flat` derives it"),
     ("composer_tracks", "the server's order of albums; offline `flat` derives it"),
     ("album_years", "clients with a mirror count the years of its albums"),
@@ -169,6 +170,14 @@ async fn flat_pages_agree(api: &Api, mirror: &Mirror) -> Vec<String> {
     let composers = api.composers().await.unwrap();
     assert!(!composers.is_empty(), "the fixture has a composer");
     paths.extend(composers.iter().map(|c| format!("/api/composers/{}/tracks?offset=0&limit=50", c.id)));
+    let genres = api.genres().await.unwrap();
+    assert!(genres.len() > 1, "the fixture has genres: {genres:?}");
+    paths.push("/api/genres".into());
+    for g in &genres {
+        paths.push(format!("/api/genres/{}/tracks?offset=0&limit=50", g.id));
+        paths.push(format!("/api/genres/{}/albums?limit=50", g.id));
+        paths.push(format!("/api/genres/{}/albums?offset=1&limit=1", g.id));
+    }
     paths.extend(ids.artists.iter().map(|id| format!("/api/library/artists/{id}")));
     for id in &ids.releases {
         paths.push(format!("/api/library/albums/{id}"));
@@ -437,6 +446,8 @@ async fn the_mirror_answers_like_the_server() {
         f.tags.artists = vec![chorus_store::testutil::artist("Four Tet")];
         f.tags.album_artists = f.tags.artists.clone();
         f.tags.composers = vec![chorus_store::testutil::artist("Kieran Hebden")];
+        f.tags.genres =
+            if n == 1 { vec!["Folktronica".into(), "Electronic".into()] } else { vec!["Electronic".into()] };
         add_file(&server.store, &f).await;
     }
     let groups = api.release_groups(0, 50).await.unwrap().items;

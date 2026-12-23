@@ -1,7 +1,7 @@
 //! Genres (`/api/genres*`, docs/design/GENRES.md), composers and years: ways to browse a library. A genre's songs and albums are the usual
 //! `Page<TrackDto>` and `Page<AlbumDto>`.
 
-use chorus_domain::id::{ArtistUid, GenreUid};
+use chorus_domain::id::{ArtistUid, GenreUid, ReleaseUid, TrackUid};
 use serde::{Deserialize, Serialize};
 
 /// A genre of the library's list.
@@ -14,6 +14,25 @@ pub struct GenreDto {
     pub songs: u32,
     /// Editions with at least one song of it.
     pub albums: u32,
+}
+
+/// Every genre with its songs, for a device that browses them without the server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct GenreIndex {
+    /// Another one when anything in `genres` is: ask with it, and only news is sent.
+    pub version: String,
+    /// `null`: as in the `version` asked with.
+    pub genres: Option<Vec<GenreSongs>>,
+}
+
+/// A genre, and what `/api/genres/{id}/tracks` and `…/albums` list of it, in their order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct GenreSongs {
+    pub genre: GenreDto,
+    pub tracks: Vec<TrackUid>,
+    pub albums: Vec<ReleaseUid>,
 }
 
 /// Someone who wrote songs of the library, as the files' tags say.

@@ -7,7 +7,9 @@ use axum::extract::State;
 use chorus_domain::entity::Genre;
 use chorus_domain::id::GenreUid;
 use chorus_domain::scope::LibraryScope;
-use chorus_wire::genres::GenreDto;
+use chorus_services::genres::GenreContents;
+use chorus_services::model::GenreRow;
+use chorus_wire::genres::{GenreDto, GenreIndex, GenreSongs};
 use chorus_wire::library::{AlbumDto, Page, TrackDto};
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -47,7 +49,34 @@ pub async fn genres(
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<GenreDto>>, ApiError> {
     let rows = state.svc().genres().genres().await.map_err(|e| store_err(&e))?;
-    Ok(Json(rows.into_iter().map(|g| GenreDto { id: g.uid, name: g.name, songs: g.songs, albums: g.albums }).collect()))
+    Ok(Json(rows.into_iter().map(genre_dto).collect()))
+}
+
+fn genre_dto(g: GenreRow) -> GenreDto {
+    GenreDto { id: g.uid, name: g.name, songs: g.songs, albums: g.albums }
+}
+
+/// The version of the index a device holds.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Held {
+    pub version: Option<String>,
+}
+
+/// Every genre with its songs and albums by id: what a device keeps to browse genres without the server. Asked
+/// with the `version` it holds, `genres` is `null` while nothing changed.
+#[utoipa::path(get, path = "/api/genres/index", tag = "library", operation_id = "genre_index", params(Held),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = GenreIndex)))]
+pub async fn genre_index(
+    _auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(held): Query<Held>,
+) -> Result<Json<GenreIndex>, ApiError> {
+    let (version, all) = state.svc().genres().index().await.map_err(|e| store_err(&e))?;
+    let dto = |g: GenreContents| GenreSongs { genre: genre_dto(g.genre), tracks: g.tracks, albums: g.albums };
+    let news = held.version.as_ref() != Some(&version);
+    Ok(Json(GenreIndex { version, genres: news.then(|| all.into_iter().map(dto).collect()) }))
 }
 
 /// A genre's songs, album by album in track order.

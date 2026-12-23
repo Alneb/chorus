@@ -1354,6 +1354,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/genres/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every genre with its songs and albums by id: what a device keeps to browse genres without the server. Asked
+         *     with the `version` it holds, `genres` is `null` while nothing changed.
+         */
+        get: operations["genre_index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/genres/{id}/albums": {
         parameters: {
             query?: never;
@@ -5499,6 +5519,19 @@ export interface components {
             /** Format: int32 */
             songs: number;
         };
+        /** @description Every genre with its songs, for a device that browses them without the server. */
+        GenreIndex: {
+            /** @description `null`: as in the `version` asked with. */
+            genres?: components["schemas"]["GenreSongs"][] | null;
+            /** @description Another one when anything in `genres` is: ask with it, and only news is sent. */
+            version: string;
+        };
+        /** @description A genre, and what `/api/genres/{id}/tracks` and `…/albums` list of it, in their order. */
+        GenreSongs: {
+            albums: components["schemas"]["ReleaseUid"][];
+            genre: components["schemas"]["GenreDto"];
+            tracks: components["schemas"]["TrackUid"][];
+        };
         /**
          * Format: uuid
          * @description A Genre's public id (a uuid; a merged-away one answers 308 with the survivor).
@@ -9233,6 +9266,8 @@ export type SchemaFullAlbumDto = components['schemas']['FullAlbumDto'];
 export type SchemaFullArtistDto = components['schemas']['FullArtistDto'];
 export type SchemaFullTrackDto = components['schemas']['FullTrackDto'];
 export type SchemaGenreDto = components['schemas']['GenreDto'];
+export type SchemaGenreIndex = components['schemas']['GenreIndex'];
+export type SchemaGenreSongs = components['schemas']['GenreSongs'];
 export type SchemaGenreUid = components['schemas']['GenreUid'];
 export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaHeardAlbum = components['schemas']['HeardAlbum'];
@@ -13119,6 +13154,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GenreDto"][];
+                };
+            };
+        };
+    };
+    genre_index: {
+        parameters: {
+            query?: {
+                version?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreIndex"];
                 };
             };
         };

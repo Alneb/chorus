@@ -61,14 +61,19 @@ songs, albums and genres are left out. A song shows at most five genres, stronge
 | Where | What |
 |---|---|
 | `GET /api/genres` | the list with song and album counts |
+| `GET /api/genres/index` | every genre with the ids of its songs and albums, for a device to keep |
 | `GET /api/genres/{id}/tracks`, `…/albums` | pages (`offset`, `limit`: default 50, at most 500) |
 | `GET /api/library/random-tracks?genre=` | a mix of one genre by the user's shuffler |
 | Subsonic `getGenres`, `getSongsByGenre`, `getAlbumList(2)?type=byGenre`, `getRandomSongs?genre=` | by name, in any spelling. A genre the library lacks has no songs: an empty answer, never songs of another one |
 | Subsonic songs and albums | `genre` (the strongest) and `genres` |
 | TUI `g e` | the list; Enter shows a genre's songs, Enter again plays from there; `g m` a mix of it |
 
-**Online only for clients.** The mirror holds no genres, and a tag change sends no sync change: the
-counts depend on every song and move with every source refresh. An offline device browses by artist and album [G-332].
+**Without the server** [G-332]. A tag change sends no sync change: genres move with every source refresh, and a
+field on each song would copy the library again each time. So a client asks for all of it at once
+(`GET /api/genres/index`: each genre with the ids of its songs and albums, in the server's order), after a sync
+pass: once a day, or an hour after the last time when the pass brought something. It says which version it
+holds, and an unchanged index isn't sent. Offline, the genre pages are read from it and from the mirrored
+albums; a song or album gone since is left out. A mix of one genre still needs the server.
 
 **Cost.** The view has no aggregate, so a genre or a track given by the caller reaches an index of each arm (checked with `EXPLAIN QUERY PLAN`).
 
