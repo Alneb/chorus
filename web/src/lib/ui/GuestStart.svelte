@@ -1,0 +1,76 @@
+<script lang="ts">
+  // A guest's Search before they type: what they played last and their playlists, or how it works to
+  // somebody who has neither yet. Nothing here is of the library (docs/design/GUESTS.md).
+  import { changes } from "../changes.svelte";
+  import { heardLately, playlists } from "../data";
+  import { player } from "../player";
+  import Load from "./Load.svelte";
+  import PlaylistCard from "./PlaylistCard.svelte";
+  import SongTable from "./SongTable.svelte";
+
+  const SONGS = 8;
+  const load = async () => {
+    const [songs, lists] = await Promise.all([heardLately(SONGS), playlists()]);
+    return { songs, lists: lists.playlists.slice(0, 12) };
+  };
+</script>
+
+<Load on={changes.history + changes.playlists} {load}>
+  {#snippet children({ songs, lists })}
+    {#if songs.length > 0}
+      <h2>Played lately</h2>
+      <SongTable tracks={songs} play={(i) => { player.play({ kind: "tracks" }, songs.map((t) => t.id), i); }} />
+    {/if}
+    {#if lists.length > 0}
+      <h2>Your playlists</h2>
+      <div class="lists">{#each lists as p (p.id)}<PlaylistCard playlist={p} size={138} />{/each}</div>
+    {/if}
+    {#if songs.length === 0 && lists.length === 0}
+      <ul class="how">
+        <li><b>Find</b> any song, album or artist by typing its name above. It plays from YouTube Music and other streaming services.</li>
+        <li><b>Love</b> a song with its heart, and it is under Loved songs.</li>
+        <li><b>Collect</b> songs in playlists: “Add to a playlist” is in the menu of every song and album.</li>
+      </ul>
+    {:else}
+      <p>Type above to find more on the streaming services.</p>
+    {/if}
+  {/snippet}
+</Load>
+
+<style>
+  h2 {
+    padding: 14px 28px 8px;
+  }
+  .lists {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 138px;
+    gap: 18px;
+    overflow-x: auto;
+    padding: 2px 28px 10px;
+    scrollbar-width: none;
+  }
+  p,
+  .how {
+    margin: 0;
+    padding: 8px 28px;
+    color: var(--ink-soft);
+  }
+  .how {
+    display: grid;
+    gap: 12px;
+    max-width: 640px;
+    list-style: none;
+  }
+  .how b {
+    color: var(--ink);
+  }
+  @media (max-width: 720px) {
+    h2,
+    p,
+    .how,
+    .lists {
+      padding-inline: 18px;
+    }
+  }
+</style>

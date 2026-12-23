@@ -7,6 +7,7 @@
   import { standing } from "../lib/standing.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
   import FoundOne from "../lib/ui/FoundOne.svelte";
+  import GuestStart from "../lib/ui/GuestStart.svelte";
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PlaylistCard from "../lib/ui/PlaylistCard.svelte";
@@ -41,7 +42,7 @@
 {#if words.settled === "" && !standing.guest && !offline.away}
   <Suggestions />
 {:else if words.settled === ""}
-  <p class="none">{standing.guest ? "Type to find songs, albums and artists on the streaming services." : "Type to search your library."}</p>
+  {#if standing.guest}<GuestStart />{:else}<p class="none">Type to search your library.</p>{/if}
 {:else if standing.guest}
   {#key words.settled}<div {@attach searched.from(words.settled)}><Streams q={words.settled} /></div>{/key}
 {:else}

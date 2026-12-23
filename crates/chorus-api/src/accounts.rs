@@ -225,7 +225,7 @@ pub async fn logout_me(State(state): State<Arc<ApiState>>, Person(me): Person) -
 #[utoipa::path(post, operation_id = "device_sign_out", path = "/api/device/sign-out", tag = "accounts", security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 204), (status = 403, body = ErrorBody, description = "not a device key, or one without `stream`")))]
 pub async fn device_sign_out(
-    auth: Authed<chorus_domain::scope::StreamScope>,
+    auth: Open<chorus_domain::scope::StreamScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<StatusCode, ApiError> {
     let Principal::Device(d) = auth.principal else {
@@ -507,6 +507,10 @@ pub async fn set_guest(
     let user = named(&state, uid).await?;
     if !state.svc().accounts().set_guest(user.id, body.guest).await.map_err(service_err)? {
         return Err(ApiError::NotFound("user"));
+    }
+    if body.guest && !user.standing.is_guest() {
+        // It holds the library's songs, which play nothing for them any more.
+        crate::queue::empty(&state, user.id).await?;
     }
     // Open event sockets look at their rights again.
     state.logouts.send_modify(|n| *n += 1);

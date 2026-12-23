@@ -40,6 +40,8 @@ fun SettingsScreen() {
   val pages = LocalUriHandler.current
   val account = remember { model.core.account() }
   val menus = LocalMenus.current
+  // What a guest has no part in isn't offered.
+  val guest = LocalGuest.current
   SettingsPage("Settings") {
     Subject("This phone") {
       Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
@@ -53,11 +55,11 @@ fun SettingsScreen() {
       }
       Subject("Playing") {
         Choose("Shuffle", s.shufflers, s.shuffler.toInt()) { set(Setting.Shuffler(it.toUInt())) }
-        Toggle("Go on when the queue ends", "Songs like the last one follow it.", s.goOn) { set(Setting.GoOn(it)) }
+        if (!guest) Toggle("Go on when the queue ends", "Songs like the last one follow it.", s.goOn) { set(Setting.GoOn(it)) }
       }
     }
     if (account != null) {
-      Subject("Your listening") {
+      if (!guest) Subject("Your listening") {
         Goes("Scrobbling", "Send your listens to ListenBrainz or Last.fm") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
         Goes("Bring in your listens", "From Spotify, Last.fm and others") { nav.go(Screen.Aside(Side.IMPORTS)) }
         Goes("What you marked", "Hearts, stars and hidden things, with undo") { nav.go(Screen.Aside(Side.MARKS)) }
@@ -70,7 +72,7 @@ fun SettingsScreen() {
       }
     }
     Subject("Everything else") {
-      Goes("More settings", "Hidden music, weekly playlists, songs with several files, about chorus") { nav.go(Screen.Aside(Side.MORE)) }
+      Goes("More settings", if (guest) "This phone’s own quality, about chorus" else "Hidden music, weekly playlists, songs with several files, about chorus") { nav.go(Screen.Aside(Side.MORE)) }
     }
   }
 }
@@ -99,7 +101,7 @@ private fun LookSettings() {
     Choose("Light or dark", Hours.entries.map { it.says }, looks.hours.ordinal) { choose(looks.copy(hours = Hours.entries[it])) }
     Choose("Layout", Frame.entries.map { it.says }, looks.frame.ordinal) { choose(looks.copy(frame = Frame.entries[it])) }
     Toggle("Colours from covers", "On the player and on an album’s page", looks.coverColour) { choose(looks.copy(coverColour = it)) }
-    Goes("Home page", "Which shelves it has, and their order") { nav.go(Screen.Aside(Side.HOME)) }
+    if (!LocalGuest.current) Goes("Home page", "Which shelves it has, and their order") { nav.go(Screen.Aside(Side.HOME)) }
   }
 }
 
@@ -133,8 +135,9 @@ fun SoundScreen() = SettingsPage("Sound") {
 @Composable
 fun MoreSettingsScreen() = SettingsPage("More settings") {
   val model = LocalModel.current
+  val guest = LocalGuest.current
   ServerSettings { s, set ->
-    Subject("Your library") {
+    if (!guest) Subject("Your library") {
       Toggle("Show what I hid", "Hidden songs, albums and artists stay in the lists.", s.showHidden) { set(Setting.ShowHidden(it)) }
       Toggle("ListenBrainz’s weekly playlists", "They appear among your playlists.", s.weeklies) { set(Setting.Weeklies(it)) }
       Toggle("Download what I love", "The server gets the file of a streamed song you love.", s.loveOwns) { set(Setting.LoveOwns(it)) }
@@ -142,9 +145,9 @@ fun MoreSettingsScreen() = SettingsPage("More settings") {
     Subject("Streaming quality") {
       Choose("On this phone only", listOf("Like your other devices") + s.qualities, s.here?.let { it.toInt() + 1 } ?: 0) { set(Setting.Here(if (it == 0) null else (it - 1).toUInt())) }
     }
-    Files()
+    if (!guest) Files()
   }
-  Subject("In your library") {
+  if (!guest) Subject("In your library") {
     Facts(asked<List<Told>>(Unit, emptyList(), "totals") { model.core.totals() }, 0.dp)
   }
   Text("chorus ${BuildConfig.VERSION_NAME}", Modifier.padding(GUTTER, 24.dp, GUTTER, 0.dp), style = Type.small, color = LocalColours.current.soft)

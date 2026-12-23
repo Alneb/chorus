@@ -13,20 +13,28 @@
   let users: User[] = $state.raw([]);
   let name = $state("");
   let password = $state("");
-  let guest = $state(false);
+  /** What a new person may do; nobody is given the library by not looking. */
+  let kind: "guest" | "member" | undefined = $state();
+  /** Who was just added, with what they need to sign in. */
+  let added: { name: string; password: string } | undefined = $state.raw();
+  const address = window.location.origin;
   /** Whose password is being typed. */
   let changing: User["id"] | undefined = $state();
   let next = $state("");
+
+  const GUEST_CAN = "They can search the streaming services, play songs, love them, and keep playlists and a history of their own.";
+  const GUEST_CANNOT = "They can’t see or play your library, download to this server, or join shared playlists.";
+  const GUEST_COSTS = "What they play goes through this server, at most 60 new songs an hour.";
 
   const load = async (): Promise<void> => { users = must(await api.GET("/api/admin/users")); };
   const at = (u: User): { params: { path: { user: User["id"] } } } => ({ params: { path: { user: u.id } } });
 
   async function add(e: SubmitEvent): Promise<void> {
     e.preventDefault();
-    must(await api.POST("/api/admin/users", { body: { name: name.trim(), password: password === "" ? null : password, guest } }));
-    notices.say(password === "" ? `${name.trim()} is added. Set a password for them to sign in with.` : `${name.trim()} can sign in now.`);
+    const made = must(await api.POST("/api/admin/users", { body: { name: name.trim(), password: password === "" ? null : password, guest: kind === "guest" } }));
+    added = { name: made.name, password };
     name = password = "";
-    guest = false;
+    kind = undefined;
     await load();
   }
 
@@ -56,7 +64,7 @@
   async function setGuest(u: User): Promise<void> {
     const on = u.guest !== true;
     const text = on
-      ? "They can search the streaming services, play songs, love them, and keep playlists and a history of their own. They can’t see or play your library, download to this server, or join shared playlists. What they play goes through this server, at most 60 new songs an hour."
+      ? `${GUEST_CAN} ${GUEST_CANNOT} What waits in their player is taken out. ${GUEST_COSTS}`
       : "They will see and play the whole library, like everybody who isn’t a guest.";
     if (!(await ask.sure({ title: on ? `Make ${u.name} a guest?` : `Open the library to ${u.name}?`, text, action: on ? "Make them a guest" : "Open the library" }))) return;
     mustBeDone(await api.PUT("/api/admin/users/{user}/guest", { ...at(u), body: { guest: on } }));
@@ -104,17 +112,54 @@
         </li>
       {/each}
     </ul>
-    <form onsubmit={(e) => { notices.attempt(add(e)); }}>
-      <input class="field" aria-label="Name of a new person" placeholder="Name" autocomplete="off" bind:value={name} />
-      <input class="field" type="password" aria-label="Their password" placeholder="Password" autocomplete="new-password" bind:value={password} />
-      <label class="choice guest"><input type="checkbox" bind:checked={guest} />A guest: they search, play and keep their own lists, and never see the library</label>
-      <button type="submit" class="quiet" disabled={name.trim() === ""}>Add a person</button>
-    </form>
   </Load>
+</fieldset>
+<fieldset>
+  <legend>Add a person</legend>
+  <form onsubmit={(e) => { notices.attempt(add(e)); }}>
+    <input class="field" aria-label="Name of a new person" placeholder="Name" autocomplete="off" bind:value={name} />
+    <input class="field" type="password" aria-label="Their password" placeholder="Password" autocomplete="new-password" bind:value={password} />
+    <label class="choice kind"><input type="radio" name="kind" value="guest" bind:group={kind} /><span><b>A guest, for a friend</b><small>{GUEST_CAN} {GUEST_CANNOT} {GUEST_COSTS}</small></span></label>
+    <label class="choice kind"><input type="radio" name="kind" value="member" bind:group={kind} /><span><b>Somebody who shares your library</b><small>They see and play the whole library, with playlists, loves and a history of their own. They can’t change the library or the server until you let them.</small></span></label>
+    <button type="submit" class="quiet" disabled={name.trim() === "" || kind === undefined}>Add {name.trim() === "" ? "a person" : name.trim()}</button>
+  </form>
+  {#if added !== undefined}
+    {@const them = added}
+    <div class="added" role="status">
+      <p><b>{them.name}</b> is added. {them.password === "" ? "They have no password yet: set one in their menu above. Then" : "Now"} tell them where to sign in, in a browser or in the chorus app:</p>
+      <p><code>{address}</code>, as <code>{them.name}</code>{them.password === "" ? "" : ", with the password you typed"}</p>
+      <p>
+        <button type="button" class="quiet small" onclick={() => { notices.attempt(navigator.clipboard.writeText(`${address}\nUser name: ${them.name}`).then(() => { notices.say("Copied, without the password."); })); }}>Copy address and name</button>
+        <button type="button" class="quiet small" onclick={() => { added = undefined; }}>Done</button>
+      </p>
+    </div>
+  {/if}
 </fieldset>
 
 <style>
-  .guest {
+  .kind {
     flex: 1 1 100%;
+    align-items: start;
+  }
+  .kind span {
+    display: grid;
+    gap: 2px;
+  }
+  .kind small {
+    color: var(--ink-soft);
+  }
+  .added {
+    flex-basis: 100%;
+    display: grid;
+    gap: 6px;
+    padding: 14px 16px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-control);
+  }
+  .added p {
+    margin: 0;
+  }
+  code {
+    user-select: all;
   }
 </style>

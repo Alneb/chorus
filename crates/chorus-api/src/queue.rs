@@ -14,7 +14,7 @@ use crate::extract::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use chorus_domain::queue::Queue;
+use chorus_domain::queue::{Queue, QueueOp};
 use chorus_domain::scope::PlaylistsScope;
 use chorus_services::discover::Ahead;
 use chorus_services::model::{QueueRefusal, StoredQueue};
@@ -123,6 +123,19 @@ pub fn go_on(state: &Arc<ApiState>, user: chorus_domain::id::UserId) {
             Err(e) => tracing::warn!(error = %e, "could not find songs for the queue to go on with"),
         }
     });
+}
+
+/// Empty the user's queue, on every device of theirs. An edit of their own at the same moment wins.
+pub(crate) async fn empty(state: &ApiState, user: chorus_domain::id::UserId) -> Result<(), ApiError> {
+    let queue = state.svc().queue().queue(user).await.map_err(|e| internal(&e))?.queue;
+    if queue.entries().is_empty() {
+        return Ok(());
+    }
+    let cleared = state.svc().queue().edit(user, queue.version(), QueueOp::Clear).await.map_err(|e| internal(&e))?;
+    if let Ok(stored) = cleared {
+        state.connect.edited(user, stored_dto(&stored), false);
+    }
+    Ok(())
 }
 
 /// The playing entry and the one after it (DISCOVERY.md §6): more would ask YouTube for songs that are often

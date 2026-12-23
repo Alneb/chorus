@@ -1,12 +1,18 @@
 //! The user's own settings, what needs them now, and signing this app out.
 
 use chorus_wire::alerts::Alerts;
+use chorus_wire::login::Me;
 use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
 use reqwest::Method;
 
 use super::{Api, Failure};
 
 impl Api {
+    /// Who the key is, and what kind of account it has (`Me.standing`).
+    pub async fn me(&self) -> Result<Me, Failure> {
+        self.get("api/me").await
+    }
+
     /// The user's own settings (shared by all their devices).
     pub async fn my_settings(&self) -> Result<UserSettingsDto, Failure> {
         self.get("api/me/settings").await

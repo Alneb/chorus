@@ -52,6 +52,7 @@ import uniffi.chorus.Where
 
 /** The first ones are read from this phone. */
 private val KINDS = listOf("Albums", "Artists", "Playlists", "Songs", "Genres", "Composers", "Decades")
+val PLAYLISTS = KINDS.indexOf("Playlists")
 val GUTTER = 16.dp
 
 /** Where the music of the lists is: its mark, and how it is said. */
@@ -63,6 +64,7 @@ private val WHERES = linkedMapOf(
 
 @Composable
 fun LibraryScreen() {
+  if (LocalGuest.current) return GuestLists()
   val model = LocalModel.current
   val menus = LocalMenus.current
   val nav = LocalNav.current

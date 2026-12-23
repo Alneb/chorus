@@ -84,7 +84,7 @@ fun Playlists(lists: Lists) {
 }
 
 /** What the “New” button offers. */
-private fun Model.newPlaylists(nav: Nav, menus: MenuHost, within: Folder?) = listOf(
+private fun Model.newPlaylists(nav: Nav, menus: MenuHost, within: Folder?) = listOfNotNull(
   Choice(Glyph.PLUS, "New playlist") { menus.ask(naming { name -> makePlaylist(name, null, within) { nav.open(Place.Playlist(it)) } }) },
   Choice(Glyph.SETTINGS, "New smart playlist, filled by rules") {
     menus.ask(Question.Name("New smart playlist", "Make it", "") { name ->
@@ -93,7 +93,7 @@ private fun Model.newPlaylists(nav: Nav, menus: MenuHost, within: Folder?) = lis
         nav.go(Screen.Aside(Side.RULES, it))
       }
     })
-  },
+  }.takeUnless { guest.value },
   Choice(Glyph.ALBUMS, "New folder") { menus.ask(Question.Name("New folder", "Make it", "") { attempt { core.makeFolder(it, within?.id) } }) },
 )
 

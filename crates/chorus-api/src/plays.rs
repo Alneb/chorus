@@ -104,8 +104,8 @@ pub async fn post_events(
         };
         let r = match state.scrobbles.play_events(user, device, play, track, &events).await {
             Ok(r) => r,
-            Err(ScrobbleError::UnknownTrack(t)) => {
-                return Err(ApiError::Invalid(format!("track {t} is not in the library")));
+            Err(ScrobbleError::UnknownTrack(_)) => {
+                return Err(ApiError::Invalid(format!("track {uid} is not in the library")));
             }
             Err(ScrobbleError::Refused(why)) => return Err(ApiError::Conflict(why.to_owned())),
             Err(e) => return Err(internal(&e)),

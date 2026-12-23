@@ -23,7 +23,7 @@ use crate::scopes::{self, Cred};
 /// What a guest may call that others need a right for: their account, their settings and those of
 /// their own devices, finding songs, albums and artists at the providers and playing them, their own
 /// playlists, loves, queue, history and players, and what changed in those.
-const OPEN: [&str; 50] = [
+const OPEN: [&str; 53] = [
     "DELETE /api/likes/00000000-0000-4000-8000-000000000001",
     "DELETE /api/listens/00000000-0000-4000-8000-000000000001",
     "DELETE /api/playlist-folders/00000000-0000-4000-8000-000000000001",
@@ -50,6 +50,7 @@ const OPEN: [&str; 50] = [
     "GET /api/playlists",
     "GET /api/playlists/00000000-0000-4000-8000-000000000001",
     "GET /api/playlists/00000000-0000-4000-8000-000000000001/history",
+    "GET /api/playlists/deleted",
     "GET /api/queue",
     "GET /api/queue/past",
     "GET /api/queue/past/1",
@@ -60,6 +61,7 @@ const OPEN: [&str; 50] = [
     "PATCH /api/playlists/00000000-0000-4000-8000-000000000001",
     "POST /api/apps/00000000-0000-4000-8000-000000000001/command",
     "POST /api/batch",
+    "POST /api/device/sign-out",
     "POST /api/discover/find",
     "POST /api/discover/materialise",
     "POST /api/library/recordings/00000000-0000-4000-8000-000000000001/lyrics/fetch",
@@ -70,6 +72,7 @@ const OPEN: [&str; 50] = [
     "POST /api/playlists/00000000-0000-4000-8000-000000000001/entries/move",
     "POST /api/playlists/00000000-0000-4000-8000-000000000001/entries/remove",
     "POST /api/playlists/00000000-0000-4000-8000-000000000001/history/00000000-0000-4000-8000-000000000001/undo",
+    "POST /api/playlists/deleted/00000000-0000-4000-8000-000000000001/restore",
     "POST /api/plays",
     "POST /api/queue",
     "PUT /api/devices/00000000-0000-4000-8000-000000000001/stream-quality",
@@ -83,8 +86,8 @@ async fn a_guest_is_refused_everything_that_was_not_opened() {
     let friend = tx.create_user(&UserName::parse("friend").unwrap(), false).await.unwrap();
     assert!(tx.set_guest(friend, true).await.unwrap());
     tx.commit().await.unwrap();
-    let (cookie, app_key) =
-        (scopes::session(&store, friend).await, scopes::key(&store, friend, "phone", Scope::ALL).await);
+    let cookie = scopes::session(&store, friend).await;
+    let mut app_key = scopes::key(&store, friend, "phone", Scope::ALL).await;
     let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
 
     let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
@@ -94,6 +97,9 @@ async fn a_guest_is_refused_everything_that_was_not_opened() {
             if scopes::call(&app, op, &cred).await.0 != StatusCode::FORBIDDEN {
                 open.insert(format!("{} {}", op.method, op.path));
             }
+        }
+        if op.path == "/api/device/sign-out" {
+            app_key = scopes::key(&store, friend, "the next phone", Scope::ALL).await;
         }
     }
     assert_eq!(open, OPEN.iter().map(|o| (*o).to_owned()).collect(), "what answers a guest, and what should");

@@ -20,10 +20,10 @@ guest and compares what isn't 403 with the list below.
 ## What is open
 | Area | Operations | What a guest gets |
 |---|---|---|
-| Account | `me`, `my_settings`, devices, password, pairing, log-out | their own, as now |
+| Account | `me`, `my_settings`, devices, password, pairing, log-out, an app signing itself out | their own, as now |
 | Finding | `discover_search`, `discover_find`, `discover_album`, `discover_artist`, `discover_artist_songs`, `discover_artist_info`, `discover_album_info` | what the providers say, **without** the "you have it" marks and without library rows; an address inside the library answers 404 |
 | Playing | `discover_materialise`, `stream`, `streams`, `track_look_up`, `track_skips`, `track_waveform`, covers | a stream, never a file (below); a waveform is empty, since only files are measured |
-| Their things | playlists and folders, queue, loves, history, play events | their own rows, as now |
+| Their things | playlists and folders, bringing a deleted playlist back (30 days), queue, loves, history, play events | their own rows, as now |
 | Songs by id | `track`, `list_recording_lyrics`, `fetch_recording_lyrics` | only songs they reached themselves (below); lyrics only from the providers, never from the owner's files or corrections |
 | Live updates | `events`, `sync`, `batch` | changes to their own playlists, loves, listens, queue, devices and settings, and what their own player loads |
 
@@ -36,11 +36,12 @@ album, listening statistics, scrobbling services, Subsonic.
 ## Two leaks to close
 1. **Songs by id.** A streamed song becomes rows shared by all accounts, and may join a recording the
    owner has. A guest may ask only about songs in `guest_song (user_id, recording_id)`, written
-   when they play or save a search result. Any other id answers 404, the same as one that doesn't exist.
+   when they play or save a search result. Any other id answers 404, in the same words as one that doesn't exist, also when it was merged into another
+   (members are sent on to the survivor). A test asks every operation that takes a song's id.
 2. **The copy that plays.** The player prefers the owner's file. For a guest the choice is made among
    stream copies only, and the answer names no path, folder, provenance or local quality. When a song
    joined one the owner has, its title, artist and cover come from the provider's claim, not from the
-   library's (corrected) values.
+   library's (corrected) values, in a playlist's history too. The stream carries no date.
 
 Two small things remain, and are accepted:
 - The change feed's cursor counts every change on the server, so a guest can tell that *something*
@@ -52,19 +53,25 @@ Two small things remain, and are accepted:
 ## What it costs the owner's server
 The guest's streams go through the server, from its address: twice the listening is twice the
 questions to YouTube, which is what brings its bot check. So a guest has a budget: 60 songs an hour
-they never opened before (`GUEST_SONGS_AN_HOUR`); more answers 409. The apps ask
+they never opened before (`GUEST_SONGS_AN_HOUR`), counted one by one also when an app asks for many at once; more answers 409. The apps ask
 YouTube by themselves where that works ([CLIENT-LOOKUPS](CLIENT-LOOKUPS.md)), which takes this load off the server for guests and everybody else;
 a guest in a browser still goes through it.
 
 ## The pages
-`/api/me` says `standing: "guest"`. The web, and the apps that show it, then have Search, Playlists,
+`/api/me` says `standing: "guest"`. The web and the phone then have Search, Playlists,
 Loved, History, the player and Settings (`web/src/lib/guest.ts` lists them); any other address shows
-Search. An artist's name leads to their page by name; songs and albums of the library have no link.
+Search. Before anything is typed, Search holds what the guest played last and their playlists, or says in three
+lines how it works. The queue ends when it ends: similar songs are found in the library. An artist's name leads to their page by name; songs and albums of the library have no link.
 Menus leave out whatever the server would refuse. Saving means a playlist or a love; "Download" is
 hidden on the web, and in the app keeps a song on the phone, as for anybody.
 
-An admin makes a guest on the Server page, under People: while adding the person, or later in
-their menu. Administrators and people who may tidy the library can't be guests.
+An admin makes a guest on the Server page, under People. Adding a person asks which it is, a guest or somebody who
+shares the library, and says what each can and cannot do; then it shows the address and name to pass on. An account
+that is there already is changed in its menu. A member who becomes a guest starts with an empty queue; their playlists and loves keep the library's
+songs, unseen, until they are a member again. Administrators and people who may tidy the library can't be guests.
+
+The phone asks the same at sign-in and remembers it for a start without the server; its tabs are then Search,
+Playlists, Loved, History and Settings (`ui/Guest.kt`), and its menus leave out the same.
 
 The apps' own copy of the library (client-core's mirror) leaves out every kind the server refuses, so
 a guest's phone holds only what is theirs.

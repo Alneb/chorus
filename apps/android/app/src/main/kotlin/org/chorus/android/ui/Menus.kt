@@ -89,20 +89,22 @@ val LocalMenus = staticCompositionLocalOf<MenuHost> { error("no Menus") }
 /** What can be done with a song, wherever it stands. */
 private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, ask: (Question) -> Unit): List<Choice> {
   val place = Place.Song(song.id)
+  // A guest has no library to go to, and marks nothing in it but what they love or hate.
+  val member = !model.guest.value
   return listOfNotNull(
     Choice(Glyph.HEART, if (song.loved) "Loved" else "Love", fill = song.loved, group = Group.QUICK) { model.love(song) },
     Choice(Glyph.NEXT, "Play next", group = Group.QUICK) { model.enqueue(place, true, song.title) },
     Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, song.title) },
     Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { ask(Question.Which(song.title, place)) },
-    Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) },
-    Choice(Glyph.MINUS, if (song.hidden) "Back into shuffle" else "Keep out of shuffle", fill = song.hidden, group = Group.PLAY) { model.hide(place, !song.hidden, song.title) },
+    Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) }.takeIf { member },
+    Choice(Glyph.MINUS, if (song.hidden) "Back into shuffle" else "Keep out of shuffle", fill = song.hidden, group = Group.PLAY) { model.hide(place, !song.hidden, song.title) }.takeIf { member },
     ownChoice(listOf(song)) { model.own(place) },
     keepChoice(song, model),
-    Choice(Glyph.STAR, rated(song.stars.toInt()), fill = song.stars > 0u, group = Group.LIBRARY) { ask(Question.Rate(song.title, place, song.stars.toInt())) },
+    Choice(Glyph.STAR, rated(song.stars.toInt()), fill = song.stars > 0u, group = Group.LIBRARY) { ask(Question.Rate(song.title, place, song.stars.toInt())) }.takeIf { member },
     Choice(Glyph.CLOSE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, group = Group.LIBRARY) { model.hate(song) },
-    song.albumId?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", group = Group.GO) { nav.open(Place.Album(id)) } },
-    model.core.artistOf(song.id)?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) } },
-    Choice(Glyph.LIST, "About this song", group = Group.GO) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
+    song.albumId?.takeIf { member }?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", group = Group.GO) { nav.open(Place.Album(id)) } },
+    model.core.artistOf(song.id)?.takeIf { member }?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) } },
+    Choice(Glyph.LIST, "About this song", group = Group.GO) { nav.go(Screen.Aside(Side.DETAILS, song.id)) }.takeIf { member },
     Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(song) },
   )
 }

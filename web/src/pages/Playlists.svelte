@@ -70,7 +70,8 @@
 
   async function gone() {
     const kept = await deletedPlaylists();
-    return { kept, imports: await lateImports(kept) };
+    // A guest imports nothing.
+    return { kept, imports: standing.guest ? [] : await lateImports(kept) };
   }
 
   async function takeBack(d: DeletedPlaylist): Promise<void> {
@@ -125,12 +126,12 @@
     {/if}
   {/snippet}
 </Load>
-{#if !standing.guest}<Load on={changes.playlists} load={gone}>
+<Load on={changes.playlists} load={gone}>
   {#snippet children({ kept, imports })}
     {#if kept.length > 0}
       <details>
         <summary>Deleted playlists <small>{count(kept.length, "playlist")}</small></summary>
-        <p>They come back with their songs, their order and who they are shared with, for 30 days.</p>
+        <p>They come back with their songs{standing.guest ? " and" : ","} their order{standing.guest ? "" : " and who they are shared with"}, for 30 days.</p>
         <ul>
           {#each kept as d (d.id)}
             <li><b class="cut">{d.name}</b><small>{count(d.entries, "song")}, deleted {day(d.deleted_at).toLowerCase()}</small>
@@ -152,7 +153,7 @@
       </details>
     {/if}
   {/snippet}
-</Load>{/if}
+</Load>
 
 <style>
   .over {

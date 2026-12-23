@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.chorus.android.ui.Searched
 import uniffi.chorus.Account
 import uniffi.chorus.Album
@@ -105,6 +106,7 @@ private val QUIET = Player(
 
 private const val LINES = "albums as lines"
 private const val WHERE = "part of the library"
+private const val GUEST = "guest account"
 
 /** Holds the core, and turns its news into what the screens follow. Nothing here waits on the main thread. */
 class Model(private val context: Context) : Listener {
@@ -136,6 +138,18 @@ class Model(private val context: Context) : Listener {
 
   /** Only what the person loves is listed. */
   val onlyLoved = MutableStateFlow(false)
+
+  /** The account is a guest's, as the server said last. */
+  val guest = MutableStateFlow(kept.getBoolean(GUEST, false))
+
+  private suspend fun readGuest() {
+    try {
+      guest.value = core.guest()
+      kept.edit { putBoolean(GUEST, guest.value) }
+    } catch (e: Trouble) {
+      note("which account it is: ${e.said()}")
+    }
+  }
 
   /** Which part of the library is listed, as it was left. */
   private val chosen = MutableStateFlow(Where.entries.find { it.name == kept.getString(WHERE, null) } ?: Where.ALL)
@@ -219,6 +233,7 @@ class Model(private val context: Context) : Listener {
       if (_entry.value is Entry.In) {
         network()
         read()
+        readGuest()
       }
     }
   }
@@ -234,9 +249,13 @@ class Model(private val context: Context) : Listener {
 
   /** After a sign-in. */
   fun signedIn() {
-    core.account()?.let { _entry.value = Entry.In(it) }
     network()
-    scope.launch { read() }
+    scope.launch {
+      // First, so a guest doesn't see tabs that go again.
+      withTimeoutOrNull(3_000) { readGuest() }
+      core.account()?.let { _entry.value = Entry.In(it) }
+      read()
+    }
   }
 
   fun signOut() = attempt {
@@ -249,6 +268,8 @@ class Model(private val context: Context) : Listener {
     sought = Sought()
     answers.forget()
     Searched.forget(context)
+    guest.value = false
+    kept.edit { remove(GUEST) }
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut
   }

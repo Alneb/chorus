@@ -118,9 +118,7 @@ async fn set(
     f: Option<Feeling>,
 ) -> Result<LikeOut, ApiError> {
     let recording: Id<Recording> = id;
-    if f.is_some() {
-        within_reach(state, &auth.principal, &[recording]).await?;
-    }
+    within_reach(state, &auth.principal, &[recording]).await?;
     match state.scrobbles.set_like(auth.principal.user().id, LikeTarget::Recording(recording), f).await {
         Ok(r) => Ok(like_out(uid, r)),
         Err(ScrobbleError::UnknownRecording(_)) => Err(ApiError::NotFound("recording")),

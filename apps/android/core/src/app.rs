@@ -93,6 +93,13 @@ impl Chorus {
         Some(Account { server: session.server, user: session.user, device: session.device })
     }
 
+    /// Whether this is a guest's account, whose library is closed (docs/design/GUESTS.md).
+    pub async fn guest(self: Arc<Self>) -> Result<bool, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move { Ok(live.session.client.api().me().await.map_err(Trouble::of)?.standing.is_guest()) })
+            .await
+    }
+
     pub async fn ways(self: Arc<Self>, server: String, gate: Option<String>) -> Result<Ways, Trouble> {
         self.on_core(async move { sign_in::ways(&server, gate).await }).await
     }

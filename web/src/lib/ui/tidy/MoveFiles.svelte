@@ -27,7 +27,7 @@
   });
 
   /** A move that puts another one back. */
-  const undoing = (m: Move): boolean => m.undoes !== null && m.undoes !== undefined;
+  const undoing = (m: Work): boolean => m.undoes !== null && m.undoes !== undefined;
   const list = async (): Promise<void> => { past = must(await api.GET("/api/moves")).filter((m) => m.done > 0 && !undoing(m)); };
   async function load(): Promise<void> {
     saved = must(await api.GET("/api/moves/rules"));
