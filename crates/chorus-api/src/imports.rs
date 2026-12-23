@@ -214,16 +214,35 @@ pub async fn start(
     let upload =
         tempfile::Builder::new().prefix("upload-").tempdir_in(&state.ports.spool).map_err(|e| spool_failed(&e))?;
     let names = spool(form(&headers, body)?, upload.path()).await?;
+    // From here on it goes on without the client: one that leaves now would leave a job nobody runs, and
+    // the next import refused until a restart.
+    let begun = tokio::spawn(begin(state, user, q, upload, names)).await;
+    let shown = begun.map_err(|e| spool_failed(&e))??;
+    Ok((StatusCode::ACCEPTED, Json(shown)))
+}
+
+/// Make the uploaded files a job and run it.
+async fn begin(
+    state: Arc<ApiState>,
+    user: UserId,
+    q: ImportQuery,
+    upload: tempfile::TempDir,
+    names: Vec<String>,
+) -> Result<ImportStatus, ApiError> {
     // The database decides "one running import per user" (two uploads may finish at once).
-    let (_, uid) =
+    let (id, uid) =
         state.svc().imports().create_import_job(user, q.format, &names, q.forward).await.map_err(service_err)?;
     // The spool becomes the job's: kept (not a temp dir) so a restart can continue it.
-    std::fs::rename(upload.keep(), job_dir(&state, uid)).map_err(|e| spool_failed(&e))?;
+    if let Err(e) = std::fs::rename(upload.path(), job_dir(&state, uid)) {
+        let end = ImportEnd::Failed("the uploaded files could not be kept".into());
+        state.svc().imports().end_import_job(id, &end).await.map_err(service_err)?;
+        return Err(spool_failed(&e));
+    }
     let row = state.svc().imports().import_job(user, uid).await.map_err(service_err)?.ok_or(ApiError::Internal)?;
     info!(import = %uid, user = user.raw(), format = %q.format, files = names.len(), forward = q.forward, "listen import started");
     let shown = status(&row);
-    tokio::spawn(run(state.clone(), row));
-    Ok((StatusCode::ACCEPTED, Json(shown)))
+    tokio::spawn(run(state, row));
+    Ok(shown)
 }
 
 async fn running(state: &ApiState, user: UserId) -> Result<bool, ApiError> {

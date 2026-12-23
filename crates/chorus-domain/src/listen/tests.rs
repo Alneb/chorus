@@ -177,6 +177,7 @@ fn listen_text_is_trimmed_and_validated() {
         assert_eq!(page_url(bad), None, "{bad}");
     }
     assert_eq!(ListenText::new(" ", "x", None), Err(ListenTextError::Blank("artist")));
+    assert_eq!(ListenText::new("x", " \0", None), Err(ListenTextError::Blank("title")));
     assert_eq!(ListenText::new("x", &"y".repeat(MAX_TEXT + 1), None), Err(ListenTextError::TooLong("title")));
     assert_eq!(t.key(), MessyKey::of("burial", "archangel", None));
 }
