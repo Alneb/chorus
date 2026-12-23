@@ -106,7 +106,7 @@ pub fn context_label(source: Option<&ContextRef>, library: &Library) -> String {
         Some(ContextRef::Album { .. } | ContextRef::AlbumGroup { .. }) => "an album".to_owned(),
         Some(ContextRef::Playlist { .. }) => "a playlist".to_owned(),
         Some(ContextRef::Artist { .. }) => "an artist".to_owned(),
-        _ => "the list".to_owned(),
+        _ => "chosen songs".to_owned(),
     })
 }
 
@@ -176,6 +176,6 @@ mod tests {
         );
         assert_eq!(heading_line(Section::Next, 1, "", None), "Next in queue (1)");
         assert_eq!(context_label(Some(&ContextRef::Liked), &Library::default()), "liked songs");
-        assert_eq!(context_label(None, &Library::default()), "the list");
+        assert_eq!(context_label(None, &Library::default()), "chosen songs");
     }
 }
