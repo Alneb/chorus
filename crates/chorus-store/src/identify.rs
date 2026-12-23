@@ -500,7 +500,7 @@ impl WriteTx {
         let conflict = |a: &RecordingFacts, b: &RecordingFacts| {
             let known = !a.mbids.is_empty() && !b.mbids.is_empty();
             identity::two_tracks(a, b)
-                || identity::credited_apart(a, b)
+                || identity::guests_disagree(a, b)
                 || (known && !a.mbids.iter().any(|m| b.mbids.contains(m)))
         };
         let done = self

@@ -74,6 +74,8 @@ pub struct Title {
     edition: bool,
     /// Whom it says plays along, as printed: "Ana Belén & Víctor" of "(feat. Ana Belén & Víctor)".
     guests: String,
+    /// The core without what an upload adds, when that leaves another title of the plain take.
+    bare: Option<String>,
 }
 
 impl Title {
@@ -92,7 +94,17 @@ impl Title {
             core = rest;
         }
         decorations.reverse();
-        Self { core, decorations, edition, guests }
+        let mut bare = None;
+        if let Some(inner) = unposted(&core).map(|text| Self::parse(&text)) {
+            // "Song (Live) (Official Video)" is still another take than "Song".
+            if inner.version() == RecordingVersion::Original {
+                if guests.is_empty() {
+                    guests = inner.guests;
+                }
+                bare = Some(inner.core);
+            }
+        }
+        Self { core, decorations, edition, guests, bare }
     }
 
     /// The title without its recognised decorations, as printed.
@@ -105,21 +117,32 @@ impl Title {
         NameKey::text(&part_numbers(&self.core))
     }
 
-    /// Every name of it: the core's key and, where it is written in two scripts or twice, each half's.
+    /// Every name of it: the core's key, the one without what an upload adds, and each half's where it is
+    /// written in two scripts or twice.
     pub fn names(&self) -> Vec<NameKey> {
         let mut names = vec![self.core_key()];
-        if let Some((one, other)) = halves(&self.core) {
-            names.extend([one, other].map(|half| NameKey::text(&part_numbers(half))));
-            names.dedup();
+        let bare = self.bare.as_deref().unwrap_or(&self.core);
+        let halves = halves(bare).map(|(one, other)| [one, other]);
+        for text in [bare].into_iter().chain(halves.into_iter().flatten()) {
+            let name = NameKey::text(&part_numbers(text));
+            if !names.contains(&name) {
+                names.push(name);
+            }
         }
         names.retain(|n| !n.is_empty());
         names
     }
 
-    /// A name both have. Weaker than equal cores where it is only half of one: the lengths have to agree.
+    /// A name both have. Weaker than equal cores where it is not all of one: the lengths have to agree.
+    /// Two titles in two scripts that share one half only are two songs ("戦い - Battle", "戦い - War").
     pub fn name_in_common(&self, other: &Self) -> Option<NameKey> {
-        let theirs = other.names();
-        self.names().into_iter().find(|n| theirs.contains(n))
+        let (ours, theirs) = (self.names(), other.names());
+        let in_two = |t: &Self| halves(t.bare.as_deref().unwrap_or(&t.core)).is_some();
+        let shared = ours.iter().filter(|n| theirs.contains(n)).count();
+        if in_two(self) && in_two(other) && shared < 2 && self.core_key() != other.core_key() {
+            return None;
+        }
+        ours.into_iter().find(|n| theirs.contains(n))
     }
 
     pub fn decorations(&self) -> &[Decoration] {
@@ -175,6 +198,14 @@ const OF_A_TAKE: &[&str] = &[
     "korean",
     "chinese",
 ];
+
+/// A title without what an upload adds to it: "(Official Video)" at its end, or the "Topic - " some players
+/// put before what a channel "Artist - Topic" plays.
+fn unposted(core: &str) -> Option<String> {
+    let text = core.strip_prefix("Topic - ").unwrap_or(core);
+    let clean = crate::upload::without_noise(text);
+    (!clean.is_empty() && clean != core).then_some(clean)
+}
 
 /// The two names of a title written as "雨 - Ame", or twice in one script ("Aria ～Dawn～ - Aria - Dawn").
 fn halves(core: &str) -> Option<(&str, &str)> {
@@ -506,7 +537,7 @@ mod tests {
     }
 
     #[test]
-    fn a_title_in_two_scripts_has_both_names() {
+    fn a_title_has_the_names_it_is_written_with() {
         let same = |a: &str, b: &str| {
             let (a, b) = (Title::parse(a), Title::parse(b));
             assert_eq!(a.name_in_common(&b), b.name_in_common(&a));
@@ -518,6 +549,10 @@ mod tests {
             ("ドア～with you～ - Doa ～with you～ (feat. Ana)", "Doa (With You)"),
             ("Дождь - Dozhd", "Дождь"),
             ("Aria ～Dawn～ - Aria - Dawn", "Aria (Dawn)"),
+            ("Paper Moon (Official Visual Video)", "Paper Moon"),
+            ("Paper Moon (feat. Ana) [Official Audio]", "Paper Moon"),
+            ("Topic - Paper Moon", "Paper Moon"),
+            ("雨の夜 - Ame no Yoru (Official Video)", "雨の夜"),
         ] {
             assert!(same(a, b), "{a} / {b}");
         }
@@ -526,11 +561,15 @@ mod tests {
             ("Paper Moon - Rain", "Rain"),
             ("雨の夜 - English Ver.", "雨の夜"),
             ("雨の夜 - 朝", "雨の夜"),
+            ("雨の夜 - Rain", "雨の夜 - Storm"),
+            ("Paper Moon (Live) (Official Video)", "Paper Moon"),
+            ("Paper Moon (Alternative Promo Video)", "Paper Moon"),
             ("Paper Moon (Leo & Ana Reinterpretation)", "Paper Moon"),
         ] {
             assert!(!same(a, b), "{a} / {b}");
         }
         assert_eq!(core("雨の夜 - Ame no Yoru"), "雨の夜 ame no yoru", "the core stays whole");
+        assert_eq!(Title::parse("Paper Moon (feat. Ana) (Official Audio)").guests(), "Ana");
     }
 
     #[test]
