@@ -2,7 +2,9 @@
 //! writes, read from the top, where the first that fits a file says what becomes of it.
 //!
 //! ```text
-//! # Downloads by artist and album; everything else stays where it is.
+//! characters keep
+//! when downloaded:
+//!   as downloads
 //! when root in ["Spotify", "YTMusic"]:
 //!   path {root}/Tracks/{filed_under}/[\[{year}\] ]{album}/{album} - [{track:02} - ]{title}
 //! when always:
@@ -11,7 +13,13 @@
 //!
 //! A path is a [`NamePattern`], the one language for file names. A condition is `always`,
 //! `root in ["A", "B"]`, `type is album`, `codec is flac`, `path has "text"`, `compilation` or
-//! `multi_disc`, with `not`, `and` and `or` (`and` binds closer). A file no rule fits stays.
+//! `multi_disc`, `downloaded`, with `not`, `and` and `or` (`and` binds closer). A file no rule fits stays.
+//!
+//! `as downloads` puts a file where a download of it would go now, by the download settings: the default
+//! rules say so of what chorus downloaded, so a fresh download is never one to move.
+//!
+//! `characters keep` (the default) leaves a name alone that differs only in capitals or in characters not
+//! every disk takes ([`crate::name::says_the_same`]); `characters change` makes every name safe on them.
 
 use std::fmt;
 
@@ -23,8 +31,12 @@ use crate::release::{PrimaryType, SecondaryType};
 /// The longest rules accepted, in characters.
 const MOST_CHARS: usize = 8_000;
 
-/// The rules until the person writes their own: only the downloads are put in order.
+/// The rules until the person writes their own: only downloads, chorus' and older ones, are put in order.
 pub const DEFAULT_RULES: &str = r#"# The first rule that fits a file says where it goes. A file no rule fits stays.
+# "characters keep": a name that differs only in capitals, or in characters some disks refuse, stays.
+characters keep
+when downloaded:
+  as downloads
 when root in ["Spotify", "YTMusic"]:
   path {root}/Tracks/{filed_under}/[\[{year}\] ]{album}/{album} - {filed_under} - [{track} - ]{title}
 when always:
@@ -47,13 +59,13 @@ pub enum RuleTrouble {
     Empty,
     #[error("a rule starts with `when`, a condition and `:`")]
     NotARule,
-    #[error("after `when …:` comes `keep`, or `path` and where the file goes")]
+    #[error("after `when …:` comes `keep`, `as downloads`, or `path` and where the file goes")]
     NoAction,
     #[error("this rule has its action already")]
     TwoActions,
     #[error("no rule after `when always:` is ever read")]
     NeverRead,
-    #[error("`{0}` is no condition; use always, root, type, codec, path, compilation or multi_disc")]
+    #[error("`{0}` is no condition; use always, root, type, codec, path, compilation, multi_disc or downloaded")]
     UnknownCondition(String),
     #[error("a condition is missing here")]
     MissingCondition,
@@ -63,6 +75,8 @@ pub enum RuleTrouble {
     NotAText,
     #[error("`{0}` is no type; use album, single, ep, broadcast, other, or live, soundtrack and the like")]
     UnknownType(String),
+    #[error("`characters` comes before the rules, once, and is `keep` or `change`")]
+    Characters,
     #[error("{0}")]
     Pattern(PatternError),
 }
@@ -75,6 +89,8 @@ pub struct Traits<'a> {
     pub primary: Option<PrimaryType>,
     pub secondary: &'a [SecondaryType],
     pub discs: Option<u32>,
+    /// chorus downloaded it, and it lies where downloads go.
+    pub downloaded: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +102,7 @@ enum Condition {
     Primary(PrimaryType),
     Secondary(SecondaryType),
     MultiDisc,
+    Downloaded,
     Not(Box<Condition>),
     And(Box<Condition>, Box<Condition>),
     Or(Box<Condition>, Box<Condition>),
@@ -93,10 +110,12 @@ enum Condition {
 
 /// What a file's path alone says of it: enough for most rules, without reading the library.
 #[derive(Debug, Clone, Copy)]
-struct ByPath<'a> {
-    root: Option<&'a str>,
-    codec: Option<&'a str>,
-    path: &'a str,
+pub struct ByPath<'a> {
+    pub root: Option<&'a str>,
+    pub codec: Option<&'a str>,
+    pub path: &'a str,
+    /// As in [`Traits`]: known without the library's tags too.
+    pub downloaded: bool,
 }
 
 fn alike(a: &str, b: &str) -> bool {
@@ -108,6 +127,7 @@ impl Condition {
     fn holds(&self, by: ByPath<'_>, more: Option<&Traits<'_>>) -> Option<bool> {
         match self {
             Self::Always => Some(true),
+            Self::Downloaded => Some(by.downloaded),
             Self::Root(names) => Some(by.root.is_some_and(|r| names.iter().any(|n| alike(n, r)))),
             Self::Codec(c) => Some(by.codec.is_some_and(|x| alike(x, c))),
             Self::PathHas(t) => Some(by.path.to_lowercase().contains(&t.to_lowercase())),
@@ -130,15 +150,34 @@ fn decided(by_one: bool, a: Option<bool>, b: Option<bool>) -> Option<bool> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Action {
     Keep,
+    AsDownloads,
     Path(NamePattern),
+}
+
+impl Action {
+    /// `None`: these words are no action.
+    fn read(said: &str) -> Result<Option<Self>, RuleTrouble> {
+        Ok(match (said, word(said, "as"), word(said, "path")) {
+            ("keep", ..) => Some(Self::Keep),
+            (_, Some("downloads"), _) => Some(Self::AsDownloads),
+            (.., Some(pattern)) => Some(Self::Path(NamePattern::parse(pattern).map_err(RuleTrouble::Pattern)?)),
+            _ => None,
+        })
+    }
 }
 
 /// What becomes of a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Stay,
-    /// Its folders and its name, without the ending.
-    Go(Placed),
+    Go {
+        /// Its folders and its name, without the ending.
+        at: Placed,
+        /// The same before they were made safe for every disk.
+        said: Vec<String>,
+    },
+    /// Where a download of it would go.
+    AsDownloads,
     /// The rule needs this fact, and the library has none.
     Missing(Field),
 }
@@ -147,6 +186,7 @@ pub enum Verdict {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PathRules {
     text: String,
+    keep_characters: bool,
     rules: Vec<(Condition, Action)>,
 }
 
@@ -172,12 +212,18 @@ impl PathRules {
             return Err(RuleError { line: 1, what: RuleTrouble::TooLong });
         }
         let mut rules: Vec<(Condition, Action)> = Vec::new();
+        let mut characters: Option<bool> = None;
         // A `when` whose action is still to come, and where it stands.
         let mut open: Option<(u32, Condition)> = None;
         for (line, raw) in (1_u32..).zip(text.lines()) {
             let at = |what| RuleError { line, what };
             let said = raw.trim();
             if said.is_empty() || said.starts_with('#') {
+                continue;
+            }
+            if let Some(what) = word(said, "characters") {
+                let first = matches!((rules.as_slice(), &open, characters), ([], None, None));
+                characters = Some(keeps(what).filter(|_| first).ok_or_else(|| at(RuleTrouble::Characters))?);
                 continue;
             }
             let action = if let Some(rest) = word(said, "when") {
@@ -198,13 +244,8 @@ impl PathRules {
             if action.is_empty() {
                 continue;
             }
-            let does = if action == "keep" {
-                Action::Keep
-            } else if let Some(pattern) = word(&action, "path") {
-                Action::Path(NamePattern::parse(pattern).map_err(|e| at(RuleTrouble::Pattern(e)))?)
-            } else {
-                return Err(at(if open.is_some() { RuleTrouble::NoAction } else { RuleTrouble::NotARule }));
-            };
+            let nothing = || at(if open.is_some() { RuleTrouble::NoAction } else { RuleTrouble::NotARule });
+            let does = Action::read(&action).map_err(at)?.ok_or_else(nothing)?;
             let trouble = if rules.is_empty() { RuleTrouble::NotARule } else { RuleTrouble::TwoActions };
             let (_, condition) = open.take().ok_or_else(|| at(trouble))?;
             rules.push((condition, does));
@@ -215,7 +256,7 @@ impl PathRules {
         if rules.is_empty() {
             return Err(RuleError { line: 1, what: RuleTrouble::Empty });
         }
-        Ok(Self { text: text.to_owned(), rules })
+        Ok(Self { text: text.to_owned(), keep_characters: characters.unwrap_or(true), rules })
     }
 
     /// As written.
@@ -223,9 +264,13 @@ impl PathRules {
         &self.text
     }
 
+    /// Whether a name stays that differs only in capitals or in characters not every disk takes.
+    pub const fn keeps_characters(&self) -> bool {
+        self.keep_characters
+    }
+
     /// Whether the path alone says that the file stays, so nothing else of it has to be read.
-    pub fn stays_by_path(&self, root: Option<&str>, codec: Option<&str>, path: &str) -> bool {
-        let by = ByPath { root, codec, path };
+    pub fn stays_by_path(&self, by: ByPath<'_>) -> bool {
         for (condition, action) in &self.rules {
             match condition.holds(by, None) {
                 Some(true) => return *action == Action::Keep,
@@ -238,11 +283,14 @@ impl PathRules {
 
     /// What becomes of a file with these facts.
     pub fn verdict(&self, facts: &Facts<'_>, traits: &Traits<'_>) -> Verdict {
-        let by = ByPath { root: facts.root, codec: facts.codec, path: traits.path };
+        let by = ByPath { root: facts.root, codec: facts.codec, path: traits.path, downloaded: traits.downloaded };
         let first = self.rules.iter().find(|(c, _)| c.holds(by, Some(traits)) == Some(true));
         match first {
             None | Some((_, Action::Keep)) => Verdict::Stay,
-            Some((_, Action::Path(p))) => p.place_known(facts).map_or_else(Verdict::Missing, Verdict::Go),
+            Some((_, Action::AsDownloads)) => Verdict::AsDownloads,
+            Some((_, Action::Path(p))) => {
+                p.place_known(facts).map_or_else(Verdict::Missing, |at| Verdict::Go { at, said: p.said(facts) })
+            }
         }
     }
 }
@@ -250,6 +298,15 @@ impl PathRules {
 /// A path as a phone's or a Mac's disk compares it, which tells no `a` from `A`.
 pub fn folded(path: &str) -> String {
     path.nfc().collect::<String>().to_lowercase().nfc().collect()
+}
+
+/// What `characters` says: whether it keeps them.
+fn keeps(what: &str) -> Option<bool> {
+    match what {
+        "keep" => Some(true),
+        "change" => Some(false),
+        _ => None,
+    }
 }
 
 /// What follows `word` at the start of `text`.
@@ -345,6 +402,7 @@ impl Words {
             "always" => Ok(Condition::Always),
             "compilation" => Ok(Condition::Secondary(SecondaryType::Compilation)),
             "multi_disc" => Ok(Condition::MultiDisc),
+            "downloaded" => Ok(Condition::Downloaded),
             "root" if self.is_word("is") => Ok(Condition::Root(vec![self.text()?])),
             "root" => self.after("in")?.list().map(Condition::Root),
             "path" => self.after("has")?.text().map(Condition::PathHas),
@@ -401,7 +459,7 @@ mod tests {
 
     fn goes(rules: &str, facts: &Facts<'_>, traits: &Traits<'_>) -> String {
         match PathRules::parse(rules).unwrap().verdict(facts, traits) {
-            Verdict::Go(at) => at.display(facts.codec.unwrap_or("ogg")),
+            Verdict::Go { at, .. } => at.display(facts.codec.unwrap_or("ogg")),
             other => format!("{other:?}"),
         }
     }
@@ -454,7 +512,9 @@ mod tests {
         }
         for path in ["CDs/Ana Sample/Slow/01 Drift.flac", "OSTs/A Game/02 Theme.opus", "loose.opus"] {
             let root = path.split_once('/').map(|(r, _)| r);
-            assert!(PathRules::default().stays_by_path(root, Some("flac"), path), "{path}");
+            let by = ByPath { root, codec: Some("flac"), path, downloaded: false };
+            assert!(PathRules::default().stays_by_path(by), "{path}");
+            assert!(!PathRules::default().stays_by_path(ByPath { downloaded: true, ..by }), "{path}");
         }
     }
 
@@ -464,7 +524,7 @@ mod tests {
                      when type is soundtrack or (compilation and multi_disc):\n  path {root}/Special/{title}\n\
                      when always:\n  path {root}/{title}\n";
         let facts = Facts { root: Some("CDs"), title: "Song", codec: Some("flac"), ..Facts::default() };
-        let at = |path, secondary, discs| Traits { path, primary: None, secondary, discs };
+        let at = |path, secondary, discs| Traits { path, primary: None, secondary, discs, downloaded: false };
         assert_eq!(goes(rules, &facts, &at("CDs/a.flac", &[], None)), "Stay");
         assert_eq!(goes(rules, &facts, &at("CDs/Live/a.flac", &[], None)), "CDs/Song.flac");
         assert_eq!(
@@ -481,6 +541,19 @@ mod tests {
         assert_eq!(goes("when root is \"Rips\": path {title}", &facts, &Traits::default()), "Stay");
     }
 
+    /// What chorus downloaded goes by the download settings, whatever folder names it shares with others.
+    #[test]
+    fn a_download_is_filed_as_one() {
+        let facts = Facts { root: Some("YTMusic"), title: "Song", ..Facts::default() };
+        let mine = Traits { path: "YTMusic/A/B/01 Song.opus", downloaded: true, ..Traits::default() };
+        assert_eq!(goes(DEFAULT_RULES, &facts, &mine), "AsDownloads");
+        let kept = "when root is \"YTMusic\": keep";
+        assert_eq!(goes(kept, &facts, &mine), "Stay", "a person's own rules are theirs");
+        assert!(PathRules::default().keeps_characters());
+        assert!(PathRules::parse(kept).unwrap().keeps_characters(), "unless they say otherwise");
+        assert!(!PathRules::parse(&format!("characters change\n{kept}")).unwrap().keeps_characters());
+    }
+
     #[test]
     fn wrong_rules_name_their_line() {
         let line = |text: &str| PathRules::parse(text).unwrap_err().line;
@@ -492,5 +565,8 @@ mod tests {
         assert_eq!(line("when always:\n  path {nothing}/{title}"), 2);
         assert_eq!(line("when always:\n  path ../{title}"), 2);
         assert_eq!(line("keep"), 1);
+        assert_eq!(line("characters maybe\nwhen always: keep"), 1);
+        assert_eq!(line("when always: keep\ncharacters keep"), 2);
+        assert_eq!(line("when always:\n  as they are"), 2);
     }
 }

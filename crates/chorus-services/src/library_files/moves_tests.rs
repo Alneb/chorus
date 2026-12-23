@@ -4,13 +4,17 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 
+use chorus_domain::asset::Service;
+use chorus_domain::audio::Codec;
+use chorus_domain::download::DEFAULT_PATTERN;
 use chorus_domain::id::UserId;
-use chorus_domain::library_op::{ItemState, OpKind, OpState};
+use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
+use chorus_domain::naming::{Facts, NamePattern};
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::path_rules::PathRules;
 use chorus_domain::user::UserName;
-use chorus_store::testutil::store_with_lib;
-use chorus_store::{FileSeen, OpItem, OpRow, Outcome, Store};
+use chorus_store::testutil::{DIR, add_file, artist, file, store_with_lib};
+use chorus_store::{FileSeen, FiledAt, NewStream, OpItem, OpRow, Outcome, Store, TrackPlace};
 
 use super::disk::may_write;
 use super::moves::{apply, plan, undo};
@@ -70,6 +74,37 @@ impl Bench {
 
     async fn undo(&self, uuid: &str) -> Result<OpRow, OpError> {
         undo(&self.store, self.user, uuid).await
+    }
+
+    /// A song of 2007 by Burial at `path`, on disk and in the library.
+    async fn song(&self, path: &str, album: &str, title: &str, track: u32) {
+        self.put(path, path);
+        let mut known = file(path, title, track, Codec::Opus);
+        known.tags.album = album.into();
+        known.tags.track = Some(track).filter(|n| *n > 0);
+        let on_disk = std::fs::metadata(self.lib.join(path)).unwrap();
+        (known.size, known.mtime) = (on_disk.len(), on_disk.modified().unwrap().into());
+        add_file(&self.store, &known).await;
+    }
+
+    /// The file at `path` came from a stream `id` that chorus downloaded.
+    async fn downloaded(&self, path: &str, id: &str, service: Service) {
+        let mut tx = self.store.write().await.unwrap();
+        let stream = NewStream {
+            stream: format!("ytmusic:{id}").parse().unwrap(),
+            title: id.into(),
+            artists: vec![artist("Nobody")],
+            album: None,
+            year: None,
+            duration: None,
+            place: TrackPlace::default(),
+        };
+        let song = tx.materialise_stream(&stream).await.unwrap().recording;
+        assert_eq!(tx.ask_downloads(self.user, &[song], None).await.unwrap(), 1);
+        let at = FiledAt { dir: DIR, file: LibPath::existing(path).unwrap(), path: path.into(), service };
+        assert!(tx.download_filed(song, &at).await.unwrap());
+        tx.download_done(song).await.unwrap();
+        tx.commit().await.unwrap();
     }
 
     /// Every file on disk but chorus' own playlists.
@@ -277,4 +312,109 @@ async fn the_place_of_a_missing_song_is_explained() {
     let (op, items) = b.plan(BY_ALBUM).await;
     assert_eq!((op.counts.planned, op.counts.refused), (1, 1), "{items:?}");
     assert!(note_of(&items, "In/Al/One.wav").contains("whose file is missing"), "{items:?}");
+}
+
+/// The rules a library starts with.
+fn default_rules() -> String {
+    PathRules::default().to_string()
+}
+
+/// Where a plan puts a file.
+fn goes<'a>(items: &'a [OpItem], path: &str) -> Option<&'a str> {
+    let item = items.iter().find(|i| i.item.path.as_path().to_str() == Some(path)).unwrap();
+    match (&item.item.change, item.state) {
+        (ItemChange::Move { to, .. }, ItemState::Planned) => Some(to),
+        _ => None,
+    }
+}
+
+const ALBUM: &str = "YTMusic/Burial/Untrue (2007)";
+
+/// A fresh download lies where the reorganiser puts it, though older downloads share its top folder and
+/// have another layout.
+#[tokio::test]
+async fn a_fresh_download_stays_where_it_was_put() {
+    let b = Bench::new(&[], &[]).await;
+    let long = "A Title That Goes On and On, Longer Than a Download's Name May Be, to the Very End of It";
+    let name = NamePattern::parse(DEFAULT_PATTERN).unwrap();
+    let facts = Facts { title: long, track: Some(4), ..Facts::default() };
+    let long_name = name.place(&facts).name(1, "opus");
+    assert!(long_name.contains('…'), "{long_name}");
+    let songs = [
+        ("01 Archangel.opus", "Archangel", 1, "4IJI6soiQh1"),
+        ("02 Who- Me.opus", "Who: Me?", 2, "4IJI6soiQh2"),
+        ("Intro.opus", "Intro", 0, "4IJI6soiQh3"),
+        ("Intro (2).opus", "Intro", 0, "4IJI6soiQh4"),
+        (long_name.as_str(), long, 4, "4IJI6soiQh5"),
+    ];
+    for (name, title, track, id) in songs {
+        let path = format!("{ALBUM}/{name}");
+        b.song(&path, "Untrue", title, track).await;
+        b.downloaded(&path, id, Service::YouTubeMusic).await;
+    }
+    b.song("YTMusic/old.opus", "Untrue", "Near Dark", 3).await;
+    let (op, items) = b.plan(&default_rules()).await;
+    assert_eq!((op.counts.planned, op.counts.unchanged, op.counts.refused), (1, 5, 0), "{items:?}");
+    let old = goes(&items, "YTMusic/old.opus");
+    assert_eq!(old, Some("YTMusic/Tracks/Burial/[2007] Untrue/Untrue - Burial - 3 - Near Dark.opus"));
+}
+
+/// The songs of one album came from two services, into two folders. The next one joins the most of them,
+/// and the reorganiser offers to bring the rest there; so it does for a name made before its number was
+/// known.
+#[tokio::test]
+async fn an_album_from_two_services_becomes_one_folder() {
+    let b = Bench::new(&[], &[]).await;
+    let video = "YouTube/Burial/Untrue (2007)";
+    for (folder, name, title, track, id, service) in [
+        (ALBUM, "Archangel.opus", "Archangel", 1, "4IJI6soiQh1", Service::YouTubeMusic),
+        (video, "02 Near Dark.opus", "Near Dark", 2, "4IJI6soiQh2", Service::YouTube),
+        (video, "Ghost Hardware.opus", "Ghost Hardware", 3, "4IJI6soiQh3", Service::YouTube),
+    ] {
+        let path = format!("{folder}/{name}");
+        b.song(&path, "Untrue", title, track).await;
+        b.downloaded(&path, id, service).await;
+    }
+    let songs = b.store.tracks_page(10, 0).await.unwrap();
+    let pattern = NamePattern::parse(DEFAULT_PATTERN).unwrap();
+    let next = crate::downloads::place(&b.store, &pattern, &songs[0], "SoundCloud").await.unwrap();
+    assert_eq!(next.at.folder(), PathBuf::from(video), "whatever service the next one comes from");
+
+    let (op, items) = b.plan(&default_rules()).await;
+    assert_eq!((op.counts.planned, op.counts.unchanged), (2, 1), "{items:?}");
+    let to = |name: &str| format!("{video}/{name}");
+    assert_eq!(goes(&items, &format!("{ALBUM}/Archangel.opus")), Some(to("01 Archangel.opus").as_str()));
+    assert_eq!(goes(&items, &to("Ghost Hardware.opus")), Some(to("03 Ghost Hardware.opus").as_str()));
+    apply(&b.store, &op.uuid, &op.plan_hash).await.unwrap();
+    assert_eq!(b.plan(&default_rules()).await.0.counts.planned, 0, "once");
+    assert_eq!(b.files().len(), 3);
+}
+
+/// A download its owner put in a folder of their own is not taken back.
+#[tokio::test]
+async fn a_download_put_elsewhere_is_the_owners() {
+    let b = Bench::new(&[], &[]).await;
+    b.song("Bought/Untrue/a.opus", "Untrue", "Archangel", 1).await;
+    b.downloaded("Bought/Untrue/a.opus", "4IJI6soiQh1", Service::YouTubeMusic).await;
+    assert_eq!(b.plan(&default_rules()).await.0.counts.unchanged, 1);
+}
+
+/// `:` and the like, dots at the end and capitals are no reason to move a file, unless the rules say so;
+/// a song that comes to such a folder joins it.
+#[tokio::test]
+async fn harmless_characters_stay() {
+    let b = Bench::new(&[], &[]).await;
+    let folder = "Spotify/Tracks/burial/[2007] Untrue: Live?";
+    let (one, two) = (format!("{folder}/Untrue: Live? - Burial - 1 - Who: Me?.opus"), "Spotify/in/two.opus");
+    b.song(&one, "Untrue: Live?", "Who: Me?", 1).await;
+    b.song(two, "Untrue: Live?", "Shell", 2).await;
+    let (op, items) = b.plan(&default_rules()).await;
+    assert_eq!((op.counts.planned, op.counts.unchanged), (1, 1), "{items:?}");
+    assert_eq!(goes(&items, two), Some(format!("{folder}/Untrue- Live - Burial - 2 - Shell.opus").as_str()));
+
+    let strict = default_rules().replace("characters keep", "characters change");
+    let (_, items) = b.plan(&strict).await;
+    let safe = "Spotify/Tracks/Burial/[2007] Untrue- Live/Untrue- Live - Burial";
+    assert_eq!(goes(&items, &one), Some(format!("{safe} - 1 - Who- Me.opus").as_str()));
+    assert_eq!(goes(&items, two), Some(format!("{safe} - 2 - Shell.opus").as_str()));
 }
