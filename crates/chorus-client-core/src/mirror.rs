@@ -62,6 +62,13 @@ pub enum MirrorError {
 
 pub type Result<T, E = MirrorError> = std::result::Result<T, E>;
 
+/// Whether SQLite answered "database is locked" (`SQLITE_BUSY`, in any of its forms).
+fn is_locked(e: &sqlx::Error) -> bool {
+    e.as_database_error()
+        .and_then(sqlx::error::DatabaseError::code)
+        .is_some_and(|code| code.parse::<i32>().is_ok_and(|code| code & 0xff == 5))
+}
+
 /// The mirror database.
 #[derive(Debug, Clone)]
 pub struct Mirror {
@@ -100,7 +107,18 @@ impl Mirror {
             .foreign_keys(true)
             .busy_timeout(Duration::from_secs(5));
         // A few connections: the UI reads while sync or the outbox writes (WAL lets them).
-        let pool = SqlitePoolOptions::new().max_connections(4).connect_with(opts).await?;
+        let mut tries = 0;
+        let pool = loop {
+            match SqlitePoolOptions::new().max_connections(4).connect_with(opts.clone()).await {
+                // Whoever had it last is still closing it (the app restarted): SQLite says so at once here,
+                // without the wait it was given above.
+                Err(e) if is_locked(&e) && tries < 20 => {
+                    tries += 1;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                opened => break opened?,
+            }
+        };
         MIGRATOR.run(&pool).await?;
         let mirror = Self { pool, turn: Arc::default() };
         mirror.claim(server, user).await?;
@@ -668,5 +686,21 @@ mod tests {
         drop(m);
         let other = Mirror::open(&dir.path().join("m/mirror.db"), "https://b", "owner").await;
         assert!(matches!(other, Err(MirrorError::Foreign { .. })), "{other:?}");
+    }
+
+    /// What `open` waits for when the app starts again while its last run is still closing the file.
+    #[tokio::test]
+    async fn a_file_someone_else_holds_is_known_as_locked() {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = SqliteConnectOptions::new()
+            .filename(dir.path().join("m.db"))
+            .create_if_missing(true)
+            .busy_timeout(Duration::ZERO);
+        let (one, two) = (SqlitePool::connect_with(opts.clone()).await.unwrap(), SqlitePool::connect_with(opts).await);
+        let held = one.begin_with("BEGIN EXCLUSIVE").await.unwrap();
+        let refused = two.unwrap().begin_with("BEGIN IMMEDIATE").await.unwrap_err();
+        assert!(is_locked(&refused), "{refused:?}");
+        drop(held);
+        assert!(!is_locked(&sqlx::Error::RowNotFound));
     }
 }

@@ -306,7 +306,8 @@ fn failures_are_reported_for_the_right_load() {
     rig.engine.preload(LoadId(2), file(&junk));
     let s = rig.pull_until(|e| e.iter().any(|e| matches!(e, BackendEvent::Ended { .. })));
     assert_eq!(s.len() / 2, 24_000);
-    assert!(rig.seen.iter().any(|e| matches!(e, BackendEvent::Failed { load: LoadId(2), .. })), "{:?}", rig.seen);
+    // Played faster than real time, the song may end before the broken file was looked at.
+    rig.pull_until(|e| e.iter().any(|e| matches!(e, BackendEvent::Failed { load: LoadId(2), .. })));
     assert!(rig.seen.contains(&BackendEvent::Ended { load: LoadId(1), at: Position(500) }));
 }
 
