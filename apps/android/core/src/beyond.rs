@@ -15,12 +15,12 @@ use chorus_domain::stream::RemoteKind;
 use chorus_wire::discover::{ArtistRelation, DiscoverArtist, RemoteHitDto, SearchOutcome, Shelf as Offered};
 use chorus_wire::info::InfoDto;
 use chorus_wire::library::TrackDto;
-use chorus_wire::whole::{AlbumCardDto, AlbumSavingDto, FullTrackDto, PlayWithDto};
+use chorus_wire::whole::{AlbumCardDto, AlbumSavingDto, CreditedArtistDto, FullTrackDto, PlayWithDto};
 use tokio::task::JoinSet;
 
 use crate::app::{Chorus, recording};
 use crate::live::Live;
-use crate::shelf::Shelf;
+use crate::shelf::{Shelf, length};
 use crate::steer::{self, Ask};
 use crate::views::{Own, Place, Song, Trouble};
 
@@ -139,6 +139,10 @@ pub struct About {
     pub from: String,
     pub page: Option<String>,
     pub links: Vec<Link>,
+    /// Of a band the library doesn't have.
+    pub members: Vec<Credited>,
+    /// The bands of an artist the library doesn't have.
+    pub bands: Vec<Credited>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -307,7 +311,7 @@ impl Chorus {
                 Place::Artist { id } => api.artist_info(id.parse().map_err(Trouble::of)?).await,
                 _ => return Ok(None),
             };
-            Ok(about(info.map_err(Trouble::of)?))
+            Ok(about(&live.shelf(), info.map_err(Trouble::of)?))
         })
         .await
     }
@@ -318,7 +322,7 @@ impl Chorus {
         self.on_core(async move {
             let api = live.session.client.api();
             let info = if album { api.found_album_info(&at).await } else { api.found_artist_info(&at).await };
-            Ok(about(info.map_err(Trouble::of)?))
+            Ok(about(&live.shelf(), info.map_err(Trouble::of)?))
         })
         .await
     }
@@ -577,13 +581,10 @@ fn neighbour(got: &[Option<TrackUid>], i: usize) -> Option<(TrackUid, bool)> {
 async fn far_album(live: &Live, at: &str) -> Result<Far, Failure> {
     let a = live.session.client.api().full_album(at).await?;
     let shelf = live.shelf();
-    let by = a.artists.iter().map(|c| Credited {
-        name: c.name.clone(),
-        to: far_or_here(&shelf, c.at.clone().unwrap_or_else(|| format!("name:{}", c.name))),
-    });
-    let by = by.collect();
+    let by = a.artists.into_iter().map(|c| credited(&shelf, c)).collect();
     let number = plural(a.tracks.len(), "song");
-    let facts = [a.date, a.album_type, a.label, Some(number)];
+    let ms: u64 = a.tracks.iter().filter_map(|t| t.duration_ms).sum();
+    let facts = [a.date, a.album_type, a.label, Some(number), (ms > 0).then(|| length(ms / 1000))];
     Ok(Far {
         by,
         facts: facts.into_iter().flatten().collect::<Vec<_>>().join(" · "),
@@ -821,7 +822,14 @@ fn year(date: Option<&str>) -> Option<&str> {
     date.and_then(|d| d.get(..4))
 }
 
-fn about(info: InfoDto) -> Option<About> {
+/// A name that leads to its artist's page.
+fn credited(shelf: &Shelf, c: CreditedArtistDto) -> Credited {
+    Credited { to: far_or_here(shelf, c.at.unwrap_or_else(|| format!("name:{}", c.name))), name: c.name }
+}
+
+fn about(shelf: &Shelf, info: InfoDto) -> Option<About> {
+    let people = |all: Vec<CreditedArtistDto>| all.into_iter().map(|c| credited(shelf, c)).collect::<Vec<_>>();
+    let (members, bands) = (people(info.members), people(info.member_of));
     let links: Vec<Link> = info.links.into_iter().map(|l| Link { name: link_name(&l.kind), url: l.url }).collect();
     let (text, from, page) = match info.text {
         Some(t) => {
@@ -830,7 +838,8 @@ fn about(info: InfoDto) -> Option<About> {
         }
         None => (String::new(), String::new(), None),
     };
-    (!text.is_empty() || !links.is_empty()).then_some(About { text, from, page, links })
+    let any = !text.is_empty() || !links.is_empty() || !members.is_empty() || !bands.is_empty();
+    any.then_some(About { text, from, page, links, members, bands })
 }
 
 /// "official homepage" as a person says it.
@@ -902,7 +911,7 @@ mod tests {
 
     #[test]
     fn a_text_says_where_it_comes_from() {
-        let info = |v| about(serde_json::from_value(v).unwrap());
+        let info = |v| about(&Shelf::default(), serde_json::from_value(v).unwrap());
         let told = info(json!({
             "mbid": null, "picture": null,
             "text": {"text": "A band.", "source": "wikidata", "page": null, "language": "en", "licence": "CC BY-SA 4.0"},
@@ -911,5 +920,11 @@ mod tests {
         let told = told.unwrap();
         assert_eq!((told.from.as_str(), told.links[0].name.as_str()), ("Wikidata, CC BY-SA 4.0", "Home page"));
         assert_eq!(info(json!({"mbid": null, "picture": null, "text": null, "links": []})), None);
+        let band = info(json!({
+            "mbid": null, "picture": null, "text": null, "links": [],
+            "members": [{"name": "Damon Albarn", "at": "musicbrainz:1"}, {"name": "Alex James", "at": null}],
+        }));
+        let to: Vec<_> = band.unwrap().members.into_iter().map(|c| c.to).collect();
+        assert_eq!(to, [To::Artist { at: "musicbrainz:1".into() }, To::Artist { at: "name:Alex James".into() }]);
     }
 }

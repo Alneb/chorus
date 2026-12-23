@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 63 | 9 | 0 | 72 |
-| B: discovery (M8 stream tier) | 30 | 17 | 14 | 61 |
+| B: discovery (M8 stream tier) | 30 | 18 | 13 | 61 |
 | C: TUI (rest of M3) | 49 | 11 | 9 | 69 |
 | D: web (M6) | 41 | 9 | 3 | 53 |
 | E: clean and complete (M4 + M5) | 25 | 19 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 12 | 10 | 26 | 48 |
-| **all** | 220 | 75 | 68 | 363 |
+| **all** | 220 | 76 | 67 | 363 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 4 | 10 | 7 | 21 |
 | M6 | 36 | 9 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 28 | 16 | 15 | 59 |
+| M8 | 28 | 17 | 14 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
@@ -343,7 +343,7 @@ would belong to.
 | G-370 | done | M8 | B | An unsure lookup forgets its answer: the best guess and its "?" vanish on reload **Built (session 022):** the best guess materialised and kept with its alternatives (`entry_guess`, `text_guess`, migration 0005); playlist guesses join the song table in their place | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-371 | done | M6 | C | No web page lists loved songs (the owner's 2026-12-13 decision names it as the place for loved songs not owned) **Built (session 022):** Loved songs, with the "Owned only" filter | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-372 | partial | M6 | C | Playlist and loved songs nobody could identify are listed after the song table, not in their place: the song table takes only tracks **Built (2026-12-23):** on the web and the phone a playlist's stand in their place, are looked for when played, and are taken out like any other. Left: loved ones (nobody has any on the owner's server) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
-| G-373 | partial | M8 | B | An album with no song here opens a second page (`/found/album/…`) with fewer actions; an artist the library doesn't know, a thinner one (`/found/artist/…`) **Built (2026-12-23):** the album’s page has what the library’s has: shuffle, sorting, how long it is, and a menu to play it next, queue it or put it in a playlist (web and phone; the phone’s has no sorting). The artist’s plays and shuffles the songs they are best known for (web and phone). More by the album’s artist is left out on purpose: it would ask the streaming services at every opening, and the artist’s name leads there. The artist’s page says which artists of the library are near them, from the lists kept already. Both pages have the text about them with its source, and the links, as the library’s have: from MusicBrainz and Wikipedia, no streaming service is asked (web; `GET /api/discover/artist/info`, `GET /api/discover/album/info`). The artist’s page also names a band’s members or their bands, and its menu queues their popular songs or puts them in a playlist; a page of an artist the library has leads to the library’s, by their MusicBrainz id. Left: rating the album; the text on the phone | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
+| G-373 | partial | M8 | B | An album with no song here opens a second page (`/found/album/…`) with fewer actions; an artist the library doesn't know, a thinner one (`/found/artist/…`) **Built (2026-12-23):** the album’s page has what the library’s has: shuffle, sorting, how long it is, and a menu to play it next, queue it or put it in a playlist (web and phone; the phone’s has no sorting). The artist’s plays and shuffles the songs they are best known for (web and phone). More by the album’s artist is left out on purpose: it would ask the streaming services at every opening, and the artist’s name leads there. The artist’s page says which artists of the library are near them, from the lists kept already. Both pages have the text about them with its source, and the links, as the library’s have: from MusicBrainz and Wikipedia, no streaming service is asked (web and phone, `about_far`; `GET /api/discover/artist/info`, `GET /api/discover/album/info`). The artist’s page also names a band’s members or their bands, and its menu queues their popular songs or puts them in a playlist; a page of an artist the library has leads to the library’s, by their MusicBrainz id. The phone names them too, and has the same menu (`Far.kt`, `AboutIt`). Left: rating the album | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-374 | missing | M8 | C | Search lists the providers' songs in a second table under the library's | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-375 | missing | M8 | C | A like by text only gets no guess (the like has no text key on the wire); streamed songs have no genres (G-330) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-376 | done | M8 | B | What plays now (`PlayingNow`) is text: no cover, album or artist link; it should carry `song: SongIs` like a listen (asked by the UI work) **Done (2026-12-22):** `PlayingNow.song` is a `SongIs`, as a listen's (test `what_plays_now_is_the_song`) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
@@ -410,7 +410,7 @@ would belong to.
 | G-412 | missing | M4 | E | Songs chorus downloaded before migration 0008 keep a NULL service: `download_done` forgot the provider and a `Downloads/` path names none. The owner can set it by hand since 2026-12-15 | [IDENTITY](design/IDENTITY.md) |
 | G-413 | done | M5 | E | A copy's `service` cannot be set by the owner or from tags (only provenance has an override): a purchase in `Bought/` or a misnamed folder keeps a NULL or wrong service **Done (session 020, 2026-12-15):** `Edit::CopyService`, `PATCH /api/library/copies/{id}` `{service}`, kept by `copy.origin_by`; not read from tags. | [STORE](design/STORE.md) |
 | G-420 | missing | M8 | B | The TUI has no Downloads screen: the queue, progress, history, retry and pattern preview are only in the web UI **The terminal app gets fixes only (owner, 2026-12-22):** its part isn't planned. | [DISCOVERY](design/DISCOVERY.md) |
-| G-421 | partial | M4 | D | The web player shows stream loading feedback (provider lookup, bytes, buffered %, failure reason); client-core's native player exposes no buffered percentage and ignores the socket's `streams` | [DISCOVERY](design/DISCOVERY.md) |
+| G-421 | partial | M4 | D | The web player shows stream loading feedback (provider lookup, bytes, buffered %, failure reason); client-core's native player exposes no buffered percentage and ignores the socket's `streams` **Checked (2026-12-23):** the phone says what a stream that doesn’t sound yet is doing, asked of `GET /api/streams` (`loading` in `apps/android/core/src/listen.rs`). Left: how much the native player has buffered | [DISCOVERY](design/DISCOVERY.md) |
 | G-422 | missing | M8 | B | Downloading an artist's whole catalogue in one step: “Download” is on playlists and “Download the rest” on album pages, not on artist pages | [DISCOVERY](design/DISCOVERY.md) |
 | G-423 | done | M4 | E | A download's name doesn't know how many discs the album has, so disc 1 of a two-disc album gets no disc number while disc 2 does **Built (2026-12-22):** the edition's discs in the library are counted | [REFACTOR-downloads-live](history/REFACTOR-downloads-live.md) |
 | G-430 | done | M4 | E | A copy longer than 30 s is scanned while it runs (the watcher's cap on a burst), so a move between file systems is indexed as new files before the old ones vanish, and what a detected move keeps (the copy's service) is lost; skip files younger than the quiet window, or let the cap grow while files keep arriving **Built (2026-12-22):** the cap grows while files keep arriving | [API-CURATION](design/API-CURATION.md) |

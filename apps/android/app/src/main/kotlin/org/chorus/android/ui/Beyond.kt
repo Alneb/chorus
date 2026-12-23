@@ -128,6 +128,7 @@ private const val FEW = 5
 @Composable
 fun AboutIt(about: About) {
   val pages = LocalUriHandler.current
+  val nav = LocalNav.current
   val colours = LocalColours.current
   var whole by remember { mutableStateOf(false) }
   // A phone may have no browser.
@@ -138,6 +139,10 @@ fun AboutIt(about: About) {
       Text(about.text, Modifier.clickable(onClickLabel = if (whole) "Show less" else "Show all of it") { whole = !whole }, maxLines = if (whole) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis)
       val page = about.page
       Text("From ${about.from}", if (page == null) Modifier else Modifier.clickable(role = Role.Button) { open(page) }, style = Type.small, color = if (page == null) colours.soft else colours.accent)
+    }
+    for ((what, who) in listOf("Members" to about.members, "Member of" to about.bands)) if (who.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text(what, Modifier.padding(vertical = 8.dp), color = colours.soft)
+      for (one in who) Text(withLatin(one.name), Modifier.clickable(role = Role.Button) { nav.follow(one.to) }.padding(vertical = 8.dp), style = Type.strong)
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       for (link in about.links) Quiet(link.name) { open(link.url) }
