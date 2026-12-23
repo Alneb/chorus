@@ -6,6 +6,7 @@ import org.chorus.android.ui.clock
 import org.chorus.android.ui.dropped
 import org.chorus.android.ui.firstPlace
 import org.chorus.android.ui.queueLines
+import org.chorus.android.ui.stepped
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import uniffi.chorus.Own
@@ -35,6 +36,14 @@ class DroppedTest {
   @Test fun aloneItFollowsWhatPlays() {
     val two = queue(2 to Part.NOW, 4 to Part.FROM)
     assertEquals(Drop(4u, 2u, true), dropped(two.moved(3, 2), 2))
+  }
+
+  @Test fun aStepGoesOverAHeadingAndEndsWhereTheListDoes() {
+    assertEquals(Drop(4u, 3u, true), stepped(all, 7, -1))
+    assertEquals(Drop(3u, 4u, false), stepped(all, 5, 1))
+    assertEquals(null, stepped(all, 5, -1))
+    assertEquals(null, stepped(all, 8, 1))
+    assertEquals(listOf(listOf(2, 1), null, null), listOf(listOf(1, 2).stepped(1, -1), listOf(1, 2).stepped(0, -1), listOf(1, 2).stepped(1, 1)))
   }
 
   @Test fun clocks() = assertEquals(listOf("0:00", "1:23", "1:02:03"), listOf(0L, 83_999L, 3_723_000L).map(::clock))

@@ -85,10 +85,11 @@ fun ShelvesScreen() {
     items(shelves.order, { it.name }) { shelf ->
       ReorderableItem(order, shelf.name) {
         val on = shelf !in shelves.away
+        fun step(by: Int): (() -> Unit)? = shelves.order.stepped(shelves.order.indexOf(shelf), by)?.let { { Shelves.choose(context, shelves.copy(order = it)) } }
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = GUTTER), verticalAlignment = Alignment.CenterVertically) {
           Box(Modifier.size(52.dp).draggableHandle(), Alignment.Center) { Drawn(Glyph.GRIP, "Drag to move ${shelf.says}", tint = LocalColours.current.soft) }
           Row(
-            Modifier.weight(1f).toggleable(on, role = Role.Switch) { Shelves.choose(context, shelves.copy(away = if (it) shelves.away - shelf else shelves.away + shelf)) },
+            Modifier.weight(1f).moves(step(-1), step(1)).toggleable(on, role = Role.Switch) { Shelves.choose(context, shelves.copy(away = if (it) shelves.away - shelf else shelves.away + shelf)) },
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(shelf.says, Modifier.weight(1f), style = Type.strong)
