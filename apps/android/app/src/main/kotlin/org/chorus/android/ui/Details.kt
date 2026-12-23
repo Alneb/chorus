@@ -55,6 +55,7 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
       Column(Modifier.padding(horizontal = GUTTER)) {
         Text(d.title, style = Type.heading)
         Text(d.artist, color = LocalColours.current.soft)
+        PlayedOften(Place.Song(song))
         d.song?.let { of ->
           Text("${d.versionOf} ${of.title}", Modifier.clickable(role = Role.Button) { nav.go(Screen.Aside(Side.DETAILS, of.id)) }.padding(vertical = 8.dp), color = LocalColours.current.accent)
         }

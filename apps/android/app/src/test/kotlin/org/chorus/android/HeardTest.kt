@@ -2,15 +2,18 @@ package org.chorus.android
 
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneOffset
 import org.chorus.android.ui.ago
 import org.chorus.android.ui.dayName
 import org.chorus.android.ui.greeting
 import org.chorus.android.ui.moved
+import org.chorus.android.ui.playedLine
 import org.chorus.android.ui.recapMonths
 import org.chorus.android.ui.recapYears
 import org.chorus.android.ui.staves
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import uniffi.chorus.PlayedTimes
 import uniffi.chorus.Since
 import uniffi.chorus.Statistics
 
@@ -40,6 +43,16 @@ class HeardTest {
     val today = LocalDate.of(2026, 12, 22)
     val named = listOf(0L, 1, 8, 400).map { dayName(today.minusDays(it), today) }
     assertEquals(listOf("Today", "Yesterday", "Monday 14 December", "17 November 2025"), named)
+  }
+
+  @Test fun howOftenSomethingWasPlayedIsSaid() {
+    val today = LocalDate.of(2026, 12, 23)
+    val at = { d: LocalDate -> d.atTime(13, 0).toInstant(ZoneOffset.UTC).toEpochMilli() }
+    val said = { n: Int, first: LocalDate, last: LocalDate -> playedLine(PlayedTimes(n.toUInt(), at(first), at(last)), today, ZoneOffset.UTC) }
+    assertEquals("Not played yet", playedLine(PlayedTimes(0u, 0, 0), today, ZoneOffset.UTC))
+    assertEquals("Played once, yesterday", said(1, today.minusDays(1), today.minusDays(1)))
+    assertEquals("Played 3 times, all today", said(3, today, today))
+    assertEquals("Played 1,234 times, first on 4 May 2019, last on 3 December", said(1234, LocalDate.of(2019, 5, 4), LocalDate.of(2026, 12, 3)))
   }
 
   private fun over(monthly: Boolean, vararg starts: String) = staves(

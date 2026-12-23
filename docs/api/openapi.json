@@ -9363,6 +9363,64 @@
         ]
       }
     },
+    "/api/listens/artists/{id}": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "How often the user played any song that credits this artist, first and last.",
+        "operationId": "artist_played",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayedOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/listens/counts": {
       "get": {
         "tags": [
@@ -9866,6 +9924,64 @@
             }
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/listens/songs/{id}": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "How often the user played this song, first and last.",
+        "operationId": "song_played",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayedOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -25733,6 +25849,40 @@
           },
           "from": {
             "$ref": "#/components/schemas/Layer"
+          }
+        }
+      },
+      "PlayedOut": {
+        "type": "object",
+        "description": "How often the user played one song or one artist, first and last; no times when never.",
+        "required": [
+          "plays"
+        ],
+        "properties": {
+          "first_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },

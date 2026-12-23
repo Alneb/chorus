@@ -252,6 +252,17 @@ pub struct ListenStreak {
     pub start: String,
 }
 
+/// How often the user played one song or one artist, first and last; no times when never.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlayedOut {
+    pub plays: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_at: Option<UnixMs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_at: Option<UnixMs>,
+}
+
 /// How often the user played a song (`GET /api/listens/counts`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

@@ -41,6 +41,8 @@ import org.chorus.android.said
 import uniffi.chorus.Listen
 import uniffi.chorus.Beside
 import uniffi.chorus.Sounding
+import uniffi.chorus.Place
+import uniffi.chorus.PlayedTimes
 import uniffi.chorus.Trouble
 
 private val VIEWS = listOf("Played", "Statistics", "Your year", "Loved and rated")
@@ -55,6 +57,35 @@ fun dayName(day: LocalDate, today: LocalDate): String = when {
   day == today.minusDays(1) -> "Yesterday"
   day.year == today.year -> day.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH))
   else -> day.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH))
+}
+
+/** "Played 23 times, first on 4 May 2019, last yesterday". */
+fun playedLine(times: PlayedTimes, today: LocalDate, zone: ZoneId): String {
+  val on = { ms: Long ->
+    val day = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    when {
+      day == today -> "today"
+      day == today.minusDays(1) -> "yesterday"
+      else -> "on " + day.format(DateTimeFormatter.ofPattern(if (day.year == today.year) "d MMMM" else "d MMMM yyyy", Locale.ENGLISH))
+    }
+  }
+  if (times.plays == 0u) return "Not played yet"
+  val (first, last) = on(times.firstMs) to on(times.lastMs)
+  return when {
+    times.plays == 1u -> "Played once, $first"
+    first == last -> "Played ${thousands(times.plays)} times, all $first"
+    else -> "Played ${thousands(times.plays)} times, first $first, last $last"
+  }
+}
+
+private fun thousands(n: UInt): String = String.format(Locale.ENGLISH, "%,d", n.toLong())
+
+/** How often this song or artist was played. Its line is there from the start, so nothing moves when the server has said it. */
+@Composable
+fun PlayedOften(place: Place) {
+  val model = LocalModel.current
+  val times = asked<PlayedTimes?>(place, null) { model.core.played(place) }
+  Text(times?.let { playedLine(it, LocalDate.now(), ZoneId.systemDefault()) }.orEmpty(), style = Type.small, color = LocalColours.current.soft)
 }
 
 /** What was played, and what it adds up to. */

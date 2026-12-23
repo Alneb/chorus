@@ -1,7 +1,7 @@
 //! Recently and most played albums and songs [G-116]: the user's listens, through the links that
 //! say which recording a text is. What all of them add up to is `listen_stats.rs`.
 
-use chorus_domain::id::{RecordingUid, UserId};
+use chorus_domain::id::{ArtistId, RecordingId, RecordingUid, UserId};
 use chorus_domain::time::UnixMs;
 
 use crate::browse::u32_of;
@@ -36,6 +36,21 @@ pub struct HeardQuery {
 pub struct Heard<T> {
     pub item: T,
     pub plays: u32,
+    pub last: UnixMs,
+}
+
+/// What [`Store::played`] counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayedOf {
+    Song(RecordingId),
+    Artist(ArtistId),
+}
+
+/// How often something was played, first and last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Played {
+    pub plays: u32,
+    pub first: UnixMs,
     pub last: UnixMs,
 }
 
@@ -81,6 +96,32 @@ impl Store {
         };
         let counted = self.counted(user, albums, every).await?;
         Ok(counted.into_iter().map(|c| (c.id, (u32_of(c.plays), UnixMs(c.last)))).collect())
+    }
+
+    /// How often `user` played this song, or (`artist`) any song that credits this artist; `None`: never.
+    pub async fn played(&self, user: UserId, of: PlayedOf) -> Result<Option<Played>> {
+        let (user, song, artist) = match of {
+            PlayedOf::Song(id) => (user.raw(), Some(id.raw()), None),
+            PlayedOf::Artist(id) => (user.raw(), None, Some(id.raw())),
+        };
+        let row = sqlx::query!(
+            r#"SELECT count(*) AS "plays!: i64", min(l.listened_at) AS "first: i64", max(l.listened_at) AS "last: i64"
+               FROM (SELECT ?2 AS id WHERE ?2 IS NOT NULL
+                     UNION SELECT c.id FROM artist_credit_part p JOIN recording c ON c.credit_id = p.credit_id
+                     WHERE p.artist_id = ?3) s
+               JOIN listen_link k ON k.recording_id = s.id AND k.user_id = ?1
+               JOIN listen l ON l.user_id = ?1 AND l.messy_key = k.messy_key"#,
+            user,
+            song,
+            artist
+        )
+        .fetch_one(self.reader())
+        .await?;
+        Ok(row.first.zip(row.last).map(|(first, last)| Played {
+            plays: u32_of(row.plays),
+            first: UnixMs(first),
+            last: UnixMs(last),
+        }))
     }
 
     /// How often `user` played each song, by public id: for sorting lists the app has already.
@@ -324,6 +365,13 @@ mod tests {
         let early = HeardQuery { until: UnixMs(1_700_000_000_000 + 50 * DAY), ..q };
         assert_eq!(told(store.heard_songs(user, early).await.unwrap()), [("Archangel".to_owned(), 2)]);
         assert_eq!(store.heard_artists(user, early).await.unwrap()[0].plays, 2);
+        let burial = store.artists().await.unwrap()[0].id;
+        let day = |n: i64| UnixMs(1_700_000_000_000 + n * DAY);
+        let song = store.played(user, PlayedOf::Song(songs[0].1)).await.unwrap();
+        assert_eq!(song, Some(Played { plays: 2, first: day(10), last: day(11) }));
+        let artist = store.played(user, PlayedOf::Artist(burial)).await.unwrap();
+        assert_eq!(artist, Some(Played { plays: 3, first: day(10), last: day(100) }));
+        assert_eq!(store.played(other, PlayedOf::Song(songs[0].1)).await.unwrap(), None);
         let late = HeardQuery { since: UnixMs(1_700_000_000_000 + 50 * DAY), ..q };
         assert_eq!(told(store.heard_songs(user, late).await.unwrap()), [("Near Dark".to_owned(), 1)]);
         assert_eq!(

@@ -2288,6 +2288,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listens/artists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How often the user played any song that credits this artist, first and last. */
+        get: operations["artist_played"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listens/counts": {
         parameters: {
             query?: never;
@@ -2406,6 +2423,23 @@ export interface paths {
         };
         /** The songs the user played, the last or the most played first. */
         get: operations["heard_songs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listens/songs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How often the user played this song, first and last. */
+        get: operations["song_played"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6878,6 +6912,13 @@ export interface components {
             entry: components["schemas"]["Entry"];
             from: components["schemas"]["Layer"];
         };
+        /** @description How often the user played one song or one artist, first and last; no times when never. */
+        PlayedOut: {
+            first_at?: components["schemas"]["UnixMs"] | null;
+            last_at?: components["schemas"]["UnixMs"] | null;
+            /** Format: int32 */
+            plays: number;
+        };
         /** @description The player as everyone sees it. */
         PlayerView: {
             active?: components["schemas"]["EndpointId"] | null;
@@ -9434,6 +9475,7 @@ export type SchemaPlayEventsOut = components['schemas']['PlayEventsOut'];
 export type SchemaPlayOut = components['schemas']['PlayOut'];
 export type SchemaPlayWithDto = components['schemas']['PlayWithDto'];
 export type SchemaPlayed = components['schemas']['Played'];
+export type SchemaPlayedOut = components['schemas']['PlayedOut'];
 export type SchemaPlayerView = components['schemas']['PlayerView'];
 export type SchemaPlayingNow = components['schemas']['PlayingNow'];
 export type SchemaPlaylistDetail = components['schemas']['PlaylistDetail'];
@@ -15632,6 +15674,43 @@ export interface operations {
             };
         };
     };
+    artist_played: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayedOut"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     play_counts: {
         parameters: {
             query?: never;
@@ -15929,6 +16008,43 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    song_played: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayedOut"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

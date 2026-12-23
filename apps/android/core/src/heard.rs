@@ -11,7 +11,7 @@ use chorus_domain::time::UnixMs;
 use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDelivery, ListenDto, ListenRecap, StatsStep};
 use chorus_wire::song::SongIs;
 
-use crate::app::Chorus;
+use crate::app::{Chorus, recording};
 use crate::browse::Sorting;
 use crate::live::{Live, unix_now};
 use crate::shelf::{self, Shelf};
@@ -28,6 +28,14 @@ const FEW: usize = 5;
 const PAGE: u32 = 100;
 /// The most played, of each kind.
 const TOP: u32 = 10;
+
+/// How often something was played, first and last (0 when never).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct PlayedTimes {
+    pub plays: u32,
+    pub first_ms: i64,
+    pub last_ms: i64,
+}
 
 #[uniffi::export]
 impl Chorus {
@@ -53,6 +61,26 @@ impl Chorus {
             let shelf = live.shelf();
             let here = live.session.device.clone();
             Ok(listens.into_iter().map(|l| listen(&shelf, l, &here)).collect())
+        })
+        .await
+    }
+
+    /// How often this person played a song or an artist's songs.
+    pub async fn played(self: Arc<Self>, place: Place) -> Result<PlayedTimes, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let api = live.session.client.api();
+            let said = match place {
+                Place::Song { id } => {
+                    let song = recording(&live, id.parse().map_err(Trouble::of)?);
+                    api.song_played(song.ok_or_else(|| Trouble::of("This song isn't known here yet."))?).await
+                }
+                Place::Artist { id } => api.artist_played(id.parse().map_err(Trouble::of)?).await,
+                _ => return Err(Trouble::of("Plays are counted by song and artist.")),
+            };
+            let said = said.map_err(Trouble::of)?;
+            let ms = |at: Option<UnixMs>| at.map_or(0, |at| at.0);
+            Ok(PlayedTimes { plays: said.plays, first_ms: ms(said.first_at), last_ms: ms(said.last_at) })
         })
         .await
     }

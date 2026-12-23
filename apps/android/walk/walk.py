@@ -364,6 +364,7 @@ def an_artist(p: Phone) -> None:
     p.tap("Artists")
     p.scroll_tap("Harbour Lights")
     p.reach("Second Wind")
+    p.see("layed")  # "Not played yet", or how often
     look(p, "artist")
 
 

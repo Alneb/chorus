@@ -82,6 +82,21 @@ export function day(at: number, now = Date.now()): string {
   return d.toLocaleDateString("en", { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
+/** "Played 23 times, first on 4 May 2019, last yesterday". */
+export function playedLine(plays: number, first: number, last: number, now = Date.now()): string {
+  const on = (at: number): string => {
+    const days = Math.round((dayStart(now) - dayStart(at)) / 86_400_000);
+    if (days <= 1) return days === 1 ? "yesterday" : "today";
+    const d = new Date(at);
+    const sameYear = d.getFullYear() === new Date(now).getFullYear();
+    return `on ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) })}`;
+  };
+  if (plays === 0) return "Not played yet";
+  if (plays === 1) return `Played once, ${on(first)}`;
+  const often = `Played ${plays.toLocaleString("en")} times`;
+  return on(first) === on(last) ? `${often}, all ${on(first)}` : `${often}, first ${on(first)}, last ${on(last)}`;
+}
+
 /** A release's own date as text: "20 Dec", or what it says when it names no day. */
 export function released(date: string | null | undefined): string | undefined {
   if (date === null || date === undefined || !/^\d{4}-\d\d-\d\d$/.test(date)) return date ?? undefined;

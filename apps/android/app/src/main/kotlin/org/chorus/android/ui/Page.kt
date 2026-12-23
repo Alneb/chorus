@@ -294,6 +294,7 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
         )
         Text(if (page.by == "") page.facts else " · ${page.facts}", style = Type.text, color = colours.soft)
       }
+      if (place is Place.Artist) PlayedOften(place)
       full?.takeIf { it.here < it.all }?.let { Text("${it.here} of ${songs(it.all.toInt())} on the server", style = Type.number, color = colours.soft) }
       val all = page.songs.size
       if (page.kept && page.here.toInt() < all) Text(if (LocalAway.current) "${page.here} of $all are here; the rest wait for your server" else "Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)

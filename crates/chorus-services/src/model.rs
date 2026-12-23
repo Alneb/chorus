@@ -38,7 +38,7 @@ pub use chorus_store::{CopyPin, CopyRuleRow, Mark, MarkEvent, Personal};
 // listens, links, scrobble accounts
 pub use chorus_store::{
     AccountRef, Heard, HeardOrder, HeardQuery, ListenDelivery, ListenOrder, ListenRange, ListenStats, MbCached,
-    NewAccount, Recap, RecapQuery, Relinked, SinkSummary, StatsQuery, StatsStep, StoredLike, StoredListen,
+    NewAccount, PlayedOf, Recap, RecapQuery, Relinked, SinkSummary, StatsQuery, StatsStep, StoredLike, StoredListen,
 };
 // queue and sync
 pub use chorus_store::{ChangeEntry, PastQueue, QueueRefusal, StoredQueue, Waiting};

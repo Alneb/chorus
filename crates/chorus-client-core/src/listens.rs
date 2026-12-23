@@ -2,13 +2,15 @@
 //! [`Api`] calls: one's listens, deleting one, and fixing which recording a scrobbled text is
 //! linked to (design/SCROBBLES.md §Links).
 
-use chorus_domain::id::{DeviceUid, ListenUid, RecordingUid};
+use chorus_domain::id::{ArtistUid, DeviceUid, ListenUid, RecordingUid};
 use chorus_wire::connect::Remote;
 use chorus_wire::library::SearchResult;
 use chorus_wire::likes::ListenDeleted;
 use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedDto, UnlinkedPage};
 use chorus_wire::playlists::EntryFound;
-use chorus_wire::plays::{HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenRecap, ListenStats, NowOut, SongPlays};
+use chorus_wire::plays::{
+    HeardAlbum, HeardArtist, HeardSong, ListenDto, ListenRecap, ListenStats, NowOut, PlayedOut, SongPlays,
+};
 use chorus_wire::romanise::{RomaniseIn, RomaniseOut};
 use reqwest::Method;
 
@@ -60,6 +62,16 @@ impl Api {
     /// The songs one played, as [`Self::heard_albums`].
     pub async fn heard_songs(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardSong>, Failure> {
         self.with_query::<(), _>(Method::GET, "api/listens/songs", &heard(most, days, limit), None).await
+    }
+
+    /// How often one played this song, first and last.
+    pub async fn song_played(&self, id: RecordingUid) -> Result<PlayedOut, Failure> {
+        self.get(&format!("api/listens/songs/{id}")).await
+    }
+
+    /// How often one played any song of this artist, first and last.
+    pub async fn artist_played(&self, id: ArtistUid) -> Result<PlayedOut, Failure> {
+        self.get(&format!("api/listens/artists/{id}")).await
     }
 
     /// How often one played each song.

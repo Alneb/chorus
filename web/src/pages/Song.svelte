@@ -17,6 +17,7 @@
   import { menu } from "../lib/ui/menu.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
+  import PlayedOften from "../lib/ui/PlayedOften.svelte";
   import Source from "../lib/ui/Source.svelte";
   import Stars from "../lib/ui/Stars.svelte";
   import Versions from "../lib/ui/Versions.svelte";
@@ -57,6 +58,7 @@
         <span>{clock(r.duration_ms)}</span>
         {#if plays !== undefined}<Source streamed={plays.streamed} track={plays.id} named />{/if}
       </p>
+      <PlayedOften of={{ kind: "song", id }} />
       <Stars {of} title={r.title} />
       {#snippet acts()}
         <button type="button" class="go" disabled={first === undefined} onclick={() => { if (first !== undefined) player.play({ kind: "tracks" }, [first.track]); }}>

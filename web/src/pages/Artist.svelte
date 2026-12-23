@@ -18,6 +18,7 @@
   import Load from "../lib/ui/Load.svelte";
   import Discography from "../lib/ui/Discography.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import PlayedOften from "../lib/ui/PlayedOften.svelte";
   import Popular from "../lib/ui/Popular.svelte";
   import Stars from "../lib/ui/Stars.svelte";
   import { sorts } from "../lib/ui/sorting.svelte";
@@ -69,6 +70,7 @@
         {#snippet portrait()}<Cover {url} name={a.name} size={216} round />{/snippet}
         <PageHead title={a.name} picture={portrait}>
           <p class="soft">{[a.disambiguation ?? "", count(owned.length, "album")].filter((x) => x !== "").join(" · ")}</p>
+          <PlayedOften of={{ kind: "artist", id }} />
           <Stars {of} title={a.name} />
           {#snippet acts()}
             <button type="button" class="go" onclick={() => { notices.attempt(play(playing, false)); }}><Icon name="play" fill />Play</button>

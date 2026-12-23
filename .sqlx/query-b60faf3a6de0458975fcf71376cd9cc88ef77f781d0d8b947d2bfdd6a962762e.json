@@ -1,0 +1,35 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT count(*) AS \"plays!: i64\", min(l.listened_at) AS \"first: i64\", max(l.listened_at) AS \"last: i64\"\n               FROM (SELECT ?2 AS id WHERE ?2 IS NOT NULL\n                     UNION SELECT c.id FROM artist_credit_part p JOIN recording c ON c.credit_id = p.credit_id\n                     WHERE p.artist_id = ?3) s\n               JOIN listen_link k ON k.recording_id = s.id AND k.user_id = ?1\n               JOIN listen l ON l.user_id = ?1 AND l.messy_key = k.messy_key",
+  "describe": {
+    "columns": [
+      {
+        "name": "plays!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "first: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "last: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "b60faf3a6de0458975fcf71376cd9cc88ef77f781d0d8b947d2bfdd6a962762e"
+}

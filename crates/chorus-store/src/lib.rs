@@ -126,7 +126,7 @@ pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, E
 pub use genre::{GenreRow, genre_key};
 pub use guess::KeptGuess;
 pub use guest::{GuestSong, GuestTrack};
-pub use heard::{Forgotten, Heard, HeardOrder, HeardQuery};
+pub use heard::{Forgotten, Heard, HeardOrder, HeardQuery, Played, PlayedOf};
 pub use identify::IdentifyReport;
 pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};

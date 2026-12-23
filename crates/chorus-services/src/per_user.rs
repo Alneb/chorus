@@ -13,7 +13,8 @@ use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
     AlbumRow, ArtistRow, GuestTrack, Heard, HeardQuery, KeptGuess, ListenDelivery, ListenOrder, ListenRange,
-    ListenStats, Mark, MarkEvent, Personal, Recap, RecapQuery, StatsQuery, StoredLike, StoredListen, TrackRow,
+    ListenStats, Mark, MarkEvent, Personal, Played, PlayedOf, Recap, RecapQuery, StatsQuery, StoredLike, StoredListen,
+    TrackRow,
 };
 
 use crate::services::{area, pass, pass_write};
@@ -81,6 +82,8 @@ impl PerUser<'_> {
         fn listens_found(user: UserId, words: &str, before: Option<UnixMs>, count: u32) -> Vec<StoredListen>;
         /// One page of all the user's listens in another order (`true`: turned round) [G-399].
         fn listens_by(user: UserId, by: (ListenOrder, bool), offset: u32, count: u32) -> Vec<StoredListen>;
+        /// How often the user played a song or an artist, first and last.
+        fn played(user: UserId, of: PlayedOf) -> Option<Played>;
         /// How often the user played each song [G-393].
         fn plays_by_song(user: UserId) -> Vec<(RecordingUid, u32)>;
         /// How these listens stand with their user's scrobble accounts.

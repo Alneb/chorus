@@ -3,14 +3,17 @@
 use std::sync::Arc;
 
 use axum::extract::State;
+use chorus_domain::entity::{Artist, Recording};
+use chorus_domain::id::{ArtistUid, RecordingUid, UserId};
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{
-    AlbumRow, ArtistRow, Heard, HeardOrder, HeardQuery, ListenStats as Summed, RecapQuery, StatsQuery,
+    AlbumRow, ArtistRow, Heard, HeardOrder, HeardQuery, ListenStats as Summed, PlayedOf, RecapQuery, StatsQuery,
     StatsStep as Step, TrackRow,
 };
 use chorus_wire::plays::{
-    HeardAlbum, HeardArtist, HeardSong, ListenRecap, ListenStats, ListenStreak, SongPlays, StatsPoint, StatsStep,
+    HeardAlbum, HeardArtist, HeardSong, ListenRecap, ListenStats, ListenStreak, PlayedOut, SongPlays, StatsPoint,
+    StatsStep,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -19,7 +22,7 @@ use crate::extract::{Json, Query};
 use crate::guests;
 use crate::library::{album_dto, artist_dto, store_err, track_dto};
 use crate::media::Urls;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Open};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Open, found::Found};
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -152,6 +155,35 @@ pub async fn play_counts(
 ) -> Result<Json<Vec<SongPlays>>, ApiError> {
     let rows = state.svc().per_user().plays_by_song(auth.principal.user().id).await.map_err(|e| store_err(&e))?;
     Ok(Json(rows.into_iter().map(|(recording, plays)| SongPlays { recording, plays }).collect()))
+}
+
+/// How often the user played this song, first and last.
+#[utoipa::path(get, path = "/api/listens/songs/{id}", tag = "scrobbles", operation_id = "song_played",
+    params(("id" = RecordingUid, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
+    responses((status = 200, body = PlayedOut), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn song_played(
+    auth: Authed<ScrobbleScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Recording>,
+) -> Result<Json<PlayedOut>, ApiError> {
+    played(&state, auth.principal.user().id, PlayedOf::Song(id)).await
+}
+
+/// How often the user played any song that credits this artist, first and last.
+#[utoipa::path(get, path = "/api/listens/artists/{id}", tag = "scrobbles", operation_id = "artist_played",
+    params(("id" = ArtistUid, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
+    responses((status = 200, body = PlayedOut), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn artist_played(
+    auth: Authed<ScrobbleScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Artist>,
+) -> Result<Json<PlayedOut>, ApiError> {
+    played(&state, auth.principal.user().id, PlayedOf::Artist(id)).await
+}
+
+async fn played(state: &ApiState, user: UserId, of: PlayedOf) -> Result<Json<PlayedOut>, ApiError> {
+    let p = state.svc().per_user().played(user, of).await.map_err(|e| store_err(&e))?;
+    Ok(Json(PlayedOut { plays: p.map_or(0, |p| p.plays), first_at: p.map(|p| p.first), last_at: p.map(|p| p.last) }))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
