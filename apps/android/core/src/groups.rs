@@ -9,6 +9,7 @@ use chorus_client_core::explore::{EditionRow, album_page};
 use chorus_client_core::format::plural;
 use chorus_client_core::genres::PAGE;
 use chorus_client_core::library::Hit;
+use chorus_client_core::sorting::{self, Keys, Order};
 use chorus_wire::genres::{ComposerDto, GenreDto};
 use chorus_wire::library::{Page, TrackDto};
 
@@ -37,6 +38,13 @@ pub struct Heap {
     pub size: u32,
     /// Four of its albums, or the composer's picture.
     pub covers: Vec<String>,
+    /// The letter it stands under by name; none for a decade.
+    pub letter: String,
+}
+
+fn letter(name: &str, by: Order) -> String {
+    let keys = Keys { title: Some(name.to_owned()), artist: Some(name.to_owned()), ..Keys::default() };
+    sorting::letter(&keys, by).unwrap_or_default()
 }
 
 /// One edition of an album.
@@ -68,6 +76,7 @@ impl Chorus {
                     let line = |g: GenreDto| Heap {
                         covers: covers(g.id),
                         place: Place::Genre { id: g.id.to_string() },
+                        letter: letter(&g.name, Order::Title),
                         name: g.name,
                         note: note(g.songs, g.albums),
                         size: g.songs,
@@ -79,6 +88,7 @@ impl Chorus {
                     let line = |c: ComposerDto| Heap {
                         covers: shelf.cover(Hit::Artist(c.id)).into_iter().collect(),
                         place: Place::Composer { id: c.id.to_string() },
+                        letter: letter(&c.name, Order::Artist),
                         name: c.name,
                         note: note(c.songs, c.albums),
                         size: c.songs,
@@ -196,6 +206,7 @@ fn decades(shelf: &Shelf) -> Vec<Heap> {
         note: plural(albums, "album"),
         size: count(albums),
         covers: covers(from),
+        letter: String::new(),
     };
     all.into_iter().rev().map(line).collect()
 }
@@ -212,6 +223,13 @@ pub fn decade_name(from: i32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn genres_and_composers_stand_under_letters() {
+        assert_eq!(letter("éthio-jazz", Order::Title), "E");
+        assert_eq!(letter("The Beatles", Order::Artist), "B");
+        assert_eq!(letter("2 step", Order::Title), "#");
+    }
 
     #[test]
     fn decades_are_counted_newest_first() {

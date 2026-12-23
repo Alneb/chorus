@@ -250,7 +250,12 @@ private fun Lists(lists: Lists) {
     inside = null
     at.animateScrollToItem(0)
   }
-  LazyColumn(Modifier.fillMaxSize().keyboardAway(), at) {
+  val folders = lists.folders.filter { it.within == here?.id }
+  val rows = remember(lists, here) { lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id } }
+  val jumps = remember(rows, named == null) { if (named == null || here != null) jumps(rows.map { it.letter }) else emptyList() }
+  // The lines over the first playlist: at the top the field, the count, the order and the loved songs; in a folder the way up.
+  val before = folders.size + if (here != null) 1 else 2 + listOf(lists.playlists.size >= MANY_PLAYLISTS, lists.playlists.size > 1).count { it }
+  Letters(jumps, { at.scrollToItem(it + before) }) { LazyColumn(Modifier.fillMaxSize().keyboardAway(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
     if (here == null && lists.playlists.size >= MANY_PLAYLISTS) item("find") { Find(words, "Find a playlist", Modifier.padding(vertical = 6.dp)) { words = it } }
     // By name they are found in every folder.
     if (named != null && here == null) {
@@ -270,18 +275,18 @@ private fun Lists(lists: Lists) {
         Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, lead = { Cover(null, "♥", 52.dp) })
       }
     } else item("up") { Line(here.name, "Back to where it is", { inside = here.within }, lead = { Cover(null, "‹", 52.dp) }) { Quiet("New", Modifier.padding(end = 12.dp), glyph = Glyph.PLUS) { menus.open("New", "In ${here.name}", null, model.newPlaylists(nav, menus, here)) } } }
-    items(lists.folders.filter { it.within == here?.id }, { "folder ${it.id}" }) { f ->
+    items(folders, { "folder ${it.id}" }) { f ->
       val n = lists.playlists.count { it.folder == f.id }
       val more = { menus.open(f.name, "", null, model.folderChoices(f, menus)) }
       Line(f.name, if (n == 1) "1 playlist" else "$n playlists", { inside = f.id }, onHold = more, lead = { Cover(null, "▤", 52.dp) }) {
         Press(Glyph.MORE, "More about ${f.name}", more, size = 20.dp, tint = LocalColours.current.soft)
       }
     }
-    items(lists.playlists.filter { p -> p.folder.takeIf { f -> lists.folders.any { it.id == f } } == here?.id }, { it.id }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { nav.open(Place.Playlist(p.id)) }) } }
+    items(rows, { it.id }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { nav.open(Place.Playlist(p.id)) }) } }
     if (here == null) item("deleted") {
       Quiet("Deleted imports", Modifier.padding(GUTTER)) { nav.go(Screen.Aside(Side.DELETED)) }
     }
-  }
+  } }
 }
 
 private fun Model.newPlaylists(nav: Nav, menus: MenuHost, within: Folder?) = listOf(
