@@ -1,18 +1,15 @@
 <script lang="ts">
   // An edition's songs beside what the sources' records of it say, track by track; what differs stands out.
-  import { api, type Schemas } from "../../api/client";
-  import { edition, must } from "../../data";
+  import type { Schemas } from "../../api/client";
+  import { edition } from "../../data";
   import { clock } from "../../format";
   import { apart, here, lines, there, type Line } from "../../sideBySide";
-  import { source } from "../../tidy";
+  import { recordOf, source } from "../../tidy";
   import Load from "../Load.svelte";
-  type Record = Schemas["RecordRefDto"];
-  const { release, records }: { release: Schemas["ReleaseUid"]; records: readonly Record[] } = $props();
+  const { release, records }: { release: Schemas["ReleaseUid"]; records: readonly Schemas["RecordRefDto"][] } = $props();
 
-  const read = async ({ source: from, kind, external_id }: Record): Promise<Schemas["RecordDto"]> =>
-    must(await api.GET("/api/metadata/records/{source}/{kind}/{external_id}", { params: { path: { source: from, kind, external_id } } }));
   async function load(): Promise<Line[]> {
-    const [mine, ...theirs] = await Promise.all([edition(release), ...records.map(read)]);
+    const [mine, ...theirs] = await Promise.all([edition(release), ...records.map(recordOf)]);
     return lines([here(mine.media), ...theirs.map((r) => there(r.tracks))]);
   }
   const same = (l: Line): boolean => l.songs.slice(1).every((s) => { const d = apart(l.songs[0], s); return !d.title && !d.length; });

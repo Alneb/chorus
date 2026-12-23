@@ -14,7 +14,7 @@ import { count } from "../format";
 import { api, type Schemas } from "../api/client";
 import { downloadAlbum, placed } from "../found";
 import { guestLink } from "../guest";
-import { identify } from "../listening";
+import { identify, itIsRight } from "../listening";
 import { marks, STARS, type Target } from "../marks.svelte";
 import { notices, type Offer } from "../notices.svelte";
 import { turned } from "../undoing";
@@ -160,7 +160,7 @@ async function listenTrack(l: Extract<Subject, { kind: "listen" }>["listen"]): P
     return [];
   }
   const guess = await placed(best);
-  notices.say(`The best guess: “${guess.title}” by ${guess.artist}.`, { label: "It’s right", act: async () => { must(await api.PUT("/api/listens/links/{key}", { params: { path: { key: l.key } }, body: { recording: guess.recording } })); changes.saw("history"); } });
+  notices.say(`The best guess: “${guess.title}” by ${guess.artist}.`, itIsRight(l.key, guess));
   return [guess];
 }
 

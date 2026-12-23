@@ -1,8 +1,9 @@
 // What the listens say: the last albums, the week, the days.
 import { api, type Schemas } from "./api/client";
 import { changes } from "./changes.svelte";
-import { heardAlbums, must, recentListens, type HeardAlbum } from "./data";
+import { heardAlbums, must, recentListens, type HeardAlbum, type Track } from "./data";
 import { day } from "./format";
+import type { Offer } from "./notices.svelte";
 
 type Listen = Schemas["ListenDto"];
 
@@ -46,6 +47,16 @@ export function days(listens: readonly Listen[], now = Date.now()): [string, Lis
   }
   return [...out];
 }
+
+/** A person says which song a text is: every listen with it follows. How many those are. */
+export async function linkText(key: string, recording: Schemas["RecordingUid"]): Promise<number> {
+  const { listens } = must(await api.PUT("/api/listens/links/{key}", { params: { path: { key } }, body: { recording } }));
+  changes.saw("history");
+  return listens;
+}
+
+/** What to offer beside a best guess that plays: a yes keeps it for every listen with this text. */
+export const itIsRight = (key: string, guess: Track): Offer => ({ label: "It’s right", act: async () => { await linkText(key, guess.recording); } });
 
 /** Look a listen's text up at the stream sources. A sure song is kept for every listen with it; else
  *  the likeliest rows, the best first. */

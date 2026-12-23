@@ -10,6 +10,7 @@
   import { notices } from "../notices.svelte";
   import { router } from "../router.svelte";
   import Icon from "./Icon.svelte";
+  import Ring from "./Ring.svelte";
   const { t }: { t: Track } = $props();
   const busy = $derived(downloading.going.has(t.recording));
   const now = $derived(downloading.now?.recording === t.recording ? progress(downloading.now.bytes, downloading.now.total) : undefined);
@@ -20,9 +21,7 @@
   <span class="place">
     {#if busy}
       <button type="button" class="round" aria-label="Downloading {t.title} to the server{now === undefined ? "" : `, ${String(Math.round(now))} percent`}: see the downloads" title="Downloading to the server" onclick={() => { router.go({ page: "downloads" }); }}>
-        <svg viewBox="0 0 36 36" width="24" height="24" aria-hidden="true" class:unknown={now === undefined}>
-          <circle cx="18" cy="18" r="15" /><circle class="far" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="{Math.max(8, now ?? 25)} 100" /><path d="M18 11v12M13 18.5l5 5 5-5" />
-        </svg>
+        <Ring size={24} share={now === undefined ? undefined : now / 100} />
       </button>
     {:else if file}
       <span class="in" role="img" aria-label="On the server" title="On the server"><Icon name="got" size={20} /></span>
@@ -43,30 +42,5 @@
   .in {
     display: grid;
     color: var(--ink-soft);
-  }
-  svg {
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: 2.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  circle:not(.far) {
-    stroke: var(--hover);
-  }
-  .far {
-    rotate: -90deg;
-    transform-origin: center;
-    transition: stroke-dasharray 0.4s;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .unknown .far {
-      animation: turn 1.1s linear infinite;
-    }
-  }
-  @keyframes turn {
-    to {
-      rotate: 270deg;
-    }
   }
 </style>

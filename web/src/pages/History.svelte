@@ -6,7 +6,7 @@
   import { menuAt } from "../lib/ui/actions";
   import { clock, count, day, dayStart } from "../lib/format";
   import { placed } from "../lib/found";
-  import { days, identify } from "../lib/listening";
+  import { days, identify, itIsRight, linkText } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
   import { joined } from "../lib/rejoined";
@@ -128,12 +128,6 @@
 
   const gone = (l: Listen) => (): void => { older = older.filter((x) => x.id !== l.id); };
 
-  /** A person says which song a listen is: every listen with its text follows. */
-  async function link(l: Listen, t: Track): Promise<void> {
-    must(await api.PUT("/api/listens/links/{key}", { params: { path: { key: l.key } }, body: { recording: t.recording } }));
-    changes.saw("history");
-  }
-
   /** Listens on screen whose song nobody looked for yet are looked up now, a few at a time (the
    *  background lookup does the rest, the most played first). Asked once per text and visit. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
@@ -194,7 +188,7 @@
       }
       const guess = await placed(best);
       player.play({ kind: "tracks" }, [guess.id]);
-      notices.say(`Playing the best guess: “${guess.title}” by ${guess.artist}.`, { label: "It’s right", act: async () => { must(await api.PUT("/api/listens/links/{key}", { params: { path: { key: l.key } }, body: { recording: guess.recording } })); changes.saw("history"); } });
+      notices.say(`Playing the best guess: “${guess.title}” by ${guess.artist}.`, itIsRight(l.key, guess));
     } finally {
       looking = undefined;
     }
@@ -226,7 +220,7 @@
       {:else}
         <b class="cut"><To to={songTo(t?.recording ?? id)}>{l.title}</To></b>
       {/if}
-      <small class="cut"><To to={artistTo(t?.artist_id)} artist={l.artist}>{l.artist}</To>{#if guessed(guess) && !standing.guest} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, (x) => link(l, x)); }}>?</button>{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>{#if l.ended === "skipped"}<span title={heard(l)}> · skipped</span>{/if}</small>
+      <small class="cut"><To to={artistTo(t?.artist_id)} artist={l.artist}>{l.artist}</To>{#if guessed(guess) && !standing.guest} <button type="button" class="doubt" title="This is the best guess. See what else it could be." aria-label="{l.title} is the best guess: see what else it could be" onclick={(e) => { chooseGuess(e, guess, async (x) => { await linkText(l.key, x.recording); }); }}>?</button>{/if}<span class="phone-only">{(l.release ?? t?.album) ? " · " : ""}<To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>{#if l.ended === "skipped"}<span title={heard(l)}> · skipped</span>{/if}</small>
     </span>
     <span class="soft cut album"><To to={albumTo(t?.album_id)}>{l.release ?? t?.album ?? ""}</To></span>
     <span class="from">{#if l.played_from}<Source streamed={l.played_from.streamed} then />{:else if t !== undefined}<Source streamed={t.streamed} track={t.id} />{:else if l.page}<a class="soft" href={l.page} target="_blank" rel="noreferrer" title="Open where it was heard" aria-label="Open where {l.title} was heard"><Icon name="link" size={15} /></a>{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>
