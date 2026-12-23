@@ -283,6 +283,12 @@ const monthSongs = kept<"month", Schemas["HeardSong"][]>("history", async () =>
 /** The songs played most in the last 30 days, with how often. */
 export const monthsSongs = (): Promise<Schemas["HeardSong"][]> => monthSongs("month");
 
+const lastSongs = kept("history", async (limit: number) =>
+  must(await api.GET("/api/listens/songs", { params: { query: { by: "recent", limit } } })),
+);
+/** The songs played last, the last one first. */
+export const heardLately = async (limit: number): Promise<Track[]> => (await lastSongs(limit)).map((s) => s.track);
+
 export const search = async (q: string): Promise<Schemas["SearchResult"]> =>
   must(await api.GET("/api/search", { params: { query: { q, limit: 30 } } }));
 

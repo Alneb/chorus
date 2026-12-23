@@ -37,7 +37,7 @@
 <Load {load}>
   {#if now !== undefined}
     {@const s = now}
-    {#if s.keep_playing !== undefined}<fieldset>
+    {#if s.keep_playing !== undefined && !standing.guest}<fieldset>
       <legend>Queue</legend>
       <GoOn />
     </fieldset>{/if}

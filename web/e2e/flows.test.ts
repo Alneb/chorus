@@ -495,6 +495,14 @@ void test("a person made a guest has their own places, and nothing of the librar
     await page.getByText("Make them a guest…").click();
     await page.getByRole("button", { name: "Make them a guest", exact: true }).click();
     await page.getByText("guest, without the library").waitFor();
+    // Added as one: nobody is added before it is said what they may do.
+    await page.getByLabel("Name of a new person").fill("visitor");
+    const add = page.getByRole("button", { name: "Add visitor" });
+    assert.equal(await add.isDisabled(), true);
+    await page.getByText("A guest, for a friend").click();
+    await add.click();
+    await page.getByText("visitor is added.").waitFor();
+    assert.equal(await page.getByText("guest, without the library").count(), 2);
   });
   for (const on of [DESK, PHONE]) {
     await flow("a guest", on, async (page) => {
