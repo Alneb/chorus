@@ -286,100 +286,21 @@ class Model(private val context: Context) : Listener {
 
   fun steer(app: Beside, button: Button) = attempt { core.steerApp(app.device, button) }
 
-  /** What was played, for the home screen. Without the server it stays as it was. */
-  suspend fun readHeard() {
-    try {
-      core.readHeard()
-    } catch (e: Trouble) {
-      note("what was played: ${e.said()}")
-    }
-  }
-
-  /** The newest listens, before those already read. */
-  suspend fun readPast() = reading { past ->
-    val new = core.history("", null)
-    // The two meet, or what was read before is too old to follow on.
-    val rest = past.listens.dropWhile { it.id != new.lastOrNull()?.id }.drop(1)
-    Past(new + rest, read = true, end = if (rest.isEmpty()) new.isEmpty() else past.end)
-  }
-
-  suspend fun readOlder() = reading { past ->
-    val older = core.history("", past.listens.lastOrNull()?.atMs)
-    past.copy(listens = past.listens + older, end = older.isEmpty(), problem = null)
-  }
-
-  /** The next page of what was played that has these words. */
-  suspend fun seekPast(words: String, found: Past): Past = try {
-    val older = core.history(words, found.listens.lastOrNull()?.atMs)
-    Past(found.listens + older, read = true, end = older.isEmpty())
-  } catch (e: Trouble) {
-    found.copy(read = true, problem = e.said())
-  }
-
   /** Listens taken out of the history since the app opened: a list that was read before leaves them out. */
   val forgotten = MutableStateFlow<Set<String>>(emptySet())
 
   /** The history is read and changed in turn: what was asked for earlier must not put back what went since. */
-  private val pages = Mutex()
-
-  private suspend fun reading(next: suspend (Past) -> Past) = pages.withLock {
-    try {
-      past.value = next(past.value)
-    } catch (e: Trouble) {
-      past.update { it.copy(read = true, problem = e.said()) }
-    }
-  }
-
-  fun forget(listen: Listen) = attempt {
-    core.forgetListen(listen.id)
-    pages.withLock { past.update { p -> p.copy(listens = p.listens.filter { it.id != listen.id }) } }
-    forgotten.update { it + listen.id }
-    said.value = "Taken out of your history"
-  }
+  internal val pages = Mutex()
 
   /** Play a place, from the row tapped if one was. What can't play now is said. */
   fun play(place: Place, at: At? = null, shuffle: Boolean = false) {
     core.play(place, at, shuffle)?.let { said.value = it }
   }
 
-  /** Play a listen, looking for its song first when only its name is known. */
-  fun play(listen: Listen) {
-    val song = listen.song
-    if (song != null) return play(Place.Song(song.id))
-    said.value = "Looking for ${listen.title}…"
-    attempt {
-      val found = core.findListen(listen.key)
-      val problem = found?.let { core.play(Place.Song(it.song), null, false) }
-      said.value = when {
-        problem != null -> problem
-        found == null -> "“${listen.title}” wasn’t found on the streaming services."
-        found.sure -> null
-        else -> "Playing the best guess: “${found.title}” by ${found.artist}."
-      }
-    }
-  }
-
   private val readings = Readings { core.latin(it) }
 
   /** A name of another script in Latin letters, once it is known. */
   fun latin(text: String): String? = readings.of(text, scope)
-
-  /** Discover's shelves: they stay for a while, so that coming back finds them as they were. */
-  suspend fun readOffer() {
-    val had = offer.value
-    val now = SystemClock.elapsedRealtime()
-    if (had.shelves.isNotEmpty() && now - had.at < 30 * 60_000) return
-    try {
-      offer.value = Offer(core.discover(), read = true, at = now)
-    } catch (e: Trouble) {
-      offer.update { it.copy(problem = e.said()) }
-    }
-  }
-
-  fun dismiss(artist: String, on: Boolean) = attempt {
-    core.dismiss(artist, on)
-    offer.update { it.copy(gone = if (on) it.gone + artist else it.gone - artist) }
-  }
 
   /** Say what was done, and offer to take it back: `undo`, to the queue when nothing else is said. */
   fun backTaking(text: String, undo: () -> Unit = core::takeBack) {

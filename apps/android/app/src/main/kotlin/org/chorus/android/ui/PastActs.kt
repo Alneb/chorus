@@ -1,0 +1,75 @@
+package org.chorus.android.ui
+
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.withLock
+import org.chorus.android.Model
+import org.chorus.android.Past
+import org.chorus.android.note
+import org.chorus.android.said
+import uniffi.chorus.Listen
+import uniffi.chorus.Place
+import uniffi.chorus.Trouble
+
+// What was played: read page by page, taken out, and played again.
+
+/** What was played, for the home screen. Without the server it stays as it was. */
+suspend fun Model.readHeard() {
+  try {
+    core.readHeard()
+  } catch (e: Trouble) {
+    note("what was played: ${e.said()}")
+  }
+}
+
+/** The newest listens, before those already read. */
+suspend fun Model.readPast() = reading { past ->
+  val new = core.history("", null)
+  // The two meet, or what was read before is too old to follow on.
+  val rest = past.listens.dropWhile { it.id != new.lastOrNull()?.id }.drop(1)
+  Past(new + rest, read = true, end = if (rest.isEmpty()) new.isEmpty() else past.end)
+}
+
+suspend fun Model.readOlder() = reading { past ->
+  val older = core.history("", past.listens.lastOrNull()?.atMs)
+  past.copy(listens = past.listens + older, end = older.isEmpty(), problem = null)
+}
+
+/** The next page of what was played that has these words. */
+suspend fun Model.seekPast(words: String, found: Past): Past = try {
+  val older = core.history(words, found.listens.lastOrNull()?.atMs)
+  Past(found.listens + older, read = true, end = older.isEmpty())
+} catch (e: Trouble) {
+  found.copy(read = true, problem = e.said())
+}
+
+private suspend fun Model.reading(next: suspend (Past) -> Past) = pages.withLock {
+  try {
+    past.value = next(past.value)
+  } catch (e: Trouble) {
+    past.update { it.copy(read = true, problem = e.said()) }
+  }
+}
+
+fun Model.forget(listen: Listen) = attempt {
+  core.forgetListen(listen.id)
+  pages.withLock { past.update { p -> p.copy(listens = p.listens.filter { it.id != listen.id }) } }
+  forgotten.update { it + listen.id }
+  said.value = "Taken out of your history"
+}
+
+/** Play a listen, looking for its song first when only its name is known. */
+fun Model.play(listen: Listen) {
+  val song = listen.song
+  if (song != null) return play(Place.Song(song.id))
+  said.value = "Looking for ${listen.title}…"
+  attempt {
+    val found = core.findListen(listen.key)
+    val problem = found?.let { core.play(Place.Song(it.song), null, false) }
+    said.value = when {
+      problem != null -> problem
+      found == null -> "“${listen.title}” wasn’t found on the streaming services."
+      found.sure -> null
+      else -> "Playing the best guess: “${found.title}” by ${found.artist}."
+    }
+  }
+}
