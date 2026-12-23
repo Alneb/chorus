@@ -943,7 +943,7 @@ impl App {
             Action::Rate5 => self.rate(Some(5)),
             Action::Unrate => self.rate(None),
             Action::StarAlbum => self.star_album(),
-            Action::Hide => self.hide(),
+            Action::Hide | Action::HideArtist => self.hide_key(action),
             Action::EnqueueMode => self.toggle_enqueue_mode(),
             Action::Up => self.move_by(-1),
             Action::Down => self.move_by(1),
@@ -973,7 +973,7 @@ impl App {
             Action::Shuffle => self.toggle_shuffle(),
             Action::ShuffleAll => self.shuffle_all(),
             Action::PlayMix => self.ask_mix(),
-            Action::MixAround => self.ask_mix_around(),
+            Action::MixAround | Action::StopRadio => self.radio_key(action),
             Action::Genres => self.open_genres(crate::genres::Kind::Genres),
             Action::Composers => self.open_genres(crate::genres::Kind::Composers),
             Action::Info => self.open_info(),
@@ -1401,6 +1401,10 @@ impl App {
         self.services.download(t.recording);
     }
 
+    fn hide_key(&mut self, action: Action) {
+        if action == Action::HideArtist { self.hide_artist() } else { self.hide() }
+    }
+
     /// Hide the track from shuffle and radio, or show it again (G-211).
     fn hide(&mut self) {
         let Some(track) = self.mark_target("hide") else { return };
@@ -1408,6 +1412,18 @@ impl App {
             self.services.write(op);
             self.say(if on { "hidden from shuffle and radio" } else { "back in shuffle and radio" }.to_owned());
         }
+    }
+
+    /// No more of the track's artist, or again [G-183]: never suggested, shuffled or played by a radio.
+    fn hide_artist(&mut self) {
+        let Some(track) = self.mark_target("hide") else { return };
+        let Some((ops, on)) = self.library.toggle_refused(track) else {
+            return self.say("this song names no artist".into());
+        };
+        for op in ops {
+            self.services.write(op);
+        }
+        self.say(if on { "no more of this artist" } else { "this artist may play again" }.to_owned());
     }
 
     // ---- lists ----

@@ -21,6 +21,7 @@ mod library;
 mod many;
 mod marks;
 mod queue;
+mod radio;
 mod scrobbling;
 mod songs;
 

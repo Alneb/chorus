@@ -16,6 +16,7 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "ti
 tracing-subscriber.workspace = true
 tracing.workspace = true
 serde.workspace = true
+uuid.workspace = true
 # Screens (MIT). `ratatui::init` installs the panic hook that restores the terminal.
 ratatui = "0.30"
 # The same crossterm ratatui drives, with `event-stream`: keys arrive as a Stream in the

@@ -772,12 +772,12 @@ async fn mix_and_imports(app: &mut App, inputs: &mut Inputs) {
     })
     .await;
     assert_eq!(app.snapshot.queue.shuffle(), None, "the mix plays in its own order");
-    // `g M`: music like what is selected [G-248].
+    // `g M`: a radio around what is selected [G-248].
     app.run(Action::ShowLibrary);
     app.run(Action::Top);
     key(app, KeyCode::Char('g'));
     key(app, KeyCode::Char('M'));
-    pump(app, inputs, "a mix around the selection", |a| said(a, "; shuffle off") && said(a, "(like ")).await;
+    pump(app, inputs, "a radio around the selection", |a| said(a, "radio: ")).await;
 
     app.run(Action::Settings);
     let row = chorus_tui::app::SettingRow::ALL.iter().position(|r| *r == chorus_tui::app::SettingRow::Imports);

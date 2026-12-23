@@ -476,14 +476,18 @@ pub fn listens(f: &mut Frame, app: &mut App, theme: Theme) {
         .lines()
         .iter()
         .map(|l| {
-            let style = if matches!(l.item, Item::Candidate { .. }) { theme.accent() } else { text() };
+            let style = match l.item {
+                Item::Candidate { .. } => theme.accent(),
+                Item::Listen(_, None) => dim(),
+                _ => text(),
+            };
             ListItem::new(Span::styled(format!(" {}", l.text), style))
         })
         .collect();
     list(f, &mut app.hits, theme, rows_area, items, &mut app.listens.rows);
     let hint = match app.listens.shelf {
         Shelf::History => {
-            "x twice deletes the selected listen. Tab: the next shelf. r: link what can be linked now.".to_owned()
+            "Enter plays from the selected song on. x twice deletes the listen. Tab: the next shelf. r: link what can be linked now.".to_owned()
         }
         Shelf::Most | Shelf::Month => "Enter plays them from the selected song on. Tab: the next shelf.".to_owned(),
         Shelf::Unlinked => format!(
