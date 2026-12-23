@@ -256,6 +256,12 @@ input[type='search']::-webkit-search-cancel-button {
   font-size: 15px;
 }
 
+/* As tall as its `rows`. */
+textarea.field {
+  height: auto;
+  padding-block: 10px;
+}
+
 /* The sign-in forms (the web's password form, the apps' connect screen): labelled big fields. */
 .sign-in {
   display: grid;
