@@ -76,7 +76,7 @@ private fun Keeping() {
   val d = read ?: return Soft("Looking at what is on this phone…")
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
     item("room") { Room(d, status) }
-    if (d.failed.isNotEmpty()) item("failed") { FailedSongs(d) { model.core.retryDownloads() } }
+    if (d.failed.isNotEmpty()) item("failed") { FailedSongs(d, model::retryDownloads) }
     items(d.kept, { it.place.toString() }) { KeptLine(it) { nav.open(it.place) } }
     if (d.kept.isEmpty()) item("none") {
       Text(
@@ -107,6 +107,8 @@ private fun Room(d: Downloads, status: Status) {
       val (got, all) = (status.wanted - status.left).toInt() to status.wanted.toInt()
       Text(status.waits()?.let { "$it: $got of $all songs are here" } ?: "Downloading: $got of $all songs", style = Type.strong)
       LinearProgressIndicator({ got.toFloat() / all }, Modifier.fillMaxWidth(), color = colours.accent, trackColor = colours.hover)
+      // The phone is full, or a song stopped halfway: what is wrong stands in the first line.
+      if (d.problem != null && status.waits() == null) Quiet("Try again", onClick = model::retryDownloads)
     }
     if (d.songs > 0u) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
       Fill("Shuffle what is here", glyph = Glyph.SHUFFLE) { model.play(Place.Here, null, true) }
@@ -142,7 +144,7 @@ private fun KeptLine(k: KeptHere, open: () -> Unit) {
     ) {
       Press(
         Glyph.TRASH, "Stop keeping ${k.title}",
-        { menus.ask(Question.Sure("Stop keeping ${k.title}?", "It stays in your library, and streams from the server.", "Stop keeping") { model.keep(k.place, false) }) },
+        { menus.ask(Question.Sure("Stop keeping ${k.title}?", "It stays in your library, and streams from the server.", "Stop keeping") { model.keep(k.place, false, k.title) }) },
         size = 20.dp, tint = soft,
       )
     }
@@ -156,7 +158,7 @@ private fun KeepChoices(d: Downloads, choose: (KeepChoice) -> Unit) {
   val loved = d.kept.any { it.place == Place.Loved }
   Column(Modifier.padding(horizontal = GUTTER)) {
     Text("How music is kept", Modifier.padding(top = 18.dp), style = Type.heading)
-    Toggle("Keep every loved song", "New hearts too", loved) { model.keep(Place.Loved, it) }
+    Toggle("Keep every loved song", "New hearts too", loved) { model.keep(Place.Loved, it, "Loved songs") }
     Toggle("Keep what plays", "Songs played lately and the next ones: ${d.loose} now. The oldest make room.", d.smart) { choose(KeepChoice.Smart(it)) }
     if (d.smart) Choose("They take at most", d.limits, d.limit.toInt()) { choose(KeepChoice.Limit(it.toUInt())) }
     Choose("New downloads", d.qualities, d.quality.toInt()) { choose(KeepChoice.Quality(it.toUInt())) }

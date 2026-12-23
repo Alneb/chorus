@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +89,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
                 Part.NEXT -> "Next in the queue"
                 Part.FROM -> "Next from ${player.from}"
               },
-              Modifier.fillMaxWidth().padding(16.dp, 14.dp, 16.dp, 4.dp),
+              Modifier.fillMaxWidth().padding(16.dp, 14.dp, 16.dp, 4.dp).semantics { heading() },
               style = Type.heading,
             )
           }
@@ -117,7 +119,7 @@ fun QueueScreen(player: Player, sheet: Sheet) {
       if (!shown && !back) item("on") { GoOn() }
       if (shown && past.isNotEmpty()) item("past") { Section("Earlier queues") }
       if (shown) items(past, { "past ${it.id}" }) { p ->
-        Line(p.name, listOfNotNull(songs(p.songs.toInt()), p.song?.let { "at ${it.title}" }, ago(System.currentTimeMillis() - p.leftMs)).joinToString(" · "), { back = false; model.attempt { model.core.goBackTo(p.id) } }, lead = { Cover(p.song?.cover, p.name, 44.dp) })
+        Line(p.name, listOfNotNull(songs(p.songs.toInt()), p.song?.let { "at ${it.title}" }, ago(System.currentTimeMillis() - p.leftMs)).joinToString(" · "), { back = false; model.slowly { model.core.goBackTo(p.id) } }, lead = { Cover(p.song?.cover, p.name, 44.dp) })
       }
     }
   }
@@ -160,12 +162,12 @@ private fun QueueRow(line: QueueLine.Row, lifted: Boolean, still: Boolean, up: (
   val q = line.queued
   val moves = line.toCome()
   fun out() = model.unqueue(q.entry, q.song.title)
-  val menu = { menus.song(q.song, if (moves) listOf(Choice(Glyph.TRASH, "Take out of the queue", group = Group.LAST) { out() }) else emptyList()) }
+  val menu = { menus.song(q.song, if (moves) listOf(Choice(Glyph.TRASH, "Remove from the queue", group = Group.LAST) { out() }) else emptyList()) }
   val rise by animateDpAsState(if (lifted) 6.dp else 0.dp, label = "rise")
   Surface(color = colours.panel, contentColor = colours.ink, shadowElevation = rise) {
     Swiped(moves && still, ::out, ::out, Glyph.TRASH to Glyph.TRASH) { Line(
       q.song.title, q.song.artist, { model.jump(q.entry) },
-      if (moves) Modifier.moves(up, down, "Take out of the queue" to ::out) else Modifier,
+      if (moves) Modifier.moves(up, down, "Remove from the queue" to ::out) else Modifier,
       strong = if (q.part == Part.NOW) colours.accent else null,
       onHold = menu,
       lead = { Cover(q.song.cover, q.song.album, 44.dp) },
@@ -188,6 +190,6 @@ private fun GoOn() {
   var on by remember { mutableStateOf<Boolean?>(null) }
   LaunchedEffect(Unit) { on = try { model.core.settings().goOn } catch (_: Trouble) { null } }
   Column(Modifier.padding(horizontal = GUTTER, vertical = 8.dp)) {
-    on?.let { Toggle("Go on when the queue ends", "Songs like the last one follow it.", it) { to -> model.attempt { on = model.core.changeSetting(Setting.GoOn(to)).goOn } } }
+    on?.let { Toggle("Go on when the queue ends", "Songs like the last one follow it.", it) { to -> model.slowly { on = model.core.changeSetting(Setting.GoOn(to)).goOn } } }
   }
 }

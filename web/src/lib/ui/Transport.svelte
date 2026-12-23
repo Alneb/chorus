@@ -42,6 +42,7 @@
   }
   .pp {
     display: grid;
+    flex: none;
     place-items: center;
     width: 48px;
     height: 48px;

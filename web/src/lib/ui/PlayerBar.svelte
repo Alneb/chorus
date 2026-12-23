@@ -206,6 +206,23 @@
       width: 124px;
     }
   }
+  /* The times go under the controls, where beside them they left no room for the play button. */
+  @media (max-width: 960px) {
+    .bar.lines {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+    .keys {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      justify-items: center;
+    }
+    .keys > :global(.transport) {
+      grid-row: 1;
+      grid-column: 1 / 3;
+      gap: 2px;
+    }
+  }
   .mini {
     position: relative;
     display: flex;

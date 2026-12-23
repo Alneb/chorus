@@ -44,12 +44,12 @@
     {@const tracks = finding ? every.filter((t) => hasWords(words, t)) : every}
     {@const loose = only ? [] : named.filter((n) => says(words, `${n.title} ${n.artist}`))}
     {@const ids = tracks.map((t) => t.id)}
-    <p class="acts">
+    {#if tracks.length > 0 || finding}<p class="acts">
       <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "tracks" }, ids, player.shuffled ? undefined : 0); }}><Icon name="play" fill />Play</button>
       <button type="button" class="quiet" disabled={ids.length === 0} onclick={() => { player.shuffle({ kind: "tracks" }, ids); }}><Icon name="shuffle" />Shuffle</button>
       <span class="soft">{count(tracks.length, "song")}</span>
       {#if every.length >= LONG || finding}<FindBox bind:words what="loved songs" />{/if}
-    </p>
+    </p>{/if}
     {#if finding && tracks.length + loose.length === 0}
       <p class="soft empty">No loved song has those words.</p>
     {:else if tracks.length + loose.length === 0}

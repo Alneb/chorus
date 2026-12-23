@@ -67,6 +67,8 @@
   {#snippet children(a)}
     {@const owned = mine(a.groups)}
     {@const playing = sorts.arrange("artist", owned, (x) => ({ title: x.title, year: x.year, added: x.added }))}
+    <!-- An artist nobody pictured is shown by an album (COVER-ART.md). -->
+    {@const album = owned.find((g) => g.cover_url)?.cover_url}
     {#snippet head(url: string | null | undefined)}
         {#snippet portrait()}<Cover {url} name={a.name} size={216} round />{/snippet}
         <PageHead title={a.name} picture={portrait}>
@@ -84,7 +86,7 @@
     <!-- The name and the buttons don't wait for the picture's address. -->
     <Load load={() => artistInfo(id).catch(() => undefined)} last={() => artistInfo.last(id)}>
       {#snippet meanwhile()}{@render head(undefined)}{/snippet}
-      {#snippet children(info)}{@render head(info?.picture?.url)}{/snippet}
+      {#snippet children(info)}{@render head(info?.picture?.url ?? album)}{/snippet}
     </Load>
     {#key id}
       <Popular at={`chorus:${id}`} source={of} />

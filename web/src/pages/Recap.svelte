@@ -10,7 +10,7 @@
   import { href } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Load from "../lib/ui/Load.svelte";
-  import { pageName } from "../lib/ui/pageName.svelte";
+  import HistoryHead from "../lib/ui/HistoryHead.svelte";
   type Recap = Schemas["ListenRecap"];
   interface Row { id: string; to: string; name: string; by: string; cover: string | null | undefined }
 
@@ -26,7 +26,7 @@
     return r;
   };
   // The date is the user's own day, so it is told without a time zone.
-  const day = (date: string): string => new Date(`${date}T00:00:00Z`).toLocaleDateString("en", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
+  const day = (date: string): string => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 
   async function share(r: Recap): Promise<void> {
     making = true;
@@ -57,16 +57,15 @@
   {/if}
 {/snippet}
 
+<HistoryHead page="recap" />
 <header>
-  <a class="back" href="/stats">Statistics</a>
-  <h1 {@attach pageName.is(`Statistics, ${called(time)}`)}>{called(time)}</h1>
-  <!-- One year alone is the title already. -->
   {#if years.length > 1}<div role="group" aria-label="Year">{#each years as y (y)}{@render chip(String(y), y === time.year, { year: y, month: null })}{/each}</div>{/if}
   <div role="group" aria-label="Month">
     {@render chip("Whole year", time.month === null, { year: time.year, month: null })}
     {#each monthsOf(time.year, now) as m (m)}{@render chip(monthName(m, "short"), m === time.month, { year: time.year, month: m })}{/each}
   </div>
   <label class="soft"><input type="checkbox" bind:checked={families} /> Bands with the same members together</label>
+  <h2>{called(time)}</h2>
 </header>
 
 <Load waiting="Loading…" on={changes.history} load={load(time, families)}>
@@ -95,9 +94,19 @@
 
 <style>
   header {
-    padding: 26px 28px 10px;
+    padding: 0 28px 4px;
   }
-  .back,
+  header h2 {
+    margin-top: 14px;
+    font-size: 28px;
+  }
+  label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-height: 44px;
+    margin-top: 8px;
+  }
   .soft,
   small {
     color: var(--ink-soft);
@@ -105,7 +114,7 @@
   [role="group"] {
     display: flex;
     gap: 6px;
-    margin-top: 10px;
+    margin-bottom: 8px;
     overflow-x: auto;
     scrollbar-width: none;
   }

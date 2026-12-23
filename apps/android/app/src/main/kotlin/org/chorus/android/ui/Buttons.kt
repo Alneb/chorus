@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -106,7 +107,7 @@ fun Quiet(says: String, modifier: Modifier = Modifier, on: Boolean = false, glyp
   ) {
     val ink = if (on) colours.ink else colours.soft
     if (glyph != null) Drawn(glyph, null, size = 16.dp, tint = ink)
-    Text(says, style = Type.strong, color = ink, maxLines = 1)
+    Text(says, style = Type.strong, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -149,7 +150,7 @@ fun ServerButton(songs: List<Song>, name: String, own: () -> Unit) {
 /** A ring that fills as songs come in; it turns while nobody can say how far they are. Its words belong to the button
  *  around it: an indicator of its own would leave that one without a name. */
 @Composable
-private fun Arriving(far: Float?, says: String) {
+fun Arriving(far: Float?, says: String) {
   val colours = LocalColours.current
   val ring = Modifier.size(28.dp).clearAndSetSemantics { contentDescription = says }
   if (far == null) CircularProgressIndicator(ring, colours.accent, 2.dp)
@@ -167,6 +168,13 @@ fun downloadSays(kept: Boolean, here: Int, all: Int, coming: Boolean, away: Bool
   else -> "Download"
 }
 
+/** Under the title of what is kept, until all of it is here. `missed`: those that couldn't be downloaded. */
+fun arrivingSays(here: Int, all: Int, missed: Int, away: Boolean): String = when {
+  away -> "$here of $all are here; the rest wait for your server"
+  missed > 0 && here + missed >= all -> "$here of $all are here; ${songs(missed)} couldn’t be downloaded"
+  else -> "Downloading: $here of $all"
+}
+
 /** The one download button of a page. It shows how things stand; a tap offers this phone and the server. */
 @Composable
 fun DownloadButton(page: Page, choose: () -> Unit) {
@@ -177,7 +185,8 @@ fun DownloadButton(page: Page, choose: () -> Unit) {
   when {
     page.kept && here >= all -> Press(Glyph.KEPT, says, choose, tint = colours.accent)
     page.kept || coming -> Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = choose), Alignment.Center) {
-      Arriving(if (page.kept) here.toFloat() / all else null, says)
+      // It turns until the first song is here: an empty ring looked as if nothing had happened.
+      Arriving(if (page.kept && (here > 0 || LocalAway.current)) here.toFloat() / all else null, says)
     }
     else -> Press(Glyph.KEEP, says, choose, enabled = all > 0)
   }

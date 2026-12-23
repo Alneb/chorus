@@ -1,12 +1,12 @@
 <script lang="ts">
-  // The four pages about what was played: the listens, what they add up to, marks, and the listens to check.
+  // The five pages about what was played: the listens, what they add up to, a year told back, marks, and the listens to check.
   import type { Snippet } from "svelte";
   import { standing } from "../standing.svelte";
   import { pageName } from "./pageName.svelte";
   import { openInSight } from "./tabs";
   /** `children`: the page's own controls (its sort), beside the title. */
-  const { page, children }: { page: "history" | "stats" | "marks" | "links"; children?: Snippet } = $props();
-  const parts = { history: "Played", stats: "Statistics", marks: "Loved and rated", links: "To check" };
+  const { page, children }: { page: "history" | "stats" | "recap" | "marks" | "links"; children?: Snippet } = $props();
+  const parts = { history: "Played", stats: "Statistics", recap: "Your year", marks: "Loved and rated", links: "To check" };
 </script>
 
 <header>

@@ -42,6 +42,8 @@ pub struct Shelf {
     pub marks: Arc<Marks>,
     pub here: Arc<HashSet<TrackUid>>,
     pub pins: Arc<Vec<Pin>>,
+    /// Songs that were to be kept on this phone and couldn't be downloaded.
+    pub missed: Arc<HashSet<RecordingUid>>,
     /// The songs of kept albums, artists and playlists, with the name of what keeps them ([`Shelf::cover_pins`]).
     covered: Arc<HashMap<TrackUid, Arc<str>>>,
     /// What the server downloads now; `None`: this person can't have it download anything.
@@ -223,6 +225,7 @@ impl Shelf {
             hated: self.hated.contains(&recording),
             stars: self.marks.ratings.get(&on).map_or(0, |s| s.get()),
             hidden: self.marks.hidden.contains(&on),
+            missed: self.missed.contains(&recording),
             ..Song::default()
         }
     }
@@ -295,7 +298,12 @@ impl Shelf {
             let on = TargetRef::Recording(recording);
             let (loved, hated) = (s.loved.contains(&recording), s.hated.contains(&recording));
             let own = s.library.track(t).map(|song| s.own(recording, song.streamed.is_some()));
-            let here = (s.here.contains(&t), s.pins.contains(&Pin::Track(t)), s.covered.contains_key(&t));
+            let here = (
+                s.here.contains(&t),
+                s.pins.contains(&Pin::Track(t)),
+                s.covered.contains_key(&t),
+                s.missed.contains(&recording),
+            );
             Some((loved, hated, here, own, s.marks.ratings.get(&on).copied(), s.marks.hidden.contains(&on)))
         };
         let known: HashSet<_> = self.songs.iter().collect();
@@ -601,6 +609,18 @@ pub mod tests {
         // A heart on a song that is on two albums: one row.
         now.love(&HashMap::from([(n(1), Feeling::Love), (n(2), Feeling::Love)]));
         assert_eq!(titles(now.changed(&before)), ["apple", "The Zebra"]);
+    }
+
+    #[test]
+    fn a_song_that_could_not_be_downloaded_says_so_on_every_album() {
+        let before = shelf();
+        let mut now = before.clone();
+        now.missed = Arc::new(HashSet::from([n(1)]));
+        assert_eq!(
+            now.changed(&before).into_iter().map(|s| (s.title, s.missed)).collect::<Vec<_>>(),
+            [("The Zebra".to_owned(), true)]
+        );
+        assert!(now.song(n(1)).unwrap().missed && now.song(n(3)).unwrap().missed && !now.song(n(2)).unwrap().missed);
     }
 
     #[test]

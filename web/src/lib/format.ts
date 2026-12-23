@@ -75,7 +75,7 @@ export const dayStart = (at: number): number => new Date(at).setHours(0, 0, 0, 0
 export function date(at: number, now = Date.now()): string {
   const d = new Date(at);
   const sameYear = d.getFullYear() === new Date(now).getFullYear();
-  return d.toLocaleDateString("en", { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
 /** "Today", "Yesterday", "Thursday", "3 December". */

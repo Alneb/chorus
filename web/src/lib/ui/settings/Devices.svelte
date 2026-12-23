@@ -1,6 +1,7 @@
 <script lang="ts">
   // The apps and phones that use this account.
   import { api, type Schemas } from "../../api/client";
+  import { copyText } from "../../copied";
   import { must, mustBeDone } from "../../data";
   import { ago } from "../../format";
   import { notices } from "../../notices.svelte";
@@ -116,7 +117,7 @@
 </fieldset>{/if}
 
 {#snippet copy(label: string, value: string)}
-  <p>{label} <code>{value}</code> <button type="button" class="quiet small" onclick={() => { notices.attempt(navigator.clipboard.writeText(value).then(() => { notices.say(`${label} copied.`); })); }}>Copy</button></p>
+  <p>{label} <code>{value}</code> <button type="button" class="quiet small" onclick={() => { notices.attempt(copyText(value).then(() => { notices.say(`${label} copied.`); })); }}>Copy</button></p>
 {/snippet}
 
 <style>

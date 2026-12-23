@@ -93,8 +93,8 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
   val member = !model.guest.value
   return listOfNotNull(
     Choice(Glyph.HEART, if (song.loved) "Loved" else "Love", fill = song.loved, group = Group.QUICK) { model.love(song) },
-    Choice(Glyph.NEXT, "Play next", group = Group.QUICK) { model.enqueue(place, true, song.title) },
-    Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, song.title) },
+    Choice(Glyph.QUEUE, "Play next", group = Group.QUICK) { model.enqueue(place, true, song.title) },
+    Choice(Glyph.LIST, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, song.title) },
     Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { ask(Question.Which(song.title, place)) },
     Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) }.takeIf { member },
     Choice(Glyph.MINUS, if (song.hidden) "Back into shuffle" else "Keep out of shuffle", fill = song.hidden, group = Group.PLAY) { model.hide(place, !song.hidden, song.title) }.takeIf { member },
@@ -104,7 +104,7 @@ private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, as
     Choice(Glyph.CLOSE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, group = Group.LIBRARY) { model.hate(song) },
     song.albumId?.takeIf { member }?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", group = Group.GO) { nav.open(Place.Album(id)) } },
     model.core.artistOf(song.id)?.takeIf { member }?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) } },
-    Choice(Glyph.LIST, "About this song", group = Group.GO) { nav.go(Screen.Aside(Side.DETAILS, song.id)) }.takeIf { member },
+    Choice(Glyph.SONGS, "About this song", group = Group.GO) { nav.go(Screen.Aside(Side.DETAILS, song.id)) }.takeIf { member },
     Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(song) },
   )
 }
@@ -114,9 +114,10 @@ fun keepChoice(song: Song, model: Model): Choice {
   val place = Place.Song(song.id)
   val with = song.keptWith
   return when {
-    song.pinned -> Choice(Glyph.KEEP, if (song.here) "Remove from this phone" else "Downloading to this phone: stop", fill = true, group = Group.LIBRARY) { model.keep(place, false) }
+    song.missed && (song.pinned || with != null) -> Choice(Glyph.KEEP, "Try the download again", group = Group.LIBRARY) { model.retryDownloads() }
+    song.pinned -> Choice(Glyph.KEEP, if (song.here) "Remove from this phone" else "Downloading to this phone: stop", fill = true, group = Group.LIBRARY) { model.keep(place, false, song.title) }
     with != null -> Choice(Glyph.KEPT, if (song.here) "On this phone with “$with”" else "Comes to this phone with “$with”", on = false, group = Group.LIBRARY) {}
-    else -> Choice(Glyph.KEEP, "Download to this phone", group = Group.LIBRARY) { model.keep(place, true) }
+    else -> Choice(Glyph.KEEP, "Download to this phone", group = Group.LIBRARY) { model.keep(place, true, song.title, here = song.here) }
   }
 }
 

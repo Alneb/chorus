@@ -62,7 +62,7 @@ fun SettingsScreen() {
       if (!guest) Subject("Your listening") {
         Goes("Scrobbling", "Send your listens to ListenBrainz or Last.fm") { nav.go(Screen.Aside(Side.SCROBBLERS)) }
         Goes("Bring in your listens", "From Spotify, Last.fm and others") { nav.go(Screen.Aside(Side.IMPORTS)) }
-        Goes("What you marked", "Hearts, stars and hidden things, with undo") { nav.go(Screen.Aside(Side.MARKS)) }
+        Goes("Loved and rated", "Hearts, stars and hidden things, with undo") { nav.go(Screen.Aside(Side.MARKS)) }
       }
       Subject("Account", "${account.user} on ${account.server}") {
         Goes("Your devices", "Opens in the browser", account.device) { model.webPage(pages, "settings/apps") }
@@ -111,7 +111,7 @@ private fun ServerSettings(rows: @Composable (Settings, set: (Setting) -> Unit) 
   val model = LocalModel.current
   Answered({ model.core.settings() }, "Reading your settings…", "settings") { read, _ ->
     var now by remember(read) { mutableStateOf(read) }
-    Column { rows(now) { to -> model.attempt { now = model.core.changeSetting(to).also { model.answers.keep("settings", it) } } } }
+    Column { rows(now) { to -> model.slowly { now = model.core.changeSetting(to).also { model.answers.keep("settings", it) } } } }
   }
 }
 
@@ -120,7 +120,7 @@ private fun ServerSettings(rows: @Composable (Settings, set: (Setting) -> Unit) 
 fun SoundScreen() = SettingsPage("Sound") {
   val model = LocalModel.current
   var now by remember { mutableStateOf(model.core.sound()) }
-  fun choose(to: SoundChoice) = model.attempt { now = model.core.changeSound(to) }
+  fun choose(to: SoundChoice) = model.slowly { now = model.core.changeSound(to) }
   now?.let { s ->
     Subject("What plays on this phone") {
       Choose("Loudness", s.levels, s.level.toInt()) { choose(SoundChoice.Level(it.toUInt())) }
@@ -159,7 +159,7 @@ private fun Files() {
   val model = LocalModel.current
   Answered({ model.core.copyRules(null) }, "Reading your rules…", "copy rules") { read, _ ->
     var now by remember(read) { mutableStateOf(read) }
-    fun change(work: suspend () -> CopyRules) = model.attempt { now = work().also { model.answers.keep("copy rules", it) } }
+    fun change(work: suspend () -> CopyRules) = model.slowly { now = work().also { model.answers.keep("copy rules", it) } }
     Subject("When a song has several files") {
       Choose("Play", now.choices, now.now.toInt()) { change { model.core.setCopyRule(null, it.toUInt()) } }
       now.narrower.forEach { r ->

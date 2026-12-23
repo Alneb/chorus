@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
@@ -21,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -93,7 +97,7 @@ fun HistoryScreen() {
   val nav = LocalNav.current
   val view = nav.past
   Column(Modifier.fillMaxSize()) {
-    Text("History", Modifier.padding(GUTTER, 14.dp, GUTTER, 4.dp), style = Type.title)
+    Text("History", Modifier.padding(GUTTER, 14.dp, GUTTER, 4.dp).semantics { heading() }, style = Type.title)
     // What it adds up to is made with the library.
     if (LocalGuest.current) return@Column Played()
     Chips(VIEWS, view, Modifier.padding(vertical = 8.dp)) { nav.past = it }
@@ -173,12 +177,17 @@ private fun Rows(past: Past, now: Sounding?, beside: List<Beside>, words: String
     // An app of another API says itself what it plays, live; `now` is what was last reported.
     items(beside, { "app ${it.device}" }) { a ->
       Section(if (a.playing) "Playing now on ${a.name}" else "Paused on ${a.name}")
-      Line(a.title, a.artist, { menus.app(a, model) }, lead = { Cover(a.song?.cover, a.song?.album ?: a.title, 46.dp) }) { a.song?.let { From(it) } }
+      Line(a.title, a.artist, { menus.app(a, model) }, lead = { Cover(a.song?.cover, a.song?.album ?: a.title, 46.dp) }) { a.song?.let { From(it) }; Spacer(Modifier.width(4.dp)) }
     }
     if (now != null && beside.isEmpty()) item("now") {
       Section(now.on?.let { "Playing now on $it" } ?: "Playing now")
       val song = now.song
-      Line(now.title, now.artist, song?.let { { menus.song(it) } }, lead = { Cover(song?.cover, song?.album ?: now.title, 46.dp) }) { if (song != null) From(song) }
+      Line(now.title, now.artist, song?.let { { menus.song(it) } }, lead = { Cover(song?.cover, song?.album ?: now.title, 46.dp) }) {
+        if (song != null) {
+          From(song)
+          Press(Glyph.MORE, "More about ${song.title}", { menus.song(song) }, size = 20.dp, tint = LocalColours.current.soft)
+        }
+      }
     }
     for ((day, listens) in days) {
       item(day.toString()) { Section(dayName(day, LocalDate.now(zone))) }
@@ -202,8 +211,8 @@ private fun Listened(listen: Listen) {
   val song = listen.song
   val time = remember(listen.atMs) { android.text.format.DateFormat.getTimeFormat(context).format(Date(listen.atMs)) }
   val menu = {
-    val forget = Choice(Glyph.TRASH, "Take out of the history") {
-      menus.ask(Question.Sure("Take this out of your history?", "The services it was sent to are asked to delete it too.", "Take out") { model.forget(listen) })
+    val forget = Choice(Glyph.TRASH, "Delete this listen") {
+      menus.ask(Question.Sure("Delete this listen?", "The services it was sent to are asked to delete it too.", "Delete") { model.forget(listen) })
     }
     if (song != null) menus.song(song, listOf(forget))
     else menus.open(listen.title, listen.artist, null, listOf(Choice(Glyph.SEARCH, "Find and play this song") { model.play(listen) }, forget))

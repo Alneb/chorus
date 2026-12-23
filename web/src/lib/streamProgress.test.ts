@@ -27,6 +27,7 @@ void test("a streamed song says what is happening while it loads", () => {
     "Fetching 5 KB…",
   );
   assert.equal(streamLine({ playing: true, waiting: true, streamed: false, buffered: 42.4 }), "Buffering 42%");
+  assert.equal(streamLine({ playing: true, waiting: true, streamed: false, buffered: 100 }), "Starting…");
   assert.equal(streamLine({ playing: true, waiting: true, streamed: false }), "Buffering…");
 });
 

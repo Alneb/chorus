@@ -174,13 +174,13 @@
       {#each named as [name, listens], i (name)}
         <section>
           <!-- The last day shown may go on below what was read: no count until it is whole. -->
-          <h2>{name} {#if i < named.length - 1 || whole}<small>{count(listens.length, "song")}</small>{/if}</h2>
+          <h2>{name} {#if i < named.length - 1 || whole}<small>{count(listens.length, "listen")}</small>{/if}</h2>
           <ol>{#each listens as l (l.id)}<HistoryRow {l} byDay bind:looking {gone} />{/each}</ol>
         </section>
       {/each}
     {:else}
       <section>
-        <h2>{q === "" ? "Every listen" : `Having “${q}”`} <small>{count(all.length, q === "" ? "song" : "play")}{whole ? "" : " shown"}</small></h2>
+        <h2>{q === "" ? "Every listen" : `Having “${q}”`} <small>{count(all.length, "listen")}{whole ? "" : " shown"}</small></h2>
         <ol>{#each all as l (l.id)}<HistoryRow {l} byDay={false} bind:looking {gone} />{/each}</ol>
       </section>
     {/if}

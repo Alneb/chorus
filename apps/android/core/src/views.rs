@@ -38,6 +38,8 @@ pub struct Song {
     pub hidden: bool,
     /// As [`Album::letter`].
     pub letter: String,
+    /// It was to come to this phone and couldn't: "Try again" stands on the Downloads page.
+    pub missed: bool,
 }
 
 /// Which part of the library a list shows (chorus-client-core `where_is`).
@@ -570,6 +572,8 @@ pub struct Status {
     /// Songs to be kept that aren't here yet, out of `wanted`.
     pub left: u32,
     pub wanted: u32,
+    /// Those that couldn't be downloaded.
+    pub failed: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]

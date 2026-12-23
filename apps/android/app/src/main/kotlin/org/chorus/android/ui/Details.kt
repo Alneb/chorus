@@ -39,7 +39,7 @@ fun DetailsScreen(song: String) {
     Top("About this song")
     Answered({ model.core.details(song) }, "Reading it…", "details $song") { read, _ ->
       var now by remember(read) { mutableStateOf(read) }
-      Whole(song, now) { copy -> model.attempt { now = model.core.chooseCopy(song, copy).also { model.answers.keep("details $song", it) } } }
+      Whole(song, now) { copy -> model.slowly { now = model.core.chooseCopy(song, copy).also { model.answers.keep("details $song", it) } } }
     }
   }
 }

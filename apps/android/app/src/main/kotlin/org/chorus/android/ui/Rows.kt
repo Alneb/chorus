@@ -109,6 +109,11 @@ fun withLatin(name: String): AnnotatedString {
   }
 }
 
+/** It has letters of another script: how it reads in Latin ones may come under it. */
+fun foreign(text: String): Boolean = text.codePoints().anyMatch {
+  Character.isLetter(it) && Character.UnicodeScript.of(it) !in setOf(Character.UnicodeScript.LATIN, Character.UnicodeScript.COMMON, Character.UnicodeScript.INHERITED)
+}
+
 /** A song in a list. `number`: with its number on the album instead of its cover; `said`: what stands at its end. */
 @Composable
 fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, number: Boolean = false, under: String = song.artist, said: String = clock(song.durationMs.toLong()), more: List<Choice> = emptyList()) {
@@ -153,7 +158,11 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
 fun From(song: Song) {
   val soft = LocalColours.current.soft
   if (song.here) Drawn(Glyph.KEPT, "On this phone", size = 15.dp, tint = soft)
-  else if (song.pinned || song.keptWith != null) Drawn(Glyph.KEEP, if (LocalAway.current) "Comes to this phone later" else "Downloading to this phone", size = 15.dp, tint = LocalColours.current.rest)
+  else if (song.missed) Drawn(Glyph.CLOSE, "Couldn’t be downloaded to this phone", size = 15.dp, tint = soft)
+  else if (song.pinned || song.keptWith != null) {
+    val away = LocalAway.current
+    Drawn(Glyph.KEEP, if (away) "Comes to this phone later" else "Downloading to this phone", size = 15.dp, tint = if (away) soft else LocalColours.current.accent)
+  }
   if (song.streams == null) Drawn(Glyph.DISC, "A file on your server", size = 15.dp, tint = soft)
   else if (song.own == Own.COMING) Drawn(Glyph.GET, "Downloading to the server", size = 15.dp, tint = LocalColours.current.accent)
   else Drawn(Glyph.STREAM, "Streams from ${song.streams}", size = 15.dp, tint = LocalColours.current.accent)
@@ -183,7 +192,7 @@ fun FromMark(song: Song, away: Boolean, says: Boolean) {
 /** Pulled aside, a row does what its menu says too: by default to the right it plays next, to the left it goes to the
  *  end of the queue. */
 @Composable
-fun Swiped(on: Boolean, next: () -> Unit, last: () -> Unit, signs: Pair<Glyph, Glyph> = Glyph.NEXT to Glyph.QUEUE, row: @Composable () -> Unit) {
+fun Swiped(on: Boolean, next: () -> Unit, last: () -> Unit, signs: Pair<Glyph, Glyph> = Glyph.QUEUE to Glyph.LIST, row: @Composable () -> Unit) {
   val scope = rememberCoroutineScope()
   val haptics = LocalHapticFeedback.current
   val shift = remember { Animatable(0f) }

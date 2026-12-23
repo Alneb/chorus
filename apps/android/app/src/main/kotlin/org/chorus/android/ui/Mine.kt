@@ -34,11 +34,11 @@ import uniffi.chorus.Scrobblers
 import uniffi.chorus.Trouble
 
 /** Which file of a song plays, for one album or artist: over the rule for everything in the settings. */
-fun MenuHost.files(model: Model, place: Place, name: String) = model.attempt {
+fun MenuHost.files(model: Model, place: Place, name: String) = model.slowly {
   val rules = model.core.copyRules(place)
   withContext(Dispatchers.Main) {
     val choices = listOf("As for everything") + rules.choices.drop(1)
-    pick("Which files play", choices, rules.now.toInt(), { model.attempt { model.core.setCopyRule(place, it.toUInt()) } }, name)
+    pick("Which files play", choices, rules.now.toInt(), { model.slowly { model.core.setCopyRule(place, it.toUInt()); model.said.value = "Saved for $name." } }, name)
   }
 }
 
@@ -50,7 +50,7 @@ fun ScrobblersScreen() {
     Top("Scrobbling")
     Answered({ model.core.scrobblers() }, "Reading your accounts…") { read, _ ->
       var now by remember(read) { mutableStateOf(read) }
-      Accounts(now) { act -> model.attempt { act()?.let { now = it } } }
+      Accounts(now) { act -> model.slowly { act()?.let { now = it } } }
     }
   }
 }
@@ -117,7 +117,7 @@ private fun Account(a: Scrobbler, change: (suspend () -> Scrobblers?) -> Unit) {
 @Composable
 fun MyChangesScreen() {
   Column(Modifier.fillMaxSize()) {
-    Top("What you marked")
+    Top("Loved and rated")
     MyChanges()
   }
 }
@@ -145,7 +145,7 @@ fun MyChanges() {
     val fresh = model.core.myChanges(null)
     all = fresh + all.orEmpty().filter { x -> fresh.none { it.id == x.id } }
   }
-  fun undo(c: Change) = model.attempt {
+  fun undo(c: Change) = model.slowly {
     model.core.undoMyChange(c.id)
     all = all?.map { if (it.id == c.id) it.copy(stands = false) else it }
     afresh()

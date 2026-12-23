@@ -27,3 +27,9 @@ void test("a picture that isn't there yet is asked for twice more, once for all 
   assert.equal(await comesLater("/never", never.ask, [0, 0]), false);
   assert.equal(never.asked.length, 2);
 });
+
+void test("a page open for long asks again for a picture there was none of", async () => {
+  const late = answers(404, 200);
+  assert.equal(await comesLater("/days", late.ask, [0], 0), false);
+  assert.equal(await comesLater("/days", late.ask, [0], 0), true);
+});

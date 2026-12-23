@@ -62,11 +62,11 @@
   .fields {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 14px;
+    gap: 24px 22px;
   }
   .one > label:first-child {
     display: grid;
-    gap: 5px;
+    gap: 7px;
   }
   summary {
     cursor: pointer;

@@ -13,6 +13,8 @@
 
   const TIMES: [number | undefined, string][] = [[7, "Week"], [30, "Month"], [365, "Year"], [undefined, "All time"]];
   let days: number | undefined = $state(30);
+  /** The bar last touched: a finger can't rest on one to be told. */
+  let told: { chart: string; tip: string } | undefined = $state();
 
   const lately = (d: number | undefined): { days?: number } => (d === undefined ? {} : { days: d });
   const of = (d: number | undefined): (() => Promise<Stats>) => async () =>
@@ -30,7 +32,7 @@
   const dated = (s: Stats): Bar[] => s.over_time.map((p) => {
     // The date is the user's own day, so it is read and told without a time zone.
     const at = new Date(`${p.start}T00:00:00Z`);
-    const say = (o: Intl.DateTimeFormatOptions): string => at.toLocaleDateString("en", { timeZone: "UTC", ...o });
+    const say = (o: Intl.DateTimeFormatOptions): string => at.toLocaleDateString("en-GB", { timeZone: "UTC", ...o });
     return inMonths(s)
       ? { label: at.getUTCMonth() === 0 ? String(at.getUTCFullYear()) : "", tip: say({ month: "long", year: "numeric" }), n: p.listens }
       : { label: s.over_time.length <= 7 ? say({ weekday: "short" }) : at.getUTCDay() === 1 ? say({ day: "numeric", month: "short" }) : "", tip: say({ weekday: "long", day: "numeric", month: "long" }), n: p.listens };
@@ -41,9 +43,9 @@
 {#snippet chart(title: string, bars: Bar[])}
   {@const top = Math.max(1, ...bars.map((b) => b.n))}
   <figure>
-    <figcaption><h2>{title}</h2><small>at most {count(Math.max(0, ...bars.map((b) => b.n)), "listen")}</small></figcaption>
+    <figcaption><h2>{title}</h2><small aria-hidden={told?.chart === title}>{told?.chart === title ? told.tip : `at most ${count(Math.max(0, ...bars.map((b) => b.n)), "listen")}`}</small></figcaption>
     <ol class="bars">
-      {#each bars as b (b.tip)}<li title="{b.tip}: {count(b.n, "listen")}"><span class="bar" style:height="{String((100 * b.n) / top)}%"></span><small aria-hidden="true">{b.label}</small><span class="read">{b.tip}: {count(b.n, "listen")}</span></li>{/each}
+      {#each bars as b (b.tip)}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions --><li title="{b.tip}: {count(b.n, "listen")}" onclick={() => { told = { chart: title, tip: `${b.tip}: ${count(b.n, "listen")}` }; }}><span class="bar" style:height="{String((100 * b.n) / top)}%"></span><small aria-hidden="true">{b.label}</small><span class="read">{b.tip}: {count(b.n, "listen")}</span></li>{/each}
     </ol>
   </figure>
 {/snippet}
@@ -63,8 +65,7 @@
 
 <HistoryHead page="stats" />
 <div class="times" role="group" aria-label="Which time">
-  {#each TIMES as [d, name] (name)}<button type="button" class="quiet small" aria-pressed={days === d} onclick={() => { days = d; }}>{name}</button>{/each}
-  <a class="quiet small recap" href="/recap">Your {String(new Date().getFullYear())}</a>
+  {#each TIMES as [d, name] (name)}<button type="button" class="quiet small" aria-pressed={days === d} onclick={() => { days = d; told = undefined; }}>{name}</button>{/each}
 </div>
   <Load waiting="Loading…" on={changes.history} load={of(days)}>
     {#snippet children(s)}
@@ -95,9 +96,6 @@
     gap: 6px;
     padding: 0 28px 14px;
     white-space: nowrap;
-  }
-  .recap {
-    margin-left: auto;
   }
   .times [aria-pressed="true"] {
     background: color-mix(in oklab, var(--accent) 26%, var(--panel));
@@ -185,6 +183,12 @@
   }
   .row a:hover {
     text-decoration: underline;
+  }
+  label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-height: 44px;
   }
   .share {
     grid-column: 1 / -1;

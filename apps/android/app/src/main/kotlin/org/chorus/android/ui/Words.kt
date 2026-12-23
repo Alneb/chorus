@@ -190,13 +190,31 @@ private fun Modifier.taps(list: LazyListState, flung: () -> Boolean, tap: (Int) 
   }
 }
 
+/** How strongly the lines show that aren't being sung: readable, those behind a little less. */
+private const val TO_COME = 0.62f
+private const val SUNG = 0.48f
+
+/** The line being sung. The words are drawn again only when it is another one, not as time passes. */
+@Composable
+private fun sungNow(heard: Heard, lines: List<Sung>): Int {
+  var on by remember(lines) { mutableIntStateOf(sung(lines, heard.position())) }
+  LaunchedEffect(heard, lines) {
+    while (true) {
+      on = sung(lines, heard.position())
+      if (!heard.player.playing) break
+      delay(100)
+    }
+  }
+  return on
+}
+
 @Composable
 private fun Lines(heard: Heard, words: Words) {
   val lines = words.lines
   val core = LocalModel.current.core
   val colours = LocalColours.current
   val timed = lines.any { it.fromMs != null }
-  val on = if (timed) sung(lines, position(heard)) else -1
+  val on = if (timed) sungNow(heard, lines) else -1
   val latin = key(lines) { asked<List<String?>>(lines, emptyList()) { core.latin(lines.map { it.text }) } }
   val list = rememberLazyListState((on - 2).coerceAtLeast(0))
   // Somebody reads along: the screen stays on.
@@ -232,7 +250,7 @@ private fun Lines(heard: Heard, words: Words) {
             }
             .padding(horizontal = 24.dp, vertical = 9.dp),
           style = Type.heading.copy(fontSize = 24.sp, lineHeight = 30.sp),
-          color = if (!timed || i == on) colours.ink else colours.rest,
+          color = if (!timed || i == on) colours.ink else colours.ink.copy(alpha = if (i < on) SUNG else TO_COME),
         )
       }
     }

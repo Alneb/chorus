@@ -9,6 +9,7 @@
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { onDestroy } from "svelte";
   import { ADMIN, headerLines, waysIn, type Header, type Offers, type WayIn } from "./signing";
+  import { copyText } from "./copied";
   import Icon from "./ui/Icon.svelte";
 
   interface Connect {
@@ -127,7 +128,7 @@
   }
 
   async function copy(): Promise<void> {
-    await navigator.clipboard.writeText(shown?.code ?? "").then(() => (copied = true), () => undefined);
+    await copyText(shown?.code ?? "").then(() => (copied = true), () => undefined);
   }
 
   function clock(s: number): string {

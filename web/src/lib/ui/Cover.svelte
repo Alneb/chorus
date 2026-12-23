@@ -14,7 +14,7 @@
   /** The picture that didn't come. One there isn't is left to noPicture.ts. Else it may only be late (its
       archive is busy) or the server away: asked again with growing waits, and once more when the server
       is back. */
-  const AGAIN = [1000, 4000, 15_000];
+  const AGAIN = [1000, 4000, 15_000, 60_000, 300_000];
   let broken: string | undefined = $state();
   let failures = 0;
   /** Goes up when the picture is another one, so an answer about the last one changes nothing. */

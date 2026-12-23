@@ -219,7 +219,7 @@ impl Chorus {
             let (covers, what) = (live.session.covers.clone(), what.clone());
             let tried = self.runtime.spawn(async move {
                 tokio::time::sleep(wait).await;
-                what.get(&covers, edge).await
+                what.soon(&covers, edge).await
             });
             match tried.await.ok()? {
                 Ok(path) => return path?.to_str().map(str::to_owned),
@@ -558,6 +558,9 @@ fn position(tracks: &[TrackUid], at: &At) -> Option<usize> {
 const COVER_TRIES: [Duration; 4] =
     [Duration::ZERO, Duration::from_secs(1), Duration::from_secs(4), Duration::from_secs(15)];
 
+/// How long the server may take before the cover kept with an album's songs is shown instead.
+const COVER_PATIENCE: Duration = Duration::from_millis(1500);
+
 /// What a list names a picture by.
 #[derive(Debug, Clone)]
 enum Pictured {
@@ -572,6 +575,22 @@ impl Pictured {
         match self {
             Self::Address(at) => covers.picture(&at, edge).await,
             Self::Named(of) => covers.named(of, edge).await,
+        }
+    }
+
+    /// [`Self::get`]; when that takes long or fails, the whole cover kept with an album's songs. What the server
+    /// sends after that is kept for the next time.
+    async fn soon(self, covers: &Covers, edge: u32) -> Result<Option<PathBuf>, CoverError> {
+        let whole = match &self {
+            Self::Named(of @ Of::Edition(_)) => covers.cached(*of)?,
+            _ => None,
+        };
+        let Some(whole) = whole else { return self.get(covers, edge).await };
+        let asked = covers.clone();
+        let brought = tokio::spawn(async move { self.get(&asked, edge).await });
+        match tokio::time::timeout(COVER_PATIENCE, brought).await {
+            Ok(Ok(Ok(found))) => Ok(found),
+            _ => Ok(Some(whole)),
         }
     }
 }

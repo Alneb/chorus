@@ -24,7 +24,7 @@ fun Model.playListed(songs: List<Listed>, from: Int?, shuffle: Boolean, place: P
 }
 
 /** Give a listed song its place here, then go on with it. */
-fun Model.place(listed: Listed, then: (Song) -> Unit) = attempt {
+fun Model.place(listed: Listed, then: (Song) -> Unit) = slowly("Looking for ${listed.title}…") {
   val song = core.placeListed(listed.play)
   withContext(Dispatchers.Main) { then(song) }
 }
@@ -55,7 +55,7 @@ fun Model.save(album: Far, then: () -> Unit) = attempt {
 }
 
 /** Play a mix around this song, album or artist. */
-fun Model.mix(place: Place) = attempt { if (!core.mix(place)) said.value = "Nothing like it is in your library." }
+fun Model.mix(place: Place) = slowly("Looking for songs like it…") { if (!core.mix(place)) said.value = "Nothing like it is in your library." }
 
 /** Into the queue, and a word that it is. */
 fun Model.enqueue(place: Place, next: Boolean, name: String) {

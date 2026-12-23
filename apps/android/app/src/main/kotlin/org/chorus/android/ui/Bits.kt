@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.chorus.android.note
 import org.chorus.android.said
@@ -45,7 +46,7 @@ import uniffi.chorus.Trouble
 fun Top(title: String, back: () -> Unit = LocalNav.current::back) {
   Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Press(Glyph.BACK, "Back", back)
-    Text(title, style = Type.title)
+    Text(title, Modifier.semantics { heading() }, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
   }
 }
 
