@@ -280,29 +280,7 @@ class Model(private val context: Context) : Listener {
   }
 
   fun steer(app: Beside, button: Button) = attempt { core.steerApp(app.device, button) }
-  fun love(song: Song) = attempt { core.love(song.id, !song.loved) }
-  fun loveAll(songs: List<String>) = attempt {
-    val had = lists.value.songs.filter { it.loved }.map { it.id }.toSet()
-    for (id in songs) core.love(id, true)
-    backTaking("Loved ${songs(songs.size)}") { attempt { for (id in songs - had) core.love(id, false) } }
-  }
 
-  fun hate(song: Song) = attempt {
-    core.hate(song.id, !song.hated)
-    backTaking("${if (song.hated) "No longer hated" else "Hated"}: ${song.title}") {
-      attempt { if (song.loved) core.love(song.id, true) else core.hate(song.id, song.hated) }
-    }
-  }
-  fun rate(place: Place, stars: Int) = attempt { core.rate(place, stars.toUByte()) }
-  fun star(place: Place, on: Boolean) = attempt { core.star(place, on) }
-  fun refuse(artist: String, name: String, on: Boolean) = attempt {
-    core.refuse(artist, on)
-    said.value = if (on) "$name is never suggested, shuffled or put in a mix again." else "$name is back in suggestions, shuffles and mixes."
-  }
-  fun hide(place: Place, on: Boolean, name: String) = attempt {
-    core.hide(place, on)
-    backTaking("${if (on) "Kept out of shuffle" else "Back in shuffle"}: $name") { attempt { core.hide(place, !on) } }
-  }
   fun changeKeeping(to: KeepChoice) = attempt { core.changeKeeping(to) }
   fun keep(place: Place, on: Boolean) = attempt { core.keep(place, on) }
 

@@ -1,0 +1,36 @@
+package org.chorus.android.ui
+
+import org.chorus.android.Model
+import uniffi.chorus.Place
+import uniffi.chorus.Song
+
+// Hearts, stars, hate, and what is kept out of shuffle.
+
+fun Model.love(song: Song) = attempt { core.love(song.id, !song.loved) }
+
+fun Model.loveAll(songs: List<String>) = attempt {
+  val had = lists.value.songs.filter { it.loved }.map { it.id }.toSet()
+  for (id in songs) core.love(id, true)
+  backTaking("Loved ${songs(songs.size)}") { attempt { for (id in songs - had) core.love(id, false) } }
+}
+
+fun Model.hate(song: Song) = attempt {
+  core.hate(song.id, !song.hated)
+  backTaking("${if (song.hated) "No longer hated" else "Hated"}: ${song.title}") {
+    attempt { if (song.loved) core.love(song.id, true) else core.hate(song.id, song.hated) }
+  }
+}
+
+fun Model.rate(place: Place, stars: Int) = attempt { core.rate(place, stars.toUByte()) }
+
+fun Model.star(place: Place, on: Boolean) = attempt { core.star(place, on) }
+
+fun Model.refuse(artist: String, name: String, on: Boolean) = attempt {
+  core.refuse(artist, on)
+  said.value = if (on) "$name is never suggested, shuffled or put in a mix again." else "$name is back in suggestions, shuffles and mixes."
+}
+
+fun Model.hide(place: Place, on: Boolean, name: String) = attempt {
+  core.hide(place, on)
+  backTaking("${if (on) "Kept out of shuffle" else "Back in shuffle"}: $name") { attempt { core.hide(place, !on) } }
+}
