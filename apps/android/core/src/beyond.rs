@@ -500,7 +500,12 @@ impl Playlisting {
         }
         let there: Vec<(usize, TrackUid)> = self.got.iter().enumerate().filter_map(|(i, t)| Some((i, (*t)?))).collect();
         if there.is_empty() {
-            return Err(Trouble::of("None of these songs could be found."));
+            let away = self.live.session.client.api().line().away().is_some();
+            return Err(Trouble::of(if away {
+                "These songs are looked for by your server, and it can’t be reached."
+            } else {
+                "None of these songs could be found."
+            }));
         }
         let at = from.map(|f| there.iter().position(|(i, _)| *i >= f).unwrap_or(0));
         let shelf = self.live.shelf();
