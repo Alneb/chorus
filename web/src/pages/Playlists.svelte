@@ -7,6 +7,7 @@
   import { href, router } from "../lib/router.svelte";
   import { choosePlaylistKind, NEW_LISTS } from "../lib/ui/actions";
   import { ask } from "../lib/ui/ask.svelte";
+  import FindBox from "../lib/ui/FindBox.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
@@ -86,7 +87,7 @@
   <button type="button" class="quiet narrow" aria-label="New playlist or folder" onclick={make}><Icon name="plus" />New</button>
 </LibraryHead>
 <div class="over">
-  <input class="field" type="search" placeholder="Search playlists" aria-label="Search playlists" bind:value={words} onkeydown={(e) => { if (e.key === "Escape") words = ""; }} />
+  <FindBox bind:words what="playlists" />
   <SortBy view="playlists" />
 </div>
 <Load {load} last={playlists.last}>
@@ -110,7 +111,8 @@
       </ul>
     {/if}
     {@render cards(here)}
-    {#if here.length === 0 && inner.length === 0}<p class="none">Nothing here yet.</p>{/if}
+    {#if here.length === 0 && inner.length === 0}<p class="none">{at !== undefined ? "Nothing in this folder yet. A playlist’s menu has “Put in a folder…”." : "No playlists yet. Make one here, or press “Add to a playlist…” in the menu of a song or an album."}</p>
+      {#if at === undefined}<p class="none"><button type="button" class="go" onclick={choosePlaylistKind}><Icon name="plus" />New playlist</button></p>{/if}{/if}
     {/if}
   {/snippet}
 </Load>
@@ -138,7 +140,7 @@
     align-items: center;
     padding: 0 28px 16px;
   }
-  .over .field {
+  .over :global(.find) {
     flex: 1;
     min-width: 0;
     max-width: 340px;
