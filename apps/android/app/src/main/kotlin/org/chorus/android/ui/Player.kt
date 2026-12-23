@@ -421,7 +421,8 @@ private fun Where(heard: Heard, song: Song) {
   val levels = asked<ByteArray?>(song.id, null) { core.waveform(song.id) }?.takeIf { it.isNotEmpty() }
   // While a finger is on it, and until the core says it is there.
   var held by remember(song.id) { mutableStateOf<Float?>(null) }
-  var touched by remember { mutableStateOf(false) }
+  // The song may end under the finger: the next one's bar starts untouched, and is not moved by that finger.
+  var touched by remember(song.id) { mutableStateOf(false) }
   LaunchedEffect(heard) { if (!touched) held = null }
   val part = held ?: if (length > 0) (now.toFloat() / length).coerceIn(0f, 1f) else 0f
   fun seek(to: Float) {
@@ -432,8 +433,8 @@ private fun Where(heard: Heard, song: Song) {
     Modifier
       .fillMaxWidth()
       .height(44.dp)
-      .pointerInput(length) { if (length > 0) detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) } }
-      .pointerInput(length) {
+      .pointerInput(song.id, length) { if (length > 0) detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) } }
+      .pointerInput(song.id, length) {
         if (length > 0) detectHorizontalDragGestures(
           onDragStart = { touched = true; held = (it.x / size.width).coerceIn(0f, 1f) },
           onDragEnd = { touched = false; held?.let(::seek) },
