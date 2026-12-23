@@ -89,7 +89,12 @@ impl Store {
                     EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind = 'local' AND c.playable = 1) AS filed
              FROM release r JOIN track t ON t.release_id = r.id JOIN medium m ON m.id = t.medium_id
              WHERE r.owned = 1 AND r.hidden = 0 AND t.position > 0
-             ORDER BY r.id",
+             UNION ALL
+             SELECT r.id, r.release_group_id, l.disc, l.number, t.title,
+                    EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind = 'local' AND c.playable = 1)
+             FROM lent_song l JOIN release r ON r.id = l.release_id JOIN track t ON t.id = l.track_id
+             WHERE r.owned = 1 AND r.hidden = 0
+             ORDER BY 1",
         )
         .fetch_all(self.reader())
         .await?;

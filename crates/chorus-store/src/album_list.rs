@@ -26,7 +26,7 @@ use crate::merge::{Actor, Decision, Step};
 use crate::{Result, Store, WriteTx};
 
 /// One release may be cut a little differently at a provider.
-const SAME_SONG_MS: u64 = 3000;
+pub(crate) const SAME_SONG_MS: u64 = 3000;
 const DAY_MS: i64 = 24 * 3_600_000;
 
 /// A song of an album's list.

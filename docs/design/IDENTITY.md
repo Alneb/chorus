@@ -136,3 +136,8 @@ already carry, and the MusicBrainz client only looks up listens the library can'
 ## Uploads that name no album
 Two uploads of one artist and title that name no album are one song while their lengths are within the
 review length, and two songs beyond it. One whose length isn't known goes to the song there is [G-479].
+
+A song that came out as a single first has its one track there. An album whose kept list has it, and which has no song
+in that place, is lent the track (`lent.rs`, table `lent_song`) [G-480]: same first artist, title and version, lengths
+within 3 s, and every numbered song of the album where the list has it. Nothing is copied or moved: one file, one
+download and one mark serve both. When the album gets the song itself, the loan ends.

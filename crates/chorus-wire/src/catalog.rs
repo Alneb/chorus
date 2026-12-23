@@ -165,6 +165,19 @@ pub struct MediumDto {
 pub struct EditionPage {
     pub edition: EditionDto,
     pub media: Vec<MediumDto>,
+    /// Songs of the album that stand on another release here (a single that came first), in the album's order.
+    /// They play and are kept with it; `media` has only the edition's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lent: Vec<LentSongDto>,
+}
+
+/// A song an edition is lent: its place on the album, and the track of the other release that plays it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LentSongDto {
+    pub disc: u32,
+    pub number: u32,
+    pub track: TrackUid,
 }
 
 /// Where a recording appears.

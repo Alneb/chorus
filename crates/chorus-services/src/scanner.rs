@@ -356,6 +356,7 @@ impl Scanner {
             counts.gone = tx.mark_missing(scan).await?;
             let pruned = tx.settle_library().await?;
             tx.commit().await?;
+            self.store.lend_songs().await?;
             info!(stage = "sweep", missing = counts.gone, settled = pruned, "sweep finished");
         } else {
             warn!(stage = "sweep", "skipped: the walk was incomplete, so missing files may only be unreadable");
