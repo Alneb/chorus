@@ -172,6 +172,7 @@ mod tests {
                 disc: None,
                 duration_ms: None,
                 streamed: None,
+                edition: None,
             },
         );
         let artist = |a: ArtistUid| ArtistDto { id: a, name: String::new(), album_count: 1, picture_url: None };
