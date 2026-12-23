@@ -841,7 +841,7 @@ mod tests {
         assert!(matches!(judge_groups(&known(&first), &known(&deluxe)).0, Verdict::Merge { .. }), "one record");
     }
 
-    /// The inbox of 2026-12-23: 29 questions, 20 of them an upload beside the album or single of its name.
+    /// The inbox of 2026-12-23: 29 questions, 21 of them an upload beside the album or single of its name.
     #[test]
     fn an_upload_filed_alone_is_no_album_to_ask_about() {
         let long = |g: GroupFacts, ms: Option<u64>| GroupFacts { lengths_ms: vec![ms], ..g };
