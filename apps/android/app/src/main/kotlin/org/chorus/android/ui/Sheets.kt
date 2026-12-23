@@ -4,6 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
@@ -19,11 +21,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -123,6 +130,38 @@ fun Modifier.follows(sheet: Sheet): Modifier = offset { sheet.place() }
 fun Modifier.pulls(sheet: Sheet): Modifier =
   nestedScroll(remember(sheet) { PulledList(sheet) })
     .draggable(rememberDraggableState(sheet::drag), Orientation.Vertical, onDragStopped = { sheet.settle(it) })
+
+/** Pulled down by its sides, wherever a list in it stands: for one that is seldom at its top. Up, or anywhere else, a
+ *  finger scrolls the list as ever, and a tap stays a tap. */
+fun Modifier.pullsAtSides(sheet: Sheet): Modifier = pointerInput(sheet) {
+  awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    val side = SIDE.toPx()
+    if (down.position.x > side && down.position.x < size.width - side) return@awaitEachGesture
+    val speed = VelocityTracker()
+    // Added up: the sheet moves under the finger, so its place on the sheet says little.
+    var gone = Offset.Zero
+    var pulling = false
+    while (true) {
+      val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+      if (change.isConsumed || !change.pressed) break
+      val by = change.positionChange()
+      gone += by
+      speed.addPosition(change.uptimeMillis, gone)
+      if (!pulling) {
+        if (gone.getDistance() <= viewConfiguration.touchSlop) continue
+        if (gone.y <= abs(gone.x)) break
+        pulling = true
+      }
+      sheet.drag(by.y)
+      change.consume()
+    }
+    if (pulling) sheet.settle(speed.calculateVelocity().y)
+  }
+}
+
+/** How far in from an edge a finger still takes the sheet: a finger's width. */
+private val SIDE = 48.dp
 
 /** Pushed to either side, it goes. */
 @Composable

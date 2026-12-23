@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.systemGestures
@@ -117,8 +118,9 @@ fun WordsScreen(heard: Heard, song: Song, sheet: Sheet) {
       Read.Failed(e.said())
     }
   }
-  Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.pulls(sheet).pushes(sheet).systemBarsPadding()) {
-    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+  Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.pullsAtSides(sheet).pulls(sheet).pushes(sheet).systemBarsPadding()) {
+    // Tall enough to take hold of: the words under it are seldom at their top.
+    Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       Press(Glyph.DOWN, "Close the lyrics", { sheet.go(false) })
       Column(Modifier.weight(1f)) {
         Text(song.title, style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
