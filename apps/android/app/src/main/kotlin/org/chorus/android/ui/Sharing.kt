@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +36,7 @@ fun SharingScreen(playlist: String) {
     Answered({ model.core.members(playlist) }, "Reading who has it…") { members, again ->
       fun share(name: String, changes: Boolean) = model.then({ model.core.share(playlist, name, changes) }, again)
       LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        if (members.isEmpty()) item("none") { Text("Nobody else has this playlist.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+        if (members.isEmpty()) item("none") { Soft("Nobody else has this playlist.") }
         items(members, { it.name }) { m ->
           Line(m.name, if (m.changes) "Listens and changes its songs" else "Listens", { menus.open(m.name, "", null, choices(m, ::share) { model.then({ model.core.unshare(playlist, m.name) }, again) }) })
         }

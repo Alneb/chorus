@@ -1,0 +1,244 @@
+package org.chorus.android.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import kotlinx.coroutines.delay
+import org.chorus.android.Heard
+import uniffi.chorus.Again
+import uniffi.chorus.Chorus
+import uniffi.chorus.Place
+import uniffi.chorus.Player
+import uniffi.chorus.Song
+import uniffi.chorus.Trouble
+
+/** The player over the whole screen. */
+@Composable
+fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
+  val model = LocalModel.current
+  val core = model.core
+  val nav = LocalNav.current
+  val p = heard.player
+  val shift = remember { Animatable(0f) }
+  fun leave(to: Place) {
+    nav.open(to)
+    sheets.player.go(false)
+  }
+  Column(
+    Modifier
+      .fillMaxSize()
+      // What is behind must not be pressed through it.
+      .pointerInput(Unit) { detectTapGestures { } }
+      .pulls(sheets.player)
+      .systemBarsPadding()
+      .padding(horizontal = 24.dp),
+  ) {
+    FullHead(song, p.from, sheets, ::leave)
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), Alignment.Center) {
+      val side = min(maxWidth, maxHeight)
+      Cover(
+        song.cover, song.album, side,
+        Modifier.skips(shift, core::next, core::previous).graphicsLayer { translationX = shift.value; rotationZ = shift.value / size.width * 4f },
+      )
+    }
+    Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+        Names(song, ::leave)
+        PlaysFrom(song, p)
+        InLatin(song)
+        Waiting(p.waiting, song.id)
+      }
+      ServerButton(listOf(song), song.title) { model.own(Place.Song(song.id)) }
+      Press(Glyph.HEART, if (song.loved) "No longer loved" else "Love", { model.love(song) }, fill = song.loved, size = 26.dp, tint = if (song.loved) LocalColours.current.accent else LocalColours.current.ink)
+    }
+    PositionBar(heard, song)
+    Steering(p, core)
+    FullFoot(p, song, sheets)
+  }
+}
+
+/** The way out, what the queue came from, and the song's menu. */
+@Composable
+private fun FullHead(song: Song, came: String, sheets: PlayerSheets, leave: (Place) -> Unit) {
+  val core = LocalModel.current.core
+  val menus = LocalMenus.current
+  Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Press(Glyph.DOWN, "Close the player", { sheets.player.go(false) })
+    val from = remember(came) { core.queuePlace() }
+    Text("Queue: $came", Modifier.weight(1f).then(if (from == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open $came") { leave(from) }).padding(vertical = 12.dp).basicMarquee(), style = Type.small, color = LocalColours.current.soft, textAlign = TextAlign.Center, maxLines = 1)
+    Press(Glyph.MORE, "More about ${song.title}", {
+      val rest = core.resting()
+      menus.song(song, listOf(Choice(Glyph.HISTORY, if (rest == null) "Sleep timer" else "Sleep timer: $rest", group = Group.PLAY) { menus.sleepTimer(core) }))
+    })
+  }
+}
+
+/** Its title and its artist, each the way to their page. */
+@Composable
+private fun Names(song: Song, leave: (Place) -> Unit) {
+  val core = LocalModel.current.core
+  val album = song.albumId
+  Text(
+    song.title,
+    Modifier.basicMarquee().then(if (album == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Go to the album") { leave(Place.Album(album)) }),
+    style = Type.title.copy(fontSize = 24.sp()),
+    maxLines = 1,
+  )
+  val by = remember(song.id) { core.artistOf(song.id) }
+  Text(song.artist, Modifier.basicMarquee().then(if (by == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Go to the artist") { leave(Place.Artist(by)) }), color = LocalColours.current.soft, maxLines = 1)
+}
+
+/** Both as they read in Latin letters, where they are of another script. */
+@Composable
+private fun InLatin(song: Song) {
+  val core = LocalModel.current.core
+  val latin = key(song.id) { asked<List<String?>>(song.id, emptyList()) { core.latin(listOf(song.title, song.artist)) } }
+  if (latin.any { it != null }) Text(
+    listOf(latin[0] ?: song.title, latin[1] ?: song.artist).joinToString(" · "),
+    Modifier.basicMarquee(), style = Type.small, color = LocalColours.current.soft, maxLines = 1,
+  )
+}
+
+/** Shuffle, back, play, next and repeat. */
+@Composable
+private fun Steering(p: Player, core: Chorus) =
+  Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Mode(Glyph.SHUFFLE, "Shuffle", p.shuffled, if (p.shuffled) "on" else "off", core::shuffle)
+    Press(Glyph.PREVIOUS, "Previous", core::previous, fill = true, size = 30.dp)
+    RoundPlay(72.dp, p.playing || p.waiting, core::toggle, waits = p.waiting)
+    Press(Glyph.NEXT, "Next", core::next, fill = true, size = 30.dp)
+    Mode(Glyph.REPEAT, "Repeat", p.again != Again.OFF, when (p.again) { Again.OFF -> "off"; Again.ALL -> "all"; Again.ONE -> "this song" }, core::again, if (p.again == Again.ONE) "1" else "")
+  }
+
+/** Where it plays, the sleep timer while one runs, and the ways to the words and the queue. */
+@Composable
+private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
+  val model = LocalModel.current
+  val core = model.core
+  val menus = LocalMenus.current
+  val colours = LocalColours.current
+  Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+      Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Choose a device", role = Role.Button) {
+        menus.devices(p, song, model)
+      }.padding(vertical = 10.dp),
+      Arrangement.spacedBy(8.dp),
+      Alignment.CenterVertically,
+    ) {
+      val tint = if (p.on != null) colours.accent else colours.soft
+      Drawn(Glyph.DEVICE, null, size = 20.dp, tint = tint)
+      Text(p.movingTo?.let { "Moving to $it…" } ?: p.on ?: "This phone", style = Type.small, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    // The core doesn't tell of the timer: it is asked while the player is in sight.
+    val rest by produceState(core.resting()) {
+      while (true) {
+        delay(1_000)
+        value = core.resting()
+      }
+    }
+    rest?.let { left ->
+      Row(
+        Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Change the sleep timer", role = Role.Button) { menus.sleepTimer(core) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+        Arrangement.spacedBy(6.dp),
+        Alignment.CenterVertically,
+      ) {
+        Drawn(Glyph.HISTORY, "Sleep timer", size = 18.dp, tint = colours.accent)
+        Text(left, style = Type.small, color = colours.accent, maxLines = 1)
+      }
+    }
+    Press(Glyph.LYRICS, "Lyrics", { sheets.words.go(true) })
+    Press(Glyph.QUEUE, "Queue", { sheets.queue.go(true) })
+  }
+}
+
+private fun MenuHost.sleepTimer(core: Chorus) = open(
+  "Sleep timer", "Pauses what this phone plays", null,
+  core.restChoices().mapIndexed { i, c -> Choice(if (c.chosen) Glyph.CHECK else Glyph.HISTORY, c.name) { core.restAfter(i.toUInt()) } },
+)
+
+/** Your file, a service or this phone, and how it sounds. The copy on this phone has a format of its own. */
+@Composable
+private fun PlaysFrom(song: Song, p: Player) {
+  val core = LocalModel.current.core
+  val colours = LocalColours.current
+  val away = p.on != null
+  val here = song.here && !away
+  // Asked again once it sounds: a stream's format is read as it first plays.
+  val sounds = key(song.id) { asked<String?>(p.waiting, null) { core.sounds(song.id) } }
+  Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    FromMark(song, away, says = false)
+    Text(
+      listOfNotNull(fromWords(song, away), sounds.takeIf { !here }).joinToString(" · "),
+      Modifier.semantics { contentDescription = "Plays from: ${fromWords(song, away)}" },
+      style = Type.small,
+      color = if (song.streams != null && !here) colours.accent else colours.soft,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
+
+/** Why it doesn't sound yet, once that takes longer than a moment. */
+@Composable
+private fun Waiting(waiting: Boolean, song: String) {
+  val core = LocalModel.current.core
+  var says by remember(song) { mutableStateOf<String?>(null) }
+  LaunchedEffect(waiting, song) {
+    says = null
+    while (waiting) {
+      delay(1_000)
+      says = try { core.loading(song) } catch (_: Trouble) { null }
+    }
+  }
+  says?.let { Text(it, style = Type.small, color = LocalColours.current.soft, maxLines = 2) }
+}
+
+private fun Int.sp() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)
+
+/** Shuffle and repeat: a dot too, not only the colour (STYLE.md §3). */
+@Composable
+private fun Mode(glyph: Glyph, says: String, on: Boolean, state: String, press: () -> Unit, mark: String = "") {
+  val colours = LocalColours.current
+  Box(contentAlignment = Alignment.BottomCenter) {
+    Press(glyph, says, press, tint = if (on) colours.accent else colours.ink, state = state)
+    if (on && mark == "") Box(Modifier.padding(bottom = 5.dp).size(4.dp).background(colours.accent, CircleShape))
+    if (mark != "") Text(mark, style = Type.number.copy(fontSize = 10.sp(), lineHeight = 10.sp()), color = colours.accent)
+  }
+}

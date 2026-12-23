@@ -187,7 +187,7 @@ impl Chorus {
         let Some(live) = self.live() else { return Ok(Found::default()) };
         self.on_core(async move {
             let shelf = live.shelf();
-            let away = live.session.client.api().line().away().is_some();
+            let away = live.away();
             let mode = if away { Mode::Offline } else { Mode::Auto };
             let answer =
                 search::search(&live.session.client, &shelf.library, &words, mode).await.map_err(Trouble::of)?;

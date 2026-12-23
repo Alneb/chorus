@@ -907,6 +907,31 @@ pub mod tests {
     }
 
     #[test]
+    fn a_kept_playlist_keeps_what_was_added_to_it_since() {
+        let mut library = (*shelf().library).clone();
+        library.playlists = vec![library::Playlist {
+            id: n(1),
+            name: "Mix".into(),
+            owner: "me".into(),
+            tracks: vec![n(2)],
+            places: vec![n(21)],
+            added: Vec::new(),
+            gaps: Vec::new(),
+            entries: 1,
+            editable: true,
+            mine: true,
+            smart: false,
+            created_at: None,
+            last_added_at: None,
+            folder: None,
+        }];
+        let kept = pin(&Place::Playlist { id: n::<()>(1).to_string() }).unwrap();
+        assert_eq!(kept.tracks(&library), [n(2)]);
+        library.playlists[0].tracks = vec![n(3), n(2)];
+        assert_eq!(kept.tracks(&library), [n(3), n(2)]);
+    }
+
+    #[test]
     fn a_length_is_told_in_the_unit_that_fits() {
         let song = |ms| Song { duration_ms: ms, ..shelf().song(n(1)).unwrap() };
         let told = |ms| facts(None, &[song(ms)], 0);

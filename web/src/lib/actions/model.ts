@@ -68,7 +68,7 @@ export interface Can {
   guest?: boolean;
 }
 
-/** The parts of a menu, the same everywhere and as in the Kotlin app (ui/Rows.kt `Group`): the usual ones as icons on
+/** The parts of a menu, the same everywhere and as in the Kotlin app (ui/Menus.kt `Group`): the usual ones as icons on
  *  top, the rest under a name, what can't be taken back last. */
 type Section = "quick" | "play" | "library" | "go" | "more" | "last";
 export const SECTION_NAMES: Record<Section, string> = { quick: "", play: "Play", library: "Library", go: "Go to", more: "More", last: "" };

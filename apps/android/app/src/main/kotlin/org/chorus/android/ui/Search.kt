@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import org.chorus.android.said
+import uniffi.chorus.Found
 import uniffi.chorus.Listed
 import uniffi.chorus.Place
 import uniffi.chorus.Streams
@@ -53,9 +54,6 @@ private enum class Among(val says: String) { ALL("All"), SONGS("Songs"), ALBUMS(
 @Composable
 fun SearchScreen() {
   val model = LocalModel.current
-  val nav = LocalNav.current
-  val context = LocalContext.current
-  val playing = playingSong()
   val turn by model.turn.collectAsStateWithLifecycle()
   var words by rememberSaveable { mutableStateOf("") }
   var kind by rememberSaveable { mutableStateOf(Among.ALL) }
@@ -113,38 +111,48 @@ fun SearchScreen() {
     val box = remember { FocusRequester() }
     ToTop { box.requestFocus() }
     Find(words, "Songs, albums, artists", Modifier.padding(vertical = 12.dp).focusRequester(box)) { words = it }
-    problem?.let { Text(it, Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+    problem?.let { Soft(it) }
     if (words.isBlank()) {
       SearchedLately { words = it }
       return Suggestions()
     }
-    // Something found was opened or played: this search is worth offering again.
-    fun led(then: () -> Unit) {
-      Searched.keep(context, words)
-      then()
-    }
     val f = found ?: return
-    fun <T> List<T>.only(of: Among) = if (kind == Among.ALL || kind == of) this else emptyList()
-    val (artists, albums) = f.artists.only(Among.ARTISTS) to f.albums.only(Among.ALBUMS)
-    val (playlists, songs) = f.playlists.only(Among.PLAYLISTS) to f.songs.only(Among.SONGS)
-    val none = artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && songs.isEmpty()
-    val far = streams?.let { it.copy(artists = it.artists.only(Among.ARTISTS), albums = it.albums.only(Among.ALBUMS), songs = it.songs.only(Among.SONGS)) }
     Chips(Among.entries.map { it.says }, kind.ordinal, Modifier.padding(bottom = 8.dp)) { kind = Among.entries[it] }
-    // Other words or another kind: from the top.
-    val list = key(words.trim(), kind) { rememberLazyListState() }
-    LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
-      if (none) item("none") { Text(if (kind == Among.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
-      items(artists, { "a ${it.id}" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
-      items(albums, { "g ${it.id}" }) { a ->
-        val place = Place.Album(a.id)
-        Picked(place) { mark, tap, hold ->
-          Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", tap { led { nav.open(place) } }, mark.faint(a.here), onHold = hold, lead = { Cover(a.cover, a.title, 52.dp) }) { MoreOf(place, a.title) }
-        }
+    Results(words, kind, f, streams, asking, unheard, if (away) null else ({ tries++ }))
+  }
+}
+
+/** What was found, the library's own first. `asking`, `unheard` and `again`: as for [elsewhere]. */
+@Composable
+private fun Results(words: String, kind: Among, found: Found, streams: Streams?, asking: Boolean, unheard: String?, again: (() -> Unit)?) {
+  val model = LocalModel.current
+  val nav = LocalNav.current
+  val context = LocalContext.current
+  val playing = playingSong()
+  // Something found was opened or played: this search is worth offering again.
+  fun led(then: () -> Unit) {
+    Searched.keep(context, words)
+    then()
+  }
+  fun <T> List<T>.only(of: Among) = if (kind == Among.ALL || kind == of) this else emptyList()
+  val (artists, albums) = found.artists.only(Among.ARTISTS) to found.albums.only(Among.ALBUMS)
+  val (playlists, songs) = found.playlists.only(Among.PLAYLISTS) to found.songs.only(Among.SONGS)
+  val none = artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && songs.isEmpty()
+  val far = streams?.let { it.copy(artists = it.artists.only(Among.ARTISTS), albums = it.albums.only(Among.ALBUMS), songs = it.songs.only(Among.SONGS)) }
+  // Other words or another kind: from the top.
+  val list = key(words.trim(), kind) { rememberLazyListState() }
+  LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
+    if (none) item("none") { Soft(if (kind == Among.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.") }
+    items(artists, { "a ${it.id}" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
+    items(albums, { "g ${it.id}" }) { a ->
+      val place = Place.Album(a.id)
+      Picked(place) { mark, tap, hold ->
+        Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", tap { led { nav.open(place) } }, mark.faint(a.here), onHold = hold, lead = { Cover(a.cover, a.title, 52.dp) }) { MoreOf(place, a.title) }
       }
-      items(playlists, { "p ${it.id}" }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { led { nav.open(Place.Playlist(p.id)) } }) } }
-      items(songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { led { model.play(Place.Song(it.id), null, false) } }) }
-      if (kind != Among.PLAYLISTS) elsewhere(far, asking, unheard, if (away) null else ({ tries++ }), playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
     }
+    items(playlists, { "p ${it.id}" }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { led { nav.open(Place.Playlist(p.id)) } }) } }
+    items(songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { led { model.play(Place.Song(it.id), null, false) } }) }
+    if (kind != Among.PLAYLISTS) elsewhere(far, asking, unheard, again, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
   }
 }
 

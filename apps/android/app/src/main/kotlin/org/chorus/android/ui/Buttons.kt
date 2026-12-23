@@ -1,0 +1,140 @@
+package org.chorus.android.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import uniffi.chorus.Own
+import uniffi.chorus.Song
+
+/** A round button of at least a finger's width. */
+@Composable
+fun Press(glyph: Glyph, says: String, onClick: () -> Unit, modifier: Modifier = Modifier, fill: Boolean = false, size: Dp = 24.dp, tint: Color = LocalColours.current.ink, enabled: Boolean = true, state: String? = null) {
+  Box(
+    modifier
+      .size(maxOf(48.dp, size + 16.dp))
+      .clip(CircleShape)
+      .clickable(enabled, role = Role.Button, onClick = onClick)
+      .semantics { if (state != null) stateDescription = state },
+    Alignment.Center,
+  ) { Drawn(glyph, says, fill = fill, size = size, tint = if (enabled) tint else LocalColours.current.rest) }
+}
+
+/** Play, wherever it is what a screen is for. */
+@Composable
+fun RoundPlay(size: Dp, plays: Boolean, onClick: () -> Unit, waits: Boolean = false, enabled: Boolean = true) {
+  val colours = LocalColours.current
+  Box(Modifier.size(size).clip(CircleShape).background(if (enabled) colours.fill else colours.hover).clickable(enabled, role = Role.Button, onClick = onClick), Alignment.Center) {
+    Drawn(if (plays) Glyph.PAUSE else Glyph.PLAY, if (plays) "Pause" else "Play", fill = true, size = size * 0.42f, tint = if (enabled) colours.onFill else colours.soft)
+    if (waits) CircularProgressIndicator(Modifier.size(size - 6.dp), colours.onFill, 2.dp)
+  }
+}
+
+/** The main button of a screen. */
+@Composable
+fun Fill(says: String, modifier: Modifier = Modifier, glyph: Glyph? = null, enabled: Boolean = true, onClick: () -> Unit) {
+  val colours = LocalColours.current
+  Row(
+    modifier
+      .heightIn(min = 48.dp)
+      .clip(RoundedCornerShape(24.dp))
+      .background(if (enabled) colours.fill else colours.hover)
+      .clickable(enabled, role = Role.Button, onClick = onClick)
+      .padding(horizontal = 22.dp),
+    Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    Alignment.CenterVertically,
+  ) {
+    val ink = if (enabled) colours.onFill else colours.soft
+    if (glyph != null) Drawn(glyph, null, fill = true, size = 18.dp, tint = ink)
+    Text(says, style = Type.strong, color = ink)
+  }
+}
+
+@Composable
+fun Quiet(says: String, modifier: Modifier = Modifier, on: Boolean = false, glyph: Glyph? = null, onClick: () -> Unit) {
+  val colours = LocalColours.current
+  Row(
+    modifier
+      .heightIn(min = 40.dp)
+      .clip(RoundedCornerShape(20.dp))
+      .background(if (on) colours.chosen else colours.hover)
+      .clickable(role = Role.Button, onClick = onClick)
+      .semantics { if (on) selected = true }
+      .padding(horizontal = 16.dp),
+    Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    Alignment.CenterVertically,
+  ) {
+    val ink = if (on) colours.ink else colours.soft
+    if (glyph != null) Drawn(glyph, null, size = 16.dp, tint = ink)
+    Text(says, style = Type.strong, color = ink, maxLines = 1)
+  }
+}
+
+/** One of a few, in a row that scrolls sideways: the chosen one is brought to where it can be read whole. */
+@Composable
+fun Chips(says: List<String>, on: Int, modifier: Modifier = Modifier, choose: (Int) -> Unit) {
+  val scroll = rememberScrollState()
+  var middle by remember { mutableIntStateOf(0) }
+  LaunchedEffect(on, middle) { if (middle > 0) scroll.animateScrollTo(middle - scroll.viewportSize / 2) }
+  Row(Modifier.horizontalScroll(scroll).padding(horizontal = GUTTER).then(modifier), Arrangement.spacedBy(8.dp)) {
+    says.forEachIndexed { i, it ->
+      val place = if (i == on) Modifier.onPlaced { at -> middle = at.positionInParent().x.toInt() + at.size.width / 2 } else Modifier
+      Quiet(it, place, on = i == on) { choose(i) }
+    }
+  }
+}
+
+/** "Download to the server" in one press: waiting, how far it is, then a still mark. Its place is kept whatever the
+ *  songs are, so nothing beside it moves. Being on this phone is something else (its own arrow). */
+@Composable
+fun ServerButton(songs: List<Song>, name: String, own: () -> Unit) {
+  val model = LocalModel.current
+  val colours = LocalColours.current
+  val coming = songs.filter { it.own == Own.COMING }
+  val missing = songs.count { it.own == Own.CAN }
+  Box(Modifier.size(48.dp), Alignment.Center) {
+    when {
+      missing > 0 && (songs.size == 1 || coming.isEmpty()) -> Press(Glyph.GET, "Download $name to the server", own)
+      coming.isNotEmpty() -> {
+        val turn by model.fetchTurn.collectAsStateWithLifecycle()
+        val part = remember(turn, coming) { coming.firstNotNullOfOrNull { model.core.arriving(it.id) } }
+        val far = part?.let { it.toInt() / 100f }
+        val says = "Downloading $name to the server" + if (part == null) "" else ", $part percent"
+        if (far == null) CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = says }, colours.accent, 2.dp)
+        else CircularProgressIndicator({ far }, Modifier.size(28.dp).semantics { contentDescription = says }, colours.accent, 2.dp, colours.hover)
+        Drawn(Glyph.DOWN, null, size = 14.dp, tint = colours.accent)
+      }
+      songs.isNotEmpty() && songs.all { it.streams == null } -> Drawn(Glyph.GOT, "$name is on the server", size = 24.dp, tint = colours.soft)
+    }
+  }
+}

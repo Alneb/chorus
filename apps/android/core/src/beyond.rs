@@ -504,7 +504,7 @@ impl Playlisting {
         }
         let there: Vec<(usize, TrackUid)> = self.got.iter().enumerate().filter_map(|(i, t)| Some((i, (*t)?))).collect();
         if there.is_empty() {
-            let away = self.live.session.client.api().line().away().is_some();
+            let away = self.live.away();
             return Err(Trouble::of(if away {
                 "These songs are looked for by your server, and it can’t be reached."
             } else {

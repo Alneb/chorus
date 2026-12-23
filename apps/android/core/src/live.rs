@@ -163,6 +163,11 @@ impl Live {
         self.session.shutdown().await;
     }
 
+    /// The server can't be reached now.
+    pub fn away(&self) -> bool {
+        self.session.client.api().line().away().is_some()
+    }
+
     pub fn ask(&self, ask: Ask) {
         let _ = self.asks.send(ask);
     }

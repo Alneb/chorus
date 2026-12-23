@@ -224,7 +224,7 @@ fun MyChanges() {
   val problem = why
   when {
     list == null && problem != null -> Message("The server didn’t answer", problem, "Try again") { scope.launch { more(emptyList()) } }
-    list == null -> Text("Reading it…", Modifier.padding(GUTTER), color = LocalColours.current.soft)
+    list == null -> Soft("Reading it…")
     list.isEmpty() -> Message("Nothing yet", "Hearts, ratings, stars and hidden things are listed here.", null) {}
     else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
       items(list, { it.id }) { c -> ChangeLine(c) { undo(c) } }

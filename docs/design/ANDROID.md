@@ -1,6 +1,6 @@
 # The native Android app: Kotlin over the client core
 
-_Status: first version built, beside the present app (owner, 2026-12-15: "A kotlin app would be great maybe you can reuse code from other open source android players"; and "in android the UI still feels very web like it needs more work"). [G-448]_
+_Status: built, in every release beside the present app (owner, 2026-12-15: "A kotlin app would be great maybe you can reuse code from other open source android players"; and "in android the UI still feels very web like it needs more work"). [G-448]_
 
 ## 1. Why, and what stays
 
@@ -71,10 +71,10 @@ Since 2026-12-22 a script uses the app on an emulator for each build (`apps/andr
 
 ## 9. Steps
 
-1. **First version**: sign-in, the library, pages, search, the player, the queue, the service.
-2. The rest of daily use: putting a playlist's songs in another order, selecting several songs, downloads with progress, the artist's page in full.
-3. What the web adds: Discover, stats, finding and adding songs, radio. Administration stays on the web.
-4. The shared parts moved into the client core; the release workflow; then the id `org.chorus.app` and the end of the WebView app on Android.
+1. **First version**: sign-in, the library, pages, search, the player, the queue, the service. **Built.**
+2. The rest of daily use: putting a playlist's songs in another order, selecting several songs, downloads with progress, the artist's page in full. **Built.**
+3. What the web adds: Discover, stats, finding and adding songs, radio. Administration stays on the web. **Built**, see §10.
+4. The shared parts moved into the client core; the release workflow (**built**); then, once it is proven on real phones [G-448], the id `org.chorus.app` and the end of the WebView app on Android.
 
 ## 10. Parity with the web
 

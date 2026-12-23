@@ -59,8 +59,8 @@ would belong to.
 | C: TUI (rest of M3) | 49 | 11 | 9 | 69 |
 | D: web (M6) | 41 | 9 | 3 | 53 |
 | E: clean and complete (M4 + M5) | 25 | 19 | 16 | 60 |
-| F: later milestones (M7, M9–M14) | 12 | 10 | 26 | 48 |
-| **all** | 220 | 76 | 67 | 363 |
+| F: later milestones (M7, M9–M14) | 13 | 10 | 25 | 48 |
+| **all** | 221 | 76 | 66 | 363 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -74,7 +74,7 @@ would belong to.
 | M8 | 28 | 17 | 14 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
-| M11 | 0 | 3 | 1 | 4 |
+| M11 | 1 | 3 | 0 | 4 |
 | M12 | 3 | 2 | 5 | 10 |
 | M14 | 3 | 1 | 6 | 10 |
 | none (cross-cutting) | 8 | 3 | 4 | 15 |
@@ -156,7 +156,7 @@ would belong to.
 | G-070 | missing | M3 | C | Configurable queue columns in the TUI **The terminal app gets fixes only (owner, 2026-12-22):** its part isn't planned. | [research/07](research/07-m3-clients.md) |
 | G-071 | missing | M12 | F | Full MPRIS (TrackList, Playlists) for the desktop | [research/07](research/07-m3-clients.md) |
 | G-072 | missing | M5 | E | Remaster vs original: not measured | [research/09](research/09-identity-prior-art.md) |
-| G-073 | missing | M11 | F | Device playlists with the phone's offline sync | [research/12](research/12-playlist-players.md) |
+| G-073 | done | M11 | F | Device playlists with the phone's offline sync **Done (2026-12-23):** "Download to this phone" is on every playlist (`keepable`, `Pin::Playlist`): its songs come, also those added later, it plays without the server, and making, renaming and ordering playlists works there too (G-025). Test `a_kept_playlist_keeps_what_was_added_to_it_since`. Playlist files for other players on the phone aren't written: the owner chose chorus's own downloads | [research/12](research/12-playlist-players.md) |
 | G-074 | done | M1 | A | Read-only library mode: one switch, nothing written under the library, playlist import still reads (built session 012; on the admin settings API, a refused sync is a 409) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |
 | G-075 | done | M1 | A | The services refactor: adapters never touch the store, a test forbids it (merged 34ac2bc; chorus-lb behind services bf704dc) | [ROADMAP](ROADMAP.md) |
 | G-076 | done | M3 | A | Test: the TUI depends only on client-core, domain and wire (client-core `tests/tui_deps.rs`, session 012) | [ROADMAP](ROADMAP.md) |
@@ -431,7 +431,7 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-445 | done | M4 | E | Changing an album's artist: there is no edit for it, so an old tag can't be corrected in chorus (owner, 2026-12-16). Writing it to the files is G-190 to G-199, also wanted (owner, 2026-12-16) **Built (2026-12-16):** `artists` on the album's edit, undoable. | [ROADMAP](ROADMAP.md) |
 | G-446 | done | M6 | D | The artist page as the owner asked (2026-12-16): popular songs with their plays, the discography with filters and "Show all", sort and filters as plain text; related artists **Built (2026-12-16):** Popular (`GET /api/discover/artist/songs`: the catalogue file's most popular, else a provider's page), then one Discography with a chip for each kind, Show all, its filter and sort as plain words; an artist who isn't here has the same page. | [ROADMAP](ROADMAP.md) |
 | G-447 | done | M4 | E | Discogs as a source, under its terms: a token per server in a file, credited and linked, pictures shown only live, nothing kept long (owner, 2026-12-15) **Built (2026-12-22):** `discogs.rs`, `--discogs-token-file`, looked up by hand, credited and linked; its pictures are left out. Tried against discogs.com with a real token. | [ROADMAP](ROADMAP.md) |
-| G-448 | partial | M11 | F | The native Android app in Kotlin over client-core (owner, 2026-12-15) **Now:** a first version in `apps/android`, beside the other app: sign-in, library, search, player, queue, media session. Left: the steps 2 to 4 of its design, a release, an hour on a real phone. | [ANDROID](design/ANDROID.md) |
+| G-448 | partial | M11 | F | The native Android app in Kotlin over client-core (owner, 2026-12-15) **Now:** in every release as `chorus-kotlin.apk`, beside the other app, and does all the web does that a phone should ([ANDROID-PARITY](reports/ANDROID-PARITY.md): 59 of 59). Left: an hour on a real phone and what else is untried (ANDROID.md §8), then its taking the other app's place (step 4). | [ANDROID](design/ANDROID.md) |
 | G-449 | partial | M11 | F | The phone app's speed: pages and covers slow to appear, flicker, late updates from other devices (owner, 2026-12-15). Every write from the app arrived empty until 0.0.4, which also broke its bundled reads. **0.0.6 (2026-12-16):** the app opens without a connection, pages open with the last answers kept on the device, a woken or moved phone reconnects at once. **2026-12-17:** one HTTP/2 connection, gzipped JSON, the loved songs read without their songs, covers no longer swapped for themselves: pages show their first answers in under half the time ([PERF](design/PERF.md#a-phones-connection)). Left: a check on a real phone | [ROADMAP](ROADMAP.md) |
 | G-450 | partial | M8 | F | YouTube look-ups made by the client instead of the server (owner, 2026-12-15) **Built (2026-12-17):** the apps ask YouTube for a stream's address and bytes by themselves, the way the server's yt-dlp says, and fall back to the server. **Left:** hearing it work on a phone; search stays on the server by decision. | [CLIENT-LOOKUPS](design/CLIENT-LOOKUPS.md) |
 | G-451 | done | M1 | A | Found in the real server's log (2026-12-16): the catalogue search's slow statement (1 to 1.5 s), the search index rebuilt every 10 to 30 s, blank log lines, ListenBrainz answering `null` read as an error **Done (2026-12-16):** rebuilds grow apart to 80 s while the library keeps changing and are prompt again after a quiet while; Home's lists count per text first (0.28 s became 0.11 s on the real history); `null` is read since 0.0.4; no colour codes outside a terminal. Left as they are: the catalogue search (8 slow ones in two days, none in a request) and the blank lines, which Podman adds to every service's log | [ROADMAP](ROADMAP.md) |

@@ -259,7 +259,7 @@ private fun Lists(lists: Lists) {
     if (here == null && lists.playlists.size >= MANY_PLAYLISTS) item("find") { Find(words, "Find a playlist", Modifier.padding(vertical = 6.dp)) { words = it } }
     // By name they are found in every folder.
     if (named != null && here == null) {
-      if (named.isEmpty()) item("no words") { Text("No playlist is called that.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+      if (named.isEmpty()) item("no words") { Soft("No playlist is called that.") }
       items(named, { it.id }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { nav.open(Place.Playlist(p.id)) }) } }
       return@LazyColumn
     }

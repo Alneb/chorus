@@ -1,0 +1,225 @@
+package org.chorus.android.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.chorus.android.Model
+import uniffi.chorus.Own
+import uniffi.chorus.Place
+import uniffi.chorus.Song
+
+/** The parts of a thing's menu, the same everywhere and as on the web (web/src/lib/actions/model.ts): the usual ones
+ *  as icons on top, the rest under these names, what can't be taken back last. */
+enum class Group(val says: String) { QUICK(""), PLAY("Play"), LIBRARY("Library"), GO("Go to"), MORE("More"), LAST("") }
+
+data class Choice(
+  val glyph: Glyph,
+  val says: String,
+  val fill: Boolean = false,
+  val swatch: Colours? = null,
+  /** `false`: it only says something. */
+  val on: Boolean = true,
+  /** None in a plain list of choices. */
+  val group: Group? = null,
+  val act: () -> Unit,
+)
+
+private data class Menu(val title: String, val under: String, val cover: String?, val choices: List<Choice>)
+
+class MenuHost(val ask: (Question) -> Unit, private val show: (title: String, under: String, cover: String?, choices: List<Choice>) -> Unit, private val choicesOf: (Song) -> List<Choice>) {
+  fun open(title: String, under: String, cover: String?, choices: List<Choice>) = show(title, under, cover, choices)
+  /** An album, an artist or a playlist, from a list or from its own page. */
+  fun place(place: Place, model: Model, nav: Nav, picking: Picking, arrange: (() -> Unit)? = null) {
+    val page = model.core.page(place) ?: return
+    show(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, this, picking, arrange))
+  }
+  /** One of several: the chosen one is marked. */
+  fun pick(title: String, all: List<String>, now: Int, choose: (Int) -> Unit, under: String = "") =
+    show(title, under, null, all.mapIndexed { i, says -> Choice(if (i == now) Glyph.GOT else Glyph.RING, says) { if (i != now) choose(i) } })
+  fun themes(now: Theme, dark: Boolean, choose: (Theme) -> Unit) =
+    show("Theme", "", null, Theme.entries.map { t -> Choice(Glyph.CHECK, t.says, fill = t == now, swatch = if (dark) t.night else t.day) { choose(t) } })
+  /** `more`: what else can be done with it where it is. */
+  fun song(song: Song, more: List<Choice> = emptyList()) = show(song.title, song.artist, song.cover, choicesOf(song) + more.map { if (it.group == null) it.copy(group = Group.MORE) else it })
+}
+
+val LocalMenus = staticCompositionLocalOf<MenuHost> { error("no Menus") }
+
+/** What can be done with a song, wherever it stands. */
+private fun songChoices(song: Song, model: Model, nav: Nav, picking: Picking, ask: (Question) -> Unit): List<Choice> {
+  val place = Place.Song(song.id)
+  return listOfNotNull(
+    Choice(Glyph.HEART, if (song.loved) "Loved" else "Love", fill = song.loved, group = Group.QUICK) { model.love(song) },
+    Choice(Glyph.NEXT, "Play next", group = Group.QUICK) { model.enqueue(place, true, song.title) },
+    Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, song.title) },
+    Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { ask(Question.Which(song.title, place)) },
+    Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) },
+    Choice(Glyph.MINUS, if (song.hidden) "Back into shuffle" else "Keep out of shuffle", fill = song.hidden, group = Group.PLAY) { model.hide(place, !song.hidden, song.title) },
+    ownChoice(listOf(song)) { model.own(place) },
+    keepChoice(song, model),
+    Choice(Glyph.STAR, rated(song.stars.toInt()), fill = song.stars > 0u, group = Group.LIBRARY) { ask(Question.Rate(song.title, place, song.stars.toInt())) },
+    Choice(Glyph.CLOSE, if (song.hated) "No longer hated" else "Hate this song", fill = song.hated, group = Group.LIBRARY) { model.hate(song) },
+    song.albumId?.let { id -> Choice(Glyph.ALBUMS, "Go to the album", group = Group.GO) { nav.open(Place.Album(id)) } },
+    model.core.artistOf(song.id)?.let { id -> Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) } },
+    Choice(Glyph.LIST, "About this song", group = Group.GO) { nav.go(Screen.Aside(Side.DETAILS, song.id)) },
+    Choice(Glyph.GOT, "Pick several", group = Group.MORE) { if (!picking.has(place)) picking.toggle(song) },
+  )
+}
+
+/** Keeping a song on this phone, also one that is here only because it was played; what keeps it, when something else does. */
+fun keepChoice(song: Song, model: Model): Choice {
+  val place = Place.Song(song.id)
+  val with = song.keptWith
+  return when {
+    song.pinned -> Choice(Glyph.KEEP, if (song.here) "Remove from this phone" else "Downloading to this phone: stop", fill = true, group = Group.LIBRARY) { model.keep(place, false) }
+    with != null -> Choice(Glyph.KEPT, "On this phone with “$with”", on = false, group = Group.LIBRARY) {}
+    else -> Choice(Glyph.KEEP, "Download to this phone", group = Group.LIBRARY) { model.keep(place, true) }
+  }
+}
+
+/** "Download to the server" for those of `songs` that only stream, how many when others are files already; that they
+ *  are on their way, when all of them are; nothing when there is nothing to ask for. */
+fun ownChoice(songs: List<Song>, own: () -> Unit): Choice? {
+  val missing = songs.filter { it.own == Own.CAN }.distinctBy { it.id }.size
+  val coming = songs.any { it.own == Own.COMING }
+  return when {
+    missing > 0 -> Choice(
+      Glyph.GET,
+      if (missing == songs.size) "Download to the server" else "Download ${if (missing == 1) "1 missing song" else "$missing missing songs"} to the server",
+      group = Group.LIBRARY,
+      act = own,
+    )
+    coming -> Choice(Glyph.GET, "Downloading to the server", on = false, group = Group.LIBRARY) {}
+    else -> null
+  }
+}
+
+@Composable
+fun Menus(content: @Composable () -> Unit) {
+  val model = LocalModel.current
+  val nav = LocalNav.current
+  val picking = LocalPicking.current
+  var menu by remember { mutableStateOf<Menu?>(null) }
+  var question by remember { mutableStateOf<Question?>(null) }
+  val host = remember(model, nav, picking) {
+    val ask: (Question) -> Unit = { question = it }
+    MenuHost(ask, { title, under, cover, choices -> menu = Menu(title, under, cover, choices) }) { song -> songChoices(song, model, nav, picking, ask) }
+  }
+  CompositionLocalProvider(LocalMenus provides host, content = content)
+  question?.let { q -> Asked(q, { question = it }) { question = null } }
+  // A choice may open another menu: that one is a sheet of its own, and this one's end leaves it alone.
+  menu?.let { now -> key(now) { MenuSheet(now) { if (menu === now) menu = null } } }
+}
+
+/** `gone`: the sheet is out of sight. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MenuSheet(menu: Menu, gone: () -> Unit) {
+  val colours = LocalColours.current
+  val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val scope = rememberCoroutineScope()
+  ModalBottomSheet(gone, sheetState = state, containerColor = colours.panel, contentColor = colours.ink) {
+    Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
+      Row(Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        if (menu.cover != null) Cover(menu.cover, menu.title, 52.dp)
+        Column {
+          // A name the lists cut is read here.
+          Text(menu.title, style = Type.strong, maxLines = 6, overflow = TextOverflow.Ellipsis)
+          if (menu.under != "") Text(menu.under, style = Type.small, color = colours.soft, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        }
+      }
+      val close = { scope.launch { state.hide() }.invokeOnCompletion { gone() }; Unit }
+      val quick = menu.choices.filter { it.group == Group.QUICK }
+      if (quick.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(6.dp)) {
+        for (choice in quick) QuickChoice(choice, Modifier.weight(1f).fillMaxHeight()) { choice.act(); close() }
+      }
+      for ((group, choices) in menu.choices.filter { it.group != Group.QUICK }.groupBy { it.group }.toList().sortedBy { it.first?.ordinal ?: -1 }) {
+        when {
+          group == null -> {}
+          group.says != "" -> Text(group.says, Modifier.padding(start = 20.dp, top = 12.dp, bottom = 2.dp).semantics { heading() }, style = Type.small, color = colours.soft)
+          else -> Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(colours.line))
+        }
+        for (choice in choices) ChoiceLine(choice) { choice.act(); close() }
+      }
+    }
+  }
+}
+
+/** One of the usual ones: an icon with its word under it. */
+@Composable
+private fun QuickChoice(choice: Choice, modifier: Modifier, act: () -> Unit) {
+  val colours = LocalColours.current
+  Column(
+    modifier.clip(RoundedCornerShape(12.dp)).background(colours.hover).clickable(enabled = choice.on, role = Role.Button, onClick = act).padding(horizontal = 4.dp, vertical = 12.dp),
+    Arrangement.spacedBy(6.dp),
+    Alignment.CenterHorizontally,
+  ) {
+    Drawn(choice.glyph, null, fill = choice.fill, size = 24.dp, tint = if (choice.fill) colours.accent else colours.ink)
+    Text(choice.says, style = Type.small, textAlign = TextAlign.Center, maxLines = 2)
+  }
+}
+
+@Composable
+private fun ChoiceLine(choice: Choice, act: () -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().clickable(enabled = choice.on, role = Role.Button, onClick = act).padding(horizontal = 20.dp, vertical = 13.dp),
+    Arrangement.spacedBy(18.dp),
+    Alignment.CenterVertically,
+  ) {
+    if (choice.swatch == null) {
+      val tint = if (choice.on) LocalColours.current.ink else LocalColours.current.soft
+      Drawn(choice.glyph, null, fill = choice.fill, size = 22.dp, tint = tint)
+      Text(choice.says, color = tint)
+    } else {
+      Swatch(choice.swatch)
+      Text(choice.says, Modifier.weight(1f))
+      if (choice.fill) Drawn(choice.glyph, "In use", size = 20.dp)
+    }
+  }
+}
+
+/** A theme, small: its wall, its page and its accent. */
+@Composable
+private fun Swatch(of: Colours) {
+  Box(Modifier.size(38.dp).clip(CircleShape).background(of.wall), Alignment.Center) {
+    Box(Modifier.size(22.dp).clip(CircleShape).background(of.panel), Alignment.Center) {
+      Box(Modifier.size(11.dp).clip(CircleShape).background(of.fill))
+    }
+  }
+}

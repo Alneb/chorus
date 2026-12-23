@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +52,7 @@ fun Heaps(by: By) {
       if (by != By.DECADE && heaps.size > 1) item("tools") {
         Sorted(WAYS, Sorting(way, turned), Modifier.padding(horizontal = GUTTER)) { turned = it == way && !turned; way = it }
       }
-      if (rows.isEmpty()) item("no words") { Text(if (by == By.COMPOSER) "No composer has that name." else "No genre has that name.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+      if (rows.isEmpty()) item("no words") { Soft(if (by == By.COMPOSER) "No composer has that name." else "No genre has that name.") }
       items(rows, { it.place.toString() }) { h ->
         Line(h.name, h.note, { nav.open(h.place) }, lead = { if (by == By.COMPOSER) Cover(h.covers.firstOrNull(), h.name, 52.dp, round = true) else Covers(h.covers, h.name, 52.dp) })
       }

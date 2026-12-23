@@ -117,7 +117,7 @@ private fun OnServer() {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
       item("summary") { Text(summary(f, waiting, failed), Modifier.padding(horizontal = GUTTER), color = LocalColours.current.soft) }
       if (f.readOnly) item("read only") {
-        Text("Nothing is downloaded now: the server can’t write to its music folders. An admin changes that on the web.", Modifier.padding(GUTTER), color = LocalColours.current.soft)
+        Soft("Nothing is downloaded now: the server can’t write to its music folders. An admin changes that on the web.")
       }
       f.pause?.let { p -> item("pause") { Text("${p.says} They go on after ${time(p.until)}.", Modifier.padding(GUTTER)) } }
       f.now?.let { now ->
@@ -161,7 +161,7 @@ private fun OnServer() {
         }
       }
       if (f.now == null && waiting + failed == 0 && f.done.isEmpty()) item("none") {
-        Text("The server downloaded nothing yet. A streamed song, album or playlist has “Download to the server” in its menu: it becomes files in the library.", Modifier.padding(GUTTER), color = LocalColours.current.soft)
+        Soft("The server downloaded nothing yet. A streamed song, album or playlist has “Download to the server” in its menu: it becomes files in the library.")
       }
     }
   }
