@@ -424,18 +424,11 @@ impl Chorus {
 
 /// Shown with the press, and taken back when it couldn't be written.
 async fn keep(live: &Live, pins: &[Pin], on: bool) -> Result<(), Trouble> {
-    let put = |s: &mut shelf::Shelf, pin: Pin, on: bool| {
-        let all = Arc::make_mut(&mut s.pins);
-        all.retain(|p| *p != pin);
-        if on {
-            all.push(pin);
-        }
-        s.cover_pins();
-    };
-    live.mark(|s| pins.iter().for_each(|p| put(s, *p, on)));
+    let mut held = Vec::new();
+    live.mark(|s| held = s.pin(pins, on));
     for (i, pin) in pins.iter().enumerate() {
         if let Err(e) = live.session.offline.pin(*pin, on).await {
-            live.mark(|s| pins[i..].iter().for_each(|p| put(s, *p, !on)));
+            live.mark(|s| s.unpin(&pins[i..], &held));
             return Err(Trouble::of(e));
         }
     }
