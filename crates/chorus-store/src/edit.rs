@@ -106,6 +106,8 @@ fn text(v: Option<&str>) -> Value {
 fn clean(v: Option<&String>, field: &str) -> Result<Option<String>> {
     match v.map(|s| s.trim()) {
         Some("") => Err(StoreError::Refused(format!("{field} can't be empty (send null to clear it)"))),
+        // SQLite counts a text up to its first NUL.
+        Some(text) if text.contains('\0') => Err(StoreError::Refused(format!("{field} holds a character no name has"))),
         other => Ok(other.map(str::to_owned)),
     }
 }

@@ -20,8 +20,8 @@ use crate::sink::{AccountRef, generation};
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{
     EndReason, EventSeq, HANDOVER_WITHIN_MS, ImportSource, ListenFacts, ListenOrigin, ListenText, MAX_EVENTS_PER_PLAY,
-    MessyKey, NewListen, OriginKind, PlayEvent, PlayEventKind, PlayId, PlayVerdict, continues, judge, listens_in,
-    same_listen,
+    MAX_TEXT, MessyKey, NewListen, OriginKind, PlayEvent, PlayEventKind, PlayId, PlayVerdict, continues, judge,
+    listens_in, same_listen,
 };
 use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, Sink};
 use chorus_domain::time::{DurationMs, Position, UnixMs};
@@ -104,6 +104,12 @@ impl RawText {
         t.client = self.client;
         Ok(t)
     }
+}
+
+/// A tag's text cut to what a listen may hold ([`MAX_TEXT`]): a song that credits sixty artists is
+/// played and loved like any other.
+fn fitting(text: &str) -> String {
+    text.trim().chars().take(MAX_TEXT).collect()
 }
 
 /// A library track as a listen's text, with the recording it is.
@@ -400,9 +406,9 @@ impl Store {
         .await?;
         let Some(r) = r else { return Ok(None) };
         let text = RawText {
-            artist: r.artist.unwrap_or_default(),
-            title: r.title,
-            release: Some(r.album),
+            artist: fitting(&r.artist.unwrap_or_default()),
+            title: fitting(&r.title),
+            release: Some(fitting(&r.album)),
             release_artist: r.album_artist,
             track_number: r.number,
             duration_ms: r.duration_ms,
@@ -1378,7 +1384,7 @@ mod tests {
 
     use super::*;
     use crate::sink::test_support::add_account;
-    use crate::testutil::{file, store};
+    use crate::testutil::{add_file, file, store};
 
     struct World {
         store: Store,
@@ -1420,6 +1426,16 @@ mod tests {
         let r = tx.insert_listen(l, None, None).await.unwrap();
         tx.commit().await.unwrap();
         r
+    }
+
+    #[tokio::test]
+    async fn a_song_with_a_very_long_artist_line_is_still_a_listen() {
+        let (store, _dir) = store().await;
+        let mut song = file("Sync/a.opus", "Everybody", 1, Codec::Opus);
+        song.tags.artists[0].name = "Somebody & ".repeat(200);
+        let (recording, _) = add_file(&store, &song).await;
+        let text = store.recording_text(recording).await.unwrap().unwrap();
+        assert_eq!((text.title(), text.artist().chars().count() <= MAX_TEXT), ("Everybody", true));
     }
 
     #[tokio::test]

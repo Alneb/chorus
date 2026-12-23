@@ -116,6 +116,10 @@ async fn sync_each(
                 tracing::warn!(playlist = p.raw(), error = %e, "a playlist's files couldn't be synced; the others go on");
                 failed.get_or_insert(e);
             }
+            // Deleted while its files were being written: nothing is left to sync.
+            Err(_) if store.playlist_place(*p).await?.is_none() => {
+                tracing::debug!(playlist = p.raw(), "a playlist was deleted while its files were synced");
+            }
             Err(e) => return Err(e),
         }
     }

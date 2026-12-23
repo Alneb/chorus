@@ -83,8 +83,9 @@ impl Lyrics<'_> {
         self.of(recording, hidden, None).await?;
         let words = match text {
             Some(t) if t.len() > MOST_WRITTEN => return Err(ServiceError::Refused("the words are too long".into())),
+            // SQLite counts a text up to its first NUL.
             Some(t) => Some(
-                Version::from_text(t, LyricsKind::Original, None)
+                Version::from_text(&t.replace('\0', ""), LyricsKind::Original, None)
                     .ok_or_else(|| ServiceError::Refused("there are no words in this text".into()))?,
             ),
             None => None,

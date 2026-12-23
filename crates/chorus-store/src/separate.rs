@@ -9,7 +9,7 @@
 //! * an album: each edition is locked to its new album.
 //!
 //! Data that knows the file follows it (owner, session 010): plays of a moved copy, playlist
-//! entries and copy pins on a moved copy. Likes, ratings and the rest stay on the original.
+//! entries and copy pins on a moved copy, and the words read from its file. Likes, ratings and the rest stay on the original.
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Recording, Release, ReleaseGroup, Track};
@@ -226,6 +226,15 @@ impl WriteTx {
         for (table, by) in [("play", "copy_id"), ("playlist_entry", "pinned_copy_id"), ("copy_preference", "copy_id")] {
             self.move_rows(table, "recording_id", from, into, by, &copies, steps).await?;
         }
+        // The words read from a moved file are its song's.
+        let files: Vec<i64> = sqlx::query_scalar(
+            "SELECT file_id FROM copy WHERE id IN (SELECT value FROM json_each(?)) AND file_id IS NOT NULL
+               AND segment_start_ms IS NULL",
+        )
+        .bind(ids_json(&copies))
+        .fetch_all(self.conn())
+        .await?;
+        self.move_rows("lyrics", "recording_id", from, into, "file_id", &files, steps).await?;
         Ok(into)
     }
 
@@ -451,5 +460,52 @@ impl WriteTx {
             ));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::lyrics::{LyricsKind, Version};
+
+    use super::*;
+    use crate::merge::MergeKind;
+    use crate::testutil::{DIR, file, store};
+
+    #[tokio::test]
+    async fn the_words_of_a_file_go_with_it_and_come_back() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan(DIR).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let mut songs = Vec::new();
+        for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
+            let mut f = file(&format!("{n}/{n}.opus"), title, n, Codec::Opus);
+            f.tags.album = format!("Album {n}");
+            tx.upsert_local_file(&f, scan).await.unwrap();
+            let words = Version::from_text(&format!("words of {title}"), LyricsKind::Original, None).unwrap();
+            tx.replace_embedded_lyrics(scan, &f.path, &[words]).await.unwrap();
+            let song: (i64, i64) = sqlx::query_as("SELECT id, recording_id FROM track WHERE title = ?")
+                .bind(title)
+                .fetch_one(tx.conn())
+                .await
+                .unwrap();
+            songs.push(song);
+        }
+        let [(_, a), (track, b)] = songs[..] else { panic!("two songs") };
+        tx.merge(MergeKind::Recording, b, a, &Decision::by_hand(&Actor::Auto)).await.unwrap();
+        let what = Separate::Recording { from: Id::from_raw(a), tracks: vec![Id::from_raw(track)] };
+        let (event, own) = tx.separate(&what, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        let words = async |song: i64| -> Vec<String> {
+            store.lyrics_of(Id::from_raw(song)).await.unwrap().into_iter().map(|l| l.body).collect()
+        };
+        assert_eq!(
+            (words(a).await, words(own).await),
+            (vec!["words of Archangel".into()], vec!["words of Near Dark".into()])
+        );
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(words(a).await.len(), 2);
     }
 }
