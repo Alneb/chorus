@@ -378,12 +378,13 @@ impl WriteTx {
         artists.sort_unstable();
         artists.dedup();
         let others: Vec<String> = s.artists.iter().skip(1).map(|a| a.name.clone()).collect();
-        let title = Title::parse(&s.title);
-        let core = title.core_key();
+        let wanted = Title::parse(&s.title);
         let rows = crate::versions::titles_of(self.conn(), first).await?;
         let near: Vec<i64> = rows
             .into_iter()
-            .filter(|(id, title)| but.is_none_or(|b| b.raw() != *id) && Title::parse(title).core_key() == core)
+            .filter(|(id, title)| {
+                but.is_none_or(|b| b.raw() != *id) && Title::parse(title).name_in_common(&wanted).is_some()
+            })
             .map(|(id, _)| id)
             .collect();
         let releases = self.releases_titled(&near, s.album.as_deref()).await?;
@@ -394,9 +395,9 @@ impl WriteTx {
             isrcs: Vec::new(),
             artists,
             lead: Some(first),
-            guests: Guests::of(&others, title.guests()),
+            guests: Guests::of(&others, wanted.guests()),
             remastered: [Some(s.title.as_str()), s.album.as_deref()].into_iter().flatten().any(mentions_remaster),
-            title,
+            title: wanted,
             duration_ms: s.duration.map(|d| d.0),
             releases,
             heard_on: HeardOn::of(&says),

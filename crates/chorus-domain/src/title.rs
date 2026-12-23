@@ -11,6 +11,9 @@
 //! - A " - …" suffix comes off only when it is recognised. "Tubular Bells - Part One" keeps its
 //!   suffix; an unrecognised bracket keeps it too, so "Thick as a Brick (Part 1)" and "(Part 2)"
 //!   never share a core.
+//! - The waves Japanese titles put around a subtitle ("～Live～") are brackets.
+//! - A title may stand in two scripts, "雨 - Ame", as YouTube Music writes Japanese ones, or twice in one:
+//!   each half is the song's name too ([`Title::names`]).
 //! - Remasters are the same recording (owner + MusicBrainz), so `Remaster` is a decoration, never
 //!   a [`RecordingVersion`].
 //! - Classification works on folded words (accents and case dropped), in the languages of
@@ -102,6 +105,23 @@ impl Title {
         NameKey::text(&part_numbers(&self.core))
     }
 
+    /// Every name of it: the core's key and, where it is written in two scripts or twice, each half's.
+    pub fn names(&self) -> Vec<NameKey> {
+        let mut names = vec![self.core_key()];
+        if let Some((one, other)) = halves(&self.core) {
+            names.extend([one, other].map(|half| NameKey::text(&part_numbers(half))));
+            names.dedup();
+        }
+        names.retain(|n| !n.is_empty());
+        names
+    }
+
+    /// A name both have. Weaker than equal cores where it is only half of one: the lengths have to agree.
+    pub fn name_in_common(&self, other: &Self) -> Option<NameKey> {
+        let theirs = other.names();
+        self.names().into_iter().find(|n| theirs.contains(n))
+    }
+
     pub fn decorations(&self) -> &[Decoration] {
         &self.decorations
     }
@@ -131,6 +151,44 @@ impl Title {
     pub fn has_edition_word(&self) -> bool {
         self.edition || self.decorations.iter().any(|d| matches!(d, Decoration::Edition | Decoration::Remaster))
     }
+}
+
+fn is_latin(c: char) -> bool {
+    matches!(c, 'a'..='z' | 'A'..='Z' | '\u{c0}'..='\u{24f}' | '\u{1e00}'..='\u{1eff}' | '\u{ff21}'..='\u{ff5a}')
+}
+
+/// Behind a name in another script these words tell of another take, in no language's own words.
+const OF_A_TAKE: &[&str] = &[
+    "ver",
+    "version",
+    "size",
+    "cut",
+    "take",
+    "arrange",
+    "arranged",
+    "piano",
+    "orchestra",
+    "inst",
+    "off",
+    "english",
+    "japanese",
+    "korean",
+    "chinese",
+];
+
+/// The two names of a title written as "雨 - Ame", or twice in one script ("Aria ～Dawn～ - Aria - Dawn").
+fn halves(core: &str) -> Option<(&str, &str)> {
+    core.match_indices(" - ").map(|(at, dash)| (core[..at].trim(), core[at + dash.len()..].trim())).find(
+        |(one, other)| {
+            let twice = || !NameKey::text(one).is_empty() && NameKey::text(one) == NameKey::text(other);
+            let mut letters = other.chars().filter(|c| c.is_alphabetic()).peekable();
+            let romanised = letters.peek().is_some()
+                && letters.all(is_latin)
+                && one.chars().any(|c| c.is_alphabetic() && !is_latin(c))
+                && !fold(other).split(|c: char| !c.is_alphanumeric()).any(|w| OF_A_TAKE.contains(&w));
+            romanised || twice()
+        },
+    )
 }
 
 /// The number a part is given in a title: "2", "II", "two", "dos".
@@ -307,7 +365,15 @@ fn strip_one(s: &str) -> Option<(String, Decoration)> {
         }
         return None;
     }
-    strip_suffix(s).or_else(|| strip_guests(s))
+    strip_waves(s).or_else(|| strip_suffix(s)).or_else(|| strip_guests(s))
+}
+
+/// Remove what stands between two waves at the end: "Song ～Live～".
+fn strip_waves(s: &str) -> Option<(String, Decoration)> {
+    const WAVES: [char; 3] = ['~', '\u{301c}', '\u{ff5e}'];
+    let (head, inner) = s.strip_suffix(WAVES)?.rsplit_once(WAVES)?;
+    let head = head.trim_end();
+    (!head.is_empty()).then(|| classify(inner)).flatten().map(|d| (head.to_owned(), d))
 }
 
 /// Remove what follows a dash at the end.
@@ -437,6 +503,47 @@ mod tests {
         }
         assert_eq!(Title::parse("Paper Moon (feat. Ana Ríos) - 2011 Remaster").guests(), "Ana Ríos");
         assert_eq!(Title::parse("Paper Moon (Live)").guests(), "");
+    }
+
+    #[test]
+    fn a_title_in_two_scripts_has_both_names() {
+        let same = |a: &str, b: &str| {
+            let (a, b) = (Title::parse(a), Title::parse(b));
+            assert_eq!(a.name_in_common(&b), b.name_in_common(&a));
+            a.name_in_common(&b).is_some()
+        };
+        for (a, b) in [
+            ("雨の夜 - Ame no Yoru", "雨の夜"),
+            ("雨の夜 - Ame no Yoru", "Ame no Yoru"),
+            ("ドア～with you～ - Doa ～with you～ (feat. Ana)", "Doa (With You)"),
+            ("Дождь - Dozhd", "Дождь"),
+            ("Aria ～Dawn～ - Aria - Dawn", "Aria (Dawn)"),
+        ] {
+            assert!(same(a, b), "{a} / {b}");
+        }
+        for (a, b) in [
+            ("Paper Moon - With sing", "Paper Moon"),
+            ("Paper Moon - Rain", "Rain"),
+            ("雨の夜 - English Ver.", "雨の夜"),
+            ("雨の夜 - 朝", "雨の夜"),
+            ("Paper Moon (Leo & Ana Reinterpretation)", "Paper Moon"),
+        ] {
+            assert!(!same(a, b), "{a} / {b}");
+        }
+        assert_eq!(core("雨の夜 - Ame no Yoru"), "雨の夜 ame no yoru", "the core stays whole");
+    }
+
+    #[test]
+    fn waves_are_brackets() {
+        assert_eq!(Title::parse("雨の夜～Live～").version(), RecordingVersion::Live);
+        assert_eq!(core("Aria 〜2011 Remaster〜"), core("Aria"));
+        assert_eq!(Title::parse("Aria ～Dawn～").core(), "Aria ～Dawn～");
+        assert_eq!(Title::parse("～Live～").core(), "～Live～");
+    }
+
+    #[test]
+    fn a_take_made_again_says_so() {
+        assert_eq!(Title::parse("Paper Moon (1981 Re-recording)").version(), RecordingVersion::ReRecording);
     }
 
     #[test]

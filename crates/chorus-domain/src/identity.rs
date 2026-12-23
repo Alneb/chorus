@@ -27,6 +27,8 @@
 //!    guest, one album or a single tells that only the credit differs; without any of these a singer beside
 //!    the same singer with an orchestra is a question. Guests who disagree keep two songs apart even where
 //!    the credits are equal: "(feat. B)" and "(feat. C)";
+//!    A title in two scripts ("雨 - Ame") names the song that is only "雨" or only "Ame" elsewhere, for the plain
+//!    take and within [`SAME_LENGTH_MS`];
 //! 5. durations within [`SAME_LENGTH_MS`] → merge (the owner's "strict" rule: equal titles once a
 //!    remaster suffix is gone, same artists, within 2 s). **But** when both carry ISRCs and they
 //!    differ, only with a remaster word in a song or album title; otherwise review (owner,
@@ -67,6 +69,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::guests::Guests;
+use crate::key::NameKey;
 use crate::release::SecondaryType;
 use crate::title::{LIVE_ALBUM, RecordingVersion, Title, is_in_other_takes, mentions_live, names_compilation};
 
@@ -344,6 +347,18 @@ fn in_other_takes<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
         && a.albums.iter().any(|x| b.albums.iter().any(|y| is_in_other_takes(x, y)))
 }
 
+/// The name two titles share: the core, or half of one written in two scripts, where the lengths agree.
+fn one_title<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<NameKey> {
+    let name = a.title.name_in_common(&b.title)?;
+    let plain = [a, b].iter().all(|r| r.title.version() == RecordingVersion::Original);
+    let whole = a.title.core_key() == b.title.core_key();
+    (whole || (plain && within_length(a, b))).then_some(name)
+}
+
+fn within_length<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
+    delta(a.duration_ms, b.duration_ms).is_some_and(|d| d <= SAME_LENGTH_MS)
+}
+
 /// How two recordings of one title are credited.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Credited {
@@ -364,8 +379,7 @@ fn credited<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Optio
         return Some(Credited::Alike);
     }
     let plain = [a, b].iter().all(|r| r.title.version() == RecordingVersion::Original && !r.is_live());
-    let close = delta(a.duration_ms, b.duration_ms).is_some_and(|d| d <= SAME_LENGTH_MS);
-    if a.lead.is_none() || a.lead != b.lead || !plain || !close {
+    if a.lead.is_none() || a.lead != b.lead || !plain || !within_length(a, b) {
         return None;
     }
     let told = [a, b].iter().any(|r| !r.title.guests().is_empty() || r.is_single());
@@ -375,16 +389,16 @@ fn credited<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Optio
 
 /// The same title core and version, by the same artists (rule 4).
 fn same_name<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<(Evidence, Credited)> {
-    let core = a.title.core_key();
-    if core.is_empty() || core != b.title.core_key() || !same_version(a, b) {
+    let name = one_title(a, b)?;
+    if !same_version(a, b) {
         return None;
     }
-    credited(a, b).map(|c| (Evidence::Text { core: core.into_string() }, c))
+    credited(a, b).map(|c| (Evidence::Text { core: name.into_string() }, c))
 }
 
-/// Who plays along on one is another than on the other: never one song by way of a third.
-pub fn guests_disagree<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
-    !a.guests.agree(&b.guests)
+/// Their credits don't fit: never one song by way of a third that fits both.
+pub fn credited_apart<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
+    !matches!(credited(a, b), Some(Credited::Alike | Credited::GuestLeftOut))
 }
 
 /// Are these two recordings one? (Rules in the module docs.)
@@ -678,6 +692,25 @@ mod tests {
         assert!(matches!(verdict(&orchestra, &song), Verdict::Review { .. }));
         let single = on("Paper Moon", Some(241_500), "Paper Moon");
         assert!(matches!(verdict(&orchestra, &single), Verdict::Merge { .. }), "an upload names one artist");
+    }
+
+    /// YouTube Music writes a Japanese title in both scripts, a file in one.
+    #[test]
+    fn a_title_in_two_scripts_is_the_song_in_either() {
+        let both = rec("雨の夜 - Ame no Yoru", Some(256_000));
+        for one in ["雨の夜", "Ame no Yoru"] {
+            assert!(matches!(verdict(&both, &rec(one, Some(255_500))), Verdict::Merge { .. }), "{one}");
+            assert_eq!(verdict(&both, &rec(one, Some(252_000))), Verdict::Distinct, "{one}: another cut");
+            assert_eq!(verdict(&both, &rec(one, None)), Verdict::Distinct, "{one}: a length unknown");
+        }
+        assert_eq!(verdict(&both, &rec("雨の夜 (Live)", Some(256_000))), Verdict::Distinct);
+        for (a, b) in [
+            ("Paper Moon", "Paper Moon (Leo & Ana Reinterpretation)"),
+            ("Paper Moon", "Paper Moon (1981 Re-recording)"),
+            ("Paper Moon", "Paper Moon - With sing"),
+        ] {
+            assert_eq!(verdict(&rec(a, Some(200_000)), &rec(b, Some(200_000))), Verdict::Distinct, "{b}");
+        }
     }
 
     /// An album's instrumentals run exactly as long as its songs, under the same titles.

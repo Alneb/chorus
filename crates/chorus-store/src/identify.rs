@@ -241,13 +241,11 @@ async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Read<Recording
         for v in f.mbids.iter().chain(&f.linked) {
             buckets.entry(format!("mb\u{1f}{v}")).or_default().push(i);
         }
-        let core = f.title.core_key();
-        if !core.is_empty() {
-            let key = format!("text\u{1f}{:?}\u{1f}{}", f.artists, core.as_str());
-            buckets.entry(key).or_default().push(i);
+        for name in f.title.names() {
+            buckets.entry(format!("text\u{1f}{:?}\u{1f}{name}", f.artists)).or_default().push(i);
             // One credit may name a guest another leaves out.
             if let Some(lead) = f.lead {
-                buckets.entry(format!("lead\u{1f}{lead}\u{1f}{}", core.as_str())).or_default().push(i);
+                buckets.entry(format!("lead\u{1f}{lead}\u{1f}{name}")).or_default().push(i);
             }
         }
     }
@@ -502,7 +500,7 @@ impl WriteTx {
         let conflict = |a: &RecordingFacts, b: &RecordingFacts| {
             let known = !a.mbids.is_empty() && !b.mbids.is_empty();
             identity::two_tracks(a, b)
-                || identity::guests_disagree(a, b)
+                || identity::credited_apart(a, b)
                 || (known && !a.mbids.iter().any(|m| b.mbids.contains(m)))
         };
         let done = self
