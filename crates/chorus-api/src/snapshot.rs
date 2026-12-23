@@ -208,35 +208,35 @@ pub async fn sums(
     let (state, view) = (&state, &view);
     let page = match kind {
         SumKind::ReleaseGroups => summed(
-            walk(state, view, CatalogKind::ReleaseGroup, &q, async |ids: Vec<Id<ReleaseGroup>>| {
+            &walk(state, view, CatalogKind::ReleaseGroup, &q, async |ids: Vec<Id<ReleaseGroup>>| {
                 release_group_pages(state, view, &ids).await
             })
             .await?,
             |p| p.group.id.to_string(),
         ),
         SumKind::Releases => summed(
-            walk(state, view, CatalogKind::Release, &q, async |ids: Vec<Id<Release>>| {
+            &walk(state, view, CatalogKind::Release, &q, async |ids: Vec<Id<Release>>| {
                 edition_pages(state, view, &ids).await
             })
             .await?,
             |p| p.edition.id.to_string(),
         ),
         SumKind::Artists => summed(
-            walk(state, view, CatalogKind::Artist, &q, async |ids: Vec<Id<Artist>>| {
+            &walk(state, view, CatalogKind::Artist, &q, async |ids: Vec<Id<Artist>>| {
                 artist_profile_pages(state, view, &ids).await
             })
             .await?,
             |p| p.id.to_string(),
         ),
         SumKind::Recordings => summed(
-            walk(state, view, CatalogKind::Recording, &q, async |ids: Vec<Id<Recording>>| {
+            &walk(state, view, CatalogKind::Recording, &q, async |ids: Vec<Id<Recording>>| {
                 recording_pages(state, view, &ids).await
             })
             .await?,
             |p| p.id.to_string(),
         ),
         SumKind::RecordingCopies => summed(
-            walk(state, view, CatalogKind::Recording, &q, async |ids: Vec<Id<Recording>>| {
+            &walk(state, view, CatalogKind::Recording, &q, async |ids: Vec<Id<Recording>>| {
                 copy_lists(state, view, &ids).await
             })
             .await?,
@@ -251,7 +251,7 @@ pub async fn sums(
 
 /// The documents of `page` by their sums.
 fn summed<T: Serialize>(
-    page: SnapshotPage<T>,
+    page: &SnapshotPage<T>,
     id: impl Fn(&T) -> String,
 ) -> Result<SnapshotPage<DocSum>, serde_json::Error> {
     let items = page
