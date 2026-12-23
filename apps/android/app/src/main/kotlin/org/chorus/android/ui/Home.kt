@@ -208,7 +208,7 @@ private fun Bar() {
     Text(greetingNow(), Modifier.weight(1f), style = Type.title)
     Press(
       Glyph.SHUFFLE, if (away) "Shuffle what is here" else "Shuffle everything",
-      { model.core.play(if (away) Place.Here else Place.Songs, null, true) },
+      { model.play(if (away) Place.Here else Place.Songs, null, true) },
       enabled = lists.songs.any { !away || it.here },
     )
     Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
@@ -235,7 +235,7 @@ private fun MonthHead() {
   val nav = LocalNav.current
   Headed("Most played this month") {
     Link("All") { nav.open(Place.Month) }
-    Link("Play these") { model.core.play(Place.Month, null, false) }
+    Link("Play these") { model.play(Place.Month, null, false) }
   }
 }
 
@@ -249,7 +249,7 @@ private fun OftenLine(often: Often, at: Int) {
   // As every other song: held, it is picked; its button opens its menu.
   Picked(Place.Song(song.id)) { mark, tap, hold ->
     Line(
-      song.title, song.artist, tap { model.core.play(Place.Month, At(at.toUInt(), song.id), false) }, mark.faint(if (song.here) 1u else 0u),
+      song.title, song.artist, tap { model.play(Place.Month, At(at.toUInt(), song.id), false) }, mark.faint(if (song.here) 1u else 0u),
       strong = if (playing) LocalColours.current.accent else null,
       onHold = hold,
       lead = { Cover(song.cover, song.album, 46.dp) },

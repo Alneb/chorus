@@ -142,7 +142,7 @@ fun SearchScreen() {
         }
       }
       items(playlists, { "p ${it.id}" }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { led { nav.open(Place.Playlist(p.id)) } }) } }
-      items(songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { led { model.core.play(Place.Song(it.id), null, false) } }) }
+      items(songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { led { model.play(Place.Song(it.id), null, false) } }) }
       if (kind != Among.PLAYLISTS) elsewhere(far, asking, unheard, if (away) null else ({ tries++ }), playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
     }
   }

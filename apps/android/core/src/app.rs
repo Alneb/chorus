@@ -231,13 +231,18 @@ impl Chorus {
     // ---- what a person does with songs ----
 
     /// Play `place`: from the row tapped, else from the top; `shuffle` turns shuffle on first.
-    pub fn play(&self, place: Place, at: Option<At>, shuffle: bool) {
-        let Some(live) = self.live() else { return };
-        let Some(list) = live.shelf().playing(&place) else { return };
+    /// What to tell the person, when it can't begin there.
+    pub fn play(&self, place: Place, at: Option<At>, shuffle: bool) -> Option<String> {
+        let live = self.live()?;
+        let list = live.shelf().playing(&place)?;
         let at = at.and_then(|at| position(&list.tracks, &at));
         let wanted = shuffle.then_some(live.shelf().shuffler);
-        let ops = steer::start(&live.snapshots.borrow().queue.clone(), list.source, list.tracks, at, wanted);
-        live.ask(Ask::Edit(ops));
+        let queue = live.snapshots.borrow().queue.clone();
+        let begun = steer::begin(&live, &list.tracks, at, shuffle || queue.shuffle().is_some());
+        if !begun.nothing {
+            live.ask(Ask::Edit(steer::start(&queue, list.source, list.tracks, begun.at, wanted)));
+        }
+        begun.says
     }
 
     /// The songs of `place` before the rest of the queue (`next`: right after what plays).
@@ -380,10 +385,13 @@ impl Chorus {
         self.live().map(|l| steer::queue(&l)).unwrap_or_default()
     }
 
-    pub fn jump(&self, to: u64) {
-        if let Some(entry) = entry(to) {
+    /// What to tell the person, when that one can't play now.
+    pub fn jump(&self, to: u64) -> Option<String> {
+        let (goes, says) = steer::jump(&self.live()?, entry(to)?);
+        if let Some(entry) = goes {
             self.edit(QueueOp::Jump { entry });
         }
+        says
     }
 
     /// Drop the row `what` right after (or before) the row `beside`.

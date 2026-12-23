@@ -129,7 +129,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, PaddingValues(bottom = 20.dp)) {
-      item("head") { Head(place, page, full, arrange) { shuffle -> if (whole.isEmpty()) core.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
+      item("head") { Head(place, page, full, arrange) { shuffle -> if (whole.isEmpty()) model.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
       if (editions.isNotEmpty()) item("editions") {
         LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           items(editions, { it.place.toString() }) { e -> Quiet(e.name, on = e.shown) { if (!e.shown) nav.open(e.place) } }
@@ -171,10 +171,10 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
           is Entry.Is -> row
         }
         if (album) song.disc?.takeIf { it != page.songs.getOrNull(i - 1)?.disc }?.let { disc ->
-          DiscHead(disc) { core.play(Place.Picked(page.songs.filter { it.disc == disc }.map { it.id }), null, false) }
+          DiscHead(disc) { model.play(Place.Picked(page.songs.filter { it.disc == disc }.map { it.id }), null, false) }
         }
         SongLine(
-          song, song.id == playing, { model.core.play(place, At(i.toUInt(), song.id), false) },
+          song, song.id == playing, { model.play(place, At(i.toUInt(), song.id), false) },
           number = album,
           under = when {
             album && song.artist == page.by -> ""
@@ -248,11 +248,11 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   val record = place is Place.Album || place is Place.Artist
   val list = place as? Place.Playlist
   if (page.songs.isNotEmpty()) {
-    add(Choice(Glyph.PLAY, "Play", fill = true, group = Group.QUICK) { model.core.play(place, null, false) })
+    add(Choice(Glyph.PLAY, "Play", fill = true, group = Group.QUICK) { model.play(place, null, false) })
     add(Choice(Glyph.NEXT, "Play next", group = Group.QUICK) { model.enqueue(place, true, page.title) })
     add(Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK) { model.enqueue(place, false, page.title) })
     add(Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { menus.ask(Question.Which(page.title, place)) })
-    add(Choice(Glyph.SHUFFLE, "Shuffle", group = Group.PLAY) { model.core.play(place, null, true) })
+    add(Choice(Glyph.SHUFFLE, "Shuffle", group = Group.PLAY) { model.play(place, null, true) })
   }
   if (record) {
     add(Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) })
@@ -320,7 +320,7 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
         if (page.by != "") Text(
           withLatin(page.by),
           Modifier.weight(1f, fill = false).then(if (to == null) Modifier else Modifier.clickable(role = Role.Button) { nav.open(Place.Artist(to)) }).padding(vertical = 8.dp),
-          style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis,
+          style = Type.strong, maxLines = 4, overflow = TextOverflow.Ellipsis,
         )
         Text(if (page.by == "") page.facts else " · ${page.facts}", style = Type.text, color = colours.soft)
       }

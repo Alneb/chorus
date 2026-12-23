@@ -86,9 +86,19 @@ impl Api {
         self.with_query::<(), _>(Method::GET, "api/listens/songs", &query, None).await
     }
 
-    /// The artists one played, as [`Self::heard_albums`].
-    pub async fn heard_artists(&self, most: bool, days: Option<u32>, limit: u32) -> Result<Vec<HeardArtist>, Failure> {
-        self.with_query::<(), _>(Method::GET, "api/listens/artists", &heard(most, days, limit), None).await
+    /// The artists one played, as [`Self::heard_albums`]. `families`: bands that share a member count as one.
+    pub async fn heard_artists(
+        &self,
+        most: bool,
+        days: Option<u32>,
+        limit: u32,
+        families: bool,
+    ) -> Result<Vec<HeardArtist>, Failure> {
+        let mut query = heard(most, days, limit);
+        if families {
+            query.push(("families", "true".to_owned()));
+        }
+        self.with_query::<(), _>(Method::GET, "api/listens/artists", &query, None).await
     }
 
     /// What one's listens of the last `days` (all time without) add up to, on a clock so far

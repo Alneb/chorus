@@ -312,6 +312,17 @@ impl Chorus {
         .await
     }
 
+    /// [`Self::about`] of an album (`album`) or an artist the library doesn't have, by its [`Far::at`].
+    pub async fn about_far(self: Arc<Self>, at: String, album: bool) -> Result<Option<About>, Trouble> {
+        let live = self.signed_in()?;
+        self.on_core(async move {
+            let api = live.session.client.api();
+            let info = if album { api.found_album_info(&at).await } else { api.found_artist_info(&at).await };
+            Ok(about(info.map_err(Trouble::of)?))
+        })
+        .await
+    }
+
     /// Play a list, whole, from one of its songs. Those with a known stream start at once as one list; those
     /// still to be looked for join it where the list has them, as they are found. Answers what to tell the
     /// person at the end, if anything. `place`: what the queue says it plays from.
@@ -489,22 +500,31 @@ impl Playlisting {
         }
         let there: Vec<(usize, TrackUid)> = self.got.iter().enumerate().filter_map(|(i, t)| Some((i, (*t)?))).collect();
         if there.is_empty() {
-            return Err(Trouble::of("None of these songs could be found."));
+            let away = self.live.session.client.api().line().away().is_some();
+            return Err(Trouble::of(if away {
+                "These songs are looked for by your server, and it can’t be reached."
+            } else {
+                "None of these songs could be found."
+            }));
         }
         let at = from.map(|f| there.iter().position(|(i, _)| *i >= f).unwrap_or(0));
         let shelf = self.live.shelf();
         let source = place.and_then(|p| shelf.playing(&p)).map_or(ContextRef::Tracks, |p| p.source);
         let queue = self.live.snapshots.borrow().queue.clone();
-        let tracks = there.into_iter().map(|(_, t)| t).collect();
-        self.live.ask(Ask::Edit(steer::start(&queue, source, tracks, at, shuffle.then_some(shelf.shuffler))));
+        let tracks: Vec<_> = there.into_iter().map(|(_, t)| t).collect();
+        let begun = steer::begin(&self.live, &tracks, at, shuffle || queue.shuffle().is_some());
+        if begun.nothing {
+            return Ok(begun.says);
+        }
+        self.live.ask(Ask::Edit(steer::start(&queue, source, tracks, begun.at, shuffle.then_some(shelf.shuffler))));
         for i in slow {
             self.find(i).await;
             if self.stopped() || !self.join(i).await {
-                return Ok(None);
+                return Ok(begun.says);
             }
         }
         let left = self.got.iter().filter(|t| t.is_none()).count();
-        Ok((left > 0).then(|| format!("{} couldn’t be found.", plural(left, "song"))))
+        Ok(begun.says.or_else(|| (left > 0).then(|| format!("{} couldn’t be found.", plural(left, "song")))))
     }
 
     /// The songs whose stream is known, all at once; song `first` begins.

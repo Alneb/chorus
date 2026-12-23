@@ -124,7 +124,7 @@ private fun OnServer() {
         item("now") {
           Section("Downloading now")
           Line(
-            now.title, listOf(now.artist, now.says).filter { it != "" }.joinToString(" · "), {},
+            now.title, listOf(now.artist, now.says).filter { it != "" }.joinToString(" · "), null,
             lead = { Cover(now.cover, now.title, 52.dp) },
           ) { Press(Glyph.CLOSE, "Cancel ${now.title}", { then { model.core.forgetFetch(now.id) } }, size = 20.dp) }
           now.part?.let { p -> Progress { p.toInt() / 100f } }
@@ -156,7 +156,7 @@ private fun OnServer() {
         } else {
           item("acts") { Acts(Place.Picked(ids), true, songs(f.done.size)) }
           itemsIndexed(f.done, { i, s -> "done $i ${s.id}" }) { i, song ->
-            SongLine(song, song.id == playing, { model.core.play(Place.Picked(ids), At(i.toUInt(), song.id), false) })
+            SongLine(song, song.id == playing, { model.play(Place.Picked(ids), At(i.toUInt(), song.id), false) })
           }
         }
       }
@@ -265,7 +265,7 @@ private fun Room(d: Downloads, status: Status) {
       LinearProgressIndicator({ got.toFloat() / all }, Modifier.fillMaxWidth(), color = colours.accent, trackColor = colours.hover)
     }
     if (d.songs > 0u) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Fill("Shuffle what is here", glyph = Glyph.SHUFFLE) { model.core.play(Place.Here, null, true) }
+      Fill("Shuffle what is here", glyph = Glyph.SHUFFLE) { model.play(Place.Here, null, true) }
     }
   }
 }

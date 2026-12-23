@@ -1,12 +1,15 @@
 //! The player's controls and what the screens draw of it. While another device plays and nothing plays
 //! here, the controls are that device's. (The other app's `apps/chorus/src/player.rs`, for Kotlin.)
 
+use std::collections::HashSet;
+
 use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::{ConnectView, Standing};
 use chorus_client_core::now;
 use chorus_client_core::player::Command;
 use chorus_client_core::playing::{new_seed, toggle_shuffle};
 use chorus_client_core::queue_view::{self, Row, Section};
+use chorus_domain::id::TrackUid;
 use chorus_domain::queue::{ContextRef, EntryId, Queue, QueueOp, Repeat};
 use chorus_domain::shuffle::Algorithm;
 use chorus_domain::time::Position;
@@ -160,12 +163,87 @@ pub async fn ask(live: &Live, ask: Ask) {
     now::control(&live.stage(), command).await;
 }
 
+/// How a list begins when some of its songs may be out of reach.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Begun {
+    /// The row it begins at; `None`: wherever the queue says.
+    pub at: Option<usize>,
+    /// Nothing of it can play now: what plays stays as it is.
+    pub nothing: bool,
+    /// What to tell the person.
+    pub says: Option<String>,
+}
+
+/// Where `tracks` begins: at `at`, else at the top (`anywhere`: shuffled). Without the server a song that isn't
+/// on this phone gives way to the next one that is, and that is said.
+pub fn begin(live: &Live, tracks: &[TrackUid], at: Option<usize>, anywhere: bool) -> Begun {
+    let line = live.session.client.api().line();
+    if line.away().is_none() {
+        return Begun { at, nothing: false, says: None };
+    }
+    let shelf = live.shelf();
+    let begun = begin_among(tracks, at, anywhere, &shelf.here, |t| shelf.song(t).map(|s| s.title));
+    if begun.nothing {
+        // Perhaps it is back, and nobody noticed yet.
+        line.look();
+    }
+    begun
+}
+
+fn begin_among(
+    tracks: &[TrackUid],
+    at: Option<usize>,
+    anywhere: bool,
+    here: &HashSet<TrackUid>,
+    title: impl Fn(TrackUid) -> Option<String>,
+) -> Begun {
+    let named = |i: usize| tracks.get(i).and_then(|t| title(*t)).map_or("This song".to_owned(), |t| format!("“{t}”"));
+    let plays = |i: &usize| tracks.get(*i).is_some_and(|t| here.contains(t));
+    let first = at.unwrap_or(0);
+    let Some(next) = (first..tracks.len()).chain(0..first.min(tracks.len())).find(plays) else {
+        let says = if at.is_some() || tracks.len() == 1 {
+            format!("{} isn’t on this phone, and your server can’t be reached.", named(first))
+        } else {
+            "None of these songs is on this phone, and your server can’t be reached.".to_owned()
+        };
+        return Begun { at, nothing: true, says: Some(says) };
+    };
+    if next == first || (at.is_none() && anywhere) {
+        return Begun { at, nothing: false, says: None };
+    }
+    let says = format!(
+        "{} isn’t on this phone, and your server can’t be reached. {} plays instead.",
+        named(first),
+        named(next)
+    );
+    Begun { at: Some(next), nothing: false, says: Some(says) }
+}
+
+/// The queue's row `to` plays now, or the next one that can ([`begin`]). What to tell the person.
+pub fn jump(live: &Live, to: EntryId) -> (Option<EntryId>, Option<String>) {
+    if live.session.client.api().line().away().is_none() {
+        return (Some(to), None);
+    }
+    let queue = live.snapshots.borrow().queue.clone();
+    let rest = queue_view::rows(&queue).into_iter().filter_map(|row| match row {
+        Row::Entry { entry, .. } => Some((entry.id, entry.track)),
+        Row::Heading { .. } => None,
+    });
+    let (entries, tracks): (Vec<_>, Vec<_>) = rest.skip_while(|(id, _)| *id != to).unzip();
+    if entries.is_empty() {
+        return (Some(to), None);
+    }
+    let begun = begin(live, &tracks, Some(0), false);
+    let goes = begun.at.filter(|_| !begun.nothing).and_then(|i| entries.get(i).copied());
+    (goes, begun.says)
+}
+
 /// Start `tracks`: at the row tapped, else from the top (with shuffle on, anywhere). `shuffle` turns it
 /// on first, with that shuffler; what was queued by hand goes, as in every player the owner compares with.
 pub fn start(
     queue: &Queue,
     source: ContextRef,
-    tracks: Vec<chorus_domain::id::TrackUid>,
+    tracks: Vec<TrackUid>,
     at: Option<usize>,
     shuffle: Option<Algorithm>,
 ) -> Vec<QueueOp> {
@@ -204,6 +282,30 @@ mod tests {
     fn an_entrys_number_comes_back() {
         let id = entry(7).unwrap();
         assert_eq!(number(id), 7);
+    }
+
+    #[test]
+    fn without_the_server_the_next_song_that_is_here_begins_and_that_is_said() {
+        let tracks: Vec<TrackUid> = (1..=4).map(Uid::from_u128).collect();
+        let begun = |at, anywhere, here: &[usize]| {
+            let here: HashSet<TrackUid> = here.iter().map(|i| tracks[*i]).collect();
+            let title = |t: TrackUid| tracks.iter().position(|o| *o == t).map(|i| format!("Song {i}"));
+            begin_among(&tracks, at, anywhere, &here, title)
+        };
+        let quiet = |at| Begun { at, nothing: false, says: None };
+        assert_eq!(begun(Some(1), false, &[1, 2]), quiet(Some(1)));
+        assert_eq!(begun(None, false, &[0]), quiet(None));
+        assert_eq!(begun(None, true, &[3]), quiet(None), "shuffled: the player finds one");
+        let other = begun(Some(1), false, &[0, 3]);
+        assert_eq!(other.at, Some(3), "the next one, not the first");
+        let says = "“Song 1” isn’t on this phone, and your server can’t be reached. “Song 3” plays instead.";
+        assert_eq!(other.says.as_deref(), Some(says));
+        assert_eq!(begun(Some(2), false, &[0]).at, Some(0), "none after it: from the top");
+        assert_eq!(begun(None, false, &[2]).at, Some(2));
+        let none = begun(Some(2), false, &[]);
+        assert!(none.nothing);
+        assert_eq!(none.says.as_deref(), Some("“Song 2” isn’t on this phone, and your server can’t be reached."));
+        assert!(begun(None, true, &[]).says.unwrap().starts_with("None of these songs"));
     }
 
     #[test]

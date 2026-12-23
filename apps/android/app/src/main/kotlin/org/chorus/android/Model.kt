@@ -21,6 +21,7 @@ import org.chorus.android.ui.Searched
 import uniffi.chorus.Account
 import uniffi.chorus.Album
 import uniffi.chorus.Artist
+import uniffi.chorus.At
 import uniffi.chorus.Beside
 import uniffi.chorus.Browsed
 import uniffi.chorus.Button
@@ -284,15 +285,25 @@ class Model(private val context: Context) : Listener {
     for (id in songs) core.love(id, true)
     backTaking("Loved ${if (songs.size == 1) "1 song" else "${songs.size} songs"}") { attempt { for (id in songs - had) core.love(id, false) } }
   }
-  fun makePlaylist(name: String, with: Place?, made: (String) -> Unit = {}) = attempt {
+  /** `within`: the folder it goes into; it is made all the same when it can't be put there. */
+  fun makePlaylist(name: String, with: Place?, within: Folder? = null, made: (String) -> Unit = {}) = attempt {
     val id = core.makePlaylist(name, with)
-    said.value = "Made $name"
+    said.value = within?.let { putIn(id, name, it) } ?: "Made $name"
     withContext(Dispatchers.Main) { made(id) }
   }
-  fun makeSmartPlaylist(name: String, made: (String) -> Unit) = attempt {
+  fun makeSmartPlaylist(name: String, within: Folder? = null, made: (String) -> Unit) = attempt {
     val id = core.makeSmartPlaylist(name)
+    within?.let { said.value = putIn(id, name, it) }
     withContext(Dispatchers.Main) { made(id) }
   }
+  /** A playlist just made goes into its folder; what to say of it. */
+  private suspend fun putIn(id: String, name: String, folder: Folder): String = try {
+    core.putInFolder(id, folder.id)
+    "Made $name in ${folder.name}"
+  } catch (e: Trouble) {
+    "Made $name, but not in ${folder.name}: ${e.said()}"
+  }
+
   fun addTo(playlist: Playlist, place: Place) = attempt {
     val added = core.addToPlaylist(playlist.id, place)
     backTaking("Added to ${playlist.name}") { attempt { core.takeOut(playlist.id, added) } }
@@ -405,15 +416,26 @@ class Model(private val context: Context) : Listener {
     said.value = "Taken out of your history"
   }
 
+  /** Play a place, from the row tapped if one was. What can't play now is said. */
+  fun play(place: Place, at: At? = null, shuffle: Boolean = false) {
+    core.play(place, at, shuffle)?.let { said.value = it }
+  }
+
+  /** Go to a row of the queue. */
+  fun jump(entry: ULong) {
+    core.jump(entry)?.let { said.value = it }
+  }
+
   /** Play a listen, looking for its song first when only its name is known. */
   fun play(listen: Listen) {
     val song = listen.song
-    if (song != null) return core.play(Place.Song(song.id), null, false)
+    if (song != null) return play(Place.Song(song.id))
     said.value = "Looking for ${listen.title}…"
     attempt {
       val found = core.findListen(listen.key)
-      if (found != null) core.play(Place.Song(found.song), null, false)
+      val problem = found?.let { core.play(Place.Song(it.song), null, false) }
       said.value = when {
+        problem != null -> problem
         found == null -> "“${listen.title}” wasn’t found on the streaming services."
         found.sure -> null
         else -> "Playing the best guess: “${found.title}” by ${found.artist}."
