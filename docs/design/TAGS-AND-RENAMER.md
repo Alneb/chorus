@@ -403,6 +403,29 @@ the downloader trees has a `cover.png` (research/15 §12).
 - **The art cache** is keyed by path, size and mtime, so moved files simply get new entries; the
   old ones age out of its budget.
 
+### Built, and where it differs from the plan above (2026-12-23)
+What `library_files::{moves, company, disk}` do. Points marked † are written, not compiled yet.
+- **Company** †: a song takes its lyrics. The last song to leave a folder takes the folder's pictures, logs
+  and booklets, and those of a folder of scans in it, when all its songs go to one folder. For an album
+  in `CD1`, `CD2`… folders this covers what lies above them too. When songs scatter, the files stay.
+  The preview names what stays in the old folder.
+- **Refused in the preview** †: a folder chorus may not write in, a file where a folder has to be, a disk
+  with too little room (only when the move goes to another one), a name that a missing song still holds.
+- **Never over a file** †: the rename is `renameat2(NOREPLACE)`, so a file that appears after the preview is
+  safe too. Two hard links of one file count as two files.
+- **Another disk** †: the copy's folder is synced before the old file goes. A restart removes a left copy only
+  while the file it was made of is there; with both whole files there it ends the move.
+- **Names that are too long** †: folders are shortened by the folders alone, so an album stays together, and
+  the name loses the end of its longest value, the title's last of all.
+- **Unknown artist** †: the name that stands in for a missing artist is neither written into a file nor made a
+  folder of; a rule that needs the artist refuses the file.
+- **Half an undo** †: one that met a file it couldn't change can be asked for again and does the rest.
+- **Circles** (A↔B) are refused, naming the other file, not moved through a third name.
+
+Measured on 2026-12-23 with a scan of silent files that carry a real library's tags (2,743 files):
+2,372 stay (317 of them by `keep`), 347 would move, 20 are refused, 4 are of a type chorus doesn't read.
+About 250 of the moves only change characters that not every disk takes, capitals or dots at the end.
+
 ## The scanner: a move is not a delete and an add
 - **chorus' own moves update the file row in place** (`file.dir_id`, `file.path`): its id, its
   copies, its raw tag history, the copy-level locks (`user_override` on the copy), plays pinned to
