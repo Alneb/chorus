@@ -125,7 +125,7 @@ fun Lists.loved() = copy(albums = albums.filter { it.loved }, artists = artists.
 fun hereOf(here: UInt, all: UInt): String = when (here) {
   0u -> ""
   all -> " · on this phone"
-  else -> " · $here of $all on this phone"
+  else -> " · $here of $all here"
 }
 
 /** The same in a list of one part of the library: how much of it that part has. */
@@ -357,11 +357,13 @@ fun playingSong(): String? {
 /** Play and shuffle, side by side with what is there. */
 @Composable
 fun Acts(place: Place, any: Boolean, facts: String) {
+  // The list says itself that it is empty.
+  if (!any) return
   val model = LocalModel.current
   Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, top = 4.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
     Text(facts, Modifier.weight(1f), style = Type.small, color = LocalColours.current.soft)
-    Press(Glyph.SHUFFLE, "Shuffle", { model.core.play(place, null, true) }, enabled = any)
-    Fill("Play", glyph = Glyph.PLAY, enabled = any) { model.core.play(place, null, false) }
+    Press(Glyph.SHUFFLE, "Shuffle", { model.core.play(place, null, true) })
+    Fill("Play", glyph = Glyph.PLAY) { model.core.play(place, null, false) }
   }
 }
 

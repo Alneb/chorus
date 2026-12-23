@@ -360,7 +360,7 @@ def history_and_statistics(p: Phone) -> None:
     p.see("Statistics")
     look(p, "history")
     p.tap("Statistics")
-    p.see("Listens")
+    p.see("Week")
     look(p, "statistics")
     p.tap("Loved and rated")
     time.sleep(3)
