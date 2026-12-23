@@ -16,7 +16,9 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use chorus_domain::id::{DeviceId, TrackId, UserId};
-use chorus_domain::listen::{EndReason, EventSeq, PlayAccumulator, PlayEvent, PlayEventKind, PlayId, counts_as_listen};
+use chorus_domain::listen::{
+    EndReason, EventSeq, PlayAccumulator, PlayEvent, PlayEventKind, PlayId, counts_as_listen, within_a_song,
+};
 use chorus_domain::time::{DurationMs, Position, Speed, UnixMs};
 use uuid::Uuid;
 
@@ -228,6 +230,7 @@ impl Scrobbles {
     /// so this only tells what is playing.
     pub async fn report(&self, user: UserId, device: DeviceId, r: Report, counts: bool) -> Result<(), ScrobbleError> {
         let now = now();
+        let r = Report { at: r.at.map(within_a_song), ..r };
         if self.reports.is_late(device, r) {
             return Ok(());
         }

@@ -395,6 +395,11 @@ pub const MAX_TEXT: usize = 1_000;
 /// lengths added up are more than the database can count.
 pub const LONGEST_SONG: DurationMs = DurationMs(24 * 3600 * 1000);
 
+/// A position a client says it is at, in ms: never past [`LONGEST_SONG`], so it can be counted on from.
+pub fn within_a_song(ms: u64) -> u64 {
+    ms.min(LONGEST_SONG.0)
+}
+
 /// Why a submitted listen was refused.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ListenTextError {
