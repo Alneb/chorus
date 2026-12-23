@@ -2,13 +2,16 @@
   // An artist with every album, wherever the albums are.
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { fullArtist } from "../lib/data";
+  import { artistSongs, fullArtist } from "../lib/data";
   import { count } from "../lib/format";
   import { others } from "../lib/discography";
-  import { remembered } from "../lib/found";
+  import { playListed, remembered, type Listed } from "../lib/found";
+  import { notices } from "../lib/notices.svelte";
+  import { player } from "../lib/player";
   import { parse, router } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Discography from "../lib/ui/Discography.svelte";
+  import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Popular from "../lib/ui/Popular.svelte";
@@ -23,6 +26,11 @@
   }
 </script>
 
+<!-- What they are best known for plays: of the rest nobody knows what it is until its album is opened. -->
+{#snippet buttons(songs: readonly Listed[], asking: boolean)}
+  <button type="button" class="go" disabled={asking} onclick={() => { notices.attempt(playListed(songs, { shuffled: player.shuffled })); }}><Icon name="play" fill />Play</button>
+  <button type="button" class="quiet" disabled={asking} onclick={() => { notices.attempt(playListed(songs, { shuffled: true })); }}><Icon name="shuffle" />Shuffle</button>
+{/snippet}
 {#snippet meanwhile()}
   {@const card = remembered(at)}
   {#if card === undefined}<p class="wait" role="status">Asking for their albums…</p>
@@ -34,7 +42,17 @@
 <Load on={changes.library} {load} last={() => fullArtist.last(at)} {meanwhile}>
   {#snippet children(a)}
     {#snippet portrait()}<Cover url={a.picture_url} name={a.name} size={216} round />{/snippet}
-    <PageHead title={a.name} picture={portrait}><p>{count(a.albums.length, "album")}{a.complete ? "" : ", and maybe more"}</p></PageHead>
+    <PageHead title={a.name} picture={portrait}>
+      <p>{count(a.albums.length, "album")}{a.complete ? "" : ", and maybe more"}</p>
+      {#snippet acts()}
+        {#key a.at}
+          <Load extra load={() => artistSongs(a.at).catch(() => undefined)} last={() => artistSongs.last(a.at)}>
+            {#snippet meanwhile()}{@render buttons([], true)}{/snippet}
+            {#snippet children(known)}{#if known !== undefined && known.songs.length > 0}{@render buttons(known.songs, false)}{/if}{/snippet}
+          </Load>
+        {/key}
+      {/snippet}
+    </PageHead>
     {#key a.at}
       <Popular at={a.at} />
       <Discography name={a.name} albums={[]} elsewhere={others(a.albums)} />
