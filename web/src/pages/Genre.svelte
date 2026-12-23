@@ -42,6 +42,17 @@
     player.play({ kind: "library" }, tracks.map((t) => t.id));
   }
 
+  async function shuffle(): Promise<void> {
+    while (!done) await more();
+    player.shuffle({ kind: "library" }, tracks.map((t) => t.id));
+  }
+
+  /** From this row on, also the songs that aren't read yet: a queue as long as anyone listens. */
+  async function playFrom(i: number): Promise<void> {
+    while (!done && tracks.length < i + 500) await more();
+    player.play({ kind: "library" }, tracks.map((t) => t.id), i);
+  }
+
   async function mix(genre: Schemas["GenreUid"]): Promise<void> {
     player.play({ kind: "mix" }, await everything(genre));
   }
@@ -61,7 +72,7 @@
     {#snippet portrait()}<Cover url={g.picture_url} name={g.name} size={216} round />{/snippet}
     <PageHead picture={g.picture_url ? portrait : undefined} title={g.name.charAt(0).toUpperCase() + g.name.slice(1)}>
       <p class="soft">{count(g.songs, "song")} · {count(g.albums, "album")}</p>
-      {#snippet acts()}<button type="button" class="go" onclick={() => { notices.attempt(of.page === "genre" ? mix(of.id) : play()); }}><Icon name={of.page === "genre" ? "shuffle" : "play"} fill={of.page === "composer"} />{of.page === "genre" ? "Play a mix" : "Play"}</button>{#if of.page === "composer" && g.sings}<a class="quiet" title="Go to the artist" href={href({ page: "artist", id: of.id })}><Icon name="artists" />Go to the artist</a>{/if}{/snippet}
+      {#snippet acts()}<button type="button" class="go" onclick={() => { notices.attempt(of.page === "genre" ? mix(of.id) : play()); }}><Icon name={of.page === "genre" ? "shuffle" : "play"} fill={of.page === "composer"} />{of.page === "genre" ? "Play a mix" : "Play"}</button>{#if of.page === "composer"}<button type="button" class="quiet" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" />Shuffle</button>{/if}{#if of.page === "composer" && g.sings}<a class="quiet" title="Go to the artist" href={href({ page: "artist", id: of.id })}><Icon name="artists" />Go to the artist</a>{/if}{/snippet}
     </PageHead>
   {/snippet}
 </Load>
@@ -70,7 +81,7 @@
   <Load load={() => albums(id)}>{#snippet children(all)}<Shelf title="Albums" albums={all} />{/snippet}</Load>
 {/if}
 <Load load={more}>
-  <SongTable {tracks} more={() => { notices.attempt(more()); }} play={(i) => { player.play({ kind: "library" }, tracks.map((t) => t.id), i); }} />
+  <SongTable {tracks} more={() => { notices.attempt(more()); }} play={(i) => { notices.attempt(playFrom(i)); }} />
 </Load>
 
 <style>
