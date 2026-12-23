@@ -3,9 +3,10 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::Duration;
 
 use chorus_client_core::accent::{self, Rgb};
-use chorus_client_core::cover::Of;
+use chorus_client_core::cover::{CoverError, Covers, Of};
 use chorus_client_core::offline::Pin;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::Audio;
@@ -199,22 +200,28 @@ impl Chorus {
     /// The file of a cover named by a list (a picture of something not here goes by its address), at most about `edge` pixels a side (64, 128, 256, 512 or 1024, as
     /// the web asks): kept, else from the server and then kept. `None`: there is none to be had now.
     pub async fn cover(self: Arc<Self>, name: String, edge: u32) -> Option<String> {
-        let covers = self.live()?.session.covers;
-        if name.starts_with('/') || name.starts_with("http") {
-            let got = self.runtime.spawn(async move { covers.picture(&name, edge).await.ok().flatten() });
-            return got.await.ok()??.to_str().map(str::to_owned);
-        }
-        let of = cover_of(&name)?;
-        let path = self.runtime.spawn(async move {
-            match of {
-                Of::Edition(e) => match covers.sized(e, edge).await {
-                    Ok(Some(path)) => Some(path),
-                    Ok(None) | Err(_) => covers.kept(e, Some(edge)),
-                },
-                Of::Artist { .. } => covers.file(of).await.ok().flatten().map(|(path, _)| path),
+        let live = self.live()?;
+        let what = if name.starts_with('/') || name.starts_with("http") {
+            Pictured::Address(name)
+        } else {
+            Pictured::Named(cover_of(&name)?)
+        };
+        // One lost answer must not leave a letter in a cover's place: whoever draws it asks once. Each try is a
+        // task of its own, so one who scrolled on (and dropped this) isn't tried for any more.
+        for wait in COVER_TRIES {
+            let (covers, what) = (live.session.covers.clone(), what.clone());
+            let tried = self.runtime.spawn(async move {
+                tokio::time::sleep(wait).await;
+                what.get(&covers, edge).await
+            });
+            match tried.await.ok()? {
+                Ok(path) => return path?.to_str().map(str::to_owned),
+                Err(_) if live.away() => break,
+                Err(_) => {}
             }
-        });
-        path.await.ok()??.to_str().map(str::to_owned)
+        }
+        let Pictured::Named(Of::Edition(e)) = what else { return None };
+        live.session.covers.kept(e, Some(edge))?.to_str().map(str::to_owned)
     }
 
     /// `ground`, on which `ink` and `accent` are written, with a little of a cover's colour in it
@@ -529,6 +536,29 @@ fn position(tracks: &[TrackUid], at: &At) -> Option<usize> {
     let song: TrackUid = at.song.parse().ok()?;
     let index = usize::try_from(at.index).ok()?;
     if tracks.get(index) == Some(&song) { Some(index) } else { tracks.iter().position(|t| *t == song) }
+}
+
+/// How long to wait before each try for a cover.
+const COVER_TRIES: [Duration; 4] =
+    [Duration::ZERO, Duration::from_secs(1), Duration::from_secs(4), Duration::from_secs(15)];
+
+/// What a list names a picture by.
+#[derive(Debug, Clone)]
+enum Pictured {
+    /// Of something not here: the address the server gave.
+    Address(String),
+    Named(Of),
+}
+
+impl Pictured {
+    /// Its file; `Ok(None)`: there is none.
+    async fn get(self, covers: &Covers, edge: u32) -> Result<Option<PathBuf>, CoverError> {
+        match self {
+            Self::Address(at) => covers.picture(&at, edge).await,
+            Self::Named(Of::Edition(e)) => Ok(covers.sized(e, edge).await?.or_else(|| covers.kept(e, Some(edge)))),
+            Self::Named(of) => Ok(covers.file(of).await?.map(|(path, _)| path)),
+        }
+    }
 }
 
 /// The log goes to Android's; on a computer (tests), to standard error.

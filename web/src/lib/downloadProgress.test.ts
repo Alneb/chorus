@@ -25,7 +25,7 @@ void test("elapsed reads in seconds, minutes and hours", () => {
 
 void test("the list in its parts: what can be cancelled isn't being filed, what can be tried again is still known", () => {
   type Row = Parameters<typeof parts>[0][number];
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only what `parts` looks at
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- only what `parts` looks at
   const row = (recording: string, state: Row["state"], track: object | null = {}): Row => ({ recording, state, track }) as unknown as Row;
   const all = [row("now", "waiting"), row("a", "waiting"), row("b", "filed"), row("c", "failed"), row("gone", "failed", null), row("d", "done")];
   const p = parts(all, all[0]?.recording);

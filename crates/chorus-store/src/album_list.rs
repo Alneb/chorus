@@ -164,7 +164,8 @@ impl Store {
         let sql = format!(
             "SELECT r.id FROM release r LEFT JOIN album_list l ON l.release_id = r.id
              WHERE r.hidden = 0
-               AND EXISTS (SELECT 1 FROM track t WHERE t.release_id = r.id AND t.position IS NULL AND t.number IS NULL)
+               AND EXISTS (SELECT 1 FROM track t WHERE t.release_id = r.id AND t.position IS NULL AND t.number IS NULL
+                             AND NOT EXISTS (SELECT 1 FROM recording_relation x WHERE x.from_recording = t.recording_id AND x.kind = 'medley_of'))
                AND (SELECT COUNT(*) FROM track t WHERE t.release_id = r.id) > 1
                AND (l.release_id IS NULL OR l.check_again_at <= ? OR l.numbered_with IS NOT {SONGS_KEY} r.id))
              ORDER BY r.owned DESC, l.release_id IS NOT NULL, r.id LIMIT ?"
@@ -212,6 +213,8 @@ impl WriteTx {
         let rows = self.rows_to_number(raw).await?;
         let mut done = Numbered::default();
         if rows.iter().all(Row::is_numbered) {
+            // Said also when there was nothing to do: else [`Store::releases_to_number`] names it for ever.
+            self.note_numbered(release).await?;
             return Ok(done);
         }
         let sql = format!(
@@ -519,6 +522,33 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(count(&store, "SELECT COUNT(*) FROM track WHERE position IS NULL").await, 2);
         assert_eq!(count(&store, "SELECT COUNT(*) FROM medium").await, 1);
+    }
+
+    /// A medley has no place of its own to look for: an album lacking only its number has nothing to ask, and
+    /// one looked at is not named again.
+    #[tokio::test]
+    async fn an_album_is_named_for_its_numbers_once() {
+        let (store, _dir) = store().await;
+        for (n, title) in [(Some(1), "Cloudbusting"), (Some(2), "The Big Sky"), (None, "Cloudbusting/The Big Sky")] {
+            let mut f = kate(&format!("L/{}.opus", title.replace('/', "-")), "Hounds of Love", title, 300_000);
+            f.tags.track = n;
+            add_file(&store, &f).await;
+        }
+        let release = Id::from_raw(count(&store, "SELECT id FROM release").await);
+        let named = async || store.releases_to_number(UnixMs(0), 9).await.unwrap();
+        assert_eq!(named().await, [release]);
+        let medley = "INSERT OR IGNORE INTO recording_relation (from_recording, to_recording, kind, source)
+                      SELECT a.recording_id, b.recording_id, 'medley_of', 'auto' FROM track a JOIN track b ON b.position = 1
+                      WHERE a.position IS NULL";
+        sqlx::query(medley).execute(&store.writer).await.unwrap();
+        assert_eq!(named().await, []);
+        sqlx::query("DELETE FROM recording_relation").execute(&store.writer).await.unwrap();
+        assert_eq!(named().await, [release]);
+        let mut tx = store.write().await.unwrap();
+        tx.put_album_list(release, None).await.unwrap();
+        tx.number_from_list(release).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(named().await, []);
     }
 
     /// A stream sent off its album comes back when somebody undoes it, and stays.

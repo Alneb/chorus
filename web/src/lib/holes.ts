@@ -10,7 +10,7 @@ export function missingSaid(holes: readonly Hole[]): string {
   const parts: { disc: number; from: number; to: number; title?: string }[] = [];
   for (const h of holes) {
     const last = parts.at(-1);
-    if (h.title) parts.push({ disc: h.disc, from: h.number, to: h.number, title: h.title });
+    if (h.title !== null && h.title !== "") parts.push({ disc: h.disc, from: h.number, to: h.number, title: h.title });
     else if (last !== undefined && last.title === undefined && last.disc === h.disc && last.to === h.number - 1) last.to = h.number;
     else parts.push({ disc: h.disc, from: h.number, to: h.number });
   }

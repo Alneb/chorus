@@ -18,7 +18,7 @@ use crate::app::{Chorus, recording};
 use crate::listed::How;
 use crate::live::Live;
 use crate::shelf::{Shelf, length};
-use crate::views::{Own, Place, Song, Trouble};
+use crate::views::{At, Own, Place, Song, Trouble};
 
 /// Where a card leads.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -350,7 +350,9 @@ impl Chorus {
         if ids.is_empty() {
             return Ok(false);
         }
-        self.play(Place::Picked { ids }, None, false);
+        // From its first, a song's own mix begins with that song, also while shuffle is on.
+        let first = At { index: 0, song: ids[0].clone() };
+        self.play(Place::Picked { ids }, Some(first), false);
         Ok(true)
     }
 
