@@ -70,7 +70,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-307 | missing | M8 | B | What the stream search learns about songs does not flow back into the metadata, or the other way round. | [METADATA](design/METADATA.md) |
 | G-312 | partial | M8 | B | Streamed songs that nobody kept stay in the database: the rule for deleting them exists and spares what the apps keep, but is not run. | [DISCOVERY](design/DISCOVERY.md) |
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
-| G-318 | partial | M8 | B | There is no overview, by cause, of the playlist entries that stay unrecognised. | [DISCOVERY](design/DISCOVERY.md) |
+| G-318 | done | M8 | B | A playlist's songs that stay unrecognised are counted and shown by cause (`web/src/lib/unsure.ts`, `Gap::why` in `crates/chorus-client-core/src/library/lists.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose provider names no album is shown as a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
 | G-377 | missing | M8 | B | History and playlists in the terminal app show streamed songs as plain text. | [TUI](design/TUI.md) |
 | G-378 | missing | M8 | B | Suggested songs are looked up only when they are played, which delays their start. | [DISCOVERY](design/DISCOVERY.md) |
@@ -452,12 +452,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 65 | 7 | 0 | 72 |
-| B: discovery and streaming | 33 | 18 | 11 | 62 |
+| B: discovery and streaming | 34 | 17 | 11 | 62 |
 | C: terminal app and shared client | 51 | 12 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 31 | 18 | 13 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 240 | 69 | 57 | 366 |
+| **all** | 241 | 68 | 57 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -468,7 +468,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 6 | 9 | 6 | 21 |
 | M6 | 41 | 4 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 34 | 18 | 10 | 62 |
+| M8 | 35 | 17 | 10 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

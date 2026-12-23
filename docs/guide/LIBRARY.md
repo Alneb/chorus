@@ -110,8 +110,9 @@ A deleted playlist is kept for 30 days. At the end of the **Playlists** page, op
 Navidrome's `.nsp` files with every scan. For Spotify playlists, save them with [Exportify](https://exportify.net) as
 `.csv`. They become playlists of the server's first administrator.
 
-- Songs that chorus isn't sure about are marked with a question mark. **Only those not found** in the web app, or
-  **Songs not found** on Android, lists the ones it has no match for; **Choose the song…** settles one.
+- Songs that chorus isn't sure about are marked with a question mark. The buttons above the songs in the web app, and
+  **Songs not found** on Android, list the others by why they are missing, such as "no service has". **Choose the song…**
+  in the web app settles one.
 - If you deleted an imported playlist, the next scan doesn't bring it back. **Deleted imports** on the **Playlists** page
   can let it come back.
 

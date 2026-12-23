@@ -77,18 +77,22 @@ fun PlaylistChangesScreen(playlist: String) {
   }
 }
 
-/** The songs of a playlist nobody could tell, by themselves: in a long one they are hard to find. */
+/** The songs of a playlist nobody could tell, by why: in a long one they are hard to find. */
 @Composable
 fun UnknownScreen(playlist: String) {
   val model = LocalModel.current
   val turn by model.turn.collectAsStateWithLifecycle()
   val place = remember(playlist) { Place.Playlist(playlist) }
   val gaps = remember(playlist, turn) { model.core.page(place)?.gaps.orEmpty() }
+  val causes = remember(gaps) { gaps.groupBy { it.why }.toList().sortedByDescending { it.second.size } }
   Column(Modifier.fillMaxSize()) {
     Top("Songs not found")
     if (gaps.isEmpty()) Message("Every song is there", "Nothing in this playlist is missing.", null) {}
     else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-      items(gaps, { it.entry ?: "${it.at} ${it.title} ${it.artist}" }) { GapLine(place, it) }
+      for ((why, songs) in causes) {
+        item("why $why") { Section("$why (${songs.size})") }
+        items(songs, { it.entry ?: "${it.at} ${it.title} ${it.artist}" }) { GapLine(place, it) }
+      }
     }
   }
 }
@@ -99,7 +103,7 @@ fun GapLine(place: Place.Playlist, gap: Gap) {
   val model = LocalModel.current
   val menus = LocalMenus.current
   val colours = LocalColours.current
-  var state by remember(gap.entry) { mutableStateOf("Not found") }
+  var state by remember(gap.entry, gap.why) { mutableStateOf(gap.why) }
   var offers by remember(gap.entry) { mutableStateOf<List<Listed>>(emptyList()) }
   val entry = gap.entry
   // It has its place among the songs by now.
@@ -117,12 +121,12 @@ fun GapLine(place: Place.Playlist, gap: Gap) {
           Sought.Found -> play()
           is Sought.Nothing -> state = got.why
           is Sought.Pick -> {
-            state = if (got.songs.isEmpty()) "Not found" else "Which of these is it?"
+            state = if (got.songs.isEmpty()) gap.why else "Which of these is it?"
             offers = got.songs
           }
         }
       } catch (e: Trouble) {
-        state = "Not found"
+        state = gap.why
         throw e
       }
     }

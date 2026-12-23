@@ -683,7 +683,13 @@ pub mod tests {
             tracks: vec![n(1), n(9), n(2), n(1)],
             places: vec![n(21), n(22), n(23), n(24)],
             added: Vec::new(),
-            gaps: vec![library::Gap { entry: n(25), title: "Lost".into(), artist: String::new(), after: 2 }],
+            gaps: vec![library::Gap {
+                entry: n(25),
+                title: "Lost".into(),
+                artist: String::new(),
+                after: 2,
+                lookup: Some(chorus_domain::link::StreamLookup::NoResult),
+            }],
             entries: 5,
             editable,
             mine: editable,
@@ -707,6 +713,7 @@ pub mod tests {
             "after the one song shown before it"
         );
         assert!(own.facts.starts_with("4 songs · 1 not found · "), "{}", own.facts);
+        assert_eq!(own.gaps[0].why, "No service has it");
     }
 
     #[test]

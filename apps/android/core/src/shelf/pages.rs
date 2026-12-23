@@ -125,6 +125,7 @@ impl Shelf {
             title: g.title.clone(),
             artist: g.artist.clone(),
             at: count(shown(g.after.max(before))),
+            why: g.why().to_owned(),
         };
         p.gaps.iter().map(one).collect()
     }

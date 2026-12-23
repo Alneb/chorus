@@ -31,11 +31,12 @@
   import { hasWords } from "../lib/search";
   import { OWN } from "../lib/view";
   import { chooseGuess, guessed, trackOf, unasked } from "../lib/song";
+  import { CAUSES, causeOf, causes, type Cause } from "../lib/unsure";
   const { id }: { id: Schemas["PlaylistUid"] } = $props();
   let words = $state("");
   const finding = $derived(words.trim() !== "");
-  /** The playlist whose unidentified songs alone are shown. */
-  let sifted: typeof id | undefined = $state();
+  /** The playlist whose songs nobody is sure of for this reason are shown alone. */
+  let sifted: { of: typeof id; why: Cause } | undefined = $state.raw();
 
   // Asked again after each change, with the old list on screen until the new one is there.
   const load = $derived.by(() => {
@@ -52,6 +53,9 @@
 
   /** What plays an entry: its song, sure or the best guess (`track` from a server before `song`). */
   const playing = (e: Entry): Track | undefined => trackOf(e.song) ?? e.track ?? undefined;
+
+  /** Why nobody is sure of an entry's song. */
+  const why = (e: Entry): Cause | undefined => (playing(e) !== undefined && !guessed(e.song) ? undefined : causeOf(e.song));
 
   /** The songs in the order chosen; they play in the order shown. A best guess is a song like the
    *  others, with its “?”. What isn't found yet stands in its place in the list's own order, else last. */
@@ -109,7 +113,7 @@
     if (track !== undefined) return track;
     const h = entry.hints;
     return {
-      gap: true, id: entry.id, title: h.title ?? h.location ?? "Unnamed", artist: h.artist ?? "", album: h.album ?? "", duration_ms: h.duration_ms ?? null, busy: busy === entry.id,
+      gap: true, id: entry.id, title: h.title ?? h.location ?? "Unnamed", artist: h.artist ?? "", album: h.album ?? "", duration_ms: h.duration_ms ?? null, why: CAUSES[why(entry) ?? "waiting"].row, busy: busy === entry.id,
       play: () => { notices.attempt(playGap(rows, rows.findIndex((r) => r.entry === entry))); },
       more: mine ? (e) => { gapMenu(e, rows, entry); } : undefined,
     };
@@ -194,9 +198,10 @@
     {@const tracks = rows.flatMap((r) => (r.track === undefined ? [] : [r.track]))}
     {@const mine = editable(p)}
     {@const lost = rows.length - tracks.length}
-    {@const only = lost > 0 && sifted === id}
-    {@const part = finding || only}
-    {@const found = part ? rows.filter((r) => (!only || r.track === undefined) && (!finding || hasWords(words, named(r)))) : rows}
+    {@const doubts = causes(rows.filter((r) => why(r.entry) !== undefined).map((r) => r.entry.song))}
+    {@const only = sifted?.of === id && doubts.some((d) => d.cause === sifted?.why) ? sifted.why : undefined}
+    {@const part = finding || only !== undefined}
+    {@const found = part ? rows.filter((r) => (only === undefined || why(r.entry) === only) && (!finding || hasWords(words, named(r)))) : rows}
     {@const ordered = mine && !part && sorts.usual({ playlist: id })}
     {@const ids = tracks.map((t) => t.id)}
     <PageHead title={p.name}>
@@ -219,10 +224,14 @@
     </PageHead>
     {#if sharing.open === id}<Sharing {id} name={p.name} {members} close={() => { sharing.open = undefined; }} />{/if}
     {#if ruling.open === id && rules !== undefined && rules !== null}<Rules {id} {rules} close={() => { ruling.open = undefined; }} />{/if}
-    {#if rows.length >= LONG || part || (mine && rows.length > 1 && !sorts.usual({ playlist: id }))}
+    {#if rows.length >= LONG || part || doubts.length > 0 || (mine && rows.length > 1 && !sorts.usual({ playlist: id }))}
       <div class="order">
         {#if rows.length >= LONG || finding}<FindBox bind:words what="this playlist" />{/if}
-        {#if lost > 0 && (only || rows.length >= LONG)}<button type="button" class="quiet" aria-pressed={only} onclick={() => { sifted = only ? undefined : id; }}><Icon name={only ? "check" : "search"} />Only those not found</button>{/if}
+        {#each doubts as d (d.cause)}
+          <button type="button" class="quiet" aria-pressed={only === d.cause} title="Show only these" onclick={() => { sifted = only === d.cause ? undefined : { of: id, why: d.cause }; }}>
+            {#if only === d.cause}<Icon name="check" />{/if}{d.songs} {CAUSES[d.cause].all}
+          </button>
+        {/each}
         {#if mine && !sorts.usual({ playlist: id })}<button type="button" class="quiet" onclick={() => { notices.attempt(save(rows)); }}>Save this order</button>{/if}
       </div>
     {/if}

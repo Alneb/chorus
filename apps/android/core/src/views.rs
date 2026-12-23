@@ -182,6 +182,8 @@ pub struct Gap {
     pub artist: String,
     /// How many of [`Page::songs`] stand before it.
     pub at: u32,
+    /// Why it isn't found, in words.
+    pub why: String,
 }
 
 /// Something with songs, opened.

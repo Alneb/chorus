@@ -601,6 +601,5 @@ Rules:
 - A YouTube Music account can't be connected [G-188].
 - Purchases on Bandcamp can't be downloaded from the user's account [G-219].
 - Streamed songs that nobody kept are never cleaned up from the database [G-312].
-- Playlist songs that stay unrecognised aren't listed by cause [G-318].
 - A song whose service names no album is a single until an album that lists it is opened [G-362].
 - The terminal app has no Downloads screen [G-420].
