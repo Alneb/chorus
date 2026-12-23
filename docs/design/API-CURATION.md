@@ -32,7 +32,7 @@ for every stage/batch of a running scan, `null` when it ends. The playback link 
 ignores both (they are for curation screens).
 
 Every operation has an explicit, unique `operation_id` (main's `operation_ids_are_unique` test).
-Client-core has one typed method per route (`crates/chorus-client-core/src/api.rs`); the web
+Client-core has one typed method per route (`crates/chorus-client-core/src/api/curation.rs`); the web
 client is regenerated (`web/src/lib/api/schema.ts`).
 
 ## Decisions and why

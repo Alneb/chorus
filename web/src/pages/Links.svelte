@@ -139,7 +139,7 @@
 
 <HistoryHead page="links" />
 <!-- Not again when another state is opened: `show` reads that one. -->
-<Load load={() => untrack(load)}>
+<Load waiting="Loading…" load={() => untrack(load)}>
   <section>
     <h2>Songs you played elsewhere</h2>
     {#if progress !== undefined}

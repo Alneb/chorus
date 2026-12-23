@@ -24,6 +24,7 @@
   import KeySheet from "./lib/ui/KeySheet.svelte";
   import MenuHost from "./lib/ui/MenuHost.svelte";
   import CommandPalette from "./lib/ui/CommandPalette.svelte";
+  import { pageName } from "./lib/ui/pageName.svelte";
   import { palette } from "./lib/ui/palette.svelte";
   import NowPanel from "./lib/ui/NowPanel.svelte";
   import Alerts from "./lib/ui/Alerts.svelte";
@@ -127,6 +128,10 @@
       palette.open = !palette.open;
       return;
     }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing) {
+      if (notices.undo()) e.preventDefault();
+      return;
+    }
     if (palette.open || sheet.open || ask.question !== undefined || e.defaultPrevented) return;
     if (e.key === "Escape" && typing) on.blur();
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -145,7 +150,7 @@
 
 <svelte:window onkeydown={keys} onclick={router.follow} />
 <svelte:head>
-  <title>{player.playing && player.track !== undefined ? `${player.track.title} · ${player.track.artist}` : "chorus"}</title>
+  <title>{player.playing && player.track !== undefined ? `${player.track.title} · ${player.track.artist}` : pageName.text === "" ? "chorus" : `${pageName.text} · chorus`}</title>
 </svelte:head>
 
 <div class="shell" class:phone class:pane class:lines class:wide class:whole class:tinted={phone && playing} {@attach phone && playing && deep}>
@@ -196,6 +201,8 @@
     </div>
   {/if}
 </div>
+<!-- A page changes without a load, so a screen reader is told which one it is. -->
+<p class="spoken" aria-live="polite">{pageName.text}</p>
 <MenuHost />
 <CommandPalette />
 <KeySheet />
@@ -203,7 +210,7 @@
 <AddHost />
 <AppsHost />
 <Press />
-<div class="notice" role="status">{#if notices.text !== ""}<p>{notices.text}{#if notices.offer !== undefined}<button type="button" onclick={notices.accept}>{notices.offer.label}</button>{/if}</p>{/if}</div>
+<div class="notice" role="status">{#if notices.text !== ""}<p onpointerenter={notices.stay} onpointerleave={notices.go} onfocusin={notices.stay} onfocusout={notices.go}>{notices.text}{#if notices.offer !== undefined}<button type="button" onclick={notices.accept}>{notices.offer.label}</button>{/if}</p>{/if}</div>
 
 <style>
   .shell {
@@ -358,6 +365,13 @@
   }
   .lost a {
     text-decoration: underline;
+  }
+  .spoken {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
   .notice p {
     position: fixed;

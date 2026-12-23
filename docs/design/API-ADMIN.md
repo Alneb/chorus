@@ -1,6 +1,6 @@
 # API: accounts, devices, sinks, imports and admin (A6)
 
-The routes that make every `chorusd` account, device, sink and import command reachable over `/api` (the owner's rule: "you need to expose everything; the command line is just testing and one-time events"). Checklist: the table "Every `chorusd` command has a route" in [API-SURFACE.md](../history/API-SURFACE.md). Code: `crates/chorus-api/src/{accounts,sinks,imports,ports,store_call}.rs`, DTOs in `crates/chorus-wire/src/{accounts,sinks,imports}.rs`, the binary's half in `crates/chorus-server/src/api_ports.rs`, client methods in `crates/chorus-client-core/src/api.rs`. Tests: `crates/chorus-api/tests/{accounts,admin}.rs`.
+The routes that make every `chorusd` account, device, sink and import command reachable over `/api` (the owner's rule: "you need to expose everything; the command line is just testing and one-time events"). Checklist: the table "Every `chorusd` command has a route" in [API-SURFACE.md](../history/API-SURFACE.md). Code: `crates/chorus-api/src/{accounts,sinks,imports,ports,store_call}.rs`, DTOs in `crates/chorus-wire/src/{accounts,sinks,imports}.rs`, the binary's half in `crates/chorus-server/src/api_ports.rs`, client methods in `crates/chorus-client-core/src/api/`. Tests: `crates/chorus-api/tests/{accounts,admin}.rs`.
 
 ## Routes
 

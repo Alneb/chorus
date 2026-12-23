@@ -264,7 +264,7 @@
     {/snippet}
   </Load>
 {/if}
-<Load on={`${changes.history} ${order.by} ${String(order.reversed)} ${sought}`} load={read}>
+<Load waiting="Loading…" on={`${changes.history} ${order.by} ${String(order.reversed)} ${sought}`} load={read}>
   {#snippet children({ having: q, newest })}
     <!-- Days with their songs; anything else is one list, each row with its day. -->
     {@const byDay = byTime && q === ""}

@@ -1,0 +1,40 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH keyed AS MATERIALIZED (\n                   SELECT messy_key, count(*) AS plays, max(listened_at) AS last FROM listen WHERE user_id = ?1 GROUP BY messy_key)\n               SELECT k.recording_id AS \"id!: i64\", sum(l.plays) AS \"plays!: i64\", max(l.last) AS \"last!: i64\"\n               FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key GROUP BY k.recording_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen_link",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "plays!: i64",
+        "ordinal": 1,
+        "type_info": "Float",
+        "origin": "Expression"
+      },
+      {
+        "name": "last!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "2580d85952a52d14690717505442cee37ed7411b4436c997a3d0cdb40099072f"
+}

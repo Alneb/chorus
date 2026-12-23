@@ -1,17 +1,15 @@
 <script lang="ts">
   import { playlists, search } from "../lib/data";
-  import { count } from "../lib/format";
   import { offline } from "../lib/offline.svelte";
   import { player } from "../lib/player";
   import { prefs } from "../lib/prefs.svelte";
   import { arrangedFor, namedLists } from "../lib/search";
-  import { href } from "../lib/router.svelte";
   import { standing } from "../lib/standing.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
   import FoundOne from "../lib/ui/FoundOne.svelte";
   import OwnedOnly from "../lib/ui/OwnedOnly.svelte";
   import Load from "../lib/ui/Load.svelte";
-  import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
+  import PlaylistCard from "../lib/ui/PlaylistCard.svelte";
   import { searched } from "../lib/ui/searched.svelte";
   import SearchedLately from "../lib/ui/SearchedLately.svelte";
   import SearchBox from "../lib/ui/SearchBox.svelte";
@@ -77,10 +75,8 @@
         {#if lists.length > 0}
           <section>
             <h2>Playlists</h2>
-            <div class="artists lists">
-              {#each lists.slice(0, 12) as p (p.id)}
-                <a href={href({ page: "playlist", id: p.id })}><PlaylistPicture of={p} name={p.name} size={138} /><b class="cut">{p.name}</b><small class="cut">{count(p.entries, "song")}</small></a>
-              {/each}
+            <div class="artists">
+              {#each lists.slice(0, 12) as p (p.id)}<PlaylistCard playlist={p} size={138} />{/each}
             </div>
           </section>
         {/if}
@@ -138,16 +134,6 @@
     overflow-x: auto;
     padding: 2px 28px 10px;
     scrollbar-width: none;
-  }
-  .lists a {
-    display: grid;
-    min-width: 0;
-  }
-  .lists b {
-    margin-top: 8px;
-  }
-  .lists small {
-    color: var(--ink-soft);
   }
   .else {
     min-width: 0;

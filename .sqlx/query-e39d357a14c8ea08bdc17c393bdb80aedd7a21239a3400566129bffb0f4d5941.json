@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: i64\", recording_id FROM playlist_entry WHERE playlist_id = ? ORDER BY sort_key, id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "recording_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "e39d357a14c8ea08bdc17c393bdb80aedd7a21239a3400566129bffb0f4d5941"
+}

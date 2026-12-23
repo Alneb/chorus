@@ -212,7 +212,8 @@ server asks about these artists. Once a day it also asks for the list of everyth
 **Artists' photos and texts are on by default**, from Wikimedia (Wikidata, Wikipedia, Commons). It is
 sent the ids of the Wikidata items MusicBrainz names; for an artist MusicBrainz doesn't name yet, the
 artist's name and up to three of their album titles from your library; then the article's title and the
-picture's file name. `--wikidata false` (`CHORUS_WIKIDATA=false`) turns it off. `--info-languages en,es`
+picture's file name. The page of an artist or album you don't have shows such a text too: MusicBrainz is
+then sent the page's address, or the artist's name with up to three album titles of the page. `--wikidata false` (`CHORUS_WIKIDATA=false`) turns it off. `--info-languages en,es`
 (`CHORUS_INFO_LANGUAGES`) sets the languages of the texts.
 
 Two more sources can fill in covers and portraits. Both are off by default, because

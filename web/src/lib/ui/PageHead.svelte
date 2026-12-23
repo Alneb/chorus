@@ -6,6 +6,7 @@
   // 2026-12-16; Spotify's): the words are for screen readers. A phone has them in one row, Play at its end.
   import type { Snippet } from "svelte";
   import Latin from "./Latin.svelte";
+  import { pageName } from "./pageName.svelte";
   import { tint } from "./tint.svelte";
   interface Props {
     title: string;
@@ -22,7 +23,7 @@
 <header class:bare={picture === undefined} class:tinted={cover !== undefined} {@attach cover !== undefined && tint(() => cover)}>
   {#if picture !== undefined}<div class="picture">{@render picture()}</div>{/if}
   <div class="text">
-    <h1 class:long={title.length > 26}>{title}<Latin text={title} line /></h1>
+    <h1 {@attach pageName.is(title)} class:long={title.length > 26}>{title}<Latin text={title} line /></h1>
     {@render children?.()}
     {#if acts !== undefined || views !== undefined}
       <div class="acts">

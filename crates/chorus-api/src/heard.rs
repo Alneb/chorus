@@ -8,8 +8,8 @@ use chorus_domain::id::{ArtistUid, RecordingUid, UserId};
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::model::{
-    AlbumRow, ArtistRow, Heard, HeardOrder, HeardQuery, ListenStats as Summed, PlayedOf, RecapQuery, StatsQuery,
-    StatsStep as Step, TrackRow,
+    AlbumRow, ArtistRow, Heard, HeardFamily, HeardOrder, HeardQuery, ListenStats as Summed, PlayedOf, RecapQuery,
+    StatsQuery, StatsStep as Step, TrackRow,
 };
 use chorus_wire::plays::{
     HeardAlbum, HeardArtist, HeardSong, ListenRecap, ListenStats, ListenStreak, PlayedOut, SongPlays, StatsPoint,
@@ -50,6 +50,9 @@ pub struct HeardParams {
     /// `false`: only songs the library has no file of, what one plays and doesn't own; `true`: only
     /// those it has. For songs and albums; a guest is told nothing about it.
     pub owned: Option<bool>,
+    /// Artists only: bands that share a member, and their members, count as one (default: each on their own).
+    #[serde(default)]
+    pub families: bool,
     /// Default 50, at most 500.
     pub limit: Option<u32>,
     #[serde(default)]
@@ -97,7 +100,7 @@ fn heard_song(state: &ApiState, urls: &Urls, h: &Heard<TrackRow>) -> HeardSong {
 }
 
 fn heard_artist(state: &ApiState, urls: &Urls, h: &Heard<ArtistRow>) -> HeardArtist {
-    HeardArtist { artist: artist_dto(state, urls, &h.item), plays: h.plays, last_at: h.last }
+    HeardArtist { artist: artist_dto(state, urls, &h.item), plays: h.plays, last_at: h.last, with: Vec::new() }
 }
 
 /// The songs the user played, the last or the most played first.
@@ -140,8 +143,13 @@ pub async fn heard_artists(
         return Err(ApiError::Invalid("skips are counted per song and album".to_owned()));
     }
     let user = auth.principal.user().id;
-    let rows = state.svc().per_user().heard_artists(user, p.query()).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
+    if p.families {
+        let rows = state.svc().per_user().heard_families(user, p.query()).await.map_err(|e| store_err(&e))?;
+        let family = |f: HeardFamily| HeardArtist { with: f.with, ..heard_artist(&state, &urls, &f.heard) };
+        return Ok(Json(rows.into_iter().map(family).collect()));
+    }
+    let rows = state.svc().per_user().heard_artists(user, p.query()).await.map_err(|e| store_err(&e))?;
     Ok(Json(rows.iter().map(|h| heard_artist(&state, &urls, h)).collect()))
 }
 

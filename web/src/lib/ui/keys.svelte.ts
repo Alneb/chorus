@@ -71,6 +71,7 @@ export const KEYS: readonly Key[] = [
 export const OTHERS: readonly (readonly [string, readonly (readonly [string, string])[]])[] = [
   ["Find", [["/", "Search"], ["Ctrl K", "Do something by its name"]]],
   ["In a list of songs", [["↑ ↓", "Move"], ["Enter", "Play"], ["Shift ↑ ↓", "Pick several"], ["Ctrl A", "Pick all"], ["Ctrl C, Ctrl V", "Copy to a playlist"], ["Delete", "Take out"], ["Esc", "Let go"]]],
+  ["Anywhere", [["Ctrl Z", "Undo what was just done"]]],
   ["In the next songs", [["Alt ↑ ↓", "Move what is picked"]]],
 ];
 

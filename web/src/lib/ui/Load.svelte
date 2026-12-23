@@ -4,7 +4,7 @@
   import { untrack, type Snippet } from "svelte";
   import { messageOf } from "../data";
   import { live } from "../live.svelte";
-  /** `waiting`: said for an answer that takes seconds; a quick one needs no words. `meanwhile`: shown until then.
+  /** `waiting`: said when the answer takes longer than a moment. `meanwhile`: shown until then.
       `last`: what this device was told the last time, shown until the answer is here.
       `still`: what was shown from the last time stays for this visit when the answer is another: a page
       doesn't rearrange itself under a reader. The new one is there the next time.
@@ -84,6 +84,12 @@
   .waiting {
     padding: 14px 28px;
     color: var(--ink-soft);
+    animation: late 0s 0.5s both;
+  }
+  @keyframes late {
+    from {
+      opacity: 0;
+    }
   }
   .failed {
     display: grid;

@@ -21,7 +21,7 @@ guest and compares what isn't 403 with the list below.
 | Area | Operations | What a guest gets |
 |---|---|---|
 | Account | `me`, `my_settings`, devices, password, pairing, log-out | their own, as now |
-| Finding | `discover_search`, `discover_find`, `discover_album`, `discover_artist`, `discover_artist_songs` | what the providers say, **without** the "you have it" marks and without library rows; an address inside the library answers 404 |
+| Finding | `discover_search`, `discover_find`, `discover_album`, `discover_artist`, `discover_artist_songs`, `discover_artist_info`, `discover_album_info` | what the providers say, **without** the "you have it" marks and without library rows; an address inside the library answers 404 |
 | Playing | `discover_materialise`, `stream`, `streams`, `track_look_up`, `track_skips`, `track_waveform`, covers | a stream, never a file (below); a waveform is empty, since only files are measured |
 | Their things | playlists and folders, queue, loves, history, play events | their own rows, as now |
 | Songs by id | `track`, `list_recording_lyrics`, `fetch_recording_lyrics` | only songs they reached themselves (below); lyrics only from the providers, never from the owner's files or corrections |

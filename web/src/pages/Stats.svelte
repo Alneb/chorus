@@ -21,7 +21,10 @@
   const songs = async (query: { by: "most" | "skipped"; days?: number; limit: number; owned?: boolean }): Promise<Schemas["HeardSong"][]> =>
     must(await api.GET("/api/listens/songs", { params: { query } }));
 
-  const artists = async (d: number | undefined): Promise<Schemas["HeardArtist"][]> => must(await api.GET("/api/listens/artists", most(d)));
+  const artists = async (d: number | undefined): Promise<Schemas["HeardArtist"][]> => must(await api.GET("/api/listens/artists", { params: { query: { ...most(d).params.query, families } } }));
+
+  /** Bands that share a member, and their members, counted as one. */
+  let families = $state(false);
 
   const inMonths = (s: Stats): boolean => s.step === "month";
   const dated = (s: Stats): Bar[] => s.over_time.map((p) => {
@@ -49,6 +52,7 @@
   {@const top = rows[0]?.plays ?? 1}
   <section>
     <h2>{title}</h2>
+    {#if round}<label class="soft"><input type="checkbox" bind:checked={families} /> Bands with the same members together</label>{/if}
     <ol>
       {#each rows as r (r.id)}
         <li class="row"><span class="pic"><Cover url={r.cover} name={r.name} size={40} {round} /></span><a class="cut" href={r.to}><b>{r.name}</b>{#if r.by !== ""}<small>{` · ${r.by}`}</small>{/if}</a><small>{r.plays.toLocaleString()}</small><span class="share" style:width="{String((100 * r.plays) / top)}%"></span></li>
@@ -62,7 +66,7 @@
   {#each TIMES as [d, name] (name)}<button type="button" class="quiet small" aria-pressed={days === d} onclick={() => { days = d; }}>{name}</button>{/each}
   <a class="quiet small recap" href="/recap">Your {String(new Date().getFullYear())}</a>
 </div>
-  <Load on={changes.history} load={of(days)}>
+  <Load waiting="Loading…" on={changes.history} load={of(days)}>
     {#snippet children(s)}
       {#if s.listens === 0}<p class="empty">Nothing was played then.</p>{:else}
       <dl>
@@ -78,7 +82,7 @@
     {/snippet}
   </Load>
   <div class="tops">
-    <Load on={changes.history} load={() => artists(days)}>{#snippet children(all)}{@render ranked("Artists", all.map((h) => ({ id: h.artist.id, to: href({ page: "artist", id: h.artist.id }), name: h.artist.name, by: "", plays: h.plays, cover: h.artist.picture_url })), true)}{/snippet}</Load>
+    <Load on={changes.history} load={() => artists(days)}>{#snippet children(all)}{@render ranked("Artists", all.map((h) => ({ id: h.artist.id, to: href({ page: "artist", id: h.artist.id }), name: h.artist.name, by: h.with === undefined || h.with.length === 0 ? "" : `with ${h.with.join(", ")}`, plays: h.plays, cover: h.artist.picture_url })), true)}{/snippet}</Load>
     <Load on={changes.history} load={async () => must(await api.GET("/api/listens/albums", most(days)))}>{#snippet children(all)}{@render ranked("Albums", all.map((h) => ({ id: h.album.id, to: href({ page: "album", id: h.album.id }), name: h.album.name, by: h.album.artist ?? "", plays: h.plays, cover: h.album.cover_url })))}{/snippet}</Load>
     {#each [["Songs", {}], ["Played, but not in the library", { owned: false }], ["Skipped the most", { by: "skipped" }]] as const as [title, which] (title)}
       <Load on={changes.history} load={() => songs({ ...most(days).params.query, ...which })}>{#snippet children(all)}{@render ranked(title, all.map((h) => ({ id: h.track.id, to: href({ page: "song", id: h.track.recording }), name: h.track.title, by: h.track.artist, plays: h.plays, cover: h.track.cover_url })))}{/snippet}</Load>

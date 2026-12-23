@@ -3,6 +3,8 @@
 use chorus_domain::source::Source;
 use serde::{Deserialize, Serialize};
 
+use crate::whole::CreditedArtistDto;
+
 /// What the metadata sources say about an artist or album beyond its facts. Every part may be
 /// missing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,6 +17,13 @@ pub struct InfoDto {
     pub links: Vec<WebLinkDto>,
     /// An artist's portrait (an album has its cover).
     pub picture: Option<PictureDto>,
+    /// The members of a band the library doesn't have, each with their page. Empty for the library's own
+    /// (its profile has them).
+    #[serde(default)]
+    pub members: Vec<CreditedArtistDto>,
+    /// The bands of an artist the library doesn't have.
+    #[serde(default)]
+    pub member_of: Vec<CreditedArtistDto>,
 }
 
 /// A text to show with its source, page and licence.

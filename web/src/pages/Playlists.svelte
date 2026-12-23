@@ -5,13 +5,13 @@
   import { notices } from "../lib/notices.svelte";
   import { deletedImports, eraseFolder, foldersIn, listsWithin, newFolder, pathTo, renameFolder, restore, type Folder } from "../lib/playlists";
   import { href, router } from "../lib/router.svelte";
-  import { choosePlaylistKind, NEW_LISTS, openMenu } from "../lib/ui/actions";
+  import { choosePlaylistKind, NEW_LISTS } from "../lib/ui/actions";
   import { ask } from "../lib/ui/ask.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
   import { menu } from "../lib/ui/menu.svelte";
-  import PlaylistPicture from "../lib/ui/PlaylistPicture.svelte";
+  import PlaylistCard from "../lib/ui/PlaylistCard.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import { playlistKeys, sorts } from "../lib/ui/sorting.svelte";
   import { standing } from "../lib/standing.svelte";
@@ -76,12 +76,7 @@
 
 {#snippet cards(lists: readonly Playlist[])}
   <div class="grid">
-    {#each sorts.arrange("playlists", lists, playlistKeys) as p (p.id)}
-      <a href={href({ page: "playlist", id: p.id })} oncontextmenu={(e) => { openMenu(e, { kind: "playlist", playlist: p }); }}>
-        <PlaylistPicture of={p} name={p.name} size={180} />
-        <b class="cut">{p.name}</b><small class="cut">{count(p.entries, "song")}{p.access === "owner" ? "" : ` · by ${p.owner}`}</small>
-      </a>
-    {/each}
+    {#each sorts.arrange("playlists", lists, playlistKeys) as p (p.id)}<PlaylistCard playlist={p} />{/each}
   </div>
 {/snippet}
 
@@ -109,7 +104,7 @@
     {#if inner.length > 0}
       <ul class="folders">
         {#each inner as f (f.id)}
-          <li><a href={href({ page: "folder", id: f.id })}><Icon name="folder" /><span><b class="cut">{f.name}</b><small>{count(listsWithin(all.folders, all.playlists, f.id).length, "playlist")}</small></span></a>
+          <li oncontextmenu={(e) => { more(e, f); }}><a href={href({ page: "folder", id: f.id })}><Icon name="folder" /><span><b class="cut">{f.name}</b><small>{count(listsWithin(all.folders, all.playlists, f.id).length, "playlist")}</small></span></a>
             <button type="button" class="round" aria-label="More about {f.name}" onclick={(e) => { more(e, f); }}><Icon name="more" /></button></li>
         {/each}
       </ul>
@@ -147,9 +142,6 @@
     flex: 1;
     min-width: 0;
     max-width: 340px;
-  }
-  b {
-    margin-top: 9px;
   }
   nav {
     display: flex;
@@ -214,7 +206,6 @@
   }
   li b {
     flex: 1;
-    margin: 0;
   }
   .narrow {
     display: none;

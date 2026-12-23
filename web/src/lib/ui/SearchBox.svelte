@@ -1,12 +1,13 @@
 <script lang="ts">
   // Never takes the keyboard by itself: `/` or a click does (owner's rule, G-316).
   import Icon from "./Icon.svelte";
+  import { pageName } from "./pageName.svelte";
   import { words } from "./words.svelte";
   const { title, hint }: { title: string; hint: string } = $props();
 </script>
 
 <header>
-  <h1>{title}</h1>
+  <h1 {@attach pageName.is(title)}>{title}</h1>
   <label>
     <Icon name="search" />
     <input type="search" data-search value={words.text} placeholder={hint} aria-label={title} autocomplete="off" spellcheck="false" oninput={(e) => { words.type(e.currentTarget.value); }} />
