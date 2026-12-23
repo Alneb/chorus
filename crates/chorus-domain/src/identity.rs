@@ -50,7 +50,11 @@
 //! ones never do; otherwise the album artists and title cores must agree, and then shared
 //! recordings or an edition word merge. Another version ("(Live)", "(… Remix)", "(Taylor's Version)")
 //! without either is another album. Two plain equal titles go to review ("Peter Gabriel" is four
-//! different albums).
+//! different albums), and so does an album called like its artist beside a "(Deluxe Edition)" of it: such
+//! a name says only who plays, never which album it is (owner, 2026-12-23: two albums of a band, both
+//! called like the band, stood as one). A stream whose service named no album is filed as a single called
+//! like the song. That is no album: unless it is about as long as a song of the other, where it may be
+//! that song, nobody is asked about it.
 
 use serde::{Deserialize, Serialize};
 
@@ -67,7 +71,7 @@ pub const SAME_PLACE_MS: u64 = 15_000;
 
 /// Which version of these rules produced a confidence (stored with every decision, so the
 /// learned scorer of M5 can tell its training data apart).
-pub const SCORER: &str = "rules-v4";
+pub const SCORER: &str = "rules-v5";
 
 /// Why two things are thought to be one (stored as JSON in `event.evidence`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -456,6 +460,17 @@ pub struct GroupFacts {
     pub title: Title,
     /// Every recording on any of its releases, sorted.
     pub recordings: Vec<i64>,
+    /// The lengths of those recordings; `None` where one isn't known.
+    pub lengths_ms: Vec<Option<u64>>,
+    /// Called like its artist.
+    pub self_titled: bool,
+    /// Made up for a stream whose service named no album: a single called like the song.
+    pub stand_in: bool,
+}
+
+/// Whether one of `a`'s songs is about as long as one of `b`'s, or may be.
+fn songs_of_a_length(a: &GroupFacts, b: &GroupFacts) -> bool {
+    a.lengths_ms.iter().any(|x| b.lengths_ms.iter().any(|y| delta(*x, *y).is_none_or(|d| d <= REVIEW_LENGTH_MS)))
 }
 
 /// Are these two release groups one album? (Rules in the module docs.)
@@ -476,6 +491,15 @@ pub fn judge_groups(a: &GroupFacts, b: &GroupFacts) -> (Verdict, Vec<Evidence>) 
     if common > 0 {
         return (Verdict::Merge { confidence: 0.95 }, vec![text, Evidence::SharedRecordings { count: common }]);
     }
+    by_album_name(a, b, text)
+}
+
+/// Two albums of one artist and name without a song in common.
+fn by_album_name(a: &GroupFacts, b: &GroupFacts, text: Evidence) -> (Verdict, Vec<Evidence>) {
+    let stand_in = [a, b].iter().any(|g| g.stand_in && g.mbid.is_none());
+    if stand_in && !songs_of_a_length(a, b) {
+        return (Verdict::Distinct, Vec::new());
+    }
     let (one, other) = (a.title.version(), b.title.version());
     let live = [one, other].contains(&RecordingVersion::Live);
     let edition = a.title.has_edition_word() || b.title.has_edition_word();
@@ -483,7 +507,7 @@ pub fn judge_groups(a: &GroupFacts, b: &GroupFacts) -> (Verdict, Vec<Evidence>) 
         // "Radical Action … (Live)" beside the studio album: only shared recordings would say so.
         return (Verdict::Distinct, Vec::new());
     }
-    if edition {
+    if edition && !a.self_titled && !stand_in {
         return (Verdict::Merge { confidence: 0.85 }, vec![text, Evidence::EditionWord]);
     }
     (Verdict::Review { confidence: 0.5 }, vec![text])
@@ -793,7 +817,54 @@ mod tests {
     }
 
     fn group(title: &str, recordings: &[i64]) -> GroupFacts {
-        GroupFacts { mbid: None, artists: vec![1], title: Title::parse(title), recordings: recordings.to_vec() }
+        GroupFacts {
+            mbid: None,
+            artists: vec![1],
+            title: Title::parse(title),
+            recordings: recordings.to_vec(),
+            lengths_ms: vec![Some(200_000); recordings.len()],
+            self_titled: false,
+            stand_in: false,
+        }
+    }
+
+    /// The name of a self-titled album is only the band's: another album of it may be "the deluxe edition".
+    #[test]
+    fn an_album_called_like_its_artist_needs_more_than_its_name() {
+        let own = |title: &str, songs: &[i64]| GroupFacts { self_titled: true, ..group(title, songs) };
+        let (first, deluxe) = (own("The Lanterns", &[1, 2]), own("The Lanterns (Deluxe Edition)", &[3, 4]));
+        assert!(matches!(judge_groups(&first, &deluxe).0, Verdict::Review { .. }));
+        assert!(matches!(judge_groups(&deluxe, &first).0, Verdict::Review { .. }));
+        let shares = own("The Lanterns (Deluxe Edition)", &[2, 3]);
+        assert!(matches!(judge_groups(&first, &shares).0, Verdict::Merge { .. }), "a song in common");
+        let known = |g: &GroupFacts| GroupFacts { mbid: Some("m".into()), ..g.clone() };
+        assert!(matches!(judge_groups(&known(&first), &known(&deluxe)).0, Verdict::Merge { .. }), "one record");
+    }
+
+    /// The inbox of 2026-12-23: 29 questions, 20 of them an upload beside the album or single of its name.
+    #[test]
+    fn an_upload_filed_alone_is_no_album_to_ask_about() {
+        let long = |g: GroupFacts, ms: Option<u64>| GroupFacts { lengths_ms: vec![ms], ..g };
+        let upload = |title: &str, ms| GroupFacts { stand_in: true, ..long(group(title, &[9]), ms) };
+        let album = GroupFacts { mbid: Some("m".into()), ..long(group("Paper Moon", &[1]), Some(240_000)) };
+        let judge = |a: &GroupFacts, b: &GroupFacts| {
+            let one = judge_groups(a, b).0;
+            assert_eq!(one, judge_groups(b, a).0, "symmetric");
+            one
+        };
+        assert_eq!(judge(&album, &upload("Paper Moon", Some(169_000))), Verdict::Distinct);
+        assert_eq!(judge(&album, &upload("Paper Moon (Deluxe Edition)", Some(169_000))), Verdict::Distinct);
+        // It may be the album's song under another credit: a person tells.
+        assert!(matches!(judge(&album, &upload("Paper Moon", Some(241_000))), Verdict::Review { .. }));
+        assert!(matches!(judge(&album, &upload("Paper Moon", None)), Verdict::Review { .. }));
+        let edition = upload("Paper Moon (Deluxe Edition)", Some(241_000));
+        assert!(matches!(judge(&album, &edition), Verdict::Review { .. }), "its word makes it no edition");
+        // The same song after all: one recording.
+        let same = GroupFacts { recordings: vec![1], ..upload("Paper Moon", Some(240_000)) };
+        assert!(matches!(judge(&album, &same), Verdict::Merge { .. }));
+        // An album of its own is asked about as ever.
+        let other = long(group("Paper Moon", &[5]), Some(169_000));
+        assert!(matches!(judge(&album, &other), Verdict::Review { .. }));
     }
 
     #[test]

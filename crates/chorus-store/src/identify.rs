@@ -22,7 +22,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chorus_domain::curation::ReviewKind;
 use chorus_domain::release::{PrimaryType, SecondaryType};
-use chorus_domain::title::{Title, album_key, mentions_remaster};
+use chorus_domain::title::{Title, album_key, is_self_titled, mentions_remaster};
 use chorus_metadata::rules::{
     self as identity, AlbumSays, Evidence, GroupFacts, HeardOn, Placement, RecordingFacts, Verdict,
 };
@@ -210,10 +210,37 @@ async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Read<Recording
     Ok(Read { cands, judging })
 }
 
+/// What tells whether an album's name says enough: its songs' lengths, its artist's name, and whether it was
+/// only made up for a stream that named no album (its type is then said by no source).
+#[derive(sqlx::FromRow)]
+struct AlbumKind {
+    id: i64,
+    artist: Option<String>,
+    stand_in: bool,
+    lengths: String,
+}
+
+async fn album_kinds(conn: &mut SqliteConnection) -> Result<HashMap<i64, AlbumKind>> {
+    let rows: Vec<AlbumKind> = sqlx::query_as(
+        "SELECT g.id,
+                (SELECT p.credited_as FROM artist_credit_part p WHERE p.credit_id = g.credit_id AND p.position = 0) AS artist,
+                ifnull(g.primary_type, '') = 'single' AND g.mbid IS NULL
+                  AND json_extract(g.sources, '$.primary_type') IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM release o WHERE o.release_group_id = g.id AND o.owned = 1) AS stand_in,
+                (SELECT json_group_array(rec.duration_ms) FROM release r JOIN track t ON t.release_id = r.id
+                   JOIN recording rec ON rec.id = t.recording_id WHERE r.release_group_id = g.id) AS lengths
+         FROM release_group g",
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|k| (k.id, k)).collect())
+}
+
 /// Every album, judged against those it may be an edition of.
 async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<GroupFacts>> {
     // An album found to be one another row already stands for has no id of its own, only the link.
     let linked: HashMap<i64, String> = linked_mbids(&mut *conn, "release_group").await?.into_iter().collect();
+    let kinds = album_kinds(&mut *conn).await?;
     let rows = sqlx::query!(
             r#"SELECT g.id AS "id!: i64", g.uuid AS "uuid!: String", g.mbid,
                       (SELECT a.text FROM release r JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1
@@ -227,15 +254,23 @@ async fn groups_judged(conn: &mut SqliteConnection) -> Result<Read<GroupFacts>> 
         .await?;
     let cands: Vec<Candidate<GroupFacts>> = rows
         .into_iter()
-        .map(|r| Candidate {
-            id: r.id,
-            uuid: r.uuid,
-            facts: GroupFacts {
-                mbid: r.mbid.or_else(|| linked.get(&r.id).cloned()),
-                artists: ids(&r.artists),
-                title: Title::parse(r.title.as_deref().unwrap_or_default()),
-                recordings: ids(&r.recordings),
-            },
+        .map(|r| {
+            let title = Title::parse(r.title.as_deref().unwrap_or_default());
+            let kind = kinds.get(&r.id);
+            let artist = kind.and_then(|k| k.artist.as_deref()).unwrap_or_default();
+            Candidate {
+                id: r.id,
+                uuid: r.uuid,
+                facts: GroupFacts {
+                    mbid: r.mbid.or_else(|| linked.get(&r.id).cloned()),
+                    artists: ids(&r.artists),
+                    recordings: ids(&r.recordings),
+                    lengths_ms: kind.and_then(|k| serde_json::from_str(&k.lengths).ok()).unwrap_or_default(),
+                    self_titled: is_self_titled(title.core(), artist),
+                    stand_in: kind.is_some_and(|k| k.stand_in),
+                    title,
+                },
+            }
         })
         .collect();
     let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
@@ -854,5 +889,31 @@ pub(crate) mod tests {
         add_file(&store, &b).await;
         let r = identify(&store).await;
         assert_eq!((r.recordings_merged, r.reviews_opened), (0, 0), "{r:?}");
+    }
+
+    /// An upload filed as a single called like the owned album of its artist, too long or short to be a song
+    /// of it, is not asked about; one as long as the album's song is.
+    #[tokio::test]
+    async fn an_upload_called_like_an_album_is_asked_about_only_when_it_may_be_its_song() {
+        use chorus_domain::stream::{ProviderId, StreamRef};
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("a/1.opus", "Paper Moon", "Harbour", 240_000)).await;
+        let upload = |id: &str, ms| crate::NewStream {
+            stream: StreamRef::parse(ProviderId::SoundCloud, id).unwrap(),
+            title: "Paper Moon".into(),
+            artists: vec![artist("Kate Bush")],
+            album: None,
+            year: None,
+            duration: Some(DurationMs(ms)),
+            place: crate::TrackPlace::default(),
+        };
+        for (id, ms, asked) in [("132761225", 169_000, 0), ("132761226", 241_000, 1)] {
+            let mut tx = store.write().await.unwrap();
+            tx.materialise_stream(&upload(id, ms)).await.unwrap();
+            tx.commit().await.unwrap();
+            identify(&store).await;
+            let open = "SELECT COUNT(*) FROM review_item WHERE state = 'open' AND kind = 'group_editions'";
+            assert_eq!(count(&store, open).await, asked, "{ms}");
+        }
     }
 }
