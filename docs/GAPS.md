@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 32 | 17 | 12 | 61 |
 | C: TUI (rest of M3) | 49 | 12 | 8 | 69 |
 | D: web (M6) | 45 | 5 | 3 | 53 |
-| E: clean and complete (M4 + M5) | 25 | 19 | 16 | 60 |
+| E: clean and complete (M4 + M5) | 26 | 18 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 13 | 10 | 25 | 48 |
-| **all** | 227 | 72 | 64 | 363 |
+| **all** | 228 | 71 | 64 | 363 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 4 | 7 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
-| M4 | 27 | 11 | 8 | 46 |
+| M4 | 28 | 10 | 8 | 46 |
 | M5 | 4 | 10 | 7 | 21 |
 | M6 | 40 | 5 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -310,7 +310,7 @@ would belong to.
 | G-244 | done | M1 | A | Subsonic non-ID3 forms: `getAlbumList`, `search`, `search2`, served by the ID3 handlers (owner's inventory request, 2026-12-11) (built in session 016: albums as directories, `search` over songs; `tests/it/http.rs` the_non_id3_forms_list_albums_as_directories) | [18-inventory](research/18-feature-inventory.md) |
 | G-245 | done | M4 | E | Genre browsing: a native genre list and songs by genre, Subsonic `getGenres`/`getSongsByGenre` (needs the genres of G-057) (owner's inventory request, 2026-12-11) **Built (session 017):** `crates/chorus-store/src/genre.rs`, `/api/genres*`, Subsonic `getGenres`/`getSongsByGenre`/`byGenre` and the `getRandomSongs` genre, client-core `genres.rs`, TUI `g e`; tests `genres_list_their_songs_and_albums`, `a_genre_lists_its_songs_and_albums` | [18-inventory](research/18-feature-inventory.md) |
 | G-246 | done | M1 | A | Random songs: Subsonic `getRandomSongs` (size, genre, year, folder filters) and its native operation, over the shuffle functions of G-150 (owner's inventory request, 2026-12-11) **Built (session 016):** `chorus_domain::shuffle::mix`, `Store::mix_candidates`, `Library::mix` (the user's shuffler; owner: genre is a clear error until G-057), `getRandomSongs` and `GET /api/library/random-tracks`; client-core/TUI/web are G-259/G-200 | [18-inventory](research/18-feature-inventory.md) |
-| G-247 | partial | M4 | E | Artist and album info: biography, images, MusicBrainz/Wikidata links, similar artists; native API, Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)`, TUI and web pages (owner's inventory request, 2026-12-11) Written in session 017, not compiled yet: texts, links, portraits, native API, Subsonic, client-core and TUI (tests `an_item_leads_to_its_article_and_portrait`, `artist_and_album_info_answer_for_any_id`). The web pages have them (G-200: `lib/ui/About.svelte`, related artists). Left: similar artists in Subsonic's `getArtistInfo(2)`, now that G-181 keeps them | [18-inventory](research/18-feature-inventory.md) |
+| G-247 | done | M4 | E | Artist and album info: biography, images, MusicBrainz/Wikidata links, similar artists; native API, Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)`, TUI and web pages (owner's inventory request, 2026-12-11) Written in session 017, not compiled yet: texts, links, portraits, native API, Subsonic, client-core and TUI (tests `an_item_leads_to_its_article_and_portrait`, `artist_and_album_info_answer_for_any_id`). The web pages have them (G-200: `lib/ui/About.svelte`, related artists). Similar artists in Subsonic's `getArtistInfo(2)` (2026-12-23) | [18-inventory](research/18-feature-inventory.md) |
 | G-248 | partial | M9 | F | Top and similar songs: `getTopSongs` (from listens and ListenBrainz popularity), `getSimilarSongs(2)` and a native radio from a song or artist (instant mix), over the artist graph of G-181 (owner's inventory request, 2026-12-11) **Built (2026-12-22):** `chorus-services` `around.rs` (a mix around a song, album, artist or genre: own artist, related artists, genre), `GET /api/library/mix-around`, Subsonic `getSimilarSongs(2)` and `getTopSongs` (the user's own plays), Jellyfin `InstantMix`; "Start a mix" in the web and Android menus; tests `similar_and_top_songs_answer`, `a_mix_draws_from_every_pool_and_fills_up_from_what_is_left`. The terminal app's `g M`. Left: ListenBrainz popularity for an artist never played | [18-inventory](research/18-feature-inventory.md) |
 | G-249 | done | M1 | F | Now playing: Subsonic `getNowPlaying` and `reportPlayback` (the Playback Report extension) mapped onto the devices' play reports; one user today, so low (owner's inventory request, 2026-12-11) **Done (2026-12-22):** the caller's own song, with its state and position when the app reports them; the reports are read by the same rules as a Jellyfin app's; jsonp answers too | [18-inventory](research/18-feature-inventory.md) |
 | G-250 | done | M1 | A | Subsonic user calls: `getUser` (clients read their roles on start), then `getUsers`/`createUser`/`updateUser`/`deleteUser`/`changePassword` mapped onto the admin and account API (owner's inventory request, 2026-12-11) **Built (session 015):** `getUser` for the caller's own user, roles = the device's scopes (`crates/chorus-subsonic/src/user.rs`); then other users and `getUsers` for a device with the `admin` scope. The calls that change accounts are left out on purpose: people and passwords are changed in a browser session (SUBSONIC.md §Users) | [18-inventory](research/18-feature-inventory.md) |

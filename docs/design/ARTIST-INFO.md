@@ -72,7 +72,7 @@ no new album to ask about also reads again the linked records kept longest, a fe
 
 ## Not done
 
-- **Similar artists.** None of these sources gives them; they are discovery's [G-181].
+- **Similar artists.** None of these sources gives them; they are discovery's [G-181], and Subsonic's `getArtistInfo(2)` passes on those the library has.
 
 ## Prior art
 

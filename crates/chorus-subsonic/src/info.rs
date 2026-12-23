@@ -1,6 +1,6 @@
 //! `getArtistInfo(2)` and `getAlbumInfo(2)` [G-247]: the biography or notes, and the MusicBrainz
 //! id, and where its picture is [G-333]: an app fetches that address without credentials, so it is one the
-//! native API signs. Similar artists have calls of their own.
+//! native API signs. An artist's answer also has the artists of the library near them.
 
 use axum::http::{HeaderMap, header};
 use axum::response::Response;
@@ -10,9 +10,10 @@ use chorus_domain::scope::Scope;
 use chorus_services::Services;
 use chorus_services::info::About;
 use chorus_services::model::DeviceRow;
+use chorus_services::recommend::RelatedArtist;
 use serde_json::{Map, Value, json};
 
-use crate::ids::SubsonicId;
+use crate::ids::{self, SubsonicId};
 use crate::response::{Format, SubsonicError, ok};
 use crate::{Params, internal};
 
@@ -60,7 +61,27 @@ pub(crate) async fn artist(
     let about = svc.info().artist(artist).await.map_err(|e| internal(&e))?;
     let row = svc.library().artist(artist).await.map_err(|e| internal(&e))?;
     let picture = row.filter(|a| a.has_image).and_then(|a| pictures.of("artist-image", a.uid));
-    Ok(ok(f, Some(element), Some(body(&about, "biography", picture.as_deref(), f))))
+    let near = svc.recommend().related_artists(artist, NEAR).await.map_err(|e| internal(&e))?;
+    let most = usize::try_from(p.number("count", 20, 100)).unwrap_or(20);
+    let mut said = body(&about, "biography", picture.as_deref(), f);
+    let similar = similar(&near, most);
+    if !similar.is_empty() {
+        said["similarArtist"] = Value::Array(similar);
+    }
+    Ok(ok(f, Some(element), Some(said)))
+}
+
+/// How many neighbours are looked through for those the library has.
+const NEAR: usize = 500;
+
+/// The first `most` of these the library has. One it lacks has no id an app could open, so
+/// `includeNotPresent` changes nothing.
+fn similar(near: &[RelatedArtist], most: usize) -> Vec<Value> {
+    near.iter()
+        .filter_map(|r| r.artist.known.as_ref())
+        .take(most)
+        .map(|k| json!({ "id": ids::artist(k.uid), "name": k.name }))
+        .collect()
 }
 
 /// `getAlbumInfo` and `getAlbumInfo2`, both answered as `albumInfo`; a song's id names its album.
@@ -106,8 +127,11 @@ fn body(about: &About, text_key: &str, picture: Option<&str>, f: Format) -> Valu
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::id::Mbid;
     use chorus_domain::source::Source;
     use chorus_services::info::AboutText;
+    use chorus_services::recommend::NamedArtist;
+    use chorus_store::KnownArtist;
 
     use super::*;
 
@@ -127,5 +151,25 @@ mod tests {
         let text = "A band.\n\nhttps://en.wikipedia.org/wiki/X · CC BY-SA 4.0";
         assert_eq!(body(&about, "notes", None, Format::Json), json!({ "notes": text, "musicBrainzId": "m" }));
         assert_eq!(body(&about, "notes", None, Format::Xml), json!({ "notes": [text], "musicBrainzId": ["m"] }));
+    }
+
+    /// G-247: the library's own, by the id an app opens; one it lacks takes no place.
+    #[test]
+    fn similar_artists_are_the_librarys() {
+        let uid = "018f0000-0000-7000-8000-000000000001".parse().unwrap();
+        let near = |name: &str, known| RelatedArtist {
+            artist: NamedArtist {
+                mbid: Mbid::parse("11111111-1111-4111-8111-111111111111").unwrap(),
+                name: name.into(),
+                known,
+            },
+            said: vec![],
+            through: vec![],
+            near: 1.0,
+        };
+        let ours = || Some(KnownArtist { uid, name: "Kode9".into() });
+        let all = [near("Actress", None), near("Kode 9", ours()), near("Kode 9", ours())];
+        assert_eq!(similar(&all, 1), [json!({ "id": ids::artist(uid), "name": "Kode9" })]);
+        assert!(similar(&all[..1], 20).is_empty());
     }
 }
