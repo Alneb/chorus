@@ -58,9 +58,9 @@ would belong to.
 | B: discovery (M8 stream tier) | 30 | 16 | 15 | 61 |
 | C: TUI (rest of M3) | 49 | 10 | 10 | 69 |
 | D: web (M6) | 40 | 9 | 4 | 53 |
-| E: clean and complete (M4 + M5) | 24 | 19 | 17 | 60 |
+| E: clean and complete (M4 + M5) | 24 | 20 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 12 | 10 | 26 | 48 |
-| **all** | 218 | 72 | 72 | 362 |
+| **all** | 218 | 73 | 71 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -68,7 +68,7 @@ would belong to.
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
 | M4 | 26 | 12 | 8 | 46 |
-| M5 | 4 | 8 | 8 | 20 |
+| M5 | 4 | 9 | 7 | 20 |
 | M6 | 35 | 8 | 5 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 28 | 15 | 16 | 59 |
