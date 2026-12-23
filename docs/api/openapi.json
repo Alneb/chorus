@@ -28935,6 +28935,9 @@
           "library_read_only",
           "playlist_import_at_scan",
           "stream_cache_gb",
+          "transcode_cache_mib",
+          "art_cache_mib",
+          "scan_every_hours",
           "download_dir",
           "download_pattern",
           "download_format",
@@ -28952,6 +28955,12 @@
           "playlist_import_at_scan"
         ],
         "properties": {
+          "art_cache_mib": {
+            "type": "integer",
+            "format": "int32",
+            "description": "MiB of covers kept in the sizes they are shown in.",
+            "minimum": 0
+          },
           "download_dir": {
             "type": [
               "string",
@@ -29023,10 +29032,22 @@
             "description": "Seconds between the passes over every playlist file (1–86400), which read outside edits back.",
             "minimum": 0
           },
+          "scan_every_hours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours after the last scan until the server scans the library by itself (0–8760; 0 never does).",
+            "minimum": 0
+          },
           "stream_cache_gb": {
             "type": "integer",
             "format": "int32",
             "description": "GB of songs played from providers kept on the server (0–100000; 0 keeps none). Songs somebody\nloves or has in a playlist are kept besides.",
+            "minimum": 0
+          },
+          "transcode_cache_mib": {
+            "type": "integer",
+            "format": "int32",
+            "description": "MiB of converted songs kept on the server.",
             "minimum": 0
           }
         }
@@ -29055,6 +29076,14 @@
         "type": "object",
         "description": "A change to some server settings: a field left out stays as it is; `playlist_dir: null`\nunsets the playlist folder.",
         "properties": {
+          "art_cache_mib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
           "download_dir": {
             "type": [
               "string",
@@ -29134,7 +29163,23 @@
             "format": "int32",
             "minimum": 0
           },
+          "scan_every_hours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
           "stream_cache_gb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "transcode_cache_mib": {
             "type": [
               "integer",
               "null"

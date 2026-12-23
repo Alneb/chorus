@@ -166,8 +166,8 @@ The server also watches the enabled library directories (`chorus-server::watcher
   files. The next scan skips what was already read. Merging recordings at the end can't be interrupted;
   past the 8 s the process exits and the database rolls the open transaction back.
 - **Network file systems** (NFS, SMB/CIFS) send no events for changes made on another machine;
-  there, only the start-up scan and the ones a person asks for see them until a scan schedule
-  exists [G-092].
+  there, only the start-up scan, the ones a person asks for and the scheduled ones
+  (`scan_every_hours`, off by default) see them [G-092].
 
 What it still misses:
 

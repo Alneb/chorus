@@ -13,6 +13,7 @@
   type Value = Schemas["SettingValue"];
   const NAMES: Record<Key, string> = {
     library_read_only: "Never write in the music folders", playlist_files: "Keep every playlist as a file too", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files", stream_cache_gb: "GB kept of songs you streamed (0: none)",
+    transcode_cache_mib: "MiB kept of converted songs", art_cache_mib: "MiB kept of covers", scan_every_hours: "Hours between scans of the library (0: only when files change)",
     playlist_sync_secs: "Seconds between playlist file checks", outbox_interval_secs: "Seconds between scrobble deliveries",
     download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads", lyrics_lookup: "Look up lyrics the files don’t have", path_rules: "Rules for where files belong",
   };
@@ -74,8 +75,8 @@
   });
 </script>
 
-{#snippet number(key: "stream_cache_gb" | "playlist_sync_secs" | "outbox_interval_secs", max: number, now: number | undefined)}
-  <label class="choice">{NAMES[key]}<input class="field" type="number" min={key === "stream_cache_gb" ? 0 : 1} {max} value={now} onchange={(e) => { notices.attempt(change({ [key]: whole(e.currentTarget.value) })); }} /></label>
+{#snippet number(key: "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "playlist_sync_secs" | "outbox_interval_secs", max: number, now: number | undefined)}
+  <label class="choice">{NAMES[key]}<input class="field" type="number" min={key.endsWith("_secs") ? 1 : 0} {max} value={now} onchange={(e) => { notices.attempt(change({ [key]: whole(e.currentTarget.value) })); }} /></label>
 {/snippet}
 {#snippet turn(key: "library_read_only" | "playlist_files" | "playlist_import_at_scan" | "lyrics_lookup", o: Options)}
   {@const flag = lock(o, key)}
@@ -88,7 +89,10 @@
     <fieldset>
       <legend>Files</legend>
       {@render turn("library_read_only", o)}
+      {@render number("scan_every_hours", 8760, o.scan_every_hours)}
       {@render number("stream_cache_gb", 100000, o.stream_cache_gb)}
+      {@render number("transcode_cache_mib", 100000000, o.transcode_cache_mib)}
+      {@render number("art_cache_mib", 100000000, o.art_cache_mib)}
     </fieldset>
     <fieldset>
       <legend>Downloads</legend>

@@ -31,7 +31,6 @@ use chorus_server::sink_cmd::SinkCmd;
 use chorus_server::sinks::{self, SinkArgs};
 use chorus_server::{import, scan_and_relink, scan_dirs_and_relink, seed_root};
 use chorus_services::background::Job;
-use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
 use chorus_subsonic::SubsonicState;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
@@ -172,16 +171,18 @@ struct ServeArgs {
     /// Where stream transcodes are cached (default: `transcode-cache/` next to the database).
     #[arg(long, env = "CHORUS_TRANSCODE_CACHE")]
     transcode_cache: Option<PathBuf>,
-    /// Transcode cache budget in MiB (least recently used entries are evicted).
+    /// Transcode cache budget in MiB (least recently used entries are evicted). A first-start seed, like
+    /// --outbox-interval-secs.
     #[arg(long, env = "CHORUS_TRANSCODE_CACHE_MIB", default_value_t = 2048)]
-    transcode_cache_mib: u64,
+    transcode_cache_mib: u32,
     /// Where cover art copies and thumbnails are cached (default: `art-cache/` next to the
     /// database; never inside the library).
     #[arg(long, env = "CHORUS_ART_CACHE")]
     art_cache: Option<PathBuf>,
-    /// Art cache budget in MiB (least recently used entries are evicted).
+    /// Art cache budget in MiB (least recently used entries are evicted). A first-start seed, like
+    /// --outbox-interval-secs.
     #[arg(long, env = "CHORUS_ART_CACHE_MIB", default_value_t = 512)]
-    art_cache_mib: u64,
+    art_cache_mib: u32,
     /// The ffmpeg binary.
     #[arg(long, env = "CHORUS_FFMPEG", default_value = "ffmpeg")]
     ffmpeg: PathBuf,
@@ -266,19 +267,6 @@ fn forwarded_for(
     Ok(forwarded_for)
 }
 
-/// The transcode and art caches, each a directory with a budget in MiB.
-fn open_caches(
-    ffmpeg: PathBuf,
-    (transcode, transcode_mib): (&std::path::Path, u64),
-    (art, art_mib): (&std::path::Path, u64),
-) -> anyhow::Result<(Transcoder, chorus_services::art::ArtCache)> {
-    let transcoder = Transcoder::new(ffmpeg, transcode, transcode_mib * 1024 * 1024)
-        .with_context(|| format!("preparing the transcode cache {}", transcode.display()))?;
-    let art_cache = chorus_services::art::ArtCache::new(art, art_mib * 1024 * 1024)
-        .with_context(|| format!("preparing the art cache {}", art.display()))?;
-    Ok((transcoder, art_cache))
-}
-
 /// The server's scan handle, once what a stopped server was writing into files is settled: a scan
 /// reads that log.
 async fn open_scans(
@@ -353,7 +341,14 @@ async fn serve(
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
     seed_root(store, &root).await?;
     // Settings before the scan: the scan's playlist import and read-only mode read them.
-    let settings = seed_settings(store, outbox_interval_secs, playlist_sync_secs, read_only_library).await?;
+    let settings = seed_settings(
+        store,
+        outbox_interval_secs,
+        playlist_sync_secs,
+        (transcode_cache_mib, art_cache_mib),
+        read_only_library,
+    )
+    .await?;
     let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
     let art_dir = art_cache.unwrap_or_else(|| beside_db(db, "art-cache"));
     let key_file = key_path(db, server_key);
@@ -365,7 +360,8 @@ async fn serve(
     }
     tracing::info!(warm_ms = store.warm().await?, "store warmed up");
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
-    let (transcoder, art) = open_caches(ffmpeg.clone(), (&cache, transcode_cache_mib), (&art_dir, art_cache_mib))?;
+    let (transcoder, art) =
+        chorus_server::housekeeping::open_caches(ffmpeg.clone(), &cache, &art_dir, settings.subscribe())?;
     // Builds its first index in the background: serving does not wait for it.
     let search = chorus_services::search::Search::start(store.clone());
     // One scrobble service for every ingress: "now playing" is shared between them.
@@ -505,6 +501,7 @@ async fn seed_settings(
     store: &Store,
     outbox_interval_secs: u64,
     playlist_sync_secs: u64,
+    (transcode_cache_mib, art_cache_mib): (u32, u32),
     read_only_library: bool,
 ) -> anyhow::Result<tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>> {
     use chorus_domain::settings::{ServerSettingKey, ServerSettings, SettingLock, SettingValue};
@@ -517,6 +514,8 @@ async fn seed_settings(
         },
         // No flag: set over the API or `chorusd settings set playlist_dir`.
         playlist_dir: None,
+        transcode_cache_mib,
+        art_cache_mib,
         ..ServerSettings::default()
     };
     if let Some(why) = seed.invalid() {
@@ -578,6 +577,8 @@ impl Beside {
         let store = api.store.clone();
         // Expired sessions and the playlist-entry re-match, hourly.
         api.background.start(chorus_server::housekeeping::job(store.clone(), api.art.clone()));
+        let settings = api.server_settings.subscribe();
+        api.background.start(chorus_server::housekeeping::scanning(store.clone(), api.scans.clone(), settings));
         // After the startup scan, so new library files are matched first.
         api.background.start(chorus_server::playlists::mirroring(store.clone(), api.server_settings.subscribe()));
         // Lyrics from LRCLIB for songs the files have none for: on unless --lrclib false.

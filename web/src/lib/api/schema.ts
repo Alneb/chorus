@@ -7781,9 +7781,14 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "path_rules";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "path_rules";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
+            /**
+             * Format: int32
+             * @description MiB of covers kept in the sizes they are shown in.
+             */
+            art_cache_mib?: number;
             /**
              * @description The folder songs are downloaded into (absolute, inside a library directory); `null` is the
              *     first library directory.
@@ -7846,10 +7851,20 @@ export interface components {
             playlist_sync_secs: number;
             /**
              * Format: int32
+             * @description Hours after the last scan until the server scans the library by itself (0–8760; 0 never does).
+             */
+            scan_every_hours?: number;
+            /**
+             * Format: int32
              * @description GB of songs played from providers kept on the server (0–100000; 0 keeps none). Songs somebody
              *     loves or has in a playlist are kept besides.
              */
             stream_cache_gb?: number;
+            /**
+             * Format: int32
+             * @description MiB of converted songs kept on the server.
+             */
+            transcode_cache_mib?: number;
         };
         /** @description `GET /api/admin/settings`: the settings in force and their latest changes. */
         ServerSettingsPage: {
@@ -7862,6 +7877,8 @@ export interface components {
          *     unsets the playlist folder.
          */
         ServerSettingsPatch: {
+            /** Format: int32 */
+            art_cache_mib?: number | null;
             /** @description An existing folder inside a library directory; `null` unsets it. */
             download_dir?: string | null;
             download_format?: components["schemas"]["DownloadFormat"] | null;
@@ -7881,7 +7898,11 @@ export interface components {
             /** Format: int32 */
             playlist_sync_secs?: number | null;
             /** Format: int32 */
+            scan_every_hours?: number | null;
+            /** Format: int32 */
             stream_cache_gb?: number | null;
+            /** Format: int32 */
+            transcode_cache_mib?: number | null;
         };
         /**
          * @description The Server page's tabs.

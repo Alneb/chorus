@@ -79,6 +79,12 @@ crate::wire_enum! {
         PlaylistImportAtScan = "playlist_import_at_scan",
         /// GB of songs played from providers kept on the server; 0 keeps none (DISCOVERY.md §7).
         StreamCacheGb = "stream_cache_gb",
+        /// MiB of songs converted for a listener kept on the server.
+        TranscodeCacheMib = "transcode_cache_mib",
+        /// MiB of covers kept in the sizes they are shown in.
+        ArtCacheMib = "art_cache_mib",
+        /// Hours after the last scan until the library is scanned by itself; 0 never does.
+        ScanEveryHours = "scan_every_hours",
         /// The folder downloads go into, inside a library directory; unset is the first library
         /// directory itself (DISCOVERY.md §7).
         DownloadDir = "download_dir",
@@ -202,7 +208,12 @@ enum ValueKind {
 impl ServerSettingKey {
     const fn kind(self) -> ValueKind {
         match self {
-            Self::OutboxIntervalSecs | Self::PlaylistSyncSecs | Self::StreamCacheGb => ValueKind::Number,
+            Self::OutboxIntervalSecs
+            | Self::PlaylistSyncSecs
+            | Self::StreamCacheGb
+            | Self::TranscodeCacheMib
+            | Self::ArtCacheMib
+            | Self::ScanEveryHours => ValueKind::Number,
             Self::PlaylistDir | Self::DownloadDir => ValueKind::Path,
             Self::LibraryReadOnly | Self::PlaylistFiles | Self::PlaylistImportAtScan | Self::LyricsLookup => {
                 ValueKind::Flag
@@ -287,6 +298,10 @@ pub struct ServerSettings {
     pub playlist_import_at_scan: bool,
     /// 0 keeps no streams. Songs people keep are not counted.
     pub stream_cache_gb: u32,
+    pub transcode_cache_mib: u32,
+    pub art_cache_mib: u32,
+    /// 0: only when files change, somebody asks, or the server starts with `--scan`.
+    pub scan_every_hours: u32,
     /// Absolute, inside a library directory; `None` = the first library directory.
     pub download_dir: Option<String>,
     /// `None` = [`crate::download::DEFAULT_PATTERN`].
@@ -298,6 +313,9 @@ pub struct ServerSettings {
     pub path_rules: Option<PathRules>,
 }
 
+/// 100 TB: more is a slip of the finger.
+const MOST_CACHE_MIB: u32 = 100_000_000;
+
 impl Default for ServerSettings {
     fn default() -> Self {
         Self {
@@ -308,6 +326,9 @@ impl Default for ServerSettings {
             library_writes: LibraryWrites::Allowed,
             playlist_import_at_scan: true,
             stream_cache_gb: 25,
+            transcode_cache_mib: 2048,
+            art_cache_mib: 512,
+            scan_every_hours: 0,
             download_dir: None,
             download_pattern: None,
             download_format: DownloadFormat::Original,
@@ -334,7 +355,7 @@ fn format(text: Option<&str>) -> Result<DownloadFormat, BadSetting> {
 
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 12] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 15] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
             (ServerSettingKey::PlaylistFiles, SettingValue::Flag(self.playlist_files)),
@@ -343,6 +364,9 @@ impl ServerSettings {
             (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(self.library_writes.is_read_only())),
             (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(self.playlist_import_at_scan)),
             (ServerSettingKey::StreamCacheGb, SettingValue::Number(self.stream_cache_gb)),
+            (ServerSettingKey::TranscodeCacheMib, SettingValue::Number(self.transcode_cache_mib)),
+            (ServerSettingKey::ArtCacheMib, SettingValue::Number(self.art_cache_mib)),
+            (ServerSettingKey::ScanEveryHours, SettingValue::Number(self.scan_every_hours)),
             (ServerSettingKey::DownloadDir, SettingValue::Text(self.download_dir.clone())),
             (
                 ServerSettingKey::DownloadPattern,
@@ -362,21 +386,32 @@ impl ServerSettings {
         })
     }
 
+    /// Where a key's number is kept (`None`: it holds no number).
+    const fn number(&mut self, key: ServerSettingKey) -> Option<&mut u32> {
+        Some(match key {
+            ServerSettingKey::OutboxIntervalSecs => &mut self.outbox_interval_secs,
+            ServerSettingKey::PlaylistSyncSecs => &mut self.playlist_sync_secs,
+            ServerSettingKey::StreamCacheGb => &mut self.stream_cache_gb,
+            ServerSettingKey::TranscodeCacheMib => &mut self.transcode_cache_mib,
+            ServerSettingKey::ArtCacheMib => &mut self.art_cache_mib,
+            ServerSettingKey::ScanEveryHours => &mut self.scan_every_hours,
+            _ => return None,
+        })
+    }
+
     /// Set one value by key.
     ///
     /// # Errors
     /// A value of the wrong kind for `key`.
     pub fn set(&mut self, key: ServerSettingKey, value: SettingValue) -> Result<(), BadSetting> {
         match (key, value) {
-            (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(n)) => self.outbox_interval_secs = n,
+            (k, SettingValue::Number(n)) => *self.number(k).ok_or(k.wrong_kind())? = n,
             (ServerSettingKey::PlaylistFiles, SettingValue::Flag(b)) => self.playlist_files = b,
-            (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(n)) => self.playlist_sync_secs = n,
             (ServerSettingKey::PlaylistDir, SettingValue::Text(p)) => self.playlist_dir = p,
             (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(b)) => {
                 self.library_writes = LibraryWrites::from_read_only(b);
             }
             (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(b)) => self.playlist_import_at_scan = b,
-            (ServerSettingKey::StreamCacheGb, SettingValue::Number(n)) => self.stream_cache_gb = n,
             (ServerSettingKey::DownloadDir, SettingValue::Text(p)) => self.download_dir = p,
             (ServerSettingKey::DownloadPattern, SettingValue::Text(t)) => self.download_pattern = pattern(t)?,
             (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => self.download_format = format(t.as_deref())?,
@@ -399,6 +434,12 @@ impl ServerSettings {
         }
         if self.stream_cache_gb > 100_000 {
             return Some("stream_cache_gb is 0..=100000 (0 = keep none)");
+        }
+        if self.transcode_cache_mib.max(self.art_cache_mib) > MOST_CACHE_MIB {
+            return Some("transcode_cache_mib and art_cache_mib are 0..=100000000");
+        }
+        if self.scan_every_hours > 8760 {
+            return Some("scan_every_hours is 0..=8760 (0 = never by itself)");
         }
         if let Some(d) = &self.playlist_dir
             && (!d.starts_with('/') || d.len() < 2)
@@ -426,6 +467,9 @@ pub struct ServerSettingsPatch {
     pub library_writes: Option<LibraryWrites>,
     pub playlist_import_at_scan: Option<bool>,
     pub stream_cache_gb: Option<u32>,
+    pub transcode_cache_mib: Option<u32>,
+    pub art_cache_mib: Option<u32>,
+    pub scan_every_hours: Option<u32>,
     pub download_dir: Option<Option<String>>,
     /// As typed; checked when it is applied.
     pub download_pattern: Option<Option<String>>,
@@ -436,34 +480,6 @@ pub struct ServerSettingsPatch {
 }
 
 impl ServerSettingsPatch {
-    /// A patch of one setting.
-    ///
-    /// # Errors
-    /// A value of the wrong kind for `key`.
-    pub fn one(key: ServerSettingKey, value: SettingValue) -> Result<Self, BadSetting> {
-        let mut p = Self::default();
-        match (key, value) {
-            (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(n)) => p.outbox_interval_secs = Some(n),
-            (ServerSettingKey::PlaylistFiles, SettingValue::Flag(b)) => p.playlist_files = Some(b),
-            (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(n)) => p.playlist_sync_secs = Some(n),
-            (ServerSettingKey::PlaylistDir, SettingValue::Text(d)) => p.playlist_dir = Some(d),
-            (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(b)) => {
-                p.library_writes = Some(LibraryWrites::from_read_only(b));
-            }
-            (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(b)) => p.playlist_import_at_scan = Some(b),
-            (ServerSettingKey::StreamCacheGb, SettingValue::Number(n)) => p.stream_cache_gb = Some(n),
-            (ServerSettingKey::DownloadDir, SettingValue::Text(d)) => p.download_dir = Some(d),
-            (ServerSettingKey::DownloadPattern, SettingValue::Text(t)) => p.download_pattern = Some(t),
-            (ServerSettingKey::DownloadFormat, SettingValue::Text(t)) => {
-                p.download_format = Some(format(t.as_deref())?);
-            }
-            (ServerSettingKey::LyricsLookup, SettingValue::Flag(b)) => p.lyrics_lookup = Some(b),
-            (ServerSettingKey::PathRules, SettingValue::Text(t)) => p.path_rules = Some(t),
-            (k, _) => return Err(k.wrong_kind()),
-        }
-        Ok(p)
-    }
-
     /// Apply to `settings`.
     ///
     /// # Errors
@@ -477,7 +493,7 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 12] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 15] {
         let format = |f: DownloadFormat| SettingValue::Text(Some(f.as_str().to_owned()));
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
@@ -487,6 +503,9 @@ impl ServerSettingsPatch {
             (ServerSettingKey::LibraryReadOnly, self.library_writes.map(|w| SettingValue::Flag(w.is_read_only()))),
             (ServerSettingKey::PlaylistImportAtScan, self.playlist_import_at_scan.map(SettingValue::Flag)),
             (ServerSettingKey::StreamCacheGb, self.stream_cache_gb.map(SettingValue::Number)),
+            (ServerSettingKey::TranscodeCacheMib, self.transcode_cache_mib.map(SettingValue::Number)),
+            (ServerSettingKey::ArtCacheMib, self.art_cache_mib.map(SettingValue::Number)),
+            (ServerSettingKey::ScanEveryHours, self.scan_every_hours.map(SettingValue::Number)),
             (ServerSettingKey::DownloadDir, self.download_dir.map(SettingValue::Text)),
             (ServerSettingKey::DownloadPattern, self.download_pattern.map(SettingValue::Text)),
             (ServerSettingKey::DownloadFormat, self.download_format.map(format)),
@@ -547,17 +566,13 @@ mod tests {
         );
         // The patch carries both flags, so the admin page sets them like any other key.
         let mut patched = ServerSettings::default();
-        for (key, value) in [
-            (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(true)),
-            (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(false)),
-        ] {
-            ServerSettingsPatch::one(key, value).unwrap().apply(&mut patched).unwrap();
-        }
+        let patch = ServerSettingsPatch {
+            library_writes: Some(LibraryWrites::ReadOnly),
+            playlist_import_at_scan: Some(false),
+            ..ServerSettingsPatch::default()
+        };
+        patch.apply(&mut patched).unwrap();
         assert!(patched.library_writes.is_read_only() && !patched.playlist_import_at_scan, "{patched:?}");
-        assert_eq!(
-            ServerSettingsPatch::one(ServerSettingKey::PlaylistImportAtScan, SettingValue::Number(1)),
-            Err(BadSetting::NotAFlag(ServerSettingKey::PlaylistImportAtScan))
-        );
     }
 
     #[test]

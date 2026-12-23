@@ -261,7 +261,6 @@ In order: one a person chose (`PUT /api/library/artists/{id}/picture`, scope `cu
 
 ## Open
 - An album's cover can't be chosen in chorus yet: the file's own picture or `cover.jpg` is what counts.
-- The art cache budget is a flag, not yet a server setting in the DB (with G-092's others).
 
 ## Decided
 - A clearly larger sidecar does NOT win over the embedded picture (owner, 2026-12-11): embedded

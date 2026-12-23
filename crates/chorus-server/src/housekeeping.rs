@@ -4,14 +4,20 @@
 //! read from their folders. Changes too old for any client to catch up from are dropped from the log. A failed pass is logged and tried
 //! next time.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context;
+use chorus_domain::settings::ServerSettings;
+use chorus_domain::time::UnixMs;
 use chorus_services::art::ArtCache;
 use chorus_services::background::Job;
 use chorus_services::playlist_files::sync::{Tried, rematch_unmatched};
+use chorus_services::scans::Scans;
+use chorus_services::transcode::Transcoder;
 use chorus_store::Store;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 use tracing::{debug, info};
 
 const EVERY: Duration = Duration::from_secs(3600);
@@ -70,4 +76,91 @@ pub fn job(store: Store, art: ArtCache) -> Job {
             Ok(false)
         }
     })
+}
+
+/// The transcode and art caches' limits, in bytes.
+fn cache_limits(s: &ServerSettings) -> (u64, u64) {
+    let bytes = |mib: u32| u64::from(mib) * 1024 * 1024;
+    (bytes(s.transcode_cache_mib), bytes(s.art_cache_mib))
+}
+
+/// The transcode and art caches, each a directory with a budget the settings give and may change.
+pub fn open_caches(
+    ffmpeg: PathBuf,
+    transcode: &Path,
+    art: &Path,
+    settings: watch::Receiver<ServerSettings>,
+) -> anyhow::Result<(Transcoder, ArtCache)> {
+    let (songs, covers) = cache_limits(&settings.borrow());
+    let transcoder = Transcoder::new(ffmpeg, transcode, songs)
+        .with_context(|| format!("preparing the transcode cache {}", transcode.display()))?;
+    let art_cache = ArtCache::new(art, covers).with_context(|| format!("preparing the art cache {}", art.display()))?;
+    tokio::spawn(keep_cache_limits(transcoder.clone(), art_cache.clone(), settings));
+    Ok((transcoder, art_cache))
+}
+
+/// Give both caches their new limit when an admin changes it, for as long as the server runs.
+async fn keep_cache_limits(transcoder: Transcoder, art: ArtCache, mut settings: watch::Receiver<ServerSettings>) {
+    while settings.changed().await.is_ok() {
+        let (songs, covers) = cache_limits(&settings.borrow_and_update());
+        for (cache, limit) in [(transcoder.cache(), songs), (art.cache(), covers)] {
+            if cache.limit() != limit {
+                cache.set_limit(limit).await;
+            }
+        }
+    }
+}
+
+/// How often it is looked whether a scan is due.
+const LOOK: Duration = Duration::from_secs(600);
+
+/// Scan the library by itself, `scan_every_hours` after the last scan, whatever started that one.
+pub fn scanning(store: Store, scans: Scans, settings: watch::Receiver<ServerSettings>) -> Job {
+    Job::new("scheduled scan", LOOK, move || {
+        let (store, scans, hours) = (store.clone(), scans.clone(), settings.borrow().scan_every_hours);
+        async move {
+            if hours == 0 {
+                return Ok(false);
+            }
+            let last = store.last_scan().await?.map(|s| s.started_at);
+            if scan_due(hours, last, chorus_services::scrobble::now()) && scans.start().is_ok() {
+                info!(hours, "scanning the library: its time has come");
+            }
+            Ok(false)
+        }
+    })
+}
+
+/// Whether `hours` went by since the last scan began. One that failed counts: it isn't tried over and over.
+fn scan_due(hours: u32, last: Option<UnixMs>, now: UnixMs) -> bool {
+    last.is_none_or(|last| now.0.saturating_sub(last.0) >= i64::from(hours) * 3_600_000)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_scan_is_due_its_hours_after_the_last() {
+        let at = |minutes: i64| UnixMs(minutes * 60_000);
+        assert!(scan_due(6, None, at(0)), "never scanned");
+        assert!(!scan_due(6, Some(at(0)), at(359)) && scan_due(6, Some(at(0)), at(360)));
+        assert!(!scan_due(6, Some(at(500)), at(0)), "a clock set back is no reason");
+    }
+
+    #[tokio::test]
+    async fn a_cache_shrinks_when_its_setting_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let transcoder = Transcoder::new("ffmpeg", dir.path().join("t"), 10 << 20).unwrap();
+        let art = ArtCache::new(dir.path().join("a"), 512 << 20).unwrap();
+        std::fs::write(dir.path().join("t/old.opus"), vec![0; 2 << 20]).unwrap();
+        let settings = watch::Sender::new(ServerSettings::default());
+        let keeping = tokio::spawn(keep_cache_limits(transcoder.clone(), art.clone(), settings.subscribe()));
+        tokio::task::yield_now().await;
+        settings.send_modify(|s| s.transcode_cache_mib = 1);
+        drop(settings);
+        keeping.await.unwrap();
+        assert_eq!((transcoder.cache().limit(), art.cache().limit()), (1 << 20, 512 << 20));
+        assert!(!dir.path().join("t/old.opus").exists(), "what is over the new limit goes at once");
+    }
 }
