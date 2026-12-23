@@ -335,8 +335,7 @@ async fn serve(
     // A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d; both sides are compared canonical.
     let trusted_proxies: Vec<_> = trusted_proxies.into_iter().map(|ip| ip.to_canonical()).collect();
     let forwarded_for = forwarded_for(forwarded_for_from, &trusted_proxies)?;
-    let root = LibRoot::new(root).context("the library root must be an absolute path")?;
-    seed_root(store, &root).await?;
+    seed_root(store, &LibRoot::new(root).context("the library root must be an absolute path")?).await?;
     // Settings before the scan: the scan's playlist import and read-only mode read them.
     let (waits, mib) = ((outbox_interval_secs, playlist_sync_secs), (transcode_cache_mib, art_cache_mib));
     let settings = seed_settings(store, waits, mib, read_only_library).await?;
@@ -375,7 +374,6 @@ async fn serve(
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_groups)?;
     let sign_in_again = idp::follow_groups(store, &deployment, idp_device.as_ref()).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
-    let lyrics = chorus_server::lyrics::OnDemand { store: store.clone(), lookup: lrclib_client.clone() };
     let sealer = || ServerKey::load_or_create(&key_file).map(|k| chorus_auth::seal::Sealer::for_sinks(&k));
     let api = Arc::new(ApiState {
         store: store.clone(),
@@ -394,7 +392,7 @@ async fn serve(
         scrobbles: scrobbles.clone(),
         forwarded_for,
         ports: chorus_server::api_ports::ports(&sink_config, sealer()?, &scrobbles, beside_db(db, "import-spool"))
-            .with_lyrics(Arc::new(lyrics))
+            .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref()))
             .with_metadata(metadata.clone()),
         server_settings: settings.clone(),
         discover: discover.clone(),

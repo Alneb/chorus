@@ -63,6 +63,7 @@ pub(crate) struct OidcArgs {
 
 /// proxy-header only: what the groups in `Remote-Groups` decide.
 #[derive(Debug, clap::Args)]
+#[expect(clippy::struct_field_names, reason = "each is the name of its flag")]
 pub(crate) struct ProxyGroups {
     /// proxy-header only: members of this `Remote-Groups` group are admins.
     #[arg(long, env = "CHORUS_PROXY_ADMIN_GROUP")]

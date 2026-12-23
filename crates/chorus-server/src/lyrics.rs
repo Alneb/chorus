@@ -100,6 +100,12 @@ pub struct OnDemand {
     pub lookup: Option<Arc<LrclibLookup>>,
 }
 
+/// The API's lookup, with the sweep's own client.
+#[must_use]
+pub fn on_demand(store: &Store, lookup: Option<&Arc<LrclibLookup>>) -> Arc<OnDemand> {
+    Arc::new(OnDemand { store: store.clone(), lookup: lookup.cloned() })
+}
+
 impl LyricsFetch for OnDemand {
     fn lookup_now(&self, recording: Id<Recording>) -> BoxFuture<'_, Option<Result<LookupNow, String>>> {
         Box::pin(async move {
