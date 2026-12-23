@@ -186,10 +186,11 @@ fun Chips(says: List<String>, on: Int, modifier: Modifier = Modifier, choose: (I
   }
 }
 
-/** A row of any list: a picture, two lines, and what is at its end. */
+/** A row of any list: a picture, two lines, and what is at its end. `whole`: what it says is no name but a sentence,
+ *  and is never cut. Without `onClick` it only says something. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Line(title: String, under: String, onClick: () -> Unit, modifier: Modifier = Modifier, strong: Color? = null, onHold: (() -> Unit)? = null, lead: @Composable () -> Unit = {}, end: @Composable RowScope.() -> Unit = {}) {
+fun Line(title: String, under: String, onClick: (() -> Unit)?, modifier: Modifier = Modifier, strong: Color? = null, onHold: (() -> Unit)? = null, whole: Boolean = false, lead: @Composable () -> Unit = {}, end: @Composable RowScope.() -> Unit = {}) {
   val colours = LocalColours.current
   val haptics = LocalHapticFeedback.current
   Row(
@@ -197,8 +198,9 @@ fun Line(title: String, under: String, onClick: () -> Unit, modifier: Modifier =
       .fillMaxWidth()
       .combinedClickable(
         remember { MutableInteractionSource() }, ripple(),
+        enabled = onClick != null || onHold != null,
         onLongClick = onHold?.let { hold -> { haptics.performHapticFeedback(HapticFeedbackType.LongPress); hold() } },
-        onClick = onClick,
+        onClick = onClick ?: {},
       )
       .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
       .heightIn(min = 48.dp),
@@ -207,8 +209,8 @@ fun Line(title: String, under: String, onClick: () -> Unit, modifier: Modifier =
   ) {
     lead()
     Column(Modifier.weight(1f)) {
-      Text(withLatin(title), style = Type.strong, color = strong ?: colours.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      if (under != "") Text(withLatin(under), style = Type.small, color = colours.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(withLatin(title), style = Type.strong, color = strong ?: colours.ink, maxLines = if (whole) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+      if (under != "") Text(withLatin(under), style = Type.small, color = colours.soft, maxLines = if (whole) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
     }
     end()
   }
@@ -463,8 +465,9 @@ fun Menus(content: @Composable () -> Unit) {
         Row(Modifier.padding(16.dp, 0.dp, 16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
           if (now.cover != null) Cover(now.cover, now.title, 52.dp)
           Column {
-            Text(now.title, style = Type.strong, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (now.under != "") Text(now.under, style = Type.small, color = LocalColours.current.soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // A name the lists cut is read here.
+            Text(now.title, style = Type.strong, maxLines = 6, overflow = TextOverflow.Ellipsis)
+            if (now.under != "") Text(now.under, style = Type.small, color = LocalColours.current.soft, maxLines = 4, overflow = TextOverflow.Ellipsis)
           }
         }
         val close = { scope.launch { state.hide() }.invokeOnCompletion { if (menu === now) menu = null }; Unit }

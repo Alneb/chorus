@@ -71,6 +71,8 @@ private fun Things(shelf: Cards, tile: Dp, gone: Set<String>) {
   val menus = LocalMenus.current
   Column {
     Section(shelf.title)
+    // Nothing else shows that they can be sent away.
+    if (shelf.cards.any { it.suggested != null }) Text("Hold one to stop seeing it here.", Modifier.padding(start = GUTTER, end = GUTTER, bottom = 10.dp), style = Type.small, color = LocalColours.current.soft)
     LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
       items(shelf.cards) { card ->
         val artist = card.suggested

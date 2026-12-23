@@ -119,12 +119,16 @@ fun StatisticsView() {
   val model = LocalModel.current
   var time by rememberSaveable { mutableIntStateOf(1) }
   var again by remember { mutableIntStateOf(0) }
-  var sum by remember { mutableStateOf<Statistics?>(null) }
-  var problem by remember { mutableStateOf<String?>(null) }
-  LaunchedEffect(time, again) {
+  var families by rememberSaveable { mutableStateOf(false) }
+  // Another time starts from what was said of it last, or empty: never from another time's numbers.
+  var sum by remember(time) { mutableStateOf(model.answers.of<Statistics>("statistics $time $families")) }
+  var problem by remember(time) { mutableStateOf<String?>(null) }
+  LaunchedEffect(time, families, again) {
     try {
       problem = null
-      sum = model.core.statistics(TIMES[time].first, utcOffset())
+      val got = model.core.statistics(TIMES[time].first, utcOffset(), families)
+      sum = got
+      model.answers.keep("statistics $time $families", got)
     } catch (e: Trouble) {
       sum = null
       problem = e.said()
@@ -133,7 +137,7 @@ fun StatisticsView() {
   Column(Modifier.fillMaxSize()) {
     Chips(TIMES.map { it.second }, time) { time = it }
     problem?.let { return@Column Message("The statistics aren't here", it, "Try again") { again++ } }
-    val s = sum ?: return@Column
+    val s = sum ?: return@Column Text("Adding it up…", Modifier.padding(GUTTER), color = LocalColours.current.soft)
     if (s.listens.toLong() == 0L) return@Column Message("Nothing was played then", "Choose a longer time, or play something.", null) {}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
       FlowRow(Modifier.padding(GUTTER), Arrangement.spacedBy(28.dp), Arrangement.spacedBy(12.dp)) {
@@ -150,7 +154,9 @@ fun StatisticsView() {
       Box(Modifier.padding(horizontal = GUTTER)) {
         Bars(remember(s) { s.byHour.mapIndexed { h, n -> Stave(if (h % 6 == 0) "$h:00" else "", "$h:00 to ${h + 1}:00", n.toInt()) } }, 130.dp, "listen")
       }
-      Top("Artists", s.topArtists, round = true)
+      Top("Artists", s.topArtists, round = true) {
+        Box(Modifier.padding(horizontal = GUTTER)) { Toggle("Bands with the same members together", "", families) { families = it } }
+      }
       Top("Albums", s.topAlbums)
       Top("Songs", s.topSongs)
       if (s.mostSkipped.isNotEmpty()) Top("Skipped the most", s.mostSkipped)
@@ -159,18 +165,19 @@ fun StatisticsView() {
 }
 
 @Composable
-internal fun Top(title: String, rows: List<Ranked>, round: Boolean = false) {
+internal fun Top(title: String, rows: List<Ranked>, round: Boolean = false, over: @Composable () -> Unit = {}) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val colours = LocalColours.current
   Section(title)
+  over()
   if (rows.isEmpty()) Text("Nothing yet.", Modifier.padding(horizontal = GUTTER), color = colours.soft)
   val most = rows.firstOrNull()?.plays?.toFloat() ?: 1f
   for (row in rows) {
     val open = {
       when (val place = row.place) {
         null -> model.said.value = "${row.name} isn't in your library."
-        is Place.Song -> model.core.play(place, null, false)
+        is Place.Song -> model.play(place, null, false)
         else -> nav.open(place)
       }
     }

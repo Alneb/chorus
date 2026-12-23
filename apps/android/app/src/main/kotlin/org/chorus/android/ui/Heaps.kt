@@ -1,9 +1,11 @@
 package org.chorus.android.ui
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,14 +36,19 @@ fun Heaps(by: By) {
   var way by rememberSaveable { mutableStateOf(BY_NAME) }
   var turned by rememberSaveable { mutableStateOf(false) }
   var words by rememberSaveable { mutableStateOf("") }
+  val at = rememberLazyListState()
+  ToTop { at.animateScrollToItem(0) }
   Answered({ core.heaps(by) }, "Reading them…", "heaps $by") { heaps, _ ->
     val rows = remember(heaps, way, turned, words) {
       val named = if (words.isBlank()) heaps else heaps.filter { hasWords(words, it.name) }
       val sorted = if (way == BY_SONGS) named.sortedByDescending { it.size } else named
       if (turned) sorted.reversed() else sorted
     }
+    val jumps = remember(rows, way) { if (way == BY_NAME) jumps(rows.map { it.letter }) else emptyList() }
+    // The lines over the first of them.
+    val before = listOf(heaps.size >= MANY_HEAPS, by != By.DECADE && heaps.size > 1).count { it }
     if (heaps.isEmpty()) Message("None yet", "They come from your files and the sources chorus reads.", null) {}
-    else LazyColumn(Modifier.fillMaxSize().keyboardAway()) {
+    else Letters(jumps, { at.scrollToItem(it + before) }) { LazyColumn(Modifier.fillMaxSize().keyboardAway(), at, PaddingValues(end = if (jumps.isEmpty()) 0.dp else RAIL)) {
       if (heaps.size >= MANY_HEAPS) item("find") { Find(words, if (by == By.COMPOSER) "Find a composer" else "Find a genre", Modifier.padding(vertical = 6.dp)) { words = it } }
       if (by != By.DECADE && heaps.size > 1) item("tools") {
         Sorted(WAYS, Sorting(way, turned), Modifier.padding(horizontal = GUTTER)) { turned = it == way && !turned; way = it }
@@ -50,6 +57,6 @@ fun Heaps(by: By) {
       items(rows, { it.place.toString() }) { h ->
         Line(h.name, h.note, { nav.open(h.place) }, lead = { if (by == By.COMPOSER) Cover(h.covers.firstOrNull(), h.name, 52.dp, round = true) else Covers(h.covers, h.name, 52.dp) })
       }
-    }
+    } }
   }
 }

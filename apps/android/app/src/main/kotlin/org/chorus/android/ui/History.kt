@@ -173,7 +173,7 @@ private fun Rows(past: Past, now: Sounding?, beside: List<Beside>, words: String
     if (now != null && beside.isEmpty()) item("now") {
       Section(now.on?.let { "Playing now on $it" } ?: "Playing now")
       val song = now.song
-      Line(now.title, now.artist, { if (song != null) menus.song(song) }, lead = { Cover(song?.cover, song?.album ?: now.title, 46.dp) }) { if (song != null) From(song) }
+      Line(now.title, now.artist, song?.let { { menus.song(it) } }, lead = { Cover(song?.cover, song?.album ?: now.title, 46.dp) }) { if (song != null) From(song) }
     }
     for ((day, listens) in days) {
       item(day.toString()) { Section(dayName(day, LocalDate.now(zone))) }

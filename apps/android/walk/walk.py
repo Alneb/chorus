@@ -320,6 +320,12 @@ def a_folder(p: Phone) -> None:
     p.tap("Playlists")
     p.see("Walks")
     look(p, "playlist-folder")
+    p.tap("Walks")
+    p.tap("New")
+    p.tap("New playlist")
+    p.type("Name", "Morning walk")
+    p.tap("Make it")
+    p.see("More about Morning walk")
 
 
 @step
@@ -407,6 +413,8 @@ def history_and_statistics(p: Phone) -> None:
     p.tap("Statistics")
     p.see("Week")
     look(p, "statistics")
+    p.scroll_tap("Bands with the same members together")
+    look(p, "statistics-families")
     p.tap("Loved and rated")
     time.sleep(3)
     look(p, "loved-and-rated")

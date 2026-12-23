@@ -70,7 +70,7 @@ fun PickedBar() {
   ) {
     Press(Glyph.CLOSE, "Pick none", { picking.clear() })
     Text("$says picked", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = Type.strong, maxLines = 2)
-    Press(Glyph.PLAY, "Play what is picked", done { model.core.play(it, null, false) }, fill = true)
+    Press(Glyph.PLAY, "Play what is picked", done { model.play(it, null, false) }, fill = true)
     Press(Glyph.KEEP, "Download what is picked", { menus.downloads(model, picking) })
     val one = picking.places.singleOrNull()?.takeIf { it !is Place.Song }
     if (one != null) MoreOf(one, says) else Press(Glyph.MORE, "More about what is picked", {
@@ -80,7 +80,7 @@ fun PickedBar() {
           Choice(Glyph.NEXT, "Play next", group = Group.QUICK, act = done { model.enqueue(it, true, says) }),
           Choice(Glyph.QUEUE, "Add to queue", group = Group.QUICK, act = done { model.enqueue(it, false, says) }),
           Choice(Glyph.PLUS, "Add to a playlist", group = Group.QUICK) { menus.ask(Question.Which(says, songs())) },
-          Choice(Glyph.SHUFFLE, "Shuffle", group = Group.PLAY, act = done { model.core.play(it, null, true) }),
+          Choice(Glyph.SHUFFLE, "Shuffle", group = Group.PLAY, act = done { model.play(it, null, true) }),
           Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) {
             model.loveAll(model.core.songsOf(picking.places))
             picking.clear()
