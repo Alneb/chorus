@@ -18,7 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 RATE = 8000
 WORDS = ["The ferry leaves at seven", "with your name along the side", "I was counting harbour windows", "you were waiting for the tide",
-         "", "Leave the lamps on for the morning", "leave the letters by the door", "every word I meant to send you",
+         "Leave the lamps on for the morning", "leave the letters by the door", "every word I meant to send you",
          "washed up broken on the shore", "", "Broken letters, broken letters", "half a line and half a sea",
          "if you find one, hold it steady", "read the missing part to me", ""]
 
