@@ -5,11 +5,11 @@ use std::collections::{HashMap, HashSet};
 use chorus_domain::catalog::CreditRole;
 use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid, TrackUid};
 use chorus_domain::key::{KeyKind, sort_key};
-use chorus_wire::catalog::{EditionPage, RecordingPage};
+use chorus_wire::catalog::{ArtistProfile, EditionPage, RecordingPage};
 use chorus_wire::genres::ComposerDto;
 use chorus_wire::library::{Page, TrackDto};
 
-use super::tracks;
+use super::{holds_hidden, tracks};
 use crate::mirror::{DocKind, Mirror, MirrorError};
 use crate::reads::{ReadError, ReadResult, page_size};
 
@@ -47,6 +47,12 @@ pub async fn composers(mirror: &Mirror) -> ReadResult<Vec<ComposerDto>> {
             let (_, songs, albums) = all.entry(who.artist).or_insert_with(|| (who.name.clone(), 0, HashSet::new()));
             *songs += u32::try_from(editions.len()).unwrap_or(0);
             albums.extend(editions);
+        }
+    }
+    if holds_hidden(mirror).await? {
+        let artists: Vec<ArtistProfile> = mirror.list_all(DocKind::Artist).await?;
+        for hidden in artists.iter().filter(|a| a.hidden) {
+            all.remove(&hidden.id);
         }
     }
     let one = |(id, (name, songs, albums)): (ArtistUid, (String, u32, HashSet<ReleaseUid>))| ComposerDto {

@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use chorus_wire::catalog::{EditionPage, RecordingPage};
+use chorus_wire::catalog::{EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::likes::LikeDto;
 use chorus_wire::settings::UserSettingsDto;
 use chorus_wire::sync::{
@@ -606,15 +606,37 @@ impl SyncEngine {
     }
 
     /// Whether a song in `batch` that the person marked reads otherwise than before: the list of marks
-    /// carries each song whole (title, artist, album), and no change names that list.
+    /// carries each song whole (title, artist, album and its year), and no change names that list.
     async fn changes_a_liked(&self, batch: &Batch) -> Result<bool, SyncError> {
         let mut changed = BTreeSet::new();
+        let mut redated = BTreeSet::new();
         for doc in &batch.put {
-            let Doc::Recording(now) = doc else { continue };
-            let before: Option<RecordingPage> = self.mirror.get(DocKey::Recording(now.id)).await?;
-            if before.is_some_and(|b| b != *now) {
-                changed.insert(now.id);
+            match doc {
+                Doc::Recording(now) => {
+                    let before: Option<RecordingPage> = self.mirror.get(doc.key()).await?;
+                    if before.is_some_and(|b| b != *now) {
+                        changed.insert(now.id);
+                    }
+                }
+                Doc::Edition(now) => {
+                    let before: Option<EditionPage> = self.mirror.get(doc.key()).await?;
+                    if before.is_some_and(|b| b.edition.date != now.edition.date) {
+                        redated.insert(now.edition.id);
+                    }
+                }
+                // An edition without a date shows its album's year.
+                Doc::Group(now) => {
+                    let before: Option<ReleaseGroupPage> = self.mirror.get(doc.key()).await?;
+                    if before.is_some_and(|b| b.group.first_year != now.group.first_year) {
+                        redated.extend(now.editions.iter().map(|e| e.id));
+                    }
+                }
+                _ => {}
             }
+        }
+        for id in redated {
+            let page: Option<EditionPage> = self.mirror.get(DocKey::Edition(id)).await?;
+            changed.extend(page.iter().flat_map(|p| &p.media).flat_map(|m| &m.tracks).map(|t| t.recording));
         }
         if changed.is_empty() {
             return Ok(false);
