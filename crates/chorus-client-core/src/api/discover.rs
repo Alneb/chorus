@@ -1,0 +1,83 @@
+//! Music the library does not have (`/api/discover`): searching the stream providers, whole albums and artists, and
+//! giving what was found a place here. Online only.
+
+use reqwest::Method;
+
+use super::{Api, Failure};
+
+impl Api {
+    /// Search the stream providers through the server (YouTube Music, YouTube; online only).
+    /// `wait_ms` is how long the server waits for slow providers (it reports the rest `late`).
+    pub async fn discover_search(
+        &self,
+        query: &str,
+        limit: u8,
+        wait_ms: u32,
+    ) -> Result<chorus_wire::discover::DiscoverSearch, Failure> {
+        let params = [("q", query.to_owned()), ("limit", limit.to_string()), ("wait_ms", wait_ms.to_string())];
+        self.with_query::<(), _>(Method::GET, "api/discover/search", &params, None).await
+    }
+
+    /// The Discover home: shelves made from the user's own listens and marks, with why [G-314].
+    pub async fn discover_home(&self) -> Result<chorus_wire::discover::DiscoverHome, Failure> {
+        self.get("api/discover/home").await
+    }
+
+    /// Each stream provider's state and the extractor's health (online only) [G-189].
+    pub async fn discover_providers(&self) -> Result<chorus_wire::discover::ProvidersStatus, Failure> {
+        self.get("api/discover/providers").await
+    }
+
+    /// Who is near an artist of the library, most of them not in it [G-181].
+    pub async fn related_artists(
+        &self,
+        id: chorus_domain::id::ArtistUid,
+    ) -> Result<Vec<chorus_wire::discover::RelatedArtistDto>, Failure> {
+        self.get(&format!("api/discover/artists/{id}/related")).await
+    }
+
+    /// "Not interested" in a suggested artist, or (`false`) take that back.
+    pub async fn dismiss_artist(
+        &self,
+        mbid: chorus_domain::id::Mbid<chorus_domain::entity::Artist>,
+        dismissed: bool,
+    ) -> Result<(), Failure> {
+        let body = chorus_wire::discover::DismissArtist { mbid, dismissed };
+        self.send_empty(Method::POST, "api/discover/dismiss", Some(&body)).await
+    }
+
+    /// An album with every track, whatever part of it is here. `at` as the server names pages:
+    /// `chorus:<id>`, `ytmusic:<id>`, `catalogue:<id>`, `musicbrainz:<id>`. Online only.
+    pub async fn full_album(&self, at: &str) -> Result<chorus_wire::whole::FullAlbumDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/album", &[("at", at.to_owned())], None).await
+    }
+
+    /// An artist with every album, the missing ones too. Online only.
+    pub async fn full_artist(&self, at: &str) -> Result<chorus_wire::whole::FullArtistDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/artist", &[("at", at.to_owned())], None).await
+    }
+
+    /// The songs an artist is known for, at most ten. Online only.
+    pub async fn artist_songs(&self, at: &str) -> Result<chorus_wire::whole::ArtistSongsDto, Failure> {
+        self.with_query::<(), _>(Method::GET, "api/discover/artist/songs", &[("at", at.to_owned())], None).await
+    }
+
+    /// Look for a listed song that has no stream yet (its `find` id). Changes nothing.
+    pub async fn find_song(&self, id: &str) -> Result<chorus_wire::whole::SongFound, Failure> {
+        let body = chorus_wire::whole::FindSong { id: id.to_owned() };
+        self.send(Method::POST, "api/discover/find", Some(&body)).await
+    }
+
+    /// Save an album: love it, and give its songs with a known stream a place here.
+    pub async fn save_album(&self, at: &str) -> Result<chorus_wire::whole::AlbumSaved, Failure> {
+        let body = chorus_wire::whole::SaveAlbum { at: at.to_owned() };
+        self.send(Method::POST, "api/discover/save", Some(&body)).await
+    }
+
+    /// Give a discovery row (its `hit`) a place in the library, so it plays, is loved or is
+    /// playlisted like any track [G-165]. Online only.
+    pub async fn materialise(&self, hit: &str) -> Result<chorus_wire::discover::Materialised, Failure> {
+        let body = chorus_wire::discover::Materialise { hit: hit.to_owned() };
+        self.send(Method::POST, "api/discover/materialise", Some(&body)).await
+    }
+}

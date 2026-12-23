@@ -94,7 +94,7 @@ The response shape follows the OpenSubsonic spec (`Playlist`, `PlaylistWithSongs
 No schema change.
 
 ## Clients and OpenAPI
-- **client-core** (`crates/chorus-client-core/src/api.rs`), one typed call per route:
+- **client-core** (`crates/chorus-client-core/src/api/`), one typed call per route:
   - `stars()`, `set_star(StarOn, on)`;
   - `ratings()`, `set_rating(MarkOn, Option<Stars>)` (`None` clears);
   - `exclusions(Option<ExclusionScope>)`, `set_exclusion(MarkOn, ExclusionScope, on)`.

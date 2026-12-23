@@ -1,0 +1,153 @@
+//! Why a request failed, and what a caller does about it.
+
+use std::time::Duration;
+
+use reqwest::StatusCode;
+use reqwest::header::HeaderMap;
+use thiserror::Error;
+
+use crate::line::Why;
+
+/// Why a request failed.
+#[derive(Debug, Error)]
+pub enum Failure {
+    #[error("{0} is not a valid server URL (use https://host[:port])")]
+    BadUrl(String),
+    /// The request never got an answer (DNS, connect, TLS, timeout, a cut connection).
+    #[error("the server can't be reached: {}", plainly(.0))]
+    Unreachable(#[source] reqwest::Error),
+    /// The server is known to be out of reach: not asked ([`crate::line`]).
+    #[error("{0}")]
+    Away(Why),
+    /// The server answered with an error status (its `{"error": …}` message, or the body).
+    #[error("the server answered {status}: {message}")]
+    Status {
+        status: StatusCode,
+        message: String,
+        /// How long it asked to be left alone (`Retry-After` in seconds; 429 and 503 carry it).
+        retry_after: Option<Duration>,
+    },
+    /// A success whose body isn't what this client expects.
+    #[error("unexpected answer from the server: {0}")]
+    Decode(String),
+    /// A success that is whole, but says something this version doesn't know: the server is newer.
+    #[error("this version doesn't understand the server's answer: {0}")]
+    Unknown(String),
+}
+
+/// What went wrong with a connection, in words for a person: reqwest's own name the whole address, which
+/// helps nobody and may carry a signature.
+pub(crate) fn plainly(e: &reqwest::Error) -> &'static str {
+    if e.is_timeout() {
+        "no answer in time"
+    } else if e.is_connect() || e.is_request() {
+        "no connection"
+    } else {
+        "the connection broke off"
+    }
+}
+
+/// What to do about a [`Failure`] (CLIENT-CORE.md, the admission table).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Admission {
+    /// Try again later: the request never arrived, or the server couldn't judge it.
+    Retry,
+    /// Keep the data and stop: the key is revoked or lacks a scope. A new login fixes it.
+    HoldForCredentials,
+    /// Sending the same request again will fail the same way.
+    Refused,
+}
+
+impl Failure {
+    pub fn admission(&self) -> Admission {
+        match self {
+            // A bad URL is a configuration error; the same request can never work.
+            Self::BadUrl(_) => Admission::Refused,
+            // A decode failure is retried too: only safe because every request this client
+            // retries is idempotent (play events are keyed by (play, seq); sync is read-only).
+            Self::Unreachable(_) | Self::Away(_) | Self::Decode(_) | Self::Unknown(_) => Admission::Retry,
+            Self::Status { status, .. } => match status.as_u16() {
+                401 | 403 => Admission::HoldForCredentials,
+                408 | 429 | 500..=599 => Admission::Retry,
+                _ => Admission::Refused,
+            },
+        }
+    }
+
+    /// An error answer.
+    pub(super) fn refused(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Self {
+        let wait = headers.get(reqwest::header::RETRY_AFTER).and_then(|v| v.to_str().ok()?.trim().parse().ok());
+        Self::Status { status, message: error_message(body), retry_after: wait.map(Duration::from_secs) }
+    }
+
+    /// The server knows who asks, and their role on this one thing isn't enough (a playlist no longer
+    /// shared for changes): no other credential helps, unlike a missing scope.
+    pub fn is_not_theirs(&self) -> bool {
+        matches!(self, Self::Status { message, .. } if self.is_closed() && !message.starts_with(chorus_wire::error::LACKS))
+    }
+
+    /// The server knows who asks and doesn't let them: the library, to a guest (GUESTS.md).
+    pub fn is_closed(&self) -> bool {
+        matches!(self, Self::Status { status, .. } if *status == StatusCode::FORBIDDEN)
+    }
+
+    /// The server failed at what was asked (500): it is there, and may well do something else.
+    pub(crate) fn is_its_fault(&self) -> bool {
+        matches!(self, Self::Status { status: StatusCode::INTERNAL_SERVER_ERROR, .. })
+    }
+
+    /// The server says the object doesn't exist (any more).
+    pub fn is_not_found(&self) -> bool {
+        matches!(self, Self::Status { status, .. } if *status == StatusCode::NOT_FOUND)
+    }
+}
+
+/// The server's `{"error": "…"}` message, else the body as text (cut to 500 characters).
+fn error_message(body: &[u8]) -> String {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_owned))
+        .unwrap_or_else(|| String::from_utf8_lossy(body).chars().take(500).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(code: u16) -> Failure {
+        Failure::refused(StatusCode::from_u16(code).unwrap(), &HeaderMap::new(), b"")
+    }
+
+    #[test]
+    fn a_refusal_keeps_how_long_the_server_asked_for() {
+        let wait = |said: &'static str| {
+            let headers = HeaderMap::from_iter([(reqwest::header::RETRY_AFTER, said.parse().unwrap())]);
+            match Failure::refused(StatusCode::TOO_MANY_REQUESTS, &headers, b"") {
+                Failure::Status { retry_after, .. } => retry_after,
+                other => panic!("{other}"),
+            }
+        };
+        assert_eq!(wait("30"), Some(Duration::from_secs(30)));
+        assert_eq!(wait("Wed, 21 Oct 2026 07:28:00 GMT"), None, "a date reads as nothing said");
+    }
+
+    #[test]
+    fn failures_are_admitted_by_class() {
+        assert_eq!(status(401).admission(), Admission::HoldForCredentials);
+        assert_eq!(status(403).admission(), Admission::HoldForCredentials);
+        for code in [408, 429, 500, 502, 503] {
+            assert_eq!(status(code).admission(), Admission::Retry, "{code}");
+        }
+        for code in [400, 404, 409, 422] {
+            assert_eq!(status(code).admission(), Admission::Refused, "{code}");
+        }
+        assert_eq!(Failure::Decode("x".into()).admission(), Admission::Retry);
+        assert!(status(404).is_not_found() && !status(410).is_not_found());
+    }
+
+    #[test]
+    fn error_bodies_give_their_message() {
+        assert_eq!(error_message(br#"{"error":"no such track"}"#), "no such track");
+        assert_eq!(error_message(b"plain"), "plain");
+    }
+}
