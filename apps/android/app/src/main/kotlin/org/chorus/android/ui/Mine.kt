@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.chorus.android.Model
 import org.chorus.android.said
@@ -184,12 +186,23 @@ private fun Account(a: Scrobbler, change: (suspend () -> Scrobblers?) -> Unit) {
 /** Hearts, ratings, stars and hides as they were given, each with a way back. */
 @Composable
 fun MyChangesScreen() {
+  Column(Modifier.fillMaxSize()) {
+    Top("What you marked")
+    MyChanges()
+  }
+}
+
+/** The list of them, also a part of the history. */
+@Composable
+fun MyChanges() {
+  val scope = rememberCoroutineScope()
   val model = LocalModel.current
   var all by remember { mutableStateOf<List<Change>?>(null) }
   var why by remember { mutableStateOf<String?>(null) }
   var end by remember { mutableStateOf(false) }
   suspend fun more(from: List<Change>) {
     try {
+      why = null
       val next = model.core.myChanges(from.lastOrNull()?.id)
       end = next.isEmpty()
       all = from + next
@@ -198,18 +211,15 @@ fun MyChangesScreen() {
     }
   }
   LaunchedEffect(Unit) { more(emptyList()) }
-  Column(Modifier.fillMaxSize()) {
-    Top("What you marked")
-    val list = all
-    val problem = why
-    when {
-      list == null && problem != null -> Message("The server didn’t answer", problem, null) {}
-      list == null -> Text("Reading it…", Modifier.padding(GUTTER), color = LocalColours.current.soft)
-      list.isEmpty() -> Message("Nothing yet", "Hearts, ratings, stars and hidden things are listed here.", null) {}
-      else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        items(list, { it.id }) { c -> ChangeLine(c) { model.attempt { model.core.undoMyChange(c.id); more(emptyList()) } } }
-        if (!end) item("more ${list.size}") { LaunchedEffect(Unit) { more(list) } }
-      }
+  val list = all
+  val problem = why
+  when {
+    list == null && problem != null -> Message("The server didn’t answer", problem, "Try again") { scope.launch { more(emptyList()) } }
+    list == null -> Text("Reading it…", Modifier.padding(GUTTER), color = LocalColours.current.soft)
+    list.isEmpty() -> Message("Nothing yet", "Hearts, ratings, stars and hidden things are listed here.", null) {}
+    else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+      items(list, { it.id }) { c -> ChangeLine(c) { model.attempt { model.core.undoMyChange(c.id); more(emptyList()) } } }
+      if (!end) item("more ${list.size}") { LaunchedEffect(Unit) { more(list) } }
     }
   }
 }

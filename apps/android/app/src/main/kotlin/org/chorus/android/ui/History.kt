@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +44,7 @@ import uniffi.chorus.Beside
 import uniffi.chorus.Sounding
 import uniffi.chorus.Trouble
 
-private val VIEWS = listOf("Played", "Statistics", "Your year")
+private val VIEWS = listOf("Played", "Statistics", "Your year", "Loved and rated")
 /** Older listens are asked for when this many rows are left. */
 private const val AHEAD = 25
 
@@ -61,13 +63,14 @@ fun HistoryScreen() {
   val view = nav.past
   Column(Modifier.fillMaxSize()) {
     Text("History", Modifier.padding(GUTTER, 14.dp, GUTTER, 4.dp), style = Type.title)
-    Row(Modifier.padding(horizontal = GUTTER, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = GUTTER, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
       VIEWS.forEachIndexed { i, says -> Quiet(says, on = i == view) { nav.past = i } }
     }
     when (view) {
       0 -> Played()
       1 -> StatisticsView()
-      else -> RecapView()
+      2 -> RecapView()
+      else -> MyChanges()
     }
   }
 }

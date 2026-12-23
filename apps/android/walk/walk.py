@@ -362,6 +362,9 @@ def history_and_statistics(p: Phone) -> None:
     p.tap("Statistics")
     p.see("Listens")
     look(p, "statistics")
+    p.tap("Loved and rated")
+    time.sleep(3)
+    look(p, "loved-and-rated")
 
 
 @step
