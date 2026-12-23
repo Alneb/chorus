@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 63 | 9 | 0 | 72 |
 | B: discovery (M8 stream tier) | 31 | 18 | 12 | 61 |
 | C: TUI (rest of M3) | 49 | 11 | 9 | 69 |
-| D: web (M6) | 42 | 8 | 3 | 53 |
+| D: web (M6) | 43 | 7 | 3 | 53 |
 | E: clean and complete (M4 + M5) | 25 | 19 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 12 | 10 | 26 | 48 |
-| **all** | 222 | 75 | 66 | 363 |
+| **all** | 223 | 74 | 66 | 363 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 45 | 11 | 5 | 61 |
 | M4 | 27 | 11 | 8 | 46 |
 | M5 | 4 | 10 | 7 | 21 |
-| M6 | 37 | 8 | 3 | 48 |
+| M6 | 38 | 7 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 29 | 17 | 13 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
@@ -328,7 +328,7 @@ would belong to.
 | G-302 | partial | M4 | E | Per-field provenance in the store: `source_record`, `claim`, `lookup_cache`, `catalogue_link`; consensus materialised by field policy, `user_override` last; claim volume measured at 100k (MD1.4, C-day) **Built (session 017):** the tables, file claims, consensus on commit, `source_link`, `lookup_cache`, deflated records. Left: the 100k measurement. | [METADATA](design/METADATA.md) |
 | G-303 | done | M4 | E | The sources explorer over the API: per-field values with every source's claim, a source's own record, the on-demand general lookup (`POST /api/metadata/lookup`), link / unlink / use a source's value; wire, OpenAPI, client-core (MD1.8) **Built (session 017, MD1.8a–b):** the sources, links and status routes, a source's record, the on-demand lookup; wire, client-core. Use-a-claim built (session 017): `POST …/fields/{field}/use`. | [METADATA](design/METADATA.md) |
 | G-304 | done | M3 | E | TUI: the Sources panel on the song, album and artist pages and the "find the right release" lookup screen (MD1.8) **Built (session 017, MD1.8c):** the Sources popup (`M`): fields, claims, links, unlink (`x`), ask MusicBrainz (`m`), link a candidate (Enter). Then (session 017) a source's record (`o` on a link or candidate) and every source's status (Settings → Metadata sources). The web's panels are G-204/G-305. | [METADATA](design/METADATA.md) |
-| G-305 | partial | M6 | D | Web: the sources explorer and the side-by-side release comparison (ours vs MusicBrainz vs the catalogue, track by track) **Built (session 017):** every source’s values with "use this", links, looking a record up; left: the side-by-side comparison, track by track. | [METADATA](design/METADATA.md) |
+| G-305 | done | M6 | D | Web: the sources explorer and the side-by-side release comparison (ours vs MusicBrainz vs the catalogue, track by track) **Built (session 017):** every source’s values with "use this", links, looking a record up. **2026-12-23:** the side-by-side comparison, track by track: an edition's songs beside every linked record's ("Compare the songs") and beside a candidate's before it is linked (`lib/ui/tidy/SideBySide.svelte`, `lib/sideBySide.test.ts`). | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | C-day: the rule files (`key`, `title`, `split`, `identity`, `matching`, release parsers, discovery's `stream_match`) moved into `chorus-metadata` after the discovery and metadata merges; one feature extractor under the four judges, one length table, `lookup_cache` replacing `mb_lookup` and `lyrics_lookup`, the MusicBrainz and LRCLIB clients moved; no verdict may change | [METADATA](design/METADATA.md) |
 | G-307 | missing | M8 | B | The two-way discovery contract: `Wanted` built by metadata (with the catalogue's reading), the `AliasBook` without YouTube channel names (owner, 2026-12-11), `StreamObservation` intake as evidence claims, expected versions and lengths | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | `docs/scripts/metadata-report.py`: coverage per source, disagreements per field, auto / review / none, the wrong-link audit on the hand-labelled holdout (MD1.9) **Built (session 017):** the script and its test (in the gate). Left: the committed report on the owner's library. | [METADATA](design/METADATA.md) |

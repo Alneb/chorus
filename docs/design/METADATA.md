@@ -642,8 +642,10 @@ Enter on a field opens every source's value; keys to use a value, to open the so
 unlink a wrong match, and "find the right release" (the lookup screen with the candidates). The
 review inbox (G-132) shows metadata items with the same panel.
 
-**Web** (phase D): the same explorer, plus a side-by-side release comparison (ours vs MusicBrainz
-vs catalogue, track by track, Picard's view without the clicking).
+**Web** [G-305]: the same explorer, plus a side-by-side release comparison: an edition's songs beside
+those of every record it is linked to, track by track, and beside a candidate's before it is linked.
+Songs stand beside each other by disc and number; other names and lengths more than two seconds
+apart stand out. Discogs is left out: what it says is shown with the words its terms ask for.
 
 ## 12. What moves where, and in what order
 **Principle: facade first, move last.** New code imports the brain from `chorus-metadata` from day
