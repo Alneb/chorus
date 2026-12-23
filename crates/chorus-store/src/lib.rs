@@ -51,6 +51,7 @@ mod library_tags;
 mod like;
 mod links;
 mod listen_lookup;
+mod listen_search;
 mod listen_stats;
 mod listing;
 mod loudness;

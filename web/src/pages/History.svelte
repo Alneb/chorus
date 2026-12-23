@@ -15,6 +15,7 @@
   import Beat from "../lib/ui/Beat.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import { chooseGuess, guessed, trackOf, unasked } from "../lib/song";
+  import FindBox from "../lib/ui/FindBox.svelte";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import { menu } from "../lib/ui/menu.svelte";
@@ -67,7 +68,7 @@
   const NEWEST = 500;
   /** Nothing is left to ask for: the first read was not even full, or a later one brought the last. (A guest's
    *  pages have gaps, for what they may not see: only an empty one is the end.) */
-  const allRead = (shown: number): boolean => end || (!standing.guest && shown < (byTime ? NEWEST : PAGE));
+  const allRead = (shown: number): boolean => end || (!standing.guest && shown < (byTime && !finding ? NEWEST : PAGE));
 
   /** Another order than time is the server's, over every listen there is; it pages by place. */
   const order = $derived(sorts.of("history"));
@@ -79,8 +80,29 @@
     learn(page.flatMap((l) => trackOf(l.song) ?? []));
     return page;
   }
+  /** Words typed; asked for once the typing rests: the plays having them, the newest first. */
+  let typed = $state("");
+  let sought = $state("");
+  const finding = $derived(sought !== "");
+  $effect(() => {
+    const now = typed.trim();
+    const timer = setTimeout(() => { sought = now; }, now === "" ? 0 : 250);
+    return () => { clearTimeout(timer); };
+  });
+  async function having(q: string, before?: number): Promise<Listen[]> {
+    const page = must(await api.GET("/api/listens", { params: { query: { q, limit: PAGE, ...(before === undefined ? {} : { before }) } } }));
+    learn(page.flatMap((l) => trackOf(l.song) ?? []));
+    return page;
+  }
+  /** What is read, with the words it was asked for: the rows of before stay until the new ones are here. */
+  async function read(): Promise<{ having: string; newest: Listen[] }> {
+    const [q, first] = [sought, finding ? having(sought) : byTime ? recent() : sorted(0)];
+    return { having: q, newest: await first };
+  }
+
   $effect(() => {
     void order;
+    void sought;
     older = [];
     end = false;
   });
@@ -97,9 +119,9 @@
     }
   }
   async function readMore(all: readonly Listen[], last: Listen): Promise<void> {
-    const of = order;
-    const next = byTime ? must(await api.GET("/api/listens", { params: { query: { before: last.at, limit: PAGE } } })) : await sorted(all.length);
-    if (of !== order) return;
+    const [of, q] = [order, sought];
+    const next = finding ? await having(sought, last.at) : byTime ? must(await api.GET("/api/listens", { params: { query: { before: last.at, limit: PAGE } } })) : await sorted(all.length);
+    if (of !== order || q !== sought) return;
     older = joined(all, next);
     end = next.length < (standing.guest ? 1 : PAGE);
   }
@@ -179,16 +201,18 @@
   }
 </script>
 
-<HistoryHead page="history"><SortBy view="history" /></HistoryHead>
+<HistoryHead page="history">
+  <span class="tools"><FindBox bind:words={typed} what="your history" /><!-- Its place stays: the field doesn't move while one types in it. --><span class:away={finding} inert={finding}><SortBy view="history" /></span></span>
+</HistoryHead>
 
-{#snippet when(l: Listen)}
+{#snippet when(l: Listen, byDay: boolean)}
   {@const at = new Date(l.at)}
-  <time class="figures soft" datetime={at.toISOString()} title={[at.toLocaleString("en-GB"), heard(l)].filter((x) => x !== "").join("\n")}>{byTime ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : day(l.at)}</time>
+  <time class="figures soft" datetime={at.toISOString()} title={[at.toLocaleString("en-GB"), heard(l)].filter((x) => x !== "").join("\n")}>{byDay ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : day(l.at)}</time>
 {/snippet}
 
 <!-- One listen: when, its cover (plays it), its names (each goes to its page), where it played from,
      how long it is, whether a scrobble service still waits for it, its menu. -->
-{#snippet row(l: Listen)}
+{#snippet row(l: Listen, byDay: boolean)}
   {@const id = l.recording}
   {@const t = trackOf(l.song)}
   {@const guess = l.song}
@@ -208,7 +232,7 @@
     <span class="from">{#if t !== undefined}<Source streamed={t.streamed} track={t.id} />{:else if l.page}<a class="soft" href={l.page} target="_blank" rel="noreferrer" title="Open where it was heard" aria-label="Open where {l.title} was heard"><Icon name="link" size={15} /></a>{:else if l.origin !== "played"}<small class="soft" title={ORIGINS[l.origin]}>{l.origin === "imported" ? "imp." : "ext."}</small>{/if}</span>
     <small class="figures soft length">{clock(t?.duration_ms)}</small>
     {#if undelivered(l) !== undefined}<span class="late" title={undelivered(l)} aria-label={undelivered(l)} role="img">!</span>{:else}<span></span>{/if}
-    {@render when(l)}
+    {@render when(l, byDay)}
     <button type="button" class="round" aria-label="More about {l.title}" onclick={(e) => { notices.attempt(choose(e, l)); }}><Icon name="more" /></button>
   </li>
 {/snippet}
@@ -240,34 +264,48 @@
     {/snippet}
   </Load>
 {/if}
-<Load on={`${changes.history} ${order.by} ${String(order.reversed)}`} load={byTime ? recent : () => sorted(0)}>
-  {#snippet children(newest)}
+<Load on={`${changes.history} ${order.by} ${String(order.reversed)} ${sought}`} load={read}>
+  {#snippet children({ having: q, newest })}
+    <!-- Days with their songs; anything else is one list, each row with its day. -->
+    {@const byDay = byTime && q === ""}
     {@const all = joined(newest, older)}
     {@const whole = allRead(all.length)}
     {#if all.length === 0}
-      <p>Songs you play show up here.</p>
-    {:else if byTime}
+      <p>{q !== "" ? "Nothing you played has those words." : "Songs you play show up here."}</p>
+    {:else if byDay}
       {@const named = days(all, today)}
       {#each named as [name, listens], i (name)}
         <section>
           <!-- The last day shown may go on below what was read: no count until it is whole. -->
           <h2>{name} {#if i < named.length - 1 || whole}<small>{count(listens.length, "song")}</small>{/if}</h2>
-          <ol>{#each listens as l (l.id)}{@render row(l)}{/each}</ol>
+          <ol>{#each listens as l (l.id)}{@render row(l, true)}{/each}</ol>
         </section>
       {/each}
     {:else}
       <section>
-        <h2>Every listen <small>{count(all.length, "song")}{whole ? "" : " shown"}</small></h2>
-        <ol>{#each all as l (l.id)}{@render row(l)}{/each}</ol>
+        <h2>{q === "" ? "Every listen" : `Having “${q}”`} <small>{count(all.length, q === "" ? "song" : "play")}{whole ? "" : " shown"}</small></h2>
+        <ol class="dated">{#each all as l (l.id)}{@render row(l, false)}{/each}</ol>
       </section>
     {/if}
     {#if all.length > 0 && !whole}
-      <p><button type="button" class="quiet" disabled={asking} {@attach near(() => { notices.attempt(more(all)); })} onclick={() => { notices.attempt(more(all)); }}>{byTime ? "Show older" : "Show more"}</button></p>
+      <p><button type="button" class="quiet" disabled={asking} {@attach near(() => { notices.attempt(more(all)); })} onclick={() => { notices.attempt(more(all)); }}>{byTime || q !== "" ? "Show older" : "Show more"}</button></p>
     {/if}
   {/snippet}
 </Load>
 
 <style>
+  .tools {
+    display: flex;
+    /* The field at the edge: no hole beside it while the order is away. */
+    flex-direction: row-reverse;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .away {
+    visibility: hidden;
+  }
   section,
   p {
     padding: 0 28px 26px;
@@ -298,6 +336,13 @@
     margin: 0 -10px;
     padding: 0 10px;
     border-radius: var(--radius-control);
+  }
+  .dated li {
+    grid-template-columns: 44px minmax(0, 2fr) minmax(0, 1.4fr) 28px 44px 18px 128px 40px;
+  }
+  .dated time {
+    text-align: end;
+    white-space: nowrap;
   }
   li:hover {
     background: var(--hover);
@@ -377,11 +422,15 @@
   }
   /* A phone: the album joins the artist's line; time, cover, names, source, menu. */
   @media (max-width: 720px) {
+    .tools {
+      flex-direction: row;
+    }
     section,
     p {
       padding-inline: 18px;
     }
-    li {
+    li,
+    .dated li {
       grid-template-columns: 46px minmax(0, 1fr);
       grid-auto-flow: column;
       grid-auto-columns: auto;

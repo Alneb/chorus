@@ -15515,6 +15515,11 @@ export interface operations {
     listens: {
         parameters: {
             query?: {
+                /**
+                 * @description Only those whose title, artist or album has every one of these words, whatever their case and
+                 *     accents; excludes `order`.
+                 */
+                q?: string;
                 /** @description Only listens strictly before this time (Unix ms); the next page starts at the last `at`. */
                 before?: number;
                 /** @description At most this many (default 50, at most 1000). */

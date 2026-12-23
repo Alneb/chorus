@@ -393,6 +393,13 @@ def history_and_statistics(p: Phone) -> None:
     p.tap("History", last=True)
     p.see("Statistics")
     look(p, "history")
+    # When was that heard? Without its accent, and with the words of both names.
+    p.type("Find in your history", "cafe%snorthern")
+    p.gone("Hollow Bell")
+    p.see("Northern Tram")
+    look(p, "history-found")
+    p.tap("Clear")
+    p.see("Hollow Bell")
     p.tap("Statistics")
     p.see("Week")
     look(p, "statistics")

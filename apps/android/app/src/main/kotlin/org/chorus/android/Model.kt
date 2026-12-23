@@ -336,16 +336,27 @@ class Model(private val context: Context) : Listener {
 
   /** The newest listens, before those already read. */
   suspend fun readPast() = reading { past ->
-    val new = core.history(null)
+    val new = core.history("", null)
     // The two meet, or what was read before is too old to follow on.
     val rest = past.listens.dropWhile { it.id != new.lastOrNull()?.id }.drop(1)
     Past(new + rest, read = true, end = if (rest.isEmpty()) new.isEmpty() else past.end)
   }
 
   suspend fun readOlder() = reading { past ->
-    val older = core.history(past.listens.lastOrNull()?.atMs)
+    val older = core.history("", past.listens.lastOrNull()?.atMs)
     past.copy(listens = past.listens + older, end = older.isEmpty(), problem = null)
   }
+
+  /** The next page of what was played that has these words. */
+  suspend fun seekPast(words: String, found: Past): Past = try {
+    val older = core.history(words, found.listens.lastOrNull()?.atMs)
+    Past(found.listens + older, read = true, end = older.isEmpty())
+  } catch (e: Trouble) {
+    found.copy(read = true, problem = e.said())
+  }
+
+  /** Listens taken out of the history since the app opened: a list that was read before leaves them out. */
+  val forgotten = MutableStateFlow<Set<String>>(emptySet())
 
   /** The history is read and changed in turn: what was asked for earlier must not put back what went since. */
   private val pages = Mutex()
@@ -361,6 +372,7 @@ class Model(private val context: Context) : Listener {
   fun forget(listen: Listen) = attempt {
     core.forgetListen(listen.id)
     pages.withLock { past.update { p -> p.copy(listens = p.listens.filter { it.id != listen.id }) } }
+    forgotten.update { it + listen.id }
     said.value = "Taken out of your history"
   }
 

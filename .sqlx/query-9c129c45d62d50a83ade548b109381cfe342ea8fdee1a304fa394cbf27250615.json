@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.id AS \"id!: i64\" FROM json_each(?1) j CROSS JOIN listen l ON l.user_id = ?2 AND l.messy_key = j.value\n               WHERE l.listened_at < ?3 ORDER BY l.listened_at DESC, l.id DESC LIMIT ?4",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9c129c45d62d50a83ade548b109381cfe342ea8fdee1a304fa394cbf27250615"
+}

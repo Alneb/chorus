@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.chorus.android.Past
 import org.chorus.android.note
@@ -44,6 +46,8 @@ import uniffi.chorus.Trouble
 private val VIEWS = listOf("Played", "Statistics", "Your year", "Loved and rated")
 /** Older listens are asked for when this many rows are left. */
 private const val AHEAD = 25
+/** The history is asked once the typing rests. */
+private const val TYPING_MS = 300L
 
 /** "Today", "Yesterday", "Monday 14 December". */
 fun dayName(day: LocalDate, today: LocalDate): String = when {
@@ -89,17 +93,33 @@ private fun Played() {
       }
     }
   }
+  var words by rememberSaveable { mutableStateOf("") }
+  val seeking = words.isNotBlank()
+  var found by remember(words) { mutableStateOf(Past()) }
+  LaunchedEffect(words) {
+    if (!seeking) return@LaunchedEffect
+    delay(TYPING_MS)
+    found = model.seekPast(words, Past())
+  }
+  val forgotten by model.forgotten.collectAsStateWithLifecycle()
+  val shown = if (seeking) found.copy(listens = found.listens.filter { it.id !in forgotten }) else past
   val problem = past.problem
   when {
+    seeking -> Unit
     !past.read -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Reading your history…", color = LocalColours.current.soft) }
     past.listens.isEmpty() && problem != null -> Message("Your history isn't here", problem, "Try again") { scope.launch { model.readPast() } }
     past.listens.isEmpty() -> Message("Nothing played yet", "Songs you play show up here.", null) {}
-    else -> Rows(past, now, heard.player.beside)
+  }
+  // One place for both lists: the field one types in stays.
+  if (seeking || past.listens.isNotEmpty()) {
+    Rows(shown, if (seeking) null else now, if (seeking) emptyList() else heard.player.beside, words, { words = it }) {
+      if (seeking) found = model.seekPast(words, found) else model.readOlder()
+    }
   }
 }
 
 @Composable
-private fun Rows(past: Past, now: Sounding?, beside: List<Beside>) {
+private fun Rows(past: Past, now: Sounding?, beside: List<Beside>, words: String, type: (String) -> Unit, older: suspend () -> Unit) {
   val model = LocalModel.current
   val scope = rememberCoroutineScope()
   val state = rememberLazyListState()
@@ -108,8 +128,12 @@ private fun Rows(past: Past, now: Sounding?, beside: List<Beside>) {
   val zone = remember { ZoneId.systemDefault() }
   val days = remember(past.listens) { past.listens.groupBy { Instant.ofEpochMilli(it.atMs).atZone(zone).toLocalDate() }.toList() }
   val near by remember { derivedStateOf { state.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - AHEAD } } }
-  LaunchedEffect(near, past.listens.size) { if (near && !past.end && past.problem == null) model.readOlder() }
-  LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 20.dp)) {
+  LaunchedEffect(near, past.listens.size, words) { if (near && past.read && !past.end && past.problem == null) older() }
+  LazyColumn(Modifier.fillMaxSize().keyboardAway(), state, PaddingValues(bottom = 20.dp)) {
+    item("find") { Find(words, "Find in your history", type = type) }
+    if (words.isNotBlank() && past.listens.isEmpty() && past.problem == null) item("none") {
+      Text(if (past.read) "Nothing you played has those words." else "Looking…", Modifier.padding(GUTTER), color = LocalColours.current.soft)
+    }
     // An app of another API says itself what it plays, live; `now` is what was last reported.
     items(beside, { "app ${it.device}" }) { a ->
       Section(if (a.playing) "Playing now on ${a.name}" else "Paused on ${a.name}")
@@ -127,7 +151,7 @@ private fun Rows(past: Past, now: Sounding?, beside: List<Beside>) {
     if (past.problem != null) item("problem") {
       Column(Modifier.padding(GUTTER), Arrangement.spacedBy(8.dp)) {
         Text(past.problem, color = LocalColours.current.soft)
-        Quiet("Try again") { scope.launch { model.readOlder() } }
+        Quiet("Try again") { scope.launch { older() } }
       }
     }
   }

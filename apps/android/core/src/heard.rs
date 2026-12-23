@@ -42,11 +42,13 @@ impl Chorus {
         self.on_core(async move { Box::pin(live.read_heard()).await.map_err(Trouble::of) }).await
     }
 
-    /// The songs played before `before_ms` (`None`: up to now), newest first.
-    pub async fn history(self: Arc<Self>, before_ms: Option<i64>) -> Result<Vec<Listen>, Trouble> {
+    /// The songs played before `before_ms` (`None`: up to now), newest first; with `words`, those whose title,
+    /// artist or album has every one of them.
+    pub async fn history(self: Arc<Self>, words: String, before_ms: Option<i64>) -> Result<Vec<Listen>, Trouble> {
         let live = self.signed_in()?;
         self.on_core(async move {
-            let listens = live.session.client.api().listens(before_ms, Some(PAGE)).await.map_err(Trouble::of)?;
+            let listens = live.session.client.api().listens_with(&words, before_ms, Some(PAGE)).await;
+            let listens = listens.map_err(Trouble::of)?;
             live.know(listens.iter().filter_map(|l| l.song.track().cloned()));
             let shelf = live.shelf();
             let here = live.session.device.clone();

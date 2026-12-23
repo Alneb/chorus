@@ -506,7 +506,7 @@ impl Store {
     }
 
     /// These listens, in the order given.
-    async fn listen_rows(&self, ids: &[i64]) -> Result<Vec<StoredListen>> {
+    pub(crate) async fn listen_rows(&self, ids: &[i64]) -> Result<Vec<StoredListen>> {
         let ids = crate::browse::id_list(ids)?;
         let rows = sqlx::query!(
             r#"SELECT l.id AS "id!: i64", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,

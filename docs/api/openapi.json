@@ -9066,6 +9066,15 @@
         "operationId": "listens",
         "parameters": [
           {
+            "name": "q",
+            "in": "query",
+            "description": "Only those whose title, artist or album has every one of these words, whatever their case and\naccents; excludes `order`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "before",
             "in": "query",
             "description": "Only listens strictly before this time (Unix ms); the next page starts at the last `at`.",

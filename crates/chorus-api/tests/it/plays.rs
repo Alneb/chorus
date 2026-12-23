@@ -253,6 +253,14 @@ async fn a_clock_that_is_off_is_put_right() {
     assert_eq!(s, StatusCode::OK, "{b}");
     let (_, b) = common::call(&app, common::req("GET", "/api/listens", key, None)).await;
     let v: Value = serde_json::from_str(&b).unwrap();
+    let title = v[0]["title"].as_str().unwrap().to_uppercase().replace(' ', "%20");
+    let find =
+        async |query: String| common::call(&app, common::req("GET", &format!("/api/listens?{query}"), key, None)).await;
+    let (_, b) = find(format!("q={title}")).await;
+    let found: Value = serde_json::from_str(&b).unwrap();
+    assert_eq!((&found[0]["id"], &found[1]), (&v[0]["id"], &Value::Null), "found by its title: {b}");
+    assert_eq!(find("q=nothing%20like%20it".into()).await.1, "[]");
+    assert_eq!(find("q=a&order=title".into()).await.0, StatusCode::BAD_REQUEST);
     let at = v[0]["at"].as_i64().unwrap();
     assert!((at - (now - 200_000)).abs() < 30_000, "the listen is dated by our clock: {at}, now {now}");
 }

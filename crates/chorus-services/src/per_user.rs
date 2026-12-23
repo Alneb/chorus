@@ -77,6 +77,8 @@ impl PerUser<'_> {
         fn recap(user: UserId, q: RecapQuery) -> Recap;
         /// The user's listens in `range`, newest first.
         fn recent_listens(user: UserId, range: ListenRange, count: u32) -> Vec<StoredListen>;
+        /// The user's listens that have every one of these words, newest first.
+        fn listens_found(user: UserId, words: &str, before: Option<UnixMs>, count: u32) -> Vec<StoredListen>;
         /// One page of all the user's listens in another order (`true`: turned round) [G-399].
         fn listens_by(user: UserId, by: (ListenOrder, bool), offset: u32, count: u32) -> Vec<StoredListen>;
         /// How often the user played each song [G-393].

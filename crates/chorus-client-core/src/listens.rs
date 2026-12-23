@@ -24,7 +24,18 @@ impl Api {
 
     /// One's listens, newest first; the next page is `before` the last one's `at`.
     pub async fn listens(&self, before: Option<i64>, limit: Option<u32>) -> Result<Vec<ListenDto>, Failure> {
+        self.listens_with("", before, limit).await
+    }
+
+    /// [`Self::listens`] whose title, artist or album has every one of `words` (none: all of them).
+    pub async fn listens_with(
+        &self,
+        words: &str,
+        before: Option<i64>,
+        limit: Option<u32>,
+    ) -> Result<Vec<ListenDto>, Failure> {
         let mut query = Vec::new();
+        query.extend((!words.trim().is_empty()).then(|| ("q", words.trim().to_owned())));
         query.extend(before.map(|b| ("before", b.to_string())));
         query.extend(limit.map(|l| ("limit", l.to_string())));
         self.with_query::<(), _>(Method::GET, "api/listens", &query, None).await
