@@ -118,7 +118,7 @@ export const ACTIONS = {
   likeAll: { label: "Love every song…", icon: "heart", section: "library", asks: true },
   undoChange: { label: "Undo a change…", icon: "back", section: "more", asks: true },
   whichFiles: { label: "Which files play…", icon: "disc", section: "play", asks: true },
-  editTags: { label: "Edit the tags in their files…", icon: "edit", section: "library", asks: true },
+  editTags: { label: "Edit the tags in the files…", icon: "edit", section: "library", asks: true },
   correct: { label: "Correct it…", icon: "settings", section: "library", asks: true },
   identify: { label: "Say which song it is…", icon: "songs", section: "library", asks: true },
   deleteListen: { label: "Delete this listen…", icon: "trash", section: "last", asks: true },

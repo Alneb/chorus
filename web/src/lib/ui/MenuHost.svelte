@@ -44,12 +44,12 @@
               {/if}
               {#each rest as item, i (i)}
                 {#if item.group !== undefined && item.group !== ""}<p class="group">{item.group}</p>
-                {:else if item.split === true}<DropdownMenu.Separator class="split" />{/if}
+                {:else if item.split === true && (i > 0 || quick.length > 0)}<DropdownMenu.Separator class="split" />{/if}
                 <DropdownMenu.Item onSelect={after(item.act)} textValue={item.label}>
                   {#snippet child({ props: row })}
                     <div {...row} class="item" class:checked={item.checked} aria-current={item.checked}>
                       {#if item.icon !== undefined}<Icon name={item.icon} size={18} />{:else if rest.some((i) => i.icon !== undefined)}<span class="no-icon"></span>{/if}
-                      <span class="cut">{item.label}</span>
+                      <span class="says">{item.label}</span>
                     </div>
                   {/snippet}
                 </DropdownMenu.Item>
@@ -113,6 +113,13 @@
     border-radius: 9px;
     cursor: default;
     outline: none;
+  }
+  /* In full: what is cut off can't be read anywhere else. */
+  .says {
+    min-width: 0;
+    padding-block: 7px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
   }
   .item:global([data-highlighted]) {
     background: var(--hover);
