@@ -114,9 +114,15 @@ impl Store {
         Ok(sqlx::query_as("SELECT id AS file, dir_id AS dir, path FROM file").fetch_all(self.reader()).await?)
     }
 
-    /// Where a file is now, in its directory.
-    pub async fn path_of_file(&self, file: i64) -> Result<Option<String>> {
-        Ok(sqlx::query_scalar("SELECT path FROM file WHERE id = ?").bind(file).fetch_optional(self.reader()).await?)
+    /// Where a file is now, in its directory, and as what the index knows it.
+    pub async fn indexed_as(&self, file: i64) -> Result<Option<(String, FileFingerprint)>> {
+        let row: Option<(String, i64, i64)> = sqlx::query_as("SELECT path, size, mtime_ms FROM file WHERE id = ?")
+            .bind(file)
+            .fetch_optional(self.reader())
+            .await?;
+        Ok(row.map(|(path, size, mtime)| {
+            (path, FileFingerprint { size: u64::try_from(size).unwrap_or(0), mtime: UnixMs(mtime) })
+        }))
     }
 
     /// The first composer of a file's song.

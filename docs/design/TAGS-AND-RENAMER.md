@@ -223,10 +223,11 @@ source). Then the op is `stopped` with a report, and the person sees it in the j
 read-only mode recovery can't touch the disk: it logs the op and leaves it `running`.
 
 **Undo** is a new plan, the inverse of the event's done items, with the same preconditions:
-- a tag write's undo writes each file's "before" values back, refused for a file whose tags or
-  fingerprint differ from the event's "after" (someone changed it since);
+- a tag write's undo writes each file's "before" values back, refused for a file whose written fields
+  no longer say what was written (someone changed them since; other fields don't matter);
 - a move's undo moves each file (and its sidecars) back, in reverse order, refused when the file
-  isn't at its new place with the recorded fingerprint, or its old place is taken.
+  isn't at its new place as it was moved or as the library knows it since (tags written after the move
+  don't keep it there), or its old place is taken.
 
 All of an event's files are checked first; if any is refused, nothing happens and the answer
 lists them (409). `?files=<uuid>,…` undoes only some of them. The undo is itself an event, so

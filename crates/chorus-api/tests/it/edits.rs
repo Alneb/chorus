@@ -778,7 +778,16 @@ async fn moved_files_are_put_back() {
     assert_eq!((&done["done"], &done["failed"]), (&json!(2), &json!(0)), "{done}");
     assert_eq!(files(), ["Sync/Untrue/01 Archangel.opus", "Sync/Untrue/02 Near Dark.opus"]);
 
-    let back = settled("POST", &format!("/api/moves/{id}/undo"), None).await;
+    // Tags written since don't keep a file there, once the library knows it so; till then it is a stranger's.
+    let (undo, moved) = (format!("/api/moves/{id}/undo"), root.join("Sync/Untrue/01 Archangel.opus"));
+    std::fs::write(&moved, "Archangel, with other tags").unwrap();
+    assert_eq!(w.call("POST", &undo, None).await.0, StatusCode::CONFLICT);
+    let mut known = untrue(1, "Archangel");
+    known.path = chorus_domain::path::LibPath::existing("Sync/Untrue/01 Archangel.opus").unwrap();
+    let on_disk = std::fs::metadata(&moved).unwrap();
+    (known.size, known.mtime) = (on_disk.len(), on_disk.modified().unwrap().into());
+    add_file(&w.store, &known).await;
+    let back = settled("POST", &undo, None).await;
     assert_eq!((&back["undoes"], &back["done"]), (&json!(id), &json!(2)), "{back}");
     assert_eq!(files(), before);
     let listed = w.ok("GET", "/api/moves", None).await;

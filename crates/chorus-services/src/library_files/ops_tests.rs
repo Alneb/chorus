@@ -7,7 +7,7 @@ use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
 use chorus_domain::path::LibRoot;
 use chorus_domain::settings::{LibraryWrites, ServerSettingsPatch};
 use chorus_domain::split::NamePart;
-use chorus_domain::tags::TagField;
+use chorus_domain::tags::{TagField, TagSet};
 use chorus_domain::user::UserName;
 use chorus_store::testutil::store_with_lib;
 use chorus_store::{Actor, Edit, FileScope, Store, TrackRow};
@@ -140,6 +140,25 @@ async fn a_file_changed_since_is_neither_written_nor_taken_back() {
     apply(&b.store, &b.ears, &third.uuid, &third.plan_hash).await.unwrap();
     assert!(matches!(undo(&b.store, &b.ears, b.user, &first.uuid).await, Err(OpError::Refused(_))));
     assert_eq!(b.held(TagField::Title), ["Three"]);
+}
+
+/// Taking back one write leaves the tags in another order: the write before it goes back all the same.
+#[tokio::test]
+async fn several_writes_are_taken_back_one_after_the_other() {
+    let Some(b) = Bench::new().await else { return };
+    let mut done = Vec::new();
+    for (field, value) in [(TagField::Title, "One"), (TagField::Album, "Two"), (TagField::Title, "Three")] {
+        let typed = Fill::Typed(vec![TagSet { field, values: vec![value.to_owned()] }]);
+        let p = plan(&b.store, b.user, &[b.album().await], &typed).await.unwrap();
+        assert_eq!(apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 1);
+        done.push(p.uuid);
+        b.scan().await;
+    }
+    for uuid in done.iter().rev() {
+        assert_eq!(undo(&b.store, &b.ears, b.user, uuid).await.unwrap().counts.done, 1);
+        b.scan().await;
+    }
+    assert_eq!((b.held(TagField::Title), b.held(TagField::Album)), (vec!["Old".to_owned()], vec![]), "it had no album");
 }
 
 #[tokio::test]
