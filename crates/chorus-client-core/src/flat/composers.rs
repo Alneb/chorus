@@ -4,20 +4,21 @@ use std::collections::{HashMap, HashSet};
 
 use chorus_domain::catalog::CreditRole;
 use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid, TrackUid};
+use chorus_domain::key::{KeyKind, sort_key};
 use chorus_wire::catalog::{EditionPage, RecordingPage};
 use chorus_wire::genres::ComposerDto;
 use chorus_wire::library::{Page, TrackDto};
 
 use super::tracks;
-use crate::format::sort_key;
 use crate::mirror::{DocKind, Mirror, MirrorError};
 use crate::reads::{ReadError, ReadResult, page_size};
 
-/// The songs that can play, of the editions the library lists, in the order the editions print them.
+/// The songs that can play, of the editions the library lists, edition by edition as the server has them
+/// (the ids are in the order they were made), in the order each prints them.
 async fn printed(mirror: &Mirror) -> Result<Vec<(ReleaseUid, RecordingUid, TrackUid)>, MirrorError> {
     let mut editions: Vec<EditionPage> = mirror.list_all(DocKind::Edition).await?;
     editions.retain(|e| e.edition.owned && !e.edition.hidden);
-    editions.sort_by_cached_key(|e| (sort_key(&e.edition.title), e.edition.id));
+    editions.sort_unstable_by_key(|e| e.edition.id);
     let songs = editions.iter().flat_map(|e| {
         let of = e.media.iter().flat_map(|m| &m.tracks).filter(|t| t.playable);
         of.map(|t| (e.edition.id, t.recording, t.id))
@@ -56,7 +57,7 @@ pub async fn composers(mirror: &Mirror) -> ReadResult<Vec<ComposerDto>> {
         picture_url: None,
     };
     let mut list: Vec<ComposerDto> = all.into_iter().map(one).collect();
-    list.sort_by_cached_key(|c| (sort_key(&c.name), c.id));
+    list.sort_by_cached_key(|c| (sort_key(&c.name, KeyKind::Artist), c.id));
     Ok(list)
 }
 
