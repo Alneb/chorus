@@ -71,6 +71,12 @@ impl Edition {
         Title::parse(&self.title).has_edition_word() || mentions_remaster(&self.title)
     }
 
+    /// One song it is named after, in a version it names: that song by itself, not what is left of an album.
+    fn is_single(&self) -> bool {
+        matches!(self.songs.as_slice(), [one] if one.title == fold(Title::parse(&self.title).core()))
+            && self.says_more()
+    }
+
     /// Songs without a number, or with numbers it doesn't reach: some are missing.
     fn has_holes(&self) -> bool {
         let mut discs: HashMap<i64, (i64, i64)> = HashMap::new();
@@ -166,7 +172,7 @@ fn fate(p: &Edition, whole: &Edition) -> Fate {
 /// Two editions with holes that nobody knows: the one that says more of itself goes into the plainer.
 fn two_pieces(p: &Edition, other: &Edition) -> Fate {
     let into_it = (p.says_more(), other.songs.len(), other.id) > (other.says_more(), p.songs.len(), p.id);
-    if other.known || !p.has_holes() || !other.has_holes() || clash(p, other) || !into_it {
+    if p.is_single() || other.known || !p.has_holes() || !other.has_holes() || clash(p, other) || !into_it {
         return Fate::Stays;
     }
     Fate::Goes { confidence: TWO_PIECES, medleys: Vec::new() }
@@ -400,6 +406,12 @@ mod tests {
         assert!(!goes(&edition(2, "Eve (Expanded Edition)", &[(3, 1, 5)]), &plain), "two songs at one place");
         let single = edition(2, "Eve (Expanded Edition)", &[(3, 1, 1)]);
         assert!(!goes(&single, &plain), "a single has all its songs");
+        // The song the album is named after, in a version of its own (2026-12-23).
+        let mut version = edition(3, "Marea (Remastered 2018)", &[(9, 1, 9)]);
+        let album = edition(1, "Marea", &[(1, 1, 1), (4, 1, 4)]);
+        assert!(goes(&version, &album), "a song of the album called something else");
+        version.songs[0].title = "marea".into();
+        assert!(!goes(&version, &album));
     }
 
     #[test]
