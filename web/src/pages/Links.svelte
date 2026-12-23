@@ -171,7 +171,7 @@
     </section>
   {/if}
   {#if !none}<section>
-    {#if progress !== undefined}
+    {#if progress !== undefined && progress.linked < all}
       <div class="states" role="group" aria-label="Show">
         {#each STATES.filter((s) => s.state === shown || (progress?.[s.state] ?? 0) > 0) as s (s.state)}
           <button type="button" class="quiet small" aria-pressed={s.state === shown} onclick={() => { notices.attempt(show(s.state)); }}>{s.name} <small>{progress[s.state].toLocaleString()}</small></button>
