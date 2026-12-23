@@ -107,9 +107,13 @@
 
   /** The guess is another song, and no row of the others is it either. */
   async function notThis(these: readonly Text[]): Promise<void> {
-    for (const t of these) await unlink(t.key, true);
-    gone(these.map((t) => t.key), "kept");
-    notices.say("Left out: it plays nothing now", { label: "Undo", act: async () => { for (const t of these) await unlink(t.key, false); await load(); } });
+    const done: string[] = [];
+    try {
+      for (const t of these) { await unlink(t.key, true); done.push(t.key); }
+    } finally {
+      if (done.length > 0) gone(done, "kept");
+    }
+    notices.say("Left out: it plays nothing now", { label: "Undo", act: async () => { for (const key of done) await unlink(key, false); await load(); } });
   }
 
   async function again(): Promise<void> {

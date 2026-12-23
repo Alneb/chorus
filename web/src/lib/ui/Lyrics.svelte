@@ -9,6 +9,7 @@
   // The words, following the song when they are timed. A click on a line goes there.
   import { api, type Schemas } from "../api/client";
   import { must, type Track } from "../data";
+  import { InTurn } from "../inTurn";
   import { player } from "../player";
   import { lineAt, lineStart } from "../view";
   import Load from "./Load.svelte";
@@ -52,11 +53,13 @@
   /** The timing and the versions are asked for: most songs need neither. */
   let adjusting = $state(false);
 
+  const turns = new InTurn();
   /** Shown at once; the server's answer follows, or what was there when it fails. */
   function say(all: Version[], v: Version, offset_ms: number, first: boolean): void {
     const of = track.recording;
     const now = all.map((x) => (x.id === v.id ? { ...x, offset_ms, first } : first ? { ...x, first: false } : x));
     said = { of, versions: first ? now.toSorted((a, b) => Number(b.first === true) - Number(a.first === true)) : now };
+    const mine = said.versions;
     const send = async (): Promise<void> => {
       try {
         const r = must(await api.PUT("/api/library/recordings/{id}/lyrics", { params: { path: { id: of } }, body: { version: v.id, offset_ms, first } }));
@@ -68,8 +71,8 @@
         throw e;
       }
     };
-    const mine = said.versions;
-    notices.attempt(send());
+    // Two presses reach the server in their order.
+    notices.attempt(turns.run(of, send));
   }
 
   /** The person's own words while they are written, and the song they are for. */
