@@ -27,11 +27,11 @@ import org.chorus.android.said
 import uniffi.chorus.Change
 import uniffi.chorus.Trouble
 
-/** A page's name, and the way back. */
+/** A page's name, and the way back. `back`: what it does first. */
 @Composable
-fun Top(title: String) {
+fun Top(title: String, back: () -> Unit = LocalNav.current::back) {
   Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-    Press(Glyph.BACK, "Back", LocalNav.current::back)
+    Press(Glyph.BACK, "Back", back)
     Text(title, style = Type.title)
   }
 }

@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,14 +39,19 @@ import uniffi.chorus.ruleWords
 @Composable
 fun RulesScreen(playlist: String) {
   val model = LocalModel.current
+  val nav = LocalNav.current
+  val menus = LocalMenus.current
+  var changed by remember { mutableStateOf(false) }
+  val leave = { menus.ask(Question.Sure("Leave without saving?", "The rules stay as they were.", "Leave") { nav.back() }) }
+  BackHandler(changed, leave)
   Column(Modifier.fillMaxSize()) {
-    Top("Rules")
-    Answered({ model.core.playlistRules(playlist) }, "Reading its rules…") { rules, _ -> Rules(playlist, rules) }
+    Top("Rules") { if (changed) leave() else nav.back() }
+    Answered({ model.core.playlistRules(playlist) }, "Reading its rules…") { rules, _ -> Rules(playlist, rules) { changed = it } }
   }
 }
 
 @Composable
-private fun Rules(playlist: String, start: RuleDraft) {
+private fun Rules(playlist: String, start: RuleDraft, changes: (Boolean) -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val menus = LocalMenus.current
@@ -54,6 +60,7 @@ private fun Rules(playlist: String, start: RuleDraft) {
   /** The rule being written, and its place: past the last for a new one. */
   var open by remember { mutableStateOf<Pair<Int, RuleRow>?>(null) }
   val found = found(draft)
+  LaunchedEffect(draft) { changes(draft != start) }
   fun rows(to: List<RuleRow>) { draft = draft.copy(rows = to) }
   Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
     Column(Modifier.padding(horizontal = GUTTER)) {
