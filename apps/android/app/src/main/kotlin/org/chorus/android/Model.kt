@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.chorus.android.ui.Searched
 import uniffi.chorus.Account
 import uniffi.chorus.Album
 import uniffi.chorus.Artist
@@ -228,6 +229,7 @@ class Model(private val context: Context) : Listener {
     _part.value = Portion(Where.ALL, Lists())
     pages.withLock { past.value = Past() }
     offer.value = Offer()
+    Searched.forget(context)
     _player.value = Heard(QUIET, 0)
     _entry.value = Entry.SignedOut
   }

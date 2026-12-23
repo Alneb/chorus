@@ -369,6 +369,12 @@ def search(p: Phone) -> None:
     p.type("Songs, albums, artists", "Lantern")
     p.see("Marrow", 20)
     look(p, "search")
+    # What a search led to makes it worth offering again.
+    p.shell("input keyevent 66")
+    p.tap("Marrow")
+    p.tap("Clear")
+    p.see("Searched lately")
+    look(p, "searched")
 
 
 @step
