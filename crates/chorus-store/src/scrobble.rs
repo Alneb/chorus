@@ -19,9 +19,9 @@ use chorus_domain::id::{
 use crate::sink::{AccountRef, generation};
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{
-    EndReason, EventSeq, HANDOVER_WITHIN_MS, ImportSource, ListenFacts, ListenOrigin, ListenText, MAX_EVENTS_PER_PLAY,
-    MAX_TEXT, MessyKey, NewListen, OriginKind, PlayEvent, PlayEventKind, PlayId, PlayVerdict, continues, judge,
-    listens_in, same_listen,
+    EndReason, EventSeq, HANDOVER_WITHIN_MS, ImportSource, LONGEST_SONG, ListenFacts, ListenOrigin, ListenText,
+    MAX_EVENTS_PER_PLAY, MAX_TEXT, MessyKey, NewListen, OriginKind, PlayEvent, PlayEventKind, PlayId, PlayVerdict,
+    continues, judge, listens_in, same_listen,
 };
 use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, Sink};
 use chorus_domain::time::{DurationMs, Position, UnixMs};
@@ -942,7 +942,7 @@ impl WriteTx {
         let (user, at, k) = (l.user.raw(), l.at.0, key.as_str());
         let (artist, title, release) = (t.artist(), t.title(), t.release());
         let number = t.track_number.map(i64::from);
-        let len = t.duration.map(ms);
+        let len = t.duration.filter(|d| *d <= LONGEST_SONG).map(ms);
         let recording_mbid = t.recording_mbid.map(|m| m.to_string());
         let release_mbid = t.release_mbid.map(|m| m.to_string());
         let artist_mbids = serde_json::to_string(&t.artist_mbids.iter().map(ToString::to_string).collect::<Vec<_>>())
@@ -1426,6 +1426,28 @@ mod tests {
         let r = tx.insert_listen(l, None, None).await.unwrap();
         tx.commit().await.unwrap();
         r
+    }
+
+    /// A client sent a length of 292 million years, twice: the sum was more than SQLite counts.
+    #[tokio::test]
+    async fn an_absurd_length_ends_no_statistics() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        for at in [1_700_000_000_000, 1_700_000_900_000] {
+            let mut text = ListenText::new("Burial", &format!("t{at}"), None).unwrap();
+            text.duration = Some(DurationMs(u64::MAX / 2));
+            let origin = ListenOrigin::External { client: w.pano };
+            let l = NewListen { user: w.user, at: UnixMs(at), text, origin, recording: None };
+            tx.insert_listen(&l, None, None).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        let all = crate::StatsQuery { since: None, until: UnixMs(1_800_000_000_000), utc_offset_minutes: 0 };
+        assert_eq!(w.store.listen_stats(w.user, all).await.unwrap().heard_ms, 0);
+        // As kept before lengths were checked.
+        let mut tx = w.store.write().await.unwrap();
+        sqlx::query("UPDATE listen SET duration_ms = 9223372036854775807").execute(tx.conn()).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(w.store.listen_stats(w.user, all).await.unwrap().listens, 2);
     }
 
     #[tokio::test]
