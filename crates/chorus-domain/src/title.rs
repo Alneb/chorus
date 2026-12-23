@@ -226,6 +226,13 @@ pub fn is_in_other_takes(a: &str, b: &str) -> bool {
     }
 }
 
+/// Whether an album is called like its artist. Such a name tells who plays and not which album it is: a
+/// band may have several ("Weezer", "Peter Gabriel").
+pub fn is_self_titled(album: &str, artist: &str) -> bool {
+    let name = NameKey::artist(Title::parse(album).core());
+    !name.is_empty() && name == NameKey::artist(artist)
+}
+
 /// Phrases an album of already released songs names itself by, folded (English and Spanish).
 const COMPILATION: &[&str] = &[
     " greatest ",
@@ -386,6 +393,14 @@ mod tests {
 
     fn core(s: &str) -> String {
         Title::parse(s).core_key().into_string()
+    }
+
+    #[test]
+    fn an_album_may_be_called_like_its_artist() {
+        assert!(is_self_titled("The Lanterns", "Lanterns"));
+        assert!(is_self_titled("the lanterns (Deluxe Edition)", "The Lanterns"));
+        assert!(!is_self_titled("Lanterns at Sea", "The Lanterns"));
+        assert!(!is_self_titled("", ""));
     }
 
     #[test]

@@ -271,6 +271,7 @@ impl WriteTx {
     async fn place_by_tags(&mut self, dir: i64, f: &NewLocalFile) -> Result<Placed> {
         let path = path_str(&f.path)?;
         let release = self.resolve_release(&f.tags, Some((dir, path)), release_key(&f.tags)).await?;
+        let release = self.release_of_file(release, &f.tags).await?;
         // The credit as printed on this track; a new recording takes it as its own.
         let artists = self.resolve_artists(&f.tags.artists, AliasSource::FileTag).await?;
         let credit = self.credit_for(&f.tags.artists, &artists).await?;
