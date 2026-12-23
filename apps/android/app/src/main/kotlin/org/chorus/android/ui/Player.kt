@@ -319,7 +319,7 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
         val by = remember(song.id) { core.artistOf(song.id) }
         Text(song.artist, Modifier.basicMarquee().then(if (by == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Go to the artist") { leave(Place.Artist(by)) }), color = colours.soft, maxLines = 1)
         PlaysFrom(song, p)
-        val latin = asked<List<String?>>(song.id, emptyList()) { core.latin(listOf(song.title, song.artist)) }
+        val latin = key(song.id) { asked<List<String?>>(song.id, emptyList()) { core.latin(listOf(song.title, song.artist)) } }
         if (latin.any { it != null }) Text(
           listOf(latin[0] ?: song.title, latin[1] ?: song.artist).joinToString(" · "),
           Modifier.basicMarquee(), style = Type.small, color = colours.soft, maxLines = 1,
@@ -417,8 +417,8 @@ private fun Where(heard: Heard, song: Song) {
   val colours = LocalColours.current
   val length = song.durationMs.toLong()
   val now = position(heard)
-  // None for a stream: a plain bar then.
-  val levels = asked<ByteArray?>(song.id, null) { core.waveform(song.id) }?.takeIf { it.isNotEmpty() }
+  // None for a stream: a plain bar then. Never the song's before it, while the server is asked or can't be.
+  val levels = key(song.id) { asked<ByteArray?>(song.id, null) { core.waveform(song.id) } }?.takeIf { it.isNotEmpty() }
   // While a finger is on it, and until the core says it is there.
   var held by remember(song.id) { mutableStateOf<Float?>(null) }
   // The song may end under the finger: the next one's bar starts untouched, and is not moved by that finger.

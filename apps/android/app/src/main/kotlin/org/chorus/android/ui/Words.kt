@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -158,7 +159,7 @@ private fun Lines(heard: Heard, words: Words, say: (version: String, moved: Long
   val colours = LocalColours.current
   val timed = lines.any { it.fromMs != null }
   val on = if (timed) sung(lines, position(heard)) else -1
-  val latin = asked<List<String?>>(lines, emptyList()) { core.latin(lines.map { it.text }) }
+  val latin = key(lines) { asked<List<String?>>(lines, emptyList()) { core.latin(lines.map { it.text }) } }
   val list = rememberLazyListState((on - 2).coerceAtLeast(0))
   // Somebody reads along: the screen stays on.
   val view = LocalView.current
