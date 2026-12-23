@@ -59,7 +59,9 @@ pub async fn edits(app: &mut App, inputs: &mut Inputs) {
     pump(app, inputs, "the playlist's history", |a| a.playlist_history.list.is_some()).await;
     let s = show("playlist history", &screen(app));
     assert!(
-        s.contains("History of Night drive") && s.contains("owner removed 1 song") && s.contains("owner moved 1 song"),
+        s.contains("History of Night drive")
+            && s.contains("owner removed \u{201c}")
+            && s.contains("owner moved 1 song"),
         "{s}"
     );
     assert!(app.playlist_history.edits()[0].line.contains("removed"), "newest first");
@@ -81,7 +83,7 @@ pub async fn edits(app: &mut App, inputs: &mut Inputs) {
     app.playlist_history.list = None;
     key(app, KeyCode::Char('u'));
     pump(app, inputs, "the removal of both", |a| {
-        a.playlist_history.edits().first().is_some_and(|e| e.line.contains("removed 2 songs"))
+        a.playlist_history.edits().first().is_some_and(|e| e.line.contains("and 1 other"))
     })
     .await;
     app.playlist_history.rows.select(Some(0));
