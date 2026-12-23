@@ -236,7 +236,7 @@ impl StreamCache {
         }
     }
 
-    /// Keep these songs for good and let go of the others pinned before. Blocking (a few renames).
+    /// Keep these songs for good and let go of the others pinned before. Blocking (a few renames, a walk).
     pub fn pin(&self, streams: &[StreamRef]) -> Pinned {
         let wanted: HashSet<String> = streams.iter().map(name_of).collect();
         let is_wanted = |p: &Path| p.file_stem().is_some_and(|s| s.to_str().is_some_and(|s| wanted.contains(s)));
@@ -245,8 +245,12 @@ impl StreamCache {
             let files = files.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.is_file() && pick(p));
             files.filter(|p| p.file_name().is_some_and(|n| std::fs::rename(p, to.join(n)).is_ok())).count()
         };
-        let Inner { dir, pinned, .. } = &*self.inner;
-        Pinned { kept: moved(dir, pinned, &is_wanted), let_go: moved(pinned, dir, &|p| !is_wanted(p)) }
+        let Inner { dir, pinned, budget, .. } = &*self.inner;
+        let done = Pinned { kept: moved(dir, pinned, &is_wanted), let_go: moved(pinned, dir, &|p| !is_wanted(p)) };
+        if done != Pinned::default() {
+            budget.recount();
+        }
+        done
     }
 }
 
@@ -328,5 +332,27 @@ mod tests {
         assert_eq!(c.pin(&[]), Pinned { kept: 0, let_go: 1 });
         c.set_limit(50).await;
         assert_eq!(c.kept(&loved), None);
+    }
+
+    #[tokio::test]
+    async fn songs_let_go_count_towards_the_limit_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = StreamCache::new(dir.path(), 250).unwrap();
+        let songs = [stream("4IJI6soiQhI"), stream("tIOBLlehkpA")];
+        for s in &songs {
+            std::fs::write(dir.path().join(format!("{}.webm", name_of(s))), [0; 100]).unwrap();
+        }
+        c.cache().added(200).await;
+        c.pin(&songs);
+        for name in ["x.webm", "y.webm"] {
+            std::fs::write(dir.path().join(name), [0; 100]).unwrap();
+            c.cache().added(100).await;
+        }
+        assert_eq!(c.cache().usage().await.bytes, 200, "the kept ones no longer count");
+        c.pin(&[]);
+        assert_eq!(c.cache().usage().await.bytes, 200, "four songs are more than the limit");
+        std::fs::write(dir.path().join("z.webm"), [0; 50]).unwrap();
+        c.cache().added(50).await;
+        assert_eq!(c.cache().usage().await.bytes, 250, "and what is left was counted right");
     }
 }
