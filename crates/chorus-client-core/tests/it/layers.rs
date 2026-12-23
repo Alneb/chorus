@@ -207,7 +207,7 @@ async fn call_what_was_heard(
     seen.note(&api.heard_artists(true, None, 5, false).await);
     seen.note(&api.heard_artists(true, None, 5, true).await);
     seen.note(&api.listen_stats(Some(30), 60).await);
-    seen.note(&api.listen_recap(2026, Some(12), 60).await);
+    seen.note(&api.listen_recap(2026, Some(12), 60, true).await);
 }
 
 /// Call every client-core method once against `server` (answers mostly don't matter: a 403 or

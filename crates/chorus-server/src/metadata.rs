@@ -293,7 +293,7 @@ pub fn numbering(metadata: Metadata, every: Duration) -> Job {
         let metadata = metadata.clone();
         async move {
             let r = metadata.number_pass(PER_PASS).await?;
-            Ok(r.stopped.is_none() && r.albums > 0)
+            Ok(r.stopped.is_none() && r.albums >= PER_PASS)
         }
     })
     .when_due()

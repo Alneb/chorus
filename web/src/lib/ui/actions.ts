@@ -14,7 +14,7 @@ import { count } from "../format";
 import { api, type Schemas } from "../api/client";
 import { downloadAlbum, placed } from "../found";
 import { guestLink } from "../guest";
-import { identify } from "../listening";
+import { identify, itIsRight } from "../listening";
 import { marks, STARS, type Target } from "../marks.svelte";
 import { notices, type Offer } from "../notices.svelte";
 import { turned } from "../undoing";
@@ -25,6 +25,7 @@ import { FIRST } from "../smart";
 import { href, router, type Route } from "../router.svelte";
 import { adding } from "./adding.svelte";
 import { ask } from "./ask.svelte";
+import { downloadCatalogue } from "./catalogue";
 import { menu, type Item, type Place } from "./menu.svelte";
 import { askCopy, askErase, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
 import { ruling, sharing } from "./sharing.svelte";
@@ -159,7 +160,7 @@ async function listenTrack(l: Extract<Subject, { kind: "listen" }>["listen"]): P
     return [];
   }
   const guess = await placed(best);
-  notices.say(`The best guess: “${guess.title}” by ${guess.artist}.`, { label: "It’s right", act: async () => { must(await api.PUT("/api/listens/links/{key}", { params: { path: { key: l.key } }, body: { recording: guess.recording } })); changes.saw("history"); } });
+  notices.say(`The best guess: “${guess.title}” by ${guess.artist}.`, itIsRight(l.key, guess));
   return [guess];
 }
 
@@ -365,6 +366,9 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       return;
     case "download":
       attempt(own(s));
+      return;
+    case "downloadAll":
+      if (s.kind === "artist") attempt(downloadCatalogue(`chorus:${s.artist.id}`, s.artist.name, () => artistTracks(s.artist.id)));
       return;
     case "coming":
       go({ page: "downloads" });

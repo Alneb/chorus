@@ -128,6 +128,10 @@ pub enum Asked {
     Unknown,
 }
 
+/// Passes in a row before a round goes slowly: a whole library is done in fewer, and a job that wrongly says
+/// there is more must not keep the server busy for ever.
+const AT_ONCE: u32 = 1000;
+
 /// How a pass ended.
 enum Ran {
     More,
@@ -256,9 +260,21 @@ impl Background {
                 }
             }
             self.note(name, |s| (s.running, s.next_at) = (Some(now()), None));
+            let mut passes: u32 = 0;
             let ran = loop {
                 match pass(&job, &cancel, &mut stopped).await {
-                    Ran::More if !*stopped.borrow() => {}
+                    Ran::More if !*stopped.borrow() => {
+                        passes = passes.saturating_add(1);
+                        if passes == AT_ONCE {
+                            warn!(name, passes, "a background job finds no end: one pass a second from here on");
+                        }
+                        if passes >= AT_ONCE {
+                            tokio::select! {
+                                () = tokio::time::sleep(Duration::from_secs(1)) => {}
+                                () = stopping(&mut stopped) => break Ran::ServerStops,
+                            }
+                        }
+                    }
                     Ran::More => break Ran::ServerStops,
                     other => break other,
                 }
@@ -428,6 +444,24 @@ mod tests {
         let j = until(&b, |j| rested(j) && j.failure.is_none()).await;
         assert_eq!((times.load(Ordering::SeqCst), j.failure), (4, None), "a pass with more to do goes on at once");
         assert_eq!(b.run_now("nothing"), Asked::Unknown);
+        b.stop().await;
+    }
+
+    #[tokio::test]
+    async fn a_job_that_never_ends_goes_slowly() {
+        let (store, _dir) = store().await;
+        let b = Background::new(store);
+        let times = Arc::new(AtomicU32::new(0));
+        b.start(counting(&times, |_| Ok(true)));
+        for _ in 0..500 {
+            if times.load(Ordering::SeqCst) >= AT_ONCE {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let ran = times.load(Ordering::SeqCst);
+        assert!((AT_ONCE..AT_ONCE + 3).contains(&ran), "{ran}");
         b.stop().await;
     }
 

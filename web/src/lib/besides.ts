@@ -1,16 +1,16 @@
 // A listen's own words beside the song they are taken for: how the two differ, and which texts ask
 // the same thing. The rules only: besides.test.ts.
 import type { Schemas } from "./api/client";
+import { plain } from "./search.ts";
 
 type Text = Pick<Schemas["TextDto"], "title" | "artist" | "release" | "duration_ms">;
 type Song = Pick<Schemas["TrackDto"], "title" | "artist" | "album" | "duration_ms">;
 
 /** Lengths this close are the same to the ear (the server's SAME_LENGTH_MS). */
-const SAME_LENGTH_MS = 2000;
+export const SAME_LENGTH_MS = 2000;
 
 /** Case, accents and signs aside, as a person compares two names. */
-const plain = (s: string): string => s.normalize("NFKD").replaceAll(/\p{M}/gu, "").toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, " ").trim();
-const alike = (a: string, b: string): boolean => plain(a) === plain(b);
+export const alike = (a: string, b: string): boolean => plain(a) === plain(b);
 
 export interface Told {
   /** What speaks against it, the first thing to look at. */

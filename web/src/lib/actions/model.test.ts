@@ -162,5 +162,6 @@ void test("a whole album, artist or playlist is downloaded from its menu, by who
     const having = (more: Partial<Can>): string[] => actionsFor(s, { ...anybody, ownable: false, ...more }).filter((a) => a === "download" || a.endsWith("Here"));
     assert.deepEqual([having({}), having({ ownable: true }), having({ kept: false }), having({ kept: true })], [[], ["download"], ["keepHere"], ["dropHere"]], s.kind);
     assert.deepEqual(having({ ownable: true, guest: true }), []);
+    assert.equal(actionsFor(s, { ...anybody, ownable: true }).includes("downloadAll"), s.kind === "artist");
   }
 });

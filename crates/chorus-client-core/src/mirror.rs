@@ -218,6 +218,20 @@ impl Mirror {
         Ok(None)
     }
 
+    /// The albums that were here and are gone, leading nowhere as far as is known.
+    pub async fn gone_groups(&self) -> Result<Vec<DocKey>> {
+        let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM doc_moved WHERE kind = ? AND into_id = id")
+            .bind(DocKind::Group.as_str())
+            .fetch_all(&self.pool)
+            .await?;
+        ids.iter()
+            .map(|id| {
+                let id = id.parse().map_err(|_| MirrorError::Corrupt(format!("the gone album {id}")))?;
+                Ok(DocKey::Group(id))
+            })
+            .collect()
+    }
+
     /// The edition that prints `track`.
     pub async fn edition_of(&self, track: TrackUid) -> Result<Option<EditionPage>> {
         // Tracks have no document or index of their own; a search of the text is quick enough for
@@ -397,6 +411,15 @@ impl MirrorTx {
     pub async fn delete(&mut self, key: DocKey) -> Result<()> {
         for sql in ["DELETE FROM doc WHERE kind = ? AND id = ?", "DELETE FROM doc_moved WHERE kind = ? AND id = ?"] {
             sqlx::query(sql).bind(key.kind().as_str()).bind(key.id()).execute(&mut *self.tx).await?;
+        }
+        // An album that is gone may come to lead to another: one that leads to itself is asked for again
+        // ([`Mirror::gone_groups`]), and reads as nothing.
+        if key.kind() == DocKind::Group {
+            sqlx::query("INSERT INTO doc_moved (kind, id, into_id) VALUES (?1, ?2, ?2)")
+                .bind(key.kind().as_str())
+                .bind(key.id())
+                .execute(&mut *self.tx)
+                .await?;
         }
         Ok(())
     }

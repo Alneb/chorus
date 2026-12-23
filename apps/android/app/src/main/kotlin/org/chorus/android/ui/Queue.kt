@@ -148,9 +148,9 @@ private fun QueueHead(player: Player, lines: List<QueueLine>, back: Boolean, she
 }
 
 /** One song of the queue. `still`: no row is being dragged. `up` and `down`: a step that way, for who can't drag;
- *  `grip`: what makes the handle one. */
+ *  `modifier`: what makes the handle one. */
 @Composable
-private fun QueueRow(line: QueueLine.Row, lifted: Boolean, still: Boolean, up: (() -> Unit)?, down: (() -> Unit)?, grip: Modifier) {
+private fun QueueRow(line: QueueLine.Row, lifted: Boolean, still: Boolean, up: (() -> Unit)?, down: (() -> Unit)?, modifier: Modifier) {
   val model = LocalModel.current
   val menus = LocalMenus.current
   val colours = LocalColours.current
@@ -173,7 +173,7 @@ private fun QueueRow(line: QueueLine.Row, lifted: Boolean, still: Boolean, up: (
         Text(clock(q.song.durationMs.toLong()), style = Type.number, color = colours.soft)
       }
       Press(Glyph.MORE, "More about ${q.song.title}", menu, size = 20.dp, tint = colours.soft)
-      if (moves) Box(grip, Alignment.Center) { Drawn(Glyph.GRIP, "Drag to move ${q.song.title}", tint = colours.soft) }
+      if (moves) Box(modifier, Alignment.Center) { Drawn(Glyph.GRIP, "Drag to move ${q.song.title}", tint = colours.soft) }
     } }
   }
 }

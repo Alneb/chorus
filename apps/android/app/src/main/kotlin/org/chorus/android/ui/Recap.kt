@@ -1,5 +1,6 @@
 package org.chorus.android.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -50,15 +51,16 @@ fun RecapView() {
   // 0: the whole year.
   var month by rememberSaveable { mutableIntStateOf(0) }
   var first by rememberSaveable { mutableIntStateOf(today.year) }
+  var families by rememberSaveable { mutableStateOf(false) }
   var again by remember { mutableIntStateOf(0) }
-  var recap by remember { mutableStateOf(model.answers.of<Recap>("recap $year $month")) }
+  var recap by remember { mutableStateOf(model.answers.of<Recap>("recap $year $month $families")) }
   var problem by remember { mutableStateOf<String?>(null) }
-  LaunchedEffect(year, month, again) {
+  LaunchedEffect(year, month, families, again) {
     try {
       problem = null
-      val told = model.core.recap(year.toUShort(), month.takeIf { it > 0 }?.toUByte(), utcOffset())
+      val told = model.core.recap(year.toUShort(), month.takeIf { it > 0 }?.toUByte(), utcOffset(), families)
       recap = told
-      model.answers.keep("recap $year $month", told)
+      model.answers.keep("recap $year $month $families", told)
       told.firstYear?.let { first = it.toInt() }
     } catch (e: Trouble) {
       recap = null
@@ -88,6 +90,7 @@ fun RecapView() {
         CoverFiles.share(context, "$name.png", picture.toImageBitmap().asAndroidBitmap())
       }
     }
+    Box(Modifier.padding(horizontal = GUTTER)) { Toggle("Bands with the same members together", "", families) { families = it } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(drawn).padding(bottom = 20.dp)) {
       Text(r.says.joinToString(" "), Modifier.padding(GUTTER), style = Type.heading)
       Top("Artists", r.artists, round = true)

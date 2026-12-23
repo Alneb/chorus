@@ -130,6 +130,10 @@ pub async fn heard_songs(
     Ok(Json(rows.iter().map(|h| heard_song(&state, &urls, h)).collect()))
 }
 
+fn heard_family(state: &ApiState, urls: &Urls, f: HeardFamily) -> HeardArtist {
+    HeardArtist { with: f.with, ..heard_artist(state, urls, &f.heard) }
+}
+
 /// The artists the user played, the last or the most played first.
 #[utoipa::path(get, path = "/api/listens/artists", tag = "scrobbles", params(HeardParams),
     security(("device_key" = ["scrobble"]), ("session" = [])),
@@ -146,8 +150,7 @@ pub async fn heard_artists(
     let urls = Urls::for_principal(&auth.principal);
     if p.families {
         let rows = state.svc().per_user().heard_families(user, p.query()).await.map_err(|e| store_err(&e))?;
-        let family = |f: HeardFamily| HeardArtist { with: f.with, ..heard_artist(&state, &urls, &f.heard) };
-        return Ok(Json(rows.into_iter().map(family).collect()));
+        return Ok(Json(rows.into_iter().map(|f| heard_family(&state, &urls, f)).collect()));
     }
     let rows = state.svc().per_user().heard_artists(user, p.query()).await.map_err(|e| store_err(&e))?;
     Ok(Json(rows.iter().map(|h| heard_artist(&state, &urls, h)).collect()))
@@ -254,6 +257,9 @@ pub struct RecapParams {
     #[serde(default)]
     #[param(minimum = -840, maximum = 840)]
     pub utc_offset_minutes: i32,
+    /// Count the bands with the same members together among the most played artists, as `/api/listens/artists` does.
+    #[serde(default)]
+    pub families: bool,
 }
 
 /// How many of the most played songs, albums and artists a recap names.
@@ -277,6 +283,7 @@ pub async fn listen_recap(
         month: p.month,
         utc_offset_minutes: p.utc_offset_minutes.clamp(-840, 840),
         most: MOST,
+        families: p.families,
     };
     let r = state.svc().per_user().recap(auth.principal.user().id, q).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
@@ -285,7 +292,7 @@ pub async fn listen_recap(
         before: r.before,
         songs: r.songs.iter().map(|h| heard_song(&state, &urls, h)).collect(),
         albums: r.albums.iter().map(|h| heard_album(&state, &urls, h)).collect(),
-        artists: r.artists.iter().map(|h| heard_artist(&state, &urls, h)).collect(),
+        artists: r.artists.into_iter().map(|f| heard_family(&state, &urls, f)).collect(),
         met: r.met.iter().map(|h| heard_artist(&state, &urls, h)).collect(),
         met_in_all: r.met_in_all,
         busiest: r.busiest.map(|d| StatsPoint { start: d.start, listens: d.listens }),

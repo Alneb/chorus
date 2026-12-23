@@ -41,22 +41,8 @@
     margin-inline-start: 10px;
     font-weight: 450;
   }
-  .shelf {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 158px;
-    gap: 18px;
-    overflow-x: auto;
-    padding: 2px 28px 10px;
-    scrollbar-width: none;
-  }
   @media (max-width: 720px) {
     h2 {
-      padding-inline: 18px;
-    }
-    .shelf {
-      grid-auto-columns: 140px;
-      gap: 12px;
       padding-inline: 18px;
     }
   }

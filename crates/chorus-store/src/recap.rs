@@ -7,7 +7,8 @@ use chorus_domain::time::UnixMs;
 use crate::browse::u32_of;
 use crate::heard::{Counted, ids, joined};
 use crate::{
-    AlbumRow, ArtistRow, Heard, HeardOrder, HeardQuery, ListenStats, Result, StatsPoint, StatsQuery, Store, TrackRow,
+    AlbumRow, ArtistRow, Heard, HeardFamily, HeardOrder, HeardQuery, ListenStats, Result, StatsPoint, StatsQuery,
+    Store, TrackRow,
 };
 
 const DAY_MS: i64 = 86_400_000;
@@ -21,6 +22,8 @@ pub struct RecapQuery {
     pub utc_offset_minutes: i32,
     /// How many of the most played songs, albums and artists.
     pub most: u32,
+    /// The most played artists with those of their family counted in ([`Store::heard_families`]).
+    pub families: bool,
 }
 
 /// The longest run of days with a listen on each.
@@ -38,7 +41,7 @@ pub struct Recap {
     pub before: u32,
     pub songs: Vec<Heard<TrackRow>>,
     pub albums: Vec<Heard<AlbumRow>>,
-    pub artists: Vec<Heard<ArtistRow>>,
+    pub artists: Vec<HeardFamily>,
     /// Artists first heard in this time, the most played first, and how many there were in all.
     pub met: Vec<Heard<ArtistRow>>,
     pub met_in_all: u32,
@@ -75,12 +78,18 @@ impl Store {
         };
         let (met, met_in_all) = self.artists_met(user, time, q.most).await?;
         let days = self.days_heard(user, time, ahead).await?;
+        let artists = if q.families {
+            self.heard_families(user, most).await?
+        } else {
+            let alone = |heard| HeardFamily { heard, with: Vec::new() };
+            self.heard_artists(user, most).await?.into_iter().map(alone).collect()
+        };
         Ok(Recap {
             stats: self.listen_stats(user, stats).await?,
             before: self.listens_in(user, earlier).await?,
             songs: self.heard_songs(user, most).await?,
             albums: self.heard_albums(user, most).await?,
-            artists: self.heard_artists(user, most).await?,
+            artists,
             met,
             met_in_all,
             busiest: busiest(&days),
@@ -232,7 +241,7 @@ mod tests {
         }
         tx.commit().await.unwrap();
 
-        let q = RecapQuery { year: 2026, month: None, utc_offset_minutes: 0, most: 5 };
+        let q = RecapQuery { year: 2026, month: None, utc_offset_minutes: 0, most: 5, families: false };
         let r = store.recap(user, q).await.unwrap();
         assert_eq!((r.stats.listens, r.before, r.first_year), (4, 1, Some(2025)));
         assert_eq!((r.met.len(), r.met_in_all), (0, 0), "heard before already");

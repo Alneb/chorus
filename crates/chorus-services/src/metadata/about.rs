@@ -164,8 +164,8 @@ fn item_of(record: &Record) -> Option<RecordRef> {
         RecordKind::Artist => FieldId::Artist(ArtistField::Link),
         _ => FieldId::ReleaseGroup(ReleaseGroupField::Link),
     };
-    let links = record.values(link).filter_map(WebLink::parse);
-    let item = links.filter_map(|l| l.wikidata_id().map(str::to_owned)).next()?;
+    let mut links = record.values(link).filter_map(WebLink::parse);
+    let item = links.find_map(|l| l.wikidata_id().map(str::to_owned))?;
     RecordRef::new(Source::Wikidata, kind, item).ok()
 }
 

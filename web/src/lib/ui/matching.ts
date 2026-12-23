@@ -1,14 +1,13 @@
 // Which commands the palette offers. Pure, so `npm test` covers it.
 import type { Route } from "../router.svelte";
 import { forGuest } from "../guest.ts";
-
-const plain = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+import { plain } from "../search.ts";
 
 /** Those whose name has every typed word at the start of one of its own. */
 export function matching<C extends { label: string }>(all: readonly C[], typed: string): C[] {
-  const asked = plain(typed).split(/\s+/).filter((w) => w !== "");
+  const asked = plain(typed).split(" ").filter((w) => w !== "");
   return all.filter((c) => {
-    const words = plain(c.label).split(/[\s:]+/);
+    const words = plain(c.label).split(" ");
     return asked.every((a) => words.some((w) => w.startsWith(a)));
   });
 }

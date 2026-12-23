@@ -18,9 +18,10 @@
   let time: Time = $state({ year: now.getFullYear(), month: null });
   let first: number | null = $state(null);
   let making = $state(false);
+  let families = $state(false);
 
-  const load = (t: Time) => async (): Promise<Recap> => {
-    const r = must(await api.GET("/api/listens/recap", { params: { query: { year: t.year, utc_offset_minutes: aheadOfUtc(t), ...(t.month === null ? {} : { month: t.month }) } } }));
+  const load = (t: Time, families: boolean) => async (): Promise<Recap> => {
+    const r = must(await api.GET("/api/listens/recap", { params: { query: { year: t.year, utc_offset_minutes: aheadOfUtc(t), families, ...(t.month === null ? {} : { month: t.month }) } } }));
     first = r.first_year ?? null;
     return r;
   };
@@ -37,7 +38,7 @@
     }
   }
 
-  const artists = (all: Recap["artists"]): Row[] => all.map((h) => ({ id: h.artist.id, to: href({ page: "artist", id: h.artist.id }), name: h.artist.name, by: count(h.plays, "listen"), cover: h.artist.picture_url }));
+  const artists = (all: Recap["artists"]): Row[] => all.map((h) => ({ id: h.artist.id, to: href({ page: "artist", id: h.artist.id }), name: h.artist.name, by: [count(h.plays, "listen"), ...(h.with === undefined || h.with.length === 0 ? [] : [`with ${h.with.join(", ")}`])].join(", "), cover: h.artist.picture_url }));
   const years = $derived(yearsSince(first, now));
 </script>
 
@@ -65,9 +66,10 @@
     {@render chip("Whole year", time.month === null, { year: time.year, month: null })}
     {#each monthsOf(time.year, now) as m (m)}{@render chip(monthName(m, "short"), m === time.month, { year: time.year, month: m })}{/each}
   </div>
+  <label class="soft"><input type="checkbox" bind:checked={families} /> Bands with the same members together</label>
 </header>
 
-<Load waiting="Loading…" on={changes.history} load={load(time)}>
+<Load waiting="Loading…" on={changes.history} load={load(time, families)}>
   {#snippet children(r)}
     {#if r.stats.listens === 0}
       <p class="soft none">Nothing was played in {called(time)}.</p>

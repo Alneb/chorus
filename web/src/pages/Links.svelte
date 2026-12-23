@@ -6,6 +6,7 @@
   import { changes } from "../lib/changes.svelte";
   import { must } from "../lib/data";
   import { count } from "../lib/format";
+  import { linkText } from "../lib/listening";
   import { notices } from "../lib/notices.svelte";
   import { clear, together } from "../lib/besides";
   import { href } from "../lib/router.svelte";
@@ -94,13 +95,11 @@
     changes.saw("history");
   }
 
-  const put = async (key: string, recording: Recording): Promise<number> => must(await api.PUT("/api/listens/links/{key}", { params: { path: { key } }, body: { recording } })).listens;
-
   async function link(these: readonly { key: string; recording: Recording }[]): Promise<void> {
     let listens = 0;
     const done: string[] = [];
     try {
-      for (const { key, recording } of these) { listens += await put(key, recording); done.push(key); }
+      for (const { key, recording } of these) { listens += await linkText(key, recording); done.push(key); }
     } finally {
       if (done.length > 0) gone(done, "linked");
     }
@@ -118,7 +117,7 @@
   async function wrong(s: Suspect): Promise<void> {
     await unlink(s.key, true);
     gone([s.key], "kept");
-    notices.say("No longer linked", { label: "Undo", act: async () => { await put(s.key, s.recording); await load(); } });
+    notices.say("No longer linked", { label: "Undo", act: async () => { await linkText(s.key, s.recording); await load(); } });
   }
 
   /** The guess is another song, and no row of the others is it either. */
@@ -172,7 +171,7 @@
     </section>
   {/if}
   {#if !none}<section>
-    {#if progress !== undefined}
+    {#if progress !== undefined && progress.linked < all}
       <div class="states" role="group" aria-label="Show">
         {#each STATES.filter((s) => s.state === shown || (progress?.[s.state] ?? 0) > 0) as s (s.state)}
           <button type="button" class="quiet small" aria-pressed={s.state === shown} onclick={() => { notices.attempt(show(s.state)); }}>{s.name} <small>{progress[s.state].toLocaleString()}</small></button>
