@@ -3,7 +3,7 @@
 //!
 //! 1. Load what the index knows about every recording (or release group): ids, artists, title,
 //!    length, releases.
-//! 2. Bucket candidates: by a shared ISRC or MBID, and by (artists, title core). Only pairs within
+//! 2. Bucket candidates: by a shared ISRC or MBID, and by (artists or first artist, title core). Only pairs within
 //!    a bucket are judged, so the cost grows with the library, not its square.
 //! 3. Judge each pair. Merges are applied per connected group, into one survivor (an MBID'd one
 //!    first, then the oldest); each merged member gets its own journal event with the evidence
@@ -21,6 +21,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chorus_domain::curation::ReviewKind;
+use chorus_domain::guests::Guests;
 use chorus_domain::release::{PrimaryType, SecondaryType};
 use chorus_domain::title::{Title, album_key, is_self_titled, mentions_remaster};
 use chorus_metadata::rules::{
@@ -129,6 +130,30 @@ async fn linked_mbids(conn: &mut SqliteConnection, kind: &'static str) -> Result
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql)).fetch_all(conn).await?)
 }
 
+/// Whom a recording's credit names, in its order.
+#[derive(sqlx::FromRow)]
+struct Named {
+    id: i64,
+    artist: i64,
+    name: String,
+}
+
+async fn credited(conn: &mut SqliteConnection, only: Option<&str>) -> Result<HashMap<i64, Vec<Named>>> {
+    let rows: Vec<Named> = sqlx::query_as(
+        "SELECT r.id, p.artist_id AS artist, p.credited_as AS name FROM recording r
+           JOIN artist_credit_part p ON p.credit_id = r.credit_id
+          WHERE ?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)) ORDER BY r.id, p.position",
+    )
+    .bind(only)
+    .fetch_all(conn)
+    .await?;
+    let mut out: HashMap<i64, Vec<Named>> = HashMap::new();
+    for n in rows {
+        out.entry(n.id).or_default().push(n);
+    }
+    Ok(out)
+}
+
 /// What the index knows about these recordings (a JSON id list; `None`: every one), by id.
 pub(crate) async fn recording_candidates(
     conn: &mut SqliteConnection,
@@ -138,6 +163,7 @@ pub(crate) async fn recording_candidates(
     for (id, mbid) in linked_mbids(&mut *conn, "recording").await? {
         linked.entry(id).or_default().push(mbid);
     }
+    let mut named = credited(&mut *conn, only.as_deref()).await?;
     let rows = sqlx::query!(
             r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String", r.duration_ms,
                       (SELECT text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1) AS "title?: String",
@@ -164,13 +190,18 @@ pub(crate) async fn recording_candidates(
         .map(|r| {
             let albums = on_albums(&r.albums)?;
             let title = r.title.as_deref().unwrap_or_default();
+            let parsed = Title::parse(title);
+            let credit = named.remove(&r.id).unwrap_or_default();
+            let others: Vec<String> = credit.iter().skip(1).map(|n| n.name.clone()).collect();
             let says: Vec<AlbumSays> = albums.iter().map(|a| a.says(title)).collect();
             let facts = RecordingFacts {
                 mbids: texts(&r.mbids),
                 linked: linked.remove(&r.id).unwrap_or_default(),
                 isrcs: texts(&r.isrcs),
                 artists: ids(&r.artists),
-                title: Title::parse(title),
+                lead: credit.first().map(|n| n.artist),
+                guests: Guests::of(&others, parsed.guests()),
+                title: parsed,
                 duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
                 releases: albums
                     .iter()
@@ -204,6 +235,10 @@ async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Read<Recording
         if !core.is_empty() {
             let key = format!("text\u{1f}{:?}\u{1f}{}", f.artists, core.as_str());
             buckets.entry(key).or_default().push(i);
+            // One credit may name a guest another leaves out.
+            if let Some(lead) = f.lead {
+                buckets.entry(format!("lead\u{1f}{lead}\u{1f}{}", core.as_str())).or_default().push(i);
+            }
         }
     }
     let judging = judge_buckets(&cands, buckets.into_values(), identity::judge_recordings);
@@ -424,13 +459,16 @@ impl WriteTx {
     async fn apply_recordings(&mut self, read: Read<RecordingFacts>, report: &mut IdentifyReport) -> Result<()> {
         let Read { cands, judging } = read;
         report.buckets_skipped += judging.skipped.len() as u64;
-        let has_mbid = |c: &Candidate<RecordingFacts>| !c.facts.mbids.is_empty();
+        // The one that names every guest, so that none is lost.
+        let keeps = |c: &Candidate<RecordingFacts>| (!c.facts.mbids.is_empty(), c.facts.artists.len());
         let conflict = |a: &RecordingFacts, b: &RecordingFacts| {
             let known = !a.mbids.is_empty() && !b.mbids.is_empty();
-            identity::two_tracks(a, b) || (known && !a.mbids.iter().any(|m| b.mbids.contains(m)))
+            identity::two_tracks(a, b)
+                || identity::guests_disagree(a, b)
+                || (known && !a.mbids.iter().any(|m| b.mbids.contains(m)))
         };
         let done = self
-            .apply(MergeKind::Recording, ReviewKind::MergeRecordings, &cands, judging, has_mbid, |a, b| {
+            .apply(MergeKind::Recording, ReviewKind::MergeRecordings, &cands, judging, keeps, |a, b| {
                 conflict(&a.facts, &b.facts)
             })
             .await?;
@@ -443,10 +481,10 @@ impl WriteTx {
     async fn apply_groups(&mut self, read: Read<GroupFacts>, report: &mut IdentifyReport) -> Result<()> {
         let Read { cands, judging } = read;
         report.buckets_skipped += judging.skipped.len() as u64;
-        let has_mbid = |c: &Candidate<GroupFacts>| c.facts.mbid.is_some();
+        let keeps = |c: &Candidate<GroupFacts>| c.facts.mbid.is_some();
         let conflict = |a: &Candidate<GroupFacts>, b: &Candidate<GroupFacts>| matches!((&a.facts.mbid, &b.facts.mbid), (Some(x), Some(y)) if x != y);
         let done =
-            self.apply(MergeKind::ReleaseGroup, ReviewKind::GroupEditions, &cands, judging, has_mbid, conflict).await?;
+            self.apply(MergeKind::ReleaseGroup, ReviewKind::GroupEditions, &cands, judging, keeps, conflict).await?;
         report.groups_merged += done.merged;
         report.reviews_opened += done.opened;
         report.reviews_settled += done.settled;
@@ -455,13 +493,13 @@ impl WriteTx {
 
     /// Merge connected merge verdicts into one survivor each; open review items for the rest, and
     /// close the open ones no rule asks any more.
-    async fn apply<F>(
+    async fn apply<F, K: Ord>(
         &mut self,
         kind: MergeKind,
         review_kind: ReviewKind,
         cands: &[Candidate<F>],
         judging: Judging,
-        has_mbid: impl Fn(&Candidate<F>) -> bool,
+        keeps: impl Fn(&Candidate<F>) -> K,
         conflict: impl Fn(&Candidate<F>, &Candidate<F>) -> bool,
     ) -> Result<Applied> {
         let refused = self.refused_pairs().await?;
@@ -474,8 +512,10 @@ impl WriteTx {
         let mut merged_away = BTreeSet::new();
         let mut merged = 0;
         for group in comps.groups().into_iter().filter(|g| g.len() > 1) {
-            // The survivor: one MusicBrainz knows, else the oldest.
-            let survivor = group.iter().copied().find(|i| has_mbid(&cands[*i])).unwrap_or(group[0]);
+            // The survivor: what `keeps` ranks first, else the oldest.
+            let Some(survivor) = group.iter().copied().min_by_key(|i| std::cmp::Reverse(keeps(&cands[*i]))) else {
+                continue;
+            };
             for m in joining(&group, survivor, apart) {
                 let (evidence, confidence) = link.get(&m).cloned().unwrap_or_default();
                 let why = Decision::by_rule(evidence, confidence);

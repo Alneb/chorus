@@ -2,7 +2,7 @@
 
 use super::tests::{count, identify, kate};
 use super::*;
-use crate::testutil::{add_file, store};
+use crate::testutil::{add_file, artist, store};
 
 /// Nor by way of a third one that is like both, now or after one of the two went into it.
 #[tokio::test]
@@ -60,5 +60,47 @@ async fn two_tracks_of_one_album_never_merge_through_another_album() {
         "SELECT COUNT(DISTINCT t.recording_id) FROM track t JOIN release_alias a ON a.release_id = t.release_id
                     WHERE a.is_primary = 1 AND a.text = 'Album'";
     assert_eq!(count(&store, on_album).await, 2);
+    assert_eq!(identify(&store).await.recordings_merged, 0);
+}
+
+/// Kate with these guests in the credit.
+fn beside(path: &str, album: &str, title: &str, guests: &[&str]) -> crate::NewLocalFile {
+    let mut f = kate(path, album, title, 200_000);
+    f.tags.artists.extend(guests.iter().map(|g| artist(g)));
+    f
+}
+
+/// One source credits the guest, the other writes them in the title: one song, credited to both, whichever
+/// was here first; and undone it is two again.
+#[tokio::test]
+async fn a_guest_written_in_the_title_is_the_credited_one() {
+    let (store, _dir) = store().await;
+    add_file(&store, &beside("Sync/KB/A/03.opus", "Lanterns", "Paper Moon (feat. Ana Ríos)", &[])).await;
+    add_file(&store, &beside("Sync/KB/B/03.opus", "Lanterns (Deluxe Edition)", "Paper Moon", &["Ana Rios"])).await;
+    let r = identify(&store).await;
+    assert_eq!((r.recordings_merged, r.reviews_opened), (1, 0), "{r:?}");
+    let credited = "SELECT COUNT(*) FROM recording r JOIN artist_credit_part p ON p.credit_id = r.credit_id";
+    assert_eq!(count(&store, credited).await, 2, "the guest is not lost");
+    let event: i64 =
+        sqlx::query_scalar("SELECT max(id) FROM event WHERE json_extract(payload, '$.entity') = 'recording'")
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+    let mut tx = store.write().await.unwrap();
+    tx.undo_event(event, &Actor::Scan).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(identify(&store).await.recordings_merged, 0, "never again");
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 2);
+}
+
+/// Two guests' songs don't become one through an upload that names neither.
+#[tokio::test]
+async fn songs_with_other_guests_never_merge_through_one_that_names_none() {
+    let (store, _dir) = store().await;
+    add_file(&store, &beside("Sync/KB/A/03.opus", "Lanterns", "Paper Moon", &["Ana Ríos"])).await;
+    add_file(&store, &beside("Sync/KB/B/03.opus", "Harbour", "Paper Moon", &["Leo"])).await;
+    add_file(&store, &beside("Sync/KB/C/03.opus", "Paper Moon", "Paper Moon", &[])).await;
+    assert_eq!(identify(&store).await.recordings_merged, 1);
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 2);
     assert_eq!(identify(&store).await.recordings_merged, 0);
 }

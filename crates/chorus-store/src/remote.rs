@@ -14,6 +14,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::{Copy, Recording, Release, Track};
+use chorus_domain::guests::Guests;
 use chorus_domain::id::Id;
 use chorus_domain::identity::{AlbumSays, HeardOn, Placement, RecordingFacts, Verdict};
 use chorus_domain::key::NameKey;
@@ -165,7 +166,8 @@ impl WriteTx {
         let s = &NewStream { title: read.unwrap_or_else(|| written.clone()), ..s.clone() };
         let facts = s.facts();
         let artists = self.resolve_artists(&facts.artists, AliasSource::Provider).await?;
-        let judged = self.judge_stream(s, artists.iter().map(|a| a.raw()).collect(), but).await?;
+        let credit: Vec<i64> = artists.iter().map(|a| a.raw()).collect();
+        let judged = self.judge_stream(s, &credit, but).await?;
         let same = judged
             .iter()
             .filter_map(|j| match j.verdict {
@@ -364,12 +366,14 @@ impl WriteTx {
     async fn judge_stream(
         &mut self,
         s: &NewStream,
-        mut artists: Vec<i64>,
+        credit: &[i64],
         but: Option<Id<Recording>>,
     ) -> Result<Vec<crate::identify::JudgedRecording>> {
+        let Some(first) = credit.first().copied() else { return Ok(Vec::new()) };
+        let mut artists = credit.to_vec();
         artists.sort_unstable();
         artists.dedup();
-        let Some(first) = artists.first().copied() else { return Ok(Vec::new()) };
+        let others: Vec<String> = s.artists.iter().skip(1).map(|a| a.name.clone()).collect();
         let title = Title::parse(&s.title);
         let core = title.core_key();
         let rows = crate::versions::titles_of(self.conn(), first).await?;
@@ -385,6 +389,8 @@ impl WriteTx {
             mbids: Vec::new(),
             isrcs: Vec::new(),
             artists,
+            lead: Some(first),
+            guests: Guests::of(&others, title.guests()),
             remastered: [Some(s.title.as_str()), s.album.as_deref()].into_iter().flatten().any(mentions_remaster),
             title,
             duration_ms: s.duration.map(|d| d.0),

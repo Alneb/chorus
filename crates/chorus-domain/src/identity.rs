@@ -19,6 +19,12 @@
 //!    whose 1997 remaster runs 10 s longer, was listed twice);
 //!    A plain title on an album and on that album in other takes ("Untrue" and "Untrue (Instrumentals)",
 //!    "(Remixes)", "(Acoustic)") → distinct, however equal the lengths;
+//!    The credits needn't name the same people: "Song (feat. B)" by A is "Song" by A and B (owner,
+//!    2026-12-23). Both must start with the same artist, name no guest against the other
+//!    ([`crate::guests`]), be the plain take, and run within [`SAME_LENGTH_MS`]. A title that names the
+//!    guest, one album or a single tells that only the credit differs; without any of these a singer beside
+//!    the same singer with an orchestra is a question. Guests who disagree keep two songs apart even where
+//!    the credits are equal: "(feat. B)" and "(feat. C)";
 //! 5. durations within [`SAME_LENGTH_MS`] → merge (the owner's "strict" rule: equal titles once a
 //!    remaster suffix is gone, same artists, within 2 s). **But** when both carry ISRCs and they
 //!    differ, only with a remaster word in a song or album title; otherwise review (owner,
@@ -58,6 +64,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::guests::Guests;
 use crate::release::SecondaryType;
 use crate::title::{LIVE_ALBUM, RecordingVersion, Title, is_in_other_takes, mentions_live, names_compilation};
 
@@ -219,6 +226,10 @@ pub struct RecordingFacts<A = i64> {
     pub isrcs: Vec<String>,
     /// The credited artists, sorted: the same people whatever the join phrases.
     pub artists: Vec<A>,
+    /// The one the credit names first; `None` where the order isn't known.
+    pub lead: Option<A>,
+    /// Who else plays, by the credit and the title.
+    pub guests: Guests,
     pub title: Title,
     pub duration_ms: Option<u64>,
     /// Where it stands on each release it appears on. Empty for a catalogue track: its album rowids are another
@@ -317,11 +328,47 @@ fn in_other_takes<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
         && a.albums.iter().any(|x| b.albums.iter().any(|y| is_in_other_takes(x, y)))
 }
 
-/// The same artists, title core and version (rule 4).
-fn same_name<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<Evidence> {
+/// How two recordings of one title are credited.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Credited {
+    /// To the same artists.
+    Alike,
+    /// One leaves out a guest the other names, and something tells it is only left out.
+    GuestLeftOut,
+    /// One names more people, and nothing tells why.
+    MorePeople,
+}
+
+/// The same artists, but for a guest one of them may leave out (rule 4).
+fn credited<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<Credited> {
+    if !a.guests.agree(&b.guests) {
+        return None;
+    }
+    if a.artists == b.artists {
+        return Some(Credited::Alike);
+    }
+    let plain = [a, b].iter().all(|r| r.title.version() == RecordingVersion::Original && !r.is_live());
+    let close = delta(a.duration_ms, b.duration_ms).is_some_and(|d| d <= SAME_LENGTH_MS);
+    if a.lead.is_none() || a.lead != b.lead || !plain || !close {
+        return None;
+    }
+    let told = [a, b].iter().any(|r| !r.title.guests().is_empty() || r.is_single());
+    let one_album = album_in_common(a, b) || together(&a.releases, &b.releases) != Together::Nowhere;
+    Some(if told || one_album { Credited::GuestLeftOut } else { Credited::MorePeople })
+}
+
+/// The same title core and version, by the same artists (rule 4).
+fn same_name<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<(Evidence, Credited)> {
     let core = a.title.core_key();
-    let same = a.artists == b.artists && core == b.title.core_key() && same_version(a, b);
-    (same && !core.is_empty()).then(|| Evidence::Text { core: core.into_string() })
+    if core.is_empty() || core != b.title.core_key() || !same_version(a, b) {
+        return None;
+    }
+    credited(a, b).map(|c| (Evidence::Text { core: core.into_string() }, c))
+}
+
+/// Who plays along on one is another than on the other: never one song by way of a third.
+pub fn guests_disagree<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
+    !a.guests.agree(&b.guests)
 }
 
 /// Are these two recordings one? (Rules in the module docs.)
@@ -338,7 +385,7 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
     if let Some(i) = shared(&a.isrcs, &b.isrcs) {
         return (Verdict::Merge { confidence: 0.99 }, vec![Evidence::Isrc { value: i.clone() }]);
     }
-    let Some(text) = same_name(a, b) else { return (Verdict::Distinct, Vec::new()) };
+    let Some((text, credited)) = same_name(a, b) else { return (Verdict::Distinct, Vec::new()) };
     if in_other_takes(a, b) {
         return (Verdict::Distinct, Vec::new());
     }
@@ -359,6 +406,10 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
         beside_a_live_one(a, b, d)
     } else {
         by_length(a, b, d)
+    };
+    let verdict = match verdict {
+        Verdict::Merge { .. } if credited == Credited::MorePeople => Verdict::Review { confidence: 0.6 },
+        other => other,
     };
     if verdict == Verdict::Distinct {
         return (verdict, Vec::new());
@@ -523,6 +574,8 @@ mod tests {
             linked: Vec::new(),
             isrcs: vec![],
             artists: vec![1],
+            lead: Some(1),
+            guests: Guests::of(&[], Title::parse(title).guests()),
             title: Title::parse(title),
             duration_ms: ms,
             releases: vec![],
@@ -555,6 +608,59 @@ mod tests {
         assert_eq!(verdict(&owned, &on("Echoes", None, "Live at the Barn")), Verdict::Distinct);
         assert_eq!(verdict(&owned, &on("Echoes", None, "Breathless (Live)")), Verdict::Distinct);
         assert_eq!(verdict(&owned, &on("Echoes", None, "Echoes")), Verdict::Distinct);
+    }
+
+    /// By artist 1 and these guests, in the credit.
+    fn with(r: RecordingFacts, guests: &[(i64, &str)]) -> RecordingFacts {
+        let names: Vec<String> = guests.iter().map(|(_, n)| (*n).to_owned()).collect();
+        let artists = [1].into_iter().chain(guests.iter().map(|(id, _)| *id)).collect();
+        RecordingFacts { artists, guests: Guests::of(&names, r.title.guests()), ..r }
+    }
+
+    /// Owner, 2026-12-23: a file credits the guest, the stream of it writes them in the title.
+    #[test]
+    fn a_guest_named_in_one_title_only_is_the_same_song() {
+        let file = with(on("Paper Moon", Some(240_160), "Lanterns"), &[(2, "Ana Ríos")]);
+        for title in ["Paper Moon (feat. Ana Ríos)", "Paper Moon (feat. Ana Rios de Los Faroles)", "Paper Moon"] {
+            let stream = on(title, Some(241_000), "Lanterns");
+            assert!(matches!(verdict(&file, &stream), Verdict::Merge { .. }), "{title}");
+        }
+        let told = on("Paper Moon (feat. Ana Ríos)", Some(241_000), "Another Album");
+        assert!(matches!(verdict(&file, &told), Verdict::Merge { .. }), "the title names her, on whichever album");
+    }
+
+    #[test]
+    fn a_guest_joins_nothing_that_is_another_take_or_another_guests() {
+        let file = with(on("Paper Moon", Some(240_000), "Lanterns"), &[(2, "Ana Ríos")]);
+        let of = |title: &str, ms| on(title, Some(ms), "Lanterns");
+        assert_eq!(verdict(&file, &of("Paper Moon (feat. Leo)", 240_000)), Verdict::Distinct, "another guest");
+        assert_eq!(
+            verdict(&of("Paper Moon (feat. Ana Ríos)", 240_000), &of("Paper Moon (feat. Leo)", 240_000)),
+            Verdict::Distinct
+        );
+        assert_eq!(verdict(&file, &of("Paper Moon (feat. Ana Ríos)", 242_500)), Verdict::Distinct, "2.5 s apart");
+        let unknown = on("Paper Moon (feat. Ana Ríos)", None, "Lanterns");
+        assert_eq!(verdict(&file, &unknown), Verdict::Distinct, "a length unknown");
+        for other in ["Paper Moon (feat. Ana Ríos) [Live]", "Paper Moon (feat. Ana Ríos) (Night Remix)"] {
+            assert_eq!(verdict(&file, &of(other, 240_000)), Verdict::Distinct, "{other}");
+        }
+        let live = |r: RecordingFacts| RecordingFacts { heard_on: HeardOn::Live, ..r };
+        assert_eq!(verdict(&live(file.clone()), &live(of("Paper Moon (feat. Ana Ríos)", 240_000))), Verdict::Distinct);
+        let led = RecordingFacts { lead: Some(2), ..of("Paper Moon (feat. Ana Ríos)", 240_000) };
+        assert_eq!(verdict(&file, &led), Verdict::Distinct, "another first artist");
+        let known = |r: &RecordingFacts, m: &str| RecordingFacts { mbids: vec![m.into()], ..r.clone() };
+        let stream = of("Paper Moon (feat. Ana Ríos)", 240_000);
+        assert_eq!(verdict(&known(&file, "a"), &known(&stream, "b")), Verdict::Distinct, "MusicBrainz has two");
+    }
+
+    /// A singer's old recording under a new orchestra runs as long: only a person can tell.
+    #[test]
+    fn more_people_on_another_album_are_a_question() {
+        let orchestra = with(on("Paper Moon", Some(240_000), "Symphonic"), &[(2, "City Orchestra")]);
+        let song = on("Paper Moon", Some(241_500), "Lanterns");
+        assert!(matches!(verdict(&orchestra, &song), Verdict::Review { .. }));
+        let single = on("Paper Moon", Some(241_500), "Paper Moon");
+        assert!(matches!(verdict(&orchestra, &single), Verdict::Merge { .. }), "an upload names one artist");
     }
 
     /// An album's instrumentals run exactly as long as its songs, under the same titles.
@@ -643,6 +749,8 @@ mod tests {
             mbids: vec![],
             isrcs: vec![],
             artists: vec![crate::key::NameKey::artist(artist)],
+            lead: None,
+            guests: Guests::default(),
             title: Title::parse(title),
             duration_ms: Some(200_000),
             releases: vec![],

@@ -50,6 +50,7 @@ pub mod device;
 pub mod download;
 pub mod entity;
 pub mod genre;
+pub mod guests;
 pub mod id;
 pub mod identity;
 pub mod key;

@@ -5,6 +5,8 @@
 //! Artists agree through the alias book: a source that credits a band's members besides the band
 //! names the same artists when MusicBrainz says they are members (owner, session 016).
 
+use chorus_domain::guests::Guests;
+
 use super::{ArtistAgreement, Evidence, HeardOn, LengthFit, LengthProfile, RecordingFacts, Verdict, best_match};
 use crate::aliases::AliasBook;
 use crate::lookup::Record;
@@ -59,6 +61,8 @@ fn facts(f: &Facts, artists: Vec<NameKey>) -> RecordingFacts<NameKey> {
         mbids: Vec::new(),
         isrcs: f.isrcs.clone(),
         artists,
+        lead: None,
+        guests: Guests::default(),
         title: Title::parse(title),
         duration_ms: f.length.map(|l| l.ms),
         releases: Vec::new(),

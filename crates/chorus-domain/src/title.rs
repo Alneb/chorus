@@ -69,6 +69,8 @@ pub struct Title {
     decorations: Vec<Decoration>,
     /// An edition word beside a version's: "(2004 Remix / Expanded Edition)".
     edition: bool,
+    /// Whom it says plays along, as printed: "Ana Belén & Víctor" of "(feat. Ana Belén & Víctor)".
+    guests: String,
 }
 
 impl Title {
@@ -76,13 +78,18 @@ impl Title {
         let mut core = s.trim().to_owned();
         let mut decorations = Vec::new();
         let mut edition = false;
+        let mut guests = String::new();
         while let Some((rest, d)) = strip_one(&core) {
-            edition |= Text::of(core.get(rest.len()..).unwrap_or_default()).says_edition();
+            let off = core.get(rest.len()..).unwrap_or_default();
+            edition |= Text::of(off).says_edition();
+            if d == Decoration::Featuring {
+                guests = guests_named(off).to_owned();
+            }
             decorations.push(d);
             core = rest;
         }
         decorations.reverse();
-        Self { core, decorations, edition }
+        Self { core, decorations, edition, guests }
     }
 
     /// The title without its recognised decorations, as printed.
@@ -97,6 +104,11 @@ impl Title {
 
     pub fn decorations(&self) -> &[Decoration] {
         &self.decorations
+    }
+
+    /// Whom the title says plays along, as printed; empty when it names nobody.
+    pub fn guests(&self) -> &str {
+        &self.guests
     }
 
     /// The recording version the decorations name; `Original` when none does. The first version
@@ -320,6 +332,12 @@ fn strip_suffix(s: &str) -> Option<(String, Decoration)> {
     None
 }
 
+/// The names behind "feat." in what [`strip_one`] took off.
+fn guests_named(off: &str) -> &str {
+    let said = off.trim_matches(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '-'));
+    said.split_once(' ').map_or("", |(_, names)| names.trim())
+}
+
 /// Remove a bare " feat. X" at the end.
 fn strip_guests(s: &str) -> Option<(String, Decoration)> {
     // ASCII only: another case may be longer ("İ"), and the cut would land elsewhere.
@@ -406,6 +424,19 @@ mod tests {
     #[test]
     fn a_credit_comes_off_where_it_starts_whatever_the_letters() {
         assert_eq!(Title::parse("İyi İnsan FEAT. Tarkan").core(), "İyi İnsan");
+    }
+
+    #[test]
+    fn a_title_says_who_plays_along() {
+        for t in [
+            "Paper Moon (feat. Ana Ríos & Leo)",
+            "Paper Moon ft. Ana Ríos & Leo",
+            "Paper Moon [Featuring Ana Ríos & Leo]",
+        ] {
+            assert_eq!(Title::parse(t).guests(), "Ana Ríos & Leo", "{t}");
+        }
+        assert_eq!(Title::parse("Paper Moon (feat. Ana Ríos) - 2011 Remaster").guests(), "Ana Ríos");
+        assert_eq!(Title::parse("Paper Moon (Live)").guests(), "");
     }
 
     #[test]

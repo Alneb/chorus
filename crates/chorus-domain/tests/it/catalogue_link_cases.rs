@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use chorus_domain::guests::Guests;
 use chorus_domain::identity::{HeardOn, RecordingFacts, Verdict, best_match};
 use chorus_domain::key::NameKey;
 use chorus_domain::title::{Title, mentions_remaster};
@@ -32,6 +33,8 @@ fn facts(v: &Value) -> RecordingFacts<NameKey> {
         mbids: vec![],
         isrcs: v["isrc"].as_str().map(|s| vec![s.to_owned()]).unwrap_or_default(),
         artists,
+        lead: None,
+        guests: Guests::default(),
         title: Title::parse(title),
         duration_ms: v["duration_ms"].as_u64(),
         releases: vec![],
