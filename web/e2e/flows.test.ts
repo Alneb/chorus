@@ -324,6 +324,38 @@ void test("the sleep timer pauses once its song is over", () =>
     await bar.getByText("Noon").first().waitFor();
   }));
 
+void test("the words of a song are written, corrected and deleted by who listens", () =>
+  flow("own words", DESK, async (page) => {
+    await openAlbum(page, "Slow");
+    await row(page, "Drift").dblclick({ position: { x: 400, y: 8 } });
+    await sounds(page);
+    const panel = page.getByRole("tabpanel");
+    await page.getByRole("tab", { name: "Lyrics" }).click();
+    await panel.getByText("No lyrics found for this song.").waitFor();
+    await panel.getByRole("button", { name: "Timing and versions of the words" }).click();
+    await panel.getByRole("button", { name: "Write the words" }).click();
+    const text = panel.getByRole("textbox", { name: "Your words for this song" });
+    // Typed, not filled in: the player's keys (space, letters) must leave the text alone.
+    await text.pressSequentially("[00:00.50]Drift on and on\n[06:30.00]till the shore");
+    await panel.getByRole("button", { name: "Save", exact: true }).click();
+    // Timed, it is followed; a click on a line goes there.
+    await panel.getByRole("button", { name: "till the shore" }).waitFor();
+    await sounds(page);
+    await panel.getByRole("button", { name: "Edit yours" }).click();
+    assert.equal(await text.inputValue(), "[00:00.50]Drift on and on\n[06:30.00]till the shore");
+    await text.fill("Only words now");
+    await panel.getByRole("button", { name: "Save", exact: true }).click();
+    await panel.getByText("Only words now").waitFor();
+    // They are there the next time too.
+    await page.reload();
+    await page.getByRole("tab", { name: "Lyrics" }).click();
+    await panel.getByText("Only words now").waitFor();
+    await panel.getByRole("button", { name: "Timing and versions of the words" }).click();
+    await panel.getByRole("button", { name: "Edit yours" }).click();
+    await panel.getByRole("button", { name: "Delete yours" }).click();
+    await panel.getByText("No lyrics found for this song.").waitFor();
+  }));
+
 void test("search finds a song, an album and an artist", () =>
   flow("search", DESK, async (page) => {
     await page.goto("/search");
