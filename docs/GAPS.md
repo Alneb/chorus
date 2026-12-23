@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 63 | 9 | 0 | 72 |
-| B: discovery (M8 stream tier) | 30 | 18 | 13 | 61 |
+| B: discovery (M8 stream tier) | 31 | 18 | 12 | 61 |
 | C: TUI (rest of M3) | 49 | 11 | 9 | 69 |
 | D: web (M6) | 41 | 9 | 3 | 53 |
 | E: clean and complete (M4 + M5) | 25 | 19 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 12 | 10 | 26 | 48 |
-| **all** | 220 | 76 | 67 | 363 |
+| **all** | 221 | 76 | 66 | 363 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 4 | 10 | 7 | 21 |
 | M6 | 36 | 9 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 28 | 17 | 14 | 59 |
+| M8 | 29 | 17 | 13 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 0 | 3 | 1 | 4 |
@@ -411,7 +411,7 @@ would belong to.
 | G-413 | done | M5 | E | A copy's `service` cannot be set by the owner or from tags (only provenance has an override): a purchase in `Bought/` or a misnamed folder keeps a NULL or wrong service **Done (session 020, 2026-12-15):** `Edit::CopyService`, `PATCH /api/library/copies/{id}` `{service}`, kept by `copy.origin_by`; not read from tags. | [STORE](design/STORE.md) |
 | G-420 | missing | M8 | B | The TUI has no Downloads screen: the queue, progress, history, retry and pattern preview are only in the web UI **The terminal app gets fixes only (owner, 2026-12-22):** its part isn't planned. | [DISCOVERY](design/DISCOVERY.md) |
 | G-421 | partial | M4 | D | The web player shows stream loading feedback (provider lookup, bytes, buffered %, failure reason); client-core's native player exposes no buffered percentage and ignores the socket's `streams` **Checked (2026-12-23):** the phone says what a stream that doesn’t sound yet is doing, asked of `GET /api/streams` (`loading` in `apps/android/core/src/listen.rs`). Left: how much the native player has buffered | [DISCOVERY](design/DISCOVERY.md) |
-| G-422 | missing | M8 | B | Downloading an artist's whole catalogue in one step: “Download” is on playlists and “Download the rest” on album pages, not on artist pages | [DISCOVERY](design/DISCOVERY.md) |
+| G-422 | done | M8 | B | Downloading an artist's whole catalogue in one step: “Download” is on playlists and “Download the rest” on album pages, not on artist pages **Built (2026-12-23):** “Download all their albums…” in an artist's menu, here or not (web, `lib/ui/catalogue.ts`; test in `lib/discography.test.ts`): after a question with the counts, the streamed songs of the library's albums, then each album, single and EP that isn't here, one after the other, with Stop; live albums and compilations are left out | [DISCOVERY](design/DISCOVERY.md) |
 | G-423 | done | M4 | E | A download's name doesn't know how many discs the album has, so disc 1 of a two-disc album gets no disc number while disc 2 does **Built (2026-12-22):** the edition's discs in the library are counted | [REFACTOR-downloads-live](history/REFACTOR-downloads-live.md) |
 | G-430 | done | M4 | E | A copy longer than 30 s is scanned while it runs (the watcher's cap on a burst), so a move between file systems is indexed as new files before the old ones vanish, and what a detected move keeps (the copy's service) is lost; skip files younger than the quiet window, or let the cap grow while files keep arriving **Built (2026-12-22):** the cap grows while files keep arriving | [API-CURATION](design/API-CURATION.md) |
 | G-431 | done | M4 | E | A disk mounted *inside* a library directory is not noticed by the watcher (only the directory itself is compared), so its files wait for a scan and changes on it are not seen until the directory is watched afresh **Done (2026-12-22):** The watcher compares the mounts below each library directory (`/proc/self/mountinfo`); a disk mounted inside is watched and scanned within a minute | [API-CURATION](design/API-CURATION.md) |

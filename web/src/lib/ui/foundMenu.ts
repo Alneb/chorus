@@ -1,12 +1,15 @@
 // What can be done with an album or artist the library doesn't have: the same on its page and on its cards.
 // An artist's songs here are the ones they are known for.
+import { curation } from "../curation.svelte";
 import { artistSongs, fullAlbum, type Track } from "../data";
-import { gathered, playListed, type Listed } from "../found";
+import { downloading } from "../downloading.svelte";
+import { downloadAlbum, gathered, playListed, type Listed } from "../found";
 import { notices } from "../notices.svelte";
 import { player } from "../player";
 import type { Route } from "../router.svelte";
 import { copyAddress } from "./actions";
 import { adding } from "./adding.svelte";
+import { downloadCatalogue } from "./catalogue";
 import { menu } from "./menu.svelte";
 
 type Found = Extract<Route, { page: "found" }>;
@@ -37,6 +40,11 @@ export function foundMenu(e: MouseEvent, of: Found, name: string, songs?: readon
     ...(songs === undefined ? [
       { label: "Play", icon: "play", act: () => { playFound(of); } } as const,
       { label: "Shuffle", icon: "shuffle", act: () => { playFound(of, true); } } as const,
+    ] : []),
+    ...(curation.allowed && !downloading.readOnly ? [
+      of.what === "album"
+        ? { label: "Download to the server", icon: "get", act: () => { notices.attempt(downloadAlbum(of.at)); } } as const
+        : { label: "Download all their albums…", icon: "get", act: () => { notices.attempt(downloadCatalogue(of.at, name, () => Promise.resolve([]))); } } as const,
     ] : []),
     { label: "Copy link", icon: "link", act: () => { notices.attempt(copyAddress(of)); } },
   ], name);

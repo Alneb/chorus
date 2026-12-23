@@ -535,8 +535,12 @@ MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`, `download.rs`, `nam
   ([REFACTOR-downloads-live](../history/REFACTOR-downloads-live.md)). It shows elapsed time and a cancel button while live, retries a failure
   (`POST /api/downloads` with its recording and format), removes a row (`DELETE /api/downloads/{id}`)
   and clears `done` or `failed` rows (`POST /api/downloads/clear`). Rows link to the song's page. A
-  read-only library shows why the queue waits. The TUI has no Downloads screen yet [G-420], and
-  downloading an artist's whole catalogue in one step is not offered [G-422].
+  read-only library shows why the queue waits. The TUI has no Downloads screen yet [G-420].
+- **An artist's whole catalogue** [G-422] (web): "Download all their albums…" in the artist's menu asks
+  first, with the counts, then asks for the streamed songs of the library's albums and saves and
+  downloads each album, single and EP that isn't here. The page does it one album after the other, so
+  the services aren't asked more than by somebody opening them; it stops when told to, when the page
+  is closed, and after three failures in a row. Live albums and compilations are left out.
 - **The tags** are the ones Picard writes: title, artists, album, date, numbers, first genre, the front
   cover, and the provider's address as the comment.
 - **One scan** follows when nothing is left to fetch. The file finds its song by its tags; when the scan

@@ -25,6 +25,7 @@ import { FIRST } from "../smart";
 import { href, router, type Route } from "../router.svelte";
 import { adding } from "./adding.svelte";
 import { ask } from "./ask.svelte";
+import { downloadCatalogue } from "./catalogue";
 import { menu, type Item, type Place } from "./menu.svelte";
 import { askCopy, askErase, askLikeAll, askName, chooseFolder, chooseUndo } from "./playlistActs";
 import { ruling, sharing } from "./sharing.svelte";
@@ -365,6 +366,9 @@ export function run(action: Action, s: Subject, e: MouseEvent, of: Target | unde
       return;
     case "download":
       attempt(own(s));
+      return;
+    case "downloadAll":
+      if (s.kind === "artist") attempt(downloadCatalogue(`chorus:${s.artist.id}`, s.artist.name, () => artistTracks(s.artist.id)));
       return;
     case "coming":
       go({ page: "downloads" });
