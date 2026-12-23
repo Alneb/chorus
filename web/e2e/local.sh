@@ -44,6 +44,8 @@ server=$!
 vite=$!
 for _ in $(seq 30); do
   kill -0 "$server"
+  # Vite runs once for a folder: another one here (a preview left open) ends this one at once.
+  kill -0 "$vite" 2> /dev/null || { cut -c1-300 "$work/vite.log" | head -n 5 >&2; exit 1; }
   curl -s -m 2 -o /dev/null "http://127.0.0.1:$web/" && grep -q "scan" "$work/server.log" && break
   sleep 1
 done
