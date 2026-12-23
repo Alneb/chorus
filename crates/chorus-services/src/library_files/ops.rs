@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use chorus_domain::id::{LibraryDirId, UserId};
 use chorus_domain::library_op::{ItemChange, ItemState, OpKind, OpState};
-use chorus_domain::path::{LibDirs, LibPath};
+use chorus_domain::path::{FileLoc, LibDirs, LibPath};
 use chorus_domain::release::PrimaryType;
 use chorus_domain::tags::{TagChange, TagField, TagSet};
 use chorus_domain::time::UnixMs;
@@ -18,7 +18,8 @@ use tokio::sync::Mutex;
 use tracing::{info, warn};
 
 use super::native::{NativeTags, type_of};
-use super::rewrite::{Seen, WriteRefusal, copy_path, fingerprint, raw_tags, rewrite_tags, same};
+use super::rewrite::{Seen, WriteRefusal, copy_path, fingerprint, raw_tags, rewrite_tags, same, writable};
+use super::said;
 use crate::hearing::Ears;
 use crate::library_writes::permit;
 use crate::scans::Scans;
@@ -85,9 +86,7 @@ pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], fill: &Fill
     let mut items = Vec::with_capacity(files.len());
     for f in files {
         let wanted = match fill {
-            Fill::Library(fields) => {
-                store.library_tags(f.file).await?.map(|t| from_library(&t, fields)).unwrap_or_default()
-            }
+            Fill::Library(fields) => said(store, f.file).await?.map(|t| from_library(&t, fields)).unwrap_or_default(),
             Fill::Typed(_) => typed.clone(),
         };
         items.push(looked_at(f, wanted).await?);
@@ -174,6 +173,9 @@ async fn looked_at(f: IndexedFile, wanted: Vec<(TagField, Vec<String>)>) -> Resu
                 tags.set(field, &after).map_err(WriteRefusal::Tags)?;
                 changes.push(TagChange { field, before, after });
             }
+        }
+        if !changes.is_empty() {
+            writable(&path)?;
         }
         Ok((seen, changes))
     };
@@ -280,14 +282,14 @@ pub(super) async fn finish(store: &Store, op: &OpRow, state: OpState) -> Result<
     Ok(())
 }
 
-/// The plan that takes back what `uuid` wrote: every file of it, or none. Refused when a file was
-/// changed since.
-async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
+/// The plan that takes back what `uuid` wrote: every file of it (that an earlier try didn't take back
+/// already), or none. Refused when a file was changed since.
+pub(super) async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpError> {
     let op = store.library_op(uuid).await?.filter(|o| o.kind == OpKind::TagWrite).ok_or(OpError::NotFound)?;
     can_go_back(&op)?;
     let mut items = Vec::new();
     let mut dirs = Dirs::default();
-    for mut i in files(store, &op, ItemState::Done).await? {
+    for mut i in left_to_undo(store, &op).await? {
         // It may have been moved since.
         if let Some(now) = store.indexed_as(i.item.file).await?.and_then(|(p, _)| LibPath::existing(p).ok()) {
             i.item.path = now;
@@ -296,6 +298,18 @@ async fn way_back(store: &Store, user: UserId, uuid: &str) -> Result<OpRow, OpEr
         items.push(inverse(i, path).await?);
     }
     keep(store, OpKind::TagWrite, user, Some(op.id), &items).await
+}
+
+/// The files `op` changed that no undo has given back yet: one that was stopped, or met a file it
+/// couldn't write, is finished by the next.
+pub(super) async fn left_to_undo(store: &Store, op: &OpRow) -> Result<Vec<OpItem>, OpError> {
+    let back = store.library_op_given_back(op.id).await?;
+    let mut done = files(store, op, ItemState::Done).await?;
+    done.retain(|i| !back.contains(&i.item.file));
+    if done.is_empty() {
+        return Err(OpError::Refused("this was taken back already".into()));
+    }
+    Ok(done)
 }
 
 /// Whether there is anything to take back.
@@ -385,6 +399,7 @@ async fn inverse(i: OpItem, path: PathBuf) -> Result<NewItem, OpError> {
     let after = i.after.ok_or_else(gone)?;
     let wrote = tags_of(&i.item.change).to_vec();
     let (fp, hash, stands) = tokio::task::spawn_blocking(move || {
+        writable(&path)?;
         let (fp, hash) = (fingerprint(&path)?, raw_tags(&path)?.hash);
         // Something else was written since, and may have been taken back, which gives the tags another
         // order: what counts is that these fields still say what was written here.
@@ -433,7 +448,15 @@ pub async fn recover(store: &Store) -> Result<(), OpError> {
 async fn close(store: &Store, op: &OpRow) -> Result<(), OpError> {
     let mut dirs = Dirs::default();
     for i in files(store, op, ItemState::Planned).await? {
-        let path = dirs.path(store, &i.item).await?;
+        // Its folder may be gone from the settings: that must not keep the server from starting.
+        let path = match dirs.path(store, &i.item).await {
+            Ok(path) => path,
+            Err(OpError::Store(e)) => return Err(e.into()),
+            Err(why) => {
+                note(store, op.id, i.seq, &Outcome::Failed(why.to_string())).await?;
+                continue;
+            }
+        };
         if permit(store).await?.is_some() {
             let _ = tokio::fs::remove_file(copy_path(&path, &op.uuid)).await;
         }
@@ -467,11 +490,14 @@ impl Dirs {
     }
 
     pub(super) async fn at(&mut self, store: &Store, dir: LibraryDirId, path: &LibPath) -> Result<PathBuf, OpError> {
+        Ok(self.place(store, dir, path).await?.abs())
+    }
+
+    pub(super) async fn place(&mut self, store: &Store, dir: LibraryDirId, path: &LibPath) -> Result<FileLoc, OpError> {
         let dirs = match &mut self.0 {
             Some(d) => d,
             none => none.insert(store.lib_dirs().await?),
         };
-        let at = dirs.locate(dir, path);
-        at.map(|at| at.abs()).ok_or_else(|| OpError::Refused("its library directory is gone".into()))
+        dirs.locate(dir, path).ok_or_else(|| OpError::Refused("its library directory is gone".into()))
     }
 }

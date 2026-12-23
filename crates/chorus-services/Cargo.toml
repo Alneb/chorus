@@ -24,6 +24,8 @@ chorus-search.workspace = true
 chorus-providers = { path = "../chorus-providers" }
 lofty.workspace = true
 walkdir.workspace = true
+# What a disk allows, and renames that can't write over a file (`library_files::disk`).
+rustix.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true

@@ -65,8 +65,8 @@
   {@const w = plan.work}
   <p role="status">
     {#if w.state === "running"}Writing: {w.done + w.failed} of {count(w.planned + w.done + w.failed, "file")}…
-    {:else if w.state === "planned"}{w.planned === 0 ? "Nothing to write: the files say it already." : `${count(w.planned, "file")} would change.`}{w.unchanged > 0 && w.planned > 0 ? ` ${count(w.unchanged, "file")} ${w.unchanged === 1 ? "says" : "say"} it already.` : ""}
-    {:else}{w.undoes === null || w.undoes === undefined ? "Written into" : "Taken back in"} {count(w.done, "file")}.{w.failed > 0 ? ` ${count(w.failed, "file")} stayed as ${w.failed === 1 ? "it was" : "they were"}.` : ""}{/if}
+    {:else if w.state === "planned"}{w.planned === 0 ? (w.refused > 0 ? "Nothing can be written." : "Nothing to write: the files say it already.") : `${count(w.planned, "file")} would change. Nothing has been written yet.`}{w.refused > 0 ? ` ${count(w.refused, "file")} can’t be written; each says why.` : ""}{w.unchanged > 0 && w.planned > 0 ? ` ${count(w.unchanged, "file")} ${w.unchanged === 1 ? "says" : "say"} it already.` : ""}
+    {:else}{w.state === "stopped" ? "chorus was stopped on the way. " : ""}{w.undoes === null || w.undoes === undefined ? "Written into" : "Taken back in"} {count(w.done, "file")}.{w.failed > 0 ? ` ${count(w.failed, "file")} stayed as ${w.failed === 1 ? "it was" : "they were"}.` : ""}{/if}
   </p>
   {#if told.length > 0}
     <ul>

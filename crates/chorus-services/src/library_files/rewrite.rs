@@ -12,6 +12,7 @@ use chorus_store::FileFingerprint;
 use serde_json::Value;
 use tracing::{debug, warn};
 
+use super::disk::{has_room, may_write, plain};
 use super::native::{NativeTags, type_of};
 use crate::hearing::Ears;
 use crate::library_writes::{self, LibraryWrite};
@@ -45,7 +46,7 @@ pub struct Seen {
 pub fn fingerprint(path: &Path) -> Result<FileFingerprint, WriteRefusal> {
     let meta = std::fs::symlink_metadata(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => WriteRefusal::Missing,
-        _ => WriteRefusal::Io(e.to_string()),
+        _ => WriteRefusal::Io(plain(&e)),
     })?;
     if !meta.is_file() {
         return Err(WriteRefusal::Io("not a regular file".into()));
@@ -116,8 +117,24 @@ async fn rewrite(
         return Err(WriteRefusal::Changed);
     }
     debug!(stage = "replace", file = %file.display(), "the copy takes the file's name");
-    library_writes::replace(permit, copy, file).await.map_err(|e| WriteRefusal::Io(e.to_string()))?;
+    library_writes::replace(permit, copy, file).await.map_err(|e| WriteRefusal::Io(plain(&e)))?;
     Ok(written)
+}
+
+/// Whether `file` can be rewritten: it isn't marked read-only, a copy can be made beside it, and the
+/// disk has room for that. Asked for the preview too, so it promises nothing that must fail.
+pub(super) fn writable(file: &Path) -> Result<(), WriteRefusal> {
+    if !may_write(file) {
+        return Err(WriteRefusal::Io("the file is read-only".into()));
+    }
+    let folder = file.parent().unwrap_or(file);
+    if !may_write(folder) {
+        return Err(WriteRefusal::Io("chorus may not write in its folder".into()));
+    }
+    if !has_room(folder, fingerprint(file)?.size) {
+        return Err(WriteRefusal::Io("the disk has too little free space for the copy this needs".into()));
+    }
+    Ok(())
 }
 
 /// Steps 1 to 5 of the design: check the file is the one looked at, copy it, change the copy's tags
@@ -130,8 +147,9 @@ fn write_copy(file: &Path, seen: Seen, copy: &Path, changes: &[TagChange]) -> Re
     if before.hash != seen.tags {
         return Err(WriteRefusal::Changed);
     }
-    // A full disk fails here, with nothing lost.
-    std::fs::copy(file, copy).map_err(|e| WriteRefusal::Io(format!("copying: {e}")))?;
+    writable(file)?;
+    // A disk that fills up meanwhile fails here, with nothing lost.
+    std::fs::copy(file, copy).map_err(|e| WriteRefusal::Io(plain(&e)))?;
     keep_owner(file, copy);
 
     let kind = type_of(copy).map_err(WriteRefusal::Tags)?;
@@ -154,7 +172,7 @@ fn write_copy(file: &Path, seen: Seen, copy: &Path, changes: &[TagChange]) -> Re
 }
 
 /// A server running as root writes into another user's library: the file stays that user's.
-fn keep_owner(file: &Path, copy: &Path) {
+pub(super) fn keep_owner(file: &Path, copy: &Path) {
     #[cfg(unix)]
     if let (Ok(was), Ok(is)) = (std::fs::metadata(file), std::fs::metadata(copy)) {
         use std::os::unix::fs::MetadataExt;
