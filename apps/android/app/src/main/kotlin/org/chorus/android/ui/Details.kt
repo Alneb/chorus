@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,10 +19,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import uniffi.chorus.Did
 import uniffi.chorus.Details
 import uniffi.chorus.Listed
 import uniffi.chorus.Place
@@ -64,7 +67,7 @@ private fun Whole(song: String, d: Details, choose: (String?) -> Unit) {
     }
     if (d.credits.isNotEmpty()) item("credits") {
       Section("Credits")
-      Facts(d.credits)
+      Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) { for (c in d.credits) By(c) }
     }
     if (d.albums.isNotEmpty()) {
       item("on") { Section(if (d.albums.size == 1) "On the album" else "On these albums") }
@@ -91,6 +94,19 @@ private fun Copy(copy: SongCopy, several: Boolean, choose: (String?) -> Unit) {
     if (several) Quiet(if (copy.chosen) "Your choice; tap to let chorus choose" else "Always play this one", Modifier.padding(horizontal = GUTTER), on = copy.chosen) {
       choose(if (copy.chosen) null else copy.id)
     }
+  }
+}
+
+/** Who did what: a name with a page here opens it. */
+@Composable
+private fun By(c: Did) {
+  val nav = LocalNav.current
+  val to = c.place
+  val tap = if (to == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Open") { nav.open(to) }
+  Row(Modifier.fillMaxWidth().then(tap).heightIn(min = if (to == null) 0.dp else 44.dp).padding(horizontal = GUTTER, vertical = 2.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Text(c.told.label, Modifier.width(110.dp), style = Type.small, color = LocalColours.current.soft)
+    Text(c.told.value, Modifier.weight(1f), style = Type.small)
+    if (to != null) Drawn(Glyph.FORTH, null, size = 16.dp, tint = LocalColours.current.soft)
   }
 }
 

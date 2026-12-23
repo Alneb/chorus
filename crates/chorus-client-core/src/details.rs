@@ -6,8 +6,8 @@
 use std::fmt::Write as _;
 
 use chorus_domain::asset::{CopyKind, CopyMedia, CopyStatus, Provenance};
-use chorus_domain::catalog::FactSource;
-use chorus_domain::id::{CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::catalog::{CreditRole, FactSource};
+use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::RecordingVersion;
 use chorus_wire::catalog::{ArtistProfile, CopyDto, EditionDto, OtherVersion, RecordingPage, RoleDto};
@@ -240,6 +240,8 @@ pub struct SongPage {
     pub credit: String,
     pub facts: Vec<Fact>,
     pub credits: Vec<Fact>,
+    /// Who each of `credits` is, and as what, in the same order.
+    pub people: Vec<(ArtistUid, CreditRole)>,
     pub copies: Vec<CopyDetail>,
     pub appearances: Vec<Appearance>,
     /// "live", "re recording"; `None`: the song itself, or nothing is known.
@@ -256,6 +258,7 @@ pub fn song(r: &RecordingPage, copies: &[CopyDto]) -> SongPage {
         credit: credit(&r.credit),
         facts: recording_facts(r),
         credits: r.roles.iter().map(role_fact).collect(),
+        people: r.roles.iter().map(|w| (w.artist, w.role)).collect(),
         copies: copies
             .iter()
             .map(|c| CopyDetail {
@@ -326,7 +329,6 @@ pub async fn pin_copy(
 mod tests {
     use chorus_domain::asset::Service;
     use chorus_domain::audio::Codec;
-    use chorus_domain::catalog::CreditRole;
     use chorus_domain::id::Uid;
     use chorus_wire::catalog::AppearanceDto;
 
@@ -442,6 +444,7 @@ mod tests {
         assert_eq!(value(&p.facts, "ISRC"), Some("GBAAA0000001"));
         assert_eq!(value(&p.facts, "Length"), Some("1:23"));
         assert_eq!(p.credits, [fact("producer", "Someone (as S.) · from MusicBrainz")]);
+        assert_eq!(p.people, [(Uid::from_u128(5), CreditRole::Producer)]);
         assert_eq!(p.appearances[0].label, "Album · disc 2 · track 6 · as \"Song (remaster)\"");
         assert_eq!(p.copies[0].label, "FLAC 16/44");
     }

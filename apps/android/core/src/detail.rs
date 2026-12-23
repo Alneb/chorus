@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use chorus_client_core::details::{self, CopyDetail, Fact, SongPage, song_page};
-use chorus_domain::id::RecordingUid;
+use chorus_domain::catalog::CreditRole;
+use chorus_domain::id::{ArtistUid, RecordingUid};
 use chorus_wire::catalog::OtherVersion;
 
 use crate::app::{Chorus, recording};
@@ -17,6 +18,14 @@ use crate::views::{Album, Place, Song, Trouble};
 pub struct Told {
     pub label: String,
     pub value: String,
+}
+
+/// Who did what on a song: "Composer", "Someone · from MusicBrainz".
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Did {
+    pub told: Told,
+    /// Their page, or for a composer who isn't an artist here the songs they wrote.
+    pub place: Option<Place>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -44,7 +53,7 @@ pub struct Details {
     pub title: String,
     pub artist: String,
     pub facts: Vec<Told>,
-    pub credits: Vec<Told>,
+    pub credits: Vec<Did>,
     pub copies: Vec<SongCopy>,
     pub albums: Vec<Appears>,
     /// "Live version of", before the name of `song`.
@@ -111,8 +120,11 @@ fn copy_names(p: &SongPage) -> Vec<String> {
 fn of(shelf: &Shelf, p: SongPage) -> Details {
     let here = |v: &OtherVersion| shelf.song(v.track?);
     let version = p.version.as_deref().unwrap_or("another");
-    let told = |facts: Vec<Fact>| -> Vec<Told> {
-        facts.into_iter().map(|f| Told { label: capital(&f.label), value: f.value }).collect()
+    let one = |f: Fact| Told { label: capital(&f.label), value: f.value };
+    let told = |facts: Vec<Fact>| -> Vec<Told> { facts.into_iter().map(one).collect() };
+    let credited = |(f, (who, role)): (Fact, (ArtistUid, CreditRole))| Did {
+        told: one(f),
+        place: their_place(who.to_string(), role, shelf.library.artist(who).is_some_and(|a| !a.albums.is_empty())),
     };
     let names = copy_names(&p);
     Details {
@@ -122,7 +134,7 @@ fn of(shelf: &Shelf, p: SongPage) -> Details {
         title: p.title,
         artist: p.credit,
         facts: told(p.facts),
-        credits: told(p.credits),
+        credits: p.credits.into_iter().zip(p.people).map(credited).collect(),
         copies: p
             .copies
             .into_iter()
@@ -135,6 +147,13 @@ fn of(shelf: &Shelf, p: SongPage) -> Details {
             .map(|a| appears(a.label, a.group.to_string(), shelf.album(a.group)))
             .collect(),
     }
+}
+
+fn their_place(id: String, role: CreditRole, artist_here: bool) -> Option<Place> {
+    if artist_here {
+        return Some(Place::Artist { id });
+    }
+    (role == CreditRole::Composer).then_some(Place::Composer { id })
 }
 
 fn appears(name: String, id: String, album: Option<Album>) -> Appears {
@@ -151,6 +170,15 @@ mod tests {
     use chorus_domain::id::Uid;
 
     use super::*;
+
+    #[test]
+    fn a_credit_leads_to_who_has_a_page() {
+        let to = |role, here| their_place("7".into(), role, here);
+        assert_eq!(to(CreditRole::Producer, true), Some(Place::Artist { id: "7".into() }));
+        assert_eq!(to(CreditRole::Composer, true), Some(Place::Artist { id: "7".into() }));
+        assert_eq!(to(CreditRole::Composer, false), Some(Place::Composer { id: "7".into() }));
+        assert_eq!(to(CreditRole::Producer, false), None);
+    }
 
     #[test]
     fn an_album_not_here_yet_is_still_listed() {
@@ -196,6 +224,7 @@ mod tests {
             credit: "Someone".into(),
             facts: Vec::new(),
             credits: Vec::new(),
+            people: Vec::new(),
             copies: vec![copy(1, Some(1)), copy(2, Some(2)), copy(3, None)],
             appearances: vec![on(1, "Days · track 1"), on(2, "Best of · track 9")],
             version: None,

@@ -224,6 +224,10 @@ def about_a_song(p: Phone) -> None:
     p.scroll_tap("About this song")
     p.see("Copies")
     look(p, "about-song")
+    # Who wrote it leads to what else they wrote.
+    p.tap("Ada Moor")
+    p.see("Shuffle")
+    look(p, "composer")
 
 
 @step
