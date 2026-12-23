@@ -91,6 +91,20 @@ fn agreed(ranked: &[(usize, StreamScore)], offers: &[Offer<'_>]) -> Option<usize
     first.filter(|_| apart <= CLEAR_LENGTH_MS)
 }
 
+/// A hint that says something.
+fn said(t: Option<&str>) -> Option<&str> {
+    t.map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// [`judge`] for the song `hints` name.
+pub(crate) fn judge_hints(hints: &EntryHints, names: &Aliases, rows: &[RemoteHit]) -> Identified {
+    let (Some(title), Some(artist)) = (said(hints.title.as_deref()), said(hints.artist.as_deref())) else {
+        return Identified::NotFound(NotFound::NoName);
+    };
+    let (album, duration_ms) = (said(hints.album.as_deref()), hints.duration_ms);
+    judge(&Wanted { title, artist, album, duration_ms, origin: SongOrigin::Release }, names, rows)
+}
+
 /// The verdict over the rows (playable ones; albums and artists are not asked for). `names`: what else
 /// the artists are called. A row that has too little in common with the song is no answer ([`could_be`]).
 pub(crate) fn judge(wanted: &Wanted<'_>, names: &Aliases, hits: &[RemoteHit]) -> Identified {
@@ -152,8 +166,7 @@ impl Discover {
 
     /// As [`Self::identify`], with these names for the artists.
     pub async fn identify_as(&self, hints: &EntryHints, names: &Aliases) -> Result<Identified> {
-        let text = |t: &Option<String>| t.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
-        let (Some(title), Some(artist)) = (text(&hints.title), text(&hints.artist)) else {
+        let (Some(title), Some(artist)) = (said(hints.title.as_deref()), said(hints.artist.as_deref())) else {
             return Ok(Identified::NotFound(NotFound::NoName));
         };
         let answer = self.search(&format!("{artist} {title}"), Kinds::TRACKS, ROWS, DEADLINE).await?;
@@ -161,15 +174,7 @@ impl Discover {
         if answered == 0 {
             return Ok(Identified::NotFound(NotFound::NoProvider));
         }
-        let album = text(&hints.album);
-        let wanted = Wanted {
-            title: &title,
-            artist: &artist,
-            album: album.as_deref(),
-            duration_ms: hints.duration_ms,
-            origin: SongOrigin::Release,
-        };
-        Ok(match judge(&wanted, names, &answer.hits) {
+        Ok(match judge_hints(hints, names, &answer.hits) {
             Identified::NotFound(NotFound::NoResult) if answered < answer.providers.len() => {
                 Identified::NotFound(NotFound::Partly)
             }

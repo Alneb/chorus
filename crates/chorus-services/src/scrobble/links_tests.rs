@@ -13,7 +13,7 @@ use chorus_domain::outbox::{Job, Sink};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::testutil::{add_file, file, store};
-use chorus_store::{ListenRange, MbCached, RetryBefore};
+use chorus_store::{KeptGuess, ListenRange, MbCached, NewEntry, Place, RetryBefore};
 
 use super::musicbrainz::{LookupError, RecordingLookup, SweepReport, link_cached, sweep_user};
 use super::*;
@@ -478,4 +478,57 @@ async fn a_love_of_a_song_not_owned_reaches_listenbrainz_by_musicbrainz_id() {
     tx.commit().await.unwrap();
     matched(&quiet, "aaaaaaaa-0000-4000-8000-000000000002").await;
     assert_eq!(loves().await.len(), 1, "a love kept here stays here");
+}
+
+/// Guesses kept before a rule became stricter are judged by it too, from their own rows.
+#[tokio::test]
+async fn an_old_guess_none_of_whose_rows_could_be_the_song_goes() {
+    use chorus_domain::playlist::{EntryHints, EntryMatch};
+    use chorus_domain::stream::{RemoteRef, TrackKind};
+    use chorus_domain::title::RecordingVersion;
+    use chorus_providers::stream::RemoteHit;
+    let w = world().await;
+    let store = w.s.store();
+    let rows = |title: &str, artist: &str| KeptGuess {
+        recording: w.archangel,
+        others: crate::discover::hits::keep_hits(&[RemoteHit {
+            target: RemoteRef::Track { stream: "ytmusic:4IJI6soiQhI".parse().unwrap(), kind: TrackKind::Song },
+            title: title.into(),
+            artists: vec![artist.into()],
+            album: None,
+            duration_ms: Some(200_000),
+            year: None,
+            thumbnail: None,
+            explicit: false,
+            version: RecordingVersion::Original,
+            album_type: None,
+            plays: None,
+        }]),
+    };
+    let wrong = listen(&w, 1_700_000_000_000, "Band", "Prison Elegy", None).await;
+    let right = listen(&w, 1_700_000_600_000, "Band", "Known", None).await;
+    let unread = listen(&w, 1_700_001_200_000, "Band", "Unread", None).await;
+    let named = |title: &str| NewEntry {
+        matched: EntryMatch::Unresolved,
+        hints: EntryHints { title: Some(title.into()), artist: Some("Band".into()), ..EntryHints::default() },
+    };
+    let mut tx = store.write().await.unwrap();
+    tx.keep_text_guess(w.user, &wrong.key(), &rows("Trip Trip Trip", "Somebody")).await.unwrap();
+    tx.keep_text_guess(w.user, &right.key(), &rows("Known (Live)", "Band")).await.unwrap();
+    let nothing = KeptGuess { recording: w.archangel, others: "[]".into() };
+    tx.keep_text_guess(w.user, &unread.key(), &nothing).await.unwrap();
+    let list = tx.create_playlist(w.user, None, "List").await.unwrap();
+    let songs = [named("Prison Elegy"), named("Known")];
+    let entries = tx.add_playlist_entries(w.user, list, Place::End, &songs).await.unwrap();
+    tx.keep_entry_guess(entries[0], &rows("Trip Trip Trip", "Somebody")).await.unwrap();
+    tx.keep_entry_guess(entries[1], &rows("Known (Live)", "Band")).await.unwrap();
+    tx.commit().await.unwrap();
+
+    assert_eq!(w.s.judge_guesses_again().await.unwrap(), 2);
+    let (a, b, c) = (wrong.key(), right.key(), unread.key());
+    let texts = store.text_guesses(w.user, &[&a, &b, &c]).await.unwrap();
+    assert!(!texts.contains_key(a.as_str()) && texts.contains_key(b.as_str()) && texts.contains_key(c.as_str()));
+    assert_eq!(store.entry_guesses(&entries).await.unwrap().into_keys().collect::<Vec<_>>(), [entries[1]]);
+    assert_eq!(store.entry_lookups(&entries).await.unwrap().get(&entries[0]), Some(&StreamLookup::NoResult));
+    assert_eq!(w.s.judge_guesses_again().await.unwrap(), 0, "nothing left to go");
 }

@@ -244,6 +244,7 @@ A background job looks for streams of the playlist songs that the library lacks,
 - A guess needs a reason: a title like the song's, and with it the artist, the album or the length. A title in other
   words passes when all three of those agree; one in another script, when the artist and the length do. A row without
   that is no answer, and an old guess goes with it.
+- After an update the kept guesses are judged once more from the rows they came from. No service is asked.
 - A pass runs every hour and looks up 40 songs, with 3 s between two.
 - A song that wasn't found is tried again after 14 days, or after a day when not every service answered.
 

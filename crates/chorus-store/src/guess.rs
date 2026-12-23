@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use chorus_domain::id::{Id, PlaylistEntryId, RecordingId, UserId};
 use chorus_domain::link::StreamLookup;
 use chorus_domain::listen::MessyKey;
+use chorus_domain::playlist::EntryHints;
 
 use crate::browse::id_list;
 use crate::scrobble::corrupt;
@@ -59,6 +60,39 @@ impl Store {
             .into_iter()
             .map(|r| (Id::from_raw(r.entry), KeptGuess { recording: Id::from_raw(r.recording), others: r.others }))
             .collect())
+    }
+
+    /// The guesses for playlist songs still without one: the entry, what it names, and the rows.
+    pub async fn open_entry_guesses(&self) -> Result<Vec<(PlaylistEntryId, EntryHints, String)>> {
+        let rows: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT g.entry_id, e.hints, g.others FROM entry_guess g JOIN playlist_entry e ON e.id = g.entry_id
+             WHERE e.resolution <> 'resolved' ORDER BY g.entry_id",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|(entry, hints, others)| {
+                let hints = serde_json::from_str(&hints).map_err(|_| corrupt("playlist_entry", "hints", hints))?;
+                Ok((Id::from_raw(entry), hints, others))
+            })
+            .collect()
+    }
+
+    /// The guesses for texts not linked to a song: whose, the text's key, and the rows.
+    pub async fn open_text_guesses(&self) -> Result<Vec<(UserId, MessyKey, String)>> {
+        let rows: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT g.user_id, g.messy_key, g.others FROM text_guess g
+             WHERE NOT EXISTS (SELECT 1 FROM listen_link l WHERE l.user_id = g.user_id AND l.messy_key = g.messy_key)
+             ORDER BY g.user_id, g.messy_key",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|(user, key, others)| {
+                let key = MessyKey::from_stored(&key).ok_or_else(|| corrupt("text_guess", "messy_key", key))?;
+                Ok((Id::from_raw(user), key, others))
+            })
+            .collect()
     }
 
     /// How the last stream lookup of each of `user`'s texts ended, by text key; never-tried ones

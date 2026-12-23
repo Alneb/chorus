@@ -53,7 +53,7 @@ fn renamed(hints: &EntryHints, known: Option<&MbCached>) -> Option<EntryHints> {
 /// What the text is looked for as, one after the other until a row is sure: as submitted, under
 /// MusicBrainz's names, and both again without a length that is only MusicBrainz's (it may be another
 /// take's, and no row would ever be as long).
-fn readings(text: &ListenText, known: Option<&MbCached>) -> Vec<EntryHints> {
+pub(super) fn readings(text: &ListenText, known: Option<&MbCached>) -> Vec<EntryHints> {
     let asked = hints(text, known);
     let mut all: Vec<EntryHints> = renamed(&asked, known).into_iter().collect();
     all.insert(0, asked);
@@ -67,7 +67,7 @@ fn readings(text: &ListenText, known: Option<&MbCached>) -> Vec<EntryHints> {
 impl Scrobbles {
     /// What the text's artist is called elsewhere: MusicBrainz's names for whom it credits, and the
     /// library's for an artist of that name.
-    async fn names_for(&self, text: &ListenText, known: Option<&MbCached>) -> Result<Aliases> {
+    pub(super) async fn names_for(&self, text: &ListenText, known: Option<&MbCached>) -> Result<Aliases> {
         let mut names = Aliases::default();
         if let Some(MbCached::Matched { hit, .. }) = known {
             for group in &hit.known_as {
@@ -166,7 +166,7 @@ impl Scrobbles {
         Ok(())
     }
 
-    async fn note(&self, user: UserId, key: &MessyKey, outcome: StreamLookup) -> Result<()> {
+    pub(super) async fn note(&self, user: UserId, key: &MessyKey, outcome: StreamLookup) -> Result<()> {
         let mut tx = self.store.write().await?;
         tx.note_text_lookup(user, key, outcome).await?;
         tx.commit().await?;
