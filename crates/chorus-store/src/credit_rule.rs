@@ -330,6 +330,7 @@ impl WriteTx {
         )
         .fetch_one(self.conn())
         .await?;
+        let id = self.own_id("artist", id).await?;
         let (sort, kind, source) =
             (sort_key(name, KeyKind::Artist), AliasKind::Name.as_str(), AliasSource::User.as_str());
         sqlx::query!(
