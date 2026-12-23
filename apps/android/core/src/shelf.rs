@@ -341,9 +341,19 @@ impl Shelf {
 
     /// The covers of the first four albums among `tracks`.
     pub fn covers(&self, tracks: &[TrackUid]) -> Vec<String> {
+        self.covers_of(tracks.iter().map(|t| Hit::Track(*t)))
+    }
+
+    /// Four covers from all over `all`: groups that begin with the same albums don't look the same.
+    pub fn covers_across(&self, all: &[Hit]) -> Vec<String> {
+        let step = (all.len() / 4).max(1);
+        self.covers_of((0..step).flat_map(|from| all.iter().skip(from).step_by(step)).copied())
+    }
+
+    fn covers_of(&self, hits: impl Iterator<Item = Hit>) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for t in tracks {
-            if let Some(c) = self.cover(Hit::Track(*t))
+        for hit in hits {
+            if let Some(c) = self.cover(hit)
                 && !out.contains(&c)
             {
                 out.push(c);
@@ -559,7 +569,7 @@ impl Shelf {
     }
 
     /// The albums of ten years, the oldest first.
-    fn decade(&self, from: i32) -> Vec<ReleaseGroupUid> {
+    pub fn decade(&self, from: i32) -> Vec<ReleaseGroupUid> {
         let all = self.albums.iter().filter_map(|a| Some((self.library.album(*a)?.year?, *a)));
         // Stable: by title within a year.
         let mut years: Vec<_> = all.filter(|(year, _)| decade(*year) == from).collect();

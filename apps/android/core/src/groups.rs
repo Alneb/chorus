@@ -1,13 +1,14 @@
 //! The library by genre, by composer, by decade. Genres are the server's (composers are known without it
 //! too): its sources keep changing them, so a page of one is asked for when it is opened, and kept until the app ends.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use chorus_client_core::api::Failure;
 use chorus_client_core::explore::{EditionRow, album_page};
 use chorus_client_core::format::plural;
 use chorus_client_core::genres::PAGE;
+use chorus_client_core::library::Hit;
 use chorus_wire::genres::{ComposerDto, GenreDto};
 use chorus_wire::library::{Page, TrackDto};
 
@@ -15,7 +16,7 @@ use crate::app::Chorus;
 use crate::detail::Told;
 use crate::lists::counted;
 use crate::live::Live;
-use crate::shelf::{Group, Shelf};
+use crate::shelf::{Group, Shelf, count};
 use crate::views::{Place, Trouble};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -32,6 +33,10 @@ pub struct Heap {
     pub name: String,
     /// "34 songs · 5 albums".
     pub note: String,
+    /// How many songs, to sort by; of a decade, how many albums.
+    pub size: u32,
+    /// Four of its albums, or the composer's picture.
+    pub covers: Vec<String>,
 }
 
 /// One edition of an album.
@@ -52,18 +57,31 @@ impl Chorus {
             let note = |songs: u32, albums: u32| format!("{} · {}", counted(songs, "song"), counted(albums, "album"));
             Ok(match by {
                 By::Genre => {
+                    // The index the sync keeps; before its first time there are no covers.
+                    let index = live.session.client.reads().genres().await.ok().flatten().unwrap_or_default();
+                    let songs: HashMap<_, _> = index.into_iter().map(|g| (g.genre.id, g.tracks)).collect();
+                    let shelf = live.shelf();
+                    let covers = |id| {
+                        let of = songs.get(&id).into_iter().flatten();
+                        shelf.covers_across(&of.map(|t| Hit::Track(*t)).collect::<Vec<_>>())
+                    };
                     let line = |g: GenreDto| Heap {
+                        covers: covers(g.id),
                         place: Place::Genre { id: g.id.to_string() },
                         name: g.name,
                         note: note(g.songs, g.albums),
+                        size: g.songs,
                     };
                     live.session.client.genres().await.map_err(Trouble::of)?.into_iter().map(line).collect()
                 }
                 By::Composer => {
+                    let shelf = live.shelf();
                     let line = |c: ComposerDto| Heap {
+                        covers: shelf.cover(Hit::Artist(c.id)).into_iter().collect(),
                         place: Place::Composer { id: c.id.to_string() },
                         name: c.name,
                         note: note(c.songs, c.albums),
+                        size: c.songs,
                     };
                     live.session.client.composers().await.map_err(Trouble::of)?.into_iter().map(line).collect()
                 }
@@ -171,8 +189,14 @@ fn decades(shelf: &Shelf) -> Vec<Heap> {
             *all.entry(decade(year)).or_default() += 1;
         }
     }
-    let line =
-        |(from, albums)| Heap { place: Place::Decade { from }, name: decade_name(from), note: plural(albums, "album") };
+    let covers = |from| shelf.covers_across(&shelf.decade(from).into_iter().map(Hit::Album).collect::<Vec<_>>());
+    let line = |(from, albums)| Heap {
+        place: Place::Decade { from },
+        name: decade_name(from),
+        note: plural(albums, "album"),
+        size: count(albums),
+        covers: covers(from),
+    };
     all.into_iter().rev().map(line).collect()
 }
 
@@ -191,7 +215,9 @@ mod tests {
 
     #[test]
     fn decades_are_counted_newest_first() {
-        let told: Vec<_> = decades(&crate::shelf::tests::shelf()).into_iter().map(|h| (h.name, h.note)).collect();
+        let all = decades(&crate::shelf::tests::shelf());
+        assert!(all.iter().all(|h| h.covers.len() == 1), "each shows the cover of its one album");
+        let told: Vec<_> = all.into_iter().map(|h| (h.name, h.note)).collect();
         assert_eq!(told, [("2000s".to_owned(), "1 album".to_owned()), ("1990s".to_owned(), "1 album".to_owned())]);
     }
 }
