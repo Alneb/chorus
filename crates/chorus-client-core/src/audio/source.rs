@@ -298,7 +298,7 @@ mod tests {
 
     /// Serves `bytes` by range; after `answers` answers it is away until the flag says otherwise.
     pub(super) async fn away_after(bytes: Vec<u8>, answers: usize) -> (String, Arc<AtomicBool>) {
-        let (asked, up) = (AtomicUsize::new(0), Arc::new(AtomicBool::new(false)));
+        let (asked, up) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
         let back = up.clone();
         let app = axum::Router::new().fallback(move |req: Request| {
             let there = asked.fetch_add(1, Ordering::SeqCst) < answers || back.load(Ordering::SeqCst);
