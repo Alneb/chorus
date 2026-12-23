@@ -339,8 +339,8 @@
         {/if}
         {#if isGap(t)}
           <span class="names">
-            <b class="title cut"><Title text={t.title} /></b>
-            <small class="cut">{[t.artist, t.busy ? "looking for it…" : "not found"].filter((x) => x !== "").join(" · ")}</small>
+            <b class="title cut soft"><Title text={t.title} /></b>
+            <small class="cut">{[t.busy ? "Looking for it…" : "Not found", t.artist].filter((x) => x !== "").join(" · ")}</small>
           </span>
           {#if has("album")}<span class="soft cut">{t.album}</span>{/if}
           {#if has("year")}<span></span>{/if}

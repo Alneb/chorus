@@ -17,10 +17,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import uniffi.chorus.At
+import uniffi.chorus.Gap
 import uniffi.chorus.Listed
 import uniffi.chorus.Member
+import uniffi.chorus.Place
 import uniffi.chorus.Sought
-import uniffi.chorus.Unknown
+import uniffi.chorus.Trouble
 
 /** Who else has a playlist. */
 @Composable
@@ -74,41 +78,74 @@ fun PlaylistChangesScreen(playlist: String) {
   }
 }
 
-/** The songs of a playlist that nothing plays yet. */
+/** The songs of a playlist nobody could tell, by themselves: in a long one they are hard to find. */
 @Composable
 fun UnknownScreen(playlist: String) {
   val model = LocalModel.current
+  val turn by model.turn.collectAsStateWithLifecycle()
+  val place = remember(playlist) { Place.Playlist(playlist) }
+  val gaps = remember(playlist, turn) { model.core.page(place)?.gaps.orEmpty() }
   Column(Modifier.fillMaxSize()) {
-    Top("Songs not found yet")
-    Answered({ model.core.unknownEntries(playlist) }, "Reading them…") { entries, again ->
-      if (entries.isEmpty()) Message("Every song is there", "Nothing in this playlist is missing.", null) {}
-      else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        items(entries, { it.entry }) { Missing(playlist, it, again) }
-      }
+    Top("Songs not found")
+    if (gaps.isEmpty()) Message("Every song is there", "Nothing in this playlist is missing.", null) {}
+    else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+      items(gaps, { it.entry ?: "${it.at} ${it.title} ${it.artist}" }) { GapLine(place, it) }
     }
   }
 }
 
+/** A song nobody could tell. A tap looks for it and plays it; when nobody is sure, a person picks. */
 @Composable
-private fun Missing(playlist: String, entry: Unknown, again: () -> Unit) {
+fun GapLine(place: Place.Playlist, gap: Gap) {
   val model = LocalModel.current
-  var state by remember { mutableStateOf("") }
-  var offers by remember { mutableStateOf<List<Listed>>(emptyList()) }
-  Line(entry.title, listOf(entry.artist, state).filter { it != "" }.joinToString(" · "), {
-    state = "looking…"
+  val menus = LocalMenus.current
+  val colours = LocalColours.current
+  var state by remember(gap.entry) { mutableStateOf("Not found") }
+  var offers by remember(gap.entry) { mutableStateOf<List<Listed>>(emptyList()) }
+  val entry = gap.entry
+  // It has its place among the songs by now.
+  fun play() {
+    val page = model.core.page(place) ?: return
+    val i = page.entries.indexOf(entry)
+    page.songs.getOrNull(i)?.let { model.core.play(place, At(i.toUInt(), it.id), false) }
+  }
+  fun seek(entry: String) {
+    state = "Looking for it…"
+    offers = emptyList()
     model.attempt {
-      when (val got = model.core.seekEntry(playlist, entry.entry)) {
-        Sought.Found -> again()
-        is Sought.Nothing -> state = got.why
-        is Sought.Pick -> {
-          state = if (got.songs.isEmpty()) "nothing found" else "which of these is it?"
-          offers = got.songs
+      try {
+        when (val got = model.core.seekEntry(place.id, entry)) {
+          Sought.Found -> play()
+          is Sought.Nothing -> state = got.why
+          is Sought.Pick -> {
+            state = if (got.songs.isEmpty()) "Not found" else "Which of these is it?"
+            offers = got.songs
+          }
         }
+      } catch (e: Trouble) {
+        state = "Not found"
+        throw e
       }
     }
-  }) { Drawn(Glyph.SEARCH, "Look for it", Modifier.padding(end = 12.dp), size = 18.dp) }
-  Column(Modifier.padding(start = 24.dp)) {
-    for (o in offers) ListedLine(o, null) { model.then({ model.core.pickEntry(playlist, entry.entry, o.play) }, again) }
+  }
+  val menu = {
+    if (entry != null) menus.open(
+      gap.title, gap.artist, null,
+      listOf(
+        Choice(Glyph.SEARCH, "Find it and play") { seek(entry) },
+        Choice(Glyph.CLOSE, "Remove from this playlist", group = Group.LAST) { model.takeOut(place.id, entry) },
+      ),
+    )
+  }
+  Line(
+    gap.title, listOf(state, gap.artist).filter { it != "" }.joinToString(" · "), { if (entry != null) seek(entry) },
+    // Quieter than what plays: a list may have many.
+    strong = colours.soft,
+    onHold = menu,
+    lead = { Cover(null, gap.title, 46.dp) },
+  ) { if (entry != null) Press(Glyph.MORE, "More about ${gap.title}", menu, size = 20.dp, tint = colours.soft) }
+  if (entry != null && offers.isNotEmpty()) Column(Modifier.padding(start = 24.dp)) {
+    for (o in offers) ListedLine(o, null) { model.then({ model.core.pickEntry(place.id, entry, o.play) }, ::play) }
   }
 }
 

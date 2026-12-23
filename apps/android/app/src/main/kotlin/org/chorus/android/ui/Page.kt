@@ -42,6 +42,7 @@ import uniffi.chorus.At
 import uniffi.chorus.Card
 import uniffi.chorus.Cards
 import uniffi.chorus.Edition
+import uniffi.chorus.Gap
 import uniffi.chorus.Heap
 import uniffi.chorus.Listed
 import uniffi.chorus.Page
@@ -86,6 +87,23 @@ fun PageScreen(place: Place) {
   }
 }
 
+/** A row of a page: a song with its place among all of the page's, or one of a playlist nobody could tell. */
+private sealed interface Entry {
+  val key: String
+  data class Is(val i: Int, val song: Song) : Entry { override val key get() = "$i ${song.id}" }
+  data class Lost(val n: Int, val gap: Gap) : Entry { override val key get() = "lost ${gap.entry ?: n}" }
+}
+
+/** Those with `words`, each in its place. */
+private fun rows(page: Page, words: String): List<Entry> = buildList {
+  val lost = page.gaps.groupBy({ it.at.toInt() }, { it })
+  var n = 0
+  for (i in 0..page.songs.size) {
+    for (gap in lost[i].orEmpty()) if (hasWords(words, "${gap.title} ${gap.artist}")) add(Entry.Lost(n++, gap))
+    page.songs.getOrNull(i)?.takeIf { hasWords(words, it) }?.let { add(Entry.Is(i, it)) }
+  }
+}
+
 @Composable
 private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () -> Unit) {
   val model = LocalModel.current
@@ -95,8 +113,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   val menus = LocalMenus.current
   var all by remember { mutableStateOf(false) }
   var words by rememberSaveable { mutableStateOf("") }
-  // Its place in the whole list stays with each song.
-  val shown = remember(page, words) { page.songs.withIndex().filter { (_, s) -> hasWords(words, s) } }
+  val shown = remember(page, words) { rows(page, words) }
   val core = model.core
   val artist = (place as? Place.Artist)?.id
   val known = asked<List<Listed>>(place, emptyList()) { artist?.let { core.popular(it) }.orEmpty() }
@@ -146,7 +163,11 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       }
       // A playlist may hold a song twice: the place is part of the key.
       if (!album && whole.isEmpty() && page.songs.size >= LONG) item("find") { Find(words, "Find in ${page.title}") { words = it } }
-      if (whole.isEmpty()) items(shown, { (i, s) -> "$i ${s.id}" }) { (i, song) ->
+      if (whole.isEmpty()) items(shown, { it.key }) { row ->
+        val (i, song) = when (row) {
+          is Entry.Lost -> { (place as? Place.Playlist)?.let { GapLine(it, row.gap) }; return@items }
+          is Entry.Is -> row
+        }
         if (album) song.disc?.takeIf { it != page.songs.getOrNull(i - 1)?.disc }?.let { disc ->
           DiscHead(disc) { core.play(Place.Picked(page.songs.filter { it.disc == disc }.map { it.id }), null, false) }
         }
@@ -164,7 +185,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
         )
       }
       if (shown.isEmpty() && words != "") item("no words") { Text("No song here has those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
-      if (page.songs.isEmpty()) {
+      if (page.songs.isEmpty() && page.gaps.isEmpty()) {
         item("none") { Text(if (page.smart) "No song meets its rules now." else "There are no songs here yet.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
       }
       full?.let { item("whole") { WholeLine(place, it) } }
@@ -224,8 +245,8 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if (list != null) add(Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) { model.lovePlaylist(list.id) })
   page.byId?.takeIf { place is Place.Album }?.let { id -> add(Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) }) }
   if (list != null) {
+    if (page.gaps.isNotEmpty()) add(Choice(Glyph.SEARCH, "Songs not found (${page.gaps.size})", group = Group.GO) { nav.go(Screen.Aside(Side.UNKNOWN, list.id)) })
     if (!page.smart) {
-      add(Choice(Glyph.SEARCH, "Songs not found yet", group = Group.GO) { nav.go(Screen.Aside(Side.UNKNOWN, list.id)) })
       add(Choice(Glyph.HISTORY, "Changes", group = Group.GO) { nav.go(Screen.Aside(Side.CHANGES, list.id)) })
     }
     if (arrange != null && page.entries.size > 1) add(

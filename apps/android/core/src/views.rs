@@ -171,6 +171,17 @@ pub struct Playlist {
     pub letter: String,
 }
 
+/// A song of a playlist that nobody could tell: only its name is known.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Gap {
+    /// `None` where the person may not change the playlist.
+    pub entry: Option<String>,
+    pub title: String,
+    pub artist: String,
+    /// How many of [`Page::songs`] stand before it.
+    pub at: u32,
+}
+
 /// Something with songs, opened.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Page {
@@ -190,6 +201,8 @@ pub struct Page {
     pub here: u32,
     /// A playlist's: each song's entry, for taking it out; empty where that isn't allowed.
     pub entries: Vec<String>,
+    /// A playlist's: the songs nobody could tell, in order.
+    pub gaps: Vec<Gap>,
     /// A playlist's: the order it is shown and played in ([`crate::app::Chorus::playlist_ways`]).
     pub order: Option<Sorting>,
     /// A playlist of the person's own, to rename or delete.

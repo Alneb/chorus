@@ -35,6 +35,8 @@
   const { id }: { id: Schemas["PlaylistUid"] } = $props();
   let words = $state("");
   const finding = $derived(words.trim() !== "");
+  /** The playlist whose unidentified songs alone are shown. */
+  let sifted: typeof id | undefined = $state();
 
   // Asked again after each change, with the old list on screen until the new one is there.
   const load = $derived.by(() => {
@@ -192,13 +194,16 @@
     {@const rows = placed?.of === entries ? placed.rows : here(entries)}
     {@const tracks = rows.flatMap((r) => (r.track === undefined ? [] : [r.track]))}
     {@const mine = editable(p)}
-    {@const found = finding ? rows.filter((r) => hasWords(words, named(r))) : rows}
-    {@const ordered = mine && !finding && sorts.usual({ playlist: id })}
+    {@const lost = rows.length - tracks.length}
+    {@const only = lost > 0 && sifted === id}
+    {@const part = finding || only}
+    {@const found = part ? rows.filter((r) => (!only || r.track === undefined) && (!finding || hasWords(words, named(r)))) : rows}
+    {@const ordered = mine && !part && sorts.usual({ playlist: id })}
     {@const ids = tracks.map((t) => t.id)}
     <PageHead title={p.name}>
       {#snippet picture()}<span class="covers"><Quad {tracks} name={p.name} size={216} /></span>{/snippet}
       <p class="soft">
-        {count(entries.length, "song")} · {span(tracks.reduce((s, t) => s + (t.duration_ms ?? 0), 0))}{p.access === "owner" ? "" : ` · by ${p.owner}`}{members.length === 0 ? "" : ` · shared with ${count(members.length, "person", "people")}`}
+        {count(entries.length, "song")}{lost === 0 ? "" : ` · ${lost} not found`} · {span(tracks.reduce((s, t) => s + (t.duration_ms ?? 0), 0))}{p.access === "owner" ? "" : ` · by ${p.owner}`}{members.length === 0 ? "" : ` · shared with ${count(members.length, "person", "people")}`}
       </p>
       {#snippet acts()}
         <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "playlist", id }, ids, player.shuffled ? undefined : 0); }}>
@@ -216,9 +221,10 @@
     </PageHead>
     {#if sharing.open === id}<Sharing {id} name={p.name} {members} close={() => { sharing.open = undefined; }} />{/if}
     {#if ruling.open === id && rules !== undefined && rules !== null}<Rules {id} {rules} close={() => { ruling.open = undefined; }} />{/if}
-    {#if rows.length >= LONG || finding || (mine && rows.length > 1 && !sorts.usual({ playlist: id }))}
+    {#if rows.length >= LONG || part || (mine && rows.length > 1 && !sorts.usual({ playlist: id }))}
       <div class="order">
         {#if rows.length >= LONG || finding}<FindBox bind:words what="this playlist" />{/if}
+        {#if lost > 0 && (only || rows.length >= LONG)}<button type="button" class="quiet" aria-pressed={only} onclick={() => { sifted = only ? undefined : id; }}><Icon name={only ? "check" : "search"} />Only those not found</button>{/if}
         {#if mine && !sorts.usual({ playlist: id })}<button type="button" class="quiet" onclick={() => { notices.attempt(save(rows)); }}>Save this order</button>{/if}
       </div>
     {/if}
@@ -231,7 +237,7 @@
       <SongTable
         tracks={found.map((r) => shown(r, rows, mine))}
         columns={["cover", "album", "year", "format"]}
-        play={(i) => { playFrom(rows, finding ? rows.findIndex((r) => r === found[i]) : i); }}
+        play={(i) => { playFrom(rows, part ? rows.findIndex((r) => r === found[i]) : i); }}
         place={(picked) => placeOf(p, found, picked, ordered)}
         {...ordered ? {
           move: (picked: readonly number[], to: number) => { moveTo(entries, rows, picked, to); },

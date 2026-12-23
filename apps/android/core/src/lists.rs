@@ -7,7 +7,6 @@ use chorus_client_core::format::plural;
 use chorus_domain::id::{PlaylistEntryUid, PlaylistUid};
 use chorus_domain::playlist::Role;
 use chorus_wire::playlists::{CopyPlaylist, EntryLookup, PlaylistEditDto, PlaylistEditOp};
-use chorus_wire::song::SongIs;
 
 use crate::app::Chorus;
 use crate::beyond::{Listed, offered};
@@ -30,14 +29,6 @@ pub struct Change {
     pub at_ms: i64,
     /// It wasn't taken back yet.
     pub stands: bool,
-}
-
-/// An entry nothing plays.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct Unknown {
-    pub entry: String,
-    pub title: String,
-    pub artist: String,
 }
 
 /// What came of looking for one.
@@ -143,25 +134,7 @@ impl Chorus {
         .await
     }
 
-    /// The entries of a playlist that nothing plays: the library doesn't have the song, and nobody looked yet or
-    /// was sure.
-    pub async fn unknown_entries(self: Arc<Self>, playlist: String) -> Result<Vec<Unknown>, Trouble> {
-        let (live, id) = self.playlist(&playlist)?;
-        self.on_core(async move {
-            let detail = live.session.client.api().playlist(id).await.map_err(Trouble::of)?;
-            let unknown = detail.entries.into_iter().filter(|e| matches!(e.song, SongIs::Unknown { .. }));
-            Ok(unknown
-                .map(|e| Unknown {
-                    entry: e.id.to_string(),
-                    title: e.hints.title.unwrap_or_else(|| "A song without a name".to_owned()),
-                    artist: e.hints.artist.unwrap_or_default(),
-                })
-                .collect())
-        })
-        .await
-    }
-
-    /// Look for one of them at the stream providers; when they are sure, the playlist has it.
+    /// Look for the song of an entry nobody could tell ([`crate::views::Gap`]) at the stream providers; when they are sure, the playlist has it.
     pub async fn seek_entry(self: Arc<Self>, playlist: String, entry: String) -> Result<Sought, Trouble> {
         let (live, id) = self.playlist(&playlist)?;
         let entry: PlaylistEntryUid = entry.parse().map_err(Trouble::of)?;
@@ -300,6 +273,9 @@ mod tests {
             undone_by: Some(Uid::from_u128(2)),
             ..e
         };
-        assert_eq!((edit(&e).text.as_str(), edit(&e).stands), ("Someone took out \u{201c}Untrue\u{201d} (taken back)", false));
+        assert_eq!(
+            (edit(&e).text.as_str(), edit(&e).stands),
+            ("Someone took out \u{201c}Untrue\u{201d} (taken back)", false)
+        );
     }
 }

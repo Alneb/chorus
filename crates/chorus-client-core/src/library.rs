@@ -89,6 +89,8 @@ pub struct Playlist {
     pub places: Vec<PlaylistEntryUid>,
     /// When each of `tracks` was added to it.
     pub added: Vec<chorus_domain::time::UnixMs>,
+    /// The entries nobody could tell the song of, in order.
+    pub gaps: Vec<Gap>,
     pub entries: u32,
     /// The person may add to it (owner or editor).
     pub editable: bool,
@@ -101,6 +103,16 @@ pub struct Playlist {
     pub last_added_at: Option<chorus_domain::time::UnixMs>,
     /// Its owner's folder: one of [`Library::folders`] only when it is the person's own.
     pub folder: Option<PlaylistFolderUid>,
+}
+
+/// An entry of a playlist whose song nobody could tell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gap {
+    pub entry: PlaylistEntryUid,
+    pub title: String,
+    pub artist: String,
+    /// How many of [`Playlist::tracks`] stand before it.
+    pub after: usize,
 }
 
 /// See the module docs.
@@ -493,6 +505,19 @@ fn playable(e: &EntryDto, known: &HashMap<RecordingUid, TrackUid>) -> Option<Tra
     e.track.as_ref().map(|t| t.id).or_else(waiting)
 }
 
+fn gaps(entries: &[EntryDto], known: &HashMap<RecordingUid, TrackUid>) -> Vec<Gap> {
+    let (mut after, mut gaps) = (0, Vec::new());
+    for e in entries {
+        if playable(e, known).is_some() {
+            after += 1;
+        } else if matches!(e.song, SongIs::Unknown { .. }) {
+            let title = e.hints.title.clone().unwrap_or_else(|| "A song without a name".to_owned());
+            gaps.push(Gap { entry: e.id, title, artist: e.hints.artist.clone().unwrap_or_default(), after });
+        }
+    }
+    gaps
+}
+
 /// `known`: a song added without the server has no track yet, so the library's copy of it stands in.
 async fn playlists(
     mirror: &Mirror,
@@ -501,11 +526,14 @@ async fn playlists(
     let (list, mut folders) = or_empty(mirror.playlists().await.map(|l| (l.playlists, l.folders)))?;
     let mut out = Vec::with_capacity(list.len());
     for p in list {
-        let (tracks, (places, added)) = match mirror.playlist(p.id).await {
-            Ok(d) => d.entries.iter().filter_map(|e| Some((playable(e, known)?, (e.id, e.added_at)))).unzip(),
-            Err(ReadError::NotFound | ReadError::Api(_)) => Default::default(),
+        let all = match mirror.playlist(p.id).await {
+            Ok(d) => d.entries,
+            Err(ReadError::NotFound | ReadError::Api(_)) => Vec::new(),
             Err(ReadError::Mirror(e)) => return Err(e),
         };
+        let gaps = gaps(&all, known);
+        let (tracks, (places, added)) =
+            all.iter().filter_map(|e| Some((playable(e, known)?, (e.id, e.added_at)))).unzip();
         let editable = p.kind.by_hand() && p.access != chorus_domain::playlist::Access::Viewer;
         out.push(Playlist {
             id: p.id,
@@ -514,6 +542,7 @@ async fn playlists(
             tracks,
             places,
             added,
+            gaps,
             entries: p.entries,
             editable,
             smart: p.kind == chorus_domain::playlist::PlaylistKind::Smart,

@@ -264,6 +264,18 @@ def a_playlist(p: Phone) -> None:
 
 
 @step
+def a_playlist_with_a_song_nobody_could_tell(p: Phone) -> None:
+    library(p)
+    p.tap("Playlists")
+    p.tap("From elsewhere")
+    p.see("Slow Tide")
+    look(p, "playlist-gap")
+    p.tap("More about Slow Tide")
+    p.see("Find it and play")
+    look(p, "playlist-gap-menu")
+
+
+@step
 def a_smart_playlist(p: Phone) -> None:
     library(p)
     p.tap("Playlists")

@@ -21,7 +21,7 @@ use chorus_wire::per_user::TargetRef;
 use crate::browse::{Browsed, Sorting};
 use crate::groups::{decade, decade_name};
 use crate::orders::{self, Orders};
-use crate::views::{Album, Artist, Own, Page, Place, Playlist, Song, Taker, Weight, Where};
+use crate::views::{Album, Artist, Gap, Own, Page, Place, Playlist, Song, Taker, Weight, Where};
 
 #[derive(Debug, Clone, Default)]
 pub struct Shelf {
@@ -405,6 +405,19 @@ impl Shelf {
         sorting::order(&p.tracks.iter().enumerate().map(keys).collect::<Vec<_>>(), *choice)
     }
 
+    /// The songs of `p` nobody could tell: in their places, or last when it is looked at in another order.
+    fn gaps(&self, p: &library::Playlist) -> Vec<Gap> {
+        let before = if self.sorts.contains_key(&p.id) { p.tracks.len() } else { 0 };
+        let shown = |n: usize| p.tracks.iter().take(n).filter(|t| self.song(**t).is_some()).count();
+        let one = |g: &library::Gap| Gap {
+            entry: p.editable.then(|| g.entry.to_string()),
+            title: g.title.clone(),
+            artist: g.artist.clone(),
+            at: count(shown(g.after.max(before))),
+        };
+        p.gaps.iter().map(one).collect()
+    }
+
     fn loved_tracks(&self) -> Vec<TrackUid> {
         let loved = self.loved.iter().filter_map(|r| self.library.by_recording.get(r)).copied();
         by_title(loved.filter_map(|t| Some((t, self.library.track(t)?.title.as_str()))))
@@ -456,7 +469,7 @@ impl Shelf {
         let songs = self.rows(&tracks);
         let pin = pin(place);
         let kept = pin.is_some_and(|p| self.pins.contains(&p));
-        let length = facts(None, &songs);
+        let length = facts(None, &songs, 0);
         let page = Page {
             title: String::new(),
             by: String::new(),
@@ -468,6 +481,7 @@ impl Shelf {
             kept,
             here,
             entries: Vec::new(),
+            gaps: Vec::new(),
             order: None,
             mine: false,
             smart: false,
@@ -487,7 +501,7 @@ impl Shelf {
                     title: album.title,
                     by: album.artist,
                     by_id: by.map(|a| a.id.to_string()),
-                    facts: facts(album.year, &page.songs),
+                    facts: facts(album.year, &page.songs, 0),
                     covers: album.cover.into_iter().collect(),
                     ..page
                 }
@@ -508,10 +522,14 @@ impl Shelf {
                 let shown = self.in_order(p).into_iter().filter(|i| p.editable && self.song(p.tracks[*i]).is_some());
                 let entries = shown.filter_map(|i| Some(p.places.get(i)?.to_string())).collect();
                 let order = Some(orders::sorting(self.sorts.get(&p.id).copied()));
+                let gaps = self.gaps(p);
+                let facts = facts(None, &page.songs, gaps.len());
                 Page {
                     title: p.name.clone(),
                     by: p.owner.clone(),
+                    facts,
                     entries,
+                    gaps,
                     order,
                     mine: p.mine,
                     smart: p.smart,
@@ -659,10 +677,13 @@ pub fn length(seconds: u64) -> String {
 }
 
 /// "2007 · 13 songs · 52 min".
-fn facts(year: Option<i32>, songs: &[Song]) -> String {
+/// `lost`: how many more songs nobody could tell.
+fn facts(year: Option<i32>, songs: &[Song], lost: usize) -> String {
     let length = length(songs.iter().map(|s| s.duration_ms).sum::<u64>() / 1000);
-    let number = if songs.len() == 1 { "1 song".to_owned() } else { format!("{} songs", songs.len()) };
-    year.map(|y| y.to_string()).into_iter().chain([number, length]).collect::<Vec<_>>().join(" · ")
+    let all = songs.len() + lost;
+    let number = if all == 1 { "1 song".to_owned() } else { format!("{all} songs") };
+    let lost = (lost > 0).then(|| format!("{lost} not found"));
+    year.map(|y| y.to_string()).into_iter().chain([number]).chain(lost).chain([length]).collect::<Vec<_>>().join(" · ")
 }
 
 #[cfg(test)]
@@ -800,7 +821,8 @@ pub mod tests {
             tracks: vec![n(1), n(9), n(2), n(1)],
             places: vec![n(21), n(22), n(23), n(24)],
             added: Vec::new(),
-            entries: 4,
+            gaps: vec![library::Gap { entry: n(25), title: "Lost".into(), artist: String::new(), after: 2 }],
+            entries: 5,
             editable,
             mine: editable,
             smart: false,
@@ -816,12 +838,19 @@ pub mod tests {
         assert_eq!(own.songs.len(), 3);
         assert_eq!(own.entries, [21, 23, 24].map(|e| n::<()>(e).to_string()));
         assert!(own.mine && !shared.mine && shared.entries.is_empty());
+        let lost = |p: &Page| p.gaps.iter().map(|g| (g.entry.is_some(), g.at)).collect::<Vec<_>>();
+        assert_eq!(
+            (lost(&own), lost(&shared)),
+            (vec![(true, 1)], vec![(false, 1)]),
+            "after the one song shown before it"
+        );
+        assert!(own.facts.starts_with("4 songs · 1 not found · "), "{}", own.facts);
     }
 
     #[test]
     fn a_length_is_told_in_the_unit_that_fits() {
         let song = |ms| Song { duration_ms: ms, ..shelf().song(n(1)).unwrap() };
-        let told = |ms| facts(None, &[song(ms)]);
+        let told = |ms| facts(None, &[song(ms)], 0);
         assert_eq!(
             [told(41_000), told(60_000), told(3_660_000)],
             ["1 song · 41 s", "1 song · 1 min", "1 song · 1 h 1 min"]
