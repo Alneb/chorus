@@ -142,6 +142,7 @@ fun GapLine(place: Place.Playlist, gap: Gap) {
     // Quieter than what plays: a list may have many.
     strong = colours.soft,
     onHold = menu,
+    whole = true,
     lead = { Cover(null, gap.title, 46.dp) },
   ) { if (entry != null) Press(Glyph.MORE, "More about ${gap.title}", menu, size = 20.dp, tint = colours.soft) }
   if (entry != null && offers.isNotEmpty()) Column(Modifier.padding(start = 24.dp)) {
@@ -159,7 +160,7 @@ fun DeletedScreen() {
       if (deleted.isEmpty()) Message("None", "An imported playlist you delete is listed here, and can be let back.", null) {}
       else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         items(deleted, { it.source }) { d ->
-          Line(d.name, "Deleted ${ago(System.currentTimeMillis() - d.atMs)}. Tap to let the next import bring it back.", { model.then({ model.core.restorePlaylist(d.source) }, again) })
+          Line(d.name, "Deleted ${ago(System.currentTimeMillis() - d.atMs)}. Tap to let the next import bring it back.", { model.then({ model.core.restorePlaylist(d.source) }, again) }, whole = true)
         }
       }
     }

@@ -124,7 +124,7 @@ private fun OnServer() {
         item("now") {
           Section("Downloading now")
           Line(
-            now.title, listOf(now.artist, now.says).filter { it != "" }.joinToString(" · "), {},
+            now.title, listOf(now.artist, now.says).filter { it != "" }.joinToString(" · "), null,
             lead = { Cover(now.cover, now.title, 52.dp) },
           ) { Press(Glyph.CLOSE, "Cancel ${now.title}", { then { model.core.forgetFetch(now.id) } }, size = 20.dp) }
           now.part?.let { p -> Progress { p.toInt() / 100f } }

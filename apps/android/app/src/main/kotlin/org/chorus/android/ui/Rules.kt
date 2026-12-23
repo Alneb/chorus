@@ -60,7 +60,7 @@ private fun Rules(playlist: String, start: RuleDraft) {
       Pick("Songs that meet", listOf("all of these", "any of these"), if (draft.any) 1 else 0) { draft = draft.copy(any = it == 1) }
     }
     draft.rows.forEachIndexed { i, row ->
-      Line(ruleLine(row).orEmpty(), "", { open = i to row }, end = {
+      Line(ruleLine(row).orEmpty(), "", { open = i to row }, whole = true, end = {
         if (draft.rows.size > 1) Press(Glyph.CLOSE, "Remove this rule", { rows(draft.rows.filterIndexed { at, _ -> at != i }) })
       })
     }

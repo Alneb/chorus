@@ -320,7 +320,7 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
         if (page.by != "") Text(
           withLatin(page.by),
           Modifier.weight(1f, fill = false).then(if (to == null) Modifier else Modifier.clickable(role = Role.Button) { nav.open(Place.Artist(to)) }).padding(vertical = 8.dp),
-          style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis,
+          style = Type.strong, maxLines = 4, overflow = TextOverflow.Ellipsis,
         )
         Text(if (page.by == "") page.facts else " · ${page.facts}", style = Type.text, color = colours.soft)
       }
