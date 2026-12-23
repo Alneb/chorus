@@ -6,12 +6,13 @@
 use chorus_domain::entity::{Artist, Release, ReleaseGroup};
 use chorus_domain::id::Id;
 use chorus_metadata::consensus::consensus;
-use chorus_metadata::lookup::Record;
+use chorus_metadata::lookup::{Record, Related};
 use chorus_metadata::model::{ArtistField, Claim, EntityKind, FieldId, RecordKind, ReleaseGroupField, Source};
 use chorus_metadata::weblink::WebLink;
 use chorus_store::{KeptPicture, PictureOf};
 
 use crate::error::Result;
+use crate::whole::ArtistAt;
 
 crate::services::area!(
     /// Artist and album information.
@@ -41,6 +42,9 @@ pub struct About {
     pub links: Vec<WebLink>,
     /// An artist's portrait (an album has its cover).
     pub picture: Option<KeptPicture>,
+    /// The members of a band the library doesn't have, and the bands of an artist it doesn't have.
+    pub members: Vec<(String, ArtistAt)>,
+    pub member_of: Vec<(String, ArtistAt)>,
 }
 
 /// The claim fields that make up [`About`] for one kind of entity.
@@ -72,7 +76,14 @@ impl About {
             Some(AboutText::new(item.values(fields.text).next()?, item.reference.source, page))
         });
         let links = std::iter::once(record).chain(item).flat_map(links_of);
-        Self { mbid: Some(record.reference.external_id().to_owned()), text, links: in_order(links), picture: None }
+        Self {
+            mbid: Some(record.reference.external_id().to_owned()),
+            text,
+            links: in_order(links),
+            picture: None,
+            members: related(record, Related::Member),
+            member_of: related(record, Related::MemberOf),
+        }
     }
 }
 
@@ -100,7 +111,24 @@ fn about(fields: Fields, claims: &[Claim]) -> About {
     let shown = consensus(fields.link, claims).shown;
     let links = in_order(shown.iter().filter_map(|c| WebLink::parse(&c.value)));
     let text = consensus(fields.text, claims).shown.first().map(|c| text_of(c, fields.link, claims));
-    About { mbid: consensus(fields.mbid, claims).shown.first().map(|c| c.value.clone()), text, links, picture: None }
+    About {
+        mbid: consensus(fields.mbid, claims).shown.first().map(|c| c.value.clone()),
+        text,
+        links,
+        ..About::default()
+    }
+}
+
+/// Each artist once, however often they came and went.
+fn related(record: &Record, relation: Related) -> Vec<(String, ArtistAt)> {
+    let mut found: Vec<(String, ArtistAt)> = Vec::new();
+    for r in record.related(relation) {
+        let at = ArtistAt::Record(r.reference.clone());
+        if found.iter().all(|(_, known)| *known != at) {
+            found.push((r.name.clone(), at));
+        }
+    }
+    found
 }
 
 /// Each page once: the home page first, then Wikipedia, then the rest by kind.

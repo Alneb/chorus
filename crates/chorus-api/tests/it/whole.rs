@@ -424,6 +424,52 @@ async fn an_artist_who_is_not_here_has_a_text() {
     assert_eq!(ask("/api/discover/artist/info?at=nonsense").await.0, StatusCode::BAD_REQUEST);
 }
 
+/// A band that isn't here names its members: the one who is here by the library's page, and that is where
+/// a source's page of them leads too.
+#[tokio::test]
+async fn a_bands_member_who_is_here_opens_the_librarys_page() {
+    const BAND: &str = "33333333-3333-4333-8333-333333333333";
+    let w = World::new(false).await;
+    let store = &w.state.store;
+    let kode9: Mbid<Artist> = Mbid::parse("22222222-2222-4222-8222-222222222222").unwrap();
+    let mut f = file("Sync/Kode9/Memories/01.opus", "Glass", 1, Codec::Opus);
+    for a in f.tags.artists.iter_mut().chain(&mut f.tags.album_artists) {
+        (a.name, a.mbid) = ("Kode9".into(), Some(kode9));
+    }
+    add_file(store, &f).await;
+    let artist = |id: &str| RecordRef::new(Source::MusicBrainz, RecordKind::Artist, id).unwrap();
+    let member = |name: &str, id: &str| RelatedRecord {
+        relation: Related::Member,
+        reference: artist(id),
+        name: name.into(),
+        credited_as: None,
+        share: Share::FULL,
+    };
+    let mut band = Arc::unwrap_or_clone(knows(artist(BAND), &[]));
+    band.record.related = vec![member("Kode9", &kode9.to_string()), member("Spaceape", MBID)];
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    state.discover = w.state.discover.clone();
+    state.ports = Ports::none().with_metadata(Metadata::new(store.clone(), vec![Arc::new(band)]));
+    let app = router(Arc::new(state));
+    let ask = async |uri: String| json_of(&common::call(&app, req("GET", &uri, &w.key, None)).await.1);
+
+    let info = ask(format!("/api/discover/artist/info?at=musicbrainz:{BAND}")).await;
+    assert_eq!((&info["members"][0]["name"], &info["members"][1]["name"]), (&json!("Kode9"), &json!("Spaceape")));
+    assert_eq!(info["members"][1]["at"], json!(format!("musicbrainz:{MBID}")), "{info}");
+    let here = info["members"][0]["at"].clone();
+    assert!(here.as_str().unwrap().starts_with("chorus:"), "{info}");
+    let page = ask(format!("/api/discover/artist?at=musicbrainz:{kode9}")).await;
+    assert_eq!((&page["at"], &page["name"]), (&here, &json!("Kode9")), "{page}");
+
+    let alice = store.user_by_name("alice").await.unwrap().unwrap().id;
+    let mut tx = store.write().await.unwrap();
+    tx.set_guest(alice, true).await.unwrap();
+    tx.commit().await.unwrap();
+    let info = ask(format!("/api/discover/artist/info?at=musicbrainz:{BAND}")).await;
+    assert_eq!(info["members"][0]["at"], json!(format!("musicbrainz:{kode9}")), "who is here, a guest isn't told");
+}
+
 /// The owner has Untrue and Burial; to a guest these pages are the provider's and the source's alone,
 /// and so are the words of a song both reached.
 #[tokio::test]

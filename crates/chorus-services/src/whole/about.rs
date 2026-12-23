@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use chorus_domain::id::{ArtistUid, Mbid};
 use chorus_domain::stream::{ArtistRef, ProviderId};
 use chorus_metadata::model::{FieldId, RecordRef, ReleaseGroupField, Source};
 use chorus_metadata::weblink::WebLink;
@@ -30,7 +31,8 @@ impl Whole<'_> {
             }
             ArtistAt::Record(r) if r.source == Source::MusicBrainz => {
                 let r = r.clone();
-                return self.told(async move |m| m.about(&r).await).await;
+                let about = self.told(async move |m| m.about(&r).await).await?;
+                return self.with_ours(about).await;
             }
             ArtistAt::Record(r) => self.catalogue_page(r).await?,
             ArtistAt::Provider(p) => {
@@ -39,11 +41,32 @@ impl Whole<'_> {
                 ArtistPage { addresses: addresses(p), name, albums: albums.into_iter().map(|a| a.title).collect() }
             }
         };
-        self.told(async move |m| match m.artist_of_page(&page).await? {
+        let about = self.told(async move |m| match m.artist_of_page(&page).await? {
             Some(artist) => m.about(&artist).await,
             None => Ok(About::default()),
-        })
-        .await
+        });
+        self.with_ours(about.await?).await
+    }
+
+    /// Members and bands that are here lead to the library's page of them.
+    async fn with_ours(&self, mut about: About) -> Result<About> {
+        for (_, at) in about.members.iter_mut().chain(&mut about.member_of) {
+            if let ArtistAt::Record(r) = at
+                && let Some(uid) = self.ours_of(r).await?
+            {
+                *at = ArtistAt::Ours(uid);
+            }
+        }
+        Ok(about)
+    }
+
+    /// The library's artist with this record, by their MusicBrainz id.
+    pub(super) async fn ours_of(&self, artist: &RecordRef) -> Result<Option<ArtistUid>> {
+        if self.closed || artist.source != Source::MusicBrainz {
+            return Ok(None);
+        }
+        let Ok(id) = Mbid::parse(artist.external_id()) else { return Ok(None) };
+        Ok(self.store.known_artists(&[id]).await?.remove(&id).map(|known| known.uid))
     }
 
     /// What there is to read about an album; empty when nobody has anything.

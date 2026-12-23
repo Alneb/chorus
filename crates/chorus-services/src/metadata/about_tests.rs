@@ -25,6 +25,8 @@ struct Scripted {
     source: Option<Source>,
     /// What a record states, by its id.
     says: HashMap<&'static str, Vec<(FieldId, &'static str)>>,
+    /// The members a record names: name, id.
+    members: HashMap<&'static str, Vec<(&'static str, &'static str)>>,
     /// Releases a search finds: title, artist's id, album's id, its kind.
     releases: Vec<(&'static str, &'static str, &'static str, &'static str)>,
     pages: HashMap<&'static str, &'static str>,
@@ -68,7 +70,15 @@ impl MetadataSource for Scripted {
     fn decode(&self, r: &RecordRef, payload: &str) -> Result<Record, SourceError> {
         let says = self.says.get(r.external_id()).into_iter().flatten();
         let stated = says.map(|(field, value)| Stated { field: *field, value: (*value).into(), share: Share::FULL });
-        Ok(Record { stated: stated.collect(), payload: payload.to_owned(), ..Self::blank(r.clone()) })
+        let members = self.members.get(r.external_id()).into_iter().flatten().map(|(name, id)| RelatedRecord {
+            relation: Related::Member,
+            reference: mb(RecordKind::Artist, id),
+            name: (*name).into(),
+            credited_as: None,
+            share: Share::FULL,
+        });
+        let related = members.collect();
+        Ok(Record { stated: stated.collect(), related, payload: payload.to_owned(), ..Self::blank(r.clone()) })
     }
     fn candidates(&self, q: &Query, _: usize) -> impl Future<Output = Result<Vec<Record>, SourceError>> {
         let hit = |(title, artist, album, kind): &(&'static str, &str, &str, &str)| {
@@ -191,6 +201,21 @@ async fn a_page_is_the_artists_musicbrainz_links_it_to_else_the_one_who_made_its
     two.asked();
     assert_eq!(m.artist_of_page(&page(&["Untrue"])).await.unwrap(), None);
     assert!(two.asked().is_empty(), "nobody's: not asked again for a week");
+}
+
+#[tokio::test]
+async fn a_band_names_each_member_once() {
+    let (store, _dir) = store().await;
+    let twice = vec![("Will", NAMESAKE), ("Will", NAMESAKE), ("Kode9", UNTRUE)];
+    let band = Scripted {
+        says: HashMap::from([(BURIAL, vec![])]),
+        members: HashMap::from([(BURIAL, twice)]),
+        ..Scripted::default()
+    };
+    let about = Metadata::new(store, vec![Arc::new(band)]).about(&mb(RecordKind::Artist, BURIAL)).await.unwrap();
+    let names: Vec<_> = about.members.iter().map(|(name, at)| format!("{name} {at}")).collect();
+    assert_eq!(names, [format!("Will musicbrainz:{NAMESAKE}"), format!("Kode9 musicbrainz:{UNTRUE}")]);
+    assert_eq!(about.member_of, []);
 }
 
 #[tokio::test]
