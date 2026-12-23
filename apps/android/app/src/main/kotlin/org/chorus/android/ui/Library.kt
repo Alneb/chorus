@@ -262,14 +262,14 @@ private fun Lists(lists: Lists) {
       item("acts") {
         Row(Modifier.fillMaxWidth().padding(horizontal = GUTTER, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           Text(if (lists.playlists.size == 1) "1 playlist" else "${lists.playlists.size} playlists", Modifier.weight(1f), style = Type.small, color = LocalColours.current.soft)
-          Quiet("New", glyph = Glyph.PLUS) { menus.open("New", "", null, model.newPlaylists(nav, menus)) }
+          Quiet("New", glyph = Glyph.PLUS) { menus.open("New", "", null, model.newPlaylists(nav, menus, null)) }
         }
       }
       if (lists.playlists.size > 1) item("tools") { Tools(Browsed.PLAYLISTS, Modifier.padding(start = GUTTER, end = 4.dp), hearts = false) }
       item("loved") {
         Line("Loved songs", "Every song with a heart", { nav.open(Place.Loved) }, lead = { Cover(null, "♥", 52.dp) })
       }
-    } else item("up") { Line(here.name, "Back to where it is", { inside = here.within }, lead = { Cover(null, "‹", 52.dp) }) }
+    } else item("up") { Line(here.name, "Back to where it is", { inside = here.within }, lead = { Cover(null, "‹", 52.dp) }) { Quiet("New", Modifier.padding(end = 12.dp), glyph = Glyph.PLUS) { menus.open("New", "In ${here.name}", null, model.newPlaylists(nav, menus, here)) } } }
     items(lists.folders.filter { it.within == here?.id }, { "folder ${it.id}" }) { f ->
       val n = lists.playlists.count { it.folder == f.id }
       val more = { menus.open(f.name, "", null, model.folderChoices(f, menus)) }
@@ -284,16 +284,17 @@ private fun Lists(lists: Lists) {
   }
 }
 
-private fun Model.newPlaylists(nav: Nav, menus: MenuHost) = listOf(
-  Choice(Glyph.PLUS, "New playlist") { menus.ask(naming { name -> makePlaylist(name, null) { nav.open(Place.Playlist(it)) } }) },
+private fun Model.newPlaylists(nav: Nav, menus: MenuHost, within: Folder?) = listOf(
+  Choice(Glyph.PLUS, "New playlist") { menus.ask(naming { name -> makePlaylist(name, null, within) { nav.open(Place.Playlist(it)) } }) },
   Choice(Glyph.SETTINGS, "New smart playlist, filled by rules") {
     menus.ask(Question.Name("New smart playlist", "Make it", "") { name ->
-      makeSmartPlaylist(name) {
+      makeSmartPlaylist(name, within) {
         nav.open(Place.Playlist(it))
         nav.go(Screen.Aside(Side.RULES, it))
       }
     })
   },
+  Choice(Glyph.ALBUMS, "New folder") { menus.ask(Question.Name("New folder", "Make it", "") { attempt { core.makeFolder(it, within?.id) } }) },
 )
 
 private fun Model.folderChoices(f: Folder, menus: MenuHost) = listOf(

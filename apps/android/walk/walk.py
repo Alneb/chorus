@@ -320,6 +320,12 @@ def a_folder(p: Phone) -> None:
     p.tap("Playlists")
     p.see("Walks")
     look(p, "playlist-folder")
+    p.tap("Walks")
+    p.tap("New")
+    p.tap("New playlist")
+    p.type("Name", "Morning walk")
+    p.tap("Make it")
+    p.see("More about Morning walk")
 
 
 @step
