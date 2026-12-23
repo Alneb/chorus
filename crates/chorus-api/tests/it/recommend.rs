@@ -102,7 +102,9 @@ async fn the_home_suggests_with_reasons_and_takes_no_for_an_answer() {
     assert_eq!(names(&get(key, "/api/discover/home").await["shelves"][0]), ["The Spaceape"]);
     assert_eq!(dismiss(no(false)).await, StatusCode::NO_CONTENT);
     assert_eq!(names(&get(key, "/api/discover/home").await["shelves"][0]).len(), 2);
-    assert_eq!(dismiss(json!({"mbid": "x", "dismissed": true})).await, StatusCode::UNPROCESSABLE_ENTITY);
+    for none in ["x", "00000000-0000-0000-0000-000000000000"] {
+        assert_eq!(dismiss(json!({"mbid": none, "dismissed": true})).await, StatusCode::UNPROCESSABLE_ENTITY);
+    }
 
     // What was found for today, an album that opens by its address and a song to look for.
     let mut tx = store.write().await.unwrap();

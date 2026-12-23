@@ -221,7 +221,7 @@ pub type LibraryDirUid = Uid<crate::entity::LibraryDir>;
 pub type GenreUid = Uid<crate::entity::Genre>;
 
 /// A MusicBrainz identifier for an entity of kind `T`.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 #[serde(transparent)]
 pub struct Mbid<T> {
     uuid: Uuid,
@@ -255,6 +255,13 @@ impl<T> Mbid<T> {
 
     pub const fn uuid(self) -> Uuid {
         self.uuid
+    }
+}
+
+/// As [`Mbid::parse`]: what a client sends is held to the same rule as what is read back.
+impl<'de, T> Deserialize<'de> for Mbid<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Self::parse(&String::deserialize(d)?).map_err(serde::de::Error::custom)
     }
 }
 
@@ -399,6 +406,7 @@ mod tests {
         assert_eq!(m.to_string(), "b1a9c0e9-d987-4042-ae91-78d6a3267d69");
         assert_eq!(Mbid::<Recording>::parse("00000000-0000-0000-0000-000000000000"), Err(IdError::NilUuid));
         assert!(Mbid::<Recording>::parse("not-a-uuid").is_err());
+        assert!(serde_json::from_str::<Mbid<Recording>>("\"00000000-0000-0000-0000-000000000000\"").is_err());
     }
 
     #[test]

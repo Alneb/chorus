@@ -133,12 +133,11 @@ impl Store {
     /// The artists the user doesn't want suggested.
     pub async fn dismissed_artists(&self, user: UserId) -> Result<Vec<Mbid<Artist>>> {
         let user = user.raw();
-        sqlx::query_scalar!("SELECT mbid FROM dismissed_artist WHERE user_id = ?", user)
+        let dismissed = sqlx::query_scalar!("SELECT mbid FROM dismissed_artist WHERE user_id = ?", user)
             .fetch_all(self.reader())
-            .await?
-            .iter()
-            .map(|m| mbid("dismissed_artist", m))
-            .collect()
+            .await?;
+        // An id that is none (all zeros was taken until 2026-12-23) mustn't end every suggestion.
+        Ok(dismissed.iter().filter_map(|m| Mbid::parse(m).ok()).collect())
     }
 }
 
