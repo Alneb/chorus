@@ -30,7 +30,7 @@
           {#if sheet.current}<div class="dim" aria-hidden="true"></div>{/if}
           <div {...wrapperProps} class:sheet={sheet.current}>
             <div {...props} class="menu">
-              {#if sheet.current && menu.heading !== ""}<p class="heading cut">{menu.heading}</p>{/if}
+              {#if sheet.current && menu.heading !== ""}<p class="heading">{menu.heading}</p>{/if}
               {#if quick.length > 0}
                 <div class="quick">
                   {#each quick as item, i (i)}
@@ -183,9 +183,12 @@
     width: 18px;
   }
   .heading {
-    padding: 2px 12px 10px;
-    border-bottom: 1px solid var(--line);
-    margin-bottom: 6px;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    margin: 2px 12px 8px;
     font: var(--weight-title) 18px / 1.3 var(--font-title);
   }
   .sheet .item {

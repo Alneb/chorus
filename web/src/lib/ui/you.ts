@@ -14,8 +14,11 @@ export function yourItems(me: Me, phone: boolean): Item[] {
         ...(me.manage === true ? [{ label: "Server", icon: "server", act: () => { router.go({ page: "server" }); } } satisfies Item] : []),
       ]
     : [];
+  // One way in on a phone: the page has a tab for this device and one for the server.
+  const downloads = offline.available ? "device" : me.curate ? "downloads" : undefined;
   const mine: Item[] = [
-    ...(offline.available ? [{ label: "On this device", icon: "keep", act: () => { router.go({ page: "device" }); } } satisfies Item] : []),
+    ...(phone && downloads !== undefined ? [{ label: "Downloads", icon: "down", act: () => { router.go({ page: downloads }); } } satisfies Item] : []),
+    ...(!phone && offline.available ? [{ label: "On this device", icon: "keep", act: () => { router.go({ page: "device" }); } } satisfies Item] : []),
     { label: "Settings", icon: "settings", act: tab("look") },
     { label: "Apps & passwords", icon: "device", act: tab("apps") },
     { label: "Account", icon: "artists", act: tab("account") },
