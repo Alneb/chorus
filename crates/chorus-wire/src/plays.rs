@@ -194,6 +194,9 @@ pub struct HeardArtist {
     /// Listens of the songs that credit them.
     pub plays: u32,
     pub last_at: UnixMs,
+    /// Counted by family: the others of it whose listens are in `plays`, the most played first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<String>,
 }
 
 /// What the user's listens add up to over a time. Every listen counts, linked to a song or not.
