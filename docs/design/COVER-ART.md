@@ -140,6 +140,10 @@ A song that is only a stream gets its provider's picture as the cover of its edi
 is given its place in the library (`discover/cover.rs`). The picture's address travels inside the
 signed search hit, so a client can't name one, and only the providers' own picture servers are asked
 (`stream/cover.rs`). The song waits for it 1.5 s at most. An edition that has a cover keeps it.
+A song that got a new place (its title read again, taken out of an album it isn't of) leaves its picture
+behind, and a picture server may be down at the wrong moment: every hour up to 40 streamed editions
+without one are asked for again, the newest first (`cover::fill`). For a YouTube video the address
+follows from its id, so nothing is looked up at YouTube itself.
 
 **Search rows** show their picture before anybody plays them: `RemoteHitDto.cover_url` is
 `/cover/found/{token}`, the provider's address signed by this server. chorusd fetches it once at

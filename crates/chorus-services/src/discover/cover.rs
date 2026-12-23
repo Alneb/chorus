@@ -4,6 +4,7 @@
 //! cache entry, so a page shown again asks the provider nothing. Albums and artists the library
 //! lacks show the picture their record has ([`Picture::of_record`], `Metadata::outside_picture`).
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -12,15 +13,16 @@ use chorus_domain::entity::{Release, ReleaseGroup};
 use chorus_domain::id::{Id, Mbid};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::source::Source;
-use chorus_domain::stream::ProviderId;
+use chorus_domain::stream::{ProviderId, RemoteRef};
 /// What [`record_path`] names, for the adapters (which reach the metadata model through services).
 pub use chorus_metadata::model::{RecordKind, RecordRef, Source as MbSource};
 use chorus_providers::stream::cover::CoverUrl;
-use chorus_store::{NewPicture, PictureOf, Store};
+use chorus_store::{NewPicture, PictureOf, Store, StreamToPicture};
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
 use crate::art::{self, ArtCache};
+use crate::discover::hits::kept_hits;
 use crate::error::{Result as ServiceResult, ServiceError};
 use crate::metadata::Metadata;
 
@@ -212,7 +214,17 @@ async fn fetch(store: &Store, art: &ArtCache, release: Id<Release>, cover: &Cove
         return Ok(());
     }
     let bytes = cover.fetch().await.map_err(|e| e.message)?;
-    let kept = art.keep(&bytes).await.ok_or("not a picture")?;
+    put(store, art, release, cover, &bytes).await
+}
+
+async fn put(
+    store: &Store,
+    art: &ArtCache,
+    release: Id<Release>,
+    cover: &CoverUrl,
+    bytes: &[u8],
+) -> Result<(), String> {
+    let kept = art.keep(bytes).await.ok_or("not a picture")?;
     // Where it is from: a download asks there again, for the largest ([`best`]).
     let page = Some(cover.address().to_owned());
     let picture = NewPicture { hash: kept.hash, mime: kept.mime, size: kept.size, page, credit: None, licence: None };
@@ -221,6 +233,69 @@ async fn fetch(store: &Store, art: &ArtCache, release: Id<Release>, cover: &Cove
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// How many streams one [`fill`] asks a picture for, and how long it waits between two.
+const FILL_AT_ONCE: usize = 40;
+const FILL_PACE: Duration = Duration::from_millis(500);
+
+/// Where `s`'s picture may be, the best first: the address its search row named, else the pictures
+/// YouTube has of every video (its picture server's; the video itself isn't looked up).
+fn addresses(s: &StreamToPicture) -> Vec<CoverUrl> {
+    let from = s.stream.provider();
+    let rows = s.others.as_deref().map(kept_hits).unwrap_or_default();
+    let named = rows.into_iter().find_map(|h| match h.target {
+        RemoteRef::Track { stream, .. } if stream == s.stream => h.thumbnail,
+        _ => None,
+    });
+    let video = s
+        .stream
+        .video()
+        .map(|v| ["hq720", "mqdefault"].map(|size| format!("https://i.ytimg.com/vi/{}/{size}.jpg", v.as_str())));
+    named.into_iter().chain(video.into_iter().flatten()).filter_map(|a| CoverUrl::parse(&a, from)).collect()
+}
+
+/// Give streamed editions without a picture their provider's, the newest first; returns how many got one.
+/// A song without a picture anywhere is asked for once a day.
+pub async fn fill(store: &Store, art: &ArtCache) -> ServiceResult<u32> {
+    let (mut asked, mut found, mut done) = (0, 0, HashSet::new());
+    for s in store.streams_to_picture().await? {
+        let key = format!("stream-cover:{}", s.stream);
+        let covers = addresses(&s);
+        if covers.is_empty() || done.contains(&s.release) || art.missed(&key) {
+            continue;
+        }
+        if asked == FILL_AT_ONCE {
+            break;
+        }
+        asked += 1;
+        let mut gone = true;
+        for cover in covers {
+            tokio::time::sleep(FILL_PACE).await;
+            match cover.fetch().await {
+                Ok(bytes) => {
+                    match put(store, art, s.release, &cover, &bytes).await {
+                        Ok(()) => {
+                            found += 1;
+                            done.insert(s.release);
+                        }
+                        Err(why) => debug!(%why, release = s.release.raw(), "a stream's picture can't be kept"),
+                    }
+                    break;
+                }
+                Err(e) if e.class == RetryClass::Permanent => {}
+                Err(e) => {
+                    debug!(error = %e.message, "a stream's picture can't be had now");
+                    gone = false;
+                    break;
+                }
+            }
+        }
+        if gone && !done.contains(&s.release) {
+            art.miss(&key);
+        }
+    }
+    Ok(found)
 }
 
 /// `release`'s cover as large as its provider has it, when the cover it shows is a provider's: for a
@@ -239,6 +314,26 @@ pub async fn best(store: &Store, art: &ArtCache, release: Id<Release>) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_streams_picture_is_the_one_its_row_named_or_its_videos() {
+        let of = |stream: &str, others: Option<&str>| {
+            let s = StreamToPicture {
+                release: Id::from_raw(1),
+                stream: stream.parse().unwrap(),
+                others: others.map(str::to_owned),
+            };
+            addresses(&s).iter().map(|c| c.address().to_owned()).collect::<Vec<_>>()
+        };
+        let video =
+            ["https://i.ytimg.com/vi/4IJI6soiQhI/hq720.jpg", "https://i.ytimg.com/vi/4IJI6soiQhI/mqdefault.jpg"];
+        assert_eq!(of("youtube:4IJI6soiQhI", None), video);
+        let row = r#"[{"s":"soundcloud:12","k":"song","t":"A","a":["B"],"i":0,"p":"https://i1.sndcdn.com/a.jpg"}]"#;
+        assert_eq!(of("soundcloud:12", Some(row)), ["https://i1.sndcdn.com/a.jpg"]);
+        // Another song's row says nothing of this one.
+        assert_eq!(of("soundcloud:13", Some(row)), Vec::<String>::new());
+        assert_eq!(of("youtube:4IJI6soiQhI", Some(row)), video);
+    }
 
     /// Only a picture this server found is fetched, and only from a provider's own server.
     #[test]

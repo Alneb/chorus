@@ -8,6 +8,7 @@ use chorus_domain::entity::{Artist, Release, ReleaseGroup};
 use chorus_domain::id::Id;
 use chorus_domain::path::FileLoc;
 use chorus_domain::source::Source;
+use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_metadata::model::{EntityKind, LinkMethod};
 use sqlx::Row;
 
@@ -76,6 +77,15 @@ pub struct ReleaseToPicture {
     pub group_mbid: Option<String>,
     /// The catalogue's Spotify id of one of its songs: its album's picture is the last resort.
     pub catalogue_track: Option<String>,
+}
+
+/// An edition that only streams and has no picture, and a stream of it to ask by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamToPicture {
+    pub release: Id<Release>,
+    pub stream: StreamRef,
+    /// The search rows it was chosen from, as JSON, with their pictures' addresses.
+    pub others: Option<String>,
 }
 
 /// An artist with no picture, and the ids to ask by.
@@ -370,6 +380,31 @@ impl Store {
             .collect())
     }
 
+    /// The streams of editions that have no picture and no file, the newest edition first. A song that got a
+    /// new place (its title read again, taken out of an album it isn't of) left its picture behind.
+    pub async fn streams_to_picture(&self) -> Result<Vec<StreamToPicture>> {
+        let rows = sqlx::query!(
+            r#"SELECT r.id AS "release!: i64", c.provider AS "provider!: String", c.provider_ref AS "key!: String",
+                      COALESCE((SELECT g.others FROM text_guess g WHERE g.recording_id = c.recording_id LIMIT 1),
+                               (SELECT g.others FROM entry_guess g WHERE g.recording_id = c.recording_id LIMIT 1)) AS "others?: String"
+               FROM release r JOIN track t ON t.release_id = r.id
+               JOIN copy c ON c.track_id = t.id AND c.kind = 'remote' AND c.status = 'present'
+               WHERE r.hidden = 0 AND r.owned = 0
+                 AND NOT EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id)
+                 AND NOT EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id)
+               ORDER BY r.id DESC, c.id"#
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| {
+                let stream = StreamRef::parse(ProviderId::parse(&r.provider)?, &r.key).ok()?;
+                Some(StreamToPicture { release: Id::from_raw(r.release), stream, others: r.others })
+            })
+            .collect())
+    }
+
     /// Credited artists known to MusicBrainz or Wikidata that have no picture.
     pub async fn artists_to_picture(&self) -> Result<Vec<ArtistToPicture>> {
         let rows = sqlx::query!(
@@ -542,6 +577,30 @@ mod tests {
         tx.put_lookup(Source::CoverArtArchive, "front:release:x", crate::LookupAnswer::NotFound).await.unwrap();
         tx.commit().await.unwrap();
         assert!(!due().await);
+    }
+
+    #[tokio::test]
+    async fn a_streamed_edition_without_a_picture_is_asked_for_until_it_has_one() {
+        let (store, _dir) = store().await;
+        let stream: StreamRef = "youtube:4IJI6soiQhI".parse().unwrap();
+        let new = crate::NewStream {
+            stream: stream.clone(),
+            title: "Touch Off".into(),
+            artists: vec![crate::testutil::artist("UVERworld")],
+            album: None,
+            year: None,
+            duration: None,
+            place: crate::TrackPlace::default(),
+        };
+        let mut tx = store.write().await.unwrap();
+        tx.materialise_stream(&new).await.unwrap();
+        tx.commit().await.unwrap();
+        let bare = store.streams_to_picture().await.unwrap();
+        assert_eq!(bare.iter().map(|b| &b.stream).collect::<Vec<_>>(), [&stream]);
+        let mut tx = store.write().await.unwrap();
+        tx.put_picture(PictureOf::Release(bare[0].release), Source::YouTube, &picture(1)).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.streams_to_picture().await.unwrap(), []);
     }
 
     /// Every name `Source` can have is one the picture tables' CHECK accepts (0009_picture_sources):
