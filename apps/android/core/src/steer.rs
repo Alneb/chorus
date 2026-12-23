@@ -221,7 +221,7 @@ fn begin_among(
 
 /// The queue's row `to` plays now, or the next one that can ([`begin`]). What to tell the person.
 pub fn jump(live: &Live, to: EntryId) -> (Option<EntryId>, Option<String>) {
-    if live.session.client.api().line().away().is_none() {
+    if !live.away() {
         return (Some(to), None);
     }
     let queue = live.snapshots.borrow().queue.clone();

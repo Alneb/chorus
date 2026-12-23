@@ -38,11 +38,11 @@ import kotlinx.coroutines.launch
 import org.chorus.android.Past
 import org.chorus.android.note
 import org.chorus.android.said
-import uniffi.chorus.Listen
 import uniffi.chorus.Beside
-import uniffi.chorus.Sounding
+import uniffi.chorus.Listen
 import uniffi.chorus.Place
 import uniffi.chorus.PlayedTimes
+import uniffi.chorus.Sounding
 import uniffi.chorus.Trouble
 
 private val VIEWS = listOf("Played", "Statistics", "Your year", "Loved and rated")
@@ -163,7 +163,7 @@ private fun Rows(past: Past, now: Sounding?, beside: List<Beside>, words: String
   LazyColumn(Modifier.fillMaxSize().keyboardAway(), state, PaddingValues(bottom = 20.dp)) {
     item("find") { Find(words, "Find in your history", type = type) }
     if (words.isNotBlank() && past.listens.isEmpty() && past.problem == null) item("none") {
-      Text(if (past.read) "Nothing you played has those words." else "Looking…", Modifier.padding(GUTTER), color = LocalColours.current.soft)
+      Soft(if (past.read) "Nothing you played has those words." else "Looking…")
     }
     // An app of another API says itself what it plays, live; `now` is what was last reported.
     items(beside, { "app ${it.device}" }) { a ->

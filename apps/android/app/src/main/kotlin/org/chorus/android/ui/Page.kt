@@ -81,7 +81,7 @@ fun PageScreen(place: Place) {
   Column(Modifier.fillMaxSize()) {
     if (!arranging) Row(Modifier.fillMaxWidth().ground(LocalTop.current).padding(start = 4.dp)) { Press(Glyph.BACK, "Back", LocalNav.current::back) }
     when (val p = page) {
-      null -> if (asks && why == null) Text("Opening it…", Modifier.padding(GUTTER), color = LocalColours.current.soft) else Message(why ?: "No longer in the library", if (why == null) "It may have been moved or removed." else "Go back and try again.", null) {}
+      null -> if (asks && why == null) Soft("Opening it…") else Message(why ?: "No longer in the library", if (why == null) "It may have been moved or removed." else "Go back and try again.", null) {}
       else -> if (arranging && place is Place.Playlist) Arranging(place.id, p) { arranging = false } else Opened(place, p, list) { arranging = true }
     }
   }
@@ -186,7 +186,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
           ) else emptyList(),
         )
       }
-      if (shown.isEmpty() && words != "") item("no words") { Text("No song here has those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+      if (shown.isEmpty() && words != "") item("no words") { Soft("No song here has those words.") }
       if (page.songs.isEmpty() && page.gaps.isEmpty()) {
         item("none") { NoSongs(place, page) }
       }

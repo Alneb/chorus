@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -17,12 +18,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import org.chorus.android.note
 import org.chorus.android.said
 import uniffi.chorus.Change
 import uniffi.chorus.Trouble
@@ -35,6 +38,10 @@ fun Top(title: String, back: () -> Unit = LocalNav.current::back) {
     Text(title, style = Type.title)
   }
 }
+
+/** One soft line where a list would be: that it is empty, or what it waits for. */
+@Composable
+fun Soft(says: String) = Text(says, Modifier.padding(GUTTER), color = LocalColours.current.soft)
 
 /** Something the page is about, asked of the server: the page itself once it came, else why not. Kept under the name
  *  `keep`, it is there at once the next time. */
@@ -59,8 +66,26 @@ fun <T : Any> Answered(ask: suspend () -> T, wait: String, keep: String? = null,
   when {
     shown != null -> page(shown) { turn++ }
     problem != null -> Message("The server didn’t answer", problem, "Try again") { turn++ }
-    else -> Text(wait, Modifier.padding(GUTTER), color = LocalColours.current.soft)
+    else -> Soft(wait)
   }
+}
+
+/** Asked of the server once a page: until (or unless) it answers, `nothing`; or what it said the last time, kept under
+ *  the name `keep`. */
+@Composable
+fun <T> asked(key: Any?, nothing: T, keep: String? = null, ask: suspend () -> T): T {
+  val answers = LocalModel.current.answers
+  val before = remember { keep?.let { answers.of<T>(it) } ?: nothing }
+  val got by produceState(before, key) {
+    try {
+      val answer = ask()
+      value = answer
+      if (keep != null) answers.keep(keep, answer.takeIf { it != nothing })
+    } catch (e: Trouble) {
+      note("not told: ${e.said()}")
+    }
+  }
+  return got
 }
 
 /** A setting of several choices: what it is now, and a tap away the others. */

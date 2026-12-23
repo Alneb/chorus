@@ -36,7 +36,7 @@ impl Chorus {
     /// The rows under `key`; `None` for the first page. Nothing before the login runs ([`Chorus::resume`]).
     pub fn car_rows(&self, key: Option<String>) -> Vec<CarRow> {
         let Ok(live) = self.signed_in() else { return Vec::new() };
-        let away = live.session.client.api().line().away().is_some();
+        let away = live.away();
         rows(&live.shelf(), key.as_deref().unwrap_or(TOP), away)
     }
 
@@ -57,7 +57,7 @@ impl Chorus {
     /// "Play …", said to the phone or the car: the best hit. Without words, what was playing, else anything.
     pub async fn play_words(self: Arc<Self>, words: String) -> Result<(), Trouble> {
         let live = self.signed_in()?;
-        let away = live.session.client.api().line().away().is_some();
+        let away = live.away();
         if words.trim().is_empty() {
             if self.car_last().is_some() {
                 live.ask(Ask::Play);

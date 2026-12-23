@@ -22,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,33 +35,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.chorus.android.note
-import org.chorus.android.said
 import uniffi.chorus.About
 import uniffi.chorus.Card
 import uniffi.chorus.Cards
 import uniffi.chorus.Listed
 import uniffi.chorus.To
-import uniffi.chorus.Trouble
 
 // What the library doesn't hold, drawn the same on every page that shows it.
-
-/** Asked of the server once a page: until (or unless) it answers, `nothing`; or what it said the last time, kept under
- *  the name `keep`. */
-@Composable
-fun <T> asked(key: Any?, nothing: T, keep: String? = null, ask: suspend () -> T): T {
-  val answers = LocalModel.current.answers
-  val before = remember { keep?.let { answers.of<T>(it) } ?: nothing }
-  val got by produceState(before, key) {
-    try {
-      val answer = ask()
-      value = answer
-      if (keep != null) answers.keep(keep, answer.takeIf { it != nothing })
-    } catch (e: Trouble) {
-      note("not told: ${e.said()}")
-    }
-  }
-  return got
-}
 
 /** `gone`: what the person did away with; a tap takes that back. */
 @OptIn(ExperimentalFoundationApi::class)

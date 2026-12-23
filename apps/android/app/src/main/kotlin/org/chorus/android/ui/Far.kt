@@ -73,7 +73,7 @@ fun FarScreen(screen: Screen.Far) {
     when {
       shown != null -> Opened(screen, shown, list) { again++ }
       why != null -> Message(if (screen.album) "This album can’t be shown" else "This artist can’t be shown", why, "Try again") { again++ }
-      else -> Text(if (screen.album) "Looking up its songs…" else "Looking up their albums…", Modifier.padding(GUTTER), color = LocalColours.current.soft)
+      else -> Soft(if (screen.album) "Looking up its songs…" else "Looking up their albums…")
     }
   }
 }

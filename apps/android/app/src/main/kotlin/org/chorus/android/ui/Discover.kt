@@ -36,7 +36,7 @@ fun Suggestions() {
     return when {
       why != null -> Message("Nothing to suggest right now", why, "Try again") { model.attempt { model.readOffer() } }
       offer.read -> Message("Nothing to suggest yet", "Play some music and come back: this page follows what you play.", null) {}
-      else -> Text("Looking for something new…", Modifier.padding(GUTTER), color = LocalColours.current.soft)
+      else -> Soft("Looking for something new…")
     }
   }
   BoxWithConstraints(Modifier.fillMaxSize()) {

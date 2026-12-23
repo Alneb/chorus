@@ -113,7 +113,7 @@ fun SearchScreen() {
     val box = remember { FocusRequester() }
     ToTop { box.requestFocus() }
     Find(words, "Songs, albums, artists", Modifier.padding(vertical = 12.dp).focusRequester(box)) { words = it }
-    problem?.let { Text(it, Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+    problem?.let { Soft(it) }
     if (words.isBlank()) {
       SearchedLately { words = it }
       return Suggestions()
@@ -133,7 +133,7 @@ fun SearchScreen() {
     // Other words or another kind: from the top.
     val list = key(words.trim(), kind) { rememberLazyListState() }
     LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
-      if (none) item("none") { Text(if (kind == Among.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+      if (none) item("none") { Soft(if (kind == Among.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.") }
       items(artists, { "a ${it.id}" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
       items(albums, { "g ${it.id}" }) { a ->
         val place = Place.Album(a.id)
