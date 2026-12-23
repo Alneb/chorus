@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 60 done, 0 partial, 0 missing, of 60; and 31 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 62 done, 0 partial, 0 missing, of 62; and 30 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (60)
+## Done (62)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -29,6 +29,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Browse by genre — `heaps`, `gather`
 - Browse by composer (the files' tags) — `heaps`, `gather`
 - Browse by year and decade — `heaps`, `sort`
+- Albums some of whose songs have no file here — `holed_albums`, `own_edition`
 - Search the library — `search`
 - Search the stream providers (YouTube Music, YouTube) through the server — `search_streams`
 - Play, love or playlist a stream found by a search (the server gives it a track) — `play_listed`, `place_listed`
@@ -40,6 +41,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Waveform in the position bar — `waveform`
 - Skip the parts of a stream that aren't music (SponsorBlock) — `start`
 - Play a track (its preferred copy, a signed stream URL) — `play`
+- Play one chosen copy of a song — `choose_copy`
 - Cover art — `cover`
 - Artist and album information — `about`
 - Lyrics (synced when the file has timings) — `words`
@@ -74,9 +76,8 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
-## Left to the web (31)
+## Left to the web (30)
 
-- Albums some of whose songs have no file here (tidying the library up stays on the web)
 - An album or a playlist as one archive (a ZIP is for a computer; the phone keeps songs by itself)
 - Download folder, name pattern preview and format (administration stays on the web)
 - Write a song's words, or correct them, for oneself (long texts are written at a keyboard; the phone shows them)

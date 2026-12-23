@@ -32,6 +32,7 @@ mod fetched;
 mod folders;
 mod groups;
 mod heard;
+mod holes;
 mod imports;
 mod kept;
 mod listed;

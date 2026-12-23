@@ -238,24 +238,7 @@ impl Chorus {
         self.on_core(async move {
             let edition = live.shelf().library.album(id).and_then(|a| a.edition);
             let edition = edition.ok_or_else(|| Trouble::of("This album is no longer in the library."))?;
-            let api = live.session.client.api();
-            let saved = api.save_album(&format!("chorus:{edition}")).await.map_err(Trouble::of)?;
-            let page = api.album(saved.album.unwrap_or(edition)).await.map_err(Trouble::of)?;
-            let songs: Vec<_> = page.tracks.iter().filter(|t| t.streamed.is_some()).map(|t| t.recording).collect();
-            let asked = if songs.is_empty() { 0 } else { api.ask_downloads(songs, None).await.map_err(Trouble::of)? };
-            live.read_coming().await;
-            let going = if asked == 0 {
-                "There is nothing to download now.".to_owned()
-            } else {
-                format!("The server is downloading {}.", plural(usize::try_from(asked).unwrap_or(usize::MAX), "song"))
-            };
-            Ok(match saved.left {
-                0 => going,
-                n => format!(
-                    "{going} It still looks for {} of it.",
-                    plural(usize::try_from(n).unwrap_or(usize::MAX), "song")
-                ),
-            })
+            fill(&live, edition).await
         })
         .await
     }
@@ -665,6 +648,25 @@ impl Shelf {
         let (title, artist) = (sort_key(title), sort_key(artist));
         self.library.tracks.values().any(|t| sort_key(&t.title) == title && sort_key(&t.credit) == artist)
     }
+}
+
+/// Every song of an edition that isn't a file yet is downloaded, or looked for. What to tell the person.
+pub async fn fill(live: &Live, edition: ReleaseUid) -> Result<String, Trouble> {
+    let api = live.session.client.api();
+    let saved = api.save_album(&format!("chorus:{edition}")).await.map_err(Trouble::of)?;
+    let page = api.album(saved.album.unwrap_or(edition)).await.map_err(Trouble::of)?;
+    let songs: Vec<_> = page.tracks.iter().filter(|t| t.streamed.is_some()).map(|t| t.recording).collect();
+    let asked = if songs.is_empty() { 0 } else { api.ask_downloads(songs, None).await.map_err(Trouble::of)? };
+    live.read_coming().await;
+    let going = if asked == 0 {
+        "There is nothing to download now.".to_owned()
+    } else {
+        format!("The server is downloading {}.", plural(usize::try_from(asked).unwrap_or(usize::MAX), "song"))
+    };
+    Ok(match saved.left {
+        0 => going,
+        n => format!("{going} It still looks for {} of it.", plural(usize::try_from(n).unwrap_or(usize::MAX), "song")),
+    })
 }
 
 #[cfg(test)]
