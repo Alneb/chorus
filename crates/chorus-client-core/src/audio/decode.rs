@@ -140,6 +140,12 @@ impl TrackDecoder {
         self.spec
     }
 
+    /// How long the song is, where its container says so.
+    pub fn seconds(&self) -> Option<u64> {
+        let track = self.format.tracks().iter().find(|t| t.id == self.track_id)?;
+        track.num_frames?.checked_div(self.spec.rate.into())
+    }
+
     /// The next decoded block (interleaved, `spec().channels` per frame), or `None` at the end.
     /// A corrupt packet is skipped (as players do); only unreadable input is an error.
     pub fn next_block(&mut self) -> Result<Option<&[f32]>, DecodeError> {

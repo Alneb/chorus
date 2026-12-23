@@ -18,8 +18,8 @@ use super::decode::{DecodeError, TrackDecoder};
 use super::{Hears, Source, StreamUrl};
 use crate::gate::Gate;
 
-mod wakeable;
-use wakeable::Wakeable;
+mod ahead;
+use ahead::Ahead;
 
 /// Whether whoever reads is wanted elsewhere: a read that waits is given up then.
 pub type Overtaken = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -34,7 +34,10 @@ pub fn open(source: &Source, overtaken: Overtaken) -> Result<TrackDecoder, Decod
             let opened = Arc::new(AtomicBool::new(false));
             let begun = opened.clone();
             let away: Overtaken = Arc::new(move || begun.load(Ordering::Acquire) && overtaken());
-            let decoder = TrackDecoder::open(Box::new(Wakeable::new(http, away)), ext.as_deref())?;
+            let ahead = Ahead::new(http, away).map_err(|e| DecodeError::Open(e.to_string()))?;
+            let window = ahead.opened();
+            let decoder = TrackDecoder::open(Box::new(ahead), ext.as_deref())?;
+            window.tell(decoder.seconds());
             opened.store(true, Ordering::Release);
             Ok(decoder)
         }
@@ -69,7 +72,7 @@ fn client(gate: Option<&Gate>) -> reqwest::Result<Client> {
     Ok(new)
 }
 
-/// A remote file read front to back, reopened where it was cut; [`Wakeable`] moves it.
+/// A remote file read front to back, reopened where it was cut; [`Ahead`] moves it.
 struct HttpSource {
     client: Client,
     url: String,
@@ -246,7 +249,6 @@ fn nothing_left(buf: &[u8], pos: u64, len: Option<u64>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Seek, SeekFrom};
     use std::net::SocketAddr;
     use std::sync::atomic::AtomicUsize;
 
@@ -261,7 +263,7 @@ mod tests {
     }
 
     /// Serves `bytes` by range, and 403 once it has answered `answers` times.
-    async fn files(bytes: Vec<u8>, answers: usize) -> (String, Arc<AtomicUsize>) {
+    pub(super) async fn files(bytes: Vec<u8>, answers: usize) -> (String, Arc<AtomicUsize>) {
         let asked = Arc::new(AtomicUsize::new(0));
         let seen = asked.clone();
         let app = axum::Router::new().fallback(move |req: Request| {
@@ -297,7 +299,7 @@ mod tests {
         .unwrap()
     }
 
-    fn in_parts(url: String, spare: Option<String>) -> StreamUrl {
+    pub(super) fn in_parts(url: String, spare: Option<String>) -> StreamUrl {
         StreamUrl { part: Some(1_000), spare: spare.map(|s| Box::new(s.into())), ..url.into() }
     }
 
@@ -333,41 +335,6 @@ mod tests {
         let (breaks, _) = files(song(), 2).await;
         let (other, _) = files(vec![7; 4_000], usize::MAX).await;
         assert!(read(in_parts(breaks, Some(other))).await.is_err());
-    }
-
-    /// Called away, a read ends at once. From the same place it goes on with what was asked, from another it asks
-    /// anew.
-    #[test]
-    fn a_read_that_waits_can_be_called_away() {
-        let server = crate::audio::test_audio::stalling(song(), 1_000);
-        let away = Arc::new(AtomicBool::new(false));
-        let wanted = away.clone();
-        let http = HttpSource::open(&server.url.clone().into()).unwrap();
-        let mut src = Wakeable::new(http, Arc::new(move || wanted.load(Ordering::SeqCst)));
-        let mut first = vec![0; 1_000];
-        src.read_exact(&mut first).unwrap();
-        assert_eq!(first, song()[..1_000]);
-
-        let called = away.clone();
-        let call = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(50));
-            called.store(true, Ordering::SeqCst);
-        });
-        let begun = std::time::Instant::now();
-        let mut rest = vec![0; 500];
-        assert_eq!(src.read_exact(&mut rest).unwrap_err().to_string(), GIVEN_UP);
-        assert!(begun.elapsed() < Duration::from_secs(2), "{:?}", begun.elapsed());
-        call.join().unwrap();
-
-        away.store(false, Ordering::SeqCst);
-        server.go.store(true, Ordering::SeqCst);
-        src.read_exact(&mut rest).unwrap();
-        assert_eq!(rest, song()[1_000..1_500]);
-        assert_eq!(server.asked.load(Ordering::SeqCst), 1);
-        src.seek(SeekFrom::Start(4_000)).unwrap();
-        src.read_exact(&mut rest).unwrap();
-        assert_eq!(rest, song()[4_000..4_500]);
-        assert_eq!(server.asked.load(Ordering::SeqCst), 2);
     }
 
     #[test]
