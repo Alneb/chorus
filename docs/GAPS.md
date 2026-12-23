@@ -58,9 +58,9 @@ would belong to.
 | B: discovery (M8 stream tier) | 32 | 17 | 12 | 61 |
 | C: TUI (rest of M3) | 50 | 11 | 8 | 69 |
 | D: web (M6) | 46 | 5 | 2 | 53 |
-| E: clean and complete (M4 + M5) | 26 | 18 | 17 | 61 |
+| E: clean and complete (M4 + M5) | 28 | 18 | 16 | 62 |
 | F: later milestones (M7, M9–M14) | 13 | 10 | 25 | 48 |
-| **all** | 230 | 70 | 64 | 364 |
+| **all** | 232 | 70 | 63 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 4 | 10 | 7 | 21 |
 | M6 | 40 | 5 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 31 | 16 | 13 | 60 |
+| M8 | 33 | 16 | 12 | 61 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
@@ -455,5 +455,5 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 | G-477 | done | M1 | A | A queue that another takes the place of was gone for good **Built:** the server keeps the last 20 of each user with the song they were at (`past_queue`); the web and the phone list them under "Played before" and go back to one with a tap. | [CONNECT](design/CONNECT.md) |
 | G-476 | missing | M14 | F | Concerts on the artist's page: the owner's own videos (G-141) and full concerts on YouTube. One closed "Concerts" row with a count, absent when there is none, and a "Concerts" filter in search; never among songs, albums, mixes or suggestions. Only whole concerts (long, from the artist's, a venue's or a broadcaster's channel, the title naming a concert), one per event; each one recording with chapters (owner: "careful to not clutter") | [ROADMAP](ROADMAP.md) |
 | G-478 | partial | M5 | A | After rare edits in a row a device's copy of the library differs from the server until its next full sync (`parity_random`): the count of an edition's songs after two are merged, what an undo of an old merge brings back or takes away, an old link to a merged album **Partly built:** composers, years, files counted per album and artists after an undo agree | [MIRROR](design/MIRROR.md) |
-| G-479 | done | M8 | E | Two uploads of one artist and title that name no album are two songs when their lengths are far apart; they were filed as one by their name | [IDENTITY](design/IDENTITY.md) |
-| G-480 | done | M8 | E | A file is of the recording, not of a track on a release: a single and its album have one file, on the server and on the phone, and the album has its own track of the song by its kept list | [IDENTITY](design/IDENTITY.md) |
+| G-479 | done | M8 | E | Two uploads of one artist and title that name no album are two songs when their lengths are far apart; they were filed as one by their name (commit fdef84eb) | [IDENTITY](design/IDENTITY.md) |
+| G-480 | done | M8 | E | A file is of the recording, not of a track on a release: a single and its album have one file, on the server and on the phone, and the album has its own track of the song by its kept list (commit 3337f7e2) | [IDENTITY](design/IDENTITY.md) |
