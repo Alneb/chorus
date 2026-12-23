@@ -124,15 +124,21 @@ impl NewStream {
 impl WriteTx {
     /// Give a stream its place in the library (see the module docs).
     pub async fn materialise_stream(&mut self, s: &NewStream) -> Result<Materialised> {
+        self.materialise_listed(s, &[]).await
+    }
+
+    /// As [`Self::materialise_stream`], for a stream of an album whose songs are `listed`, by title. They
+    /// tell an album of ours from another one of the same artist and name.
+    pub async fn materialise_listed(&mut self, s: &NewStream, listed: &[&str]) -> Result<Materialised> {
         if s.artists.is_empty() {
             return Err(StoreError::Uncredited(s.stream.to_string()));
         }
         if let Some(known) = self.stream_copy(&s.stream).await? {
-            let track = self.onto_listed(s, known.track, false).await?;
+            let track = self.onto_listed(s, known.track, false, listed).await?;
             self.number_stream(s, track).await?;
             return Ok(Materialised { track, ..known });
         }
-        let (recording, track, placed) = self.place_stream(s, None).await?;
+        let (recording, track, placed) = self.place_stream(s, None, listed).await?;
         let copy = self.insert_stream_copy(s, recording, track).await?;
         self.record(Change::Assets { recording });
         self.number_stream(s, Id::from_raw(track)).await?;
@@ -145,6 +151,7 @@ impl WriteTx {
         &mut self,
         s: &NewStream,
         but: Option<Id<Recording>>,
+        listed: &[&str],
     ) -> Result<(Id<Recording>, i64, Placed)> {
         // An upload's text is read by the songs its artist is known to have, whatever its language.
         let read = match (&s.album, s.artists.first()) {
@@ -173,12 +180,12 @@ impl WriteTx {
             (self.resolve_recording(&facts, credit, s.duration).await?, Placed::New)
         };
         let track = if let Some(track) = self.track_of(recording).await? {
-            let track = self.onto_listed(s, Id::from_raw(track), true).await?;
+            let track = self.onto_listed(s, Id::from_raw(track), true, listed).await?;
             self.number_track(s, track).await?;
             track.raw()
         } else {
             let mut facts = facts;
-            let mut release = self.resolve_release(&facts, None).await?;
+            let mut release = self.release_of_stream(s, &facts, listed).await?;
             // The album has this song already, recorded or cut another way (a video, a single's cut):
             // this one is its version, on a single of its own, and no second song of the album.
             if s.album.is_some()
@@ -224,7 +231,7 @@ impl WriteTx {
     /// [`WriteTx::settle_library`] then clears what is left empty.
     pub async fn replace_stream(&mut self, s: &NewStream) -> Result<Option<Id<Recording>>> {
         let Some(was) = self.stream_copy(&s.stream).await? else { return Ok(None) };
-        let (recording, track, placed) = self.place_stream(s, Some(was.recording)).await?;
+        let (recording, track, placed) = self.place_stream(s, Some(was.recording), &[]).await?;
         if recording == was.recording {
             return Ok(None);
         }
@@ -260,7 +267,13 @@ impl WriteTx {
     /// the one it usually plays as, the single's the one for who opens the single. So a stream goes
     /// where its list has it, when that is the album and its song stood alone, or (a stream not here
     /// yet) the single of an album's song. Returns its track; a track left without a copy is gone.
-    async fn onto_listed(&mut self, s: &NewStream, track: Id<Track>, is_new: bool) -> Result<Id<Track>> {
+    async fn onto_listed(
+        &mut self,
+        s: &NewStream,
+        track: Id<Track>,
+        is_new: bool,
+        songs: &[&str],
+    ) -> Result<Id<Track>> {
         let Some(listed) = &s.album else { return Ok(track) };
         let raw = track.raw();
         let t = sqlx::query!(
@@ -278,7 +291,7 @@ impl WriteTx {
             return Ok(track);
         }
         let facts = TagFacts { title: t.title.clone(), ..s.facts() };
-        let release = self.resolve_release(&facts, None).await?;
+        let release = self.release_of_stream(s, &facts, songs).await?;
         if release == stands_on {
             return Ok(track);
         }
@@ -767,6 +780,7 @@ mod tests {
     use chorus_domain::like::Feeling;
 
     use super::*;
+    use crate::identify::tests::{count, identify};
     use crate::testutil::{add_file, artist, file, store};
     use crate::{PlaySource, RowSource};
 
@@ -868,6 +882,65 @@ mod tests {
         assert_eq!(now.copy, was.copy);
         let album = store.tracks_page(10, 0).await.unwrap().remove(0).album_id;
         assert_eq!(store.album_tracks(album).await.unwrap().len(), 1, "the album has its own song only");
+    }
+
+    /// A stream of an album called Untrue, at its place.
+    fn listed(n: u32, title: &str) -> NewStream {
+        NewStream {
+            stream: StreamRef::parse(ProviderId::YtMusic, &format!("aaaaaaaaaa{n}")).unwrap(),
+            place: TrackPlace { disc: Some(1), number: Some(n) },
+            ..hit("4IJI6soiQhI", "Burial", title, 201_000)
+        }
+    }
+
+    async fn album_of(store: &Store, m: Materialised) -> Id<Release> {
+        store.track(m.track).await.unwrap().unwrap().album_id
+    }
+
+    /// Still Fools (owner, 2026-12-23): an artist's streamed album with the name of an owned one, but
+    /// other songs, stood mixed with it.
+    #[tokio::test]
+    async fn another_album_of_the_same_name_is_a_release_of_its_own() {
+        let (store, _dir) = store().await;
+        let (_, ours) = add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
+        add_file(&store, &file("a/2.mp3", "Near Dark", 2, Codec::Mp3)).await;
+        let ours = store.track(ours).await.unwrap().unwrap().album_id;
+        let first = take(&store, &listed(2, "Loner")).await;
+        let other = album_of(&store, first).await;
+        assert_ne!(other, ours);
+        // Its next songs find it, also at a place nobody holds on ours.
+        for (n, title) in [(1, "Kindred"), (3, "Ashtray Wasp")] {
+            let m = take(&store, &listed(n, title)).await;
+            assert_eq!(album_of(&store, m).await, other, "{title}");
+        }
+        assert_eq!(take(&store, &listed(2, "Loner")).await.track, first.track);
+        // One that stood alone joins it too.
+        let alone = take(&store, &NewStream { album: None, ..listed(4, "Truant") }).await;
+        assert_ne!(album_of(&store, alone).await, other);
+        let now = take(&store, &listed(4, "Truant")).await;
+        assert_eq!(album_of(&store, now).await, other);
+        identify(&store).await;
+        const GROUPS: &str =
+            "SELECT COUNT(DISTINCT r.release_group_id) FROM release r JOIN track t ON t.release_id = r.id";
+        assert_eq!(count(&store, GROUPS).await, 2, "no edition of it");
+        assert_eq!(store.album_tracks(ours).await.unwrap().len(), 2);
+        assert_eq!(store.album_tracks(other).await.unwrap().len(), 4);
+    }
+
+    #[tokio::test]
+    async fn a_fuller_edition_in_another_order_joins_the_owned_album() {
+        let (store, _dir) = store().await;
+        let (_, ours) = add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
+        add_file(&store, &file("a/2.mp3", "Near Dark", 2, Codec::Mp3)).await;
+        let ours = store.track(ours).await.unwrap().unwrap().album_id;
+        let songs = ["Untitled", "Shell of Light", "Archangel", "Near Dark"];
+        let mut tx = store.write().await.unwrap();
+        for (n, title) in (1..).zip(songs) {
+            tx.materialise_listed(&listed(n, title), &songs).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 1);
+        assert_eq!(store.album_tracks(ours).await.unwrap().len(), 4);
     }
 
     async fn shown(store: &Store) -> (u64, u64) {

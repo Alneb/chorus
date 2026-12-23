@@ -605,8 +605,17 @@ impl WriteTx {
     /// The release these facts name, created if new. `place`: where the file lies, so one folder is
     /// one album ([`Self::release_in_folder`]); a stream lies nowhere.
     pub(crate) async fn resolve_release(&mut self, t: &TagFacts, place: Option<(i64, &str)>) -> Result<Id<Release>> {
+        self.resolve_release_as(t, place, release_key(t)).await
+    }
+
+    /// As [`Self::resolve_release`], known by `key`.
+    pub(crate) async fn resolve_release_as(
+        &mut self,
+        t: &TagFacts,
+        place: Option<(i64, &str)>,
+        key: String,
+    ) -> Result<Id<Release>> {
         let mbid = t.release_mbid.map(|m| m.to_string());
-        let key = release_key(t);
         let found = sqlx::query_scalar!(
             r#"SELECT id AS "id!: i64" FROM release WHERE mbid = ? OR tag_key = ? ORDER BY mbid IS NULL LIMIT 1"#,
             mbid,
