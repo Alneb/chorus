@@ -18173,6 +18173,13 @@
           "name": {
             "type": "string"
           },
+          "picture_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their picture, signed, when one is kept."
+          },
           "songs": {
             "type": "integer",
             "format": "int32",
@@ -21657,6 +21664,13 @@
             "format": "int32",
             "description": "Editions with at least one song of it.",
             "minimum": 0
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The cover of one of them, signed: always the same one while they stay. Not in the index."
           },
           "id": {
             "$ref": "#/components/schemas/GenreUid"

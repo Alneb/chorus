@@ -25,6 +25,8 @@ impl Genres<'_> {
         fn genre_tracks(genre: Id<Genre>, limit: u32, offset: u32) -> Vec<TrackRow>;
         /// One page of the albums with a song of it, by title.
         fn genre_albums(genre: Id<Genre>, limit: u32, offset: u32) -> Vec<AlbumRow>;
+        /// Every genre's albums.
+        fn albums_by_genre() -> Vec<(Id<Genre>, ReleaseUid)>;
     }
 }
 

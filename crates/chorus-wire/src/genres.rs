@@ -14,6 +14,9 @@ pub struct GenreDto {
     pub songs: u32,
     /// Editions with at least one song of it.
     pub albums: u32,
+    /// The cover of one of them, signed: always the same one while they stay. Not in the index.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_url: Option<String>,
 }
 
 /// Every genre with its songs, for a device that browses them without the server.
@@ -44,6 +47,9 @@ pub struct ComposerDto {
     pub songs: u32,
     /// Editions with at least one song of theirs.
     pub albums: u32,
+    /// Their picture, signed, when one is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture_url: Option<String>,
 }
 
 /// A year some albums of the library are from.

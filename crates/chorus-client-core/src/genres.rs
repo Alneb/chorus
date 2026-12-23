@@ -130,7 +130,13 @@ mod tests {
 
     #[test]
     fn a_genre_line_counts_in_words() {
-        let g = GenreDto { id: GenreUid::from_u128(0x7e57_0001), name: "dubstep".into(), songs: 34, albums: 1 };
+        let g = GenreDto {
+            id: GenreUid::from_u128(0x7e57_0001),
+            name: "dubstep".into(),
+            songs: 34,
+            albums: 1,
+            cover_url: None,
+        };
         assert_eq!(genre_line(&g), "dubstep · 34 songs · 1 album");
     }
 }

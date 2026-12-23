@@ -1,5 +1,6 @@
 //! Browsing by composer [G-119]: who wrote the library's songs, as the files' tags say.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::State;
@@ -12,7 +13,7 @@ use chorus_wire::library::{Page, TrackDto};
 use crate::extract::{Json, Query};
 use crate::found::Found;
 use crate::genres::PageOf;
-use crate::library::{store_err, track_dto};
+use crate::library::{portrait_url, store_err, track_dto};
 use crate::media::Urls;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -21,11 +22,16 @@ use crate::{ApiError, ApiState, Authed, ErrorBody};
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Vec<ComposerDto>)))]
 pub async fn composers(
-    _auth: Authed<LibraryScope>,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<ComposerDto>>, ApiError> {
     let rows = state.svc().library().composers().await.map_err(|e| store_err(&e))?;
+    let artists = state.svc().library().artists().await.map_err(|e| store_err(&e))?;
+    let urls = Urls::for_principal(&auth.principal);
+    let pictures: HashMap<_, _> =
+        artists.iter().filter_map(|a| Some((a.uid, portrait_url(&state, &urls, a)?))).collect();
     let dto = |c: chorus_services::model::ComposerRow| ComposerDto {
+        picture_url: pictures.get(&c.uid).cloned(),
         id: c.uid,
         name: c.name,
         songs: c.songs,

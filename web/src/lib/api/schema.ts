@@ -4516,6 +4516,8 @@ export interface components {
             albums: number;
             id: components["schemas"]["ArtistUid"];
             name: string;
+            /** @description Their picture, signed, when one is kept. */
+            picture_url?: string | null;
             /** Format: int32 */
             songs: number;
         };
@@ -5534,6 +5536,8 @@ export interface components {
              * @description Editions with at least one song of it.
              */
             albums: number;
+            /** @description The cover of one of them, signed: always the same one while they stay. Not in the index. */
+            cover_url?: string | null;
             id: components["schemas"]["GenreUid"];
             /** @description MusicBrainz's spelling when it names the genre, else the first one a file used. */
             name: string;

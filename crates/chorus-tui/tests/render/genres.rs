@@ -13,7 +13,14 @@ pub fn browses(app: &mut App) {
     app.genres.arrived(
         Kind::Genres,
         Ok(vec![
-            GenreDto { id: GenreUid::from_u128(0x7e57_0001), name: "dubstep".into(), songs: 34, albums: 5 }.into(),
+            GenreDto {
+                id: GenreUid::from_u128(0x7e57_0001),
+                name: "dubstep".into(),
+                songs: 34,
+                albums: 5,
+                cover_url: None,
+            }
+            .into(),
         ]),
     );
     app.overlay = Some(Overlay::Genres);

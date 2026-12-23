@@ -53,6 +53,7 @@ pub async fn composers(mirror: &Mirror) -> ReadResult<Vec<ComposerDto>> {
         name,
         songs,
         albums: u32::try_from(albums.len()).unwrap_or(u32::MAX),
+        picture_url: None,
     };
     let mut list: Vec<ComposerDto> = all.into_iter().map(one).collect();
     list.sort_by_cached_key(|c| (sort_key(&c.name), c.id));
