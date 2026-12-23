@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -33,8 +36,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,13 +87,13 @@ fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
     Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
         Names(song, ::leave)
-        PlaysFrom(song, p)
         InLatin(song)
-        Waiting(p.waiting, song.id)
+        PlaysFrom(song, p, waits(p.waiting, song.id))
       }
       ServerButton(listOf(song), song.title) { model.own(Place.Song(song.id)) }
       Press(Glyph.HEART, if (song.loved) "No longer loved" else "Love", { model.love(song) }, fill = song.loved, size = 26.dp, tint = if (song.loved) LocalColours.current.accent else LocalColours.current.ink)
     }
+    Spacer(Modifier.height(6.dp))
     PositionBar(heard, song)
     Steering(p, core)
     FullFoot(p, song, sheets)
@@ -103,7 +108,7 @@ private fun FullHead(song: Song, came: String, sheets: PlayerSheets, leave: (Pla
   Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Press(Glyph.DOWN, "Close the player", { sheets.player.go(false) })
     val from = remember(came) { core.queuePlace() }
-    Text("Queue: $came", Modifier.weight(1f).then(if (from == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open $came") { leave(from) }).padding(vertical = 12.dp).basicMarquee(), style = Type.small, color = LocalColours.current.soft, textAlign = TextAlign.Center, maxLines = 1)
+    Text("Playing from $came", Modifier.weight(1f).then(if (from == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open $came") { leave(from) }).padding(vertical = 12.dp).basicMarquee(), style = Type.small, color = LocalColours.current.soft, textAlign = TextAlign.Center, maxLines = 1)
     Press(Glyph.MORE, "More about ${song.title}", {
       val rest = core.resting()
       menus.song(song, listOf(Choice(Glyph.HISTORY, if (rest == null) "Sleep timer" else "Sleep timer: $rest", group = Group.PLAY) { menus.sleepTimer(core) }))
@@ -118,22 +123,28 @@ private fun Names(song: Song, leave: (Place) -> Unit) {
   val album = song.albumId
   Text(
     song.title,
-    Modifier.basicMarquee().then(if (album == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Go to the album") { leave(Place.Album(album)) }),
+    Modifier.goes(if (album == null) null else "Go to the album") { album?.let { leave(Place.Album(it)) } }.basicMarquee(),
     style = Type.title.copy(fontSize = 24.sp()),
     maxLines = 1,
   )
   val by = remember(song.id) { core.artistOf(song.id) }
-  Text(song.artist, Modifier.basicMarquee().then(if (by == null) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Go to the artist") { leave(Place.Artist(by)) }), color = LocalColours.current.soft, maxLines = 1)
+  Text(song.artist, Modifier.goes(if (by == null) null else "Go to the artist") { by?.let { leave(Place.Artist(it)) } }.basicMarquee(), color = LocalColours.current.soft, maxLines = 1)
 }
 
-/** Both as they read in Latin letters, where they are of another script. */
+/** A line of the player that leads somewhere, if `says` says where: with room for a finger. */
+private fun Modifier.goes(says: String?, act: () -> Unit): Modifier =
+  (if (says == null) this else clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = says, onClick = act)).heightIn(min = 40.dp).wrapContentHeight()
+
+/** Both as they read in Latin letters, where they are of another script. The line is there before the server has
+ *  said it, so nothing moves. */
 @Composable
 private fun InLatin(song: Song) {
+  if (!foreign(song.title) && !foreign(song.artist)) return
   val core = LocalModel.current.core
   val latin = key(song.id) { asked<List<String?>>(song.id, emptyList()) { core.latin(listOf(song.title, song.artist)) } }
-  if (latin.any { it != null }) Text(
-    listOf(latin[0] ?: song.title, latin[1] ?: song.artist).joinToString(" · "),
-    Modifier.basicMarquee(), style = Type.small, color = LocalColours.current.soft, maxLines = 1,
+  Text(
+    if (latin.none { it != null }) "" else listOf(latin[0] ?: song.title, latin[1] ?: song.artist).joinToString(" · "),
+    Modifier.padding(bottom = 4.dp).basicMarquee(), style = Type.small, color = LocalColours.current.soft, maxLines = 1,
   )
 }
 
@@ -159,7 +170,7 @@ private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
     Row(
       Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Choose a device", role = Role.Button) {
         menus.devices(p, song, model)
-      }.padding(vertical = 10.dp),
+      }.heightIn(min = 48.dp),
       Arrangement.spacedBy(8.dp),
       Alignment.CenterVertically,
     ) {
@@ -194,16 +205,21 @@ private fun MenuHost.sleepTimer(core: Chorus) = open(
   core.restChoices().mapIndexed { i, c -> Choice(if (c.chosen) Glyph.CHECK else Glyph.HISTORY, c.name, chosen = c.chosen) { core.restAfter(i.toUInt()) } },
 )
 
-/** Your file, a service or this phone, and how it sounds. The copy on this phone has a format of its own. */
+/** Your file, a service or this phone, and how it sounds; or in its place `waits`, why it doesn't sound yet. The copy on
+ *  this phone has a format of its own. */
 @Composable
-private fun PlaysFrom(song: Song, p: Player) {
+private fun PlaysFrom(song: Song, p: Player, waits: String?) {
   val core = LocalModel.current.core
   val colours = LocalColours.current
   val away = p.on != null
   val here = song.here && !away
   // Asked again once it sounds: a stream's format is read as it first plays.
   val sounds = key(song.id) { asked<String?>(p.waiting, null) { core.sounds(song.id) } }
-  Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+  if (waits != null) {
+    Text(waits, Modifier.semantics { liveRegion = LiveRegionMode.Polite }.basicMarquee(), style = Type.small, color = colours.soft, maxLines = 1)
+    return
+  }
+  Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
     FromMark(song, away, says = false)
     Text(
       listOfNotNull(fromWords(song, away), sounds.takeIf { !here }).joinToString(" · "),
@@ -221,7 +237,7 @@ private const val ANSWERS_MS = 5_000L
 
 /** Why it doesn't sound yet, once that takes longer than a moment. */
 @Composable
-private fun Waiting(waiting: Boolean, song: String) {
+private fun waits(waiting: Boolean, song: String): String? {
   val core = LocalModel.current.core
   var says by remember(song) { mutableStateOf<String?>(null) }
   LaunchedEffect(waiting, song) {
@@ -233,7 +249,7 @@ private fun Waiting(waiting: Boolean, song: String) {
       says = if (doing?.isSuccess == true) doing.getOrNull() else "Waiting for a connection. It goes on by itself."
     }
   }
-  says?.let { Text(it, style = Type.small, color = LocalColours.current.soft, maxLines = 2) }
+  return says
 }
 
 private fun Int.sp() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)

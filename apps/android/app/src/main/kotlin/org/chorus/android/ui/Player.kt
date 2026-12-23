@@ -82,7 +82,6 @@ fun MiniPlayer(heard: Heard, sheets: PlayerSheets) {
   val colours = LocalColours.current
   val shift = remember { Animatable(0f) }
   val length = song.durationMs.toLong()
-  val at = position(heard)
   val menus = LocalMenus.current
   val lines = LocalLooks.current.frame == Frame.LINES
   Column(
@@ -91,7 +90,7 @@ fun MiniPlayer(heard: Heard, sheets: PlayerSheets) {
       .pulls(sheets.player)
       .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Open the player") { sheets.player.go(true) },
   ) {
-    if (lines) Gone(at, length)
+    if (lines) Gone(heard, length)
     Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
       Row(
         Modifier.weight(1f).skips(shift, core::next, core::previous).graphicsLayer { translationX = shift.value * 0.6f; alpha = 1f - (abs(shift.value) / size.width).coerceIn(0f, 0.7f) },
@@ -111,13 +110,14 @@ fun MiniPlayer(heard: Heard, sheets: PlayerSheets) {
       PlayButton(p, core::toggle, 24)
       Press(Glyph.NEXT, "Next", core::next, fill = true, size = 22.dp)
     }
-    if (!lines) Gone(at, length, Modifier.padding(horizontal = 12.dp).clip(CircleShape))
+    if (!lines) Gone(heard, length, Modifier.padding(horizontal = 12.dp).clip(CircleShape))
   }
 }
 
-/** How much of the song is over. */
+/** How much of the song is over: it alone is drawn again as time passes, not the player around it. */
 @Composable
-private fun Gone(at: Long, length: Long, modifier: Modifier = Modifier) {
+private fun Gone(heard: Heard, length: Long, modifier: Modifier = Modifier) {
+  val at = position(heard)
   val colours = LocalColours.current
   Box(modifier.fillMaxWidth().height(3.dp).background(colours.line)) {
     if (length > 0) Box(Modifier.fillMaxWidth(at.toFloat() / length).height(3.dp).background(colours.accent))
@@ -143,8 +143,8 @@ fun MenuHost.app(a: Beside, model: Model) = open(
     add(Choice(Glyph.PREVIOUS, "Previous", fill = true) { model.steer(a, Button.Previous) })
     a.positionMs?.let { add(Choice(Glyph.HISTORY, "From the start") { model.steer(a, Button.Seek(0u)) }) }
     a.volume?.toInt()?.let { now ->
-      add(Choice(Glyph.DEVICE, "Louder ($now%)") { model.steer(a, Button.Volume((now + 10).coerceAtMost(100).toUByte())) })
-      add(Choice(Glyph.DEVICE, "Quieter ($now%)") { model.steer(a, Button.Volume((now - 10).coerceAtLeast(0).toUByte())) })
+      add(Choice(Glyph.VOLUME, "Louder ($now%)") { model.steer(a, Button.Volume((now + 10).coerceAtMost(100).toUByte())) })
+      add(Choice(Glyph.VOLUME, "Quieter ($now%)") { model.steer(a, Button.Volume((now - 10).coerceAtLeast(0).toUByte())) })
     }
   },
 )
