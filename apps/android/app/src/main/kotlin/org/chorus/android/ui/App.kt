@@ -228,6 +228,8 @@ private fun Pages(nav: Nav) {
           Side.HOME -> ShelvesScreen()
           Side.IMPORTS -> ImportsScreen()
           Side.DOWNLOADS -> DownloadsScreen()
+          Side.SOUND -> SoundScreen()
+          Side.MORE -> MoreSettingsScreen()
         }
       }
     }

@@ -1,16 +1,22 @@
 package org.chorus.android.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.chorus.android.note
 import org.chorus.android.said
@@ -88,22 +98,40 @@ fun <T> asked(key: Any?, nothing: T, keep: String? = null, ask: suspend () -> T)
   return got
 }
 
-/** A setting of several choices: what it is now, and a tap away the others. */
+/** What belongs together, under its name: one ground in the Sheet layout, under a line in Lines. */
 @Composable
-fun Choose(title: String, all: List<String>, now: Int, choose: (Int) -> Unit) {
-  val menus = LocalMenus.current
-  Entry(title, all.getOrElse(now) { "" }, { menus.pick(title, all, now, choose) })
+fun Subject(title: String, note: String = "", content: @Composable ColumnScope.() -> Unit) {
+  val colours = LocalColours.current
+  val lines = LocalLooks.current.frame == Frame.LINES
+  Column(Modifier.fillMaxWidth().padding(start = GUTTER, end = GUTTER, top = 24.dp)) {
+    Text(title, Modifier.semantics { heading() }, style = Type.heading)
+    if (note != "") Text(note, style = Type.small, color = colours.soft)
+    if (lines) Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(colours.line))
+    Column(
+      if (lines) Modifier.fillMaxWidth()
+      else Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colours.hover).padding(horizontal = 14.dp, vertical = 4.dp),
+      content = content,
+    )
+  }
 }
 
-/** The way to another page. */
+/** A setting of several choices: what it is now, and a tap away the others. */
 @Composable
-fun Goes(title: String, note: String = "", go: () -> Unit) =
-  Entry(title, note, go) { Drawn(Glyph.FORTH, null, size = 18.dp, tint = LocalColours.current.soft) }
+fun Choose(title: String, all: List<String>, now: Int, note: String = "", choose: (Int) -> Unit) {
+  val menus = LocalMenus.current
+  Entry(title, note, all.getOrElse(now) { "" }, { menus.pick(title, all, now, choose, note) })
+}
 
+/** The way to another page, or to more choices. `now`: how things stand there. */
 @Composable
-private fun Entry(title: String, note: String, act: () -> Unit, end: @Composable () -> Unit = {}) {
+fun Goes(title: String, note: String = "", now: String = "", go: () -> Unit) =
+  Entry(title, note, now, go) { Drawn(Glyph.FORTH, null, size = 18.dp, tint = LocalColours.current.soft) }
+
+/** A setting's name, under it what it means where the name isn't enough, and at the end what it is now. */
+@Composable
+private fun Entry(title: String, note: String, now: String, act: () -> Unit, end: @Composable () -> Unit = {}) {
   Row(
-    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = act).heightIn(min = 48.dp).padding(vertical = 8.dp),
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = act).heightIn(min = 56.dp).padding(vertical = 10.dp),
     Arrangement.spacedBy(12.dp),
     Alignment.CenterVertically,
   ) {
@@ -111,6 +139,7 @@ private fun Entry(title: String, note: String, act: () -> Unit, end: @Composable
       Text(title, style = Type.strong)
       if (note != "") Text(note, style = Type.small, color = LocalColours.current.soft)
     }
+    if (now != "") Text(now, Modifier.widthIn(max = 170.dp), color = LocalColours.current.soft, textAlign = TextAlign.End)
     end()
   }
 }
@@ -130,7 +159,7 @@ fun Pick(title: String, all: List<String>, now: Int, choose: (Int) -> Unit) {
 @Composable
 fun Toggle(title: String, note: String, on: Boolean, flip: (Boolean) -> Unit) {
   Row(
-    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = flip).padding(vertical = 8.dp),
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = flip).heightIn(min = 56.dp).padding(vertical = 10.dp),
     Arrangement.spacedBy(12.dp),
     Alignment.CenterVertically,
   ) {
