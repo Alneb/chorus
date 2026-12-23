@@ -23,8 +23,8 @@ use chorus_services::model::{
 };
 use chorus_wire::catalog::{
     AliasDto, AppearanceDto, ArtistProfile, CopyDto, CopyList, CreditPartDto, DefaultEditionDto, EditionDto,
-    EditionPage, EditionRankDto, EditionTrackDto, LentSongDto, MediumDto, OtherVersion, RecordingPage, RelationDto,
-    ReleaseGroupDto, ReleaseGroupPage, RoleDto,
+    EditionPage, EditionRankDto, EditionTrackDto, MediumDto, OtherVersion, RecordingPage, RelationDto, ReleaseGroupDto,
+    ReleaseGroupPage, RoleDto,
 };
 use chorus_wire::discover::VersionList;
 use chorus_wire::library::Page;
@@ -320,7 +320,6 @@ pub(crate) async fn edition_pages(
         editions.into_iter().filter(|e| view.hidden.shows(e.rank.hidden)).map(|e| (e.id, e)).collect();
     let shown: Vec<_> = ids.iter().copied().filter(|id| editions.contains_key(id)).collect();
     let mut media = catalog.editions_media(&shown, view.hidden).await.map_err(|e| store_err(&e))?;
-    let mut lent = catalog.lent_songs(&shown).await.map_err(|e| store_err(&e))?;
     Ok(ids
         .iter()
         .map(|id| {
@@ -332,12 +331,6 @@ pub(crate) async fn edition_pages(
                     .unwrap_or_default()
                     .into_iter()
                     .map(|m| medium_dto(state, &view.urls, m))
-                    .collect(),
-                lent: lent
-                    .remove(id)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|l| LentSongDto { disc: l.disc, number: l.number, track: l.track })
                     .collect(),
             })
         })

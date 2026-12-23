@@ -7,8 +7,8 @@
 
 // ids and browse
 pub use chorus_store::{
-    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, GenreRow, HasUid, Hole, HoledAlbum, Keyset, LentSong,
-    PlaySource, Resolved, RowSource, TrackOrder, TrackRow, Years,
+    AlbumOrder, AlbumRow, ArtistRow, ComposerRow, Editions, GenreRow, HasUid, Hole, HoledAlbum, Keyset, PlaySource,
+    Resolved, RowSource, TrackOrder, TrackRow, Years,
 };
 // lists in any order, and what an id names
 pub use chorus_store::{ListScope, Named, PlayCounts};

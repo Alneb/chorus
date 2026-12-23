@@ -137,7 +137,11 @@ already carry, and the MusicBrainz client only looks up listens the library can'
 Two uploads of one artist and title that name no album are one song while their lengths are within the
 review length, and two songs beyond it. One whose length isn't known goes to the song there is [G-479].
 
-A song that came out as a single first has its one track there. An album whose kept list has it, and which has no song
-in that place, is lent the track (`lent.rs`, table `lent_song`) [G-480]: same first artist, title and version, lengths
-within 3 s, and every numbered song of the album where the list has it. Nothing is copied or moved: one file, one
-download and one mark serve both. When the album gets the song itself, the loan ends.
+A file or a stream is of a recording, and every track of that recording plays from it (view `track_copy`) [G-480]:
+a single and its album have one file, one download and one mark. `copy.track_id` only says where the file was found; a
+track's own file goes before the others of its kind, so a remaster plays the remaster. Where the album's version
+differs (another mix, a live take, another length) it is another recording, with a file of its own.
+
+An album whose kept list has a song that is here on another release only gets its own track of it
+(`listed_songs.rs`, `track.listed`): same first artist, title and version, lengths within 3 s, and every numbered song
+of the album where the list has it. The track goes when nothing plays the song any more, or a file comes to its place.

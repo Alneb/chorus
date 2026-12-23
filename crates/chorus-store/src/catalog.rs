@@ -651,9 +651,9 @@ impl Store {
                       m.position AS "disc!: i64", m.format, m.title AS mtitle,
                       t.position, t.number, t.title AS "title!: String", t.credit_id AS "credit!: i64",
                       COALESCE(t.duration_ms, rec.duration_ms) AS "duration?: i64", rec.hidden AS "hidden!: bool",
-                      EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) AS "playable!: bool",
-                      (SELECT c.provider FROM copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.provider IS NOT NULL
-                         AND NOT EXISTS (SELECT 1 FROM copy l WHERE l.track_id = t.id AND l.playable = 1 AND l.kind = 'local')
+                      EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) AS "playable!: bool",
+                      (SELECT c.provider FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1 AND c.provider IS NOT NULL
+                         AND NOT EXISTS (SELECT 1 FROM track_copy l WHERE l.track_id = t.id AND l.playable = 1 AND l.kind = 'local')
                        ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "streamed?: String"
                FROM track t
                JOIN medium m ON m.id = t.medium_id

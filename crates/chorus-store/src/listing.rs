@@ -100,7 +100,7 @@ impl Store {
                JOIN medium m ON m.id = t.medium_id
                LEFT JOIN release_year y ON y.release_id = r.id
                LEFT JOIN artist_credit_part c ON c.credit_id = t.credit_id AND c.position = 0
-               WHERE EXISTS (SELECT 1 FROM copy k WHERE k.track_id = t.id AND k.playable = 1)
+               WHERE EXISTS (SELECT 1 FROM track_copy k WHERE k.track_id = t.id AND k.playable = 1)
                  AND (?5 OR rec.owned = 1 OR r.owned = 1
                       OR EXISTS (SELECT 1 FROM liked l WHERE l.user_id = ?6 AND l.recording_id = rec.id AND l.feeling = 'love')
                       OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?6 AND s.release_group_id = r.release_group_id))
@@ -133,7 +133,7 @@ impl Store {
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                LEFT JOIN release_year y ON y.release_id = r.id
                LEFT JOIN artist_credit_part c ON c.credit_id = r.credit_id AND c.position = 0
-               WHERE r.hidden = 0 AND (r.owned = 1 OR (?6 AND EXISTS (SELECT 1 FROM track t JOIN copy k ON k.track_id = t.id
+               WHERE r.hidden = 0 AND (r.owned = 1 OR (?6 AND EXISTS (SELECT 1 FROM track t JOIN track_copy k ON k.track_id = t.id
                               WHERE t.release_id = r.id AND k.playable = 1))
                       OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?7 AND s.release_group_id = r.release_group_id))
                  AND (?1 IS NULL OR r.id IN (SELECT value FROM json_each(?1)))
@@ -165,11 +165,11 @@ impl Store {
                WHERE a.hidden = 0
                  AND (EXISTS (SELECT 1 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id
                               WHERE c.artist_id = a.id AND r.hidden = 0 AND (r.owned = 1 OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?4 AND s.release_group_id = r.release_group_id)
-                                      OR (?3 AND EXISTS (SELECT 1 FROM track t JOIN copy k ON k.track_id = t.id
+                                      OR (?3 AND EXISTS (SELECT 1 FROM track t JOIN track_copy k ON k.track_id = t.id
                                               WHERE t.release_id = r.id AND k.playable = 1))))
                       OR (NOT ?1 AND EXISTS (SELECT 1 FROM artist_credit_part c JOIN track t ON t.credit_id = c.credit_id
                               JOIN recording rec ON rec.id = t.recording_id
-                              WHERE c.artist_id = a.id AND rec.hidden = 0 AND (rec.owned = 1 OR (?3 AND EXISTS (SELECT 1 FROM copy k WHERE k.track_id = t.id AND k.playable = 1)))))
+                              WHERE c.artist_id = a.id AND rec.hidden = 0 AND (rec.owned = 1 OR (?3 AND EXISTS (SELECT 1 FROM track_copy k WHERE k.track_id = t.id AND k.playable = 1)))))
                       OR EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?4 AND s.artist_id = a.id))
                  AND (?2 IS NULL OR a.id IN (SELECT c.artist_id FROM track_genre g JOIN track t ON t.id = g.track_id
                               JOIN release r ON r.id = t.release_id

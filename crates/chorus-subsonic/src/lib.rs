@@ -611,10 +611,9 @@ async fn album(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Resul
     let Some(SubsonicId::Album(id)) = SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))? else {
         return Err(SubsonicError::not_found("album"));
     };
-    let mut album =
+    let album =
         svc.library().album(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("album"))?;
-    let tracks = svc.library().album_songs(&album).await.map_err(|e| internal(&e))?;
-    album.song_count = album.song_count.max(u32::try_from(tracks.len()).unwrap_or(u32::MAX));
+    let tracks = svc.library().album_tracks(id).await.map_err(|e| internal(&e))?;
     Ok(ok(f, Some("album"), Some(to_value(&payload::album_with_songs(&album, &tracks, st))?)))
 }
 

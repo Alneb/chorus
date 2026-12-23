@@ -122,9 +122,9 @@ impl Metadata {
             }
         }
         // Also what an upload, a download or an edit since the last pass changed.
-        let lent = self.store.lend_songs().await?;
-        if lent > 0 {
-            info!(albums = lent, "albums whose songs on a single of their own changed");
+        let placed = self.store.place_listed_songs().await?;
+        if placed > 0 {
+            info!(songs = placed, "albums got the songs they had on a single only");
         }
         if report.albums > 0 || report.stopped.is_some() {
             info!(

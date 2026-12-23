@@ -124,8 +124,6 @@ pub struct Library {
     pub elsewhere: Vec<Artist>,
     pub albums: HashMap<ReleaseGroupUid, Album>,
     pub tracks: HashMap<TrackUid, Track>,
-    /// Where an album has a song that stands on another release (a single): its number and disc there.
-    pub lent: HashMap<(ReleaseGroupUid, TrackUid), LentPlace>,
     /// Tracks the mirror doesn't have: songs newer than the last sync. Named, likeable and playable, but in no list.
     pub outside: HashMap<TrackUid, Track>,
     /// A recording's track on its album's default edition (else the first seen): what a search
@@ -139,13 +137,6 @@ pub struct Library {
     pub playlists: Vec<Playlist>,
     /// The person's own folders, by name.
     pub folders: Vec<FolderDto>,
-}
-
-/// The number and disc of a song on an album that is lent it, as [`Track`] has them on its own.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LentPlace {
-    pub number: String,
-    pub disc: Option<String>,
 }
 
 /// The user's own marks besides likes, from the mirror (G-157, G-210, G-211).
@@ -179,25 +170,6 @@ impl Library {
         c.marks = marks(mirror).await?;
         (c.playlists, c.folders) = playlists(mirror, &c.by_recording).await?;
         Ok(c)
-    }
-
-    /// What an edition plays, in the album's order: its own songs, and those it is lent, whose places are noted.
-    fn plays(&mut self, album: ReleaseGroupUid, page: &EditionPage) -> Vec<TrackUid> {
-        let own = page.media.iter().flat_map(|m| m.tracks.iter().map(move |t| (m.position, t)));
-        let mut order: Vec<_> =
-            own.filter(|(_, t)| t.playable).map(|(disc, t)| ((disc, t.position.unwrap_or(u32::MAX)), t.id)).collect();
-        for l in &page.lent {
-            if !self.tracks.contains_key(&l.track) || order.iter().any(|(_, t)| *t == l.track) {
-                continue;
-            }
-            let medium = page.media.iter().find(|m| m.position == l.disc);
-            let place = LentPlace { number: l.number.to_string(), disc: medium.and_then(|m| disc(page, m)) };
-            self.lent.insert((album, l.track), place);
-            order.push(((l.disc, l.number), l.track));
-        }
-        // Stable: songs without a number stay as the edition prints them, at the end of their disc.
-        order.sort_by_key(|(at, _)| *at);
-        order.into_iter().map(|(_, t)| t).collect()
     }
 
     /// The pure part of [`Self::load`] (tested without a database).
@@ -235,10 +207,12 @@ impl Library {
         }
         for g in groups {
             let shown = g.group.default_edition.or_else(|| g.editions.first().map(|e| e.id));
-            let page = shown.and_then(|e| editions.get(&e));
-            let tracks = page.map(|p| c.plays(g.group.id, p)).unwrap_or_default();
+            let tracks: Vec<TrackUid> = shown
+                .and_then(|e| editions.get(&e))
+                .map(|p| p.media.iter().flat_map(|m| &m.tracks).filter(|t| t.playable).map(|t| t.id).collect())
+                .unwrap_or_default();
             // The default edition wins for what a recording plays.
-            for t in tracks.iter().filter(|t| !c.lent.contains_key(&(g.group.id, **t))) {
+            for t in &tracks {
                 if let Some(r) = c.tracks.get(t).map(|t| t.recording) {
                     c.by_recording.insert(r, *t);
                 }
@@ -299,10 +273,7 @@ impl Library {
 
     /// Every track of an artist's albums, newest album first.
     pub fn artist_tracks(&self, artist: &Artist) -> Vec<TrackUid> {
-        let all = artist.albums.iter().filter_map(|a| self.albums.get(a)).flat_map(|a| a.tracks.iter().copied());
-        // A single's song that its album is lent plays once.
-        let mut seen = HashSet::new();
-        all.filter(|t| seen.insert(*t)).collect()
+        artist.albums.iter().filter_map(|a| self.albums.get(a)).flat_map(|a| a.tracks.iter().copied()).collect()
     }
 
     pub fn feeling(&self, track: TrackUid) -> Option<Feeling> {
@@ -584,52 +555,4 @@ async fn playlists(
     out.sort_by_key(|p| sort_key(&p.name));
     folders.sort_by_key(|f| sort_key(&f.name));
     Ok((out, folders))
-}
-
-#[cfg(test)]
-mod lent_tests {
-    use chorus_domain::id::Uid;
-    use serde_json::json;
-
-    use super::*;
-    use crate::offline::Pin;
-
-    fn n<T>(i: u128) -> Uid<T> {
-        Uid::from_u128(i)
-    }
-
-    fn page(of: u128, songs: &[(u128, u32)], lent: &serde_json::Value) -> (ReleaseGroupPage, EditionPage) {
-        let (group, edition): (ReleaseGroupUid, ReleaseUid) = (n(of), n(of));
-        let head = json!({"id": edition, "group": group, "title": format!("Album {of}"), "credit": [], "media": 1,
-            "formats": [], "rank": {"owned_lossless": false, "present_copies": 1, "tracks": songs.len()}});
-        let tracks: Vec<_> = songs
-            .iter()
-            .map(|(id, at)| {
-                let (track, recording): (TrackUid, RecordingUid) = (n(*id), n(*id));
-                json!({"id": track, "recording": recording, "position": at, "number": at.to_string(),
-                       "title": format!("Song {id}"), "credit": []})
-            })
-            .collect();
-        let album = json!({"group": {"id": group, "title": format!("Album {of}"), "credit": [], "secondary_types": [],
-            "editions": 1, "default_edition": edition}, "editions": [head.clone()],
-            "default": {"edition": edition, "reason": "only_edition", "rule_pick": edition}});
-        let edition = json!({"edition": head, "media": [{"position": 1, "tracks": tracks}], "lent": lent});
-        (serde_json::from_value(album).unwrap(), serde_json::from_value(edition).unwrap())
-    }
-
-    /// The owner's report (2026-12-23): downloading the album left out the song that came first as a single.
-    #[test]
-    fn an_album_plays_and_downloads_the_song_its_single_has() {
-        let track: TrackUid = n(9);
-        let (single, on_single) = page(1, &[(9, 1)], &json!([]));
-        let (album, on_album) = page(2, &[(3, 1), (4, 3)], &json!([{"disc": 1, "number": 2, "track": track}]));
-        let lib = Library::build(&[single, album], &[on_single, on_album], &[]);
-        let songs = [n(3), track, n(4)];
-        assert_eq!(lib.album(n(2)).unwrap().tracks, songs);
-        assert_eq!(Pin::Album(n(2)).tracks(&lib), songs);
-        assert_eq!(lib.lent[&(n(2), track)], LentPlace { number: "2".into(), disc: None });
-        assert_eq!(lib.track(track).unwrap().album, Some(n(1)), "it is still the single's");
-        let artist = Artist { id: n(1), name: "Someone".into(), albums: vec![n(2), n(1)] };
-        assert_eq!(lib.artist_tracks(&artist), songs, "once, though both have it");
-    }
 }

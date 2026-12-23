@@ -15,10 +15,7 @@ impl Shelf {
     /// `place` opened; `None` when it isn't in the library any more. The whole library has no page.
     pub fn page(&self, place: &Place) -> Option<Page> {
         let tracks = self.playing(place).map(|p| p.tracks).unwrap_or_default();
-        let mut songs = self.rows(&tracks);
-        if let Place::Album { id } = place {
-            self.number_lent(id.parse().ok()?, &mut songs);
-        }
+        let songs = self.rows(&tracks);
         let page = Page {
             facts: facts(None, &songs, 0),
             covers: self.covers(&tracks),
@@ -52,14 +49,6 @@ impl Shelf {
             }
             Place::Songs | Place::Song { .. } | Place::Picked { .. } => return None,
         })
-    }
-
-    /// A song the album is lent from a single has its number there, not the single's.
-    fn number_lent(&self, album: ReleaseGroupUid, songs: &mut [Song]) {
-        for s in songs {
-            let Some(at) = s.id.parse().ok().and_then(|t| self.library.lent.get(&(album, t))) else { continue };
-            (s.number, s.disc) = (Some(at.number.clone()), at.disc.clone());
-        }
     }
 
     /// An empty page with the marks of the album or artist it is of.

@@ -7,9 +7,7 @@ use std::collections::HashMap;
 use chorus_domain::catalog::HiddenRows;
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{Id, Uid, UserId};
-use chorus_store::{
-    ArtistProfileRow, CatalogKind, CopyRow, EditionRow, GroupRow, Keyset, LentSong, MediumRow, RecordingDetail,
-};
+use chorus_store::{ArtistProfileRow, CatalogKind, CopyRow, EditionRow, GroupRow, Keyset, MediumRow, RecordingDetail};
 
 use crate::services::{area, pass};
 
@@ -32,8 +30,6 @@ impl Catalog<'_> {
         /// Editions by id, in the order given, hidden or not.
         fn editions(ids: &[Id<Release>]) -> Vec<EditionRow>;
         fn editions_media(ids: &[Id<Release>], hidden: HiddenRows) -> HashMap<Id<Release>, Vec<MediumRow>>;
-        /// The songs these editions have on another release here, in the album's order.
-        fn lent_songs(releases: &[Id<Release>]) -> HashMap<Id<Release>, Vec<LentSong>>;
         fn recording_details(ids: &[Id<Recording>], hidden: HiddenRows) -> Vec<RecordingDetail>;
         /// Which of these recordings the read shows, with their public ids.
         fn recordings_shown(ids: &[Id<Recording>], hidden: HiddenRows) -> HashMap<Id<Recording>, Uid<Recording>>;

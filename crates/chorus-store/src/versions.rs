@@ -161,7 +161,7 @@ impl Store {
                SELECT k.asked AS "asked!: i64", r.uuid AS "uid!: String", a.text AS "title!: String", r.version, r.duration_ms, r.owned AS "owned!: bool",
                       k.id = k.song AS "is_song!: bool",
                       (SELECT t.id FROM track t JOIN release e ON e.id = t.release_id WHERE t.recording_id = r.id AND e.hidden = 0
-                         ORDER BY EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, e.owned DESC, t.id LIMIT 1) AS "track?: i64"
+                         ORDER BY EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, e.owned DESC, t.id LIMIT 1) AS "track?: i64"
                FROM kin k JOIN recording r ON r.id = k.id JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
                WHERE k.id <> k.asked AND (?2 OR r.hidden = 0)
                ORDER BY k.asked, k.id = k.song DESC, r.owned DESC, r.version, a.text, r.id"#,
@@ -174,7 +174,7 @@ impl Store {
         let covers: Vec<Cover> = sqlx::query_as(
             "SELECT DISTINCT w.recording_id AS asked, r.id, r.uuid AS uid, a.text AS title, r.version, r.duration_ms, r.owned,
                     (SELECT t.id FROM track t JOIN release e ON e.id = t.release_id WHERE t.recording_id = r.id AND e.hidden = 0
-                       ORDER BY EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, e.owned DESC, t.id LIMIT 1) AS track
+                       ORDER BY EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, e.owned DESC, t.id LIMIT 1) AS track
              FROM recording_work w JOIN recording_work o ON o.work_id = w.work_id AND o.recording_id <> w.recording_id
              JOIN recording mine ON mine.id = w.recording_id JOIN recording r ON r.id = o.recording_id
              JOIN recording_alias a ON a.recording_id = r.id AND a.is_primary = 1
@@ -243,7 +243,7 @@ impl Store {
                JOIN release e ON e.id = o.release_id
                WHERE t.release_id = ?1
                  AND (SELECT COUNT(*) FROM track n WHERE n.release_id = ?1) = 1
-                 AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND (c.kind <> 'remote' OR c.provider NOT IN ('youtube', 'soundcloud')))
+                 AND NOT EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND (c.kind <> 'remote' OR c.provider NOT IN ('youtube', 'soundcloud')))
                ORDER BY e.owned DESC, e.id LIMIT 1"#,
             id
         )

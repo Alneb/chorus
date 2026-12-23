@@ -462,7 +462,7 @@ impl WriteTx {
         Ok(sqlx::query_scalar!(
             r#"SELECT t.id AS "id!: i64" FROM track t JOIN release r ON r.id = t.release_id
                WHERE t.recording_id = ?
-               ORDER BY EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, r.hidden, r.owned DESC,
+               ORDER BY EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, r.hidden, r.owned DESC,
                  EXISTS (SELECT 1 FROM release_alias n WHERE n.release_id = r.id AND n.is_primary = 1 AND lower(n.text) = lower(t.title)),
                  t.id LIMIT 1"#,
             raw

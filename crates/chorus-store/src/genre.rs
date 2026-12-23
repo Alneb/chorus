@@ -238,7 +238,7 @@ impl Store {
                JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                WHERE g.hidden = 0
-                 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)
+                 AND EXISTS (SELECT 1 FROM track_copy p WHERE p.track_id = t.id AND p.playable = 1)
                GROUP BY g.id ORDER BY g.name COLLATE NOCASE, g.id"#
         )
         .fetch_all(self.reader())
@@ -266,7 +266,7 @@ impl Store {
                JOIN medium m ON m.id = t.medium_id
                JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
-               WHERE EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)
+               WHERE EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)
                GROUP BY tg.genre_id, t.id
                ORDER BY tg.genre_id, t.release_id, m.position, t.position IS NULL, t.position, t.id"#
         )
@@ -325,7 +325,7 @@ impl Store {
                JOIN recording rec ON rec.id = t.recording_id AND rec.hidden = 0 AND rec.owned = 1
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                WHERE t.id IN (SELECT value FROM json_each(?1))
-                 AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1)
+                 AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)
                ORDER BY t.release_id, m.position, t.position IS NULL, t.position, t.id LIMIT ?2 OFFSET ?3"#,
             tracks,
             limit,

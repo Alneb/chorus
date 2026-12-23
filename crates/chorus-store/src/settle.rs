@@ -12,7 +12,8 @@ impl WriteTx {
     /// After a scan (or any change to copies, or a song hidden): bring the library's shape in
     /// line with its copies.
     ///
-    /// 1. Tracks without any copy (a retag moved the file elsewhere) are deleted.
+    /// 1. Tracks without any copy (a retag moved the file elsewhere) are deleted; one that stands there because
+    ///    the album's list has the song goes when nothing plays the song, or a file came to its place.
     /// 2. `owned` says what the library's lists name: a recording with a file here, a release with
     ///    such a track, an artist credited on such a release. What lost its last file stays, with
     ///    its listens, likes and page (DISCOVERY.md §Reachable, owned, hidden).
@@ -27,6 +28,10 @@ impl WriteTx {
     pub async fn settle_library(&mut self) -> Result<u64> {
         let touched = sqlx::query_scalar!(
             r#"DELETE FROM track WHERE NOT EXISTS (SELECT 1 FROM copy c WHERE c.track_id = track.id)
+                 AND (listed = 0
+                   OR NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = track.recording_id AND c.playable = 1)
+                   OR EXISTS (SELECT 1 FROM track o JOIN copy c ON c.track_id = o.id
+                               WHERE o.medium_id = track.medium_id AND o.position = track.position AND o.id <> track.id))
                RETURNING release_id AS "release!: i64""#
         )
         .fetch_all(self.conn())

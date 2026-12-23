@@ -313,8 +313,8 @@ impl Store {
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS "artist?: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_id?: i64",
                       (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid?: String",
-                      (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)) AS "songs!: i64",
-                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)) AS "duration!: i64"
+                      (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0 AND EXISTS (SELECT 1 FROM track_copy p WHERE p.track_id = t.id AND p.playable = 1)) AS "songs!: i64",
+                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0 AND EXISTS (SELECT 1 FROM track_copy p WHERE p.track_id = t.id AND p.playable = 1)) AS "duration!: i64"
                FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                WHERE r.hidden = 0 AND r.id IN (SELECT value FROM json_each(?1))"#,
             list
@@ -361,8 +361,8 @@ impl Store {
                JOIN release r ON r.id = t.release_id
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                JOIN recording rec ON rec.id = t.recording_id
-               JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.playable = 1
-                                      ORDER BY c2.pick_rank DESC, c2.id LIMIT 1)
+               JOIN copy c ON c.id = (SELECT c2.id FROM track_copy c2 WHERE c2.track_id = t.id AND c2.playable = 1
+                                      ORDER BY c2.kind = 'local' DESC, c2.own DESC, c2.pick_rank DESC, c2.id LIMIT 1)
                LEFT JOIN file f ON f.id = c.file_id
                WHERE t.id IN (SELECT value FROM json_each(?1))"#,
             list
@@ -431,12 +431,12 @@ impl Store {
         let raw: Vec<i64> = recordings.iter().map(|r| r.raw()).collect();
         let list = id_list(&raw)?;
         let ids = sqlx::query_scalar!(
-            r#"SELECT (SELECT t.id FROM track t JOIN copy c ON c.track_id = t.id
+            r#"SELECT (SELECT t.id FROM track t JOIN track_copy c ON c.track_id = t.id
                        WHERE t.recording_id = r.value AND c.playable = 1
                        ORDER BY c.kind = 'remote',
                                 EXISTS (SELECT 1 FROM release_alias n WHERE n.release_id = t.release_id AND n.is_primary = 1
                                         AND lower(n.text) = lower(t.title)),
-                                c.pick_rank DESC, c.id LIMIT 1) AS "track?: i64"
+                                c.own DESC, c.pick_rank DESC, c.id LIMIT 1) AS "track?: i64"
                FROM json_each(?) r"#,
             list
         )
@@ -620,9 +620,10 @@ pub(crate) async fn served_copies(
     let pairs = serde_json::to_string(&pairs).map_err(|e| StoreError::Db(sqlx::Error::Encode(Box::new(e))))?;
     let rows = sqlx::query!(
         r#"SELECT json_extract(j.value, '$[0]') AS "track!: i64", c.id AS "id!: i64", c.codec AS "codec!: String",
-                  c.bitrate_kbps, c.provenance AS "provenance!: String", c.kind AS "kind!: String", c.pick_rank AS "rank!: i64"
-           FROM json_each(?1) j
-           JOIN copy c ON (c.track_id = json_extract(j.value, '$[0]') OR c.id = json_extract(j.value, '$[1]'))
+                  c.bitrate_kbps, c.provenance AS "provenance!: String", c.kind AS "kind!: String", c.pick_rank AS "rank!: i64",
+                  (c.track_id = t.id OR c.id IS json_extract(j.value, '$[1]')) IS TRUE AS "own!: bool"
+           FROM json_each(?1) j JOIN track t ON t.id = json_extract(j.value, '$[0]')
+           JOIN copy c ON c.recording_id = t.recording_id
            WHERE c.playable = 1 AND (?2 = 0 OR c.kind IN ('cached', 'remote'))
            ORDER BY 1, c.id"#,
         pairs,
@@ -630,8 +631,14 @@ pub(crate) async fn served_copies(
     )
     .fetch_all(&mut *conn)
     .await?;
+    // A track's own files, or its own streams when no file of the song is here; else every copy of the song.
+    let held =
+        |own: bool, kind: &str| rows.iter().filter(|r| r.own == own && r.kind == kind).map(|r| r.track).collect();
+    let (own_file, any_file): (HashSet<i64>, HashSet<i64>) = (held(true, "local"), held(false, "local"));
+    let own: HashSet<i64> = rows.iter().filter(|r| r.own).map(|r| r.track).collect();
+    let by_itself = |t: i64| own_file.contains(&t) || (own.contains(&t) && !any_file.contains(&t));
     let mut candidates: HashMap<i64, Vec<Candidate>> = HashMap::new();
-    for r in rows {
+    for r in rows.iter().filter(|r| r.own || !by_itself(r.track)) {
         candidates.entry(r.track).or_default().push(Candidate {
             id: r.id,
             codec: Codec::parse(&r.codec).ok_or_else(|| corrupt("copy", "codec", &r.codec))?,

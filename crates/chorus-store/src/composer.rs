@@ -71,7 +71,7 @@ impl Store {
                JOIN track t ON t.recording_id = rec.id
                JOIN release r ON r.id = t.release_id AND r.hidden = 0 AND r.owned = 1
                WHERE c.role = 'composer'
-                 AND EXISTS (SELECT 1 FROM copy p WHERE p.track_id = t.id AND p.playable = 1)
+                 AND EXISTS (SELECT 1 FROM track_copy p WHERE p.track_id = t.id AND p.playable = 1)
                GROUP BY a.id ORDER BY al.sort_key COLLATE NOCASE, a.id"#
         )
         .fetch_all(self.reader())
