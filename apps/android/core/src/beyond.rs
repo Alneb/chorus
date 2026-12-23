@@ -124,6 +124,8 @@ pub struct Streams {
     pub slow: bool,
     /// Who didn't answer.
     pub silent: String,
+    /// There was a service to ask: a server may have none.
+    pub asked: bool,
 }
 
 /// What others wrote about an album or an artist.
@@ -186,6 +188,7 @@ impl Chorus {
                 artists: people(&found.hits),
                 slow,
                 silent: if silent.is_empty() { silent } else { format!("{silent} didn’t answer.") },
+                asked: !found.providers.is_empty(),
             })
         })
         .await

@@ -159,8 +159,9 @@ private fun Arriving(far: Float?, says: String) {
 
 /** What a page's one download button says: where its `all` songs are, or are on their way to. `coming`: some are, to
  *  the server. */
-fun downloadSays(kept: Boolean, here: Int, all: Int, coming: Boolean): String = when {
+fun downloadSays(kept: Boolean, here: Int, all: Int, coming: Boolean, away: Boolean): String = when {
   kept && here >= all -> "Kept on this phone"
+  kept && away -> "Waiting for your server: $here of $all are on this phone"
   kept -> "Downloading to this phone: $here of $all"
   coming -> "Downloading to the server"
   else -> "Download"
@@ -172,7 +173,7 @@ fun DownloadButton(page: Page, choose: () -> Unit) {
   val colours = LocalColours.current
   val (here, all) = page.here.toInt() to page.songs.size
   val coming = page.songs.any { it.own == Own.COMING }
-  val says = downloadSays(page.kept, here, all, coming)
+  val says = downloadSays(page.kept, here, all, coming, LocalAway.current)
   when {
     page.kept && here >= all -> Press(Glyph.KEPT, says, choose, tint = colours.accent)
     page.kept || coming -> Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = choose), Alignment.Center) {

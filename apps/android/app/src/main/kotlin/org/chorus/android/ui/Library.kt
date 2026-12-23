@@ -127,7 +127,7 @@ data class NoMusic(val title: String, val text: String, val does: String?)
 
 fun noMusic(copying: Copying, reached: Reached): NoMusic = when {
   copying == Copying.REFUSED -> NoMusic("The server no longer knows this phone", "Sign out, then sign in again to get your music.", "Sign out")
-  copying == Copying.DONE -> NoMusic("No music here yet", "Add a music folder on your server, or look for something to stream.", "Search for music")
+  copying == Copying.DONE && reached == Reached.HERE -> NoMusic("No music here yet", "Add a music folder on your server, or look for something to stream.", "Search for music")
   reached == Reached.NO_NETWORK -> NoMusic("No network", "Your library is copied to this phone as soon as there is a connection.", "Try again")
   reached == Reached.LOGIN_PAGE -> NoMusic("A login page is in the way", "This Wi-Fi may want you to sign in first. Then your library is copied to this phone.", "Try again")
   copying == Copying.OFFLINE || reached == Reached.NO_ANSWER -> NoMusic("Your server doesn’t answer", "Check that it is on, and whether you need your home Wi-Fi or VPN to reach it.", "Try again")
@@ -141,9 +141,9 @@ fun Empty() {
   val status by model.status.collectAsStateWithLifecycle()
   val why = noMusic(status.copying, status.reached)
   Message(why.title, why.text, why.does) {
-    when (status.copying) {
-      Copying.REFUSED -> model.signOut()
-      Copying.DONE -> nav.tab(Screen.Search)
+    when {
+      status.copying == Copying.REFUSED -> model.signOut()
+      status.copying == Copying.DONE && status.reached == Reached.HERE -> nav.tab(Screen.Search)
       else -> model.core.awake()
     }
   }

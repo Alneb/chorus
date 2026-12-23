@@ -19,5 +19,9 @@ class NoMusicTest {
     for (reached in Reached.entries) assertEquals("Sign out", noMusic(Copying.REFUSED, reached).does)
   }
 
+  @Test fun nothingIsStreamedWithoutTheServer() {
+    for (reached in Reached.entries - Reached.HERE) assertEquals("Try again", noMusic(Copying.DONE, reached).does)
+  }
+
   @Test fun anEmptyServerLeadsToTheSearch() = assertEquals("Search for music", noMusic(Copying.DONE, Reached.HERE).does)
 }
