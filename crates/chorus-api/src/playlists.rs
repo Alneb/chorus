@@ -518,6 +518,33 @@ async fn event_id(state: &ApiState, uid: EventUid) -> Result<i64, ApiError> {
     Ok(crate::found::named(state, uid, "playlist edit").await?.raw())
 }
 
+/// Name the songs of `edits` as the guest found them; one they never reached has no name.
+async fn say_as_found(
+    state: &ApiState,
+    guest: &Principal,
+    playlist: Id<Playlist>,
+    edits: &mut [PlaylistEditRow],
+) -> Result<(), ApiError> {
+    let entries = state.svc().playlists().playlist_entries(guest.user().id, playlist).await.map_err(service_err)?;
+    let there: HashMap<i64, Id<Recording>> =
+        entries.iter().filter_map(|e| Some((e.id.raw(), e.matched.recording()?))).collect();
+    let song = |edit: &EntryEdit| match edit {
+        EntryEdit::Added { entries } | EntryEdit::Removed { entries } => {
+            entries.first()?.get("recording_id")?.as_i64().map(Id::from_raw)
+        }
+        EntryEdit::Moved { entry, .. } | EntryEdit::Matched { entry, .. } => there.get(entry).copied(),
+        EntryEdit::Arranged { entries } => there.get(&entries.first()?.0).copied(),
+        EntryEdit::Renamed { .. } | EntryEdit::Member { .. } => None,
+    };
+    let songs: Vec<_> = edits.iter().map(|e| song(&e.edit)).collect();
+    let reached: Vec<_> = songs.iter().flatten().copied().collect();
+    let tracks = tracks_for(state, &Urls::for_principal(guest), &reached).await?;
+    for (edit, song) in edits.iter_mut().zip(songs) {
+        edit.song = song.and_then(|s| tracks.get(&s)).map(|t| t.title.clone());
+    }
+    Ok(())
+}
+
 /// The playlist's history: every add, removal, move and hand match by a person, newest first, and with `all` its
 /// new names and members
 /// (anyone who can read the playlist).
@@ -535,12 +562,12 @@ pub async fn history(
         None => None,
     };
     let limit = q.limit.unwrap_or(50).clamp(1, 200);
-    let rows = state
-        .svc()
-        .playlists()
-        .playlist_history(me(&auth.principal), id, before, limit + 1, q.all)
-        .await
-        .map_err(service_err)?;
+    let user = me(&auth.principal);
+    let mut rows =
+        state.svc().playlists().playlist_history(user, id, before, limit + 1, q.all).await.map_err(service_err)?;
+    if guest(&auth.principal).is_some() {
+        say_as_found(&state, &auth.principal, id, &mut rows).await?;
+    }
     let more = rows.len() > limit as usize;
     let items = rows.into_iter().take(limit as usize).map(edit_dto).collect::<Result<Vec<_>, _>>()?;
     let next = if more { items.last().map(|e| e.id) } else { None };

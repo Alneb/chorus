@@ -171,6 +171,32 @@ async fn a_guests_own_song_is_followed_through_a_merge() {
     assert_eq!((&likes[0]["title"], &likes[0]["artist"]), (&json!("Karma Police"), &json!("Radiohead")));
 }
 
+/// What was done to a guest's playlist is told in the names they know, whatever the library calls the songs.
+#[tokio::test]
+async fn a_playlists_history_names_songs_as_the_guest_found_them() {
+    let w = World::new().await;
+    let track = w.open(&w.guest, "Archangel").await;
+    let other = w.open(&w.guest, "Karma Police").await;
+    let corrected = format!("/api/library/recordings/{}", track["recording"].as_str().unwrap());
+    w.ok(&w.owner, "PATCH", &corrected, Some(json!({"title": "What the owner calls it"}))).await;
+
+    let mine = w.ok(&w.guest, "POST", "/api/playlists", Some(json!({"name": "Mine"}))).await;
+    let mine = format!("/api/playlists/{}", mine["id"].as_str().unwrap());
+    let both = json!({"recordings": [track["recording"], other["recording"]]});
+    w.ok(&w.guest, "POST", &format!("{mine}/entries"), Some(both)).await;
+    let first = w.ok(&w.guest, "GET", &mine, None).await["entries"][0]["id"].clone();
+    w.ok(&w.guest, "POST", &format!("{mine}/entries/move"), Some(json!({"entry": first}))).await;
+    let said = async || {
+        let history = w.ok(&w.guest, "GET", &format!("{mine}/history"), None).await;
+        let items = history["items"].as_array().unwrap().clone();
+        items.iter().map(|e| (e["op"].clone(), e["song"].clone())).collect::<Vec<_>>()
+    };
+    let found = json!("Archangel");
+    assert_eq!(said().await, [(json!("moved"), found.clone()), (json!("added"), found.clone())]);
+    w.ok(&w.guest, "POST", &format!("{mine}/entries/remove"), Some(json!({"entries": [first]}))).await;
+    assert_eq!(said().await[0], (json!("removed"), found));
+}
+
 /// A song that is here since somebody played it plays for a guest without saying so, or since when.
 #[tokio::test]
 async fn a_stream_does_not_say_when_it_came_here() {
