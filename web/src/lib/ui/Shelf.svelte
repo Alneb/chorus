@@ -17,12 +17,16 @@
     more?: readonly FoundCard[];
   }
   const { title, note = "", albums, under, act, more = [] }: Props = $props();
+  /** Other albums are shown from the first one on. */
+  let row: HTMLElement | undefined = $state();
+  const first = $derived(albums[0]?.id);
+  $effect(() => { if (first !== undefined && row !== undefined) row.scrollLeft = 0; });
 </script>
 
 {#if albums.length + more.length > 0}
   <section>
     <h2>{title} {#if note !== ""}<small>{note}</small>{/if} {@render act?.()}</h2>
-    <div class="shelf">
+    <div class="shelf" bind:this={row}>
       {#each albums as a, i (a.id)}<AlbumCard album={a} note={under?.(i)} owned={more.length > 0} />{/each}
       {#each more as c (href(c.to))}<FoundOne card={c} />{/each}
     </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { MediaQuery } from "svelte/reactivity";
-  import { albumShelf, everything, heardAlbums, learn, monthsSongs } from "../lib/data";
+  import { api } from "../lib/api/client";
+  import { albumShelf, everything, heardAlbums, learn, monthsSongs, must, type Album } from "../lib/data";
   import { ago, count } from "../lib/format";
   import { missed, week } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
@@ -36,6 +37,12 @@
 
   async function mix(): Promise<void> {
     player.play({ kind: "mix" }, await everything());
+  }
+
+  /** Asked for in place of the first ones picked. */
+  let others: Album[] | undefined = $state.raw();
+  async function pickOthers(): Promise<void> {
+    others = must(await api.GET("/api/library/albums", { params: { query: { order: "random", limit: 24 } } })).items;
   }
 
   function onRepeat(songs: Awaited<ReturnType<typeof monthsSongs>>, from = 0): void {
@@ -119,7 +126,11 @@
   {#snippet children(albums)}<Shelf title="Newly added" {albums} />{/snippet}
 </Load>
 <Load extra load={() => albumShelf("random")}>
-  {#snippet children(albums)}<Shelf title="Picked at random" note="from your library" {albums} />{/snippet}
+  {#snippet children(albums)}
+    {@const picked = others ?? albums}
+    {#snippet act()}<button type="button" class="these" onclick={() => { notices.attempt(pickOthers()); }}>Others</button>{/snippet}
+    <Shelf title="Picked at random" note="from your library" albums={picked} {act} />
+  {/snippet}
 </Load>
 
 <style>
