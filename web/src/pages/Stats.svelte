@@ -62,7 +62,7 @@
   {#each TIMES as [d, name] (name)}<button type="button" class="quiet small" aria-pressed={days === d} onclick={() => { days = d; }}>{name}</button>{/each}
   <a class="quiet small recap" href="/recap">Your {String(new Date().getFullYear())}</a>
 </div>
-  <Load on={changes.history} load={of(days)}>
+  <Load waiting="Loading…" on={changes.history} load={of(days)}>
     {#snippet children(s)}
       {#if s.listens === 0}<p class="empty">Nothing was played then.</p>{:else}
       <dl>

@@ -88,7 +88,7 @@
 
 <PageHead title="Downloads" />
 <DownloadTabs />
-<Load on={key} {load}>
+<Load waiting="Loading…" on={key} {load}>
   {#snippet children(all)}
     {@const done = all.items.filter((d) => d.state === "done")}
     {@const now = live.connected ? downloading.now : (all.now ?? undefined)}

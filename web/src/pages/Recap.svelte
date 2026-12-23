@@ -67,7 +67,7 @@
   </div>
 </header>
 
-<Load on={changes.history} load={load(time)}>
+<Load waiting="Loading…" on={changes.history} load={load(time)}>
   {#snippet children(r)}
     {#if r.stats.listens === 0}
       <p class="soft none">Nothing was played in {called(time)}.</p>

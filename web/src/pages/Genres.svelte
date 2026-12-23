@@ -23,7 +23,7 @@
 </script>
 
 <LibraryHead page={what}><FindBox bind:words={typed} {what} /><SortBy view={what} /></LibraryHead>
-<Load on={changes.library} load={rows}>
+<Load waiting="Loading…" on={changes.library} load={rows}>
   {#snippet children(all)}
     {@const shown = sorts.arrange(what, all.filter((g) => says(typed, g.name)), (g) => ({ title: g.name, songs: g.songs }))}
     <ul class:capital={what === "genres"}>

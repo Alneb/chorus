@@ -38,7 +38,7 @@
   <OwnedOnly />
   <SortBy view="loved" />
 </LibraryHead>
-<Load on={changes.library} load={loved}>
+<Load waiting="Loading…" on={changes.library} load={loved}>
   {#snippet children({ tracks: all, named })}
     {@const every = sorts.arrange("loved", only ? all.filter((t) => streams(t) === undefined) : all, songKeys)}
     {@const tracks = finding ? every.filter((t) => hasWords(words, t)) : every}

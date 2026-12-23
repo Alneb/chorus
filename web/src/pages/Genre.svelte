@@ -80,7 +80,7 @@
   {@const { id } = of}
   <Load load={() => albums(id)}>{#snippet children(all)}<Shelf title="Albums" albums={all} />{/snippet}</Load>
 {/if}
-<Load load={more}>
+<Load waiting="Loading…" load={more}>
   <SongTable {tracks} more={() => { notices.attempt(more()); }} play={(i) => { notices.attempt(playFrom(i)); }} />
 </Load>
 

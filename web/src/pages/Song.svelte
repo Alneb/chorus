@@ -45,7 +45,7 @@
   }
 </script>
 
-<Load on={changes.library} {load}>
+<Load waiting="Loading…" on={changes.library} {load}>
   {#snippet children({ r, plays, others })}
     {@const first = r.appearances[0]}
     {@const song = r.versions?.find((v) => v.is_song)}
