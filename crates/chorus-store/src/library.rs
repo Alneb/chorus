@@ -826,12 +826,24 @@ impl WriteTx {
         credit: i64,
         duration: Option<DurationMs>,
     ) -> Result<Id<Recording>> {
+        match self.find_recording(t).await? {
+            Some(id) => {
+                let mbid = t.recording_mbid.map(|m| m.to_string());
+                self.add_recording_ids(id, mbid.as_deref(), &t.isrcs).await?;
+                Ok(Id::from_raw(id))
+            }
+            None => self.new_recording(t, credit, duration).await,
+        }
+    }
+
+    /// The recording these facts name, if it is here.
+    pub(crate) async fn find_recording(&mut self, t: &TagFacts) -> Result<Option<i64>> {
         let mbid = t.recording_mbid.map(|m| m.to_string());
         let key = recording_key(t);
         let isrcs = serde_json::to_string(&t.isrcs.iter().map(Isrc::as_str).collect::<Vec<_>>()).unwrap_or_default();
         // MBID, then ISRC (one-way: the same ISRC is the same recording, unless MusicBrainz says
         // otherwise), then the tag key, including keys of recordings merged into another.
-        let found = sqlx::query_scalar!(
+        Ok(sqlx::query_scalar!(
             r#"SELECT id AS "id!: i64" FROM (
                  SELECT id, 0 AS rank FROM recording WHERE mbid = ?
                  UNION ALL
@@ -856,45 +868,49 @@ impl WriteTx {
             mbid
         )
         .fetch_optional(self.conn())
+        .await?)
+    }
+
+    pub(crate) async fn new_recording(
+        &mut self,
+        t: &TagFacts,
+        credit: i64,
+        duration: Option<DurationMs>,
+    ) -> Result<Id<Recording>> {
+        let (mbid, key) = (t.recording_mbid.map(|m| m.to_string()), recording_key(t));
+        let now = self.now().0;
+        let isrc = t.isrcs.first().map(Isrc::as_str);
+        let dur = duration.map(|d| u64_to_i64(d.0));
+        let version = Title::parse(&t.title).version().as_str();
+        let uuid = public_id();
+        let id = sqlx::query_scalar!(
+            r#"INSERT INTO recording (uuid, mbid, credit_id, isrc, duration_ms, version, tag_key, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            uuid,
+            mbid,
+            credit,
+            isrc,
+            dur,
+            version,
+            key,
+            now
+        )
+        .fetch_one(self.conn())
         .await?;
-        let id = if let Some(id) = found {
-            id
-        } else {
-            let now = self.now().0;
-            let isrc = t.isrcs.first().map(Isrc::as_str);
-            let dur = duration.map(|d| u64_to_i64(d.0));
-            let version = Title::parse(&t.title).version().as_str();
-            let uuid = public_id();
-            let id = sqlx::query_scalar!(
-                r#"INSERT INTO recording (uuid, mbid, credit_id, isrc, duration_ms, version, tag_key, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
-                uuid,
-                mbid,
-                credit,
-                isrc,
-                dur,
-                version,
-                key,
-                now
-            )
-            .fetch_one(self.conn())
-            .await?;
-            let id = self.own_id("recording", id).await?;
-            let source = t.edition.album_from.name_source().as_str();
-            let title_key = chorus_domain::matching::title_key(&t.title);
-            sqlx::query!(
-                "INSERT OR IGNORE INTO recording_alias (recording_id, text, source, is_primary, title_key)
-                 VALUES (?, ?, ?, 1, ?)",
-                id,
-                t.title,
-                source,
-                title_key
-            )
-            .execute(self.conn())
-            .await?;
-            self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
-            id
-        };
+        let id = self.own_id("recording", id).await?;
+        let source = t.edition.album_from.name_source().as_str();
+        let title_key = chorus_domain::matching::title_key(&t.title);
+        sqlx::query!(
+            "INSERT OR IGNORE INTO recording_alias (recording_id, text, source, is_primary, title_key)
+             VALUES (?, ?, ?, 1, ?)",
+            id,
+            t.title,
+            source,
+            title_key
+        )
+        .execute(self.conn())
+        .await?;
+        self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
         self.add_recording_ids(id, mbid.as_deref(), &t.isrcs).await?;
         Ok(Id::from_raw(id))
     }

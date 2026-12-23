@@ -229,3 +229,24 @@ async fn a_doubtful_match_is_its_own_song_with_a_question() {
     let live = take(&store, &hit("tIOBLlehkpA", "Burial", "Archangel (Live)", 200_000)).await;
     assert!(live.placed == Placed::New && live.recording != m.recording);
 }
+
+/// Two uploads that name no album were one song by their name alone, a three-minute song and its live
+/// version of eight.
+#[tokio::test]
+async fn uploads_of_one_name_and_another_length_are_two_songs() {
+    let (store, _dir) = store().await;
+    let upload = |id: &str, ms: u64| NewStream { album: None, year: None, ..hit(id, "Los Faroles", "Marea", ms) };
+    let short = take(&store, &upload("4IJI6soiQhI", 201_000)).await;
+    let long = take(&store, &upload("aIOBLlehkpA", 480_000)).await;
+    assert_ne!((short.recording, short.track), (long.recording, long.track));
+    assert_eq!(long.placed, Placed::New);
+    // A third goes to the one of its length, and one of no known length to the one there is.
+    assert_eq!(take(&store, &upload("bIOBLlehkpA", 481_000)).await.recording, long.recording);
+    let unknown = NewStream { duration: None, ..upload("cIOBLlehkpA", 0) };
+    assert!([short.recording, long.recording].contains(&take(&store, &unknown).await.recording));
+    // Read again under its own name, each stays.
+    let mut tx = store.write().await.unwrap();
+    assert_eq!(tx.replace_stream(&upload("4IJI6soiQhI", 201_000)).await.unwrap(), None);
+    assert_eq!(tx.replace_stream(&upload("aIOBLlehkpA", 480_000)).await.unwrap(), None);
+    tx.commit().await.unwrap();
+}

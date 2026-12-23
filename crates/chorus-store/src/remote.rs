@@ -16,7 +16,7 @@ use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::{Copy, Recording, Release, Track};
 use chorus_domain::guests::Guests;
 use chorus_domain::id::Id;
-use chorus_domain::identity::{AlbumSays, HeardOn, Placement, RecordingFacts, Verdict};
+use chorus_domain::identity::{AlbumSays, HeardOn, Placement, REVIEW_LENGTH_MS, RecordingFacts, Verdict};
 use chorus_domain::key::NameKey;
 use chorus_domain::matching::title_key;
 use chorus_domain::release::{PartialDate, PrimaryType};
@@ -25,7 +25,7 @@ use chorus_domain::time::DurationMs;
 use chorus_domain::title::{Title, album_key, mentions_remaster};
 use chorus_domain::upload;
 
-use crate::library::{EditionFacts, TagArtist, TagFacts, public_id, release_key};
+use crate::library::{EditionFacts, TagArtist, TagFacts, public_id, recording_key, release_key};
 use crate::merge::{Actor, Decision, MergeKind};
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -169,7 +169,14 @@ impl WriteTx {
             (Id::from_raw(id), Placed::Attached)
         } else {
             let credit = self.credit_for(&facts.artists, &artists).await?;
-            (self.resolve_recording(&facts, credit, s.duration).await?, Placed::New)
+            let recording = match but {
+                Some(own) if self.goes_by(own, &facts).await? => own,
+                _ if s.album.is_none() && self.another_of_the_name(&facts, s.duration).await? => {
+                    self.new_recording(&facts, credit, s.duration).await?
+                }
+                _ => self.resolve_recording(&facts, credit, s.duration).await?,
+            };
+            (recording, Placed::New)
         };
         let track = if let Some(track) = self.track_of(recording).await? {
             let track = self.onto_listed(s, Id::from_raw(track), true, listed).await?;
@@ -352,6 +359,26 @@ impl WriteTx {
             self.record(Change::Release { id: release, op: Op::Upsert });
         }
         Ok(())
+    }
+
+    /// Whether this recording has the very name these facts give.
+    async fn goes_by(&mut self, recording: Id<Recording>, t: &TagFacts) -> Result<bool> {
+        Ok(sqlx::query_scalar("SELECT ifnull(tag_key = ?, 0) FROM recording WHERE id = ?")
+            .bind(recording_key(t))
+            .bind(recording.raw())
+            .fetch_one(self.conn())
+            .await?)
+    }
+
+    /// Whether the song kept under this name is of another length: two uploads of one name, one much longer,
+    /// are two songs, though nothing else tells them apart.
+    async fn another_of_the_name(&mut self, t: &TagFacts, length: Option<DurationMs>) -> Result<bool> {
+        let (Some(id), Some(length)) = (self.find_recording(t).await?, length) else { return Ok(false) };
+        let kept: Option<i64> = sqlx::query_scalar("SELECT duration_ms FROM recording WHERE id = ?")
+            .bind(id)
+            .fetch_one(self.conn())
+            .await?;
+        Ok(kept.and_then(|k| u64::try_from(k).ok()).is_some_and(|k| k.abs_diff(length.0) > REVIEW_LENGTH_MS))
     }
 
     /// Recordings of the same artists with the same title that may be this stream.

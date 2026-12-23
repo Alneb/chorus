@@ -133,6 +133,6 @@ The owned library is never matched to MusicBrainz: the scanner keeps the MBIDs a
 already carry, and the MusicBrainz client only looks up listens the library can't link
 (SCROBBLES.md). Matching releases, recordings and artists of the library itself is [G-235].
 
-## Gap found 2026-12-23
-Two uploads of one artist and title that name no album are filed as one song, however much their lengths
-differ: the second is judged another song and then found by its key all the same [G-479].
+## Uploads that name no album
+Two uploads of one artist and title that name no album are one song while their lengths are within the
+review length, and two songs beyond it. One whose length isn't known goes to the song there is [G-479].
