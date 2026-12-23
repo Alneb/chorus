@@ -36,7 +36,9 @@ pub fn open(source: &Source, overtaken: Overtaken) -> Result<TrackDecoder, Decod
             let away: Overtaken = Arc::new(move || begun.load(Ordering::Acquire) && overtaken());
             let ahead = Ahead::new(http, away).map_err(|e| DecodeError::Open(e.to_string()))?;
             let window = ahead.opened();
-            let decoder = TrackDecoder::open(Box::new(ahead), ext.as_deref())?;
+            let held = ahead.held();
+            let mut decoder = TrackDecoder::open(Box::new(ahead), ext.as_deref())?;
+            decoder.held = Some(held);
             window.tell(decoder.seconds());
             opened.store(true, Ordering::Release);
             Ok(decoder)
@@ -56,6 +58,9 @@ fn extension_of(url: &str) -> Option<String> {
 const FRUITLESS: u32 = 3;
 /// Between those tries, longer each time: a phone changes networks in a second or two.
 const PAUSE: Duration = Duration::from_millis(400);
+
+/// An address that answers so won't change its mind: YouTube's belong to the network that asked for them.
+const REFUSED: [StatusCode; 3] = [StatusCode::FORBIDDEN, StatusCode::NOT_FOUND, StatusCode::GONE];
 
 /// An unused connection is kept this long: a song's end and the next one's start, not a change of network.
 const IDLE: Duration = Duration::from_secs(15);
@@ -151,13 +156,14 @@ impl HttpSource {
         let status = resp.status();
         // A whole file where its middle was asked for would be read as that middle.
         let there = if from == 0 { status.is_success() } else { status == StatusCode::PARTIAL_CONTENT };
-        if there { Ok(resp) } else { Err(io::Error::other(format!("HTTP {status}"))) }
+        let kind = if REFUSED.contains(&status) { io::ErrorKind::PermissionDenied } else { io::ErrorKind::Other };
+        if there { Ok(resp) } else { Err(io::Error::new(kind, format!("HTTP {status}"))) }
     }
 
     /// Read on from the spare, when it is the same file (a byte here is the same byte there).
     fn take_spare(&mut self) -> bool {
         let Some(spare) = self.spare.take() else { return false };
-        if let Some(Hears(tell)) = &self.hears {
+        if let Some(Hears(tell)) = self.hears.take() {
             tell(false);
         }
         match Self::open(&spare) {
@@ -173,6 +179,8 @@ impl HttpSource {
             }
             Err(e) => {
                 tracing::warn!(error = %e, "a stream broke off, and the server's doesn't open");
+                // Without a network neither does.
+                self.spare = Some(spare);
                 false
             }
         }
@@ -224,7 +232,8 @@ impl Read for HttpSource {
             if fruitless == 1 && out.is_ok() {
                 continue;
             }
-            if fruitless >= FRUITLESS {
+            let refused = out.as_ref().is_err_and(|e| e.kind() == io::ErrorKind::PermissionDenied);
+            if refused || fruitless >= FRUITLESS {
                 if self.take_spare() {
                     fruitless = 0;
                     continue;

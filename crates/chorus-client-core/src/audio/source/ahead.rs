@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use symphonia::core::io::MediaSource;
 
+use super::super::sound::Held;
 use super::{GIVEN_UP, HttpSource, Overtaken, nothing_left};
 
 const NO_RANGE: &str = "the server doesn't support Range";
@@ -77,9 +78,15 @@ struct Window {
     alive: bool,
     /// The same stream without its connection, to read on from elsewhere.
     like: HttpSource,
+    held: Held,
 }
 
 impl Window {
+    fn tell_held(&self) {
+        let part = self.like.len.filter(|l| *l > 0).map_or(0, |len| self.read_at.min(len) * 1_000 / len);
+        self.held.store(u32::try_from(part).unwrap_or(0), Ordering::Relaxed);
+    }
+
     fn left(&self) -> u64 {
         self.read_at.saturating_sub(self.pos)
     }
@@ -115,6 +122,7 @@ impl Window {
             self.read_at += now.len() as u64;
             bytes = rest;
         }
+        self.tell_held();
         let keep = self.pos.saturating_sub(BEHIND);
         while self.pieces.front().is_some_and(|p| end(p) <= keep) {
             self.pieces.pop_front();
@@ -262,6 +270,7 @@ impl Ahead {
             turn: 0,
             alive: false,
             like: source.again(),
+            held: Held::default(),
         };
         let mut ahead = Self {
             overtaken,
@@ -273,6 +282,11 @@ impl Ahead {
         };
         ahead.start(source)?;
         Ok(ahead)
+    }
+
+    /// Goes on telling how far it is read.
+    pub(super) fn held(&self) -> Held {
+        self.shared.lock().held.clone()
     }
 
     pub(super) fn opened(&self) -> Opened {
@@ -288,6 +302,7 @@ impl Ahead {
         w.turn += 1;
         w.pieces.clear();
         w.read_at = source.pos;
+        w.tell_held();
         w.rests = None;
         w.ended = false;
         w.failed = None;
@@ -476,6 +491,8 @@ mod tests {
             assert_eq!(part(&mut src, 0, 600_000), whole[..600_000]);
             soon("two minutes are held", || rests(&src) && held(&src) > 3 * MB as u64);
             let full = held(&src);
+            let told = src.held().load(Ordering::Relaxed);
+            assert_eq!(u64::from(told), full * 1_000 / (8 * MB as u64));
             assert!(full < 600_000 + 4 * MB as u64 + PIECE as u64);
             // A little further it still rests; past the half it reads on.
             assert_eq!(part(&mut src, 600_000, MB), whole[600_000..600_000 + MB]);

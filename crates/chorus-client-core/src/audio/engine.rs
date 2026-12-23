@@ -422,12 +422,16 @@ struct Worker {
     stretch: Stretch,
     /// The described loads still in use (the current one, the preload).
     sounds: Vec<(LoadId, TrackSound)>,
+    /// Where it is told how much of a stream is held, and for which load that was said last.
+    sound: Sound,
+    told: Option<LoadId>,
 }
 
 impl Worker {
     fn run(mut self) {
         loop {
             self.forward_notes();
+            self.tell_held();
             let decoding = self.current.as_ref().is_some_and(|t| !t.done);
             let busy = (decoding || self.staged_from < self.staged.len())
                 && self.samples.slots() > 0
@@ -450,6 +454,14 @@ impl Worker {
                 }
                 None => {}
             }
+        }
+    }
+
+    fn tell_held(&mut self) {
+        let heard = self.previous.as_ref().or(self.current.as_ref());
+        if self.told != heard.map(|t| t.load) {
+            self.told = heard.map(|t| t.load);
+            self.sound.hold(heard.and_then(|t| t.decoder.held.clone()));
         }
     }
 
@@ -812,6 +824,8 @@ pub(crate) fn engine(spec: Spec) -> (Engine, Renderer, UnboundedReceiver<Backend
         chain: Chain::new(sound.clone(), spec.rate, spec.channels),
         stretch: Stretch::new(spec.rate, spec.channels),
         sounds: Vec::new(),
+        sound: sound.clone(),
+        told: None,
     };
     let handle = std::thread::Builder::new().name("chorus-audio-decode".into()).spawn(move || worker.run()).ok();
     if handle.is_none() {

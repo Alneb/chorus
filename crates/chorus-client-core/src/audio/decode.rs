@@ -20,6 +20,8 @@ use symphonia::core::io::{MediaSource, MediaSourceStream, MediaSourceStreamOptio
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{Duration, Time, TimeBase, Timestamp};
 
+use super::sound::Held;
+
 /// Why a track can't be (or stopped being) decoded. The message is for logs and the UI.
 #[derive(Debug, thiserror::Error)]
 pub enum DecodeError {
@@ -75,6 +77,8 @@ pub struct TrackDecoder {
     /// 0.038, 120 ms 0.012 (as good as an unseeked start), 200 ms 0.005. 200 ms costs ~1 ms of CPU.
     preroll_ms: u64,
     buf: Vec<f32>,
+    /// How much of a stream is read ahead; none of a file.
+    pub(super) held: Option<Held>,
 }
 
 impl std::fmt::Debug for TrackDecoder {
@@ -133,6 +137,7 @@ impl TrackDecoder {
             pts_offset,
             preroll_ms,
             buf: Vec::new(),
+            held: None,
         })
     }
 

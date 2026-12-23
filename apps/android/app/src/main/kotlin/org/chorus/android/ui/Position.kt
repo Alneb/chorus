@@ -74,6 +74,8 @@ fun PositionBar(heard: Heard, song: Song) {
   val now = position(heard)
   // None for a stream: a plain bar then. Never the song's before it, while the server is asked or can't be.
   val levels = key(song.id) { asked<ByteArray?>(song.id, null) { core.waveform(song.id) } }?.takeIf { it.isNotEmpty() }
+  // How much of a stream is here already. What another device plays isn't held here.
+  val here = if (heard.player.on == null && levels == null) remember(now) { core.held() } else null
   // While a finger is on it, and until the core says it is there.
   var held by remember(song.id) { mutableStateOf<Float?>(null) }
   // The song may end under the finger: the next one's bar starts untouched, and is not moved by that finger.
@@ -120,6 +122,7 @@ fun PositionBar(heard: Heard, song: Song) {
     val thick = if (touched) 7.dp.toPx() else 4.dp.toPx()
     val top = (size.height - thick) / 2
     drawRoundRect(colours.line, Offset(0f, top), Size(size.width, thick), CornerRadius(thick))
+    if (here != null && here > part) drawRoundRect(colours.rest, Offset(0f, top), Size(size.width * here, thick), CornerRadius(thick))
     drawRoundRect(colours.accent, Offset(0f, top), Size(size.width * part, thick), CornerRadius(thick))
     drawCircle(colours.accent, if (touched) 10.dp.toPx() else 6.dp.toPx(), Offset(size.width * part, size.height / 2))
   }

@@ -150,7 +150,11 @@ struct Inner {
     settings: Mutex<SoundSettings>,
     version: AtomicU64,
     tap: Tap,
+    held: Mutex<Option<Held>>,
 }
+
+/// How far a stream is read ahead, in thousandths of its file; 0 while nobody can say.
+pub(super) type Held = Arc<AtomicU32>;
 
 impl Sound {
     pub fn set(&self, settings: SoundSettings) {
@@ -164,6 +168,18 @@ impl Sound {
 
     pub fn tap(&self) -> &Tap {
         &self.0.tap
+    }
+
+    pub(super) fn hold(&self, held: Option<Held>) {
+        *self.0.held.lock().unwrap_or_else(PoisonError::into_inner) = held;
+    }
+
+    /// The part of the song (0 to 1) that is here already, to be drawn beside the position. An estimate where the
+    /// bitrate varies; `None` for a file, and where the server doesn't tell a stream's length.
+    pub fn held(&self) -> Option<f32> {
+        let held = self.0.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let thousandths = u16::try_from(held.as_ref()?.load(Ordering::Relaxed)).ok()?;
+        (thousandths > 0).then(|| f32::from(thousandths) / 1_000.0)
     }
 }
 

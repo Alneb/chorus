@@ -1,6 +1,6 @@
 # Reading ahead: a song goes on when the network doesn't
 
-**Status: steps 1 and 2 of the order below are built (2026-12-23), the rest is planned.** Gap [G-421]. The coordinator's order (2026-12-23): design first, build later.
+**Status: built (2026-12-23) but for the end of step 3.** Gap [G-421]. The coordinator's order (2026-12-23): design first, build later.
 
 ## What is so today
 - A stream is read on a thread of its own into a window of its bytes (`Ahead` in `audio/source/ahead.rs`), and the decoder
@@ -8,8 +8,9 @@
 - A load, a seek or a stop ends a read that waits within 10 ms (`Shared::overtaken` in `audio/engine.rs`).
 - When the network breaks while bytes are held, nobody is told: the reader tries again each time half of what is left has been
   played. Only when the window is empty does the load fail and the player asks for the song once more (`mend`).
-- The spare address is still taken after three tries without a byte (about 1.2 s of pauses, `FRUITLESS`).
-- There is no buffered part to show in a position bar yet.
+- The spare address is taken after three tries without a byte (about 1.2 s of pauses, `FRUITLESS`), at once when the
+  address refuses (403, 404, 410), and it is kept for later when it doesn't open either.
+- `Sound::held` tells which part of the song is here, as a part of its file's bytes; the phone draws it in the plain position bar.
 
 ## What changes
 `audio/source/ahead.rs` stands between `HttpSource` and the decoder: `Ahead`, a `MediaSource` with one thread
@@ -78,8 +79,9 @@ All without a sound card and without waiting: the tests' server (`source.rs`) ge
 ## In which order
 1. **Built.** A read that can be woken: a skip no longer waits for a dead connection.
 2. **Built.** `Ahead` with its window and seeks.
-3. The slower giving up while the window lasts.
-4. `buffered`, and the phone's bar. Closes G-421.
+3. The slower giving up. **Built** while the window lasts. Left: 15 s of tries once it is empty, `Loading` said then,
+   and 5 s held before the music begins again.
+4. **Built.** `Sound::held`, and the phone's bar.
 
 ## Not part of it
 - Keeping the bytes on disk: that is a download (OFFLINE.md).
