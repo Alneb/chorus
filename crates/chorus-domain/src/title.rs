@@ -412,6 +412,16 @@ fn strip_one(s: &str) -> Option<(String, Decoration)> {
                 if depth == 0 {
                     let inner = &s[i + open.len_utf8()..s.len() - close.len_utf8()];
                     let head = s[..i].trim_end();
+                    // "Song (Subtitle - Remastered 2018)" is "Song - Subtitle - Remastered 2018": the subtitle stays.
+                    if let Some((subtitle, mark)) = inner.rsplit_once(" - ")
+                        && !head.is_empty()
+                        && subtitle.chars().any(char::is_alphabetic)
+                        && classify(mark) == Some(Decoration::Remaster)
+                        && classify(subtitle).is_none()
+                    {
+                        let end = i + open.len_utf8() + subtitle.trim_end().len();
+                        return Some((format!("{}{close}", &s[..end]), Decoration::Remaster));
+                    }
                     return (!head.is_empty()).then(|| classify(inner).map(|d| (head.to_owned(), d))).flatten();
                 }
             }
@@ -731,6 +741,15 @@ mod tests {
             album_core("The Jordan Lake Sessions: Volumes 3 and 4", "Chris Thile"),
             "The Jordan Lake Sessions: Volumes 3 and 4"
         );
+    }
+
+    #[test]
+    fn a_subtitle_in_the_remasters_bracket_stays() {
+        let core = |t: &str| Title::parse(t).core_key().into_string();
+        assert_eq!(core("Vuelo (Rumba - Remastered 2018)"), core("Vuelo - Rumba - Remastered 2018"));
+        assert_ne!(core("Vuelo (Rumba - Remastered 2018)"), core("Vuelo"));
+        assert_eq!(core("Vuelo (2014 - Remaster)"), core("Vuelo"));
+        assert_eq!(Title::parse("Vuelo (Live - Remastered 2018)").version(), RecordingVersion::Live);
     }
 
     #[test]
