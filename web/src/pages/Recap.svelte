@@ -37,6 +37,7 @@
   }
 
   const artists = (all: Recap["artists"]): Row[] => all.map((h) => ({ id: h.artist.id, to: href({ page: "artist", id: h.artist.id }), name: h.artist.name, by: count(h.plays, "listen"), cover: h.artist.picture_url }));
+  const years = $derived(yearsSince(first, now));
 </script>
 
 {#snippet chip(label: string, on: boolean, to: Time)}
@@ -57,7 +58,8 @@
 <header>
   <a class="back" href="/stats">Statistics</a>
   <h1>{called(time)}</h1>
-  <div role="group" aria-label="Year">{#each yearsSince(first, now) as y (y)}{@render chip(String(y), y === time.year, { year: y, month: null })}{/each}</div>
+  <!-- One year alone is the title already. -->
+  {#if years.length > 1}<div role="group" aria-label="Year">{#each years as y (y)}{@render chip(String(y), y === time.year, { year: y, month: null })}{/each}</div>{/if}
   <div role="group" aria-label="Month">
     {@render chip("Whole year", time.month === null, { year: time.year, month: null })}
     {#each monthsOf(time.year, now) as m (m)}{@render chip(monthName(m, "short"), m === time.month, { year: time.year, month: m })}{/each}
