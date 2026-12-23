@@ -311,7 +311,11 @@ export interface paths {
          *     route's `GET` and pushed over `/api/events`.
          */
         post: operations["start_scan"];
-        delete?: never;
+        /**
+         * End the running scan: it stops at its next file or batch. What it read stays and nothing is marked missing;
+         *     the next scan goes on from there.
+         */
+        delete: operations["cancel_scan"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3086,7 +3090,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The playlist's history: every add, removal, move and hand match by a person, newest first
+         * The playlist's history: every add, removal, move and hand match by a person, newest first, and with `all` its
+         *     new names and members
          *     (anyone who can read the playlist).
          */
         get: operations["playlist_history"];
@@ -3109,7 +3114,7 @@ export interface paths {
         put?: never;
         /**
          * Take back one edit of the playlist (owner and editors): removed entries come back in their
-         *     places, added ones go, a move or a match is reversed. Refused once undone, or when those
+         *     places, added ones go, a move or a match is reversed, and for the owner a name or a member. Refused once undone, or when those
          *     entries changed since. The answer is the playlist as it is now; the undo is itself an edit.
          */
         post: operations["undo_playlist_edit"];
@@ -6919,9 +6924,11 @@ export interface components {
             unresolved: number;
             updated_at: components["schemas"]["UnixMs"];
         };
-        /** @description One edit in a playlist's history: who changed which entries, and whether it was taken back. */
+        /** @description One edit in a playlist's history: who changed what, and whether it was taken back. */
         PlaylistEditDto: {
+            after?: string | null;
             at: components["schemas"]["UnixMs"];
+            before?: string | null;
             /** @description Who made it; `null` when the account is gone. */
             by?: string | null;
             /**
@@ -6930,6 +6937,7 @@ export interface components {
              */
             entries: number;
             id: components["schemas"]["EventUid"];
+            member?: string | null;
             op: components["schemas"]["PlaylistEditOp"];
             undoes?: components["schemas"]["EventUid"] | null;
             undone_by?: components["schemas"]["EventUid"] | null;
@@ -6938,7 +6946,7 @@ export interface components {
          * @description What a playlist edit did.
          * @enum {string}
          */
-        PlaylistEditOp: "added" | "removed" | "moved" | "matched";
+        PlaylistEditOp: "added" | "removed" | "moved" | "matched" | "renamed" | "member";
         /**
          * Format: uuid
          * @description A PlaylistEntry's public id (a uuid; a merged-away one answers 308 with the survivor).
@@ -7777,9 +7785,14 @@ export interface components {
             version: string;
         };
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "path_rules";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_files" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan" | "stream_cache_gb" | "transcode_cache_mib" | "art_cache_mib" | "scan_every_hours" | "download_dir" | "download_pattern" | "download_format" | "lyrics_lookup" | "path_rules";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
+            /**
+             * Format: int32
+             * @description MiB of covers kept in the sizes they are shown in.
+             */
+            art_cache_mib?: number;
             /**
              * @description The folder songs are downloaded into (absolute, inside a library directory); `null` is the
              *     first library directory.
@@ -7842,10 +7855,20 @@ export interface components {
             playlist_sync_secs: number;
             /**
              * Format: int32
+             * @description Hours after the last scan until the server scans the library by itself (0–8760; 0 never does).
+             */
+            scan_every_hours?: number;
+            /**
+             * Format: int32
              * @description GB of songs played from providers kept on the server (0–100000; 0 keeps none). Songs somebody
              *     loves or has in a playlist are kept besides.
              */
             stream_cache_gb?: number;
+            /**
+             * Format: int32
+             * @description MiB of converted songs kept on the server.
+             */
+            transcode_cache_mib?: number;
         };
         /** @description `GET /api/admin/settings`: the settings in force and their latest changes. */
         ServerSettingsPage: {
@@ -7858,6 +7881,8 @@ export interface components {
          *     unsets the playlist folder.
          */
         ServerSettingsPatch: {
+            /** Format: int32 */
+            art_cache_mib?: number | null;
             /** @description An existing folder inside a library directory; `null` unsets it. */
             download_dir?: string | null;
             download_format?: components["schemas"]["DownloadFormat"] | null;
@@ -7877,7 +7902,11 @@ export interface components {
             /** Format: int32 */
             playlist_sync_secs?: number | null;
             /** Format: int32 */
+            scan_every_hours?: number | null;
+            /** Format: int32 */
             stream_cache_gb?: number | null;
+            /** Format: int32 */
+            transcode_cache_mib?: number | null;
         };
         /**
          * @description The Server page's tabs.
@@ -10371,6 +10400,42 @@ export interface operations {
                 };
             };
             /** @description a scan is already running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancel_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no scan is running (files being moved are not a scan) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17519,6 +17584,8 @@ export interface operations {
                 before?: components["schemas"]["EventUid"];
                 /** @description At most this many (default 50, at most 200). */
                 limit?: number;
+                /** @description New names and members too, not only what happened to the entries (an older app can't read those). */
+                all?: boolean;
             };
             header?: never;
             path: {

@@ -63,6 +63,11 @@ pub fn write(format: Format, doc: &Doc) -> String {
 
 /// Read a playlist; `None` when the bytes aren't this format (an M3U is always readable).
 pub fn read(format: Format, bytes: &[u8]) -> Option<Doc> {
+    // An empty file is one that was cut short (a full disk, a sync tool part-way), not a playlist whose
+    // every song was taken out: M3U8 alone would read as that.
+    if bytes.trim_ascii().is_empty() {
+        return None;
+    }
     match format {
         Format::M3u8 => Some(m3u8::read(&String::from_utf8_lossy(bytes))),
         Format::Xspf => xspf::read(bytes),

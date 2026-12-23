@@ -111,14 +111,25 @@ impl SafeName {
     /// so a shortened name is visibly shortened.
     #[must_use]
     pub fn truncate_utf16(&self, max: usize) -> Self {
-        if self.utf16_len() <= max {
+        self.shorten(max, char::len_utf16)
+    }
+
+    /// The same in UTF-8 bytes, which is how Linux file systems count (255 a name): a name of 90
+    /// kanji is short on a card and too long there.
+    #[must_use]
+    pub fn truncate_utf8(&self, max: usize) -> Self {
+        self.shorten(max, char::len_utf8)
+    }
+
+    fn shorten(&self, max: usize, cost: impl Fn(char) -> usize) -> Self {
+        if self.0.chars().map(&cost).sum::<usize>() <= max {
             return self.clone();
         }
-        let budget = max.saturating_sub(1); // one unit for the ellipsis
+        let budget = max.saturating_sub(cost('…'));
         let mut kept = String::new();
         let mut used = 0usize;
         for c in self.0.chars() {
-            let w = c.len_utf16();
+            let w = cost(c);
             if used + w > budget {
                 break;
             }

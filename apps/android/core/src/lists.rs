@@ -250,13 +250,16 @@ fn edit(e: &PlaylistEditDto) -> Change {
         PlaylistEditOp::Removed => "took out",
         PlaylistEditOp::Moved => "moved",
         PlaylistEditOp::Matched => "matched",
+        PlaylistEditOp::Renamed | PlaylistEditOp::Member => "changed",
     };
+    let did = chorus_client_core::explore::playlist_edit_of_the_list(e)
+        .unwrap_or_else(|| format!("{did} {}", counted(e.entries, "song")));
     let who = e.by.as_deref().unwrap_or("Someone");
     let undoing = if e.undoes.is_some() { ", taking a change back" } else { "" };
     let undone = if e.undone_by.is_some() { " (taken back)" } else { "" };
     Change {
         id: e.id.to_string(),
-        text: format!("{who} {did} {}{undoing}{undone}", counted(e.entries, "song")),
+        text: format!("{who} {did}{undoing}{undone}"),
         at_ms: e.at.0,
         stands: e.undone_by.is_none(),
     }
@@ -281,6 +284,9 @@ mod tests {
             by: Some("alice".into()),
             op: PlaylistEditOp::Added,
             entries: 3,
+            member: None,
+            before: None,
+            after: None,
             undoes: None,
             undone_by: None,
         };

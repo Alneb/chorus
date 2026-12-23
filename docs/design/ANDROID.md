@@ -164,7 +164,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Edit the library (artist, album, edition, song, copy; move a track) | web only: curating the library stays on the web |  |  |
 | Merge and split (songs, editions, albums) | web only: curating the library stays on the web |  |  |
 | Credit rules (how artist credits are split) | web only: curating the library stays on the web |  |  |
-| Library scans (start one, see its progress) | web only: administration stays on the web |  |  |
+| Library scans (start one, see its progress, end it) | web only: administration stays on the web |  |  |
 | Users (create, admin, curator, guest, disable, password, log out) | web only: administration stays on the web |  |  |
 | Every user's devices (admin) | web only: administration stays on the web |  |  |
 | The extractor's automatic updates: status, history, hold, check now (admin) | web only: administration stays on the web |  |  |

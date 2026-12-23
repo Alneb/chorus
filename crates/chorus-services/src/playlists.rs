@@ -110,7 +110,7 @@ impl Playlists<'_> {
         /// What the caller may do with a playlist; `None` if they can't see it.
         fn playlist_access(user: UserId, playlist: PlaylistId) -> Option<Access>;
         /// Entry edits by people, newest first, before the event `before`.
-        fn playlist_history(user: UserId, playlist: PlaylistId, before: Option<i64>, limit: u32) -> Vec<PlaylistEditRow>;
+        fn playlist_history(user: UserId, playlist: PlaylistId, before: Option<i64>, limit: u32, all: bool) -> Vec<PlaylistEditRow>;
         /// Tombstones of deleted imported playlists (so a later import doesn't bring them back).
         fn deleted_imports(owner: UserId) -> Vec<DeletedImport>;
     }

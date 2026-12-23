@@ -1206,6 +1206,53 @@
             "session": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "End the running scan: it stops at its next file or batch. What it read stays and nothing is marked missing;\nthe next scan goes on from there.",
+        "operationId": "cancel_scan",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no scan is running (files being moved are not a scan)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/admin/settings": {
@@ -12515,7 +12562,7 @@
         "tags": [
           "playlists"
         ],
-        "summary": "The playlist's history: every add, removal, move and hand match by a person, newest first\n(anyone who can read the playlist).",
+        "summary": "The playlist's history: every add, removal, move and hand match by a person, newest first, and with `all` its\nnew names and members\n(anyone who can read the playlist).",
         "operationId": "playlist_history",
         "parameters": [
           {
@@ -12544,6 +12591,15 @@
               "type": "integer",
               "format": "int32",
               "minimum": 0
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "description": "New names and members too, not only what happened to the entries (an older app can't read those).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -12593,7 +12649,7 @@
         "tags": [
           "playlists"
         ],
-        "summary": "Take back one edit of the playlist (owner and editors): removed entries come back in their\nplaces, added ones go, a move or a match is reversed. Refused once undone, or when those\nentries changed since. The answer is the playlist as it is now; the undo is itself an edit.",
+        "summary": "Take back one edit of the playlist (owner and editors): removed entries come back in their\nplaces, added ones go, a move or a match is reversed, and for the owner a name or a member. Refused once undone, or when those\nentries changed since. The answer is the playlist as it is now; the undo is itself an edit.",
         "operationId": "undo_playlist_edit",
         "parameters": [
           {
@@ -25794,7 +25850,7 @@
       },
       "PlaylistEditDto": {
         "type": "object",
-        "description": "One edit in a playlist's history: who changed which entries, and whether it was taken back.",
+        "description": "One edit in a playlist's history: who changed what, and whether it was taken back.",
         "required": [
           "id",
           "at",
@@ -25802,8 +25858,20 @@
           "entries"
         ],
         "properties": {
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "at": {
             "$ref": "#/components/schemas/UnixMs"
+          },
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "by": {
             "type": [
@@ -25820,6 +25888,12 @@
           },
           "id": {
             "$ref": "#/components/schemas/EventUid"
+          },
+          "member": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "op": {
             "$ref": "#/components/schemas/PlaylistEditOp"
@@ -25854,7 +25928,9 @@
           "added",
           "removed",
           "moved",
-          "matched"
+          "matched",
+          "renamed",
+          "member"
         ]
       },
       "PlaylistEntryUid": {
@@ -28906,6 +28982,9 @@
           "library_read_only",
           "playlist_import_at_scan",
           "stream_cache_gb",
+          "transcode_cache_mib",
+          "art_cache_mib",
+          "scan_every_hours",
           "download_dir",
           "download_pattern",
           "download_format",
@@ -28923,6 +29002,12 @@
           "playlist_import_at_scan"
         ],
         "properties": {
+          "art_cache_mib": {
+            "type": "integer",
+            "format": "int32",
+            "description": "MiB of covers kept in the sizes they are shown in.",
+            "minimum": 0
+          },
           "download_dir": {
             "type": [
               "string",
@@ -28994,10 +29079,22 @@
             "description": "Seconds between the passes over every playlist file (1–86400), which read outside edits back.",
             "minimum": 0
           },
+          "scan_every_hours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours after the last scan until the server scans the library by itself (0–8760; 0 never does).",
+            "minimum": 0
+          },
           "stream_cache_gb": {
             "type": "integer",
             "format": "int32",
             "description": "GB of songs played from providers kept on the server (0–100000; 0 keeps none). Songs somebody\nloves or has in a playlist are kept besides.",
+            "minimum": 0
+          },
+          "transcode_cache_mib": {
+            "type": "integer",
+            "format": "int32",
+            "description": "MiB of converted songs kept on the server.",
             "minimum": 0
           }
         }
@@ -29026,6 +29123,14 @@
         "type": "object",
         "description": "A change to some server settings: a field left out stays as it is; `playlist_dir: null`\nunsets the playlist folder.",
         "properties": {
+          "art_cache_mib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
           "download_dir": {
             "type": [
               "string",
@@ -29105,7 +29210,23 @@
             "format": "int32",
             "minimum": 0
           },
+          "scan_every_hours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
           "stream_cache_gb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "transcode_cache_mib": {
             "type": [
               "integer",
               "null"

@@ -13,17 +13,19 @@ use crate::support;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chorus_client_core::api::{Failure, MarkOn, QueueEditError, StarOn};
-use chorus_client_core::login::LoginError;
-use chorus_client_core::login::Server as LoginServer;
+use chorus_client_core::login::{LoginError, Poll, Server as LoginServer};
 use chorus_domain::audio::Codec;
+use chorus_domain::curation::Verdict;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::Uid;
 use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
 use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
+use chorus_domain::outbox::Sink;
 use chorus_domain::queue::QueueOp;
 use chorus_domain::smart::SmartRules;
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_store::testutil::{add_file, file};
+use chorus_store::sink_test_support::add_account;
+use chorus_store::testutil::{add_file, artist, file};
 use chorus_wire::curation::LibraryRef;
 use chorus_wire::lyrics::LyricsSayIn;
 use serde::de::DeserializeOwned;
@@ -178,6 +180,19 @@ impl DecodeFailure for LoginError {
     }
 }
 
+async fn call_scans(api: &chorus_client_core::api::Api, seen: &mut Seen) {
+    // The library is so small that a scan may be over before it is cancelled.
+    for _ in 0..200 {
+        seen.note(&api.start_scan().await);
+        let cancelled = api.cancel_scan().await;
+        seen.note(&cancelled);
+        if cancelled.is_ok() {
+            break;
+        }
+    }
+    seen.note(&api.scan_status().await);
+}
+
 /// Call every client-core method once against `server` (answers mostly don't matter: a 403 or
 /// 404 still reached the route); what each call failed with is kept, to find decode failures.
 #[allow(clippy::too_many_lines)] // one call per client method, in one place on purpose
@@ -299,8 +314,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.entity_history(de(json!("recording")), &rec.to_string(), 10).await);
     seen.note(&api.undo_event(fake.cast()).await);
     seen.note(&api.merge(LibraryRef::Recording(rec), LibraryRef::Recording(rec)).await);
-    seen.note(&api.start_scan().await);
-    seen.note(&api.scan_status().await);
+    // Boxed: this function's calls fill a test thread's stack in a debug build.
+    Box::pin(call_scans(&api, &mut seen)).await;
 
     // Personal marks and settings.
     seen.note(&api.set_like(rec, Some(de(json!("love")))).await);
@@ -617,27 +632,69 @@ async fn call_with_more_in_the_library(server: &support::Server) {
     api.transfer_playlist(list, "friend").await.unwrap();
 }
 
+/// What takes an open question in the inbox, or a scrobble account.
+async fn call_with_a_question_and_an_account(server: &support::Server) {
+    let api = server.api();
+    // One song on two albums, a little apart in length: identify isn't sure, so it asks.
+    for (n, album, ms) in [(5, "Hounds of Love", 309_000), (6, "The Whole Story", 313_500)] {
+        let mut f = file(&format!("Sync/Kate Bush/{album}/0{n}.opus"), "Cloudbusting", n, Codec::Opus);
+        f.tags.album = album.into();
+        f.tags.artists = vec![artist("Kate Bush")];
+        f.tags.album_artists = vec![artist("Kate Bush")];
+        f.duration = Some(DurationMs(ms));
+        add_file(&server.store, &f).await;
+    }
+    let mut tx = server.store.write().await.unwrap();
+    assert!(tx.identify().await.unwrap().reviews_opened > 0, "the pair is a question");
+    add_account(&mut tx, server.user, Sink::ListenBrainz).await;
+    tx.commit().await.unwrap();
+
+    let question = api.reviews(None, None, 5, 0).await.unwrap().items[0].id;
+    api.review(question).await.unwrap();
+    api.decide_review(question, Verdict::Reject).await.unwrap();
+
+    let account = api.sinks().await.unwrap().accounts[0].id;
+    api.set_sink_enabled(account, false).await.unwrap();
+    api.set_sink_enabled(account, true).await.unwrap();
+    api.retry_sink(account).await.unwrap();
+}
+
+/// Both sign-ins of a server without an identity provider, up to the new device's key.
+async fn sign_in_to_the_end(server: &support::Server) {
+    let login = LoginServer::new(&server.url).unwrap();
+    let password = "correct horse battery";
+    let phc = chorus_auth::password::hash_password(password).unwrap();
+    let mut tx = server.store.write().await.unwrap();
+    assert!(tx.set_password_hash(server.user, Some(&phc)).await.unwrap());
+    tx.commit().await.unwrap();
+    let new = login.password_token("owner", password, "by password", DeviceKind::ChorusApp, false).await.unwrap();
+    assert_eq!(login.whoami(&new.api_key).await.unwrap(), "owner");
+
+    let started = login.pair_start("by code", DeviceKind::ChorusApp, false).await.unwrap();
+    let browser = reqwest::Client::new()
+        .post(format!("{}/api/auth/device/approve", server.url))
+        .bearer_auth(&server.admin_session)
+        .json(&json!({"user_code": started.user_code}));
+    let approved = browser.send().await.unwrap();
+    assert!(approved.status().is_success(), "{}", approved.text().await.unwrap());
+    let Poll::Done(new) = login.pair_poll(&started.device_code).await.unwrap() else {
+        panic!("the browser approved the pairing");
+    };
+    assert_eq!(login.whoami(&new.api_key).await.unwrap(), "owner");
+}
+
 /// Operations with a JSON success body that the sweep reaches but never gets a 2xx from (fake
 /// ids, refused tokens), and why. Their decoding is tested where the feature is, if anywhere.
 /// Each is a gap in the check, not a decision: shrink it as fixtures grow. A stale entry (the sweep now gets a 2xx, or the operation is gone)
 /// fails, as in [`EXEMPT`].
 const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
     ("admin_extractor_hold", "the test server runs no extractor updater (409)"),
-    // Logins that complete need a browser approval, a password or an identity provider.
-    ("device_token", "a completed pairing needs a browser approval"),
-    ("token", "a password login needs the account password (session.rs logs in another way)"),
     ("oidc_device_exchange", "needs an identity provider"),
-    // The fixture holds none of what these act on.
     ("undo_tag_write", "the fixture's songs are only rows: nothing is written, so nothing is taken back"),
-    ("get_review", "the fixture's inbox is empty"),
-    ("decide_review", "the fixture's inbox is empty"),
     // Scrobble accounts need a real ListenBrainz or Last.fm handshake (tests/admin.rs mocks none).
     ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),
     ("sink_lastfm_start", "needs the installation's Last.fm key"),
     ("sink_lastfm_finish", "needs a Last.fm handshake"),
-    ("sink_enable", "needs a scrobble account"),
-    ("sink_disable", "needs a scrobble account"),
-    ("sink_retry", "needs a scrobble account"),
 ];
 
 /// API ↔ client decoding (G-077): every 2xx body the server sends
@@ -654,6 +711,8 @@ async fn every_2xx_answer_decodes_in_client_core() {
     let mut seen = call_every_method(&server).await;
     seen.calls += changes.calls;
     call_with_more_in_the_library(&server).await;
+    call_with_a_question_and_an_account(&server).await;
+    sign_in_to_the_end(&server).await;
     assert!(seen.calls > 100, "the sweep ran ({} calls)", seen.calls);
     assert!(seen.undecodable.is_empty(), "2xx answers client-core could not decode: {:#?}", seen.undecodable);
 

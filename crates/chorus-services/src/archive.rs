@@ -23,6 +23,8 @@ const PIECE: usize = 256 * 1024;
 const WAITING: usize = 4;
 /// A song's name without its ending, in UTF-16 units.
 const LONGEST: usize = 100;
+/// The same in bytes, as Linux counts a name (255 with its ending): 100 kanji are 300.
+const LONGEST_UTF8: usize = 225;
 
 /// How the songs are numbered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,7 +52,7 @@ impl Archive {
         rows: &[TrackRow],
         numbers: Numbers,
     ) -> Result<Self, StoreError> {
-        let name = SafeName::component(title).as_str().to_owned();
+        let name = SafeName::component(title).truncate_utf8(LONGEST_UTF8).as_str().to_owned();
         let discs = rows.iter().filter_map(|r| r.disc).max().unwrap_or(1);
         let width = rows.len().to_string().len().max(2);
         let (mut songs, mut taken) = (Vec::with_capacity(rows.len()), HashSet::new());
@@ -108,7 +110,7 @@ fn free(taken: &mut HashSet<String>, name: &str, ending: &str) -> String {
     loop {
         let tail = if tries == 1 { ending.to_owned() } else { format!(" ({tries}){ending}") };
         // Shortened before the end is put on: that is what tells two long names apart.
-        let start = SafeName::component(name).visible().truncate_utf16(LONGEST);
+        let start = SafeName::component(name).visible().truncate_utf16(LONGEST).truncate_utf8(LONGEST_UTF8);
         let safe = SafeName::component(&format!("{}{tail}", start.as_str())).as_str().to_owned();
         if taken.insert(safe.to_lowercase()) {
             return safe;
@@ -230,6 +232,10 @@ mod tests {
     #[test]
     fn two_songs_of_one_name_are_two_files() {
         let mut names = HashSet::new();
+        for nth in ["", " (2)"] {
+            let kanji = free(&mut names, &"夜".repeat(100), ".flac");
+            assert!(kanji.len() <= 255 && kanji.ends_with(&format!("…{nth}.flac")), "{kanji}");
+        }
         assert_eq!(free(&mut names, "01 Intro", ".flac"), "01 Intro.flac");
         assert_eq!(free(&mut names, "01 INTRO", ".flac"), "01 INTRO (2).flac");
         assert!(!free(&mut names, "AC/DC", ".mp3").contains('/'));

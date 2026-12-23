@@ -105,8 +105,8 @@ as missing.
 | system | `getLicense` | built |
 | system | `getOpenSubsonicExtensions` | built |
 | system | `tokenInfo` | built (session 015) [G-242] |
-| transcoding | `getTranscodeDecision` | missing [G-251] |
-| transcoding | `getTranscodeStream` | missing [G-251] |
+| transcoding | `getTranscodeDecision` | built [G-251] |
+| transcoding | `getTranscodeStream` | built [G-251] |
 | user management | `getUser` | built, own user only (session 015) [G-250] |
 | user management | `getUsers` | missing [G-250] |
 | user management | `createUser` | missing [G-250] |

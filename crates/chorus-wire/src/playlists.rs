@@ -373,9 +373,13 @@ pub enum PlaylistEditOp {
     Moved,
     /// An entry matched to a library recording by hand.
     Matched,
+    /// The playlist's name (`before`, `after`). Only told when asked for `all`, as `member`.
+    Renamed,
+    /// What `member` may do (`before`, `after`: a role, or absent for somebody not let in).
+    Member,
 }
 
-/// One edit in a playlist's history: who changed which entries, and whether it was taken back.
+/// One edit in a playlist's history: who changed what, and whether it was taken back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PlaylistEditDto {
@@ -386,6 +390,12 @@ pub struct PlaylistEditDto {
     pub op: PlaylistEditOp,
     /// How many entries it touched.
     pub entries: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
     /// This edit took back that one.
     pub undoes: Option<EventUid>,
     pub undone_by: Option<EventUid>,

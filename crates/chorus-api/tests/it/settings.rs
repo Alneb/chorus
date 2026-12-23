@@ -183,6 +183,29 @@ async fn a_device_key_manages_its_own_stream_quality_only() {
     assert_eq!(w.call(&scrobbler_key, "GET", &tui_uri, None).await.0, StatusCode::FORBIDDEN);
 }
 
+/// The settings of a server nobody changed.
+fn defaults() -> Value {
+    json!({
+        "outbox_interval_secs": 30,
+        "playlist_files": true,
+        "playlist_sync_secs": 60,
+        "playlist_dir": null,
+        "library_read_only": false,
+        "playlist_import_at_scan": true,
+        "stream_cache_gb": 25,
+        "transcode_cache_mib": 2048,
+        "art_cache_mib": 512,
+        "scan_every_hours": 0,
+        "download_dir": null,
+        "download_pattern": null,
+        "download_pattern_default": chorus_domain::download::DEFAULT_PATTERN,
+        "download_format": "original",
+        "lyrics_lookup": true,
+        "path_rules": null,
+        "locked": []
+    })
+}
+
 /// Server settings: admin-only, range-checked, journaled, applied live, undoable once.
 #[tokio::test]
 async fn server_settings_are_admin_journaled_live_and_undoable() {
@@ -200,31 +223,15 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
 
     assert_eq!(w.call(&w.friend, "GET", path, None).await.0, StatusCode::FORBIDDEN);
     let page = w.ok(&w.admin, "GET", path, None).await;
-    assert_eq!(
-        page["settings"],
-        json!({
-            "outbox_interval_secs": 30,
-            "playlist_files": true,
-            "playlist_sync_secs": 60,
-            "playlist_dir": null,
-            "library_read_only": false,
-            "playlist_import_at_scan": true,
-            "stream_cache_gb": 25,
-            "download_dir": null,
-            "download_pattern": null,
-            "download_pattern_default": chorus_domain::download::DEFAULT_PATTERN,
-            "download_format": "original",
-            "lyrics_lookup": true,
-            "path_rules": null,
-            "locked": []
-        }),
-        "defaults"
-    );
+    assert_eq!(page["settings"], defaults(), "defaults");
     assert_eq!(page["history"], json!([]));
 
-    for bad in
-        [json!({"outbox_interval_secs": 0}), json!({"playlist_sync_secs": 100_000}), json!({"playlist_sync_secs": 0})]
-    {
+    for bad in [
+        json!({"outbox_interval_secs": 0}),
+        json!({"playlist_sync_secs": 100_000}),
+        json!({"playlist_sync_secs": 0}),
+        json!({"scan_every_hours": 9000}),
+    ] {
         assert_eq!(w.call(&w.admin, "PATCH", path, Some(bad)).await.0, StatusCode::BAD_REQUEST);
     }
     let page = w.ok(&w.admin, "PATCH", path, Some(json!({"outbox_interval_secs": 5, "playlist_sync_secs": 60}))).await;

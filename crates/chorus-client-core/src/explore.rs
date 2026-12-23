@@ -377,6 +377,23 @@ pub fn member_line(m: &MemberDto) -> String {
     format!("{} · {may}", m.user)
 }
 
+/// What an edit did to the playlist itself: "renamed it to Night"; `None` for one of its entries.
+pub fn playlist_edit_of_the_list(e: &PlaylistEditDto) -> Option<String> {
+    let after = e.after.as_deref();
+    match e.op {
+        PlaylistEditOp::Renamed => Some(format!("renamed it to {}", after.unwrap_or("something else"))),
+        PlaylistEditOp::Member => {
+            let who = e.member.as_deref().unwrap_or("somebody");
+            Some(match after {
+                Some("editor") => format!("let {who} edit it"),
+                Some(_) => format!("let {who} listen to it"),
+                None => format!("took {who} off it"),
+            })
+        }
+        _ => None,
+    }
+}
+
 /// One line of a playlist's history: "2026-12-12 · owner removed 1 song · undone".
 pub fn playlist_edit_line(e: &PlaylistEditDto) -> String {
     let verb = match e.op {
@@ -384,12 +401,14 @@ pub fn playlist_edit_line(e: &PlaylistEditDto) -> String {
         PlaylistEditOp::Removed => "removed",
         PlaylistEditOp::Moved => "moved",
         PlaylistEditOp::Matched => "matched",
+        PlaylistEditOp::Renamed | PlaylistEditOp::Member => "changed",
     };
     let who = e.by.as_deref().unwrap_or("a deleted account");
     let songs = crate::format::plural(usize::try_from(e.entries).unwrap_or(usize::MAX), "song");
+    let did = playlist_edit_of_the_list(e).unwrap_or_else(|| format!("{verb} {songs}"));
     let taking_back = if e.undoes.is_some() { " (taking an edit back)" } else { "" };
     let undone = if e.undone_by.is_some() { " · undone" } else { "" };
-    format!("{} · {who} {verb} {songs}{taking_back}{undone}", e.at.date())
+    format!("{} · {who} {did}{taking_back}{undone}", e.at.date())
 }
 
 pub fn entry_row(e: &EntryDto) -> EntryRow {
@@ -478,12 +497,21 @@ mod tests {
             by: Some("owner".into()),
             op: PlaylistEditOp::Removed,
             entries: 1,
+            member: None,
+            before: None,
+            after: None,
             undoes: None,
             undone_by: Some(chorus_domain::id::Uid::from_u128(2)),
         };
         assert_eq!(playlist_edit_line(&e), "1970-01-01 · owner removed 1 song · undone");
         (e.op, e.entries, e.by, e.undone_by, e.undoes) = (PlaylistEditOp::Added, 2, None, None, Some(e.id));
         assert_eq!(playlist_edit_line(&e), "1970-01-01 · a deleted account added 2 songs (taking an edit back)");
+        (e.op, e.entries, e.undoes, e.after) = (PlaylistEditOp::Renamed, 0, None, Some("Night".into()));
+        assert_eq!(playlist_edit_line(&e), "1970-01-01 · a deleted account renamed it to Night");
+        (e.op, e.member, e.after) = (PlaylistEditOp::Member, Some("friend".into()), Some("editor".into()));
+        assert_eq!(playlist_edit_of_the_list(&e).unwrap(), "let friend edit it");
+        e.after = None;
+        assert_eq!(playlist_edit_of_the_list(&e).unwrap(), "took friend off it");
     }
 
     #[test]

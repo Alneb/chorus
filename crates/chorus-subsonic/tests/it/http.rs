@@ -829,25 +829,36 @@ async fn lyrics_by_song_id_are_structured_and_by_name_plain() {
     let rec = store.tracks_page(1, 0).await.unwrap()[0].recording;
     let versions = [
         Version::from_text("Plain words\nSecond line", LyricsKind::Translation, Language::parse("es")).unwrap(),
-        Version::from_text("[00:01.00]One\n[00:02.50]Two", LyricsKind::Original, None).unwrap(),
+        Version::from_text("[00:01.00]<00:01.00>One <00:01.50>more\n[00:02.50]Two", LyricsKind::Original, None)
+            .unwrap(),
     ];
     let mut tx = store.write().await.unwrap();
     tx.replace_fetched_lyrics(rec, LyricsSource::Lrclib, &versions).await.unwrap();
     tx.commit().await.unwrap();
 
-    let got = json(&app, &by_id).await;
+    // An app that doesn't ask for more gets the words as sung.
+    let plain = json(&app, &by_id).await["lyricsList"]["structuredLyrics"].clone();
+    assert_eq!(
+        (plain.as_array().unwrap().len(), &plain[0]["kind"], &plain[0]["cueLine"]),
+        (1, &json!(null), &json!(null))
+    );
+
+    let got = json(&app, &format!("{by_id}&enhanced=true")).await;
     let list = got["lyricsList"]["structuredLyrics"].as_array().unwrap_or_else(|| panic!("{got}"));
     assert_eq!(list.len(), 2);
     assert_eq!(
         (&list[0]["lang"], &list[0]["synced"], &list[0]["displayTitle"]),
         (&json!("und"), &json!(true), &json!("Odessa"))
     );
-    assert_eq!(list[0]["line"], json!([{ "start": 1000, "value": "One" }, { "start": 2500, "value": "Two" }]));
+    assert_eq!((&list[0]["kind"], &list[1]["kind"]), (&json!("main"), &json!("translation")));
+    let cues = json!([{ "start": 1000, "byteStart": 0, "byteEnd": 3, "value": "One " }, { "start": 1500, "byteStart": 4, "byteEnd": 7, "value": "more" }]);
+    assert_eq!(list[0]["cueLine"], json!([{ "index": 0, "start": 1000, "value": "One more", "cue": cues }]));
+    assert_eq!(list[0]["line"], json!([{ "start": 1000, "value": "One more" }, { "start": 2500, "value": "Two" }]));
     assert_eq!((&list[1]["lang"], &list[1]["synced"]), (&json!("es"), &json!(false)));
     assert_eq!(list[1]["line"][0], json!({ "value": "Plain words" }), "unsynced lines have no start");
 
     let classic = json(&app, &format!("/rest/getLyrics?{auth}&artist=caribou&title=odessa")).await;
-    assert_eq!(classic["lyrics"], json!({ "artist": "Caribou", "title": "Odessa", "value": "One\nTwo" }));
+    assert_eq!(classic["lyrics"], json!({ "artist": "Caribou", "title": "Odessa", "value": "One more\nTwo" }));
     let unknown = format!("/rest/getLyricsBySongId?{auth}&id=tr-0190f3a4-7b2c-7d3e-8f40-123456789abc");
     assert_eq!(json(&app, &unknown).await["error"]["code"], 70, "an unknown song is not found");
 }
@@ -875,4 +886,52 @@ async fn album_info_names_pictures_an_app_can_fetch() {
             assert!(url.contains("&sig=") && !url.contains("apiKey"), "signed, and no key in it: {url}");
         }
     }
+}
+
+/// [`json`] of a POST with a JSON body.
+async fn post(app: &axum::Router, uri: &str, body: &str) -> Value {
+    let req = Request::post(uri).header(header::CONTENT_TYPE, "application/json").body(Body::from(body.to_owned()));
+    let resp = app.clone().oneshot(req.unwrap()).await.unwrap();
+    let v: Value = serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    v["subsonic-response"].clone()
+}
+
+#[tokio::test]
+async fn an_app_that_says_what_it_plays_is_told_how_the_song_comes() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let (song, album, _) = ids(&app, &auth).await;
+    let extensions = json(&app, "/rest/getOpenSubsonicExtensions?f=json").await;
+    assert!(extensions.to_string().contains("\"transcoding\""));
+
+    let ask = format!("/rest/getTranscodeDecision?{auth}&mediaType=song&mediaId={song}");
+    let mp3_only = r#"{"name": "Radio", "platform": "x", "maxTranscodingAudioBitrate": 96000,
+        "directPlayProfiles": [{"containers": ["mp3"], "audioCodecs": ["mp3"], "protocols": ["http"]}],
+        "transcodingProfiles": [{"container": "mp3", "audioCodec": "mp3", "protocol": "http"}]}"#;
+    let told = post(&app, &ask, mp3_only).await;
+    let d = &told["transcodeDecision"];
+    assert_eq!((&d["canDirectPlay"], &d["canTranscode"]), (&json!(false), &json!(true)), "{told}");
+    assert_eq!(
+        d["sourceStream"],
+        json!({"protocol": "http", "container": "ogg", "codec": "opus", "audioChannels": 2, "audioBitrate": 160_000, "audioSamplerate": 48_000})
+    );
+    assert_eq!((&d["transcodeParams"], &d["transcodeStream"]["audioBitrate"]), (&json!("mp3-96"), &json!(96_000)));
+
+    // What it was told to ask for is what it gets: an MP3 (ffmpeg then fails on this file, which is no music).
+    let stream = format!("/rest/getTranscodeStream?{auth}&mediaType=song&mediaId={song}&transcodeParams=");
+    let resp = app.clone().oneshot(Request::get(format!("{stream}mp3-96")).body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!((resp.status(), resp.headers()[header::CONTENT_TYPE].to_str().unwrap()), (StatusCode::OK, "audio/mpeg"));
+    // Errors are HTTP statuses there.
+    assert_eq!(get(&app, &format!("{stream}wav-96"), None).await.0, StatusCode::BAD_REQUEST);
+    let no_song = stream.replace(&song, NO_TRACK);
+    assert_eq!(get(&app, &format!("{no_song}mp3-96"), None).await.0, StatusCode::NOT_FOUND);
+
+    // A song it plays still comes transcoded while the listener's stream quality says so.
+    let d = post(&app, &ask, r#"{"directPlayProfiles": [{}]}"#).await["transcodeDecision"].clone();
+    assert_eq!((&d["canDirectPlay"], &d["transcodeReason"]), (&json!(false), &json!(["StreamQualityOfTheListener"])));
+
+    assert_eq!(json(&app, &ask).await["error"]["code"], 0, "it is a POST");
+    assert_eq!(post(&app, &ask, "no json").await["error"]["code"], 0);
+    assert_eq!(post(&app, &ask.replace(&song, &album), "{}").await["error"]["code"], 70);
+    assert_eq!(post(&app, &ask.replace("=song", "=podcast"), "{}").await["error"]["code"], 70);
+    assert_eq!(post(&app, &ask.replace(&auth, &pano), "{}").await["error"]["code"], 50, "a scrobbler may not stream");
 }

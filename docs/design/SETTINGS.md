@@ -34,7 +34,6 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - **Routes** (admin, `AdminScope`): `GET /api/admin/settings` returns the settings and the latest 50 changes. `PATCH` takes a partial body, answers the same page, and refuses out-of-range values with 400. `POST /api/admin/settings/history/{id}/undo` takes one change back. client-core has `admin_settings`, `set_admin_settings` and `undo_admin_setting`. The mirror parity lists the page as online-only.
 - **Journal**: each real change is one `setting` event, with the changed keys' before/after as payload. Its undo is generic row replay: `Step::Updated` for a key that had a row, `Step::Inserted` for a first write, so undoing it returns the default. `undo_event` (the library route) answers "not found" for setting events; `undo_setting` answers "not found" for anything else. Setting events stay out of `/api/history`.
 - **Applied live**: `ApiState::server_settings` is a `tokio::sync::watch::Sender<ServerSettings>`. After a change or an undo the API re-reads the table and sends the new value if it differs. The outbox loop reads its period each round and wakes on a change. The playlist mirror writes a playlist about 2 s after it changes, all of them once a period, and wakes on a change of settings; with `playlist_files` off it only waits.
-- **Not in it yet** [G-092]: the transcode and art cache budgets (`Transcoder` and `ArtCache` would need a resizable budget), a scan schedule, and the web admin page for these routes.
 - Bootstrap stays on the command line: `--db`, `--server-key`, `--listen`, the auth mode and its OIDC and proxy options. These are security decisions an admin must not be able to change from a browser session that they themselves govern.
 
 ## Slice 3: several library directories (built in sessions 008–009: [REFACTOR-library-dirs.md](../history/REFACTOR-library-dirs.md) §As built)
@@ -81,6 +80,13 @@ Plexamp and Symfonium keep per-network quality on the client (the Wi-Fi/mobile s
 ## The stream cache's size
 `stream_cache_gb` (number, 0–100000, default 25): how many GB of streamed songs the server keeps
 ([DISCOVERY](DISCOVERY.md) §7). 0 keeps nothing new. Pinned songs are outside it. A change counts at once.
+
+## The other caches and the scan schedule [G-092]
+- `transcode_cache_mib` (default 2048) and `art_cache_mib` (default 512): the budgets of converted songs and of
+  covers. A change counts at once. `--transcode-cache-mib` and `--art-cache-mib` are first-start seeds: once stored,
+  the setting wins over the flag.
+- `scan_every_hours` (0–8760, default 0): a scan this long after the last one began, whatever started that. 0 leaves
+  it to the watcher and to people. For folders the watcher hears nothing from (network mounts).
 
 ## Downloads (built in session 020)
 The owner's choices (2026-12-14): the destination is a setting — a folder and a name pattern with a
@@ -168,8 +174,8 @@ the transcode and art caches and the import spool sit beside the database.
     and an undo that would turn it off are 409 naming the flag and change nothing; the store's
     set-by-key behind `chorusd settings set` is a `Conflict`; other keys still change; no lock,
     then the mode turns off); the domain's `SettingLock` unit test.
-  - **The web page** for server settings is not built yet (phase D, [G-092]); when it is, the
-    locked row is disabled with "locked by --read-only-library" from `settings.locked`.
+  - **The web page** for server settings disables a locked row and names the flag, from
+    `settings.locked`.
 - **The one gate**: `chorus_services::library_writes::permit(store)` reads the setting and hands
   out a `LibraryWrite` token, or `None` in read-only mode. Every library writer takes
   `&LibraryWrite` (`sync_all`, `sync_playlist`, `relocate`, and below them `write_atomic`,

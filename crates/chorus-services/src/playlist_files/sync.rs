@@ -13,7 +13,8 @@
 //! 3. **Removes** a file it wrote at a path the playlist no longer has (renamed, moved to another
 //!    folder), unless it was edited since (then it was read in step 1 and is left for the user).
 //!
-//! Paths are FAT-safe ([`SafeName`]): the tree is synced to phones.
+//! Paths are FAT-safe ([`SafeName`]): the tree is synced to phones. Names no file system takes are cut
+//! short, and a playlist whose files fail anyway keeps no other from its own.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -94,13 +95,31 @@ pub async fn sync_all(store: &Store, places: &Places, w: &LibraryWrite) -> Resul
 
 /// [`sync_all`] for a caller already holding [`SYNCING`].
 pub(super) async fn sync_all_held(store: &Store, places: &Places, w: &LibraryWrite) -> Result<SyncReport, SyncError> {
-    let mut report = SyncReport::default();
-    let mut cache = FindCache::default();
-    for p in store.all_playlist_ids().await? {
-        report.add(sync_playlist(store, places, p, &mut cache, w).await?);
-    }
+    let report = sync_each(store, places, &store.all_playlist_ids().await?, w).await?;
     tracing::info!(?report, "playlist files synced");
     Ok(report)
+}
+
+/// A playlist whose files can't be read or written doesn't keep the others from theirs: the first such
+/// error is the answer once every playlist had its turn.
+async fn sync_each(
+    store: &Store,
+    places: &Places,
+    playlists: &[PlaylistId],
+    w: &LibraryWrite,
+) -> Result<SyncReport, SyncError> {
+    let (mut report, mut cache, mut failed) = (SyncReport::default(), FindCache::default(), None);
+    for p in playlists {
+        match sync_playlist(store, places, *p, &mut cache, w).await {
+            Ok(r) => report.add(r),
+            Err(e @ (SyncError::Io { .. } | SyncError::Path(_))) => {
+                tracing::warn!(playlist = p.raw(), error = %e, "a playlist's files couldn't be synced; the others go on");
+                failed.get_or_insert(e);
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    failed.map_or(Ok(report), Err)
 }
 
 /// Sync `playlists` only: the ones that changed.
@@ -111,11 +130,7 @@ pub async fn sync_some(
     w: &LibraryWrite,
 ) -> Result<SyncReport, SyncError> {
     let _one_at_a_time = SYNCING.lock().await;
-    let mut report = SyncReport::default();
-    let mut cache = FindCache::default();
-    for p in playlists {
-        report.add(sync_playlist(store, places, *p, &mut cache, w).await?);
-    }
+    let report = sync_each(store, places, playlists, w).await?;
     tracing::debug!(?report, playlists = playlists.len(), "changed playlists written to their files");
     Ok(report)
 }
@@ -152,12 +167,32 @@ pub async fn sync_configured(store: &Store) -> Result<SyncReport, SyncError> {
     sync_all(store, &places, &w).await
 }
 
-/// The library path a playlist's file of this format goes to.
-pub fn file_path(owner: &str, folders: &[String], name: &str, format: Format) -> Result<LibPath, PathError> {
-    let mut parts = vec![SafeName::component(owner)];
-    parts.extend(folders.iter().map(|f| SafeName::component(f)));
-    parts.push(SafeName::component(&format!("{name}.{}", format.as_str())));
-    LibPath::build(Tree::Playlists, &parts)
+/// The longest a name may be, in bytes: what Linux file systems take (255), less what [`write_atomic`]
+/// and the format put around it.
+const LONGEST_NAME: usize = 255 - ".".len() - ".chorus-tmp".len() - ".m3u8".len();
+
+/// The library path a playlist's file of this format goes to. `tag` tells two playlists of one name
+/// apart. Names too long for a file system, or for the whole path, are cut short; the tag never is.
+pub fn file_path(
+    owner: &str,
+    folders: &[String],
+    name: &str,
+    tag: Option<&str>,
+    format: Format,
+) -> Result<LibPath, PathError> {
+    let tag = tag.map(|t| format!(" ({t})")).unwrap_or_default();
+    let mut longest = LONGEST_NAME;
+    loop {
+        let short = |raw: &str, room: usize| SafeName::component(raw).truncate_utf8(room);
+        let mut parts = vec![short(owner, longest)];
+        parts.extend(folders.iter().map(|f| short(f, longest)));
+        let stem = short(name, longest.saturating_sub(tag.len()));
+        parts.push(SafeName::component(&format!("{}{tag}.{}", stem.as_str(), format.as_str())));
+        match LibPath::build(Tree::Playlists, &parts) {
+            Err(PathError::TooLong { .. }) if longest > 32 => longest /= 2,
+            built => return built,
+        }
+    }
 }
 
 /// Sync one playlist (see the module docs for the three steps).
@@ -188,7 +223,9 @@ pub async fn sync_playlist(
             tracing::warn!(path = %row.location, "a playlist file no longer parses; left as it is, rewritten from the DB");
             continue;
         };
-        let conflict = row.revision != place.revision;
+        // As it is now: the other file's edit, read a moment ago, is a change this one doesn't know of.
+        let now = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
+        let conflict = row.revision != now.revision;
         let edit =
             read_edit(store, FileAt { format: row.format, file: &abs, places }, playlist, &doc, conflict, true, cache)
                 .await?;
@@ -303,14 +340,15 @@ async fn mirror_paths(
     playlist: PlaylistId,
     place: &chorus_store::PlaylistPlace,
 ) -> Result<Vec<(Format, LibPath)>, SyncError> {
-    let at = |name: &str| -> Result<Vec<(Format, LibPath)>, PathError> {
-        Format::MIRRORED.iter().map(|&f| Ok((f, file_path(&place.owner_name, &place.folders, name, f)?))).collect()
+    let at = |tag: Option<&str>| -> Result<Vec<(Format, LibPath)>, PathError> {
+        let path = |f| file_path(&place.owner_name, &place.folders, &place.name, tag, f);
+        Format::MIRRORED.iter().map(|&f| Ok((f, path(f)?))).collect()
     };
-    let plain = at(&place.name)?;
+    let plain = at(None)?;
     for (_, p) in &plain {
         if store.mirror_at_path_nocase(mirror_location(p).path()).await?.is_some_and(|other| other != playlist) {
             let short = place.uuid.split('-').next().unwrap_or(&place.uuid);
-            return Ok(at(&format!("{} ({short})", place.name))?);
+            return Ok(at(Some(short))?);
         }
     }
     Ok(plain)
@@ -608,6 +646,73 @@ mod tests {
         assert_eq!(edited_outside(&store, &places).await.unwrap(), [lists[0], lists[2]]);
         sync_some(&store, &places, &[lists[0], lists[2]], &w).await.unwrap();
         assert_eq!(edited_outside(&store, &places).await.unwrap(), []);
+    }
+
+    /// Two programs each edited one of a playlist's two files: the second edit doesn't undo the first. An
+    /// emptied file (a full disk, a sync cut short) takes no song away.
+    #[tokio::test]
+    async fn both_files_edited_keep_both_edits_and_an_empty_one_removes_nothing() {
+        let (store, dir) = store().await;
+        let places = Places::load(&store, None).await.unwrap().unwrap();
+        let w = LibraryWrite::for_tests();
+        let mut songs = Vec::new();
+        for (n, title) in [(0, "Archangel"), (1, "Raver"), (2, "Near Dark")] {
+            songs.push(add_file(&store, &file(&format!("Sync/{n}.opus"), title, n + 1, Codec::Opus)).await.0);
+        }
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let p = tx.create_playlist(owner, None, "Night bus").await.unwrap();
+        let first = NewEntry { matched: EntryMatch::Resolved(songs[0]), hints: EntryHints::default() };
+        tx.add_playlist_entries(owner, p, Place::End, &[first]).await.unwrap();
+        tx.commit().await.unwrap();
+        sync_all(&store, &places, &w).await.unwrap();
+
+        let at = |ext: &str| dir.path().join(format!("Playlists/owner/Night bus.{ext}"));
+        let m3u = std::fs::read_to_string(at("m3u8")).unwrap();
+        std::fs::write(at("m3u8"), format!("{m3u}../../Sync/1.opus\n")).unwrap();
+        let xspf = std::fs::read_to_string(at("xspf")).unwrap();
+        let more = "<track><location>../../Sync/2.opus</location></track></trackList>";
+        assert!(xspf.contains("</trackList>"));
+        std::fs::write(at("xspf"), xspf.replace("</trackList>", more)).unwrap();
+        let both = sync_all(&store, &places, &w).await.unwrap();
+        assert_eq!((both.edits_read, both.entries_added, both.entries_removed), (2, 2, 0), "{both:?}");
+        assert_eq!(order(&store, owner, p).await.len(), 3);
+
+        std::fs::write(at("m3u8"), "").unwrap();
+        let emptied = sync_all(&store, &places, &w).await.unwrap();
+        assert_eq!((emptied.entries_removed, emptied.written), (0, 1), "written again: {emptied:?}");
+        assert_eq!(order(&store, owner, p).await.len(), 3);
+    }
+
+    /// Names a file system wouldn't take are cut short, two of them that then meet stay two, and a
+    /// playlist whose file can't be written keeps no other from its own.
+    #[tokio::test]
+    async fn long_names_fit_and_one_failure_stops_no_other() {
+        let (store, dir) = store().await;
+        let places = Places::load(&store, None).await.unwrap().unwrap();
+        let w = LibraryWrite::for_tests();
+        let long = "夜".repeat(120);
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        for name in [format!("{long}一"), format!("{long}二"), "Blocked".into(), "Last".into()] {
+            tx.create_playlist(owner, None, &name).await.unwrap();
+        }
+        let deep: Vec<String> = (0..5).map(|n| format!("{n} {}", "folder ".repeat(12))).collect();
+        let deep: Vec<&str> = deep.iter().map(String::as_str).collect();
+        let folder = tx.ensure_playlist_folders(owner, &deep).await.unwrap();
+        tx.create_playlist(owner, folder, "Deep").await.unwrap();
+        tx.commit().await.unwrap();
+        // A directory where a file should go.
+        std::fs::create_dir_all(dir.path().join("Playlists/owner/Blocked.m3u8")).unwrap();
+        assert!(matches!(sync_all(&store, &places, &w).await, Err(SyncError::Io { .. })), "it is still told");
+        let files: Vec<_> = walkdir::WalkDir::new(dir.path().join("Playlists"))
+            .into_iter()
+            .map(Result::unwrap)
+            .filter(|e| e.file_type().is_file())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(files.iter().filter(|f| f.starts_with('夜')).count(), 4, "{files:?}");
+        assert!(["Last.m3u8", "Last.xspf", "Deep.m3u8"].iter().all(|f| files.iter().any(|x| x == f)), "{files:?}");
     }
 
     async fn order(store: &Store, owner: UserId, p: PlaylistId) -> Vec<Option<RecordingId>> {

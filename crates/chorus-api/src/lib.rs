@@ -421,7 +421,7 @@ fn curation_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(curation::entity_history))
         .routes(routes!(curation::undo))
         .routes(routes!(curation::merge))
-        .routes(routes!(curation::start_scan, curation::scans))
+        .routes(routes!(curation::start_scan, curation::scans, curation::cancel_scan))
         .routes(routes!(curation::stats))
         .routes(routes!(curation::jobs))
         .routes(routes!(curation::set_curator))

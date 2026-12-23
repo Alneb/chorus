@@ -78,6 +78,15 @@ pub struct ServerSettingsDto {
     /// loves or has in a playlist are kept besides.
     #[serde(default)]
     pub stream_cache_gb: u32,
+    /// MiB of converted songs kept on the server.
+    #[serde(default)]
+    pub transcode_cache_mib: u32,
+    /// MiB of covers kept in the sizes they are shown in.
+    #[serde(default)]
+    pub art_cache_mib: u32,
+    /// Hours after the last scan until the server scans the library by itself (0–8760; 0 never does).
+    #[serde(default)]
+    pub scan_every_hours: u32,
     /// The folder songs are downloaded into (absolute, inside a library directory); `null` is the
     /// first library directory.
     #[serde(default)]
@@ -143,6 +152,12 @@ pub struct ServerSettingsPatch {
     pub playlist_import_at_scan: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream_cache_gb: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcode_cache_mib: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art_cache_mib: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan_every_hours: Option<u32>,
     /// An existing folder inside a library directory; `null` unsets it.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub download_dir: Option<Option<String>>,

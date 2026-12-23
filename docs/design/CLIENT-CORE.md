@@ -494,6 +494,7 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `star` | `PUT /api/stars/{kind}/{id}` | queued | Op::Star (`set_star` sends it) |
 | `stars` | `GET /api/stars` | mirror | `stars` online; `Reads` answers from the mirror offline |
 | `start_scan` | `POST /api/admin/scans` | online | `start_scan` |
+| `cancel_scan` | `DELETE /api/admin/scans` | online | `cancel_scan` |
 | `stream` | `GET /stream/{id}` | online | a signed URL the player or UI fetches |
 | `stream_copy` | `GET /stream/copies/{id}` | online | a signed URL the player or UI fetches |
 | `suspicious` | `GET /api/listens/suspicious` | online | `suspicious` |

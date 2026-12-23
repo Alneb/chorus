@@ -161,8 +161,11 @@ The owner's call: a **history per playlist**; anyone who can edit it can undo an
   - The undo is itself an edit, so undoing it redoes.
 - **Kept apart.** The library journal (`/api/history`) never lists these events, and its undo
   answers "not found" for them.
-- **Not covered yet:** renames, folder moves and member changes of a playlist (a deleted playlist
-  has its own restore). [G-023]
+- **Its name and its members** [G-023]: a rename and a member change (let in, another role, taken off) are edits
+  too, taken back by the owner only, and refused when changed again since. The route tells them with `?all=true`:
+  an app from before them can't read them.
+- **Not covered:** a move between folders, which is how the owner arranges their own page and nobody else's
+  business; a deleted playlist has its own restore; a handover to another owner isn't told.
 - Test: `chorus-api/tests/playlists.rs::playlist_edits_show_in_its_history_and_undo`.
 
 _Written in session-008 — 2026-12-10._

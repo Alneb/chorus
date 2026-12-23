@@ -57,19 +57,19 @@ would belong to.
 | A: base schema + close-out | 63 | 8 | 0 | 71 |
 | B: discovery (M8 stream tier) | 30 | 16 | 15 | 61 |
 | C: TUI (rest of M3) | 49 | 10 | 10 | 69 |
-| D: web (M6) | 38 | 10 | 5 | 53 |
-| E: clean and complete (M4 + M5) | 24 | 19 | 17 | 60 |
-| F: later milestones (M7, M9–M14) | 11 | 11 | 26 | 48 |
-| **all** | 215 | 74 | 73 | 362 |
+| D: web (M6) | 40 | 9 | 4 | 53 |
+| E: clean and complete (M4 + M5) | 24 | 20 | 16 | 60 |
+| F: later milestones (M7, M9–M14) | 12 | 10 | 26 | 48 |
+| **all** | 218 | 73 | 71 | 362 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 42 | 5 | 8 | 55 |
+| M1 | 44 | 4 | 7 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
 | M4 | 26 | 12 | 8 | 46 |
-| M5 | 4 | 8 | 8 | 20 |
-| M6 | 34 | 9 | 5 | 48 |
+| M5 | 4 | 9 | 7 | 20 |
+| M6 | 35 | 8 | 5 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 28 | 15 | 16 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
@@ -87,7 +87,7 @@ would belong to.
 | G-001 | missing | M1 | D | Deleting a user: shared playlists go to the oldest other editor, private ones are deleted (schema audit Q3); listens and scrobble accounts still to design | [API-ADMIN](design/API-ADMIN.md), [API-FINISH](history/API-FINISH.md), [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-002 | done | M2 | D | Import progress that survives a restart: built in session 013 (owner 2026-12-11: resumable): `import_job`/`import_file` tables, the spool kept per job, `imports::resume` at `chorusd serve` start-up, public `ImportJobUid` ids, the list from the database | [API-ADMIN](design/API-ADMIN.md) |
 | G-003 | done | M1 | D | Persist the last scan's identify summary (in memory only) **Built (2026-12-22):** `scan.found`, with the scan | [API-CURATION](design/API-CURATION.md) |
-| G-004 | missing | M5 | E | A durable general jobs table; cancelling a scan | [API-CURATION](design/API-CURATION.md), [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
+| G-004 | partial | M5 | E | A durable general jobs table; cancelling a scan **Built (2026-12-23):** an admin or curator ends the running scan. Left: the jobs table | [API-CURATION](design/API-CURATION.md), [SCHEMA-AUDIT](history/SCHEMA-AUDIT.md) |
 | G-005 | done | M1 | A | Unmatched playlist entries re-matched after scans and merges; expired sessions purged (hourly housekeeping, session 008) | [API-FINISH](history/API-FINISH.md) |
 | G-006 | done | M1 | A | A6 close-out: user and device uuids, `disabled`, per-user settings, lossless-first copy pick, copy pin, `rated_at`, default edition pin (session 008) | [API-FINISH](history/API-FINISH.md), [API-PER-USER](design/API-PER-USER.md) |
 | G-007 | partial | M8 | B | Streaming segments, remote and disc copies (`/stream/copies/{id}` answers 404 for segments and disc copies). **Remote copies stream since session 017** (DISCOVERY.md §B3 as built) | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
@@ -106,7 +106,7 @@ would belong to.
 | G-020 | done | M5 | E | Edition facts decided per folder by majority vote (the first file decides today) **Done (2026-12-22):** Each file states its edition's facts as claims and the consensus is shown (`claim.rs`, test `an_albums_files_vote_and_a_retag_supersedes`) | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
 | G-021 | missing | M4 | E | Splitting an artist into two same-name artists (waits for MusicBrainz ids) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-022 | missing | M5 | E | Splitting copies on the same track (the same song in two formats) | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
-| G-023 | missing | M1 | D | A playlist's history of renames, folder moves and member changes | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
+| G-023 | done | M1 | D | A playlist's history of its new names and member changes, taken back by the owner (2026-12-23; `?all=true`). Folder moves are left out: they are how the owner arranges their own page | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-024 | done | M6 | D | After a split, list the likes, ratings, stars and entries left on the original so the owner can move any by hand (the owner's chosen option) **Done (2026-12-22):** after a split the web lists what stayed with the first song (love or “don’t like”, stars, kept out of shuffles, places in one’s playlists), each with a button that moves it; one’s own only, as they are private | [MANUAL-EDITS](design/MANUAL-EDITS.md) |
 | G-025 | done | M3 | C | Offline playlist editing beyond entries (owner: wanted) **Done (2026-12-22):** made, renamed and put in order offline, in every app; a refused change is taken back and holds nothing up | [MIRROR](design/MIRROR.md) |
 | G-026 | done | M12 | F | Re-signing mirrored URLs for the desktop web UI over IPC **Done (session 020):** covers come from the core's cache by their unsigned URL; sound from the kept files | [MIRROR](design/MIRROR.md) |
@@ -173,10 +173,10 @@ would belong to.
 | G-087 | done | M2 | D | The installation's Last.fm API key (the owner creates it; mocked until then) **Checked 2026-12-16:** the key exists and is set on the Server page. | [ROADMAP](ROADMAP.md) |
 | G-088 | done | M1 | A | Perf budgets: the owner decided "measure only, no gate" (2026-12-11); PERF.md keeps the proposals as targets | [ROADMAP](ROADMAP.md) |
 | G-089 | done | M1 | A | Playlist files imported server-side at scan time, as the oldest enabled admin's (session 012) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |
-| G-092 | partial | M6 | D | Server settings not in the DB yet: the transcode cache budget, a scan schedule; the web admin page for settings **Built (session 017):** the web page for the settings there are. | [SETTINGS](design/SETTINGS.md) |
+| G-092 | done | M6 | D | Server settings: the budgets of the transcode and art caches and a scan schedule joined them on 2026-12-23; the web page for settings is from session 017 | [SETTINGS](design/SETTINGS.md) |
 | G-090 | done | M3 | C | TUI search: the server's ranked search (typo tolerance) as the online upgrade **Found built (registry fixed in session 017):** client-core `search::{Mode, search}` asks `/api/search` online (3 s bound, mirror fallback) since 22a6be2 (session 012); the TUI passes `Mode::Auto` unless offline and labels the answer "ranked by the server". | [TUI](design/TUI.md) |
 | G-091 | partial | M3 | C | TUI keys and touch: mouse taps and wheel everywhere built (session 012); moving through the lyrics by key built with G-221. **Multi-select built (after session 017):** `Shift+↑↓` marks rows in the Library, Search, the Queue and album, artist and playlist pages; Enter, `e`, `a`, `C` and `x` act on all of them. Left: selecting and copying lyrics lines (tuna's `v`, `y`) **The terminal app gets fixes only (owner, 2026-12-22):** its part isn't planned. | [TUI](design/TUI.md) |
-| G-093 | partial | M4 | E | Lyrics: songLyrics v2 (`enhanced=true`: kinds, word cues), choosing or hiding a version, a user's own lyrics **Built (2026-12-22):** a person picks the version shown first. Left: the rest | [LYRICS](design/LYRICS.md) |
+| G-093 | partial | M4 | E | Lyrics: songLyrics v2 (`enhanced=true`: kinds, word cues), choosing or hiding a version, a user's own lyrics **Built (2026-12-22):** a person picks the version shown first. **2026-12-23:** songLyrics v2. Left: hiding a version, a user's own lyrics | [LYRICS](design/LYRICS.md) |
 | G-094 | done | M4 | E | Lyrics sidecars other than `.lrc`: `.txt` built (session 013, c295e60); `.elrc`, `.ttml`, `.srt` left **Built (2026-12-22):** all of them, beside the song | [LYRICS](design/LYRICS.md) |
 | G-095 | done | M4 | E | ID3 `SYLT` lyrics with MPEG-frame timestamps (skipped with a log line) **Built (2026-12-22):** by the frames of the file | [LYRICS](design/LYRICS.md) |
 | G-096 | done | M6 | D | The LRCLIB on/off switch on the web settings page **Done (2026-12-22):** the server setting `lyrics_lookup` (Server → Settings → Lyrics), applied without a restart; `--lrclib false` still wins | [LYRICS](design/LYRICS.md) |
@@ -314,7 +314,7 @@ would belong to.
 | G-248 | partial | M9 | F | Top and similar songs: `getTopSongs` (from listens and ListenBrainz popularity), `getSimilarSongs(2)` and a native radio from a song or artist (instant mix), over the artist graph of G-181 (owner's inventory request, 2026-12-11) **Built (2026-12-22):** `chorus-services` `around.rs` (a mix around a song, album, artist or genre: own artist, related artists, genre), `GET /api/library/mix-around`, Subsonic `getSimilarSongs(2)` and `getTopSongs` (the user's own plays), Jellyfin `InstantMix`; "Start a mix" in the web and Android menus; tests `similar_and_top_songs_answer`, `a_mix_draws_from_every_pool_and_fills_up_from_what_is_left`. The terminal app's `g M`. Left: ListenBrainz popularity for an artist never played | [18-inventory](research/18-feature-inventory.md) |
 | G-249 | done | M1 | F | Now playing: Subsonic `getNowPlaying` and `reportPlayback` (the Playback Report extension) mapped onto the devices' play reports; one user today, so low (owner's inventory request, 2026-12-11) **Done (2026-12-22):** the caller's own song, with its state and position when the app reports them; the reports are read by the same rules as a Jellyfin app's; jsonp answers too | [18-inventory](research/18-feature-inventory.md) |
 | G-250 | done | M1 | A | Subsonic user calls: `getUser` (clients read their roles on start), then `getUsers`/`createUser`/`updateUser`/`deleteUser`/`changePassword` mapped onto the admin and account API (owner's inventory request, 2026-12-11) **Built (session 015):** `getUser` for the caller's own user, roles = the device's scopes (`crates/chorus-subsonic/src/user.rs`); then other users and `getUsers` for a device with the `admin` scope. The calls that change accounts are left out on purpose: people and passwords are changed in a browser session (SUBSONIC.md §Users) | [18-inventory](research/18-feature-inventory.md) |
-| G-251 | partial | M1 | F | OpenSubsonic Transcoding extension: `getTranscodeDecision`/`getTranscodeStream` over the device stream quality. **Done:** the Transcode Offset extension (`stream` with `timeOffset`, advertised). **Left:** the two calls (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-251 | done | M1 | F | OpenSubsonic: the Transcode Offset extension (`stream` with `timeOffset`) and, since 2026-12-23, the Transcoding one (`getTranscodeDecision`, `getTranscodeStream`) over the device stream quality | [SUBSONIC](design/SUBSONIC.md), [18-inventory](research/18-feature-inventory.md) |
 | G-252 | done | M1 | F | Download an album or playlist as one archive. **Done:** Subsonic `download` of an album or playlist id; `GET /api/library/albums/{id}/archive` and `/api/playlists/{id}/archive`, the original files in a ZIP made while it is sent. "Save its files (ZIP)" in the web's album and playlist menus (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-253 | done | M4 | E | Library watching: rescan a folder when its files change (inotify/fanotify, Navidrome's watcher), next to the scan schedule of G-092 (owner's inventory request, 2026-12-11) **Built (2026-12-14, fixed after its reviews of 2026-12-14 and 2026-12-15):** `chorus-server::watcher`, design/API-CURATION.md §Scans "Watching the files"; network shares still need the scan schedule (G-092); G-410, G-430 and G-431 are what the watcher still misses. | [18-inventory](research/18-feature-inventory.md), [API-CURATION](design/API-CURATION.md) |
 | G-254 | missing | M14 | F | Network renderers: a UPnP/DLNA media server and Sonos (Jellyfin, Plex, Lyrion have them); deferred, not refused (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
