@@ -281,14 +281,14 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   }
   if (record || place is Place.Edition) add(Choice(Glyph.ALBUMS, "Which files play", group = Group.PLAY) { menus.files(model, place, page.title) })
   ownChoice(page.songs) { model.own(place) }?.let(::add)
-  if (keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { menus.keeping(place, page, model) })
+  // Keeping songs on the phone, loving a whole list and sharing one are not a guest's.
+  val member = !model.guest.value
+  if (keepable(place) && member) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { menus.keeping(place, page, model) })
   if (record) {
     add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.LIBRARY) { model.star(place, !page.starred) })
     if (place is Place.Artist) add(Choice(Glyph.CLOSE, if (page.refused) "No longer hated" else "Hate this artist", fill = page.refused, group = Group.LIBRARY) { model.refuse(place.id, page.title, !page.refused) })
     add(Choice(Glyph.STAR, rated(page.stars.toInt()), fill = page.stars > 0u, group = Group.LIBRARY) { menus.ask(Question.Rate(page.title, place, page.stars.toInt())) })
   }
-  // Loving a whole list and sharing one are not a guest's.
-  val member = !model.guest.value
   if (list != null && member) add(Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) { model.lovePlaylist(list.id) })
   page.byId?.takeIf { place is Place.Album || place is Place.Composer }?.let { id -> add(Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) }) }
   if (list != null) {
@@ -361,7 +361,7 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
           tint = if (page.starred) colours.accent else colours.ink,
           state = if (page.starred) "On" else "Off",
         )
-        if (keepable(place)) Press(
+        if (keepable(place) && !LocalGuest.current) Press(
           if (page.kept) Glyph.KEPT else Glyph.KEEP,
           if (page.kept) "Kept on this phone; tap to remove" else "Download to this phone",
           { menus.keeping(place, page, model) },

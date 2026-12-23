@@ -41,7 +41,7 @@ fun SettingsScreen() {
       Press(Glyph.BACK, "Back", LocalNav.current::back)
       Text("Settings", style = Type.title)
     }
-    Column(Modifier.padding(horizontal = GUTTER)) {
+    if (!guest) Column(Modifier.padding(horizontal = GUTTER)) {
       Goes("Downloads", status.kept.replaceFirstChar { it.uppercase() }) { nav.go(Screen.Aside(Side.DOWNLOADS)) }
     }
     LookSettings(looks) { Looks.choose(context, it); Widget.show(context, PlaybackService.latest) }

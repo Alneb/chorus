@@ -148,7 +148,8 @@ class Model(private val context: Context) : Listener {
   /** Which part of the library is listed, as it was left. */
   private val chosen = MutableStateFlow(Where.entries.find { it.name == kept.getString(WHERE, null) } ?: Where.ALL)
 
-  /** What is on this phone, as long as the server is away; `null` once another part was chosen meanwhile. */
+  /** What is on this phone, as long as the server is away; `null` once another part was chosen meanwhile, and for a
+   *  guest, whose phone keeps nothing. */
   private var away: Where? = null
   val where = MutableStateFlow(chosen.value)
 
@@ -611,7 +612,7 @@ class Model(private val context: Context) : Listener {
     val before = _status.value
     _status.value = status
     if ((before.reached == Reached.HERE) != (status.reached == Reached.HERE)) {
-      away = Where.PHONE.takeIf { status.reached != Reached.HERE }
+      away = Where.PHONE.takeIf { status.reached != Reached.HERE && !guest.value }
       where.value = away ?: chosen.value
       scope.launch { readPart() }
     }

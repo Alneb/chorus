@@ -8,7 +8,7 @@
   let said = $state(false);
   $effect(() => {
     if (live.connected) return;
-    const t = setTimeout(() => { said = true; offline.away = inApp; }, PATIENCE);
+    const t = setTimeout(() => { said = true; offline.away = offline.available; }, PATIENCE);
     return () => { clearTimeout(t); said = false; offline.away = false; };
   });
 </script>

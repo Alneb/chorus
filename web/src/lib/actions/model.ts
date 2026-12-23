@@ -204,7 +204,7 @@ function playlist(p: Playlist, can: Can): Action[] {
 }
 
 /** What the server refuses a guest, or leads to a page it lacks. Going to the artist is by name. */
-const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["mix", "refuse", "rate", "hide", "download", "saveFiles", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
+const NOT_A_GUESTS: ReadonlySet<Action> = new Set(["mix", "refuse", "rate", "hide", "download", "saveFiles", "keepHere", "dropHere", "coming", "goSong", "goAlbum", "copyLink", "sharePlaylist", "editRules", "likeAll", "whichFiles", "correct", "editTags", "identify"]);
 
 /** Its name over its menu (a phone's menu sheet says what it is about). */
 export function subjectName(s: Subject): string {

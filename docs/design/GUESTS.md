@@ -64,7 +64,7 @@ Loved, History, the player and Settings (`web/src/lib/guest.ts` lists them); any
 Search. Before anything is typed, Search holds what the guest played last and their playlists, or says in three
 lines how it works. The queue ends when it ends: similar songs are found in the library. An artist's name leads to their page by name; songs and albums of the library have no link.
 Menus leave out whatever the server would refuse. Saving means a playlist or a love; "Download" is
-hidden on the web, and in the app keeps a song on the phone, as for anybody.
+hidden everywhere (§No downloads).
 
 An admin makes a guest on the Server page, under People. Adding a person asks which it is, a guest or somebody who
 shares the library, and says what each can and cannot do; then it shows the address and name to pass on. An account
@@ -75,7 +75,25 @@ The phone asks the same at sign-in and remembers it for a start without the serv
 Playlists, Loved, History and Settings (`ui/Guest.kt`), and its menus leave out the same.
 
 The apps' own copy of the library (client-core's mirror) leaves out every kind the server refuses, so
-a guest's phone holds only what is theirs.
+a guest's phone holds only what is theirs, and no music.
+
+## No downloads
+The owner (2026-12-23): guests "may not download files from my server, they could read them". So a guest
+takes no file, neither onto the server nor from it:
+
+- **On the server** the original of a song, a chosen copy of it, the archives of albums and playlists and
+  Subsonic's `download` are refused, and so is asking for a download into the library.
+- **In the apps** nothing is kept on the device, neither what somebody asks to keep nor the songs played lately.
+  The core asks what kind of account it is before it downloads anything, and again when the library changes or the
+  server comes back (`offline/worker.rs`); a guest's device keeps nothing. What a member had kept is deleted when
+  they become a guest, the next time the device reaches the server. Without the server, a guest's app plays nothing.
+- **The pages** for kept music are gone for guests, with their settings and the entries in every menu.
+- The player still reads ahead in the song that plays, and in the next one: that is playing.
+
+**Nobody can stop a person from recording what they hear.** What plays on somebody's device has reached it. The
+server can't tell an app that plays a song from a program that stores the same bytes, so a guest who writes such a
+program, or records the sound card, has the song. These rules keep the apps from doing it; the hourly budget
+below keeps it from being done in bulk with songs they never opened. Invite people you trust.
 
 ## Order
 1. The flag (a migration), `Open`, everything closed, the test that walks the document, the switch

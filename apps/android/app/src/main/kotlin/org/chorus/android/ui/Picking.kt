@@ -71,7 +71,7 @@ fun PickedBar() {
     Press(Glyph.CLOSE, "Pick none", { picking.clear() })
     Text("$says picked", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = Type.strong, maxLines = 2)
     Press(Glyph.PLAY, "Play what is picked", done { model.play(it, null, false) }, fill = true)
-    Press(Glyph.KEEP, "Download what is picked", { menus.downloads(model, picking) })
+    if (!LocalGuest.current) Press(Glyph.KEEP, "Download what is picked", { menus.downloads(model, picking) })
     val one = picking.places.singleOrNull()?.takeIf { it !is Place.Song }
     if (one != null) MoreOf(one, says) else Press(Glyph.MORE, "More about what is picked", {
       menus.open(
