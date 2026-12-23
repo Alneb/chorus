@@ -64,6 +64,10 @@ impl NativeTags {
         let mut f = File::open(path).map_err(|e| e.to_string())?;
         let f = &mut f;
         let opts = ParseOptions::new().read_properties(false).read_cover_art(true).parsing_mode(ParsingMode::Strict);
+        // Vorbis comments as they stand: lofty else turns `03/12` into two comments, `3` and `12`, `01` into `1`, and
+        // writing them back would change what nobody asked to change.
+        let mut as_is = opts;
+        as_is = as_is.implicit_conversions(false);
         let err = |e: &dyn std::fmt::Display| format!("its tags can't be read in full: {e}");
         Ok(match file {
             FileType::Mpeg => {
@@ -77,7 +81,7 @@ impl NativeTags {
                 Self::Id3(AiffFile::read_from(f, opts).map_err(|e| err(&e))?.id3v2().cloned().unwrap_or_default())
             }
             FileType::Flac => {
-                let file = FlacFile::read_from(f, opts).map_err(|e| err(&e))?;
+                let file = FlacFile::read_from(f, as_is).map_err(|e| err(&e))?;
                 let mut tag = file.vorbis_comments().cloned().unwrap_or_default();
                 // FLAC keeps pictures beside the comments, and saving the comments rewrites both.
                 for (picture, info) in file.pictures() {
@@ -86,10 +90,10 @@ impl NativeTags {
                 Self::Vorbis(tag)
             }
             FileType::Opus => {
-                Self::Vorbis(OpusFile::read_from(f, opts).map_err(|e| err(&e))?.vorbis_comments().clone())
+                Self::Vorbis(OpusFile::read_from(f, as_is).map_err(|e| err(&e))?.vorbis_comments().clone())
             }
             FileType::Vorbis => {
-                Self::Vorbis(VorbisFile::read_from(f, opts).map_err(|e| err(&e))?.vorbis_comments().clone())
+                Self::Vorbis(VorbisFile::read_from(f, as_is).map_err(|e| err(&e))?.vorbis_comments().clone())
             }
             FileType::Mp4 => {
                 Self::Mp4(Mp4File::read_from(f, opts).map_err(|e| err(&e))?.ilst().cloned().unwrap_or_default())
@@ -289,21 +293,35 @@ fn vorbis_position(t: &VorbisComments, place: Place) -> (Option<String>, Option<
 fn vorbis_set(t: &mut VorbisComments, key: NativeKey, values: &[String]) {
     match key {
         NativeKey::Vorbis(name) => vorbis_replace(t, name, values),
-        NativeKey::Position(place, part) => {
-            let [number, total, other] = place.vorbis();
-            let (n, of) = with_part(vorbis_position(t, place), part, values.first().cloned());
-            let has = |t: &VorbisComments, name: &str| t.items().any(|(k, _)| k.eq_ignore_ascii_case(name));
-            // The file's own way of writing totals stays; Picard's name when it has none.
-            let (total_there, other_there) = (has(t, total), has(t, other));
-            vorbis_replace(t, number, n.as_slice());
-            if total_there || !other_there {
-                vorbis_replace(t, total, of.as_slice());
-            }
-            if other_there {
-                vorbis_replace(t, other, of.as_slice());
-            }
-        }
+        NativeKey::Position(place, part) => vorbis_set_position(t, place, part, values.first().cloned()),
         _ => {}
+    }
+}
+
+/// Set one part and leave the other as the file writes it: `3/12` stays one comment, and a total of its
+/// own keeps its name (Picard's when it has none).
+fn vorbis_set_position(t: &mut VorbisComments, place: Place, part: Part, value: Option<String>) {
+    let [number, total, other] = place.vorbis();
+    let first = |t: &VorbisComments, name: &str| {
+        t.items().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.to_owned())
+    };
+    let (total_there, other_there) = (first(t, total).is_some(), first(t, other).is_some());
+    let (n, joined) = first(t, number).map_or((None, None), |v| pair(&v));
+    let (n, of) = with_part((n, joined.clone()), part, value);
+    let both = match (&n, &of) {
+        (Some(n), Some(of)) if joined.is_some() => Some(format!("{n}/{of}")),
+        _ => n.clone(),
+    };
+    vorbis_replace(t, number, both.as_slice());
+    let alone = joined.is_some() && n.is_some();
+    // The total stands beside the number, or has to now that the number is gone.
+    if part == Part::Total || (joined.is_some() && n.is_none()) {
+        if total_there || !(other_there || alone) {
+            vorbis_replace(t, total, of.as_slice());
+        }
+        if other_there {
+            vorbis_replace(t, other, of.as_slice());
+        }
     }
 }
 
@@ -474,7 +492,15 @@ mod tests {
         t.set(TagField::TrackNumber, &vals(&["4"])).unwrap();
         let NativeTags::Vorbis(v) = &t else { panic!("vorbis") };
         let items: Vec<_> = v.items().collect();
-        assert_eq!(items, [("artist", "new"), ("spotifyid", "x"), ("TRACKNUMBER", "4"), ("TRACKTOTAL", "12")]);
+        assert_eq!(items, [("artist", "new"), ("spotifyid", "x"), ("TRACKNUMBER", "4/12")]);
+        // And back, by the values that were there.
+        t.set(TagField::TrackNumber, &vals(&["3"])).unwrap();
+        t.set(TagField::TrackTotal, &vals(&["10"])).unwrap();
+        assert_eq!((t.get(TagField::TrackNumber), t.get(TagField::TrackTotal)), (vals(&["3"]), vals(&["10"])));
+        t.set(TagField::TrackNumber, &[]).unwrap();
+        assert_eq!(t.get(TagField::TrackTotal), vals(&["10"]), "the total outlives the number");
+        t.set(TagField::TrackTotal, &[]).unwrap();
+        assert_eq!(t.get(TagField::TrackTotal), Vec::<String>::new());
     }
 
     #[test]

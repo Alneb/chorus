@@ -101,6 +101,62 @@ async fn tags_are_written_and_taken_back_in_every_format() {
     }
 }
 
+/// `03/12` in one comment is one comment afterwards: nobody asked to change it.
+#[tokio::test]
+async fn a_number_written_with_its_total_stays_as_it_is() {
+    let (ears, permit) = (Ears::default(), LibraryWrite::for_tests());
+    for kind in [KINDS[0], KINDS[2], KINDS[3]] {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(path) = song(dir.path(), kind) else { return };
+        let numbered = |path: &Path| {
+            let NativeTags::Vorbis(t) = NativeTags::read(path, type_of(path).unwrap()).unwrap() else {
+                panic!("vorbis")
+            };
+            t.items()
+                .filter(|(k, _)| k.starts_with("TRACK") || *k == "DISCNUMBER")
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+        };
+        let NativeTags::Vorbis(mut t) = NativeTags::read(&path, type_of(&path).unwrap()).unwrap() else {
+            panic!("vorbis")
+        };
+        t.push("DISCNUMBER".into(), "01".into());
+        t.push("TRACKNUMBER".into(), "03/12".into());
+        NativeTags::Vorbis(t).save(&path).unwrap();
+        let mut now = seen(&path);
+        for (n, (field, after, says)) in [
+            (TagField::Title, "New", "TRACKNUMBER=03/12"),
+            (TagField::TrackNumber, "4", "TRACKNUMBER=4/12"),
+            (TagField::TrackNumber, "03", "TRACKNUMBER=03/12"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let done = rewrite_tags(&permit, &ears, (&path, now), &n.to_string(), &[change(field, &[after])]).await;
+            now = done.unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+            assert_eq!(numbered(&path), ["DISCNUMBER=01", says], "{kind:?}");
+        }
+    }
+}
+
+/// A file marked read-only is left alone, and the reason is one a person understands.
+#[tokio::test]
+async fn a_read_only_file_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(path) = song(dir.path(), KINDS[0]) else { return };
+    let mut rights = std::fs::metadata(&path).unwrap().permissions();
+    rights.set_readonly(true);
+    std::fs::set_permissions(&path, rights).unwrap();
+    if super::disk::may_write(&path) {
+        eprintln!("skipped: nothing is read-only for root");
+        return;
+    }
+    let asked = [change(TagField::Title, &["New"])];
+    let refused = rewrite_tags(&LibraryWrite::for_tests(), &Ears::default(), (&path, seen(&path)), "a", &asked).await;
+    assert_eq!(refused, Err(WriteRefusal::Io("the file is read-only".into())));
+    assert_eq!(files_in(dir.path()), 1);
+}
+
 #[tokio::test]
 async fn a_file_somebody_else_changed_is_left_alone() {
     let dir = tempfile::tempdir().unwrap();
