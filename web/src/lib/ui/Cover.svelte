@@ -2,6 +2,7 @@
   // A cover, or a plain square with the album's first letter where there is none.
   import { mediaUrl } from "../app";
   import { sized } from "../data";
+  import { live } from "../live.svelte";
   import { pictureOf } from "../view";
   const {
     url,
@@ -9,9 +10,10 @@
     size,
     round = false,
   }: { url: string | null | undefined; name: string; size: number; round?: boolean } = $props();
-  /** The picture that didn't come. It may only be late (its archive is busy): asked again twice, then
-      the letter stays. A picture nobody has is answered from the browser's own cache. */
-  const AGAIN = [6_000, 45_000];
+  /** The picture that didn't come. It may only be late (its archive is busy) or the server away: asked
+      again with growing waits, and once more when the server is back. A picture nobody has is answered
+      from the browser's own cache. */
+  const AGAIN = [1000, 4000, 15_000];
   let broken: string | undefined = $state();
   let failures = 0;
   function fail(): void {
@@ -23,7 +25,10 @@
   let again: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     void url;
-    failures = 0;
+    if (live.connected) {
+      failures = 0;
+      broken = undefined;
+    }
     return () => { clearTimeout(again); };
   });
   /** What is drawn now. The same picture under another signature (a page drawn from what is kept here,
