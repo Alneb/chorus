@@ -532,6 +532,7 @@ impl WriteTx {
             if kind == MergeKind::Recording {
                 self.merge_colliding_tracks(from, into, event, steps).await?;
                 self.keep_tag_key(from, into, steps).await?;
+                self.choose_one_lyrics(from, into, steps).await?;
             }
             if kind == MergeKind::Release {
                 self.prepare_release_merge(from, into, event, steps).await?;
