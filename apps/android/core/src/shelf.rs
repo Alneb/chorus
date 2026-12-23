@@ -19,9 +19,15 @@ use chorus_wire::library::TrackDto;
 use chorus_wire::per_user::TargetRef;
 
 use crate::browse::{Browsed, Sorting};
-use crate::groups::{decade, decade_name};
-use crate::orders::{self, Orders};
-use crate::views::{Album, Artist, Gap, Own, Page, Place, Playlist, Song, Taker, Weight, Where};
+use crate::groups::decade;
+use crate::orders::Orders;
+use crate::views::{Album, Artist, Own, Place, Playlist, Song, Taker, Weight, Where};
+
+mod pages;
+mod pins;
+
+pub use pages::length;
+pub use pins::{pin, pinned};
 
 #[derive(Debug, Clone, Default)]
 pub struct Shelf {
@@ -171,45 +177,6 @@ impl Shelf {
         }
     }
 
-    /// Keep `pins`, or keep them no more. Answers which of them were kept before.
-    pub fn pin(&mut self, pins: &[Pin], on: bool) -> Vec<Pin> {
-        let held = pins.iter().copied().filter(|p| self.pins.contains(p)).collect();
-        let all = Arc::make_mut(&mut self.pins);
-        all.retain(|p| !pins.contains(p));
-        if on {
-            all.extend(pins);
-        }
-        self.cover_pins();
-        held
-    }
-
-    /// Take [`Self::pin`] back for `pins`: kept are those `held` before.
-    pub fn unpin(&mut self, pins: &[Pin], held: &[Pin]) {
-        let all = Arc::make_mut(&mut self.pins);
-        all.retain(|p| !pins.contains(p));
-        all.extend(held.iter().filter(|p| pins.contains(p)));
-        self.cover_pins();
-    }
-
-    /// After the pins or the library changed: which songs are kept with something, and with what.
-    pub fn cover_pins(&mut self) {
-        let mut covered = HashMap::new();
-        for pin in self.pins.iter().filter(|p| !matches!(p, Pin::Track(_))) {
-            let name: Arc<str> = match pin {
-                Pin::Album(id) => self.library.album(*id).map(|a| a.title.as_str().into()),
-                Pin::Artist(id) => self.library.artist(*id).map(|a| a.name.as_str().into()),
-                Pin::Playlist(id) => self.library.playlist(*id).map(|p| p.name.as_str().into()),
-                Pin::Loved => Some("Loved songs".into()),
-                Pin::Track(_) => None,
-            }
-            .unwrap_or_else(|| "something kept".into());
-            for t in self.playing(&pinned(*pin)).map(|p| p.tracks).unwrap_or_default() {
-                covered.entry(t).or_insert_with(|| name.clone());
-            }
-        }
-        self.covered = Arc::new(covered);
-    }
-
     /// The songs of several places, each once, in their order.
     pub fn songs_of(&self, places: &[Place]) -> Vec<TrackUid> {
         let mut seen = HashSet::new();
@@ -260,23 +227,6 @@ impl Shelf {
         }
     }
 
-    /// The marks of an album or an artist page.
-    fn page_marks(&self, place: &Place) -> (bool, u8, bool, bool) {
-        let on = match place {
-            Place::Album { id } => id.parse().ok().map(TargetRef::ReleaseGroup),
-            Place::Artist { id } => id.parse().ok().map(TargetRef::Artist),
-            _ => None,
-        };
-        on.map_or((false, 0, false, false), |on| {
-            (
-                self.marks.stars.contains(&on),
-                self.marks.ratings.get(&on).map_or(0, |s| s.get()),
-                self.marks.hidden.contains(&on),
-                self.marks.refused.contains(&on),
-            )
-        })
-    }
-
     fn rows(&self, tracks: &[TrackUid]) -> Vec<Song> {
         tracks.iter().filter_map(|t| self.song(*t)).collect()
     }
@@ -299,12 +249,6 @@ impl Shelf {
             loved: self.marks.stars.contains(&TargetRef::ReleaseGroup(id)),
             letter: String::new(),
         })
-    }
-
-    /// The composer of `place`, when the library has albums of their own too.
-    fn sings(&self, place: &Place) -> Option<String> {
-        let Place::Composer { id } = place else { return None };
-        self.library.artist(id.parse().ok()?).filter(|a| !a.albums.is_empty()).map(|a| a.id.to_string())
     }
 
     fn artist(&self, a: &library::Artist) -> Artist {
@@ -441,19 +385,6 @@ impl Shelf {
         sorting::order(&p.tracks.iter().enumerate().map(keys).collect::<Vec<_>>(), *choice)
     }
 
-    /// The songs of `p` nobody could tell: in their places, or last when it is looked at in another order.
-    fn gaps(&self, p: &library::Playlist) -> Vec<Gap> {
-        let before = if self.sorts.contains_key(&p.id) { p.tracks.len() } else { 0 };
-        let shown = |n: usize| p.tracks.iter().take(n).filter(|t| self.song(**t).is_some()).count();
-        let one = |g: &library::Gap| Gap {
-            entry: p.editable.then(|| g.entry.to_string()),
-            title: g.title.clone(),
-            artist: g.artist.clone(),
-            at: count(shown(g.after.max(before))),
-        };
-        p.gaps.iter().map(one).collect()
-    }
-
     fn loved_tracks(&self) -> Vec<TrackUid> {
         let loved = self.loved.iter().filter_map(|r| self.library.by_recording.get(r)).copied();
         by_title(loved.filter_map(|t| Some((t, self.library.track(t)?.title.as_str()))))
@@ -498,103 +429,6 @@ impl Shelf {
         (!tracks.is_empty()).then_some(Playing { source, tracks })
     }
 
-    /// `place` opened; `None` when it isn't in the library any more. The whole library has no page.
-    pub fn page(&self, place: &Place) -> Option<Page> {
-        let tracks = self.playing(place).map(|p| p.tracks).unwrap_or_default();
-        let here = count(tracks.iter().filter(|t| self.here.contains(t)).count());
-        let songs = self.rows(&tracks);
-        let pin = pin(place);
-        let kept = pin.is_some_and(|p| self.pins.contains(&p));
-        let length = facts(None, &songs, 0);
-        let page = Page {
-            title: String::new(),
-            by: String::new(),
-            by_id: None,
-            facts: length,
-            covers: self.covers(&tracks),
-            albums: Vec::new(),
-            songs,
-            kept,
-            here,
-            entries: Vec::new(),
-            gaps: Vec::new(),
-            order: None,
-            mine: false,
-            smart: false,
-            starred: false,
-            stars: 0,
-            hidden: false,
-            refused: false,
-        };
-        let (starred, stars, hidden, refused) = self.page_marks(place);
-        let page = Page { starred, stars, hidden, refused, ..page };
-        Some(match place {
-            Place::Album { id } => {
-                let id = id.parse().ok()?;
-                let album = self.album(id)?;
-                let by = self.library.artists.iter().chain(&self.library.elsewhere).find(|a| a.albums.contains(&id));
-                Page {
-                    title: album.title,
-                    by: album.artist,
-                    by_id: by.map(|a| a.id.to_string()),
-                    facts: facts(album.year, &page.songs, 0),
-                    covers: album.cover.into_iter().collect(),
-                    ..page
-                }
-            }
-            Place::Artist { id } => {
-                let artist = self.library.artist(id.parse().ok()?)?;
-                let shown = self.artist(artist);
-                Page {
-                    title: shown.name,
-                    covers: shown.cover.into_iter().collect(),
-                    albums: artist.albums.iter().filter_map(|a| self.album(*a)).collect(),
-                    ..page
-                }
-            }
-            Place::Playlist { id } => {
-                let p = self.library.playlist(id.parse().ok()?)?;
-                // Beside `songs`, which leaves out what the library doesn't know.
-                let shown = self.in_order(p).into_iter().filter(|i| p.editable && self.song(p.tracks[*i]).is_some());
-                let entries = shown.filter_map(|i| Some(p.places.get(i)?.to_string())).collect();
-                let order = Some(orders::sorting(self.sorts.get(&p.id).copied()));
-                let gaps = self.gaps(p);
-                let facts = facts(None, &page.songs, gaps.len());
-                Page {
-                    title: p.name.clone(),
-                    by: p.owner.clone(),
-                    facts,
-                    entries,
-                    gaps,
-                    order,
-                    mine: p.mine,
-                    smart: p.smart,
-                    ..page
-                }
-            }
-            Place::Here => Page { title: "On this phone".to_owned(), ..page },
-            Place::Loved => Page { title: "Loved songs".to_owned(), ..page },
-            Place::Month => Page { title: "Most played this month".to_owned(), ..page },
-            Place::Genre { .. } | Place::Composer { .. } => {
-                let group = self.groups.get(place)?;
-                let mut seen = HashSet::new();
-                let on = tracks.iter().filter_map(|t| self.library.track(*t)?.album).filter(|a| seen.insert(*a));
-                let albums = on.filter_map(|a| self.album(a)).collect();
-                Page { title: group.name.clone(), albums, by_id: self.sings(place), ..page }
-            }
-            Place::Edition { album, id } => {
-                let of = self.album(album.parse().ok()?)?;
-                let title = self.groups.get(place)?.name.clone();
-                Page { title, by: of.artist, covers: vec![id.clone()], ..page }
-            }
-            Place::Decade { from } => {
-                let albums = self.decade(*from).into_iter().filter_map(|a| self.album(a)).collect();
-                Page { title: decade_name(*from), albums, ..page }
-            }
-            Place::Songs | Place::Song { .. } | Place::Picked { .. } => return None,
-        })
-    }
-
     /// The albums of ten years, the oldest first.
     pub fn decade(&self, from: i32) -> Vec<ReleaseGroupUid> {
         let all = self.albums.iter().filter_map(|a| Some((self.library.album(*a)?.year?, *a)));
@@ -635,38 +469,6 @@ impl Shelf {
     }
 }
 
-/// What keeping `place` on this phone means; the whole library can't be.
-pub fn pin(place: &Place) -> Option<Pin> {
-    Some(match place {
-        Place::Album { id } => Pin::Album(id.parse().ok()?),
-        Place::Artist { id } => Pin::Artist(id.parse().ok()?),
-        Place::Playlist { id } => Pin::Playlist(id.parse().ok()?),
-        Place::Song { id } => Pin::Track(id.parse().ok()?),
-        Place::Loved => Pin::Loved,
-        Place::Songs
-        | Place::Here
-        | Place::Month
-        | Place::Picked { .. }
-        | Place::Genre { .. }
-        | Place::Composer { .. }
-        | Place::Decade { .. }
-        | Place::Edition { .. } => {
-            return None;
-        }
-    })
-}
-
-/// The page of what `pin` keeps.
-pub fn pinned(pin: Pin) -> Place {
-    match pin {
-        Pin::Album(id) => Place::Album { id: id.to_string() },
-        Pin::Artist(id) => Place::Artist { id: id.to_string() },
-        Pin::Playlist(id) => Place::Playlist { id: id.to_string() },
-        Pin::Track(id) => Place::Song { id: id.to_string() },
-        Pin::Loved => Place::Loved,
-    }
-}
-
 /// An edition's cover is its id; an artist's portrait `<artist>/<edition standing in>`.
 fn cover_name(of: Of) -> String {
     match of {
@@ -703,31 +505,12 @@ pub fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// "52 min".
-pub fn length(seconds: u64) -> String {
-    let minutes = seconds / 60;
-    match minutes {
-        0 => format!("{seconds} s"),
-        1..60 => format!("{minutes} min"),
-        _ => format!("{} h {} min", minutes / 60, minutes % 60),
-    }
-}
-
-/// "2007 · 13 songs · 52 min".
-/// `lost`: how many more songs nobody could tell.
-fn facts(year: Option<i32>, songs: &[Song], lost: usize) -> String {
-    let length = length(songs.iter().map(|s| s.duration_ms).sum::<u64>() / 1000);
-    let all = songs.len() + lost;
-    let number = if all == 1 { "1 song".to_owned() } else { format!("{all} songs") };
-    let lost = (lost > 0).then(|| format!("{lost} not found"));
-    year.map(|y| y.to_string()).into_iter().chain([number]).chain(lost).chain([length]).collect::<Vec<_>>().join(" · ")
-}
-
 #[cfg(test)]
 pub mod tests {
     use chorus_domain::id::Uid;
 
     use super::*;
+    use crate::views::Page;
 
     fn n<T>(i: u128) -> Uid<T> {
         Uid::from_u128(i)
@@ -929,16 +712,6 @@ pub mod tests {
         assert_eq!(kept.tracks(&library), [n(2)]);
         library.playlists[0].tracks = vec![n(3), n(2)];
         assert_eq!(kept.tracks(&library), [n(3), n(2)]);
-    }
-
-    #[test]
-    fn a_length_is_told_in_the_unit_that_fits() {
-        let song = |ms| Song { duration_ms: ms, ..shelf().song(n(1)).unwrap() };
-        let told = |ms| facts(None, &[song(ms)], 0);
-        assert_eq!(
-            [told(41_000), told(60_000), told(3_660_000)],
-            ["1 song · 41 s", "1 song · 1 min", "1 song · 1 h 1 min"]
-        );
     }
 
     #[test]

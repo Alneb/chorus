@@ -183,7 +183,7 @@ pub struct Gap {
 }
 
 /// Something with songs, opened.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct Page {
     pub title: String,
     /// Under the title: the artist of an album, the owner of a playlist.

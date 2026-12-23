@@ -14,6 +14,7 @@
 //! * [`fetched`]: what the server downloads for its library;
 //! * [`marks`]: hate, stars, starred albums and artists, kept out of shuffle;
 //! * [`beyond`]: what the library doesn't hold: Discover, whole albums and artists, the stream providers;
+//! * [`listed`]: playing a list whose songs may not be here;
 //! * [`car`]: what a car or the lock screen looks through and starts;
 //! * [`past`]: the queues left before, to go back to;
 //! * [`copies`]: which file plays when a song has several;
@@ -33,6 +34,7 @@ mod groups;
 mod heard;
 mod imports;
 mod kept;
+mod listed;
 mod listen;
 mod lists;
 mod live;
