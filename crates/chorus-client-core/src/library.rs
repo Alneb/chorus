@@ -611,7 +611,8 @@ mod lent_tests {
             })
             .collect();
         let album = json!({"group": {"id": group, "title": format!("Album {of}"), "credit": [], "secondary_types": [],
-            "editions": 1, "default_edition": edition}, "editions": [head.clone()], "why": null});
+            "editions": 1, "default_edition": edition}, "editions": [head.clone()],
+            "default": {"edition": edition, "reason": "only_edition", "rule_pick": edition}});
         let edition = json!({"edition": head, "media": [{"position": 1, "tracks": tracks}], "lent": lent});
         (serde_json::from_value(album).unwrap(), serde_json::from_value(edition).unwrap())
     }
