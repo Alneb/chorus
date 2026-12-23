@@ -18,7 +18,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.chorus.android.ui.Searched
-import org.chorus.android.ui.songs
 import uniffi.chorus.Account
 import uniffi.chorus.Album
 import uniffi.chorus.Artist
