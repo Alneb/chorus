@@ -183,7 +183,10 @@ impl WriteTx {
             return self.after_restored(payload).await;
         }
         for l in named_links(payload)? {
-            self.write_link(&l, BLOCKED, None, None).await?;
+            // A row that is there again is the one the link took the place of, as it was.
+            if self.link_state(&l).await?.is_none() {
+                self.write_link(&l, BLOCKED, None, None).await?;
+            }
         }
         self.after_lifted(payload).await
     }
