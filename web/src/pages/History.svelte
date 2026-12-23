@@ -9,6 +9,7 @@
   import { days, identify } from "../lib/listening";
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
+  import { joined } from "../lib/rejoined";
   import { player } from "../lib/player";
   import Load from "../lib/ui/Load.svelte";
   import Beat from "../lib/ui/Beat.svelte";
@@ -54,6 +55,7 @@
     return () => { clearInterval(timer); };
   });
 
+  /** Every row on screen when older ones were last asked for, and those. */
   let older: Listen[] = $state.raw([]);
   let end = $state(false);
   const PAGE = 200;
@@ -80,7 +82,7 @@
     if (last === undefined) return;
     const next = byTime ? must(await api.GET("/api/listens", { params: { query: { before: last.at, limit: PAGE } } })) : await sorted(all.length);
     if (of !== order) return;
-    older = [...older, ...next];
+    older = joined(all, next);
     end = next.length === 0;
   }
 
@@ -222,7 +224,7 @@
 {/if}
 <Load on={`${changes.history} ${order.by} ${String(order.reversed)}`} load={byTime ? recent : () => sorted(0)}>
   {#snippet children(newest)}
-    {@const all = [...newest, ...older]}
+    {@const all = joined(newest, older)}
     {#if all.length === 0}
       <p>Songs you play show up here.</p>
     {:else if byTime}
