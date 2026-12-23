@@ -33,6 +33,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -125,7 +126,7 @@ private fun Gone(at: Long, length: Long, modifier: Modifier = Modifier) {
 
 fun MenuHost.devices(p: Player, song: Song, model: Model) = open(
   "Play on", song.title, song.cover,
-  p.devices.map { d -> Choice(if (d.chosen) Glyph.CHECK else Glyph.DEVICE, if (d.reconnecting) "${d.name} (reconnecting…)" else d.name) { model.core.playOn(d.id) } } +
+  p.devices.map { d -> Choice(if (d.chosen) Glyph.CHECK else Glyph.DEVICE, if (d.reconnecting) "${d.name} (reconnecting…)" else d.name, chosen = d.chosen) { model.core.playOn(d.id) } } +
     // They play their own queue: nowhere to send the music to, so a tap opens what they play.
     p.beside.map { a -> Choice(if (a.playing) Glyph.PLAY else Glyph.PAUSE, "${a.name}: ${a.title}") { app(a, model) } },
 )
@@ -151,8 +152,8 @@ fun MenuHost.app(a: Beside, model: Model) = open(
 @Composable
 private fun PlayButton(p: Player, toggle: () -> Unit, size: Int) {
   Box(contentAlignment = Alignment.Center) {
-    Press(if (p.playing || p.waiting) Glyph.PAUSE else Glyph.PLAY, if (p.playing || p.waiting) "Pause" else "Play", toggle, fill = true, size = size.dp)
-    if (p.waiting) CircularProgressIndicator(Modifier.size(44.dp), LocalColours.current.accent, 2.dp)
+    Press(if (p.playing || p.waiting) Glyph.PAUSE else Glyph.PLAY, if (p.playing || p.waiting) "Pause" else "Play", toggle, fill = true, size = size.dp, state = if (p.waiting) "Loading" else null)
+    if (p.waiting) CircularProgressIndicator(Modifier.size(44.dp).clearAndSetSemantics { }, LocalColours.current.accent, 2.dp)
   }
 }
 

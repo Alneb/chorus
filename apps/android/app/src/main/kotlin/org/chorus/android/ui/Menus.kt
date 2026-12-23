@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +60,8 @@ data class Choice(
   val on: Boolean = true,
   /** None in a plain list of choices. */
   val group: Group? = null,
+  /** One of several: whether it is the one in use, for who can’t see its mark. */
+  val chosen: Boolean? = null,
   val act: () -> Unit,
 )
 
@@ -74,9 +77,9 @@ class MenuHost(val ask: (Question) -> Unit, private val show: (title: String, un
   }
   /** One of several: the chosen one is marked. */
   fun pick(title: String, all: List<String>, now: Int, choose: (Int) -> Unit, under: String = "") =
-    show(title, under, null, all.mapIndexed { i, says -> Choice(if (i == now) Glyph.GOT else Glyph.RING, says) { if (i != now) choose(i) } })
+    show(title, under, null, all.mapIndexed { i, says -> Choice(if (i == now) Glyph.GOT else Glyph.RING, says, chosen = i == now) { if (i != now) choose(i) } })
   fun themes(now: Theme, dark: Boolean, choose: (Theme) -> Unit) =
-    show("Theme", "", null, Theme.entries.map { t -> Choice(Glyph.CHECK, t.says, fill = t == now, swatch = if (dark) t.night else t.day) { choose(t) } })
+    show("Theme", "", null, Theme.entries.map { t -> Choice(Glyph.CHECK, t.says, fill = t == now, swatch = if (dark) t.night else t.day, chosen = t == now) { choose(t) } })
   /** `more`: what else can be done with it where it is. */
   fun song(song: Song, more: List<Choice> = emptyList()) = show(song.title, song.artist, song.cover, choicesOf(song) + more.map { if (it.group == null) it.copy(group = Group.MORE) else it })
 }
@@ -200,7 +203,7 @@ private fun QuickChoice(choice: Choice, modifier: Modifier, act: () -> Unit) {
 @Composable
 private fun ChoiceLine(choice: Choice, act: () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().clickable(enabled = choice.on, role = Role.Button, onClick = act).heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 12.dp),
+    Modifier.fillMaxWidth().clickable(enabled = choice.on, role = Role.Button, onClick = act).semantics { choice.chosen?.let { selected = it } }.heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 12.dp),
     Arrangement.spacedBy(18.dp),
     Alignment.CenterVertically,
   ) {
@@ -211,7 +214,7 @@ private fun ChoiceLine(choice: Choice, act: () -> Unit) {
     } else {
       Swatch(choice.swatch)
       Text(choice.says, Modifier.weight(1f))
-      if (choice.fill) Drawn(choice.glyph, "In use", size = 20.dp)
+      if (choice.fill) Drawn(choice.glyph, null, size = 20.dp)
     }
   }
 }

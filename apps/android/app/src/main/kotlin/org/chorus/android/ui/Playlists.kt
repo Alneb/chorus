@@ -109,7 +109,7 @@ private fun Rating(question: Question.Rate, close: () -> Unit) {
     text = {
       Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
         for (n in 1..5) {
-          Press(Glyph.STAR, if (n == 1) "1 star" else "$n stars", { give(n) }, fill = n <= question.now, size = 32.dp, tint = if (n <= question.now) colours.accent else colours.soft)
+          Press(Glyph.STAR, if (n == 1) "1 star" else "$n stars", { give(n) }, fill = n <= question.now, size = 32.dp, tint = if (n <= question.now) colours.accent else colours.soft, state = if (n == question.now) "Given now" else null)
         }
       }
     },

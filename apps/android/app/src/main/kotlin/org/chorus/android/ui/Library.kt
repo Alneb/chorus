@@ -194,7 +194,7 @@ fun Sorted(ways: List<SortWay>, now: Sorting, modifier: Modifier = Modifier, mor
       .clickable(onClickLabel = "Sort another way", role = Role.Button) {
         menus.open(
           "Sort by", "The one in use turns round.", null,
-          ways.map { w -> Choice(if (w == way) Glyph.GOT else Glyph.RING, said(w, w == way && now.reversed)) { pick(w.by) } } + more,
+          ways.map { w -> Choice(if (w == way) Glyph.GOT else Glyph.RING, said(w, w == way && now.reversed), chosen = w == way) { pick(w.by) } } + more,
         )
       },
     Arrangement.spacedBy(4.dp),
