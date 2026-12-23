@@ -1,0 +1,57 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"release!: i64\", c.provider AS \"provider!: String\", c.provider_ref AS \"key!: String\",\n                      COALESCE((SELECT g.others FROM text_guess g WHERE g.recording_id = c.recording_id LIMIT 1),\n                               (SELECT g.others FROM entry_guess g WHERE g.recording_id = c.recording_id LIMIT 1)) AS \"others?: String\"\n               FROM release r JOIN track t ON t.release_id = r.id\n               JOIN copy c ON c.track_id = t.id AND c.kind = 'remote' AND c.status = 'present'\n               WHERE r.hidden = 0 AND r.owned = 0\n                 AND NOT EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id)\n                 AND NOT EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id)\n               ORDER BY r.id DESC, c.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "release!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "provider!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "key!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider_ref"
+          }
+        }
+      },
+      {
+        "name": "others?: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "8496ea46048f6b0e699db31517d4aec08e99f16b06b0148c58a9488824f0f8fe"
+}

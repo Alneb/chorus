@@ -260,26 +260,7 @@ impl Background {
                 }
             }
             self.note(name, |s| (s.running, s.next_at) = (Some(now()), None));
-            let mut passes: u32 = 0;
-            let ran = loop {
-                match pass(&job, &cancel, &mut stopped).await {
-                    Ran::More if !*stopped.borrow() => {
-                        passes = passes.saturating_add(1);
-                        if passes == AT_ONCE {
-                            warn!(name, passes, "a background job finds no end: one pass a second from here on");
-                        }
-                        if passes >= AT_ONCE {
-                            tokio::select! {
-                                () = tokio::time::sleep(Duration::from_secs(1)) => {}
-                                () = stopping(&mut stopped) => break Ran::ServerStops,
-                            }
-                        }
-                    }
-                    Ran::More => break Ran::ServerStops,
-                    other => break other,
-                }
-            };
-            let failure = match ran {
+            let failure = match until_done(&job, &cancel, &mut stopped).await {
                 Ran::ServerStops => break,
                 Ran::More | Ran::Done => None,
                 Ran::Failed(why) => Some(why),
@@ -340,6 +321,27 @@ impl Background {
 /// Until the server stops. (What `wait_for` gives back is a lock's guard, which may not be held over an await.)
 async fn stopping(stopped: &mut watch::Receiver<bool>) {
     let _ = stopped.wait_for(|s| *s).await;
+}
+
+/// Passes of a job until it has nothing left; one a second once it has made [`AT_ONCE`].
+async fn until_done(job: &Job, cancel: &Notify, stopped: &mut watch::Receiver<bool>) -> Ran {
+    let mut passes: u32 = 0;
+    loop {
+        match pass(job, cancel, stopped).await {
+            Ran::More if *stopped.borrow() => return Ran::ServerStops,
+            Ran::More => passes = passes.saturating_add(1),
+            ended => return ended,
+        }
+        if passes == AT_ONCE {
+            warn!(name = job.name, passes, "a background job finds no end: one pass a second from here on");
+        }
+        if passes >= AT_ONCE {
+            tokio::select! {
+                () = tokio::time::sleep(Duration::from_secs(1)) => {}
+                () = stopping(stopped) => return Ran::ServerStops,
+            }
+        }
+    }
 }
 
 /// One pass, in a task of its own so a panic ends only the pass.

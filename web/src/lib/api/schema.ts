@@ -1006,6 +1006,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discover/album/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What there is to read about an album, as `discover_artist_info` says it of an artist. */
+        get: operations["discover_album_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discover/artist": {
         parameters: {
             query?: never;
@@ -1015,6 +1032,26 @@ export interface paths {
         };
         /** An artist with every album, those that aren't in the library included. */
         get: operations["discover_artist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/discover/artist/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What there is to read about an artist, wherever their page is: a text with its source, and links.
+         *     Empty when nobody has anything. No stream provider is asked.
+         */
+        get: operations["discover_artist_info"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1666,6 +1703,23 @@ export interface paths {
          *     same text; undo the returned event to take it back.
          */
         put: operations["put_credit_rule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/holes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The albums most of which is here as files, but not all: the fewest missing songs first. */
+        get: operations["holed_albums"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2958,6 +3012,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playlists/deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's deleted playlists that can still come back, newest first. They are kept for 30 days. */
+        get: operations["deleted_playlists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playlists/deleted-imports": {
         parameters: {
             query?: never;
@@ -2986,6 +3057,26 @@ export interface paths {
         put?: never;
         /** Let a deleted import come back on the next import. */
         post: operations["restore_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/playlists/deleted/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring a deleted playlist back: its songs in their order, folder, members and rules, under the id it had. A song
+         *     that is gone from the library meanwhile stays in its place by its name.
+         */
+        post: operations["restore_playlist"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4847,6 +4938,17 @@ export interface components {
             /** @description A library path, or an external playlist's source URI. */
             source: string;
         };
+        /** @description A playlist the caller deleted: for 30 days it can come back whole. */
+        DeletedPlaylistDto: {
+            deleted_at: components["schemas"]["UnixMs"];
+            /**
+             * Format: int32
+             * @description How many entries it had.
+             */
+            entries: number;
+            id: components["schemas"]["PlaylistUid"];
+            name: string;
+        };
         /** @enum {string} */
         DeliveryState: "pending" | "sent" | "failed" | "held";
         /** @description Whether one of one's devices may manage the server (`POST /api/devices/{id}/admin`). */
@@ -5633,6 +5735,8 @@ export interface components {
              * @description Listens of the songs that credit them.
              */
             plays: number;
+            /** @description Counted by family: the others of it whose listens are in `plays`, the most played first. */
+            with?: string[];
         };
         /** @description A song the user played, and how often. */
         HeardSong: {
@@ -5640,6 +5744,25 @@ export interface components {
             /** Format: int32 */
             plays: number;
             track: components["schemas"]["TrackDto"];
+        };
+        HoleDto: {
+            /** Format: int32 */
+            disc: number;
+            /** Format: int32 */
+            number: number;
+            /** @description Its name, where it is known. */
+            title?: string | null;
+        };
+        /** @description `GET /api/library/holes`: an album most of which is here as files, but not all. */
+        HoledAlbumDto: {
+            album: components["schemas"]["AlbumDto"];
+            /**
+             * Format: int32
+             * @description How many of its songs have a file.
+             */
+            have: number;
+            /** @description The songs without one, in the album's order. */
+            holes: components["schemas"]["HoleDto"][];
         };
         /** @description What the identify stage of a scan did (of all directories scanned together). */
         IdentifySummary: {
@@ -5761,6 +5884,13 @@ export interface components {
             links: components["schemas"]["WebLinkDto"][];
             /** @description Its MusicBrainz id (an album's: the release group's). */
             mbid?: string | null;
+            /** @description The bands of an artist the library doesn't have. */
+            member_of?: components["schemas"]["CreditedArtistDto"][];
+            /**
+             * @description The members of a band the library doesn't have, each with their page. Empty for the library's own
+             *     (its profile has them).
+             */
+            members?: components["schemas"]["CreditedArtistDto"][];
             picture?: components["schemas"]["PictureDto"] | null;
             text?: components["schemas"]["InfoTextDto"] | null;
         };
@@ -9279,6 +9409,7 @@ export type SchemaDecided = components['schemas']['Decided'];
 export type SchemaDefaultEditionDto = components['schemas']['DefaultEditionDto'];
 export type SchemaDefaultReason = components['schemas']['DefaultReason'];
 export type SchemaDeletedImportDto = components['schemas']['DeletedImportDto'];
+export type SchemaDeletedPlaylistDto = components['schemas']['DeletedPlaylistDto'];
 export type SchemaDeliveryState = components['schemas']['DeliveryState'];
 export type SchemaDeviceAdmin = components['schemas']['DeviceAdmin'];
 export type SchemaDeviceDto = components['schemas']['DeviceDto'];
@@ -9358,6 +9489,8 @@ export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaHeardAlbum = components['schemas']['HeardAlbum'];
 export type SchemaHeardArtist = components['schemas']['HeardArtist'];
 export type SchemaHeardSong = components['schemas']['HeardSong'];
+export type SchemaHoleDto = components['schemas']['HoleDto'];
+export type SchemaHoledAlbumDto = components['schemas']['HoledAlbumDto'];
 export type SchemaIdentifySummary = components['schemas']['IdentifySummary'];
 export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
 export type SchemaImportFileReport = components['schemas']['ImportFileReport'];
@@ -12479,6 +12612,56 @@ export interface operations {
             };
         };
     };
+    discover_album_info: {
+        parameters: {
+            query: {
+                /**
+                 * @description `chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.
+                 *     An artist also by `name:<artist name>`: the one page of that name, whoever has their music.
+                 */
+                at: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfoDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no source can answer now: ask again later */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     discover_artist: {
         parameters: {
             query: {
@@ -12519,6 +12702,56 @@ export interface operations {
                 };
             };
             /** @description the provider or source can't answer now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    discover_artist_info: {
+        parameters: {
+            query: {
+                /**
+                 * @description `chorus:<id>`, `ytmusic:<id>`, `bandcamp:<url>`, `catalogue:<id>` or `musicbrainz:<id>`.
+                 *     An artist also by `name:<artist name>`: the one page of that name, whoever has their music.
+                 */
+                at: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InfoDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no source can answer now: ask again later */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14117,6 +14350,25 @@ export interface operations {
             };
         };
     };
+    holed_albums: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoledAlbumDto"][];
+                };
+            };
+        };
+    };
     mix_around: {
         parameters: {
             query: {
@@ -15613,6 +15865,8 @@ export interface operations {
                  *     those it has. For songs and albums; a guest is told nothing about it.
                  */
                 owned?: boolean;
+                /** @description Artists only: bands that share a member, and their members, count as one (default: each on their own). */
+                families?: boolean;
                 /** @description Default 50, at most 500. */
                 limit?: number;
                 offset?: number;
@@ -15652,6 +15906,8 @@ export interface operations {
                  *     those it has. For songs and albums; a guest is told nothing about it.
                  */
                 owned?: boolean;
+                /** @description Artists only: bands that share a member, and their members, count as one (default: each on their own). */
+                families?: boolean;
                 /** @description Default 50, at most 500. */
                 limit?: number;
                 offset?: number;
@@ -15924,6 +16180,8 @@ export interface operations {
                 month?: number;
                 /** @description How far the caller's clock is ahead of UTC (default 0). */
                 utc_offset_minutes?: number;
+                /** @description Count the bands with the same members together among the most played artists, as `/api/listens/artists` does. */
+                families?: boolean;
             };
             header?: never;
             path?: never;
@@ -15995,6 +16253,8 @@ export interface operations {
                  *     those it has. For songs and albums; a guest is told nothing about it.
                  */
                 owned?: boolean;
+                /** @description Artists only: bands that share a member, and their members, count as one (default: each on their own). */
+                families?: boolean;
                 /** @description Default 50, at most 500. */
                 limit?: number;
                 offset?: number;
@@ -17396,6 +17656,25 @@ export interface operations {
             };
         };
     };
+    deleted_playlists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedPlaylistDto"][];
+                };
+            };
+        };
+    };
     deleted_imports: {
         parameters: {
             query?: never;
@@ -17434,6 +17713,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Restored"];
+                };
+            };
+        };
+    };
+    restore_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistDto"];
+                };
+            };
+            /** @description Not a deleted playlist of the caller's, or deleted too long ago */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

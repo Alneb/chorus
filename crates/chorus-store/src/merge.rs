@@ -558,72 +558,89 @@ impl WriteTx {
                 self.rekey_credits(into, steps).await?;
                 self.keep_artist_mbid(from, into, steps).await?;
             }
-            let entity = self.shape(kind.table()).await?;
-            let sql = format!("SELECT {} FROM \"{}\" WHERE id = ?", entity.row_json(), entity.table);
-            let row =
-                self.fetch_objects(&sql, &[Value::from(from)]).await?.pop().ok_or_else(|| StoreError::Corrupt {
-                    table: kind.table(),
-                    column: "id",
-                    value: format!("{from} (merge source missing)"),
-                })?;
-            let uuid = row.get("uuid").and_then(Value::as_str).unwrap_or_default().to_owned();
-            sqlx::query(audited(format!("DELETE FROM \"{}\" WHERE id = ?", entity.table)))
-                .bind(from)
-                .execute(self.conn())
-                .await?;
-            steps.push(Step::Deleted { table: kind.table().into(), row });
-
-            let ent = kind.as_str();
-            self.clear_redirects_of(ent, [from, into]).await?;
-            let chained = sqlx::query_scalar!(
-                r#"UPDATE redirect SET new_id = ? WHERE entity = ? AND new_id = ? RETURNING old_id AS "id!: i64""#,
-                into,
-                ent,
-                from
-            )
-            .fetch_all(self.conn())
-            .await?;
-            if !chained.is_empty() {
-                steps.push(Step::Repointed { entity: ent.into(), old_ids: chained, from });
-            }
-            sqlx::query!(
-                "INSERT INTO redirect (entity, old_id, new_id, old_uuid, event_id) VALUES (?, ?, ?, ?, ?)",
-                ent,
-                from,
-                into,
-                uuid,
-                event
-            )
-            .execute(self.conn())
-            .await?;
-            steps.push(Step::Redirected { entity: ent.into(), old_id: from });
-
-            match kind {
-                MergeKind::Recording => {
-                    self.record(Change::Recording { id: Id::from_raw(from), op: Op::Delete });
-                    self.record(Change::Recording { id: Id::from_raw(into), op: Op::Upsert });
-                    self.record(Change::Assets { recording: Id::from_raw(into) });
-                    for rel in touched_releases {
-                        self.record(Change::Release { id: Id::from_raw(rel), op: Op::Upsert });
-                    }
-                }
-                MergeKind::ReleaseGroup => {
-                    for rel in self.release_ids_where("release_group_id", into).await? {
-                        self.record(Change::Release { id: Id::from_raw(rel), op: Op::Upsert });
-                    }
-                }
-                MergeKind::Release => {
-                    self.record(Change::Release { id: Id::from_raw(from), op: Op::Delete });
-                    self.record(Change::Release { id: Id::from_raw(into), op: Op::Upsert });
-                }
-                MergeKind::Track => {}
-                MergeKind::Artist => {
-                    self.record(Change::Artist { id: Id::from_raw(from), op: Op::Delete });
-                    self.record_credited(into).await?;
-                }
-            }
+            self.leave_redirect(kind, from, into, event, steps).await?;
+            self.record_merge(kind, from, into, touched_releases).await?;
             self.record_marks(kind, into).await
         })
+    }
+
+    /// Delete the merged row and send its id, and every id sent to it, to the survivor.
+    async fn leave_redirect(
+        &mut self,
+        kind: MergeKind,
+        from: i64,
+        into: i64,
+        event: i64,
+        steps: &mut Vec<Step>,
+    ) -> Result<()> {
+        let entity = self.shape(kind.table()).await?;
+        let sql = format!("SELECT {} FROM \"{}\" WHERE id = ?", entity.row_json(), entity.table);
+        let row = self.fetch_objects(&sql, &[Value::from(from)]).await?.pop().ok_or_else(|| StoreError::Corrupt {
+            table: kind.table(),
+            column: "id",
+            value: format!("{from} (merge source missing)"),
+        })?;
+        let uuid = row.get("uuid").and_then(Value::as_str).unwrap_or_default().to_owned();
+        sqlx::query(audited(format!("DELETE FROM \"{}\" WHERE id = ?", entity.table)))
+            .bind(from)
+            .execute(self.conn())
+            .await?;
+        steps.push(Step::Deleted { table: kind.table().into(), row });
+
+        let ent = kind.as_str();
+        self.clear_redirects_of(ent, [from, into]).await?;
+        let chained = sqlx::query_scalar!(
+            r#"UPDATE redirect SET new_id = ? WHERE entity = ? AND new_id = ? RETURNING old_id AS "id!: i64""#,
+            into,
+            ent,
+            from
+        )
+        .fetch_all(self.conn())
+        .await?;
+        if !chained.is_empty() {
+            steps.push(Step::Repointed { entity: ent.into(), old_ids: chained, from });
+        }
+        sqlx::query!(
+            "INSERT INTO redirect (entity, old_id, new_id, old_uuid, event_id) VALUES (?, ?, ?, ?, ?)",
+            ent,
+            from,
+            into,
+            uuid,
+            event
+        )
+        .execute(self.conn())
+        .await?;
+        steps.push(Step::Redirected { entity: ent.into(), old_id: from });
+        Ok(())
+    }
+
+    /// Tell every device what a merge changed. `touched`: the albums that had either song before it.
+    async fn record_merge(&mut self, kind: MergeKind, from: i64, into: i64, touched: Vec<i64>) -> Result<()> {
+        match kind {
+            MergeKind::Recording => {
+                self.record(Change::Recording { id: Id::from_raw(from), op: Op::Delete });
+                self.record(Change::Recording { id: Id::from_raw(into), op: Op::Upsert });
+                self.record(Change::Assets { recording: Id::from_raw(into) });
+                for rel in touched {
+                    self.record(Change::Release { id: Id::from_raw(rel), op: Op::Upsert });
+                }
+            }
+            MergeKind::ReleaseGroup => {
+                for rel in self.release_ids_where("release_group_id", into).await? {
+                    self.record(Change::Release { id: Id::from_raw(rel), op: Op::Upsert });
+                }
+            }
+            MergeKind::Release => {
+                self.record(Change::Release { id: Id::from_raw(from), op: Op::Delete });
+                self.record(Change::Release { id: Id::from_raw(into), op: Op::Upsert });
+            }
+            MergeKind::Track => {}
+            MergeKind::Artist => {
+                self.record(Change::Artist { id: Id::from_raw(from), op: Op::Delete });
+                self.record_credited(into).await?;
+            }
+        }
+        Ok(())
     }
 
     /// Before a release's references move: it joins the survivor's group (the whole group merges
