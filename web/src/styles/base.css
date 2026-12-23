@@ -256,6 +256,12 @@ input[type='search']::-webkit-search-cancel-button {
   font-size: 15px;
 }
 
+/* As tall as its `rows`. */
+textarea.field {
+  height: auto;
+  padding-block: 10px;
+}
+
 /* The sign-in forms (the web's password form, the apps' connect screen): labelled big fields. */
 .sign-in {
   display: grid;
@@ -418,6 +424,11 @@ input[type='search']::-webkit-search-cancel-button {
   }
 }
 
+.settings summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
 /* Settings, Server and Tidy up (ui/Sections.svelte): one solid card to a subject, a line to a setting:
    its name on the left, what it is on the right. */
 .sections .settings {
@@ -504,6 +515,13 @@ input[type='search']::-webkit-search-cancel-button {
   color: var(--ink-soft);
   font-size: var(--size-small, 0.85rem);
   font-weight: 400;
+}
+
+/* The buttons of a plan for many files (tidy/PlanActs.svelte). */
+.plan-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* A card that is all folded away: its line stands where the others have their name. */
