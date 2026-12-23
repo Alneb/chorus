@@ -434,6 +434,18 @@ fn by_id<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<(Verdict, Ve
     shared(&a.isrcs, &b.isrcs).and_then(|i| merge(0.99, Evidence::Isrc { value: i.clone() }))
 }
 
+/// Whether they are one album's song, and how far apart their lengths may be then (rule 5). `None`: two songs
+/// of one album.
+fn apart_at_most<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<(bool, u64)> {
+    match together(&a.releases, &b.releases) {
+        Together::Apart => album_behind(a, b).map(|_| (true, SAME_LENGTH_MS)),
+        Together::SamePlace => Some((true, SAME_PLACE_MS)),
+        Together::Unnumbered => Some((true, REVIEW_LENGTH_MS)),
+        Together::Misplaced => Some((true, SAME_LENGTH_MS)),
+        Together::Nowhere => Some((false, REVIEW_LENGTH_MS)),
+    }
+}
+
 /// Are these two recordings one? (Rules in the module docs.)
 pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> (Verdict, Vec<Evidence>) {
     if let Some(judged) = by_id(a, b) {
@@ -443,14 +455,7 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
     if in_other_takes(a, b) {
         return (Verdict::Distinct, Vec::new());
     }
-    let (same_album, at_most) = match together(&a.releases, &b.releases) {
-        Together::Apart if album_behind(a, b).is_some() => (true, SAME_LENGTH_MS),
-        Together::Apart => return (Verdict::Distinct, Vec::new()),
-        Together::SamePlace => (true, SAME_PLACE_MS),
-        Together::Unnumbered => (true, REVIEW_LENGTH_MS),
-        Together::Misplaced => (true, SAME_LENGTH_MS),
-        Together::Nowhere => (false, REVIEW_LENGTH_MS),
-    };
+    let Some((same_album, at_most)) = apart_at_most(a, b) else { return (Verdict::Distinct, Vec::new()) };
     let Some(d) = delta(a.duration_ms, b.duration_ms) else { return by_albums(a, b, text) };
     if d > at_most {
         return (Verdict::Distinct, Vec::new());

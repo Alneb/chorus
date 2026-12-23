@@ -378,7 +378,7 @@ pub(crate) fn now() -> UnixMs {
     UnixMs::from(std::time::SystemTime::now())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod private_tests {
     use std::os::unix::fs::PermissionsExt as _;
 

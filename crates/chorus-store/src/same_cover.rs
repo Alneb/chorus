@@ -160,7 +160,7 @@ mod tests {
             credit: None,
             licence: None,
         };
-        tx.put_picture(PictureOf::Release(Id::from_raw(release)), Source::YtMusic, &picture).await.unwrap();
+        tx.put_picture(PictureOf::Release(Id::from_raw(release)), Source::YouTubeMusic, &picture).await.unwrap();
         tx.commit().await.unwrap();
     }
 

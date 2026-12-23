@@ -247,19 +247,30 @@ impl WriteTx {
             };
             self.set_field(&place, event, steps).await?;
         }
+        self.with_copies(&copies, from, into, steps).await?;
+        Ok(into)
+    }
+
+    /// What knows `copies` goes with them to `into`: their plays, what is pinned to them, and the words read from
+    /// their files.
+    pub(crate) async fn with_copies(
+        &mut self,
+        copies: &[i64],
+        from: i64,
+        into: i64,
+        steps: &mut Vec<Step>,
+    ) -> Result<()> {
         for (table, by) in [("play", "copy_id"), ("playlist_entry", "pinned_copy_id"), ("copy_preference", "copy_id")] {
-            self.move_rows(table, "recording_id", from, into, by, &copies, steps).await?;
+            self.move_rows(table, "recording_id", from, into, by, copies, steps).await?;
         }
-        // The words read from a moved file are its song's.
         let files: Vec<i64> = sqlx::query_scalar(
             "SELECT file_id FROM copy WHERE id IN (SELECT value FROM json_each(?)) AND file_id IS NOT NULL
                AND segment_start_ms IS NULL",
         )
-        .bind(ids_json(&copies))
+        .bind(ids_json(copies))
         .fetch_all(self.conn())
         .await?;
-        self.move_rows("lyrics", "recording_id", from, into, "file_id", &files, steps).await?;
-        Ok(into)
+        self.move_rows("lyrics", "recording_id", from, into, "file_id", &files, steps).await
     }
 
     /// A new edition of the same album, like `from` but without MBID, barcode or key; the tracks

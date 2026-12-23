@@ -276,28 +276,6 @@ impl Store {
         Ok(in_order(ids, out))
     }
 
-    /// The edition whose cover stands for each of these artists: one of theirs with files first, then one with
-    /// a kept picture, then the newest.
-    async fn covers_of_artists(&self, ids: &[i64]) -> Result<HashMap<i64, Uid<Release>>> {
-        if ids.is_empty() {
-            return Ok(HashMap::new());
-        }
-        let rows: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT artist, uuid FROM (
-                 SELECT c.artist_id AS artist, r.uuid, row_number() OVER (PARTITION BY c.artist_id ORDER BY r.owned DESC,
-                     (EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id)
-                      OR EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id)) DESC,
-                     r.date_year DESC, r.id) AS n
-                 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id AND r.hidden = 0
-                 WHERE c.artist_id IN (SELECT value FROM json_each(?)))
-             WHERE n = 1",
-        )
-        .bind(id_list(ids)?)
-        .fetch_all(self.reader())
-        .await?;
-        rows.into_iter().map(|(artist, uuid)| Ok((artist, uid_of("release", uuid)?))).collect()
-    }
-
     pub async fn artist(&self, id: Id<Artist>) -> Result<Option<ArtistRow>> {
         Ok(self.artist_rows(&[id.raw()]).await?.into_iter().next())
     }

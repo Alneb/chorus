@@ -3,17 +3,18 @@
 //! and what is still to be asked for. The bytes are files of the server's art cache, named by
 //! their hash; embedded and folder covers are found without these tables.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Artist, Release, ReleaseGroup};
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, Uid};
 use chorus_domain::path::FileLoc;
 use chorus_domain::source::Source;
 use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_metadata::model::{EntityKind, LinkMethod};
 use sqlx::Row;
 
+use crate::browse::{id_list, uid_of};
 use crate::{Result, Store, StoreError, WriteTx};
 
 /// SQL built here from the constants of [`PictureOf::table`] (never from data).
@@ -492,6 +493,30 @@ impl Store {
                 Some((kind, id, r.value))
             })
             .collect())
+    }
+}
+
+impl Store {
+    /// The edition whose cover stands for each of these artists: one of theirs with files first, then one with
+    /// a kept picture, then the newest.
+    pub(crate) async fn covers_of_artists(&self, ids: &[i64]) -> Result<HashMap<i64, Uid<Release>>> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT artist, uuid FROM (
+                 SELECT c.artist_id AS artist, r.uuid, row_number() OVER (PARTITION BY c.artist_id ORDER BY r.owned DESC,
+                     (EXISTS (SELECT 1 FROM release_image i WHERE i.release_id = r.id)
+                      OR EXISTS (SELECT 1 FROM release_group_image i WHERE i.release_group_id = r.release_group_id)) DESC,
+                     r.date_year DESC, r.id) AS n
+                 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id AND r.hidden = 0
+                 WHERE c.artist_id IN (SELECT value FROM json_each(?)))
+             WHERE n = 1",
+        )
+        .bind(id_list(ids)?)
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter().map(|(artist, uuid)| Ok((artist, uid_of("release", uuid)?))).collect()
     }
 }
 

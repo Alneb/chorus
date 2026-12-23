@@ -250,14 +250,7 @@ impl Fnv {
         match v {
             Value::Null => self.bytes(b"n"),
             Value::Bool(b) => self.bytes(if *b { b"t" } else { b"f" }),
-            Value::Number(n) => {
-                self.bytes(b"#");
-                match (n.as_i64(), n.as_f64()) {
-                    (Some(whole), _) => self.text(&whole.to_string()),
-                    (None, Some(f)) if n.is_f64() => self.text(&format!("{:.0}/", f * 1000.0)),
-                    _ => self.text(&n.to_string()),
-                }
-            }
+            Value::Number(n) => self.number(n),
             Value::String(s) => {
                 self.bytes(b"s");
                 self.text(s);
@@ -267,20 +260,31 @@ impl Fnv {
                 a.iter().for_each(|v| self.value(v));
                 self.bytes(b"]");
             }
-            Value::Object(m) => {
-                let mut fields: Vec<_> = m.iter().filter(|(_, v)| !v.is_null()).collect();
-                fields.sort_unstable_by_key(|(k, _)| *k);
-                self.bytes(b"{");
-                for (k, v) in fields {
-                    self.text(k);
-                    match v {
-                        Value::String(s) if k.ends_with("_url") => self.text(s.split('?').next().unwrap_or_default()),
-                        v => self.value(v),
-                    }
-                }
-                self.bytes(b"}");
+            Value::Object(m) => self.object(m),
+        }
+    }
+
+    fn number(&mut self, n: &serde_json::Number) {
+        self.bytes(b"#");
+        match (n.as_i64(), n.as_f64()) {
+            (Some(whole), _) => self.text(&whole.to_string()),
+            (None, Some(f)) if n.is_f64() => self.text(&format!("{:.0}/", f * 1000.0)),
+            _ => self.text(&n.to_string()),
+        }
+    }
+
+    fn object(&mut self, m: &serde_json::Map<String, Value>) {
+        let mut fields: Vec<_> = m.iter().filter(|(_, v)| !v.is_null()).collect();
+        fields.sort_unstable_by_key(|(k, _)| *k);
+        self.bytes(b"{");
+        for (k, v) in fields {
+            self.text(k);
+            match v {
+                Value::String(s) if k.ends_with("_url") => self.text(s.split('?').next().unwrap_or_default()),
+                v => self.value(v),
             }
         }
+        self.bytes(b"}");
     }
 }
 

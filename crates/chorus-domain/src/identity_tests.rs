@@ -214,6 +214,7 @@ fn best_match_prefers_a_merge_then_the_closest_length() {
         lead: None,
         guests: Guests::default(),
         title: Title::parse(title),
+        less_album: None,
         duration_ms: Some(200_000),
         releases: vec![],
         heard_on: HeardOn::Unknown,

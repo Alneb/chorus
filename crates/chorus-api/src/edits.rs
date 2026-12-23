@@ -225,6 +225,16 @@ pub async fn move_track(
     Ok(Json(edition_page(&state, &View::of(&state, &auth.principal).await?, release).await?))
 }
 
+/// The answer to a split: the page of the recording it made.
+async fn new_recording(
+    state: &ApiState,
+    auth: &Authed<CurateScope>,
+    into: i64,
+) -> Result<(StatusCode, Json<RecordingPage>), ApiError> {
+    let page = recording_page(state, &View::of(state, &auth.principal).await?, Id::from_raw(into)).await?;
+    Ok((StatusCode::CREATED, Json(page)))
+}
+
 /// Split tracks off a recording that is really two songs: they become a new recording, with
 /// their copies and everything that knows those files (plays, pinned playlist entries, copy
 /// pins). Likes and ratings stay. Kept apart from now on; undo joins them again.
@@ -240,8 +250,7 @@ pub async fn split_recording(
 ) -> Result<(StatusCode, Json<RecordingPage>), ApiError> {
     let tracks = rows(&state, body.tracks, "track").await?;
     let into = separate(&state, &auth, Separate::Recording { from: id, tracks }).await?;
-    let page = recording_page(&state, &View::of(&state, &auth.principal).await?, Id::from_raw(into)).await?;
-    Ok((StatusCode::CREATED, Json(page)))
+    new_recording(&state, &auth, into).await
 }
 
 /// Split copies off a recording that play another song, also when they share its track: they become a new
@@ -261,8 +270,7 @@ pub async fn split_copies(
     let artists = body.artists.into_iter().map(|p| NamePart { name: p.name, join: p.join }).collect();
     let what = SeparateCopies { from: id, copies, title: body.title, artists };
     let (_, into) = state.svc().edits().separate_copies(&what, &actor(&auth)).await.map_err(service_err)?;
-    let page = recording_page(&state, &View::of(&state, &auth.principal).await?, Id::from_raw(into)).await?;
-    Ok((StatusCode::CREATED, Json(page)))
+    new_recording(&state, &auth, into).await
 }
 
 /// Split tracks off an edition that is really two: they become a new edition of the same album,

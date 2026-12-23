@@ -118,7 +118,10 @@ impl Scrobbles {
                     .ok_or_else(|| ServiceError::Refused("the provider's row is not a song".into()))?;
                 // The place it got may be another version's than its row says, or an old one's.
                 if is_another_song(&self.store, text, known.as_ref(), recording).await? {
-                    return self.unsure(user, key, &[*hit], wanted, with).await;
+                    let hits = vec![*hit];
+                    self.guess(user, key, &hits, wanted, with).await?;
+                    self.note(user, key, StreamLookup::Unsure).await?;
+                    return Ok(FoundEntry::Unsure { hits, partly: false });
                 }
                 let why = format!("found at a stream provider: “{}” by {}", hit.title, hit.artists.join(", "));
                 let link = Link::new(recording, LinkMethod::Provider, why)
@@ -132,12 +135,8 @@ impl Scrobbles {
             Identified::Unsure { hits, partly } => FoundEntry::Unsure { hits, partly },
             Identified::NotFound(why) => FoundEntry::NotFound(why),
         };
-        if let FoundEntry::Unsure { hits, .. } = &found
-            && let Some(guess) = best_guess(&self.store, with, hits, wanted).await?
-        {
-            let mut tx = self.store.write().await?;
-            tx.keep_text_guess(user, key, &guess).await?;
-            tx.commit().await?;
+        if let FoundEntry::Unsure { hits, .. } = &found {
+            self.guess(user, key, hits, wanted, with).await?;
         }
         let outcome = match found {
             // Nobody answered: not an answer, so nothing is remembered.
@@ -151,21 +150,20 @@ impl Scrobbles {
     }
 
     /// Keep the best of `hits` as a guess for the text, linked to nothing.
-    async fn unsure(
+    async fn guess(
         &self,
         user: UserId,
         key: &MessyKey,
         hits: &[RemoteHit],
         wanted: Wished<'_>,
         with: Finder<'_>,
-    ) -> Result<FoundEntry> {
+    ) -> Result<()> {
         if let Some(guess) = best_guess(&self.store, with, hits, wanted).await? {
             let mut tx = self.store.write().await?;
             tx.keep_text_guess(user, key, &guess).await?;
             tx.commit().await?;
         }
-        self.note(user, key, StreamLookup::Unsure).await?;
-        Ok(FoundEntry::Unsure { hits: hits.to_vec(), partly: false })
+        Ok(())
     }
 
     async fn note(&self, user: UserId, key: &MessyKey, outcome: StreamLookup) -> Result<()> {

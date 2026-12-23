@@ -255,31 +255,41 @@ impl RemoteAudio {
             } else {
                 fruitless += 1;
             }
-            answer = loop {
-                if fruitless >= MAX_FRUITLESS {
-                    tracing::warn!(stream = %self.resolved.stream, pos, "the provider stopped sending the stream");
-                    let _ = tx.send(Err(std::io::Error::other("the provider stopped sending the stream"))).await;
-                    return;
-                }
-                tokio::select! {
-                    () = tokio::time::sleep(pause_before(fruitless)) => {}
-                    () = tx.closed() => return,
-                }
-                match self.go_on(pos, end, total).await {
-                    Ok(Some(r)) => break r,
-                    Ok(None) => return,
-                    Err(e) if e.may_pass() => {
-                        tracing::info!(stream = %self.resolved.stream, pos, "the stream doesn't go on yet: {e}");
-                        fruitless += 1;
-                    }
-                    Err(e) => {
-                        tracing::warn!(stream = %self.resolved.stream, pos, "stream broke off: {e}");
-                        let _ = tx.send(Err(e.into())).await;
-                        return;
-                    }
-                }
-            };
+            let Some(next) = self.next_part(pos, (end, total), &mut fruitless, tx).await else { return };
+            answer = next;
         }
+    }
+
+    /// The answer that goes on from `pos`, waited for as long as the trouble may pass. `None`: there is none, and
+    /// the listener was told why.
+    async fn next_part(
+        &mut self,
+        pos: u64,
+        (end, total): (Option<u64>, Option<u64>),
+        fruitless: &mut u32,
+        tx: &mpsc::Sender<std::io::Result<Bytes>>,
+    ) -> Option<Response> {
+        while *fruitless < MAX_FRUITLESS {
+            tokio::select! {
+                () = tokio::time::sleep(pause_before(*fruitless)) => {}
+                () = tx.closed() => return None,
+            }
+            match self.go_on(pos, end, total).await {
+                Ok(answer) => return answer,
+                Err(e) if e.may_pass() => {
+                    tracing::info!(stream = %self.resolved.stream, pos, "the stream doesn't go on yet: {e}");
+                    *fruitless += 1;
+                }
+                Err(e) => {
+                    tracing::warn!(stream = %self.resolved.stream, pos, "stream broke off: {e}");
+                    let _ = tx.send(Err(e.into())).await;
+                    return None;
+                }
+            }
+        }
+        tracing::warn!(stream = %self.resolved.stream, pos, "the provider stopped sending the stream");
+        let _ = tx.send(Err(std::io::Error::other("the provider stopped sending the stream"))).await;
+        None
     }
 
     /// The answer that goes on from `pos`; `None`: nothing comes after it.

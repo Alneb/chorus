@@ -275,33 +275,38 @@ pub async fn fill(store: &Store, art: &ArtCache) -> ServiceResult<u32> {
             break;
         }
         asked += 1;
-        let mut gone = true;
-        for cover in covers {
-            tokio::time::sleep(FILL_PACE).await;
-            match cover.fetch().await {
-                Ok(bytes) => {
-                    match put(store, art, s.release, &cover, &bytes).await {
-                        Ok(()) => {
-                            found += 1;
-                            done.insert(s.release);
-                        }
-                        Err(why) => debug!(%why, release = s.release.raw(), "a stream's picture can't be kept"),
-                    }
-                    break;
-                }
-                Err(e) if e.class == RetryClass::Permanent => {}
-                Err(e) => {
-                    debug!(error = %e.message, "a stream's picture can't be had now");
-                    gone = false;
-                    break;
-                }
+        match first_of(store, art, s.release, covers).await {
+            Some(true) => {
+                found += 1;
+                done.insert(s.release);
             }
-        }
-        if gone && !done.contains(&s.release) {
-            art.miss(&key);
+            Some(false) => art.miss(&key),
+            None => {}
         }
     }
     Ok(found)
+}
+
+/// Give `release` the first of `covers` there is: whether it got one. `None`: a server doesn't answer now.
+async fn first_of(store: &Store, art: &ArtCache, release: Id<Release>, covers: Vec<CoverUrl>) -> Option<bool> {
+    for cover in covers {
+        tokio::time::sleep(FILL_PACE).await;
+        match cover.fetch().await {
+            Ok(bytes) => {
+                let put = put(store, art, release, &cover, &bytes).await;
+                return Some(
+                    put.inspect_err(|why| debug!(%why, release = release.raw(), "a stream's picture can't be kept"))
+                        .is_ok(),
+                );
+            }
+            Err(e) if e.class == RetryClass::Permanent => {}
+            Err(e) => {
+                debug!(error = %e.message, "a stream's picture can't be had now");
+                return None;
+            }
+        }
+    }
+    Some(false)
 }
 
 /// `release`'s cover as large as its provider has it, when the cover it shows is a provider's: for a

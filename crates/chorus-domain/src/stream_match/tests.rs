@@ -1,6 +1,7 @@
 //! The matcher's tests: every rule with the real shapes that motivated it (names changed where
 //! private).
 
+use super::titles::{soundtrack_head, without_track_number};
 use super::*;
 use crate::stream_evidence::Reading;
 

@@ -378,17 +378,7 @@ impl WriteTx {
     /// provider's id of a stream.
     async fn what_follows(&mut self, leaving: &[Leaving], from: i64, into: i64, steps: &mut Vec<Step>) -> Result<()> {
         let copies: Vec<i64> = leaving.iter().map(|c| c.id).collect();
-        for (table, by) in [("play", "copy_id"), ("playlist_entry", "pinned_copy_id"), ("copy_preference", "copy_id")] {
-            self.move_rows(table, "recording_id", from, into, by, &copies, steps).await?;
-        }
-        let files: Vec<i64> = sqlx::query_scalar(
-            "SELECT file_id FROM copy WHERE id IN (SELECT value FROM json_each(?)) AND file_id IS NOT NULL
-               AND segment_start_ms IS NULL",
-        )
-        .bind(ids_json(&copies))
-        .fetch_all(self.conn())
-        .await?;
-        self.move_rows("lyrics", "recording_id", from, into, "file_id", &files, steps).await?;
+        self.with_copies(&copies, from, into, steps).await?;
         let refs: Vec<&str> = leaving.iter().filter_map(|c| c.provider_ref.as_deref()).collect();
         let ids: Vec<i64> = sqlx::query_scalar(
             "SELECT id FROM external_id WHERE recording_id = ? AND source = 'provider' AND value IN (SELECT value FROM json_each(?))",

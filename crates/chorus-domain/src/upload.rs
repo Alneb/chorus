@@ -138,6 +138,25 @@ pub fn as_wanted(text: &str, title: &str, artist: &str) -> Option<Named> {
     same(&named, title).then(|| Named { artist: artist.trim().to_owned(), title: named })
 }
 
+/// The last parts that tell of the upload or the version, and not who or what, taken off `parts`.
+fn take_tail<'a>(parts: &mut Vec<&'a str>, numbered: bool) -> Vec<&'a str> {
+    let mut tail = Vec::new();
+    while parts.len() > 1 {
+        let more = numbered || parts.len() > 2;
+        let about = |p: &mut &str| Text::of(p).is_about_upload() || classify(p).is_some() || more && in_brackets(p);
+        let Some(p) = parts.pop_if(about) else { break };
+        tail.insert(0, p);
+    }
+    tail
+}
+
+/// A `title` whose text names nobody: by who was looked for, if it is that song, or by the channel.
+fn of_nobody(title: String, channel: &[String], wanted: Option<(&str, &str)>) -> Option<Named> {
+    let looked_for = wanted.filter(|(t, a)| same(&title, t) && !a.trim().is_empty() && !is_number(a));
+    let artist = looked_for.map(|(_, a)| a).or_else(|| channel.iter().map(String::as_str).find(|c| !is_number(c)))?;
+    Some(Named { artist: artist.trim().to_owned(), title })
+}
+
 /// `text` as its uploader wrote it: the part the channel (or the artist looked for) is called is the
 /// artist, else the one that isn't the title looked for, else the first. After a track's number the custom
 /// is not to be trusted, and a text that names nobody is by who was looked for, if it is that song, or by
@@ -146,27 +165,16 @@ pub fn as_written(text: &str, channel: &[String], wanted: Option<(&str, &str)>) 
     // "Song - Live at Wembley" names no artist, "Song - Artist - Live at Wembley" does.
     let known: Vec<&str> = channel.iter().map(String::as_str).chain(wanted.map(|(_, artist)| artist)).collect();
     let (mut parts, numbered) = without_number(parts(text), &known);
-    let mut tail = Vec::new();
-    while parts.len() > 1 {
-        let more = numbered || parts.len() > 2;
-        let about = |p: &mut &str| Text::of(p).is_about_upload() || classify(p).is_some() || more && in_brackets(p);
-        let Some(p) = parts.pop_if(about) else { break };
-        tail.insert(0, p);
-    }
+    let tail = take_tail(&mut parts, numbered);
     let with = |song: &[&str]| song.iter().chain(&tail).copied().collect::<Vec<_>>().join(" - ");
-    let nobodys = |song: &[&str]| {
-        let title = with(song);
-        let looked_for = wanted.filter(|(t, a)| same(&title, t) && !a.trim().is_empty() && !is_number(a));
-        let artist =
-            looked_for.map(|(_, a)| a).or_else(|| channel.iter().map(String::as_str).find(|c| !is_number(c)))?;
-        Some(Named { artist: artist.trim().to_owned(), title })
+    let [first, .., last] = parts[..] else {
+        return if numbered { of_nobody(with(&parts), channel, wanted) } else { None };
     };
-    let [first, .., last] = parts[..] else { return if numbered { nobodys(&parts) } else { None } };
     let is = |name: &str, p: &str| fold(name) == fold(p) && !fold(p).is_empty();
     let own = |p: &str| channel.iter().any(|c| is(c, p)) || wanted.is_some_and(|(_, artist)| is(artist, p));
     let song = |p: &str| wanted.is_some_and(|(title, _)| is(title, p));
     if numbered && !own(first) && !own(last) && !song(first) && !song(last) {
-        return nobodys(&parts);
+        return of_nobody(with(&parts), channel, wanted);
     }
     if !own(first) && !own(last) && song(first) && !song(last) {
         // "Dark Land - A Game - Its Sequel": all that follows the song says whose it is.
