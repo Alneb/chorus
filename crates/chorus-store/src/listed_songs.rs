@@ -217,6 +217,10 @@ mod tests {
         assert_eq!(store.place_listed_songs().await.unwrap(), 1);
         assert_eq!(store.place_listed_songs().await.unwrap(), 0, "once");
         settle(&store).await;
+        let mut tx = store.write().await.unwrap();
+        let rows = tx.rows_to_number(album.raw()).await.unwrap();
+        assert!(rows.iter().all(|r| !r.loose), "a song the list placed is no stream to be moved or replaced");
+        drop(tx);
         let songs = store.album_tracks(album).await.unwrap();
         let printed: Vec<_> = songs.iter().map(|t| (t.number, t.title.as_str())).collect();
         assert_eq!(printed, [(Some(1), "Faro"), (Some(2), "Marea"), (Some(3), "Niebla")]);

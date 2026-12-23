@@ -289,7 +289,7 @@ impl WriteTx {
             "SELECT t.id, t.recording_id AS recording, t.medium_id AS medium, m.position AS disc, t.position, t.number, t.title,
                     ifnull(t.duration_ms, rec.duration_ms) AS ms, rec.mbid, rec.isrc, t.credit_id AS credit,
                     (SELECT p.artist_id FROM artist_credit_part p WHERE p.credit_id = t.credit_id AND p.position = 0) AS artist,
-                    NOT EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind <> 'remote')
+                    t.listed = 0 AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind <> 'remote')
                       AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'track' AND o.id = t.id) AS loose,
                     EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind <> 'remote') AS filed
              FROM track t JOIN medium m ON m.id = t.medium_id JOIN recording rec ON rec.id = t.recording_id
