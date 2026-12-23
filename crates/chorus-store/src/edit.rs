@@ -266,6 +266,31 @@ fn change_of(entity: &str, id: i64) -> Option<Change> {
     }
 }
 
+/// What the journal keeps of an edit, added to `about` (which entity, and which of its fields).
+fn payload_of(edit: &Edit, moving: Option<&TrackAt>, about: Value) -> Result<Value> {
+    let mut payload = about;
+    payload["value"] = match edit {
+        Edit::RenameArtist(_, t) | Edit::RenameRelease(_, t) | Edit::RenameRecording(_, t) => json!(t.trim()),
+        Edit::PinDefaultEdition(_, pick) => pick.map_or(Value::Null, |r| json!(r.raw())),
+        Edit::MoveTrack { release, .. } => json!(release.raw()),
+        Edit::CreditRule { text, .. } => json!(text),
+        Edit::GroupArtists(_, parts) => json!(printed(parts)),
+        _ => edit.place()?.and_then(|p| p.lock).unwrap_or(Value::Null),
+    };
+    match (edit, moving) {
+        (Edit::CopyProvenance(id, _) | Edit::CopyService(id, _), _) => payload["copy"] = json!(id.raw()),
+        (Edit::CreditRule { parts, .. }, _) => {
+            payload["parts"] = parts.iter().map(|p| json!({"name": p.name, "join": p.join})).collect();
+        }
+        (Edit::MoveTrack { track, release, .. }, Some(at)) => {
+            payload["track"] = json!(track.raw());
+            payload["releases"] = json!([at.release, release.raw()]);
+        }
+        _ => {}
+    }
+    Ok(payload)
+}
+
 impl WriteTx {
     /// Apply one manual edit as one journal event (its id is returned). The entity must exist;
     /// a value the schema refuses is a `Refused`, not a database error.
@@ -296,27 +321,9 @@ impl WriteTx {
         if let Edit::PinDefaultEdition(group, Some(release)) = edit {
             self.require_edition_of(*group, *release).await?;
         }
-        let kind = edit.kind();
-        let value = match edit {
-            Edit::RenameArtist(_, t) | Edit::RenameRelease(_, t) | Edit::RenameRecording(_, t) => json!(t.trim()),
-            Edit::PinDefaultEdition(_, pick) => pick.map_or(Value::Null, |r| json!(r.raw())),
-            Edit::MoveTrack { release, .. } => json!(release.raw()),
-            Edit::CreditRule { text, .. } => json!(text),
-            Edit::GroupArtists(_, parts) => json!(printed(parts)),
-            _ => edit.place()?.and_then(|p| p.lock).unwrap_or(Value::Null),
-        };
-        let mut payload = json!({"entity": journal_entity, "id": journal_id, "field": field, "value": value});
-        if let Edit::CopyProvenance(id, _) | Edit::CopyService(id, _) = edit {
-            payload["copy"] = json!(id.raw());
-        }
-        if let Edit::CreditRule { parts, .. } = edit {
-            payload["parts"] = parts.iter().map(|p| json!({"name": p.name, "join": p.join})).collect();
-        }
-        if let (Edit::MoveTrack { track, release, .. }, Some(at)) = (edit, &moving) {
-            payload["track"] = json!(track.raw());
-            payload["releases"] = json!([at.release, release.raw()]);
-        }
-        let event = self.write_event(&crate::library::public_id(), kind, actor, &payload, &why, None).await?;
+        let mut payload =
+            payload_of(edit, moving.as_ref(), json!({"entity": journal_entity, "id": journal_id, "field": field}))?;
+        let event = self.write_event(&crate::library::public_id(), edit.kind(), actor, &payload, &why, None).await?;
         match (edit, &moving, edit.place()?) {
             (Edit::MoveTrack { track, release, disc, position }, Some(at), _) => {
                 self.move_track(*track, at, *release, *disc, *position, event, &mut steps).await?;
@@ -351,25 +358,31 @@ impl WriteTx {
         if let Edit::HideRecording(id, _) = edit {
             self.record_albums_of(id.raw()).await?;
         }
+        self.record_edit(edit, journal_entity, journal_id).await?;
+        self.record_releases(&payload);
+        Ok(event)
+    }
+
+    /// Tell every device what an edit changed.
+    async fn record_edit(&mut self, edit: &Edit, entity: &str, id: Option<i64>) -> Result<()> {
         match edit {
             Edit::HideRecording(id, true) => self.record(Change::Recording { id: *id, op: Op::Delete }),
             Edit::CopyProvenance(..) | Edit::CopyService(..) => {
-                self.record(Change::Assets { recording: Id::from_raw(journal_id.unwrap_or_default()) });
+                self.record(Change::Assets { recording: Id::from_raw(id.unwrap_or_default()) });
             }
             _ => {
-                if let Some(c) = journal_id.and_then(|id| change_of(journal_entity, id)) {
+                if let Some(c) = id.and_then(|id| change_of(entity, id)) {
                     self.record(c);
                 }
             }
         }
-        self.record_releases(&payload);
         if let Edit::GroupPrimaryType(id, _) | Edit::PinDefaultEdition(id, _) | Edit::GroupArtists(id, _) = edit {
             // Clients see an album through its editions' changes.
             for r in self.group_releases(id.raw()).await? {
                 self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
             }
         }
-        Ok(event)
+        Ok(())
     }
 
     /// The album's artists and its editions'; the credits before and after, for the sync changes.
