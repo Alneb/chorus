@@ -30,13 +30,11 @@ use serde::Deserialize;
 use serde_json::Value;
 use sqlx::sqlite::SqliteConnection;
 
+pub(crate) use crate::identify_pairs::subjects;
+use crate::identify_pairs::{Candidate, Judging, Links, joining, judge_buckets, links};
 use crate::merge::{Actor, Decision, MergeKind};
 use crate::search::generation;
 use crate::{Result, Store, WriteTx};
-
-/// A bucket larger than this is not judged pair by pair (a title like "Intro" by one artist
-/// across 300 albums); its pairs would be noise. Logged by the caller through the report.
-const MAX_BUCKET: usize = 64;
 
 /// How sure a folder makes us of a tagless file's album: likely, but it is a guess about a file
 /// that says nothing, so it is always also put to the owner.
@@ -54,42 +52,6 @@ pub struct IdentifyReport {
     /// Open questions the rules don't ask any more.
     pub reviews_settled: u64,
     pub buckets_skipped: u64,
-}
-
-/// One candidate: its row id and uuid, plus the facts the rules read.
-pub(crate) struct Candidate<F> {
-    pub(crate) id: i64,
-    uuid: String,
-    pub(crate) facts: F,
-}
-
-/// A judged pair, by index into the candidate list.
-struct Judged {
-    a: usize,
-    b: usize,
-    verdict: Verdict,
-    evidence: Vec<Evidence>,
-}
-
-/// What judging the buckets came to.
-#[derive(Default)]
-struct Judging {
-    /// The pairs that are, or may be, one.
-    worth: Vec<Judged>,
-    /// Every pair judged, whatever came of it.
-    seen: HashSet<(usize, usize)>,
-    /// The buckets too large to judge.
-    skipped: Vec<HashSet<usize>>,
-}
-
-impl Judging {
-    /// Whether this pair (uuids; `index` holds the candidates still there) belonged together in a
-    /// bucket but was never judged.
-    fn left_out(&self, index: &HashMap<&str, usize>, pair: &[String]) -> bool {
-        let [a, b] = pair else { return false };
-        let (Some(&a), Some(&b)) = (index.get(a.as_str()), index.get(b.as_str())) else { return false };
-        !self.seen.contains(&(a.min(b), a.max(b))) && self.skipped.iter().any(|s| s.contains(&a) && s.contains(&b))
-    }
 }
 
 /// What judging one kind of thing changed.
@@ -156,77 +118,6 @@ impl OnAlbum {
             others: self.others != 0,
         }
     }
-}
-
-/// The pair's subjects as stored in `review_item` and `match_label`: sorted uuids.
-pub(crate) fn subjects(a: &str, b: &str) -> String {
-    let mut v = [a, b];
-    v.sort_unstable();
-    serde_json::to_string(&v).unwrap_or_default()
-}
-
-/// Union-find over candidate indexes.
-struct Components(Vec<usize>);
-
-impl Components {
-    fn new(n: usize) -> Self {
-        Self((0..n).collect())
-    }
-
-    fn root(&mut self, mut i: usize) -> usize {
-        while self.0[i] != i {
-            self.0[i] = self.0[self.0[i]];
-            i = self.0[i];
-        }
-        i
-    }
-
-    /// The indexes by what they are joined to, each group in order.
-    fn groups(&mut self) -> Vec<Vec<usize>> {
-        let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
-        for i in 0..self.0.len() {
-            members.entry(self.root(i)).or_default().push(i);
-        }
-        members.into_values().collect()
-    }
-
-    fn join(&mut self, a: usize, b: usize) {
-        let (ra, rb) = (self.root(a), self.root(b));
-        if ra != rb {
-            self.0[ra.max(rb)] = ra.min(rb);
-        }
-    }
-}
-
-/// Judge every pair of every bucket once.
-fn judge_buckets<F>(
-    cands: &[Candidate<F>],
-    buckets: impl IntoIterator<Item = Vec<usize>>,
-    judge: impl Fn(&F, &F) -> (Verdict, Vec<Evidence>),
-) -> Judging {
-    let mut out = Judging::default();
-    for bucket in buckets {
-        if bucket.len() < 2 {
-            continue;
-        }
-        if bucket.len() > MAX_BUCKET {
-            out.skipped.push(bucket.into_iter().collect());
-            continue;
-        }
-        for (i, &a) in bucket.iter().enumerate() {
-            for &b in &bucket[i + 1..] {
-                let pair = (a.min(b), a.max(b));
-                if !out.seen.insert(pair) {
-                    continue;
-                }
-                let (verdict, evidence) = judge(&cands[pair.0].facts, &cands[pair.1].facts);
-                if verdict != Verdict::Distinct {
-                    out.worth.push(Judged { a: pair.0, b: pair.1, verdict, evidence });
-                }
-            }
-        }
-    }
-    out
 }
 
 /// What was found to be which MusicBrainz record of its own kind (`recording` or `release_group`), by more than its name.
@@ -480,17 +371,6 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Pairs never to merge again: undone merges and rejected reviews.
-    pub(crate) async fn refused_pairs(&mut self) -> Result<HashSet<String>> {
-        let rows = sqlx::query_scalar!(
-            r#"SELECT subjects AS "s!: String" FROM match_label WHERE label = 0
-               UNION SELECT subjects FROM review_item WHERE state = 'rejected'"#
-        )
-        .fetch_all(self.conn())
-        .await?;
-        Ok(rows.into_iter().collect())
-    }
-
     /// The recordings among `ids` that are (or may be) the one `facts` describe, by the rules the
     /// scan's merges use: what a stream about to be added is judged against (`remote.rs`).
     pub(crate) async fn judge_against(&mut self, ids: &[i64], facts: &RecordingFacts) -> Result<Vec<JudgedRecording>> {
@@ -511,7 +391,8 @@ impl WriteTx {
         report.buckets_skipped += judging.skipped.len() as u64;
         let has_mbid = |c: &Candidate<RecordingFacts>| !c.facts.mbids.is_empty();
         let conflict = |a: &RecordingFacts, b: &RecordingFacts| {
-            !a.mbids.is_empty() && !b.mbids.is_empty() && !a.mbids.iter().any(|m| b.mbids.contains(m))
+            let known = !a.mbids.is_empty() && !b.mbids.is_empty();
+            identity::two_tracks(a, b) || (known && !a.mbids.iter().any(|m| b.mbids.contains(m)))
         };
         let done = self
             .apply(MergeKind::Recording, ReviewKind::MergeRecordings, &cands, judging, has_mbid, |a, b| {
@@ -549,35 +430,18 @@ impl WriteTx {
         conflict: impl Fn(&Candidate<F>, &Candidate<F>) -> bool,
     ) -> Result<Applied> {
         let refused = self.refused_pairs().await?;
-        let mut comps = Components::new(cands.len());
-        let mut link: HashMap<usize, (Vec<Evidence>, f64)> = HashMap::new();
-        let mut reviews = Vec::new();
-        for j in &judging.worth {
-            if refused.contains(&subjects(&cands[j.a].uuid, &cands[j.b].uuid)) {
-                continue;
-            }
-            match j.verdict {
-                Verdict::Merge { confidence } => {
-                    comps.join(j.a, j.b);
-                    for i in [j.a, j.b] {
-                        link.entry(i).or_insert_with(|| (j.evidence.clone(), confidence));
-                    }
-                }
-                Verdict::Review { confidence } => reviews.push((j, confidence)),
-                Verdict::Distinct => {}
-            }
-        }
-
+        let Links { mut comps, why: link, one, reviews } = links(cands, &judging.worth, &refused);
+        // MusicBrainz, a person or one release keeps these two apart, and no rule said they are one.
+        let apart = |a: usize, b: usize| {
+            !one.contains(&(a.min(b), a.max(b)))
+                && (conflict(&cands[a], &cands[b]) || refused.contains(&subjects(&cands[a].uuid, &cands[b].uuid)))
+        };
         let mut merged_away = BTreeSet::new();
         let mut merged = 0;
         for group in comps.groups().into_iter().filter(|g| g.len() > 1) {
             // The survivor: one MusicBrainz knows, else the oldest.
             let survivor = group.iter().copied().find(|i| has_mbid(&cands[*i])).unwrap_or(group[0]);
-            for &m in group.iter().filter(|m| **m != survivor) {
-                if conflict(&cands[m], &cands[survivor]) {
-                    // Linked only through others, and MusicBrainz keeps these two apart.
-                    continue;
-                }
+            for m in joining(&group, survivor, apart) {
                 let (evidence, confidence) = link.get(&m).cloned().unwrap_or_default();
                 let why = Decision::by_rule(evidence, confidence);
                 self.merge(kind, cands[m].id, cands[survivor].id, &why).await?;
@@ -668,12 +532,17 @@ impl WriteTx {
 }
 
 #[cfg(test)]
+#[path = "identify_apart_tests.rs"]
+mod apart_tests;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use chorus_domain::audio::Codec;
     use chorus_domain::time::DurationMs;
 
     use super::*;
     use crate::Store;
+    use crate::identify_pairs::MAX_BUCKET;
     use crate::testutil::{add_file, artist, file, store};
 
     pub(crate) fn kate(path: &str, album: &str, title: &str, ms: u64) -> crate::NewLocalFile {
