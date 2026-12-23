@@ -73,6 +73,8 @@ pub struct SubsonicState {
     pub transcoder: Transcoder,
     /// The stream providers: a kept stream plays in Subsonic apps too (G-007).
     pub discover: Discover,
+    /// Which songs most people play of an artist (docs/design/RADIO.md).
+    pub map: Option<Map>,
     /// Cover art copies and thumbnails (chorus-services `art`).
     pub art: chorus_services::art::ArtCache,
     /// Listens and "now playing" (chorus-services `scrobble`).
@@ -87,6 +89,7 @@ pub struct SubsonicState {
 
 use chorus_services::discover::Discover;
 use chorus_services::listing::{FirstPage, ListKind, ListSort, ListWish, Lists};
+use chorus_services::radio::Map;
 
 impl SubsonicState {
     /// The state over these parts, with an empty per-user marks cache.
@@ -94,13 +97,25 @@ impl SubsonicState {
         store: Store,
         search: chorus_services::search::Search,
         auth: Authenticator,
-        media: (Transcoder, chorus_services::art::ArtCache, Discover),
+        media: (Transcoder, chorus_services::art::ArtCache, Discover, Option<Map>),
         scrobbles: chorus_services::scrobble::Scrobbles,
         scans: chorus_services::scans::Scans,
     ) -> Self {
-        let (transcoder, art, discover) = media;
+        let (transcoder, art, discover, map) = media;
         let personal = chorus_services::per_user::PersonalCache::default();
-        Self { store, search, auth, transcoder, discover, art, scrobbles, personal, lists: Lists::default(), scans }
+        Self {
+            store,
+            search,
+            auth,
+            transcoder,
+            discover,
+            map,
+            art,
+            scrobbles,
+            personal,
+            lists: Lists::default(),
+            scans,
+        }
     }
 
     /// The use cases. Every read and write goes through here: this is the only place in the
@@ -566,7 +581,7 @@ async fn dispatch(
         Method::GetSimilarSongs2 => {
             similar::songs(svc, p, f, "similarSongs2", need_device(device, "a mix needs a user")?, &st).await?
         }
-        Method::GetTopSongs => similar::top(svc, p, f, need_device(device, "plays need a user")?, &st).await?,
+        Method::GetTopSongs => similar::top(app, p, f, need_device(device, "plays need a user")?, &st).await?,
         Method::GetArtistInfo => info::artist(svc, p, f, "artistInfo", &pictures).await?,
         Method::GetArtistInfo2 => info::artist(svc, p, f, "artistInfo2", &pictures).await?,
         Method::GetAlbumInfo => info::album(svc, p, f, &pictures).await?,

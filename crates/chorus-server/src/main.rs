@@ -362,7 +362,8 @@ async fn serve(
     // reason logged, when no extractor environment is found.
     let discover = chorus_server::discover::build(&discover, db, store)?;
     let measuring = loudness.measuring(store, &ffmpeg, &discover);
-    let media = (transcoder.clone(), art.clone(), discover.clone());
+    let map = sources.map().await;
+    let media = (transcoder.clone(), art.clone(), discover.clone(), map.clone());
     // One scan at a time, whoever asks: the native API and Subsonic share the handle.
     let state =
         Arc::new(SubsonicState::new(store.clone(), search.clone(), auth, media, scrobbles.clone(), scans.clone()));
@@ -394,7 +395,7 @@ async fn serve(
         ports: chorus_server::api_ports::ports(&sink_config, sealer()?, &scrobbles, beside_db(db, "import-spool"))
             .with_lyrics(chorus_server::lyrics::on_demand(store, lrclib_client.as_ref()))
             .with_metadata(metadata.clone())
-            .with_map(sources.map().await),
+            .with_map(map),
         server_settings: settings.clone(),
         discover: discover.clone(),
         lists: chorus_services::listing::Lists::default(),

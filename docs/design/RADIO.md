@@ -101,7 +101,7 @@ chorusd serve --music-map map.db        # or CHORUS_MUSIC_MAP
 |---|---|
 | `artist` | Name, MusicBrainz id, genres, languages |
 | `near` | Up to 80 neighbours of each artist and how near they are |
-| `song` | Each artist's 12 best known songs |
+| `song` | Each artist's 12 best known songs. Subsonic's `getTopSongs` uses them too |
 
 Two artists are near when more people play both than chance gives, measured by the songs they share and by the pattern
 behind them. An artist needs eight listeners and a pair four in common, so no person can be told from the file. Nothing of
