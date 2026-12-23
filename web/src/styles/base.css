@@ -296,7 +296,8 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 .segments > * {
-  flex: 1;
+  /* By what they say: three equal parts are too narrow for the longest on a phone. */
+  flex: 1 0 auto;
   display: grid;
   place-items: center;
   min-height: 38px;
