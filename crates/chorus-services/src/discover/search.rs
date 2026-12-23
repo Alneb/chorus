@@ -84,11 +84,14 @@ impl Asked {
 struct UnderWay {
     of: Discover,
     question: Question,
+    /// Told already: the same question may be under way anew, and that one is not ours to end.
+    answered: bool,
 }
 
 impl UnderWay {
-    fn answer(self, answer: &Answer) {
+    fn answer(mut self, answer: &Answer) {
         let waiting = self.of.inner.asked.now().remove(&self.question).unwrap_or_default();
+        self.answered = true;
         for tx in waiting {
             let _ = tx.send(answer.clone()); // its search may have moved on: the cache has it
         }
@@ -97,7 +100,9 @@ impl UnderWay {
 
 impl Drop for UnderWay {
     fn drop(&mut self) {
-        self.of.inner.asked.now().remove(&self.question);
+        if !self.answered {
+            self.of.inner.asked.now().remove(&self.question);
+        }
     }
 }
 
@@ -162,7 +167,7 @@ impl Discover {
             asked.insert(question.clone(), vec![tx]);
         }
         let (p, q) = (p.clone(), q.clone());
-        let under_way = UnderWay { of: self.clone(), question };
+        let under_way = UnderWay { of: self.clone(), question, answered: false };
         tokio::spawn(async move {
             let t = Instant::now();
             let (key, who) = &under_way.question;
