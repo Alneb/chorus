@@ -120,6 +120,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | Lyrics (synced when the file has timings) | `words` |  |  |
 | Look a song's lyrics up now (LRCLIB, on demand) | `words` |  |  |
 | Move a song's lines sooner or later; pick a version of its words | `say_words` |  |  |
+| Write a song's words, or correct them, for oneself | web only: long texts are written at a keyboard; the phone shows them |  |  |
 | A year or a month told back, with a picture to share | `recap` |  |  |
 | Choose an artist's picture, and take it back | web only: editing the library stays on the web |  |  |
 | Where each value came from: every source's claims and the links (sources explorer) | web only: curating the library stays on the web |  |  |

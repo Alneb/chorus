@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT uuid, body, written_at FROM lyrics_own WHERE user_id = ? AND recording_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "uuid",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lyrics_own",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "body",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lyrics_own",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "written_at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "lyrics_own",
+            "name": "written_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1004d1f4c8181550b1e14a7ce2603873c40cbe26b4579c147e72bc83f450911c"
+}

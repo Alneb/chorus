@@ -61,9 +61,12 @@ pub struct LyricsDto {
     /// Milliseconds to add on top of the stamps (positive = sooner); the text's own
     /// `[offset:]` is already applied to `content`.
     pub offset_ms: i64,
-    /// The caller chose it: it stands first, whatever its kind and source.
+    /// The caller chose it, or wrote it and chose no other: it stands first, whatever its kind and source.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub first: bool,
+    /// The text as the caller wrote it, to go on writing; only for their own words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     pub content: LyricsContent,
 }
 
@@ -80,6 +83,16 @@ pub struct LyricsSayIn {
     /// Show it before the others.
     #[serde(default)]
     pub first: bool,
+}
+
+/// A person's own words for a song.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
+pub struct LyricsOwnIn {
+    /// Plain or LRC, 100 kB at most; left out, what they wrote before is taken back.
+    #[serde(default)]
+    pub text: Option<String>,
 }
 
 /// The words, by how finely they are timed.

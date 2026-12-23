@@ -6,11 +6,13 @@ use std::sync::Arc;
 use axum::extract::State;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, RecordingUid};
-use chorus_domain::lyrics::{LookupOutcome, Lyrics, LyricsSync};
+use chorus_domain::lyrics::{LookupOutcome, Lyrics, LyricsSource, LyricsSync};
 use chorus_domain::scope::{LibraryScope, PlaylistsScope};
 use chorus_services::lyrics::ShownLyrics;
 use chorus_services::lyrics_fetch::LookupNow;
-use chorus_wire::lyrics::{LyricsContent, LyricsDto, LyricsFetchOutcome, LyricsFetchResult, LyricsList, LyricsSayIn};
+use chorus_wire::lyrics::{
+    LyricsContent, LyricsDto, LyricsFetchOutcome, LyricsFetchResult, LyricsList, LyricsOwnIn, LyricsSayIn,
+};
 
 use crate::catalog::View;
 use crate::extract::Json;
@@ -95,6 +97,28 @@ pub async fn say_recording_lyrics(
     Ok(Json(LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() }))
 }
 
+/// Keep the caller's own words for a song, plain or LRC (`[mm:ss.xx] line`); without `text`, take theirs
+/// back. They stand first for the caller until another version is chosen, and nobody else is shown them;
+/// answers the versions as they stand then.
+#[utoipa::path(put, path = "/api/library/recordings/{id}/lyrics/own", tag = "personal", operation_id = "write_own_lyrics",
+    params(("id" = RecordingUid, Path)), request_body = LyricsOwnIn,
+    security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = LyricsList), (status = 400, body = ErrorBody, description = "no words in the text, or more than 100 kB"),
+        (status = 403, body = ErrorBody), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"),
+        (status = 404, body = ErrorBody)))]
+pub async fn write_own_lyrics(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, uid }: Found<Recording>,
+    Json(own): Json<LyricsOwnIn>,
+) -> Result<Json<LyricsList>, ApiError> {
+    let view = View::of(&state, &auth.principal).await?;
+    let user = auth.principal.user().id;
+    let shown =
+        state.svc().lyrics().write_own(user, id, view.hidden, own.text.as_deref()).await.map_err(service_err)?;
+    Ok(Json(LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() }))
+}
+
 /// The versions `caller` is shown: a guest, the providers' for a song they reached.
 async fn shown(state: &ApiState, caller: &Principal, id: Id<Recording>) -> Result<Vec<ShownLyrics>, ApiError> {
     if guests::guest(caller).is_some() {
@@ -127,6 +151,7 @@ pub(crate) fn lyrics_dto(s: &ShownLyrics) -> LyricsDto {
         language: s.stored.language.as_ref().map(ToString::to_string),
         offset_ms: s.stored.offset_ms,
         first: s.chosen,
+        text: (s.stored.source == LyricsSource::User).then(|| s.stored.body.clone()),
         content: LyricsContent::from(&s.lyrics),
     }
 }

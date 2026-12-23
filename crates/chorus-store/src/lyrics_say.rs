@@ -78,21 +78,7 @@ impl WriteTx {
         .execute(self.conn())
         .await?;
         if chosen {
-            // The one chosen before goes back to its place; what only said that says nothing now.
-            sqlx::query!(
-                "DELETE FROM lyrics_say WHERE user_id = ? AND recording_id = ? AND chosen = 1 AND offset_ms = 0",
-                u,
-                r
-            )
-            .execute(self.conn())
-            .await?;
-            sqlx::query!(
-                "UPDATE lyrics_say SET chosen = 0 WHERE user_id = ? AND recording_id = ? AND chosen = 1",
-                u,
-                r
-            )
-            .execute(self.conn())
-            .await?;
+            self.choose_no_lyrics(user, recording).await?;
         }
         if chosen || offset_ms != 0 {
             sqlx::query!(
@@ -110,6 +96,22 @@ impl WriteTx {
             .await?;
         }
         self.record(Change::Assets { recording });
+        Ok(())
+    }
+
+    /// The version `user` chose before goes back to its place; what only said that says nothing now.
+    pub(crate) async fn choose_no_lyrics(&mut self, user: UserId, recording: Id<Recording>) -> Result<()> {
+        let (u, r) = (user.raw(), recording.raw());
+        sqlx::query!(
+            "DELETE FROM lyrics_say WHERE user_id = ? AND recording_id = ? AND chosen = 1 AND offset_ms = 0",
+            u,
+            r
+        )
+        .execute(self.conn())
+        .await?;
+        sqlx::query!("UPDATE lyrics_say SET chosen = 0 WHERE user_id = ? AND recording_id = ? AND chosen = 1", u, r)
+            .execute(self.conn())
+            .await?;
         Ok(())
     }
 }

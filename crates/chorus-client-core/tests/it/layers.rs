@@ -27,7 +27,7 @@ use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::sink_test_support::add_account;
 use chorus_store::testutil::{add_file, artist, file};
 use chorus_wire::curation::LibraryRef;
-use chorus_wire::lyrics::LyricsSayIn;
+use chorus_wire::lyrics::{LyricsOwnIn, LyricsSayIn};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -217,6 +217,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.fetch_recording_lyrics(rec).await);
     let of_none = LyricsSayIn { version: "none".into(), offset_ms: 0, first: false };
     seen.note(&api.say_recording_lyrics(rec, &of_none).await);
+    seen.note(&api.write_own_lyrics(rec, &LyricsOwnIn { text: None }).await);
     let rec_id = rec.to_string();
     seen.note(&api.entity_sources(chorus_domain::rating::TargetKind::Recording, &rec_id).await);
     seen.note(&api.metadata_sources().await);

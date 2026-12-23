@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex};
 use chorus_domain::id::RecordingUid;
 use chorus_domain::lyrics::Lyrics;
 use chorus_domain::time::Position;
-use chorus_wire::lyrics::{LyricsFetchResult, LyricsList, LyricsSayIn};
+use chorus_wire::lyrics::{LyricsFetchResult, LyricsList, LyricsOwnIn, LyricsSayIn};
 use thiserror::Error;
 
 use crate::api::{Api, Failure};
@@ -56,6 +56,11 @@ impl Api {
     /// Move the lines of one version, or have it stand first; the versions after it.
     pub async fn say_recording_lyrics(&self, id: RecordingUid, say: &LyricsSayIn) -> Result<LyricsList, Failure> {
         self.send(reqwest::Method::PUT, &format!("api/library/recordings/{id}/lyrics"), Some(say)).await
+    }
+
+    /// Keep the person's own words for a recording, or take them back; the versions after it.
+    pub async fn write_own_lyrics(&self, id: RecordingUid, own: &LyricsOwnIn) -> Result<LyricsList, Failure> {
+        self.send(reqwest::Method::PUT, &format!("api/library/recordings/{id}/lyrics/own"), Some(own)).await
     }
 }
 
@@ -155,7 +160,7 @@ fn asked_for(path: &str) -> Option<(RecordingUid, bool)> {
     let path = path.split('?').next()?.trim_start_matches('/');
     let (id, rest) = path.strip_prefix("api/library/recordings/")?.split_once('/')?;
     let looked_up = match rest {
-        "lyrics" => false,
+        "lyrics" | "lyrics/own" => false,
         "lyrics/fetch" => true,
         _ => return None,
     };
@@ -284,6 +289,7 @@ mod tests {
             language: None,
             offset_ms: 0,
             first: false,
+            text: None,
             content: LyricsContent::from(&parse(text).lyrics.unwrap()),
         };
         let list = |v: Vec<LyricsDto>| LyricsList { recording: RecordingUid::from_u128(1), versions: v };
@@ -320,6 +326,8 @@ mod tests {
             assert!(!store.lacks(id));
             assert_eq!(store.answer(&format!("{}/fetch", at(id))), None, "nothing is looked up without the server");
         }
+        store.heard(&format!("{}/own", at(one)), &told(&words(one, "written by hand")));
+        assert!(String::from_utf8(store.answer(&at(one)).unwrap()).unwrap().contains("written by hand"));
         store.heard(&at(one), b"<html>a login page</html>");
         assert!(store.answer(&at(one)).is_some(), "what isn't lyrics changes nothing");
         assert_eq!(store.answer(&format!("/api/library/recordings/{one}/copies")), None);

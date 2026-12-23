@@ -408,3 +408,54 @@ async fn a_person_moves_the_words_and_picks_their_version() {
     assert_eq!(said(&translation, 60_001, false).await.0, StatusCode::BAD_REQUEST, "a minute at most");
     assert_eq!(said("no such version", 0, true).await.0, StatusCode::NOT_FOUND);
 }
+
+/// What a person writes for a song is theirs alone, stands first until they choose another version, and is
+/// never replaced by a look-up [G-093].
+#[tokio::test]
+async fn a_persons_own_words_stand_first_and_are_theirs_alone() {
+    use chorus_domain::lyrics::LyricsKind;
+    let w = World::new().await;
+    let rec = edition_recording(&w, "Song 1").await;
+    let uri = format!("/api/library/recordings/{rec}/lyrics");
+    let found = [("[00:01.00]Wun\n[00:02.50]Two", LyricsKind::Original, None)];
+    give_lyrics(&w, &rec, &found).await;
+    let put = async |uri: &str, body: Value| {
+        let (status, text) = common::call(&w.app, req("PUT", uri, &w.key, Some(&body))).await;
+        (status, serde_json::from_str::<Value>(&text).unwrap_or_default())
+    };
+    let own = format!("{uri}/own");
+    let write = async |text: Value| put(&own, serde_json::json!({ "text": text })).await;
+    let sources = |list: &Value| strs(&list["versions"], "source").into_iter().map(str::to_owned).collect::<Vec<_>>();
+
+    let provider = w.ok(&uri).await["versions"][0]["id"].clone();
+    put(&uri, serde_json::json!({ "version": provider, "first": true })).await;
+    // Plain, so it would stand behind the timed ones; and another version was chosen before.
+    let (status, list) = write("One\nTwo".into()).await;
+    assert_eq!((status, sources(&list)), (StatusCode::OK, vec!["user".to_owned(), "lrclib".to_owned()]), "{list}");
+    assert_eq!((&list["versions"][0]["first"], &list["versions"][0]["text"]), (&true.into(), &"One\nTwo".into()));
+    assert!(list["versions"][1]["text"].is_null(), "only what they wrote is given back as text");
+
+    give_lyrics(&w, &rec, &found).await;
+    let id = w.ok(&uri).await["versions"][0]["id"].clone();
+    let (_, list) = write("[00:01.00]One\n[00:02.50]Two".into()).await;
+    assert_eq!(list["versions"][0]["id"], id, "written again, it is the same version");
+    assert_eq!(list["versions"][0]["content"]["type"], "synced");
+    let (_, list) = put(&uri, serde_json::json!({ "version": id, "offset_ms": 250, "first": true })).await;
+    assert_eq!((&list["versions"][0]["offset_ms"], sources(&list).len()), (&250.into(), 2));
+
+    let provider = list["versions"][1]["id"].clone();
+    let (_, list) = put(&uri, serde_json::json!({ "version": provider, "first": true })).await;
+    assert_eq!(sources(&list), ["lrclib", "user"], "another one was chosen");
+
+    let other = chorus_domain::id::Id::from_raw(999);
+    let id = w.store.resolve_uid(Uid::<chorus_domain::entity::Recording>::parse(&rec).unwrap()).await.unwrap();
+    let id = id.id().unwrap();
+    assert!(w.store.own_lyrics(other, id).await.unwrap().is_none());
+
+    for nothing in ["", "[ar: nobody]"] {
+        assert_eq!(write(nothing.into()).await.0, StatusCode::BAD_REQUEST, "{nothing:?}");
+    }
+    assert_eq!(write("la ".repeat(40_000).into()).await.0, StatusCode::BAD_REQUEST, "too long");
+    let (status, list) = write(Value::Null).await;
+    assert_eq!((status, sources(&list)), (StatusCode::OK, vec!["lrclib".to_owned()]), "taken back");
+}
