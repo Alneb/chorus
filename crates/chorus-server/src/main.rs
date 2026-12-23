@@ -21,7 +21,6 @@ use chorus_api::pairing::DeviceLogin;
 use chorus_auth::{Authenticator, ServerKey};
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::path::LibRoot;
-use chorus_domain::secret::Secret;
 use chorus_server::account_cmd::{self, DeviceCmd, UserCmd};
 use chorus_server::listens_cmd::ListensCmd;
 use chorus_server::lyrics::LrclibArgs;
