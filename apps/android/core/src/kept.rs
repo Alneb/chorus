@@ -114,7 +114,7 @@ fn shown(shelf: &Shelf, v: &OfflineView) -> Downloads {
     let limit = BUDGETS.iter().position(|b| *b >= settings.smart_bytes).unwrap_or(BUDGETS.len() - 1);
     Downloads {
         line: v.line(),
-        songs: count(v.here.len()),
+        songs: count(v.files),
         kept: v.kept.iter().map(one).collect(),
         loose: size_label(v.loose_bytes),
         smart: settings.smart,

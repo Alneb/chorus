@@ -348,6 +348,11 @@ impl Worker {
         tracks.into_iter().map(file).filter(|t| seen.insert(*t)).collect()
     }
 
+    /// A file of the song is here, from whichever album.
+    fn is_here(&self, track: TrackUid) -> bool {
+        self.here.contains_key(&track) || self.here.contains_key(&self.parts.files.file_of(track))
+    }
+
     /// Start as many downloads as there is room for.
     fn start_next(&mut self, quality: Quality) {
         // Songs about to play first, then the pins in order.
@@ -355,7 +360,7 @@ impl Worker {
             .ahead
             .iter()
             .chain(&self.wanted)
-            .filter(|t| !self.here.contains_key(t) && !self.running.contains(t) && !self.skipped.contains_key(t))
+            .filter(|t| !self.is_here(**t) && !self.running.contains(t) && !self.skipped.contains_key(t))
             .filter(|t| !self.waiting.contains_key(t))
             .take(AT_ONCE.saturating_sub(self.jobs.len()))
             .copied()
@@ -472,8 +477,10 @@ impl Worker {
         self.running.remove(&track);
         match result {
             Ok(mut f) => {
-                // The pins may have changed while it downloaded.
-                f.pinned = self.wanted.contains(&track);
+                // The pins may have changed while it downloaded, and may name the song on another album.
+                let kept = self.here.keys().copied().chain([track]);
+                self.parts.files.songs(|s| s.keep(kept));
+                f.pinned = self.wanted.iter().any(|t| *t == track || self.parts.files.file_of(*t) == track);
                 if let Err(e) = self.parts.mirror.put_offline_file(&f).await {
                     warn!(error = %e, "offline: couldn't record a download");
                     self.problem = Some(e.to_string());
@@ -502,7 +509,7 @@ impl Worker {
     }
 
     fn publish(&self) {
-        let left = |t: &&TrackUid| !self.here.contains_key(t) && !self.skipped.contains_key(t);
+        let left = |t: &&TrackUid| !self.is_here(**t) && !self.skipped.contains_key(t);
         let left: Vec<_> = self.wanted.iter().filter(left).collect();
         let waiting = left.iter().filter(|t| !self.running.contains(t)).count();
         let (left, wanted) = (left.len(), self.wanted.len());
