@@ -202,17 +202,29 @@ void test("a song's menu puts it next", () =>
     await queueIs(page, ["> Gust", "Tape", "Calm"]);
   }));
 
-void test("a mix around a song starts with it", () =>
-  flow("mix", DESK, async (page) => {
+void test("a radio around a song starts with it", () =>
+  flow("radio", DESK, async (page) => {
     await openAlbum(page, "Lo fi");
     await row(page, "Tape").click({ button: "right", position: { x: 400, y: 8 } });
-    await page.getByRole("menuitem", { name: "Start a mix" }).click();
+    await page.getByRole("menuitem", { name: "Start radio" }).click();
     await sounds(page);
     const q = await ask<Queue>(page, "/api/queue");
     const first = await ask<Track>(page, `/api/library/tracks/${q.entries[0]?.track ?? ""}`);
     assert.equal(first.title, "Tape");
     assert.equal(q.entries[0]?.id, q.current);
     assert.equal(new Set(q.entries.map((e) => e.track)).size, q.entries.length, "no song twice");
+    // Its bar is over what comes next, with its controls and its end.
+    const bar = page.getByRole("region", { name: "Radio" });
+    await bar.getByText("Tape").waitFor();
+    await bar.getByRole("button", { name: "Radio controls" }).click();
+    const wander = bar.getByRole("slider", { name: "How far it goes" });
+    const heard = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/api/radio"));
+    await wander.fill("90");
+    assert.equal((await heard).status(), 200);
+    assert.equal((await ask<{ radio?: { controls: { wander: number } } }>(page, "/api/radio")).radio?.controls.wander, 90);
+    await page.screenshot({ path: `${SHOTS}/radio-controls.png` });
+    await bar.getByRole("button", { name: "Stop the radio" }).click();
+    await bar.waitFor({ state: "detached" });
   }));
 
 void test("a song put on a playlist is taken back", () =>
@@ -468,9 +480,27 @@ void test("a corrected song is written into its file, and taken back", () =>
     await page.getByText(", taken back").first().waitFor();
   }));
 
+void test("an artist turned away is on the page of what was learned, and comes back from there", () =>
+  flow("learned", DESK, async (page) => {
+    const { items } = await ask<{ items: { id: string; name: string }[] }>(page, "/api/library/artists?limit=50");
+    const who = items.find((a) => a.name === "The Testers");
+    assert.ok(who !== undefined);
+    await page.goto(`/artist/${who.id}`);
+    await page.getByRole("button", { name: /^More about/ }).first().click();
+    await page.getByRole("menuitem", { name: "No more of this artist" }).click();
+    await page.getByRole("link", { name: "History" }).first().click();
+    await page.getByRole("link", { name: "What it learned" }).click();
+    await page.getByRole("heading", { name: "Never played unasked" }).waitFor();
+    await page.getByRole("button", { name: "Bring back" }).click();
+    await page.getByRole("heading", { name: "Never played unasked" }).waitFor({ state: "detached" });
+    await page.reload();
+    await page.getByText("Nothing is ever hidden unless you say so.").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Bring back" }).count(), 0);
+  }));
+
 void test("every page opens, on a desktop and on a phone", async () => {
   const pages = [
-    "/", "/search", "/search?q=calm", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/genres", "/composers",
+    "/", "/search", "/search?q=calm", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/learned", "/history/%22Calm%22", "/genres", "/composers",
     "/downloads", "/device", "/settings", "/settings/playing", "/settings/history", "/settings/apps", "/settings/account", "/tidy", "/tidy/changes", "/tidy/names", "/tidy/sources",
     "/server", "/server/people", "/server/sources", "/server/settings", "/server/activity",
   ];

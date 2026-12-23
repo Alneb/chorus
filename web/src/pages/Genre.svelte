@@ -7,6 +7,7 @@
   import { player } from "../lib/player";
   import { Rows } from "../lib/rows";
   import { href } from "../lib/router.svelte";
+  import { playRadioAround } from "../lib/ui/actions";
   import Cover from "../lib/ui/Cover.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import ListEnd from "../lib/ui/ListEnd.svelte";
@@ -68,7 +69,7 @@
     {#snippet portrait()}<Cover url={g.picture_url} name={g.name} size={216} round />{/snippet}
     <PageHead picture={g.picture_url ? portrait : undefined} title={g.name.charAt(0).toUpperCase() + g.name.slice(1)}>
       <p class="soft">{count(g.songs, "song")} · {count(g.albums, "album")}</p>
-      {#snippet acts()}<button type="button" class="go" onclick={() => { notices.attempt(of.page === "genre" ? mix(of.id) : play()); }}><Icon name={of.page === "genre" ? "shuffle" : "play"} fill={of.page === "composer"} />{of.page === "genre" ? "Play a mix" : "Play"}</button>{#if of.page === "composer"}<button type="button" class="quiet" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" />Shuffle</button>{/if}{#if of.page === "composer" && g.sings}<a class="quiet" title="Go to the artist" href={href({ page: "artist", id: of.id })}><Icon name="artists" />Go to the artist</a>{/if}{/snippet}
+      {#snippet acts()}<button type="button" class="go" onclick={() => { notices.attempt(of.page === "genre" ? mix(of.id) : play()); }}><Icon name={of.page === "genre" ? "shuffle" : "play"} fill={of.page === "composer"} />{of.page === "genre" ? "Play a mix" : "Play"}</button>{#if of.page === "genre"}<button type="button" class="quiet" onclick={() => { notices.attempt(playRadioAround(of.id)); }}><Icon name="mix" />Start radio</button>{/if}{#if of.page === "composer"}<button type="button" class="quiet" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" />Shuffle</button>{/if}{#if of.page === "composer" && g.sings}<a class="quiet" title="Go to the artist" href={href({ page: "artist", id: of.id })}><Icon name="artists" />Go to the artist</a>{/if}{/snippet}
     </PageHead>
   {/snippet}
 </Load>

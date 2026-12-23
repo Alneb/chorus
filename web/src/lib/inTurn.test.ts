@@ -16,7 +16,9 @@ void test("one thing's requests wait for each other, another's don't, and a refu
   const first = turns.run("a", ask("love", 30, true));
   const second = turns.run("a", ask("unlove", 1));
   const other = turns.run("b", ask("rate", 1));
-  await assert.rejects(first, /love/);
+  await Promise.all([assert.rejects(first, /love/), turns.over("a")]);
+  assert.equal(said.at(-1), "unlove", "over once the last of them is answered");
+  await turns.over("never asked");
   assert.deepEqual([await second, await other], ["unlove", "rate"]);
   assert.deepEqual(said, ["> love", "> rate", "rate", "love", "> unlove", "unlove"]);
 });

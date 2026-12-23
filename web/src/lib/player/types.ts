@@ -69,6 +69,8 @@ export interface Player extends Snapshot {
   /** Play a list from `at` (or wherever the shuffle begins). */
   play: (from: Source, tracks: readonly TrackId[], at?: number) => void;
   shuffle: (from: Source, tracks: readonly TrackId[]) => void;
+  /** A radio's songs, in their own order. */
+  radio: (tracks: readonly TrackId[]) => void;
   playNext: (tracks: readonly TrackId[]) => void;
   enqueue: (tracks: readonly TrackId[]) => void;
   /** Put a song of the list that plays in its place there, beside another of its songs; what plays
