@@ -8,7 +8,7 @@
 //!   song of the album: it gets its own single.
 //! * Both are one undoable event for each album. Files' tags aren't touched.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Recording, Release};
@@ -219,6 +219,7 @@ impl WriteTx {
                 .fetch_optional(self.conn())
                 .await?;
         let mut steps = Vec::new();
+        let discs: BTreeSet<i64> = rows.iter().map(|r| r.medium).collect();
         let gone = self.doubles_off(&rows, &mut steps).await?;
         done.moved = u32::try_from(gone.len()).unwrap_or(u32::MAX);
         let rows: Vec<Row> = rows.into_iter().filter(|r| !gone.contains(&r.id)).collect();
@@ -239,6 +240,9 @@ impl WriteTx {
                 .execute(self.conn())
                 .await?;
             done.numbered += 1;
+        }
+        for disc in discs {
+            self.drop_empty_disc(disc, &mut steps).await?;
         }
         let bare = rows.iter().filter(|r| !r.is_numbered()).count();
         done.unknown = u32::try_from(bare).unwrap_or(u32::MAX).saturating_sub(done.numbered);
@@ -437,4 +441,49 @@ fn places<'a>(rows: &'a [Row], list: &[ListedSong]) -> Vec<(&'a Row, u32, u32)> 
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::identify::tests::{count, kate};
+    use crate::testutil::{add_file, store};
+
+    /// Two songs of a bonus disc, heard before anybody knew where they stand: their numbers can be taken
+    /// back after the first disc, empty by then, was cleared away.
+    #[tokio::test]
+    async fn numbers_on_another_disc_can_be_taken_back() {
+        let (store, _dir) = store().await;
+        let songs = [("Cloudbusting", 309_000), ("The Big Sky", 280_000)];
+        for (title, ms) in songs {
+            let mut f = kate(&format!("L/{title}.opus"), "Hounds of Love", title, ms);
+            f.tags.track = None;
+            add_file(&store, &f).await;
+        }
+        let release = Id::from_raw(count(&store, "SELECT id FROM release").await);
+        let list: Vec<ListedSong> = (1..)
+            .zip(songs)
+            .map(|(n, (title, ms))| ListedSong {
+                disc: Some(2),
+                number: Some(n),
+                title: title.into(),
+                artists: vec!["Kate Bush".into()],
+                ms: Some(ms),
+                ..ListedSong::default()
+            })
+            .collect();
+        let mut tx = store.write().await.unwrap();
+        tx.put_album_list(release, Some(("musicbrainz", "x", &list))).await.unwrap();
+        assert_eq!(tx.number_from_list(release).await.unwrap().numbered, 2);
+        tx.settle_library().await.unwrap();
+        tx.commit().await.unwrap();
+        let placed = "SELECT COUNT(*) FROM track t JOIN medium m ON m.id = t.medium_id WHERE m.position = 2 AND t.position IS NOT NULL";
+        assert_eq!(count(&store, placed).await, 2);
+        let event = count(&store, "SELECT MAX(id) FROM event WHERE kind = 'set_override'").await;
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Auto).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM track WHERE position IS NULL").await, 2);
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM medium").await, 1);
+    }
 }

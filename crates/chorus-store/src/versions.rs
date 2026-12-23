@@ -328,7 +328,9 @@ impl WriteTx {
         .fetch_all(self.conn())
         .await?;
         let had: BTreeSet<(i64, i64)> = had.into_iter().map(|r| (r.from, r.to)).collect();
-        for (from, to) in had.iter().filter(|p| !found.pairs.contains_key(p)) {
+        // Of a song nobody looked at here (a duet's, by its other artist) nothing is known.
+        let of: BTreeSet<i64> = found.of.iter().copied().collect();
+        for (from, to) in had.iter().filter(|p| !found.pairs.contains_key(p) && of.contains(&p.1)) {
             sqlx::query!(
                 "DELETE FROM recording_relation WHERE from_recording = ? AND to_recording = ? AND kind = 'version_of' AND source = 'auto'",
                 from,
@@ -421,6 +423,37 @@ mod tests {
         add_file(&store, &kate("B/1.flac", "Two", "Intro (Live)", 70_000)).await;
         store.relate_versions().await.unwrap();
         assert_eq!(relations(&store).await, []);
+    }
+
+    /// A duet that is a version of one artist's song stays one when the other artist gets a song of that
+    /// name: only the other's songs are looked at then.
+    #[tokio::test]
+    async fn a_duet_keeps_its_song_when_its_other_artist_is_looked_at() {
+        let (store, _dir) = store().await;
+        let by = |path: &str, album: &str, title: &str, artists: &[&str]| {
+            let mut f = kate(path, album, title, 200_000);
+            f.tags.artists = artists.iter().map(|a| crate::testutil::artist(a)).collect();
+            for a in f.tags.artists.iter_mut().rev().skip(1) {
+                a.join = " & ".into();
+            }
+            f.tags.album_artists = f.tags.artists.iter().take(1).cloned().collect();
+            f
+        };
+        add_file(&store, &by("A/1.flac", "Youth", "Harlem", &["Kate Bush"])).await;
+        add_file(&store, &by("B/1.flac", "Together", "Harlem (Live)", &["Kate Bush", "Talco"])).await;
+        store.relate_versions().await.unwrap();
+        let duet = [("Harlem (Live)".to_owned(), "Harlem".to_owned())];
+        assert_eq!(relations(&store).await, duet);
+        let talco = count(
+            &store,
+            "SELECT id FROM artist WHERE id IN (SELECT artist_id FROM artist_credit_part WHERE credited_as = 'Talco')",
+        )
+        .await;
+        let live = count(&store, "SELECT recording_id FROM recording_alias WHERE text = 'Harlem (Live)'").await;
+        let mut tx = store.write().await.unwrap();
+        tx.relate_recording(Id::from_raw(live), talco).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(relations(&store).await, duet);
     }
 
     /// The owner's Talco song (2026-12-22): an upload of a festival is the song, live, whatever else

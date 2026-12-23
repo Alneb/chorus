@@ -444,11 +444,22 @@ impl WriteTx {
 
     /// Merge `from` into `into`; returns the event id. Both must exist and differ.
     pub async fn merge(&mut self, kind: MergeKind, from: i64, into: i64, why: &Decision) -> Result<i64> {
+        self.merge_after(kind, from, into, why, Vec::new()).await
+    }
+
+    /// A merge that `steps` prepared: undoing it takes them back too.
+    pub(crate) async fn merge_after(
+        &mut self,
+        kind: MergeKind,
+        from: i64,
+        into: i64,
+        why: &Decision,
+        mut steps: Vec<Step>,
+    ) -> Result<i64> {
         self.defer_foreign_keys().await?;
         // The event comes first: every redirect the merge writes points at it.
         let payload = serde_json::json!({"entity": kind.as_str(), "from": from, "into": into});
         let event = self.write_event(&crate::library::public_id(), "merge", &why.actor, &payload, why, None).await?;
-        let mut steps = Vec::new();
         self.merge_rows(kind, from, into, event, &mut steps).await?;
         self.save_steps(event, &steps).await?;
         Ok(event)

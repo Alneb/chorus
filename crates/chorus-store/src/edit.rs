@@ -505,11 +505,18 @@ impl WriteTx {
         };
         self.set_field(&place, event, steps).await?;
         if at.medium != medium {
-            let sql = "DELETE FROM medium WHERE id = ? AND NOT EXISTS (SELECT 1 FROM track WHERE medium_id = medium.id) RETURNING ";
-            let shape = self.shape("medium").await?;
-            for row in self.fetch_objects(&format!("{sql}{}", shape.row_json()), &[json!(at.medium)]).await? {
-                steps.push(Step::Deleted { table: "medium".into(), row });
-            }
+            self.drop_empty_disc(at.medium, steps).await?;
+        }
+        Ok(())
+    }
+
+    /// A disc its last track left goes, as a step: `settle_library` would take it unsaid, and an undo would
+    /// have no disc to put the track back on.
+    pub(crate) async fn drop_empty_disc(&mut self, medium: i64, steps: &mut Vec<Step>) -> Result<()> {
+        let sql = "DELETE FROM medium WHERE id = ? AND NOT EXISTS (SELECT 1 FROM track WHERE medium_id = medium.id) RETURNING ";
+        let shape = self.shape("medium").await?;
+        for row in self.fetch_objects(&format!("{sql}{}", shape.row_json()), &[json!(medium)]).await? {
+            steps.push(Step::Deleted { table: "medium".into(), row });
         }
         Ok(())
     }
