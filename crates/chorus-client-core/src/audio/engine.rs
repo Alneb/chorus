@@ -29,7 +29,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use super::convert::Conformer;
 use super::decode::{DecodeError, Spec, TrackDecoder};
 use super::sound::{Chain, Sound, TrackSound};
-use super::source;
+use super::source::{self, Wait};
 use super::stretch::Stretch;
 use super::{AudioBackend, BackendEvent, LoadId, Source, Volume};
 
@@ -64,9 +64,31 @@ struct Shared {
     pos_load: AtomicU64,
     /// Frames the renderer had to fill with silence while a track was playing (diagnostics).
     underrun_frames: AtomicU64,
+    /// The renderer has nothing to play in the middle of a track.
+    dry: AtomicBool,
+    /// [`BackendEvent::Dry`] was said, and [`BackendEvent::Flows`] not yet.
+    said_dry: AtomicBool,
 }
 
 impl Shared {
+    /// Asked while the decoder waits for a stream's bytes.
+    fn waits(&self, events: &UnboundedSender<BackendEvent>) -> Wait {
+        if self.overtaken() {
+            return Wait::NoMore;
+        }
+        if !self.dry.load(Ordering::Acquire) {
+            return Wait::Quietly;
+        }
+        if !self.said_dry.swap(true, Ordering::AcqRel) {
+            let _ = events.send(BackendEvent::Dry { load: self.heard() });
+        }
+        Wait::Dry
+    }
+
+    fn heard(&self) -> LoadId {
+        LoadId(self.pos_load.load(Ordering::Acquire))
+    }
+
     /// A load, a seek or a stop waits for the worker: what it is at is of no use any more.
     fn overtaken(&self) -> bool {
         self.generation.load(Ordering::Acquire) != self.handled.load(Ordering::Acquire)
@@ -173,7 +195,9 @@ impl Renderer {
             0
         };
         out[filled..].fill(0.0);
-        if filled < out.len() && self.current.is_some() {
+        let short = filled < out.len() && self.current.is_some();
+        self.shared.dry.store(short && playing, Ordering::Release);
+        if short {
             let frames = (out.len() - filled) / self.spec.channels;
             self.shared.underrun_frames.fetch_add(frames as u64, Ordering::Relaxed);
         }
@@ -450,6 +474,7 @@ impl Worker {
                 Some(c) => self.handle(c),
                 None if busy => {
                     self.fill();
+                    self.flows();
                     self.let_start();
                 }
                 None => {}
@@ -462,6 +487,13 @@ impl Worker {
         if self.told != heard.map(|t| t.load) {
             self.told = heard.map(|t| t.load);
             self.sound.hold(heard.and_then(|t| t.decoder.held.clone()));
+        }
+    }
+
+    /// What was waited for is here, or nobody waits for it any more.
+    fn flows(&self) {
+        if self.shared.said_dry.swap(false, Ordering::AcqRel) {
+            let _ = self.events.send(BackendEvent::Flows { load: self.shared.heard() });
         }
     }
 
@@ -570,9 +602,9 @@ impl Worker {
 
     fn open(&self, load: LoadId, source: Source) {
         let tx = self.cmd_tx.clone();
-        let shared = self.shared.clone();
+        let (shared, events) = (self.shared.clone(), self.events.clone());
         let spawned = std::thread::Builder::new().name("chorus-audio-open".into()).spawn(move || {
-            let result = source::open(&source, Arc::new(move || shared.overtaken()));
+            let result = source::open(&source, Arc::new(move || shared.waits(&events)));
             let _ = tx.send(Cmd::Opened { load, result });
         });
         if let Err(e) = spawned {
@@ -638,6 +670,7 @@ impl Worker {
         self.generation = generation;
         self.shared.handled.store(generation, Ordering::Release);
         self.starting = None;
+        self.flows();
     }
 
     /// Let the renderer begin what [`Self::mark`] started, once enough of it is in the ring.
@@ -795,6 +828,8 @@ pub(crate) fn engine(spec: Spec) -> (Engine, Renderer, UnboundedReceiver<Backend
         pos_generation: AtomicU64::new(0),
         pos_load: AtomicU64::new(u64::MAX),
         underrun_frames: AtomicU64::new(0),
+        dry: AtomicBool::new(false),
+        said_dry: AtomicBool::new(false),
     });
     let ring = index(f64::from(spec.rate) * RING_SECONDS) * spec.channels;
     let (samples_tx, samples_rx) = rtrb::RingBuffer::new(ring);

@@ -780,6 +780,24 @@ async fn a_next_song_that_broke_as_it_took_over_is_begun_anew() {
     assert_eq!(ends, [(1, started(0)), (1, ended(9_000, EndReason::Completed)), (2, started(0))]);
 }
 
+/// A song whose bytes ran out loads again for whoever looks. It can be paused meanwhile.
+#[tokio::test]
+async fn a_song_that_ran_dry_shows_that_it_loads() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2]), start: 0 })).await;
+    r.playing(1).await;
+    let load = r.ctl.loaded().unwrap().0;
+    r.ctl.emit(BackendEvent::Dry { load });
+    r.until("it loads", |s| s.transport == Transport::Loading).await;
+    r.send(Command::Pause).await;
+    r.until("it is paused", |s| s.transport == Transport::Paused).await;
+    assert!(!r.ctl.loaded().unwrap().2);
+    r.send(Command::Play).await;
+    r.until("it loads still", |s| s.transport == Transport::Loading).await;
+    r.ctl.emit(BackendEvent::Flows { load });
+    r.until("it plays", |s| s.transport == Transport::Playing).await;
+}
+
 #[tokio::test]
 async fn a_next_song_made_ready_before_a_long_pause_is_made_ready_again() {
     let mut r = rig();

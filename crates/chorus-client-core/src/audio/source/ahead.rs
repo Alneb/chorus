@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use symphonia::core::io::MediaSource;
 
 use super::super::sound::Held;
-use super::{GIVEN_UP, HttpSource, Overtaken, nothing_left};
+use super::{GIVEN_UP, HttpSource, Wait, Waits, nothing_left};
 
 const NO_RANGE: &str = "the server doesn't support Range";
 const STOPPED: &str = "the reading thread stopped";
@@ -33,6 +33,11 @@ const HEAD: usize = 256 * 1024;
 /// unless nothing comes for so long.
 const NEAR: u64 = 256 * KB;
 const NEARLY: Duration = Duration::from_secs(1);
+
+/// How long the stream is tried again once its bytes have run out.
+const PATIENCE: Duration = Duration::from_secs(15);
+/// After the music stopped for want of bytes, it goes on with this much held, not with the first scrap.
+const RESUMES_SECONDS: u64 = 5;
 
 /// How often a read that waits looks whether it is still wanted.
 const LOOK: Duration = Duration::from_millis(10);
@@ -61,9 +66,12 @@ struct Window {
     pieces: VecDeque<(u64, Vec<u8>)>,
     /// Where the reader reads next.
     read_at: u64,
-    /// Where the decoder reads next, and whether it waits for that.
+    /// Where the decoder reads next, and since when it waits for that without a byte coming.
     pos: u64,
-    waiting: bool,
+    dry: Option<Instant>,
+    patience: Duration,
+    /// The bytes of a second of music.
+    second: u64,
     /// How far ahead to read once the song plays, and the place from which on it does.
     ahead: u64,
     plays_from: u64,
@@ -123,6 +131,9 @@ impl Window {
             bytes = rest;
         }
         self.tell_held();
+        if let Some(since) = self.dry.as_mut() {
+            *since = Instant::now();
+        }
         let keep = self.pos.saturating_sub(BEHIND);
         while self.pieces.front().is_some_and(|p| end(p) <= keep) {
             self.pieces.pop_front();
@@ -130,13 +141,35 @@ impl Window {
     }
 
     /// The network failed. Nobody has to know while there are bytes left: tried again once half of them are played,
-    /// so only a few times in all.
+    /// so only a few times in all. Once they have run out, it is tried on for [`PATIENCE`]; each try pauses by itself.
     fn broke(&mut self, e: io::Error) {
-        if self.waiting || self.left() == 0 {
-            self.failed = Some(e);
-        } else {
+        if self.dry.is_none() && self.left() > 0 {
             self.rests = Some(self.left() / 2);
+            return;
         }
+        let open = self.plays_from != u64::MAX;
+        let mendable = self.like.ranges && self.like.len.is_some() && e.kind() != io::ErrorKind::PermissionDenied;
+        let in_time = self.dry.is_some_and(|since| since.elapsed() < self.patience);
+        if !(open && mendable && in_time) {
+            self.failed = Some(e);
+        }
+    }
+
+    /// The bytes a read at `pos` waits for after the music stopped.
+    fn resumes(&self) -> u64 {
+        self.second.saturating_mul(RESUMES_SECONDS).min(NOT_YET / 2)
+    }
+
+    /// Whether `more` bytes are held from `pos` on, or all that will come.
+    fn lasts(&self, more: u64) -> bool {
+        let wanted = self.pos.saturating_add(more);
+        self.read_at >= self.like.len.map_or(wanted, |len| wanted.min(len)) || self.ended || self.failed.is_some()
+    }
+
+    /// The failure to tell. One that nobody waited for may have passed since: it is tried again first.
+    fn failure(&mut self) -> Option<io::Error> {
+        let e = self.failed.take()?;
+        (self.dry.is_some() || e.kind() == io::ErrorKind::PermissionDenied).then_some(e)
     }
 
     /// What is held from `pos` on.
@@ -233,7 +266,7 @@ fn read_on(alive: &Alive, mut source: HttpSource) {
 /// nothing for half a minute), so a reader that is left behind ends by itself, and its bytes are dropped.
 pub(super) struct Ahead {
     shared: Arc<Shared>,
-    overtaken: Overtaken,
+    waits: Waits,
     pos: u64,
     len: Option<u64>,
     ranges: bool,
@@ -248,20 +281,23 @@ impl Opened {
     pub(super) fn tell(&self, seconds: Option<u64>) {
         let mut w = self.0.lock();
         if let (Some(len), Some(seconds)) = (w.like.len, seconds.filter(|s| *s > 0)) {
-            w.ahead = (len / seconds).saturating_mul(AHEAD_SECONDS).clamp(NOT_YET, MOST);
+            w.second = len / seconds;
+            w.ahead = w.second.saturating_mul(AHEAD_SECONDS).clamp(NOT_YET, MOST);
         }
         w.plays_from = w.pos + PLAYS;
     }
 }
 
 impl Ahead {
-    pub(super) fn new(source: HttpSource, overtaken: Overtaken) -> io::Result<Self> {
+    pub(super) fn new(source: HttpSource, waits: Waits) -> io::Result<Self> {
         let window = Window {
             head: Vec::new(),
             pieces: VecDeque::new(),
             read_at: source.pos,
             pos: source.pos,
-            waiting: false,
+            dry: None,
+            patience: PATIENCE,
+            second: UNSURE / AHEAD_SECONDS,
             ahead: UNSURE,
             plays_from: u64::MAX,
             rests: None,
@@ -273,7 +309,7 @@ impl Ahead {
             held: Held::default(),
         };
         let mut ahead = Self {
-            overtaken,
+            waits,
             pos: source.pos,
             len: source.len,
             ranges: source.ranges,
@@ -327,11 +363,11 @@ impl Ahead {
     /// Until the window holds the byte at `pos`; `false` at the stream's end.
     fn wait(&mut self) -> io::Result<bool> {
         let mut since = Instant::now();
+        let mut more = 0;
         loop {
             let shared = self.shared.clone();
             let mut w = shared.lock();
             w.pos = self.pos;
-            w.waiting = false;
             let needs = w.needs(self.pos);
             let past = self.len.is_some_and(|len| needs >= len);
             let slow = self.pos > w.read_at && since.elapsed() > NEARLY && self.ranges;
@@ -341,22 +377,27 @@ impl Ahead {
                 since = Instant::now();
                 continue;
             }
-            if w.at(self.pos).is_some() {
-                return Ok(true);
+            let there = w.at(self.pos).is_some();
+            if (there && w.lasts(more)) || (!there && w.ended) {
+                w.dry = None;
+                return Ok(there);
             }
-            if w.ended {
-                return Ok(false);
-            }
-            if let Some(e) = w.failed.take() {
+            if let Some(e) = w.failure() {
+                w.dry = None;
                 drop(w);
                 // Asked again, it tries again.
                 shared.tell();
                 return Err(e);
             }
-            if (self.overtaken)() {
-                return Err(io::Error::other(GIVEN_UP));
+            match (self.waits)() {
+                Wait::Quietly => {}
+                Wait::Dry => more = w.resumes(),
+                Wait::NoMore => {
+                    w.dry = None;
+                    return Err(io::Error::other(GIVEN_UP));
+                }
             }
-            w.waiting = true;
+            w.dry.get_or_insert_with(Instant::now);
             shared.tell();
             drop(shared.changed.wait_timeout(w, LOOK).unwrap_or_else(PoisonError::into_inner));
         }
@@ -415,7 +456,7 @@ impl Drop for Ahead {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{files, in_parts};
+    use super::super::tests::{away_after, files, in_parts};
     use super::*;
     use crate::audio::test_audio::stalling;
 
@@ -426,7 +467,7 @@ mod tests {
     }
 
     fn open(url: super::super::StreamUrl) -> Ahead {
-        Ahead::new(HttpSource::open(&url).unwrap(), Arc::new(|| false)).unwrap()
+        Ahead::new(HttpSource::open(&url).unwrap(), Arc::new(|| Wait::Quietly)).unwrap()
     }
 
     fn soon(what: &str, mut is: impl FnMut() -> bool) {
@@ -452,7 +493,8 @@ mod tests {
         let away = Arc::new(AtomicBool::new(false));
         let wanted = away.clone();
         let http = HttpSource::open(&server.url.clone().into()).unwrap();
-        let mut src = Ahead::new(http, Arc::new(move || wanted.load(Ordering::SeqCst))).unwrap();
+        let waits = move || if wanted.load(Ordering::SeqCst) { Wait::NoMore } else { Wait::Quietly };
+        let mut src = Ahead::new(http, Arc::new(waits)).unwrap();
         let mut first = vec![0; 1_000];
         src.read_exact(&mut first).unwrap();
         assert_eq!(first, whole[..1_000]);
@@ -544,6 +586,50 @@ mod tests {
         })
         .await
         .unwrap();
+    }
+
+    /// The network is away for longer than what is held: the read waits for it, and not for ever.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_stream_that_ran_dry_is_tried_again_for_a_while() {
+        let whole = song(3_000);
+        let (url, up) = away_after(whole.clone(), 2).await;
+        tokio::task::spawn_blocking(move || {
+            let mut src = open(in_parts(url, None));
+            src.opened().tell(None);
+            assert_eq!(part(&mut src, 0, 2_000), whole[..2_000]);
+            src.shared.lock().patience = Duration::ZERO;
+            assert!(src.read(&mut [0; 10]).is_err());
+            src.shared.lock().patience = PATIENCE;
+            let back = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(200));
+                up.store(true, Ordering::SeqCst);
+            });
+            assert_eq!(part(&mut src, 2_000, 1_000), whole[2_000..]);
+            back.join().unwrap();
+        })
+        .await
+        .unwrap();
+    }
+
+    /// Once the music has stopped, it doesn't begin again with the first bytes that come.
+    #[test]
+    fn after_silence_a_read_waits_for_more_than_a_scrap() {
+        let whole = song(MB);
+        let server = stalling(whole.clone(), 100_000);
+        let dry = Arc::new(AtomicBool::new(false));
+        let silent = dry.clone();
+        let http = HttpSource::open(&server.url.clone().into()).unwrap();
+        let waits = move || if silent.load(Ordering::SeqCst) { Wait::Dry } else { Wait::Quietly };
+        let mut src = Ahead::new(http, Arc::new(waits)).unwrap();
+        // 10 kB a second.
+        src.opened().tell(Some(MB as u64 / 10_000));
+        assert_eq!(part(&mut src, 0, 100_000), whole[..100_000]);
+        dry.store(true, Ordering::SeqCst);
+        server.go.store(true, Ordering::SeqCst);
+        assert_eq!(part(&mut src, 100_000, 1), whole[100_000..100_001]);
+        assert!(src.shared.lock().read_at >= 150_000);
+        // At the end there is no more to wait for.
+        assert_eq!(part(&mut src, MB - 10, 10), whole[MB - 10..]);
     }
 
     /// Nearly there, a seek waits for the reader; where nothing comes, it asks anew.

@@ -212,11 +212,18 @@ impl Actor {
             BackendEvent::Failed { load, .. } if self.preload.as_ref().is_some_and(|p| p.load == load) => {
                 self.preload_failed();
             }
+            BackendEvent::Dry { load } | BackendEvent::Flows { load } if Some(load) == current => {
+                if let Some(c) = self.current.as_mut() {
+                    c.dry = matches!(ev, BackendEvent::Dry { .. });
+                }
+            }
             // About a load that was replaced since: nothing to do (the race LoadIds exist for).
             BackendEvent::Started { .. }
             | BackendEvent::Advanced { .. }
             | BackendEvent::Ended { .. }
-            | BackendEvent::Failed { .. } => {}
+            | BackendEvent::Failed { .. }
+            | BackendEvent::Dry { .. }
+            | BackendEvent::Flows { .. } => {}
         }
     }
 
@@ -246,6 +253,7 @@ impl Actor {
             sought: None,
             broke_at: None,
             waits: 0,
+            dry: false,
         });
         self.preload_rests = None;
         self.transport = Transport::Playing;

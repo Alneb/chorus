@@ -21,11 +21,21 @@ use crate::gate::Gate;
 mod ahead;
 use ahead::Ahead;
 
-/// Whether whoever reads is wanted elsewhere: a read that waits is given up then.
-pub type Overtaken = Arc<dyn Fn() -> bool + Send + Sync>;
+/// What whoever reads says while a read waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wait {
+    /// Something still sounds.
+    Quietly,
+    /// The music has stopped: what comes should last a while before it goes on.
+    Dry,
+    /// Wanted elsewhere: the read is given up.
+    NoMore,
+}
+/// Asked again and again while a read waits.
+pub type Waits = Arc<dyn Fn() -> Wait + Send + Sync>;
 
-/// `overtaken` counts once the song is open: opening isn't given up.
-pub fn open(source: &Source, overtaken: Overtaken) -> Result<TrackDecoder, DecodeError> {
+/// `waits` counts once the song is open: opening isn't given up.
+pub fn open(source: &Source, waits: Waits) -> Result<TrackDecoder, DecodeError> {
     match source {
         Source::File(path) => TrackDecoder::open_file(path),
         Source::Url(remote) => {
@@ -33,8 +43,8 @@ pub fn open(source: &Source, overtaken: Overtaken) -> Result<TrackDecoder, Decod
             let ext = extension_of(&remote.url);
             let opened = Arc::new(AtomicBool::new(false));
             let begun = opened.clone();
-            let away: Overtaken = Arc::new(move || begun.load(Ordering::Acquire) && overtaken());
-            let ahead = Ahead::new(http, away).map_err(|e| DecodeError::Open(e.to_string()))?;
+            let waits: Waits = Arc::new(move || if begun.load(Ordering::Acquire) { waits() } else { Wait::Quietly });
+            let ahead = Ahead::new(http, waits).map_err(|e| DecodeError::Open(e.to_string()))?;
             let window = ahead.opened();
             let held = ahead.held();
             let mut decoder = TrackDecoder::open(Box::new(ahead), ext.as_deref())?;
@@ -284,6 +294,21 @@ mod tests {
         let url = format!("http://{}/a", l.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(l, app).await });
         (url, asked)
+    }
+
+    /// Serves `bytes` by range; after `answers` answers it is away until the flag says otherwise.
+    pub(super) async fn away_after(bytes: Vec<u8>, answers: usize) -> (String, Arc<AtomicBool>) {
+        let (asked, up) = (AtomicUsize::new(0), Arc::new(AtomicBool::new(false)));
+        let back = up.clone();
+        let app = axum::Router::new().fallback(move |req: Request| {
+            let there = asked.fetch_add(1, Ordering::SeqCst) < answers || back.load(Ordering::SeqCst);
+            let answer = if there { part_of(&bytes, &req) } else { StatusCode::SERVICE_UNAVAILABLE.into_response() };
+            async move { answer }
+        });
+        let l = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.unwrap();
+        let url = format!("http://{}/a", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await });
+        (url, up)
     }
 
     fn part_of(bytes: &[u8], req: &Request) -> Response {

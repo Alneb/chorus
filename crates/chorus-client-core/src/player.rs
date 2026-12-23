@@ -322,6 +322,8 @@ struct Current {
     broke_at: Option<Position>,
     /// How often it was asked for while the server was away.
     waits: u32,
+    /// Its bytes ran out as it played.
+    dry: bool,
 }
 
 /// What a track's lookups answer, off the actor's loop.
@@ -484,9 +486,11 @@ impl Actor {
 
     fn publish(&mut self) {
         self.keep_pending();
+        // To the ear it loads again; pausing and seeking go on as in any song that plays.
+        let dry = self.transport == Transport::Playing && self.current.as_ref().is_some_and(|c| c.dry);
         self.snapshots.send_replace(Snapshot {
             queue: self.queue.clone(),
-            transport: self.transport,
+            transport: if dry { Transport::Loading } else { self.transport },
             position: self.position(),
             position_at: self.clock.monotonic(),
             speed: self.backend.speed(),
@@ -673,6 +677,7 @@ impl Actor {
             sought: None,
             broke_at: None,
             waits: 0,
+            dry: false,
         });
         self.preload_rests = None;
         self.transport = Transport::Loading;
@@ -690,7 +695,7 @@ impl Actor {
     fn load_again(&mut self, at: Position, wait: Duration) {
         let load = self.new_load();
         let Some(cur) = self.current.as_mut() else { return };
-        (cur.load, cur.loaded, cur.start_at) = (load, false, at);
+        (cur.load, cur.loaded, cur.start_at, cur.dry) = (load, false, at, false);
         let track = cur.track;
         if self.preload.take().is_some_and(|p| p.handed) {
             self.backend.cancel_preload();
