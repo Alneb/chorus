@@ -1,0 +1,58 @@
+// Correcting one song, album, edition or artist: what can be set of it, and setting it.
+import { api, type Schemas } from "./api/client";
+import { copies, edition, group, must, profile, recording } from "./data";
+import { credits, type Ref } from "./tidy";
+
+export interface Field {
+  key: string;
+  label: string;
+  now: string;
+  /** A choice of these instead of free text. */
+  of?: readonly string[];
+  hint?: string;
+}
+
+export interface Editing { title: string; artist: string; fields: Field[]; editions: Schemas["EditionDto"][]; pinned: string | undefined; media: Schemas["MediumDto"][]; appearances: Schemas["AppearanceDto"][]; copies: Schemas["CopyDto"][]; hidden: boolean }
+
+const VERSIONS = ["original", "live", "edit", "remix", "cover", "demo", "re_recording", "acoustic", "instrumental", "a_cappella", "karaoke", "dj_mix", "other"] as const;
+const TYPES = ["album", "single", "ep", "broadcast", "other"] as const;
+const STATUSES = ["official", "promotion", "bootleg", "pseudo", "withdrawn", "expunged", "cancelled"] as const;
+const ARTISTS = ["person", "group", "orchestra", "choir", "character", "other"] as const;
+
+const credited = (c: readonly Schemas["CreditPartDto"][]): string => c.map((p) => p.credited_as + p.join).join("");
+const none = { editions: [], pinned: undefined, media: [], appearances: [], copies: [], hidden: false };
+
+export async function editing(it: Ref): Promise<Editing> {
+  switch (it.kind) {
+    case "recording": {
+      const [r, files] = await Promise.all([recording(it.id), copies(it.id)]);
+      return { ...none, title: r.title, artist: credited(r.credit), appearances: r.appearances, copies: files, hidden: r.hidden ?? false,
+        fields: [{ key: "title", label: "Title", now: r.title }, { key: "version", label: "Version", now: r.version ?? "", of: VERSIONS }] };
+    }
+    case "release": {
+      const { edition: e, media } = await edition(it.id);
+      return { ...none, title: e.title, artist: credited(e.credit), media, fields: [
+        { key: "title", label: "Title", now: e.title }, { key: "date", label: "Date", now: e.date ?? "", hint: "2007-10-29, or only 2007" }, { key: "country", label: "Country", now: e.country ?? "", hint: "GB" },
+        { key: "barcode", label: "Barcode", now: e.barcode ?? "" }, { key: "status", label: "Status", now: e.status ?? "", of: STATUSES }] };
+    }
+    case "release_group": {
+      const g = await group(it.id);
+      return { ...none, title: g.group.title, artist: credited(g.group.credit), editions: g.editions, pinned: g.group.default_edition ?? undefined, fields: [{ key: "artists", label: "By", now: g.group.credit.map((c) => c.credited_as).join("; "), hint: "One; another" }, { key: "primary_type", label: "Kind", now: g.group.primary_type ?? "", of: TYPES }] };
+    }
+    case "artist": {
+      const a = await profile(it.id);
+      return { ...none, title: a.name, artist: a.name, fields: [
+        { key: "name", label: "Name", now: a.name }, { key: "sort_name", label: "Sorted as", now: a.sort_name ?? "", hint: "Beatles, The" },
+        { key: "disambiguation", label: "Which one", now: a.disambiguation ?? "", hint: "US grunge band" }, { key: "kind", label: "Kind", now: a.kind ?? "", of: ARTISTS }] };
+    }
+  }
+}
+
+export async function saveEdit(of: Ref, body: Record<string, unknown>): Promise<void> {
+  switch (of.kind) {
+    case "recording": must(await api.PATCH("/api/library/recordings/{id}", { params: { path: { id: of.id } }, body })); break;
+    case "release": must(await api.PATCH("/api/library/releases/{id}", { params: { path: { id: of.id } }, body })); break;
+    case "release_group": must(await api.PATCH("/api/library/release-groups/{id}", { params: { path: { id: of.id } }, body: typeof body["artists"] === "string" ? { ...body, artists: credits(body["artists"]) } : body })); break;
+    case "artist": must(await api.PATCH("/api/library/artists/{id}", { params: { path: { id: of.id } }, body })); break;
+  }
+}
