@@ -245,12 +245,19 @@ private fun OftenLine(often: Often, at: Int) {
   val menus = LocalMenus.current
   val song = often.song
   val playing = playingSong() == song.id
-  Line(
-    song.title, song.artist, { model.core.play(Place.Month, At(at.toUInt(), song.id), false) },
-    strong = if (playing) LocalColours.current.accent else null,
-    onHold = { menus.song(song) },
-    lead = { Cover(song.cover, song.album, 46.dp) },
-  ) { Text(plays(often.plays), Modifier.padding(end = 12.dp), style = Type.number, color = LocalColours.current.soft) }
+  val soft = LocalColours.current.soft
+  // As every other song: held, it is picked; its button opens its menu.
+  Picked(Place.Song(song.id)) { mark, tap, hold ->
+    Line(
+      song.title, song.artist, tap { model.core.play(Place.Month, At(at.toUInt(), song.id), false) }, mark.faint(if (song.here) 1u else 0u),
+      strong = if (playing) LocalColours.current.accent else null,
+      onHold = hold,
+      lead = { Cover(song.cover, song.album, 46.dp) },
+    ) {
+      Text(plays(often.plays), style = Type.number, color = soft)
+      Press(Glyph.MORE, "More about ${song.title}", { menus.song(song) }, size = 20.dp, tint = soft)
+    }
+  }
 }
 
 @Composable
