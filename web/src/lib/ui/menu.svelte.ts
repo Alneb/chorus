@@ -39,7 +39,9 @@ class Menu {
     // A menu that leads to another one: the event is over, and the second opens where the first was.
     if (el === undefined) return { at: this.at, from: this.#from };
     const pointer = e.type === "contextmenu" && (e.clientX !== 0 || e.clientY !== 0);
-    return { at: pointer ? new DOMRect(e.clientX, e.clientY) : el.getBoundingClientRect(), from: el };
+    // A card or a row can't have the focus itself: it goes back to the link in it.
+    const on = document.activeElement;
+    return { at: pointer ? new DOMRect(e.clientX, e.clientY) : el.getBoundingClientRect(), from: on instanceof HTMLElement && el.contains(on) ? on : el };
   }
 
   show(where: Place, items: Item[], heading = ""): void {

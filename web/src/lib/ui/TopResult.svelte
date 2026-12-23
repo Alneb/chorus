@@ -1,10 +1,9 @@
 <script lang="ts">
   // What the words most likely mean, large, with one press to play it.
-  import { album as openAlbum, artist as openArtist, learn } from "../data";
-  import { notices } from "../notices.svelte";
-  import { player } from "../player";
+  import type { Subject } from "../actions/model";
   import { href } from "../router.svelte";
   import type { Top } from "../search";
+  import { openMenu, run } from "./actions";
   import Cover from "./Cover.svelte";
   import Icon from "./Icon.svelte";
   import Latin from "./Latin.svelte";
@@ -21,31 +20,17 @@
         return { name: top.song.title, what: `Song · ${top.song.artist}`, cover: top.song.cover_url, to: songTo(top.song.recording) };
     }
   });
-
-  async function play(): Promise<void> {
-    if (top.kind === "song") {
-      player.play({ kind: "tracks" }, [top.song.id]);
-      return;
-    }
-    if (top.kind === "album") {
-      const { tracks } = await openAlbum(top.album.id);
-      learn(tracks);
-      player.play({ kind: "album", id: top.album.id }, tracks.map((t) => t.id));
-      return;
-    }
-    const { albums } = await openArtist(top.artist.id);
-    const pages = await Promise.all(albums.map((a) => openAlbum(a.id)));
-    const tracks = pages.flatMap((p) => p.tracks);
-    learn(tracks);
-    player.play({ kind: "artist", id: top.artist.id }, tracks.map((t) => t.id));
-  }
+  const subject = $derived<Subject>(top.kind === "song" ? { kind: "songs", tracks: [top.song], place: { in: "list" } } : top.kind === "album" ? { kind: "album", album: top.album } : { kind: "artist", artist: top.artist });
+  const more = (e: MouseEvent): void => { openMenu(e, subject); };
 </script>
 
-<div class="top">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="top" oncontextmenu={more}>
   <span class="pic"><Cover url={shown.cover} name={shown.name} size={112} round={top.kind === "artist"} /></span>
   <a href={shown.to === undefined ? undefined : href(shown.to)}><b>{shown.name}<Latin text={shown.name} /></b></a>
   <small class="cut">{shown.what}</small>
-  <button type="button" class="play" aria-label="Play {shown.name}" onclick={() => { notices.attempt(play()); }}><Icon name="play" fill /></button>
+  <button type="button" class="round dots" aria-label="More about {shown.name}" onclick={more}><Icon name="more" /></button>
+  <button type="button" class="play" aria-label="Play {shown.name}" onclick={(e) => { run("play", subject, e, undefined); }}><Icon name="play" fill /></button>
 </div>
 
 <style>
@@ -82,6 +67,11 @@
     padding-inline-end: 60px;
     color: var(--ink-soft);
   }
+  .dots {
+    position: absolute;
+    z-index: 1;
+    inset: 12px 12px auto auto;
+  }
   .play {
     position: absolute;
     z-index: 1;
@@ -95,6 +85,10 @@
     color: var(--on-fill);
   }
   @media (max-width: 720px) {
+    /* A long press opens the menu, as on any card. */
+    .dots {
+      display: none;
+    }
     .top {
       grid-template-columns: 76px minmax(0, 1fr) 50px;
       align-content: center;

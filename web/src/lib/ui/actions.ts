@@ -280,7 +280,7 @@ async function playAll(s: Subject, how: "play" | "shuffle" | "playNext" | "enque
     notices.say("Nothing here can be played yet.");
     return;
   }
-  if (how === "play") player.play(sourceOf(s), ids, 0);
+  if (how === "play") player.play(sourceOf(s), ids, player.shuffled ? undefined : 0);
   else if (how === "shuffle") player.shuffle(sourceOf(s), ids);
   else if (how === "playNext") player.playNext(ids);
   else player.enqueue(ids);
