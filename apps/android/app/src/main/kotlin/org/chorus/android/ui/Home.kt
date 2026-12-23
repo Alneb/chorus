@@ -46,6 +46,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import uniffi.chorus.Album
 import uniffi.chorus.Alert
@@ -67,6 +68,22 @@ fun greeting(now: LocalDateTime): String {
     else -> "evening"
   }
   return "${now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} $part"
+}
+
+/** The greeting as the day goes on, also when the app was left open overnight. */
+@Composable
+private fun greetingNow(): String {
+  val owner = LocalLifecycleOwner.current
+  var says by remember { mutableStateOf(greeting(LocalDateTime.now())) }
+  LaunchedEffect(owner) {
+    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      while (true) {
+        says = greeting(LocalDateTime.now())
+        delay(60_000)
+      }
+    }
+  }
+  return says
 }
 
 /** "8 months ago". */
@@ -187,7 +204,7 @@ private fun Bar() {
   // Without the server: what can be heard.
   val away = LocalAway.current
   Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(remember { greeting(LocalDateTime.now()) }, Modifier.weight(1f), style = Type.title)
+    Text(greetingNow(), Modifier.weight(1f), style = Type.title)
     Press(
       Glyph.SHUFFLE, if (away) "Shuffle what is here" else "Shuffle everything",
       { model.core.play(if (away) Place.Here else Place.Songs, null, true) },
