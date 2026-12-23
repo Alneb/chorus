@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chorus_client_core::api::{Failure, MarkOn, QueueEditError, StarOn};
 use chorus_client_core::login::{LoginError, Poll, Server as LoginServer};
 use chorus_domain::audio::Codec;
+use chorus_domain::change::SumKind;
 use chorus_domain::curation::Verdict;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid, Uid};
@@ -210,11 +211,7 @@ async fn call_scans(api: &chorus_client_core::api::Api, seen: &mut Seen) {
 }
 
 /// What the listens add up to; apart, as one function making every call outgrows a test's stack.
-async fn call_what_was_heard(
-    api: &chorus_client_core::api::Api,
-    seen: &mut Seen,
-    rec: RecordingUid,
-) {
+async fn call_what_was_heard(api: &chorus_client_core::api::Api, seen: &mut Seen, rec: RecordingUid) {
     seen.note(&api.heard_albums(true, Some(30), 5).await);
     seen.note(&api.heard_songs(false, None, 5).await);
     seen.note(&api.skipped_songs(None, 5).await);
@@ -320,6 +317,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.release_group_info(fake.cast()).await);
     seen.note(&api.search("archangel", Some(5)).await);
     seen.note(&api.sync(0, 10).await);
+    seen.note(&api.sync_sums(SumKind::Artists, 0, 10).await);
 
     // Curation.
     seen.note(&api.edit_artist(artist, &de(json!({}))).await);

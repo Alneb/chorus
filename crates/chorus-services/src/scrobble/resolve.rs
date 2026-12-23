@@ -240,8 +240,8 @@ pub(crate) fn another_song(
         .chain(names.releases.iter().map(String::as_str))
         .map(str::to_owned)
         .collect();
-    let named = |title: &str| names.titles.iter().any(|t| !only_ends_alike(title, t, &credits));
-    if !names.titles.is_empty() && !said.iter().any(|(title, _)| named(title)) {
+    let known_as = |title: &str| names.titles.iter().any(|t| !only_ends_alike(title, t, &credits));
+    if !names.titles.is_empty() && !said.iter().any(|(title, _)| known_as(title)) {
         return true;
     }
     if let (Some(said), Some(has)) = (length, song.length)

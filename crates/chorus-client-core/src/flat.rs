@@ -245,11 +245,13 @@ async fn front(mirror: &Mirror, group: &ReleaseGroupPage) -> ReadResult<Option<A
 
 fn artist_dto(a: &ArtistProfile) -> ArtistDto {
     let albums = a.groups.iter().filter(|g| listed(g)).count();
+    // As the server without a portrait (the mirror knows of none): the newest album's cover, one with files first.
+    let newest = a.groups.iter().filter(|g| !g.hidden).min_by_key(|g| (!g.owned, std::cmp::Reverse(g.first_year)));
     ArtistDto {
         id: a.id,
         name: a.name.clone(),
         album_count: u32::try_from(albums).unwrap_or(u32::MAX),
-        picture_url: None,
+        picture_url: newest.and_then(|g| g.cover_url.clone()),
     }
 }
 
