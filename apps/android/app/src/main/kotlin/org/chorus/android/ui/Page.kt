@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,6 +39,7 @@ import kotlinx.coroutines.withContext
 import org.chorus.android.Model
 import org.chorus.android.said
 import uniffi.chorus.About
+import uniffi.chorus.Album
 import uniffi.chorus.At
 import uniffi.chorus.Card
 import uniffi.chorus.Cards
@@ -110,7 +112,6 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   val playing = playingSong()
   val album = place is Place.Album || place is Place.Edition
   val nav = LocalNav.current
-  val menus = LocalMenus.current
   var all by rememberSaveable { mutableStateOf(false) }
   var words by rememberSaveable { mutableStateOf("") }
   val shown = remember(page, words) { rows(page, words) }
@@ -130,20 +131,9 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
     val (_, tile) = tiles(maxWidth)
     LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, PaddingValues(bottom = 20.dp)) {
       item("head") { Head(place, page, full, arrange) { shuffle -> if (whole.isEmpty()) model.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
-      if (editions.isNotEmpty()) item("editions") {
-        LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          items(editions, { it.place.toString() }) { e -> Quiet(e.name, on = e.shown) { if (!e.shown) nav.open(e.place) } }
-        }
-      }
+      if (editions.isNotEmpty()) item("editions") { Editions(editions) }
       popular(known, all, playing, { all = true }) { model.playListed(known, it, false) }
-      if (page.albums.isNotEmpty()) {
-        item("albums") {
-          Section("Albums")
-          LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(page.albums, { it.id }) { AlbumTile(it, tile, under = it.year?.toString() ?: songs(it.songs.toInt())) }
-          }
-        }
-      }
+      if (page.albums.isNotEmpty()) item("albums") { AlbumShelf(page.albums, tile) }
       items(elsewhere, { "elsewhere ${it.title}" }) { CardShelf(it.copy(title = "${it.title} you don’t have"), tile) }
       if (near.isNotEmpty()) item("near") { CardShelf(Cards("Related artists", near, true), tile) }
       if (place is Place.Artist) {
@@ -156,12 +146,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
         ListedLine(s, playing, number = true, under = if (s.artist == page.by) "" else s.artist) { model.playListed(whole, i, false, place) }
       }
       if (place is Place.Playlist && page.songs.size > 1) page.order?.let { now ->
-        item("order") {
-          val save = Choice(Glyph.CHECK, "Save this order") {
-            menus.ask(Question.Sure("Save this order?", "The songs of ${page.title} are put in the order you see, for everybody it is shared with.", "Save") { model.saveOrder(place.id) })
-          }
-          Sorted(model.playlistWays, now, Modifier.padding(start = GUTTER, end = GUTTER), listOfNotNull(save.takeIf { page.entries.isNotEmpty() && !own(now) })) { model.sortPlaylist(place.id, it) }
-        }
+        item("order") { Ordered(place, page, now) }
       }
       // A playlist may hold a song twice: the place is part of the key.
       if (!album && whole.isEmpty() && page.songs.size >= LONG) item("find") { Find(words, "Find in ${page.title}") { words = it } }
@@ -173,18 +158,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
         if (album) song.disc?.takeIf { it != page.songs.getOrNull(i - 1)?.disc }?.let { disc ->
           DiscHead(disc) { model.play(Place.Picked(page.songs.filter { it.disc == disc }.map { it.id }), null, false) }
         }
-        SongLine(
-          song, song.id == playing, { model.play(place, At(i.toUInt(), song.id), false) },
-          number = album,
-          under = when {
-            album && song.artist == page.by -> ""
-            place is Place.Artist -> song.album
-            else -> song.artist
-          },
-          more = if (place is Place.Playlist) listOfNotNull(
-            page.entries.getOrNull(i)?.let { entry -> Choice(Glyph.CLOSE, "Remove from this playlist", group = Group.LAST) { model.takeOut(place.id, entry, song.title) } },
-          ) else emptyList(),
-        )
+        PageSong(place, page, i, song, song.id == playing)
       }
       if (shown.isEmpty() && words != "") item("no words") { Soft("No song here has those words.") }
       if (page.songs.isEmpty() && page.gaps.isEmpty()) {
@@ -194,6 +168,53 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       if (album) about?.let { item("about") { AboutIt(it) } }
     }
   }
+}
+
+/** The editions of an album: the one shown, and the way to the others. */
+@Composable
+private fun Editions(all: List<Edition>) {
+  val nav = LocalNav.current
+  LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    items(all, { it.place.toString() }) { e -> Quiet(e.name, on = e.shown) { if (!e.shown) nav.open(e.place) } }
+  }
+}
+
+@Composable
+private fun AlbumShelf(albums: List<Album>, tile: Dp) {
+  Section("Albums")
+  LazyRow(contentPadding = PaddingValues(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    items(albums, { it.id }) { AlbumTile(it, tile, under = it.year?.toString() ?: songs(it.songs.toInt())) }
+  }
+}
+
+/** How a playlist is sorted, and a way to keep that order for good. */
+@Composable
+private fun Ordered(list: Place.Playlist, page: Page, now: Sorting) {
+  val model = LocalModel.current
+  val menus = LocalMenus.current
+  val save = Choice(Glyph.CHECK, "Save this order") {
+    menus.ask(Question.Sure("Save this order?", "The songs of ${page.title} are put in the order you see, for everybody it is shared with.", "Save") { model.saveOrder(list.id) })
+  }
+  Sorted(model.playlistWays, now, Modifier.padding(start = GUTTER, end = GUTTER), listOfNotNull(save.takeIf { page.entries.isNotEmpty() && !own(now) })) { model.sortPlaylist(list.id, it) }
+}
+
+/** The song that stands at `i` on this page. */
+@Composable
+private fun PageSong(place: Place, page: Page, i: Int, song: Song, playing: Boolean) {
+  val model = LocalModel.current
+  val album = place is Place.Album || place is Place.Edition
+  SongLine(
+    song, playing, { model.play(place, At(i.toUInt(), song.id), false) },
+    number = album,
+    under = when {
+      album && song.artist == page.by -> ""
+      place is Place.Artist -> song.album
+      else -> song.artist
+    },
+    more = if (place is Place.Playlist) listOfNotNull(
+      page.entries.getOrNull(i)?.let { entry -> Choice(Glyph.CLOSE, "Remove from this playlist", group = Group.LAST) { model.takeOut(place.id, entry, song.title) } },
+    ) else emptyList(),
+  )
 }
 
 /** A list without songs: how they come into it, and the way to them. */

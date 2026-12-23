@@ -46,8 +46,6 @@ import uniffi.chorus.Trouble
 fun QueueScreen(player: Player, sheet: Sheet) {
   val model = LocalModel.current
   val core = model.core
-  val menus = LocalMenus.current
-  val colours = LocalColours.current
   val haptics = LocalHapticFeedback.current
   val turn by model.queueTurn.collectAsStateWithLifecycle()
   var back by remember { mutableStateOf(false) }
@@ -75,25 +73,8 @@ fun QueueScreen(player: Player, sheet: Sheet) {
     }
   }
   Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
-    Row(Modifier.pulls(sheet).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      Press(Glyph.DOWN, "Close the queue", { sheet.go(false) })
-      val toCome = lines.filter { it.toCome() }.map { (it as QueueLine.Row).queued.song }
-      Column(Modifier.weight(1f)) {
-        Text(if (back) "Played before" else "Queue", style = Type.heading)
-        if (!back && toCome.isNotEmpty()) Text("${songs(toCome.size)} · ${lasting(toCome.sumOf { it.durationMs.toLong() })}", style = Type.small, color = colours.soft, maxLines = 1)
-      }
-      Press(if (back) Glyph.QUEUE else Glyph.HISTORY, if (back) "Next songs" else "Played before", { back = !back })
-      Press(Glyph.SHUFFLE, "Shuffle", core::shuffle, tint = if (player.shuffled) colours.accent else colours.ink, state = if (player.shuffled) "on" else "off")
-      Press(if (player.playing) Glyph.PAUSE else Glyph.PLAY, if (player.playing) "Pause" else "Play", core::toggle, fill = true)
-      Press(Glyph.MORE, "More about the queue", {
-        val now = core.queue().filter { it.part != Part.PLAYED }
-        menus.open("Queue", songs(now.size), null, listOfNotNull(
-          Choice(Glyph.PLUS, "Save as a playlist", on = now.isNotEmpty()) { menus.ask(naming { name -> model.makePlaylist(name, Place.Picked(now.map { it.song.id })) }) },
-          Choice(Glyph.TRASH, "Clear what I queued") { model.clearQueued() }.takeIf { now.any { it.part == Part.NEXT } },
-        ))
-      })
-    }
-    if (shown && lines.isEmpty()) Text("Nothing played before this song.", Modifier.padding(GUTTER), color = colours.soft)
+    QueueHead(player, lines, back, sheet) { back = !back }
+    if (shown && lines.isEmpty()) Soft("Nothing played before this song.")
     val past = if (shown) asked(turn, emptyList()) { model.core.pastQueues() } else emptyList()
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 24.dp)) {
       items(lines, { it.key }) { line ->
@@ -111,45 +92,21 @@ fun QueueScreen(player: Player, sheet: Sheet) {
             )
           }
           is QueueLine.Row -> {
-            val q = line.queued
             ReorderableItem(order, line.key, enabled = line.toCome()) { lifted ->
-              fun out() = model.unqueue(q.entry, q.song.title)
               fun step(by: Int): (() -> Unit)? = stepped(lines, lines.indexOf(line), by)?.let { { core.arrange(it.what, it.beside, it.after) } }
-              val menu = {
-                menus.song(q.song, if (line.toCome()) listOf(Choice(Glyph.TRASH, "Take out of the queue", group = Group.LAST) { out() }) else emptyList())
-              }
-              val rise by animateDpAsState(if (lifted) 6.dp else 0.dp, label = "rise")
-              Surface(color = colours.panel, contentColor = colours.ink, shadowElevation = rise) {
-                Swiped(line.toCome() && dragged == null, ::out, ::out, Glyph.TRASH to Glyph.TRASH) { Line(
-                  q.song.title, q.song.artist, { model.jump(q.entry) },
-                  if (line.toCome()) Modifier.moves(step(-1), step(1), "Take out of the queue" to ::out) else Modifier,
-                  strong = if (q.part == Part.NOW) colours.accent else null,
-                  onHold = menu,
-                  lead = { Cover(q.song.cover, q.song.album, 44.dp) },
-                ) {
-                  // Beside the menu and the handle a narrow phone has no room for more.
-                  if (!line.toCome()) {
-                    From(q.song)
-                    Text(clock(q.song.durationMs.toLong()), style = Type.number, color = colours.soft)
-                  }
-                  Press(Glyph.MORE, "More about ${q.song.title}", menu, size = 20.dp, tint = colours.soft)
-                  if (line.toCome()) {
-                    Box(
-                      Modifier.size(48.dp).draggableHandle(
-                        onDragStarted = {
-                          dragged = line.key
-                          haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                        },
-                        onDragStopped = {
-                          dropped(lines, lines.indexOfFirst { it.key == line.key })?.let { core.arrange(it.what, it.beside, it.after) }
-                          dragged = null
-                        },
-                      ),
-                      Alignment.Center,
-                    ) { Drawn(Glyph.GRIP, "Drag to move ${q.song.title}", tint = colours.soft) }
-                  }
-                } }
-              }
+              QueueRow(
+                line, lifted, dragged == null, step(-1), step(1),
+                Modifier.size(48.dp).draggableHandle(
+                  onDragStarted = {
+                    dragged = line.key
+                    haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                  },
+                  onDragStopped = {
+                    dropped(lines, lines.indexOfFirst { it.key == line.key })?.let { core.arrange(it.what, it.beside, it.after) }
+                    dragged = null
+                  },
+                ),
+              )
             }
           }
         }
@@ -160,6 +117,64 @@ fun QueueScreen(player: Player, sheet: Sheet) {
         Line(p.name, listOfNotNull(songs(p.songs.toInt()), p.song?.let { "at ${it.title}" }, ago(System.currentTimeMillis() - p.leftMs)).joinToString(" · "), { back = false; model.attempt { model.core.goBackTo(p.id) } }, lead = { Cover(p.song?.cover, p.name, 44.dp) })
       }
     }
+  }
+}
+
+/** The way out, how much is to come, and the buttons for all of it. `back`: what played before is shown. */
+@Composable
+private fun QueueHead(player: Player, lines: List<QueueLine>, back: Boolean, sheet: Sheet, turn: () -> Unit) {
+  val model = LocalModel.current
+  val core = model.core
+  val menus = LocalMenus.current
+  val colours = LocalColours.current
+  Row(Modifier.pulls(sheet).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Press(Glyph.DOWN, "Close the queue", { sheet.go(false) })
+    val toCome = lines.filter { it.toCome() }.map { (it as QueueLine.Row).queued.song }
+    Column(Modifier.weight(1f)) {
+      Text(if (back) "Played before" else "Queue", style = Type.heading)
+      if (!back && toCome.isNotEmpty()) Text("${songs(toCome.size)} · ${lasting(toCome.sumOf { it.durationMs.toLong() })}", style = Type.small, color = colours.soft, maxLines = 1)
+    }
+    Press(if (back) Glyph.QUEUE else Glyph.HISTORY, if (back) "Next songs" else "Played before", turn)
+    Press(Glyph.SHUFFLE, "Shuffle", core::shuffle, tint = if (player.shuffled) colours.accent else colours.ink, state = if (player.shuffled) "on" else "off")
+    Press(if (player.playing) Glyph.PAUSE else Glyph.PLAY, if (player.playing) "Pause" else "Play", core::toggle, fill = true)
+    Press(Glyph.MORE, "More about the queue", {
+      val now = core.queue().filter { it.part != Part.PLAYED }
+      menus.open("Queue", songs(now.size), null, listOfNotNull(
+        Choice(Glyph.PLUS, "Save as a playlist", on = now.isNotEmpty()) { menus.ask(naming { name -> model.makePlaylist(name, Place.Picked(now.map { it.song.id })) }) },
+        Choice(Glyph.TRASH, "Clear what I queued") { model.clearQueued() }.takeIf { now.any { it.part == Part.NEXT } },
+      ))
+    })
+  }
+}
+
+/** One song of the queue. `still`: no row is being dragged. `up` and `down`: a step that way, for who can't drag;
+ *  `grip`: what makes the handle one. */
+@Composable
+private fun QueueRow(line: QueueLine.Row, lifted: Boolean, still: Boolean, up: (() -> Unit)?, down: (() -> Unit)?, grip: Modifier) {
+  val model = LocalModel.current
+  val menus = LocalMenus.current
+  val colours = LocalColours.current
+  val q = line.queued
+  val moves = line.toCome()
+  fun out() = model.unqueue(q.entry, q.song.title)
+  val menu = { menus.song(q.song, if (moves) listOf(Choice(Glyph.TRASH, "Take out of the queue", group = Group.LAST) { out() }) else emptyList()) }
+  val rise by animateDpAsState(if (lifted) 6.dp else 0.dp, label = "rise")
+  Surface(color = colours.panel, contentColor = colours.ink, shadowElevation = rise) {
+    Swiped(moves && still, ::out, ::out, Glyph.TRASH to Glyph.TRASH) { Line(
+      q.song.title, q.song.artist, { model.jump(q.entry) },
+      if (moves) Modifier.moves(up, down, "Take out of the queue" to ::out) else Modifier,
+      strong = if (q.part == Part.NOW) colours.accent else null,
+      onHold = menu,
+      lead = { Cover(q.song.cover, q.song.album, 44.dp) },
+    ) {
+      // Beside the menu and the handle a narrow phone has no room for more.
+      if (!moves) {
+        From(q.song)
+        Text(clock(q.song.durationMs.toLong()), style = Type.number, color = colours.soft)
+      }
+      Press(Glyph.MORE, "More about ${q.song.title}", menu, size = 20.dp, tint = colours.soft)
+      if (moves) Box(grip, Alignment.Center) { Drawn(Glyph.GRIP, "Drag to move ${q.song.title}", tint = colours.soft) }
+    } }
   }
 }
 
