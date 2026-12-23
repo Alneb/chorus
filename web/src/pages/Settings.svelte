@@ -61,16 +61,16 @@
   </fieldset>
   {:else if tab === "playing"}
   <Sound />
-  <Listening />
   <ThisDevice />
+  <Listening />
   {#if !standing.guest}<CopyRules />{/if}
   {:else if tab === "history"}
   <Scrobbling {admin} />
-  <Totals />
   {:else if tab === "apps"}
   <Devices {admin} />
   {:else}
   <Account {user} {admin} />
+  {#if !standing.guest}<Totals />{/if}
   {/if}
 </Sections>
 

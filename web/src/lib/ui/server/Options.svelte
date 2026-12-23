@@ -2,7 +2,7 @@
   // The server's own settings. Each change is kept with when, and can be undone.
   import { api, type Schemas } from "../../api/client";
   import { must } from "../../data";
-  import { ago } from "../../format";
+  import { ago, count } from "../../format";
   import { notices } from "../../notices.svelte";
   import Load from "../Load.svelte";
   import DownloadOptions from "./DownloadOptions.svelte";
@@ -11,9 +11,9 @@
   type Key = Schemas["ServerSettingKey"];
   type Value = Schemas["SettingValue"];
   const NAMES: Record<Key, string> = {
-    library_read_only: "Never write in the music folders", playlist_files: "Keep every playlist as a file too", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files", stream_cache_gb: "GB kept of songs you streamed (0: none)",
-    transcode_cache_mib: "MiB kept of converted songs", art_cache_mib: "MiB kept of covers", scan_every_hours: "Hours between scans of the library (0: only when files change)",
-    playlist_sync_secs: "Seconds between playlist file checks", outbox_interval_secs: "Seconds between scrobble deliveries",
+    library_read_only: "Never write in the music folders", playlist_files: "Keep every playlist as a file too", playlist_import_at_scan: "Import playlist files with each scan", playlist_dir: "Folder for playlist files", stream_cache_gb: "Room for streamed songs, in GB (0: keep none)",
+    transcode_cache_mib: "Room for converted songs, in MB", art_cache_mib: "Room for covers, in MB", scan_every_hours: "Scan the library every … hours (0: only when files change)",
+    playlist_sync_secs: "Look at the playlist files every … seconds", outbox_interval_secs: "Send scrobbles every … seconds",
     download_dir: "Folder for downloaded songs", download_pattern: "Where each download goes", download_format: "Format for downloads", lyrics_lookup: "Look up lyrics the files don’t have", path_rules: "Rules for where files belong",
   };
   let page: Schemas["ServerSettingsPage"] | undefined = $state.raw();
@@ -55,8 +55,6 @@
       {@render turn("library_read_only", o)}
       {@render number("scan_every_hours", 8760, o.scan_every_hours)}
       {@render number("stream_cache_gb", 100000, o.stream_cache_gb)}
-      {@render number("transcode_cache_mib", 100000000, o.transcode_cache_mib)}
-      {@render number("art_cache_mib", 100000000, o.art_cache_mib)}
     </fieldset>
     <DownloadOptions {o} names={NAMES} {change} />
     <fieldset>
@@ -65,27 +63,33 @@
       {@render turn("playlist_import_at_scan", o)}
       <label class="choice">{NAMES.playlist_dir}
         <input class="field" value={o.playlist_dir ?? ""} placeholder="Playlists, in the first music folder" spellcheck="false" onchange={(e) => { const dir = e.currentTarget.value.trim(); notices.attempt(change({ playlist_dir: dir === "" ? null : dir })); }} /></label>
-      {@render number("playlist_sync_secs", 86400, o.playlist_sync_secs)}
       <PlaylistFiles />
-    </fieldset>
-    <fieldset>
-      <legend>Scrobbles</legend>
-      {@render number("outbox_interval_secs", 3600, o.outbox_interval_secs)}
     </fieldset>
     <fieldset>
       <legend>Lyrics</legend>
       {@render turn("lyrics_lookup", o)}
       <small>At LRCLIB, a free collection: it is sent the artist, title, album and length of a song.</small>
     </fieldset>
+    <fieldset>
+      <details>
+        <summary>Rarely changed <small>room for covers and converted songs, how often things are done</small></summary>
+        {@render number("art_cache_mib", 100000000, o.art_cache_mib)}
+        {@render number("transcode_cache_mib", 100000000, o.transcode_cache_mib)}
+        {@render number("playlist_sync_secs", 86400, o.playlist_sync_secs)}
+        {@render number("outbox_interval_secs", 3600, o.outbox_interval_secs)}
+      </details>
+    </fieldset>
     {#if page.history.length > 0}
       <fieldset>
-        <legend>What was changed</legend>
+        <details>
+        <summary>What was changed <small>{count(page.history.length, "change")}, each can be undone</small></summary>
         <ul>
           {#each page.history.filter((h) => h.changes.length > 0) as h (h.id)}
             <li><span class="what">{#each h.changes as c (c.key)}<span>{NAMES[c.key]}: {say(c.before)} → {say(c.after)}</span>{/each}<small>{ago(h.at)}{h.undone ? ", undone" : ""}</small></span>
               {#if !h.undone}<button type="button" class="quiet small" onclick={() => { notices.attempt(undo(h.id)); }}>Undo</button>{/if}</li>
           {/each}
         </ul>
+        </details>
       </fieldset>
     {/if}
   {/if}

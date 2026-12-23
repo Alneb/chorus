@@ -17,7 +17,7 @@
 
 {#if offline.available && v !== undefined}
   <fieldset>
-    <legend>On this device</legend>
+    <legend>Music on this device</legend>
     <p class="soft">{v.line}</p>
     {#if v.kept.length > 0 || v.here.length > 0}
       <ul>
@@ -29,27 +29,27 @@
             <KeepHere kind={k.pin.kind} id={k.pin.id} title={k.title} />
           </li>
         {/each}
-        <li><span class="what"><b>Everything else</b><small class="soft">Songs about to play or played recently; the oldest make room</small></span><span class="figures">{v.loose}</span></li>
+        <li><span class="what"><b>Everything else</b><small class="soft">Recent songs</small></span><span class="figures">{v.loose}</span></li>
       </ul>
     {/if}
     <label class="choice">
       <input type="checkbox" checked={offline.kept("loved", "")} onchange={(e) => { notices.attempt(offline.keep("loved", "", e.currentTarget.checked)); }} />
-      Keep every loved song
+      Download every song I love
     </label>
     <label class="choice">
       <input type="checkbox" checked={v.settings.smart} onchange={(e) => { notices.attempt(offline.set({ ...v.settings, smart: e.currentTarget.checked })); }} />
-      Keep what is about to play and what played recently
+      <span>Keep recent songs too<small> what is about to play and what played lately; the oldest make room</small></span>
     </label>
     {#if v.settings.smart}
       <label class="choice">
-        Up to
+        Room for recent songs
         <select class="field" value={v.settings.smart_bytes} onchange={(e) => { notices.attempt(offline.set({ ...v.settings, smart_bytes: Number(e.currentTarget.value) })); }}>
           {#each BUDGETS as b (b)}<option value={b}>{gb(b)}</option>{/each}
         </select>
       </label>
     {/if}
     <label class="choice">
-      New downloads
+      Quality of new downloads
       <select class="field" value={v.settings.quality} onchange={(e) => { const q = QUALITIES.find((x) => x.value === e.currentTarget.value); if (q !== undefined) notices.attempt(offline.set({ ...v.settings, quality: q.value })); }}>
         {#each QUALITIES as q (q.value)}<option value={q.value}>{q.name}</option>{/each}
       </select>

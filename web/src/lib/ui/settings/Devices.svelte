@@ -7,8 +7,9 @@
   import { QUALITIES } from "../../quality";
   import { standing } from "../../standing.svelte";
   import { ask } from "../ask.svelte";
+  import Icon from "../Icon.svelte";
   import Load from "../Load.svelte";
-  import { menu } from "../menu.svelte";
+  import { menu, type Item, type Place } from "../menu.svelte";
   type Device = Schemas["DeviceDto"];
   /** The person is an administrator: their chorus apps may be let manage the server too. */
   let { admin = false }: { admin?: boolean } = $props();
@@ -42,19 +43,24 @@
     await load();
   }
 
+  const choices = (at: Place, d: Device): Item[] => [
+    ...(d.legacy_login ? [{ label: "Show its password", act: () => { notices.attempt(show(d)); } }] : []),
+    ...(d.kind === "scrobbler" ? [] : [{ label: "Sound quality…", act: () => { notices.attempt(choose(at, d)); } }]),
+    ...(d.kind === "chorus_app" && (admin || manages(d)) ? [{ label: manages(d) ? "Stop managing the server" : "Let it manage the server", act: () => { notices.attempt(manage(d)); } }] : []),
+    { label: "Remove", split: true, act: () => { notices.attempt(remove(d)); } },
+  ];
+
   /** Its own sound quality, for an app that can't choose one itself. */
-  async function choose(e: MouseEvent, d: Device): Promise<void> {
-    // The button is only known now, not after the answer.
-    menu.open(e, []);
+  async function choose(at: Place, d: Device): Promise<void> {
     const params = { path: { id: d.id } };
     const { quality: own } = must(await api.GET("/api/devices/{id}/stream-quality", { params }));
     const set = (quality: Schemas["StreamQuality"] | null): void => {
       notices.attempt(api.PUT("/api/devices/{id}/stream-quality", { params, body: { quality } }).then(must));
     };
-    menu.open(e, [
-      { label: "As in Sound quality", checked: own === null || own === undefined, act: () => { set(null); } },
+    menu.show(at, [
+      { label: "As in Settings, Playing", checked: own === null || own === undefined, act: () => { set(null); } },
       ...QUALITIES.map(([q, label]) => ({ label, checked: own?.wifi === q && own.mobile === q, act: () => { set({ wifi: q, mobile: q }); } })),
-    ]);
+    ], `Sound quality for ${d.name}`);
   }
 
   /** Let a chorus app manage the server (the Server page in the app), or stop it. */
@@ -73,13 +79,30 @@
   }
 </script>
 
+<fieldset>
+  <legend>Your apps and devices</legend>
+  <p><small>Everything signed in as you, apart from browsers. A lost phone? Remove it here.</small></p>
+  <Load {load}>
+    <ul>
+      {#each devices as d (d.id)}
+        <li>
+          <b class="cut">{d.name}</b><small>{KINDS[d.kind]}{manages(d) ? " · manages the server" : ""} · {d.last_seen_at === null || d.last_seen_at === undefined ? "never used" : `used ${ago(d.last_seen_at)}`}</small>
+          <button type="button" class="round" aria-label="More about {d.name}" aria-haspopup="menu" onclick={(e) => { const at = menu.place(e); menu.show(at, choices(at, d), d.name); }}><Icon name="more" /></button>
+        </li>
+      {:else}
+        <li><small>None yet.</small></li>
+      {/each}
+    </ul>
+  </Load>
+</fieldset>
+
 <!-- Subsonic and scrobbling speak of the library: closed to a guest, whose apps are chorus's own. -->
 {#if !standing.guest}<fieldset>
-  <legend>A password for another app</legend>
-  <p><small>Music apps that speak Subsonic (Symfonium, Feishin, Tempo…) sign in with your user name and a password of their own, made here. Each app gets its own, so removing one leaves the others working. A scrobbler gets a key instead.</small></p>
+  <legend>Connect another app</legend>
+  <p><small>Other music apps (Symfonium, Feishin, Tempo…) sign in with your user name and a password made here, one for each app.</small></p>
   <form onsubmit={(e) => { notices.attempt(add(e)); }}>
     <input class="field" aria-label="Name of the app" placeholder="Symfonium on my phone" maxlength="80" bind:value={name} />
-    <select class="field" aria-label="Kind" bind:value={kind}><option value="subsonic_app">Music app (Subsonic)</option><option value="scrobbler">Scrobbler</option></select>
+    <select class="field" aria-label="Kind" bind:value={kind}><option value="subsonic_app">Music app</option><option value="scrobbler">Scrobbler (gets a key)</option></select>
     <button type="submit" class="quiet" disabled={name.trim() === ""}>Make a password</button>
   </form>
   {#if secret !== undefined}
@@ -95,26 +118,6 @@
 {#snippet copy(label: string, value: string)}
   <p>{label} <code>{value}</code> <button type="button" class="quiet small" onclick={() => { notices.attempt(navigator.clipboard.writeText(value).then(() => { notices.say(`${label} copied.`); })); }}>Copy</button></p>
 {/snippet}
-
-<fieldset>
-  <legend>Your apps and devices</legend>
-  <p><small>Everything signed in as you, apart from browsers. Remove one you no longer use, or a lost phone: it is signed out at once.</small></p>
-  <Load {load}>
-    <ul>
-      {#each devices as d (d.id)}
-        <li>
-          <b class="cut">{d.name}</b><small>{KINDS[d.kind]}{manages(d) ? " · manages the server" : ""} · {d.last_seen_at === null || d.last_seen_at === undefined ? "never used" : `used ${ago(d.last_seen_at)}`}</small>
-          {#if d.kind === "chorus_app" && (admin || manages(d))}<button type="button" class="quiet small" onclick={() => { notices.attempt(manage(d)); }}>{manages(d) ? "Stop managing the server" : "Let it manage the server"}</button>{/if}
-          {#if d.legacy_login}<button type="button" class="quiet small" onclick={() => { notices.attempt(show(d)); }}>Show password</button>{/if}
-          {#if d.kind !== "scrobbler"}<button type="button" class="quiet small" onclick={(e) => { notices.attempt(choose(e, d)); }}>Sound quality…</button>{/if}
-          <button type="button" class="quiet small" onclick={() => { notices.attempt(remove(d)); }}>Remove</button>
-        </li>
-      {:else}
-        <li><small>None yet.</small></li>
-      {/each}
-    </ul>
-  </Load>
-</fieldset>
 
 <style>
   li small {

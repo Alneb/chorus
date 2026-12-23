@@ -7,7 +7,7 @@
 </script>
 
 <fieldset>
-  <legend>In this library</legend>
+  <legend>What the library has</legend>
   <Load {load}>
     {#snippet children(s)}
       <p>{count(s.recordings, "song")} on {count(s.releases, "album")} by {count(s.artists, "artist")}, in {count(s.files, "file")}.</p>

@@ -282,8 +282,9 @@ void test("a song runs into the next one, through the equalizer", () =>
     });
     const going = (): Promise<Going[]> => page.evaluate<Going[]>("going()");
     await page.goto("/settings/playing");
-    await page.getByLabel("Songs run into each other").selectOption({ label: "4 seconds" });
-    await page.getByLabel("Equalizer").selectOption({ label: "More bass" });
+    await page.getByLabel("Fade between songs").selectOption({ label: "4 seconds" });
+    await page.getByText("Equalizer and speed").click();
+    await page.getByLabel("Equalizer", { exact: true }).selectOption({ label: "More bass" });
     await openAlbum(page, "Second Wind");
     await row(page, "Gust").dblclick({ position: { x: 400, y: 8 } });
     await sounds(page);

@@ -12,7 +12,7 @@
   import GoOn from "../GoOn.svelte";
   import Load from "../Load.svelte";
   type Settings = Schemas["UserSettingsDto"];
-  const NETWORKS = [["wifi", "At home"], ["mobile", "On mobile data"]] as const;
+  const NETWORKS = [["wifi", "At home, and in this browser"], ["mobile", "On mobile data"]] as const;
 
   let now: Settings | undefined = $state.raw();
   const load = async (): Promise<void> => {
@@ -28,22 +28,11 @@
   const quality = (v: string): Quality => QUALITIES.find(([q]) => q === v)?.[0] ?? "original";
 </script>
 
-<fieldset>
-  <legend>Shuffle</legend>
-  {#each SHUFFLERS as [how, label] (how)}
-    <label class="choice"><input type="radio" name="shuffler" checked={player.shuffler === how} onchange={() => { player.setShuffler(how); }} />{label}</label>
-  {/each}
-</fieldset>
 <Load {load}>
   {#if now !== undefined}
-    {@const s = now}
-    {#if s.keep_playing !== undefined}<fieldset>
-      <legend>Queue</legend>
-      <GoOn />
-    </fieldset>{/if}
     <fieldset>
       <legend>Sound quality</legend>
-      <p class="line">For your apps. “At home” counts for this browser too.</p>
+      <p>For all your apps. A lower one uses less data.</p>
       {#each NETWORKS as [net, label] (net)}
         <label class="choice">{label}
           <select class="field" value={sent[net]} onchange={(e) => { notices.attempt(set({ stream_quality: { ...sent, [net]: quality(e.currentTarget.value) } })); }}>
@@ -52,18 +41,23 @@
         </label>
       {/each}
     </fieldset>
-    {#if !standing.guest}<fieldset>
-      <legend>Library</legend>
-      <label class="choice"><input type="checkbox" checked={s.show_hidden} onchange={(e) => { notices.attempt(set({ show_hidden: e.currentTarget.checked })); }} />Show songs and albums I hid</label>
-      {#if curation.allowed}<label class="choice"><input type="checkbox" checked={s.like_owns} onchange={(e) => { notices.attempt(set({ like_owns: e.currentTarget.checked })); }} />Download a streamed song when I love it</label>{/if}
-      <label class="choice"><input type="checkbox" checked={s.lb_weeklies} onchange={(e) => { notices.attempt(set({ lb_weeklies: e.currentTarget.checked })); }} />Bring the playlists ListenBrainz makes for me</label>
-    </fieldset>{/if}
   {/if}
 </Load>
-
-<style>
-  .line {
-    flex-basis: 100%;
-    color: var(--ink-soft);
-  }
-</style>
+<fieldset>
+  <legend>Shuffle and queue</legend>
+  <label class="choice">When shuffling
+    <select class="field" value={player.shuffler} onchange={(e) => { const how = SHUFFLERS.find(([h]) => h === e.currentTarget.value)?.[0]; if (how !== undefined) player.setShuffler(how); }}>
+      {#each SHUFFLERS as [how, label] (how)}<option value={how}>{label}</option>{/each}
+    </select>
+  </label>
+  <GoOn />
+</fieldset>
+{#if now !== undefined && !standing.guest}
+  {@const s = now}
+  <fieldset>
+    <legend>Library</legend>
+    {#if curation.allowed}<label class="choice"><input type="checkbox" checked={s.like_owns} onchange={(e) => { notices.attempt(set({ like_owns: e.currentTarget.checked })); }} />Download a song to the server when I love it</label>{/if}
+    <label class="choice"><input type="checkbox" checked={s.lb_weeklies} onchange={(e) => { notices.attempt(set({ lb_weeklies: e.currentTarget.checked })); }} />Bring in the playlists ListenBrainz makes for me</label>
+    <label class="choice"><input type="checkbox" checked={s.show_hidden} onchange={(e) => { notices.attempt(set({ show_hidden: e.currentTarget.checked })); }} />Show songs and albums I hid</label>
+  </fieldset>
+{/if}

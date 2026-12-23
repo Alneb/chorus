@@ -144,6 +144,15 @@
   {:else}<p>Not connected. Your listens stay on this server.</p>{/if}
 {/snippet}
 
+{#snippet byToken()}
+  <p>Copy your token from <a href="https://listenbrainz.org/settings/" target="_blank" rel="noopener">your ListenBrainz settings page</a>.</p>
+  <form onsubmit={(e) => { notices.attempt(addToken(e)); }}>
+    <input class="field" type="password" aria-label="ListenBrainz token" placeholder="ListenBrainz token" autocomplete="off" bind:value={token} />
+    <button type="submit" class="quiet" disabled={token.trim() === ""}>Connect</button>
+    <details><summary>It is another server than listenbrainz.org</summary><input class="field" type="url" aria-label="Address of the server" placeholder="https://" bind:value={url} /></details>
+  </form>
+{/snippet}
+
 <Load {load}>
   <fieldset>
     <legend>Last.fm</legend>
@@ -172,15 +181,13 @@
   <fieldset>
     <legend>ListenBrainz</legend>
     {@render accounts("listenbrainz")}
-    <p>Your token is on <a href="https://listenbrainz.org/settings/" target="_blank" rel="noopener">your ListenBrainz settings page</a>.</p>
-    <form onsubmit={(e) => { notices.attempt(addToken(e)); }}>
-      <input class="field" type="password" aria-label="ListenBrainz token" placeholder="ListenBrainz token" autocomplete="off" bind:value={token} />
-      <input class="field" type="url" aria-label="Server, if not listenbrainz.org" placeholder="Server, if not listenbrainz.org" bind:value={url} />
-      <button type="submit" class="quiet" disabled={token.trim() === ""}>Connect</button>
-    </form>
+    {#if all?.accounts.some((a) => a.protocol === "listenbrainz") === true}
+      <details><summary>Connect another account</summary>{@render byToken()}</details>
+    {:else}{@render byToken()}{/if}
   </fieldset>
   <fieldset>
-    <legend>Bring in your history</legend>
+    <details>
+    <summary>Bring in your history <small>from Last.fm, Spotify, YouTube Music and others</small></summary>
     <p>What you heard before chorus, from an export of another service. What is already here is not added twice.</p>
     <form onsubmit={(e) => { notices.attempt(bring(e)); }}>
       <select class="field" aria-label="Where the files come from" bind:value={format}>{#each FORMATS as [f, name] (f)}<option value={f}>{name}</option>{/each}</select>
@@ -192,6 +199,7 @@
     {#if imports.length > 0}
       <ul>{#each imports.slice(0, 5) as i (i.id)}<li><span class="what"><b>{FORMATS.find(([f]) => f === i.format)?.[1]}, {ago(i.started_at)}</b><small>{told(i)}</small></span></li>{/each}</ul>
     {/if}
+    </details>
   </fieldset>
 </Load>
 
