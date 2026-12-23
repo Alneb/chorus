@@ -118,6 +118,9 @@ fn picture(path: &Path, keep: &'static str) -> Option<Response<Vec<u8>>> {
     let kind = match cover::extension(&bytes)? {
         "png" => "image/png",
         "webp" => "image/webp",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "avif" => "image/avif",
         _ => "image/jpeg",
     };
     Response::builder().header(header::CONTENT_TYPE, kind).header(header::CACHE_CONTROL, keep).body(bytes).ok()

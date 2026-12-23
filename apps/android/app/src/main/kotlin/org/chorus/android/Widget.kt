@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.chorus.android.ui.Hours
 import org.chorus.android.ui.Looks
 import uniffi.chorus.Now
@@ -32,8 +33,11 @@ class Widget : AppWidgetProvider() {
       try {
         val core = ChorusApp.model.run { ready(); core }
         val last = core.carLast()
-        val cover = last?.cover?.let { core.cover(it, EDGE) }
-        show(context, if (last == null) now else now.copy(title = last.title, artist = last.sub, cover = cover))
+        val shown = if (last == null) now else now.copy(title = last.title, artist = last.sub)
+        show(context, shown)
+        // Its names don't wait for the cover, and Android doesn't wait long for either.
+        val cover = withTimeoutOrNull(COVER_WAIT) { last?.cover?.let { core.cover(it, EDGE) } }
+        if (cover != null && PlaybackService.latest.artist == "") show(context, shown.copy(cover = cover))
       } finally {
         waits.finish()
       }
@@ -42,6 +46,7 @@ class Widget : AppWidgetProvider() {
 
   companion object {
     private const val EDGE = 256u
+    private const val COVER_WAIT = 6_000L
 
     /** Draw them all. On the main thread. */
     fun show(context: Context, now: Now) {

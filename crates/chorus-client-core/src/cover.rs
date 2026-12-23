@@ -10,8 +10,8 @@
 //! * **Cache:** `<dir>/<edition>.<jpg|png|webp>` (`artist-<uuid>` for an artist), the extension sniffed from the bytes (MPRIS
 //!   consumers and file managers go by the name; session 012 first stored `<edition>.img`, which
 //!   is renamed on first read). Written atomically (temp file, rename). A cover the server
-//!   doesn't have is remembered as `<edition>.none` for [`NEGATIVE_FOR`] (a later scan may find
-//!   one). [`prune`] keeps the directory under a byte budget, oldest first.
+//!   doesn't have is remembered as `<edition>.none`: a moment at first (a new song's comes a little after the
+//!   song), up to [`NEGATIVE_FOR`] when it is said again and again (a later scan may find one). [`prune`] keeps the directory under a byte budget, oldest first.
 //! * **Decoded size:** the server sends the cover file as it is (the owner's library: mostly
 //!   about 1000 px, a few 3000 px). The decoded image is shrunk once to at most [`MAX_EDGE`]
 //!   pixels a side before anyone keeps it: a terminal cover box is a few hundred pixels, and
@@ -33,7 +33,9 @@ use thiserror::Error;
 use crate::accent::{self, Rgb};
 use crate::api::{Api, Failure};
 
-/// How long "the server has no cover for this edition" is believed.
+/// How long "the server has no cover for this edition" is believed the first time it is said.
+const NEGATIVE_FIRST: Duration = Duration::from_secs(30);
+/// And at most, however often it was said.
 pub const NEGATIVE_FOR: Duration = Duration::from_secs(3600);
 /// A picture shown again within this time isn't asked for again.
 pub const SHOWN_FOR: Duration = Duration::from_secs(24 * 3600);
@@ -49,7 +51,7 @@ const SAMPLE: u32 = 48;
 /// The sizes a page asks covers at (`COVER_EDGES` in `web/src/lib/view.ts`).
 const EDGES: [u32; 5] = [64, 128, 256, 512, 1024];
 /// The cache's image extensions, in the order a lookup tries them.
-const EXTENSIONS: [&str; 3] = ["jpg", "png", "webp"];
+const EXTENSIONS: [&str; 6] = ["jpg", "png", "webp", "gif", "bmp", "avif"];
 /// The first cache's extension-less name, renamed to the sniffed extension on first read.
 const LEGACY: &str = "img";
 
@@ -126,6 +128,17 @@ fn picture_name(address: &str) -> String {
     format!("shown-{:016x}", hasher.finish())
 }
 
+/// The edition whose cover the server's `address` is (`/cover/<edition>?…`).
+fn edition_at(address: &str) -> Option<ReleaseUid> {
+    address.split('?').next()?.strip_prefix("/cover/")?.parse().ok()
+}
+
+/// `address` for the picture at `edge` pixels.
+fn at_edge(address: &str, edge: u32) -> String {
+    let joint = if address.contains('?') { '&' } else { '?' };
+    format!("{address}{joint}size={edge}")
+}
+
 /// The cover cache of one server.
 #[derive(Debug, Clone)]
 pub struct Covers {
@@ -186,8 +199,7 @@ impl Covers {
 
     async fn bring_sized(&self, edition: ReleaseUid, edge: u32) -> Result<Option<PathBuf>, CoverError> {
         let Some(url) = self.url(Of::Edition(edition)).await? else { return Ok(None) };
-        let joint = if url.contains('?') { '&' } else { '?' };
-        let Some(bytes) = self.api.fetch_signed(&format!("{url}{joint}size={edge}")).await? else { return Ok(None) };
+        let Some(bytes) = self.api.fetch_signed(&at_edge(&url, edge)).await? else { return Ok(None) };
         self.keep_shown(edition, edge, &bytes)?;
         Ok(self.shown(edition, edge).map(|s| s.path))
     }
@@ -199,13 +211,44 @@ impl Covers {
 
     /// Any other picture, at `edge` pixels, by the address the server gave it: kept, else from the
     /// server (then kept), and asked for again as in [`Self::sized`]. An old address without the server still
-    /// shows what was kept.
+    /// shows what was kept, and one of an edition's cover that isn't valid any more is asked for by the edition.
     pub async fn picture(&self, address: &str, edge: u32) -> Result<Option<PathBuf>, CoverError> {
-        let joint = if address.contains('?') { '&' } else { '?' };
-        let address = format!("{address}{joint}size={edge}");
-        let Some(shown) = self.shown_picture(&address) else { return self.bring_picture(&address).await };
+        let sized = at_edge(address, edge);
+        let Some(shown) = self.shown_picture(&sized) else {
+            return match (self.bring_picture(&sized).await, edition_at(address)) {
+                (Err(_), Some(edition)) => self.sized(edition, edge).await,
+                (brought, _) => brought,
+            };
+        };
         let this = self.clone();
-        Ok(Some(renewed(&shown, async move { this.bring_picture(&address).await })))
+        Ok(Some(renewed(&shown, async move { this.bring_picture(&sized).await })))
+    }
+
+    /// What there is of [`Self::picture`] without the server, at whatever size it was shown.
+    pub fn kept_picture(&self, address: &str, edge: u32) -> Option<PathBuf> {
+        let shown = EDGES.iter().rev().find_map(|edge| self.shown_picture(&at_edge(address, *edge)));
+        shown.map(|s| s.path).or_else(|| self.kept(edition_at(address)?, Some(edge)))
+    }
+
+    /// The picture of what a list names, at about `edge` pixels: an artist nobody pictured, or whose portrait
+    /// can't be had now, is shown by their album.
+    pub async fn named(&self, of: Of, edge: u32) -> Result<Option<PathBuf>, CoverError> {
+        let edition = match of {
+            Of::Edition(e) => e,
+            Of::Artist { otherwise, .. } => match self.file(of).await {
+                Ok(Some((path, _))) => return Ok(Some(path)),
+                Ok(None) | Err(_) => otherwise,
+            },
+        };
+        Ok(self.sized(edition, edge).await?.or_else(|| self.kept(edition, Some(edge))))
+    }
+
+    /// What there is of [`Self::named`] without the server.
+    pub fn kept_named(&self, of: Of, edge: u32) -> Option<PathBuf> {
+        match of {
+            Of::Edition(e) => self.kept(e, Some(edge)),
+            Of::Artist { otherwise, .. } => self.cached(of).ok().flatten().or_else(|| self.kept(otherwise, Some(edge))),
+        }
     }
 
     async fn bring_picture(&self, address: &str) -> Result<Option<PathBuf>, CoverError> {
@@ -251,17 +294,18 @@ impl Covers {
         if let Some(p) = self.cached(of)? {
             return Ok(Some((p, Source::Disk)));
         }
-        if recently(&self.none_path(of)) {
+        let none = self.none_path(of);
+        if believed(&none) {
             return Ok(None);
         }
         let Some(b) = self.fetch(of).await? else {
-            write_atomically(&self.none_path(of), b"")?;
+            say_none(&none)?;
             tracing::debug!(%of, "cover: the server has none");
             return Ok(None);
         };
         // Never cache what isn't an image (an HTML error page from a proxy): a decode error, so
         // the caller retries later instead of drawing nothing for good.
-        let ext = extension(&b).ok_or_else(|| CoverError::Decode(of, "not a JPEG, PNG or WebP".into()))?;
+        let ext = extension(&b).ok_or_else(|| CoverError::Decode(of, "not a picture".into()))?;
         let p = self.dir.join(format!("{of}.{ext}"));
         write_atomically(&p, &b)?;
         Ok(Some((p, Source::Server)))
@@ -357,12 +401,16 @@ fn cached_in(dir: &Path, of: Of) -> std::io::Result<Option<PathBuf>> {
 }
 
 /// The cache extension for these bytes, sniffed from the magic numbers (not trusted from the
-/// server's file name or headers); `None` for anything but JPEG, PNG and WebP.
+/// server's file name or headers); `None` for what is no picture. GIF, BMP and AVIF are the few the server
+/// hands on as they are: a phone shows them.
 pub fn extension(bytes: &[u8]) -> Option<&'static str> {
     match image::guess_format(bytes).ok()? {
         ImageFormat::Jpeg => Some("jpg"),
         ImageFormat::Png => Some("png"),
         ImageFormat::WebP => Some("webp"),
+        ImageFormat::Gif => Some("gif"),
+        ImageFormat::Bmp => Some("bmp"),
+        ImageFormat::Avif => Some("avif"),
         _ => None,
     }
 }
@@ -398,11 +446,18 @@ pub(crate) fn read_if_exists(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     }
 }
 
-/// Whether `path` exists and is younger than [`NEGATIVE_FOR`].
-fn recently(path: &Path) -> bool {
-    std::fs::metadata(path)
-        .and_then(|m| m.modified())
-        .is_ok_and(|t| SystemTime::now().duration_since(t).unwrap_or_default() < NEGATIVE_FOR)
+/// Whether the `.none` at `path` still holds: each time it was said (a byte each) four times as long as before.
+fn believed(path: &Path) -> bool {
+    let Ok(m) = std::fs::metadata(path) else { return false };
+    let Some(before) = m.len().checked_sub(1) else { return false };
+    let holds = NEGATIVE_FIRST.saturating_mul(4_u32.saturating_pow(u32::try_from(before).unwrap_or(u32::MAX)));
+    m.modified().is_ok_and(|t| SystemTime::now().duration_since(t).unwrap_or_default() < holds.min(NEGATIVE_FOR))
+}
+
+/// Write down, once more, that the server has none.
+fn say_none(path: &Path) -> std::io::Result<()> {
+    let said = std::fs::metadata(path).map_or(0, |m| m.len());
+    write_atomically(path, &vec![b'.'; usize::try_from(said).unwrap_or(0).min(9) + 1])
 }
 
 /// Write to a temp file beside `path`, then rename: a reader never sees half a cover. Two that write the same
@@ -510,6 +565,82 @@ mod tests {
         assert_eq!(asked.load(Ordering::SeqCst), 1, "once for them all");
     }
 
+    /// A server that has no picture of anything (404), or takes no address any more (401).
+    async fn refusing(status: u16) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let _ = socket.read(&mut [0; 4096]).await;
+                let body = r#"{"error":"no"}"#;
+                let head = format!("HTTP/1.1 {status} No\r\ncontent-type: application/json\r\nconnection: close");
+                let _ = socket
+                    .write_all(format!("{head}\r\ncontent-length: {}\r\n\r\n{body}", body.len()).as_bytes())
+                    .await;
+            }
+        });
+        url
+    }
+
+    #[tokio::test]
+    async fn an_artist_nobody_pictured_is_shown_by_their_album() {
+        let dir = tempfile::tempdir().unwrap();
+        let covers = Covers::new(Api::new(&refusing(404).await, "k".into()).unwrap(), dir.path().into());
+        let (artist, otherwise) = (ArtistUid::from_u128(1), ReleaseUid::from_u128(2));
+        let of = Of::Artist { artist, otherwise };
+        assert_eq!(covers.named(of, 128).await.unwrap(), None);
+        covers.keep_shown(otherwise, 128, &png([1, 2, 3])).unwrap();
+        let shown = covers.shown(otherwise, 128).unwrap().path;
+        assert_eq!(covers.named(of, 128).await.unwrap(), Some(shown.clone()));
+        assert_eq!(covers.kept_named(of, 512), Some(shown), "without the server too, whatever the size");
+    }
+
+    #[tokio::test]
+    async fn an_address_that_ran_out_still_finds_its_editions_cover() {
+        let dir = tempfile::tempdir().unwrap();
+        let covers = Covers::new(Api::new(&refusing(401).await, "k".into()).unwrap(), dir.path().into());
+        let edition = ReleaseUid::from_u128(2);
+        let address = format!("/cover/{edition}?s=1&exp=2&sig=3");
+        assert_eq!(edition_at(&address), Some(edition));
+        assert_eq!(edition_at("/cover/found/abc.def"), None);
+        assert!(covers.picture(&address, 128).await.is_err());
+        covers.keep_shown(edition, 128, &png([1, 2, 3])).unwrap();
+        let shown = covers.shown(edition, 128).map(|s| s.path);
+        assert_eq!(covers.picture(&address, 128).await.unwrap(), shown);
+        assert_eq!(covers.kept_picture(&address, 256), shown);
+        // One of a search, shown small in a row, stands in for the large one of its menu.
+        covers.keep_picture("/cover/found/abc.def?size=128", &png([1, 2, 3])).unwrap();
+        assert!(covers.kept_picture("/cover/found/abc.def", 256).is_some());
+    }
+
+    #[test]
+    fn none_is_believed_longer_each_time_it_is_said() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.none");
+        let ago = |secs| {
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(SystemTime::now() - Duration::from_secs(secs)).unwrap();
+        };
+        assert!(!believed(&path));
+        say_none(&path).unwrap();
+        assert!(believed(&path));
+        ago(40);
+        assert!(!believed(&path), "a new song's cover may be here by now");
+        say_none(&path).unwrap();
+        ago(40);
+        assert!(believed(&path));
+        for _ in 0..20 {
+            say_none(&path).unwrap();
+        }
+        ago(3_000);
+        assert!(believed(&path));
+        ago(3_700);
+        assert!(!believed(&path), "never longer than an hour");
+    }
+
     #[test]
     fn many_may_write_one_file_at_once() {
         let dir = tempfile::tempdir().unwrap();
@@ -610,14 +741,11 @@ mod tests {
     }
 
     #[test]
-    fn writes_are_atomic_and_negatives_expire() {
+    fn writes_are_atomic() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("x/y.img");
         write_atomically(&p, b"abc").unwrap();
         assert_eq!(read_if_exists(&p).unwrap().as_deref(), Some(&b"abc"[..]));
-        assert!(recently(&p));
-        std::fs::File::options().write(true).open(&p).unwrap().set_modified(SystemTime::UNIX_EPOCH).unwrap();
-        assert!(!recently(&p));
         assert!(read_if_exists(&dir.path().join("nope")).unwrap().is_none());
     }
 }

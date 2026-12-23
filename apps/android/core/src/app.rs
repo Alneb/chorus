@@ -220,8 +220,12 @@ impl Chorus {
                 Err(_) => {}
             }
         }
-        let Pictured::Named(Of::Edition(e)) = what else { return None };
-        live.session.covers.kept(e, Some(edge))?.to_str().map(str::to_owned)
+        let covers = &live.session.covers;
+        let kept = match &what {
+            Pictured::Address(at) => covers.kept_picture(at, edge),
+            Pictured::Named(of) => covers.kept_named(*of, edge),
+        };
+        kept?.to_str().map(str::to_owned)
     }
 
     /// `ground`, on which `ink` and `accent` are written, with a little of a cover's colour in it
@@ -555,8 +559,7 @@ impl Pictured {
     async fn get(self, covers: &Covers, edge: u32) -> Result<Option<PathBuf>, CoverError> {
         match self {
             Self::Address(at) => covers.picture(&at, edge).await,
-            Self::Named(Of::Edition(e)) => Ok(covers.sized(e, edge).await?.or_else(|| covers.kept(e, Some(edge)))),
-            Self::Named(of) => Ok(covers.file(of).await?.map(|(path, _)| path)),
+            Self::Named(of) => covers.named(of, edge).await,
         }
     }
 }
