@@ -53,7 +53,7 @@ const HOUR: i64 = 12;
 const DAY: i64 = 24 * HOUR;
 
 /// Who a call is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Who {
     /// chorus itself: look-ups, suggestions, the canary.
     Itself,

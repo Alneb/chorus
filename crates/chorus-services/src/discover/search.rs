@@ -6,16 +6,18 @@
 //! * a provider never fails the search: a failure, an open breaker or lateness is reported per
 //!   provider ([`SearchStatus`]);
 //! * a late provider keeps running; when it answers, its rows go into the answer cache, so the
-//!   same search a moment later shows them;
+//!   same search a moment later shows them; asked again before that, it waits for the same answer;
 //! * the rows come in the owner's provider order (YouTube Music, SoundCloud, Bandcamp, YouTube),
 //!   each provider's own order kept.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
-use chorus_providers::stream::budget;
-use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery, StreamError};
+use chorus_providers::stream::budget::{self, Who};
+use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery, StreamError, StreamProvider};
 use tokio::sync::oneshot;
 use tracing::{debug, info};
 
@@ -61,7 +63,43 @@ pub struct SearchAnswer {
     pub providers: Vec<ProviderOutcome>,
 }
 
-type Pending = oneshot::Receiver<(std::result::Result<Vec<RemoteHit>, StreamError>, Duration)>;
+type Answer = (std::result::Result<Vec<RemoteHit>, StreamError>, Duration);
+type Pending = oneshot::Receiver<Answer>;
+
+/// One question to one provider. Who asks is part of it: one that somebody waits for may be let through
+/// where chorus's own isn't.
+type Question = (Key, Who);
+
+/// The questions under way, with those who wait for each.
+#[derive(Debug, Default)]
+pub(super) struct Asked(Mutex<HashMap<Question, Vec<oneshot::Sender<Answer>>>>);
+
+impl Asked {
+    fn now(&self) -> MutexGuard<'_, HashMap<Question, Vec<oneshot::Sender<Answer>>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A question under way: over when this is dropped, whatever became of the task.
+struct UnderWay {
+    of: Discover,
+    question: Question,
+}
+
+impl UnderWay {
+    fn answer(self, answer: &Answer) {
+        let waiting = self.of.inner.asked.now().remove(&self.question).unwrap_or_default();
+        for tx in waiting {
+            let _ = tx.send(answer.clone()); // its search may have moved on: the cache has it
+        }
+    }
+}
+
+impl Drop for UnderWay {
+    fn drop(&mut self) {
+        self.of.inner.asked.now().remove(&self.question);
+    }
+}
 
 /// A provider's search once started: answered from the cache already, or still running.
 enum Started {
@@ -78,26 +116,7 @@ impl Discover {
         // Start everything first, so the providers run in parallel.
         let mut started: Vec<(ProviderId, Started)> = Vec::new();
         for p in &self.inner.providers {
-            let key = Key::new(p.id(), &q, kinds);
-            if let Some(hits) = self.inner.cache.get(&key) {
-                started.push((p.id(), Started::Cached(hits)));
-                continue;
-            }
-            let (tx, rx) = oneshot::channel();
-            let id = p.id();
-            let (p, q, me) = (p.clone(), q.clone(), self.clone());
-            let who = budget::who();
-            tokio::spawn(async move {
-                let t = Instant::now();
-                let out = budget::asked_by(who, p.search(&q, kinds)).await;
-                if let Ok(hits) = &out {
-                    me.inner.cache.put(key, hits.clone());
-                }
-                let took = t.elapsed();
-                debug!(provider = %p.id(), took_ms = took.as_millis(), ok = out.is_ok(), "provider search answered");
-                let _ = tx.send((out, took)); // the search may have moved on: the cache has it
-            });
-            started.push((id, Started::Running(rx)));
+            started.push((p.id(), self.start(p, &q, kinds)));
         }
         let mut hits = Vec::new();
         let mut providers = Vec::with_capacity(started.len());
@@ -125,18 +144,46 @@ impl Discover {
         );
         Ok(SearchAnswer { query: q.text().to_owned(), hits, providers })
     }
+
+    /// Ask one provider, unless its answer is here or on its way.
+    fn start(&self, p: &Arc<dyn StreamProvider>, q: &SearchQuery, kinds: Kinds) -> Started {
+        let question = (Key::new(p.id(), q, kinds), budget::who());
+        let (tx, rx) = oneshot::channel();
+        {
+            // An answer is cached before its question is over: held, one of the two is found.
+            let mut asked = self.inner.asked.now();
+            if let Some(hits) = self.inner.cache.get(&question.0) {
+                return Started::Cached(hits);
+            }
+            if let Some(waiting) = asked.get_mut(&question) {
+                waiting.push(tx);
+                return Started::Running(rx);
+            }
+            asked.insert(question.clone(), vec![tx]);
+        }
+        let (p, q) = (p.clone(), q.clone());
+        let under_way = UnderWay { of: self.clone(), question };
+        tokio::spawn(async move {
+            let t = Instant::now();
+            let (key, who) = &under_way.question;
+            let out = budget::asked_by(*who, p.search(&q, kinds)).await;
+            if let Ok(hits) = &out {
+                under_way.of.inner.cache.put(key.clone(), hits.clone());
+            }
+            let took = t.elapsed();
+            debug!(provider = %p.id(), took_ms = took.as_millis(), ok = out.is_ok(), "provider search answered");
+            under_way.answer(&(out, took));
+        });
+        Started::Running(rx)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use chorus_domain::stream::{AlbumRef, ArtistRef, RemoteRef, StreamRef, TrackKind, VideoId};
     use chorus_domain::title::RecordingVersion;
     use chorus_providers::stream::guard::Priority;
-    use chorus_providers::stream::{
-        BoxFuture, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, Resolved, StreamProvider,
-    };
+    use chorus_providers::stream::{BoxFuture, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, Resolved};
 
     use super::*;
 
@@ -148,6 +195,7 @@ mod tests {
         fail: bool,
         /// Who each resolve ran for.
         resolved: std::sync::Mutex<Vec<Priority>>,
+        searches: std::sync::atomic::AtomicU32,
     }
 
     fn hit(id: ProviderId) -> RemoteHit {
@@ -178,6 +226,7 @@ mod tests {
             _: Kinds,
         ) -> BoxFuture<'a, std::result::Result<Vec<RemoteHit>, StreamError>> {
             Box::pin(async move {
+                self.searches.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 tokio::time::sleep(self.delay).await;
                 if self.fail { Err(StreamError::Unavailable(self.id, "down".into())) } else { Ok(vec![hit(self.id)]) }
             })
@@ -209,18 +258,21 @@ mod tests {
                     delay: ms(400),
                     fail: false,
                     resolved: std::sync::Mutex::default(),
+                    searches: 0.into(),
                 }),
                 Arc::new(Fake {
                     id: ProviderId::YtMusic,
                     delay: ms(10),
                     fail: false,
                     resolved: std::sync::Mutex::default(),
+                    searches: 0.into(),
                 }),
                 Arc::new(Fake {
                     id: ProviderId::SoundCloud,
                     delay: ms(10),
                     fail: true,
                     resolved: std::sync::Mutex::default(),
+                    searches: 0.into(),
                 }),
             ],
             None,
@@ -241,6 +293,28 @@ mod tests {
         assert!(matches!(d.search("  ", Kinds::ALL, 5, ms(10)).await, Err(ServiceError::Refused(_))));
     }
 
+    /// The page asks again while a provider is late: that provider isn't sent the same question twice.
+    #[tokio::test]
+    async fn a_question_asked_again_waits_for_the_answer_under_way() {
+        let ms = Duration::from_millis;
+        let slow = Arc::new(Fake {
+            id: ProviderId::YouTube,
+            delay: ms(300),
+            fail: false,
+            resolved: std::sync::Mutex::default(),
+            searches: 0.into(),
+        });
+        let d = Discover::new(vec![slow.clone()], None);
+        let ask = |text: &'static str, wait| d.search(text, Kinds::ALL, 5, ms(wait));
+        assert_eq!(ask("karma police", 20).await.unwrap().providers[0].status, SearchStatus::Late);
+        assert_eq!(ask("Karma Police", 20).await.unwrap().providers[0].status, SearchStatus::Late);
+        let (a, b) = tokio::join!(ask("karma police", 5000), ask("karma police", 5000));
+        assert_eq!((a.unwrap().hits.len(), b.unwrap().hits.len()), (1, 1));
+        assert_eq!(slow.searches.load(std::sync::atomic::Ordering::Relaxed), 1);
+        ask("lucky", 5000).await.unwrap();
+        assert_eq!(slow.searches.load(std::sync::atomic::Ordering::Relaxed), 2);
+    }
+
     #[tokio::test]
     async fn what_plays_next_is_resolved_ahead_and_a_search_resolves_nothing() {
         let ms = Duration::from_millis;
@@ -249,6 +323,7 @@ mod tests {
             delay: ms(1),
             fail: false,
             resolved: std::sync::Mutex::default(),
+            searches: 0.into(),
         });
         let d = Discover::new(vec![fake.clone()], None);
         d.set_pre_resolve(true);
@@ -268,7 +343,8 @@ mod tests {
     async fn a_dead_provider_is_paused_by_its_breaker_and_the_others_keep_answering() {
         use chorus_providers::stream::guard::Guarded;
         let ms = Duration::from_millis;
-        let fake = |id, fail| Fake { id, delay: ms(1), fail, resolved: std::sync::Mutex::default() };
+        let fake =
+            |id, fail| Fake { id, delay: ms(1), fail, resolved: std::sync::Mutex::default(), searches: 0.into() };
         let d = Discover::new(
             vec![
                 Arc::new(Guarded::new(fake(ProviderId::YtMusic, false))),

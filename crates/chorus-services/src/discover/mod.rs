@@ -68,6 +68,8 @@ struct Inner {
     /// The extractor's updater (G-161), when automatic updates are on.
     updater: Option<Arc<Updater>>,
     cache: cache::AnswerCache<cache::Key, Vec<RemoteHit>>,
+    /// The searches the providers are answering now.
+    asked: search::Asked,
     albums: cache::AnswerCache<AlbumRef, RemoteAlbum>,
     artists: cache::AnswerCache<ArtistRef, RemoteArtist>,
     /// The HTTP client for audio, made on first use.
@@ -178,6 +180,7 @@ impl Discover {
                 extractor,
                 updater,
                 cache: cache::AnswerCache::default(),
+                asked: search::Asked::default(),
                 albums: cache::AnswerCache::default(),
                 artists: cache::AnswerCache::default(),
                 audio: OnceLock::new(),
