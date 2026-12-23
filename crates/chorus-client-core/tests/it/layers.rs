@@ -17,7 +17,7 @@ use chorus_client_core::login::{LoginError, Poll, Server as LoginServer};
 use chorus_domain::audio::Codec;
 use chorus_domain::curation::Verdict;
 use chorus_domain::device::DeviceKind;
-use chorus_domain::id::Uid;
+use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid, Uid};
 use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
 use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
 use chorus_domain::outbox::Sink;
@@ -182,6 +182,20 @@ impl DecodeFailure for LoginError {
     }
 }
 
+/// What a person parts again.
+async fn call_splits(
+    api: &chorus_client_core::api::Api,
+    seen: &mut Seen,
+    (track, rec, copy): (TrackUid, RecordingUid, CopyUid),
+    (release, group, artist): (ReleaseUid, ReleaseGroupUid, ArtistUid),
+) {
+    seen.note(&api.split_recording(rec, &de(json!({"tracks": [track]}))).await);
+    seen.note(&api.split_copies(rec, &de(json!({"copies": [copy], "title": "Another"}))).await);
+    seen.note(&api.split_release(release, &de(json!({"tracks": [track]}))).await);
+    seen.note(&api.split_release_group(group, &de(json!({"editions": [release]}))).await);
+    seen.note(&api.split_artist(artist, &de(json!({"albums": [group], "disambiguation": "UK band"}))).await);
+}
+
 async fn call_scans(api: &chorus_client_core::api::Api, seen: &mut Seen) {
     // The library is so small that a scan may be over before it is cancelled.
     for _ in 0..200 {
@@ -199,7 +213,7 @@ async fn call_scans(api: &chorus_client_core::api::Api, seen: &mut Seen) {
 async fn call_what_was_heard(
     api: &chorus_client_core::api::Api,
     seen: &mut Seen,
-    rec: chorus_domain::id::RecordingUid,
+    rec: RecordingUid,
 ) {
     seen.note(&api.heard_albums(true, Some(30), 5).await);
     seen.note(&api.heard_songs(false, None, 5).await);
@@ -314,11 +328,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.edit_recording(rec, &de(json!({}))).await);
     seen.note(&api.edit_copy(copy, &de(json!({}))).await);
     seen.note(&api.move_track(track, &de(json!({"release": release}))).await);
-    seen.note(&api.split_recording(rec, &de(json!({"tracks": [track]}))).await);
-    seen.note(&api.split_copies(rec, &de(json!({"copies": [copy], "title": "Another"}))).await);
-    seen.note(&api.split_release(release, &de(json!({"tracks": [track]}))).await);
-    seen.note(&api.split_release_group(group, &de(json!({"editions": [release]}))).await);
-    seen.note(&api.split_artist(artist, &de(json!({"albums": [group], "disambiguation": "UK band"}))).await);
+    // Boxed, as `call_scans` below.
+    Box::pin(call_splits(&api, &mut seen, (track, rec, copy), (release, group, artist))).await;
     seen.note(&api.credit_rules().await);
     seen.note(
         &api.put_credit_rule(&de(

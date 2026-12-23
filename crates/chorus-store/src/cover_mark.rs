@@ -116,7 +116,7 @@ mod tests {
             told(&store, since).await
         };
         assert!(mark("one").await.is_empty(), "the first look says nothing new");
-        assert!(mark("one").await.is_empty());
+        assert_eq!(mark("one").await, [""; 0]);
         assert_eq!(mark("two").await, ["release"]);
         assert_eq!(mark("").await, ["recording", "recording", "release"], "no address any more");
         assert_eq!(mark("one").await, ["recording", "recording", "release"]);

@@ -2,6 +2,7 @@
 
 use super::text_key;
 use crate::title::{Decoration, Title, classify};
+use crate::upload::without_noise;
 
 pub(super) fn sim(a: &str, b: &str) -> f64 {
     if a.is_empty() || b.is_empty() {
@@ -77,7 +78,10 @@ struct Forms {
 fn title_forms(t: &str, artists: &[String]) -> Forms {
     let credits: Vec<String> = artists.iter().flat_map(|a| credit_parts(a)).collect();
     let mut f = Forms::default();
-    for v in [Some(t), without_wrapper(t), without_source_group(t)].into_iter().flatten() {
+    // "Tide (Live) [Official Video]": the version is asked apart, so what is said of the upload can go.
+    let clean = without_noise(t);
+    let clean = (clean != t.trim()).then_some(clean.as_str());
+    for v in [Some(t), clean, without_wrapper(t), without_source_group(t)].into_iter().flatten() {
         f.whole.extend([core(v, artists), core(Title::parse(v).plain(), artists)]);
         f.printed.push(text_key(v));
         let segments: Vec<&str> = v.split(" - ").collect();

@@ -104,6 +104,6 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(store.recording_duration(song).await.unwrap(), Some(DurationMs(240_000)));
         assert_eq!(store.recording_duration(timed).await.unwrap(), Some(DurationMs(100_000)));
-        assert!(store.streams_without_length(0, 10).await.unwrap().is_empty());
+        assert_eq!(store.streams_without_length(0, 10).await.unwrap().len(), 0);
     }
 }

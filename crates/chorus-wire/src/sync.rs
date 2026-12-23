@@ -257,7 +257,9 @@ impl Fnv {
             }
             Value::Array(a) => {
                 self.bytes(b"[");
-                a.iter().for_each(|v| self.value(v));
+                for v in a {
+                    self.value(v);
+                }
                 self.bytes(b"]");
             }
             Value::Object(m) => self.object(m),

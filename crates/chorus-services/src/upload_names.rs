@@ -35,8 +35,9 @@ fn renamed(s: &FoundStream) -> Option<(String, Vec<String>)> {
         // Whose channel it was isn't known any more, and what is called the artist here may be the song.
         names(TrackKind::Video, text, vec![], Some(wanted))
     };
-    let artist = artists.first()?;
-    if !artist.trim().is_empty() && !title.trim().is_empty() && fold(artist) != fold(&s.artist) {
+    // Nobody is named where the text was cut inside its brackets: that is what comes next.
+    let other = artists.first().is_some_and(|a| !a.trim().is_empty() && fold(a) != fold(&s.artist));
+    if other && !title.trim().is_empty() {
         return Some((title, artists));
     }
     if unbalanced(&s.artist) && unbalanced(&s.title) {
