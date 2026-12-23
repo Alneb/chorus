@@ -1,6 +1,7 @@
 <script lang="ts">
   // The listens a person may want to check: links that may be wrong, then what other players sent that
   // has no sure song, each beside chorus's best guess (owner, 2026-12-22).
+  import { untrack } from "svelte";
   import { api, type Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
   import { must } from "../lib/data";
@@ -137,7 +138,8 @@
 </script>
 
 <HistoryHead page="links" />
-<Load {load}>
+<!-- Not again when another state is opened: `show` reads that one. -->
+<Load load={() => untrack(load)}>
   <section>
     <h2>Songs you played elsewhere</h2>
     {#if progress !== undefined}
