@@ -270,6 +270,15 @@ impl Decision {
     }
 }
 
+/// A row an undo puts back may meet one a later change made: that is an answer, not a fault.
+fn in_its_place(e: StoreError) -> StoreError {
+    if e.is_unique_violation() {
+        StoreError::Refused("a later change stands in its place: undo that one first".into())
+    } else {
+        e
+    }
+}
+
 #[path = "edit.rs"]
 mod edit;
 pub use edit::Edit;
@@ -846,7 +855,7 @@ impl WriteTx {
                 // The split-off entity goes last, once nothing else points at it.
                 self.refuse_if_split_used(&payload).await?;
             }
-            self.reverse(step).await?;
+            self.reverse(step).await.map_err(in_its_place)?;
         }
         let why = Decision {
             actor: actor.clone(),

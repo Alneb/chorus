@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.id AS \"id!: i64\", a.mbid,\n                      (SELECT p.credited_as FROM artist_credit_part p WHERE p.artist_id = a.id LIMIT 1) AS \"name: String\"\n               FROM artist a WHERE NOT EXISTS (SELECT 1 FROM artist_alias n WHERE n.artist_id = a.id) ORDER BY a.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "mbid",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "name: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "credited_as"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "cab0456546d724ae55013d065c0a86c673b5e3523eadd6c5075fed8167677735"
+}

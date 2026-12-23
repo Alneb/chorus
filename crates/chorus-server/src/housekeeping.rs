@@ -44,6 +44,10 @@ pub async fn pass(store: &Store, tried: &mut Tried) -> anyhow::Result<Swept> {
     let sessions = tx.purge_sessions().await?;
     tx.commit().await?;
     let entries_matched = rematch_unmatched(store, tried).await?;
+    let named = store.name_nameless_artists().await?;
+    if named > 0 {
+        info!(artists = named, "housekeeping: artists got the name their songs print");
+    }
     let renamed = chorus_services::upload_names::repair(store).await?;
     let changes = store.compact_changes(CHANGES_KEPT_FOR, CHANGES_KEPT).await?;
     Ok(Swept { sessions, entries_matched, renamed, changes })

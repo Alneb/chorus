@@ -26,7 +26,8 @@ pub enum KeyKind {
     Text,
 }
 
-/// A normalised name (module docs). Empty only when the input had no letters or numbers.
+/// A normalised name (module docs). Without a letter or a number ("!!!"), a text's is empty and an
+/// artist's is what was written: a band may be called so, and is no other.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NameKey(String);
 
@@ -34,6 +35,7 @@ impl NameKey {
     pub fn new(s: &str, kind: KeyKind) -> Self {
         let words = words(s);
         let words = match kind {
+            KeyKind::Artist if words.is_empty() => signs(s),
             KeyKind::Artist => drop_article(words),
             KeyKind::Text => words,
         };
@@ -79,6 +81,13 @@ impl fmt::Display for NameKey {
 /// sorting by a romanised alias is the caller's choice (pass the alias).
 pub fn sort_key(s: &str, kind: KeyKind) -> String {
     NameKey::new(s, kind).0.nfd().filter(|c| !is_combining_mark(*c)).collect()
+}
+
+/// The words of a name without letters: each run of signs.
+fn signs(s: &str) -> Vec<String> {
+    let folded = caseless::default_case_fold_str(&s.nfkc().collect::<String>()).nfkc().collect::<String>();
+    let shown = |w: &str| w.chars().filter(|c| !c.is_control()).collect::<String>();
+    folded.split_whitespace().map(shown).filter(|w| !w.is_empty()).collect()
 }
 
 fn is_apostrophe(c: char) -> bool {
@@ -210,6 +219,14 @@ mod tests {
     }
 
     #[test]
+    fn an_artist_may_have_no_letter() {
+        assert_eq!(a(" !!! "), "!!!");
+        assert_eq!(a("+/-"), "+/-");
+        assert_eq!(sort_key("!!!", KeyKind::Artist), "!!!");
+        assert_eq!((a(""), a(" \0 "), t("!!!")), (String::new(), String::new(), String::new()));
+    }
+
+    #[test]
     fn unicode_folding() {
         assert_eq!(t("Straße"), t("STRASSE"));
         assert_eq!(t("ΣΊΣΥΦΟΣ"), t("σίσυφος")); // final sigma
@@ -241,6 +258,8 @@ mod tests {
         fn idempotent(s in ".{0,60}") {
             let k = NameKey::text(&s).into_string();
             prop_assert_eq!(NameKey::text(&k).into_string(), k.clone());
+            let k = NameKey::artist(&s).into_string();
+            prop_assert_eq!(NameKey::artist(&k).into_string(), k.clone());
         }
 
         #[test]

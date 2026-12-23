@@ -33,6 +33,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
 use chorus_domain::id::{PlaylistId, UserId};
+use chorus_domain::name::looks_hidden;
 use chorus_domain::path::Tree;
 use chorus_domain::playlist::FileLocation;
 use chorus_domain::time::UnixMs;
@@ -55,7 +56,7 @@ pub struct ImportReport {
     pub created: u32,
     pub refreshed: u32,
     pub unchanged: u32,
-    /// Files that didn't parse as their format (logged one by one).
+    /// Files that can't be read or didn't parse as their format (logged one by one).
     pub unreadable: u32,
     /// Imports the owner deleted in chorus (tombstoned): not brought back.
     pub deleted: u32,
@@ -93,40 +94,56 @@ pub enum Imported {
     Deleted,
 }
 
-/// Import every playlist file under `dir` (absolute, inside a library directory) as `owner`'s.
-pub async fn import_dir(store: &Store, places: &Places, owner: UserId, dir: &Path) -> Result<ImportReport, SyncError> {
-    let mut report = ImportReport::default();
-    let mirrors = places.playlists();
+/// The playlist files under `dir`, of those with one name in a folder the richest. A folder that can't be
+/// read (`lost+found`) is left out and logged: it says nothing about the others.
+fn files_under(dir: &Path, mirrors: &Path, report: &mut ImportReport) -> Result<Vec<(Format, PathBuf)>, SyncError> {
     // (folder, lower-case stem) → the best file of that name.
     let mut best: BTreeMap<(PathBuf, String), (Format, PathBuf)> = BTreeMap::new();
-    for e in walkdir::WalkDir::new(dir).sort_by_file_name() {
-        let e = e.map_err(|e| {
-            let path = e.path().map(Path::to_owned).unwrap_or_default();
-            SyncError::Io { path, source: e.into() }
-        })?;
+    // As the scanner: what a tool hides (`.Trash-1000`, `.stversions`) isn't the library's.
+    let shown = |e: &walkdir::DirEntry| e.depth() == 0 || !e.file_name().to_str().is_some_and(looks_hidden);
+    for e in walkdir::WalkDir::new(dir).sort_by_file_name().into_iter().filter_entry(shown) {
+        let e = match e {
+            Ok(e) => e,
+            Err(e) if e.depth() > 0 => {
+                tracing::warn!(error = %e, "a folder can't be read; its playlists are left out");
+                continue;
+            }
+            Err(e) => return Err(SyncError::Io { path: dir.to_owned(), source: e.into() }),
+        };
         let p = e.path();
-        if !e.file_type().is_file() || p.starts_with(mirrors) || is_hidden(p) {
+        if !e.file_type().is_file() || p.starts_with(mirrors) {
             continue;
         }
         let Some(format) = Format::of_path(p) else { continue };
         report.files += 1;
         let stem = p.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
         let key = (p.parent().unwrap_or(dir).to_owned(), stem);
-        match best.get(&key) {
-            Some((have, _)) if richness(*have) <= richness(format) => report.siblings_skipped += 1,
-            Some(_) => {
-                report.siblings_skipped += 1;
-                best.insert(key, (format, p.to_owned()));
-            }
-            None => {
-                best.insert(key, (format, p.to_owned()));
-            }
+        let have = best.get(&key).map(|(have, _)| richness(*have));
+        report.siblings_skipped += u32::from(have.is_some());
+        if have.is_none_or(|have| have > richness(format)) {
+            best.insert(key, (format, p.to_owned()));
         }
     }
+    Ok(best.into_values().collect())
+}
+
+/// Import every playlist file under `dir` (absolute, inside a library directory) as `owner`'s. A file that
+/// can't be read is skipped and logged.
+pub async fn import_dir(store: &Store, places: &Places, owner: UserId, dir: &Path) -> Result<ImportReport, SyncError> {
+    let mut report = ImportReport::default();
+    let files = files_under(dir, places.playlists(), &mut report)?;
     let mut cache = FindCache::default();
-    for (format, path) in best.into_values() {
+    for (format, path) in files {
         let before = report;
-        match import_file(store, FileAt { format, file: &path, places }, owner, &mut cache, &mut report).await? {
+        let done = import_file(store, FileAt { format, file: &path, places }, owner, &mut cache, &mut report).await;
+        let done = match done {
+            Err(e @ SyncError::Io { .. }) => {
+                tracing::warn!(error = %e, "a playlist file can't be read; skipped");
+                Imported::Unreadable
+            }
+            done => done?,
+        };
+        match done {
             Imported::Created(p) => {
                 report.created += 1;
                 let linked = link(store, p, format, &path).await?;
@@ -202,10 +219,6 @@ fn richness(f: Format) -> u8 {
         Format::Csv => 3,
         Format::M3u8 => 4,
     }
-}
-
-fn is_hidden(p: &Path) -> bool {
-    p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))
 }
 
 /// The playlist folders a file's library folders give (see the module docs).
@@ -399,6 +412,38 @@ mod tests {
             r#"{{"playlist":{{"title":"Weekly Jams for owner, week of 2026-06-22 Mon","identifier":"{LB_URL}","track":[{}]}}}}"#,
             t.join(",")
         )
+    }
+
+    /// One folder or file that can't be read used to stop the import of every playlist, and an old version
+    /// in a hidden folder came in as a playlist of its own.
+    #[tokio::test]
+    async fn what_cannot_be_read_or_is_hidden_is_left_out() {
+        use std::os::unix::fs::PermissionsExt;
+        let (store, dir) = store().await;
+        let root = dir.path();
+        let places = Places::load(&store, None).await.unwrap().unwrap();
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        tx.commit().await.unwrap();
+        for at in ["Lists/open.m3u8", "Lists/shut.m3u8", "a-closed/in.m3u8", ".Trash-1000/files/old.m3u8"] {
+            let at = root.join(at);
+            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+            std::fs::write(at, "#EXTM3U\n#EXTINF:1,Burial - Archangel\nx.opus\n").unwrap();
+        }
+        let mode = |at: &str, mode| {
+            std::fs::set_permissions(root.join(at), std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        mode("Lists/shut.m3u8", 0);
+        mode("a-closed", 0);
+        let shut = std::fs::read_dir(root.join("a-closed")).is_err(); // not for root
+        let done = import_dir(&store, &places, owner, root).await;
+        mode("a-closed", 0o755);
+        let done = done.unwrap();
+        if shut {
+            assert_eq!((done.files, done.created, done.unreadable), (2, 1, 1));
+        } else {
+            assert_eq!((done.files, done.created), (3, 3));
+        }
     }
 
     #[test]

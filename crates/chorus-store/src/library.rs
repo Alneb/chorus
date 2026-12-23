@@ -895,7 +895,13 @@ impl WriteTx {
     /// The one place an artist alias is written: its name key and sort key are computed here. A new
     /// artist's first name is primary; another spelling of a known one is not (`Aliases::add`'s
     /// precedence rule decides promotions when a better source arrives, in M4).
-    async fn insert_artist_alias(&mut self, id: i64, text: &str, source: AliasSource, primary: bool) -> Result<()> {
+    pub(crate) async fn insert_artist_alias(
+        &mut self,
+        id: i64,
+        text: &str,
+        source: AliasSource,
+        primary: bool,
+    ) -> Result<()> {
         let src = source.as_str();
         let key = NameKey::artist(text);
         let key = key.as_str();
