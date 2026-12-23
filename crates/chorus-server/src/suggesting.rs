@@ -37,11 +37,31 @@ const DAY_MS: i64 = 24 * 3600 * 1000;
 /// be asked what came out (`--similar-artists`).
 pub fn for_people(api: &Arc<ApiState>, sealer: Sealer, outside: bool) -> Vec<Job> {
     let sealer = Arc::new(sealer);
-    let mut jobs = vec![weeklies::bringing(api.store.clone(), sealer.clone()), suggesting(api.clone(), sealer)];
+    let mut jobs = vec![
+        weeklies::bringing(api.store.clone(), sealer.clone()),
+        suggesting(api.clone(), sealer),
+        parting(api.clone()),
+    ];
     if outside {
         jobs.push(releasing(api.clone()));
     }
     jobs
+}
+
+/// Streams that stand on an album of ours but are of another one with its name leave it.
+fn parting(api: Arc<ApiState>) -> Job {
+    Job::new("mixed albums", Duration::from_secs(24 * 3600), move || {
+        let api = api.clone();
+        async move {
+            let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
+            let left = whole.part_mixed().await?;
+            if left > 0 {
+                info!(songs = left, "streams of another album of the same name got a release of their own");
+            }
+            Ok(false)
+        }
+    })
+    .when_due()
 }
 
 /// The new releases of the artists each person likes [G-182].

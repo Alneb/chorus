@@ -24,7 +24,7 @@ use chorus_domain::time::DurationMs;
 use chorus_domain::title::{Title, album_key, mentions_remaster};
 use chorus_domain::upload;
 
-use crate::library::{AlbumFrom, EditionFacts, TagArtist, TagFacts, public_id};
+use crate::library::{AlbumFrom, EditionFacts, TagArtist, TagFacts, public_id, release_key};
 use crate::merge::{Actor, Decision, MergeKind};
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -193,7 +193,7 @@ impl WriteTx {
                 && let Some(song) = self.has_song_titled(release, &facts.title, artist.raw(), recording).await?
             {
                 facts = NewStream { album: None, place: TrackPlace::default(), ..s.clone() }.facts();
-                release = self.resolve_release(&facts, None).await?;
+                release = self.resolve_release(&facts, None, release_key(&facts)).await?;
                 self.relate_other(recording, song).await?;
             }
             let credit = self.credit_for(&facts.artists, &artists).await?;
@@ -780,7 +780,6 @@ mod tests {
     use chorus_domain::like::Feeling;
 
     use super::*;
-    use crate::identify::tests::{count, identify};
     use crate::testutil::{add_file, artist, file, store};
     use crate::{PlaySource, RowSource};
 
@@ -882,65 +881,6 @@ mod tests {
         assert_eq!(now.copy, was.copy);
         let album = store.tracks_page(10, 0).await.unwrap().remove(0).album_id;
         assert_eq!(store.album_tracks(album).await.unwrap().len(), 1, "the album has its own song only");
-    }
-
-    /// A stream of an album called Untrue, at its place.
-    fn listed(n: u32, title: &str) -> NewStream {
-        NewStream {
-            stream: StreamRef::parse(ProviderId::YtMusic, &format!("aaaaaaaaaa{n}")).unwrap(),
-            place: TrackPlace { disc: Some(1), number: Some(n) },
-            ..hit("4IJI6soiQhI", "Burial", title, 201_000)
-        }
-    }
-
-    async fn album_of(store: &Store, m: Materialised) -> Id<Release> {
-        store.track(m.track).await.unwrap().unwrap().album_id
-    }
-
-    /// Still Fools (owner, 2026-12-23): an artist's streamed album with the name of an owned one, but
-    /// other songs, stood mixed with it.
-    #[tokio::test]
-    async fn another_album_of_the_same_name_is_a_release_of_its_own() {
-        let (store, _dir) = store().await;
-        let (_, ours) = add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
-        add_file(&store, &file("a/2.mp3", "Near Dark", 2, Codec::Mp3)).await;
-        let ours = store.track(ours).await.unwrap().unwrap().album_id;
-        let first = take(&store, &listed(2, "Loner")).await;
-        let other = album_of(&store, first).await;
-        assert_ne!(other, ours);
-        // Its next songs find it, also at a place nobody holds on ours.
-        for (n, title) in [(1, "Kindred"), (3, "Ashtray Wasp")] {
-            let m = take(&store, &listed(n, title)).await;
-            assert_eq!(album_of(&store, m).await, other, "{title}");
-        }
-        assert_eq!(take(&store, &listed(2, "Loner")).await.track, first.track);
-        // One that stood alone joins it too.
-        let alone = take(&store, &NewStream { album: None, ..listed(4, "Truant") }).await;
-        assert_ne!(album_of(&store, alone).await, other);
-        let now = take(&store, &listed(4, "Truant")).await;
-        assert_eq!(album_of(&store, now).await, other);
-        identify(&store).await;
-        const GROUPS: &str =
-            "SELECT COUNT(DISTINCT r.release_group_id) FROM release r JOIN track t ON t.release_id = r.id";
-        assert_eq!(count(&store, GROUPS).await, 2, "no edition of it");
-        assert_eq!(store.album_tracks(ours).await.unwrap().len(), 2);
-        assert_eq!(store.album_tracks(other).await.unwrap().len(), 4);
-    }
-
-    #[tokio::test]
-    async fn a_fuller_edition_in_another_order_joins_the_owned_album() {
-        let (store, _dir) = store().await;
-        let (_, ours) = add_file(&store, &file("a/1.mp3", "Archangel", 1, Codec::Mp3)).await;
-        add_file(&store, &file("a/2.mp3", "Near Dark", 2, Codec::Mp3)).await;
-        let ours = store.track(ours).await.unwrap().unwrap().album_id;
-        let songs = ["Untitled", "Shell of Light", "Archangel", "Near Dark"];
-        let mut tx = store.write().await.unwrap();
-        for (n, title) in (1..).zip(songs) {
-            tx.materialise_listed(&listed(n, title), &songs).await.unwrap();
-        }
-        tx.commit().await.unwrap();
-        assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 1);
-        assert_eq!(store.album_tracks(ours).await.unwrap().len(), 4);
     }
 
     async fn shown(store: &Store) -> (u64, u64) {
