@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 62 done, 0 partial, 0 missing, of 62; and 30 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 63 done, 0 partial, 0 missing, of 63; and 30 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (62)
+## Done (63)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -23,7 +23,8 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - A song's details, its copies and its other versions at the providers — `details`, `choose_copy`, `versions`
 - Library totals (files per codec) — `totals`
 - A random mix (the user's shuffler over the library) — `play`
-- A mix around a song, album or artist — `mix`
+- A radio around a song, album, artist or playlist, its controls and its end — `start_radio`, `radio`, `turn_radio`, `stop_radio`
+- What the radio learned, and changing it — `taste`, `say_artist`, `forget_artist`, `say_genre`, `bring_back`
 - The whole library shuffled, as ids, for a queue as long as the library — `play`
 - A sorted library as ids, so a song played from it queues the whole list — `songs`, `play`
 - Browse by genre — `heaps`, `gather`

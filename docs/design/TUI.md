@@ -89,11 +89,13 @@ they come from.
 | `+` `=` / `-` | louder / quieter |
 | `r`, `R` | shuffle, repeat |
 | `g r` | shuffle the whole library |
-| `g m`, `g M` | a mix of the library; a mix around the selection |
+| `g m` | a mix of the library |
+| `g M`, `g X` | a radio around the selection; stop it |
 | `g e`, `g c` | genres, composers |
 | `f`, `F` | love, hate |
 | `s 1` to `s 5`, `s 0` | rate, clear the rating |
-| `S`, `H` | star the album, hide from shuffle |
+| `S` | star the album |
+| `H`, `g H` | don't play this song again; no more of this artist |
 | `C` | add to a playlist |
 | `g d` | have the server download a streamed song |
 | `i` | enqueue mode: `Enter` adds to the queue instead of replacing it |
@@ -145,7 +147,7 @@ The screen behind a popup is dimmed. `Esc` or a click outside closes it.
 | Popup | Opened with | Holds |
 |---|---|---|
 | Devices | `d` | your devices; `Enter` plays there |
-| Listens | `L` | history, most played, last 30 days, unlinked texts, doubtful links |
+| Listens | `L` | history, most played, last 30 days (Enter plays from there, streams too), unlinked texts, doubtful links |
 | Journal | `U` | your changes, the library's history, and the questions waiting for a decision |
 | Sources | `M` | where each fact comes from; `x` unlinks, `o` opens the record, `m` asks MusicBrainz or AcoustID |
 | Sharing | `w` on a playlist | the members; `Enter` changes what one may do, `x` removes, `T` twice hands the playlist over |

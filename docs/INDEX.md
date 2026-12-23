@@ -39,7 +39,7 @@ Start with [Contributing](CONTRIBUTING.md) and the [Architecture](ARCHITECTURE.m
 
 **Playback and discovery:** [Connect](design/CONNECT.md) · [Shuffle](design/SHUFFLE.md) · [Which copy plays](design/COPY-RULES.md) ·
 [Reading ahead](design/READ-AHEAD.md) · [Discovery and streaming](design/DISCOVERY.md) · [Search](design/SEARCH.md) ·
-[Lookups from clients](design/CLIENT-LOOKUPS.md) · [Taste model](design/TASTE-MODEL.md) (planned)
+[Lookups from clients](design/CLIENT-LOOKUPS.md) · [Radio](design/RADIO.md) · [Taste model](design/TASTE-MODEL.md) (planned)
 
 **Accounts, listens and settings:** [Sign-in](design/AUTH.md) · [Guests](design/GUESTS.md) · [Settings](design/SETTINGS.md) ·
 [Scrobbles](design/SCROBBLES.md) · [Services and imports](design/SINKS-IMPORTS.md) · [Merging listens](design/LISTEN-MERGE.md)

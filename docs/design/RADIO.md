@@ -1,0 +1,126 @@
+# Radio
+
+How a radio chooses its songs, how it learns, and how to give a server the map of music it uses. For administrators and
+developers. How to use one is in [Playing](../guide/PLAYING.md#radio).
+
+A radio is the user's own [queue](CONNECT.md#the-queue), kept filled by the server. It is no second player: its songs can
+be moved, added to and taken out as in any queue, every app shows the same, and it only ever takes away songs it placed
+itself.
+
+## How it goes
+
+| Step | Who |
+|---|---|
+| `POST /api/radio` with a song, album, artist, playlist or genre answers the first songs | The server plans |
+| The app plays them like any mix (`play_context`) | The app |
+| The queue now holds the planned songs, so the radio runs | The server notices |
+| A song ends or is skipped, the queue is edited, somebody is hidden, a control is turned: the later songs are chosen again | The server, in the background |
+| Every device hears of the new queue as of any other edit | [Connect](CONNECT.md) |
+
+- **Ten songs are shown. The next three stay**, whatever is skipped before them. Only something hidden leaves at once.
+  The apps write the later ones in softer letters, and after each artist why the song comes: "near …", "back again".
+- When the queue ends and the user has `keep_playing` on, it goes on as a radio around its last songs.
+- A radio that is stopped takes its coming songs out; the playing one stays.
+- When too little is known around the start, the answer is a [mix](SHUFFLE.md#a-mix-around-something), which nothing steers.
+
+## The next song
+
+The rules are pure code in `chorus-domain/src/radio.rs`. For every artist around the start they multiply:
+
+| What | Effect |
+|---|---|
+| Nearness to the last few artists, and to the start | Shared listeners decide who is near. So does a band's family: its people, and the other bands they play in. The start counts more at first and less with *How far it goes*. One who stands far from the start leads on less, so a step aside doesn't become the whole way |
+| Genres in common | A family in common ("ska punk", "punk rock") lifts; nothing in common stops. Wide words such as "rock" join nobody |
+| Language | Another one than the start's counts less, by the control |
+| How the user stands to the artist | From -3 to 2, see below |
+
+The best song of each artist then counts by how well the user knows it, how it sounds next to the last one, and its own
+weight from [shuffle](SHUFFLE.md). One of the best ten artists is drawn at random. The draw depends only on the radio's
+seed and the place in it, so choosing again changes nothing by itself.
+
+- **The start's artist comes back** after three to six other songs, at random; later when the radio may wander far.
+- **A song comes once**, whatever its recordings: a live take, a remaster or an upload named "Artist · Song" isn't another song.
+- An artist rests for nine songs, the start's excepted.
+- By default about two songs of three are known. *How much is new* moves that. After
+  some songs of only one kind, the other is due.
+- The way opens slowly: in the first songs only the nearest are asked.
+
+## What it learns
+
+A play heard to 80 % is a yes, one left before 35 % a no, and between them it says nothing.
+
+| Of | From | Limits |
+|---|---|---|
+| An artist | All plays of the last 270 days, wherever they were played | Halved every 45 days; two plays a day count; never below -3 or above 2 |
+| A genre | This radio only | Speaks after three different artists, and only against the rest of this radio, so somebody who skips half of everything has nothing against a genre |
+
+**A skip never hides anything.** Only *Don't play this again* and *No more of this artist* do, and both are taken back in
+the same menu. The history's page **What it learned** (`GET /api/taste`) lists everything: artists and genres can be set to
+more or less by hand or forgotten, and what is hidden brought back. Every user learns for themselves.
+
+<a id="outside-the-radio"></a>
+### Outside the radio
+
+What was heard, skipped and said by hand of an artist also counts in the mixes the server makes and in what Discover
+suggests, gently:
+
+- An artist weighs at most a third more or a third less.
+- Songs to try by an artist whose songs are mostly skipped come after the others.
+- The page of what was learned leads from an artist to the plays behind it. A song left early is no play, so skips are
+  only counted there.
+- What an artist plays can be corrected by anyone who may edit the library ([Genres](GENRES.md)); radios follow at once.
+- Nobody disappears because of skips. Only "Don't play this again" and "No more of this artist" do that, and both can
+  be taken back.
+
+## New music
+
+When few unknown songs are left, the server looks for the best known song of up to six artists near the radio that it has
+no song of. Only a sure match is taken. The song streams, like any song [found](DISCOVERY.md) at a service.
+
+**A guest's** radio is made of songs the guest reached, and finds more for them within the hourly limit
+([Guests](GUESTS.md)). It never plays or names what only the library has.
+
+## The map of music
+
+The map says who is played by the same people. It is one SQLite file made outside chorus from public data and read only.
+
+```bash
+docs/scripts/music-map.py listens work --files 60
+docs/scripts/music-map.py artists work
+docs/scripts/music-map.py build work map.db
+chorusd serve --music-map map.db        # or CHORUS_MUSIC_MAP
+```
+
+| Step | Reads | Needs |
+|---|---|---|
+| `listens` | ListenBrainz's public dump of listens | 0.5 GB of download a file, one kept at a time |
+| `artists` | MusicBrainz's public dump of artists: genres by votes, languages by tags and country | 2 GB, streamed |
+| `build` | Both | About 4 GB of memory for 60 files, and about two hours; `--listeners 40` leaves out little-known artists and takes minutes |
+
+| Table | Holds |
+|---|---|
+| `artist` | Name, MusicBrainz id, genres, languages |
+| `near` | Up to 80 neighbours of each artist and how near they are |
+| `song` | Each artist's 12 best known songs |
+
+Two artists are near when more people play both than chance gives, measured by the songs they share and by the pattern
+behind them. An artist needs eight listeners and a pair four in common, so no person can be told from the file. Nothing of
+the server or its users goes in, and nothing about them leaves it.
+
+**Without the map** the radio uses the similar artists ListenBrainz names for the library's artists
+([Discovery](DISCOVERY.md) §11). It then has fewer artists to go to and finds no new songs by itself.
+
+## Where it is kept
+
+| Table | Holds |
+|---|---|
+| `radio` | The user's radio: the start, the controls, the songs it placed |
+| `artist_say`, `genre_say` | What the user set by hand |
+| `exclusion` | What never plays unasked |
+
+## Limitations
+
+- Suggestions on Discover use what the radio learned (see [Outside the radio](#outside-the-radio)), but not the map: checked
+  against what one listener later came to play, the map suggested no better than the similar artists of ListenBrainz.
+- How a song sounds is not known for most songs, so genres and listeners decide alone there.
+- Artists that few people of the public data play have few neighbours.

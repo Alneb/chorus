@@ -97,7 +97,17 @@ release id. The view with every edition, medium and copy is in [Library model](A
 | `GET /api/library/shuffled` | The same over the whole library, ids only, up to the 10,000 songs a queue holds |
 | `GET /api/library/mix-around?item` | A mix around a song, an album, an artist or a genre |
 
-The first two take `from_year`, `to_year` and `genre`; all take `seed`, which repeats a mix while the library is
+### The radio
+
+| Route | Answer |
+|---|---|
+| `POST /api/radio` | The first songs of a radio around a song, album, artist, playlist or genre, to play as a queue |
+| `GET`, `PUT`, `DELETE /api/radio` | The radio the queue plays, with why each song comes; turn its controls; stop it |
+| `GET /api/taste` | What the caller's plays say of artists and genres, and what they hid |
+| `PUT`, `DELETE /api/taste/artists/{id}` | More or less of an artist; start again with them |
+| `PUT /api/taste/genres` | More or less of a genre |
+
+How it works is in [Radio](RADIO.md). Of the mixes, the first two take `from_year`, `to_year` and `genre`; all three take `seed`, which repeats a mix while the library is
 unchanged. Songs hidden from shuffle are never in them. The rules are in [Shuffle](SHUFFLE.md).
 
 ## Many reads at once

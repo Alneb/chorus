@@ -65,7 +65,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-179 | missing | M8 | B | Subsonic's `search3` does not return songs from streaming providers. | [SUBSONIC](design/SUBSONIC.md) |
 | G-180 | partial | M8 | B | ListenBrainz's weekly playlists are imported, but not on demand, and they do not influence suggestions. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | partial | M9 | B | Related artists do not use YouTube Music, Last.fm or the catalogue's shared credits. | [DISCOVERY](design/DISCOVERY.md) |
-| G-183 | partial | M9 | B | Suggestions do not learn from their outcome, and there is no control between familiar and adventurous. | [TASTE-MODEL](design/TASTE-MODEL.md) |
+| G-183 | partial | M9 | B | Mixes and suggestions learn from skips and from what the radio learned. They have no control between familiar and new. | [TASTE-MODEL](design/TASTE-MODEL.md) |
 | G-184 | missing | M9 | B | Suggestions do not use listeners with similar taste, Bandcamp, music blogs or radio stations. | [DISCOVERY](design/DISCOVERY.md) |
 | G-185 | missing | M7 | B | Songs heard in other apps cannot be captured into chorus. | [DISCOVERY](design/DISCOVERY.md) |
 | G-186 | partial | M8 | B | The terminal app's Discover view has search only: no shelves, no reasons and no feedback on suggestions. | [TUI](design/TUI.md) |
@@ -75,7 +75,6 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-315 | partial | M8 | B | The demo script starts the server with every stream source on, but this has not been verified. | [TUI](design/TUI.md) |
 | G-318 | done | M8 | B | A playlist's songs that stay unrecognised are counted and shown by cause (`web/src/lib/unsure.ts`, `Gap::why` in `crates/chorus-client-core/src/library/lists.rs`). | [DISCOVERY](design/DISCOVERY.md) |
 | G-362 | partial | M8 | B | A streamed song whose provider names no album is shown as a single until the album that lists it is opened. | [DISCOVERY](design/DISCOVERY.md) |
-| G-377 | missing | M8 | B | History and playlists in the terminal app show streamed songs as plain text. | [TUI](design/TUI.md) |
 | G-378 | missing | M8 | B | Suggested songs are looked up only when they are played, which delays their start. | [DISCOVERY](design/DISCOVERY.md) |
 | G-381 | partial | M8 | B | Streams of a live song are not labelled as a different version, and covers by other artists are only filtered out. | [DISCOVERY](design/DISCOVERY.md) |
 | G-384 | missing | M8 | B | Linking with the catalogue file runs a slow query that has not been optimised. | [CATALOGUE](design/CATALOGUE.md) |
@@ -130,7 +129,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-004 | partial | M5 | E | A running scan can be cancelled, but there is no durable general jobs table yet. | [API-CURATION](design/API-CURATION.md) |
-| G-018 | partial | M4 | E | Artist relations come from MusicBrainz only: they cannot be stated by hand, and there is no radio for an artist family. | [IDENTITY](design/IDENTITY.md) |
+| G-018 | partial | M4 | E | Artist relations come from MusicBrainz only: they cannot be stated by hand. | [IDENTITY](design/IDENTITY.md) |
 | G-019 | partial | M4 | E | Works, covers and versions are linked, but MusicBrainz's remixes, edits and samples are stored without being shown. | [IDENTITY](design/IDENTITY.md) |
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The schema has tables for labels and series that nothing fills yet. | [STORE](design/STORE.md) |
@@ -155,7 +154,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
 | G-330 | partial | M4 | E | Genres from Last.fm and Bandcamp are not used. | [GENRES](design/GENRES.md) |
-| G-331 | missing | M4 | E | Genres cannot be renamed, hidden or merged, and users cannot add their own tags. | [GENRES](design/GENRES.md) |
+| G-331 | partial | M4 | E | An artist's genres can be set by hand. Genres cannot be renamed, hidden or merged, and a song's or album's cannot be set. | [GENRES](design/GENRES.md) |
 | G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
 | G-407 | partial | M4 | E | A picture embedded in a file that changed is not found until the file is scanned again. | [COVER-ART](design/COVER-ART.md) |
 | G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
@@ -455,23 +454,23 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 65 | 7 | 0 | 72 |
-| B: discovery and streaming | 34 | 17 | 11 | 62 |
+| B: discovery and streaming | 34 | 17 | 10 | 61 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
-| E: library quality | 31 | 18 | 13 | 62 |
+| E: library quality | 31 | 19 | 12 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 242 | 67 | 57 | 366 |
+| **all** | 242 | 68 | 55 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
 | M2 | 22 | 1 | 2 | 25 |
 | M3 | 46 | 11 | 4 | 61 |
-| M4 | 31 | 9 | 6 | 46 |
+| M4 | 31 | 10 | 5 | 46 |
 | M5 | 6 | 9 | 6 | 21 |
 | M6 | 42 | 3 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 35 | 17 | 10 | 62 |
+| M8 | 35 | 17 | 9 | 61 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

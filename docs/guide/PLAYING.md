@@ -18,8 +18,8 @@ When you play a song from an album, playlist or list, the rest of it follows. So
 | Keep the queue | **Save as a playlist** |
 | Return to an older queue | Open the queue, then **Played before** and **Earlier queues** |
 
-To hear similar songs when the queue ends, switch on **Go on with similar songs when the queue ends** under
-**Settings → Playing**. On Android it is **Go on when the queue ends**.
+When the queue ends, chorus can go on as a [radio](#radio) around its last songs. The switch is at the end of the queue,
+and under **Settings → Playing**: **Go on as a radio when the queue ends**.
 
 ## Shuffle and repeat
 Press **Shuffle** in the player to mix the queue, or on an album, artist or playlist to start it mixed. **Shuffle
@@ -35,9 +35,33 @@ everything** on the home page plays the whole library.
 
 **Repeat** goes from off to everything to this song. Songs you keep out of shuffle are left out.
 
-## Mixes
-**To hear music like something**, choose **Start a mix** in the menu of a song, album or artist. The page of a genre has
-**Play a mix**. A mix is made from your library.
+## Radio
+**To hear music like something**, choose **Start radio** in the menu of a song, album, artist or playlist. The radio fills
+your queue and keeps going. Most songs are ones you know, some are new to you, and the artist it began with comes back
+now and then.
+
+It listens to you: a song you skip makes its artist a little rarer, one you hear to the end brings more like it. The next
+three songs stay as they are, and the ones after them, in softer letters, follow. Each says why it is there: "near
+Reincidentes", "back again". You can move, add and take out songs as in any queue.
+
+**To change how it goes**, press **Radio controls** over the next songs:
+
+| Control | To the left | To the right |
+|---|---|---|
+| How far it goes | Stays close to the start | Wanders off, a step at a time |
+| How much is new | Music you know | Music that is new to you |
+| Language | Any language | The language it began with |
+
+**Stop the radio** ends it after the playing song.
+
+Two actions in a song's menu are final until you take them back: **Don't play this again** for the song, and **No more of
+this artist**. Everything the radio learned is listed under [History](HISTORY-AND-SCROBBLING.md#what-the-radio-learned),
+with a way to change each.
+
+**If a radio takes an artist for something else**, correct what they play: press the genres under the artist's name, on
+Android **Change genres** in the artist's menu. It counts for everybody on the server.
+
+The page of a genre has **Start radio** too, and **Play a mix**: a shuffle of that genre from your library.
 
 ## Lyrics
 Press **Lyrics** in the player. When the lyrics have times, the current line is marked, and pressing a line plays from

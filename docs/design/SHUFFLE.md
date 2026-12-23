@@ -73,6 +73,8 @@ w = min(W_MAX, L × S × R × P)
   one skip changes little.
 - `W_MAX` is 10.
 - Hated and excluded songs have weight 0.
+- In a mix the server makes, an artist whose songs were skipped or heard to the end lately weighs up to a third less or
+  more ([RADIO](RADIO.md#outside-the-radio)). The shuffle of an album or a playlist doesn't use this.
 
 The constants are in `chorus_domain::shuffle`. They are not settings.
 
@@ -174,8 +176,8 @@ algorithm. Subsonic's `getRandomSongs` gives the same mix.
 | a quarter | songs of the same genres |
 
 A song starts its own mix, and no other version of it is in it. A playlist can't be the starting point. Subsonic's
-`getSimilarSongs` and `getSimilarSongs2` and Jellyfin's instant mix use the same code, and so does the user setting
-`keep_playing` ([CONNECT](CONNECT.md#the-queue)).
+`getSimilarSongs` and `getSimilarSongs2` and Jellyfin's instant mix use the same code. chorus's own apps start a [radio](RADIO.md) instead, which falls back to this
+mix when it knows too little.
 
 ## Measured
 

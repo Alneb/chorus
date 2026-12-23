@@ -431,7 +431,8 @@ who share people with them, then artists that the same people play.
 ### Who one likes
 
 Plays count, 3 of one day at most, and half as much after half a year. **Why:** coming back to somebody says more than one
-long evening. Loves, stars and ratings add to it. This weight orders the shelves and says where suggestions start.
+long evening. Loves, stars and ratings add to it. What the [radio learned](RADIO.md#outside-the-radio) moves it by up to a
+third. This weight orders the shelves and says where suggestions start.
 
 - **Followed:** the user loves a song of theirs, starred them or rated them above 3. Otherwise they were heard on at least
   2 days, with 2 plays' worth left after fading. A rating below 3 prevents it.
@@ -598,7 +599,7 @@ Rules:
 - Subsonic's `search3` gives no songs from the services [G-179].
 - ListenBrainz's playlists can't be fetched on demand and don't influence suggestions [G-180].
 - Related artists don't come from YouTube Music, Last.fm or shared credits in the catalogue [G-181].
-- Suggestions don't learn from what the user does with them [G-183]. A design is in [TASTE-MODEL](TASTE-MODEL.md).
+- Mixes and suggestions learn from skips and from the radio, but have no control between familiar and new [G-183]. A design is in [TASTE-MODEL](TASTE-MODEL.md).
 - Listeners with similar taste, Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].
 - Songs heard in other apps can't be captured into chorus [G-185].
 - A YouTube Music account can't be connected [G-188].
