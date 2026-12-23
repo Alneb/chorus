@@ -11,13 +11,14 @@ use chorus_domain::id::{LibraryDirId, UserId};
 use chorus_domain::library_op::{Beside, ItemChange, ItemState, OpKind, OpState};
 use chorus_domain::naming::{Facts, Field};
 use chorus_domain::path::LibPath;
-use chorus_domain::path_rules::{PathRules, Traits, Verdict, folded};
-use chorus_domain::release::SecondaryType;
+use chorus_domain::path_rules::{ByPath, PathRules, Traits, Verdict, folded};
+use chorus_domain::release::{PrimaryType, SecondaryType};
 use chorus_store::{FileScope, FileSeen, IndexedFile, KnownPath, NewItem, OpItem, OpRow, Outcome, Store, printed};
 use tracing::{info, warn};
 
 use super::company::{Folders, company, lyrics_of};
 use super::disk::{across, closed, end_across, has_room, nearest, one_name, plain, rename_new, taken};
+use super::names::{Downloads, Wanted, as_they_are, is_numbered};
 use super::ops::{Dirs, OpError, WRITING, begin, can_go_back, files, finish, keep, left_to_undo, note};
 use super::rewrite::{copy_path, fingerprint};
 use super::said;
@@ -56,6 +57,8 @@ pub(super) struct Draft {
     pub path: String,
     /// Where it goes; none: it stays.
     to: Option<String>,
+    /// The parts of `to` before they were made safe for every disk; none: the names count as they are.
+    said: Option<Vec<String>>,
     refused: Option<String>,
     pub beside: Vec<Beside>,
     /// What a person should know of a move all the same.
@@ -83,9 +86,10 @@ pub async fn plan(store: &Store, user: UserId, scopes: &[FileScope], rules: &Pat
     if found.len() > MOST_FILES {
         return Err(OpError::Refused(format!("{} files at once; at most {MOST_FILES}", found.len())));
     }
+    let downloads = Downloads::known(store).await?;
     let mut drafts = Vec::with_capacity(found.len());
     for f in found {
-        drafts.push(placed(store, f, rules).await?);
+        drafts.push(placed(store, f, rules, &downloads).await?);
     }
     let known = store.known_paths().await?;
     let drafts = tokio::task::spawn_blocking(move || settle(drafts, &known))
@@ -113,7 +117,7 @@ fn item(d: Draft) -> NewItem {
 }
 
 /// Where the rules put one file, by what the library says of its song.
-async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draft, OpError> {
+async fn placed(store: &Store, f: IndexedFile, rules: &PathRules, downloads: &Downloads) -> Result<Draft, OpError> {
     let at = f.at.path().clone();
     let path = text(at.as_path());
     let ending = at.as_path().extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
@@ -122,6 +126,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
         f: f.clone(),
         path: path.clone(),
         to: to.filter(|t| *t != path),
+        said: None,
         refused,
         beside: Vec::new(),
         note: None,
@@ -129,7 +134,8 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
     if at.as_path().to_str().is_none() {
         return Ok(draft(None, Some("its name isn't valid text".into())));
     }
-    if rules.stays_by_path(at.root_dir(), codec.as_deref(), &path) {
+    let downloaded = downloads.has(&f, &path);
+    if rules.stays_by_path(ByPath { root: at.root_dir(), codec: codec.as_deref(), path: &path, downloaded }) {
         return Ok(draft(None, None));
     }
     let Some(t) = said(store, f.file).await? else {
@@ -142,15 +148,7 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
         .filter(|_| soundtrack)
         .or_else(|| t.album_credit.first().map(chorus_store::CreditName::name));
     let (artist, album_artist) = (printed(&t.credit), printed(&t.album_credit));
-    let kind = t.primary_type.map(|p| {
-        let mut said = p.as_str().to_owned();
-        if said == "ep" {
-            "EP".to_owned()
-        } else {
-            said.replace_range(..1, &said[..1].to_uppercase());
-            said
-        }
-    });
+    let kind = t.primary_type.map(kind_name);
     let year = |d: Option<chorus_domain::release::PartialDate>| d.and_then(|d| u32::try_from(d.year()).ok());
     let facts = Facts {
         source: at.root_dir().unwrap_or_default(),
@@ -160,7 +158,8 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
         title: &t.title,
         year: year(t.date),
         disc: t.disc,
-        discs: t.disc_total,
+        // Of an album only the second disc may be here.
+        discs: t.disc_total.max(t.disc),
         track: t.track,
         genre: t.genres.first().map(String::as_str),
         root: at.root_dir(),
@@ -172,19 +171,39 @@ async fn placed(store: &Store, f: IndexedFile, rules: &PathRules) -> Result<Draf
         media: t.media.map(chorus_domain::release::MediumFormat::as_str),
         codec: codec.as_deref(),
     };
-    let traits = Traits { path: &path, primary: t.primary_type, secondary: &t.secondary_types, discs: t.disc_total };
-    Ok(match rules.verdict(&facts, &traits) {
-        Verdict::Stay => draft(None, None),
-        Verdict::Missing(field) => draft(None, Some(unknown(field))),
-        Verdict::Go(place) => {
-            let to = place.display(&ending);
-            if to.split('/').any(|part| part.len() > MOST_BYTES) {
-                draft(None, Some("a name would be longer than the disk takes".into()))
-            } else {
-                draft(Some(to), None)
-            }
+    let traits = Traits {
+        path: &path,
+        primary: t.primary_type,
+        secondary: &t.secondary_types,
+        discs: t.disc_total.max(t.disc),
+        downloaded,
+    };
+    let wanted = match rules.verdict(&facts, &traits) {
+        Verdict::Stay => return Ok(draft(None, None)),
+        Verdict::Missing(field) => Err(unknown(field)),
+        Verdict::Go { at, said } => Ok(Wanted { to: at.display(&ending), said }),
+        Verdict::AsDownloads => match downloads.place(store, &f, &ending).await? {
+            Ok(w) if is_numbered(&path, &w.to) => return Ok(draft(None, None)),
+            wanted => wanted,
+        },
+    };
+    Ok(match wanted {
+        Err(why) => draft(None, Some(why)),
+        Ok(w) if w.to.split('/').any(|part| part.len() > MOST_BYTES) => {
+            draft(None, Some("a name would be longer than the disk takes".into()))
         }
+        Ok(w) => Draft { said: Some(w.said).filter(|_| rules.keeps_characters()), ..draft(Some(w.to), None) },
     })
+}
+
+/// `Album`, `EP`.
+fn kind_name(p: PrimaryType) -> String {
+    let mut said = p.as_str().to_owned();
+    if said == "ep" {
+        return "EP".to_owned();
+    }
+    said.replace_range(..1, &said[..1].to_uppercase());
+    said
 }
 
 pub(super) fn stem(name: &str) -> &str {
@@ -200,11 +219,21 @@ fn unknown(field: Field) -> String {
     }
 }
 
+/// Names that say already what is asked stay as they are, where the rules let them.
+fn keep_names(drafts: &mut [Draft], folders: &mut Folders) {
+    for d in drafts {
+        if let (Some(to), Some(said)) = (&d.to, &d.said) {
+            d.to = Some(as_they_are(d, to, said, folders)).filter(|to| *to != d.path);
+        }
+    }
+}
+
 /// Refuse what can't be moved without risk, put the moves in an order that never needs a taken name,
 /// and find what goes with each song.
 fn settle(mut drafts: Vec<Draft>, known: &[KnownPath]) -> Vec<Draft> {
     let mut folders = Folders::default();
     let mut coming = HashMap::new();
+    keep_names(&mut drafts, &mut folders);
     for d in drafts.iter_mut().filter(|d| d.goes().is_some()) {
         d.refused = trouble(d, &mut folders).or_else(|| no_room(d, &mut coming));
     }

@@ -21,6 +21,26 @@ pub const fn source_folder(provider: ProviderId) -> &'static str {
     }
 }
 
+/// The source folder a file lies in, wherever that is in its path.
+pub fn source_in(path: &str) -> Option<&'static str> {
+    let (folders, _) = path.rsplit_once('/')?;
+    folders.split('/').find_map(|f| ProviderId::ALL.iter().map(|p| source_folder(*p)).find(|s| *s == f))
+}
+
+/// The `{source}` of an album some songs of which were downloaded already, to `paths`: the folder most of
+/// them are in. One album's songs often come from several services, and it still is one folder.
+pub fn source_of_album<'a>(paths: impl IntoIterator<Item = &'a str>) -> Option<&'static str> {
+    let mut count = [0_usize; ProviderId::ALL.len()];
+    for folder in paths.into_iter().filter_map(source_in) {
+        for (n, _) in ProviderId::ALL.iter().enumerate().filter(|(_, p)| source_folder(**p) == folder) {
+            count[n] += 1;
+        }
+    }
+    // As many in two: the first of them, always the same.
+    let most = count.iter().copied().max().filter(|m| *m > 0)?;
+    count.iter().zip(ProviderId::ALL).find(|(c, _)| **c == most).map(|(_, p)| source_folder(*p))
+}
+
 crate::wire_enum! {
     /// What a downloaded file is made as. Streams are already lossy, so every choice but
     /// `original` may re-encode, which loses a little more and takes the server's time; the
@@ -117,6 +137,16 @@ mod tests {
     #[test]
     fn the_default_pattern_is_a_valid_one() {
         assert!(NamePattern::parse(DEFAULT_PATTERN).is_ok());
+    }
+
+    #[test]
+    fn an_album_from_two_services_has_one_source() {
+        let (music, video) = ("Downloads/YTMusic/A/B/01 C.opus", "Downloads/YouTube/A/B/02 D.opus");
+        assert_eq!((source_in(music), source_in(video)), (Some("YTMusic"), Some("YouTube")));
+        assert_eq!((source_in("Rips/A/B.flac"), source_in("YTMusic")), (None, None), "a file isn't its folder");
+        assert_eq!(source_of_album([music, video, video]), Some("YouTube"));
+        assert_eq!(source_of_album([video, music]), Some("YTMusic"), "as many in each");
+        assert_eq!(source_of_album(["Rips/A/B.flac"]), None);
     }
 
     #[test]

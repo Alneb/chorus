@@ -4,10 +4,11 @@
 //! the files are and what they are called [G-194].
 
 mod company;
-mod disk;
+pub(crate) mod disk;
 pub mod moves;
 #[cfg(test)]
 mod moves_tests;
+mod names;
 pub mod native;
 pub mod ops;
 #[cfg(test)]

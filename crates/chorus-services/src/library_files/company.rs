@@ -18,7 +18,7 @@ const FOLDER_FILES: [&str; 11] = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "l
 #[derive(Debug, Default)]
 pub(super) struct Folder {
     pub names: Vec<String>,
-    folders: Vec<String>,
+    pub folders: Vec<String>,
     /// What its `.cue` files say, which name the audio files they cut.
     pub cues: String,
 }

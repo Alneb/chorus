@@ -1,7 +1,7 @@
 //! Streamed songs on their way into the library as files (`download`, DISCOVERY.md §7 "Owning a
 //! song"). One row per song, whoever asked; the file itself is indexed by a scan like any other.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chorus_domain::asset::{OriginBy, Provenance, Service};
 use chorus_domain::change::Change;
@@ -13,7 +13,7 @@ use chorus_domain::stream::ProviderId;
 use chorus_domain::time::UnixMs;
 
 use crate::catalog::wire;
-use crate::{Result, Store, StoreError, WriteTx};
+use crate::{Result, Store, StoreError, TrackRow, WriteTx};
 
 chorus_domain::wire_enum! {
     /// Where a download stands.
@@ -274,6 +274,64 @@ impl Store {
         Ok(last.and_then(|n| u32::try_from(n).ok()))
     }
 
+    /// Where the downloads of an album are, in any of its editions: those here, and those a scan has yet to
+    /// see.
+    pub async fn album_downloads(&self, release: Id<Release>) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "WITH album AS (SELECT t.id, t.recording_id FROM release a
+                            JOIN release r ON r.release_group_id = a.release_group_id
+                            JOIN track t ON t.release_id = r.id WHERE a.id = ?1)
+             SELECT f.path FROM album t JOIN copy c ON c.track_id = t.id AND c.origin_by = 'download'
+               JOIN file f ON f.id = c.file_id WHERE f.missing_since IS NULL
+             UNION
+             SELECT d.file_path FROM album t JOIN download d ON d.recording_id = t.recording_id
+               WHERE d.state = 'filed' AND d.file_path IS NOT NULL",
+        )
+        .bind(release.raw())
+        .fetch_all(self.reader())
+        .await?)
+    }
+
+    /// The files chorus downloaded itself.
+    pub async fn downloaded_files(&self) -> Result<HashSet<i64>> {
+        let files: Vec<i64> =
+            sqlx::query_scalar("SELECT file_id FROM copy WHERE origin_by = 'download' AND file_id IS NOT NULL")
+                .fetch_all(self.reader())
+                .await?;
+        Ok(files.into_iter().collect())
+    }
+
+    /// The song a file is, on its album.
+    pub async fn track_of_file(&self, file: i64) -> Result<Option<TrackRow>> {
+        let track: Option<i64> = sqlx::query_scalar(
+            "SELECT track_id FROM copy WHERE file_id = ? AND segment_start_ms IS NULL AND track_id IS NOT NULL LIMIT 1",
+        )
+        .bind(file)
+        .fetch_optional(self.reader())
+        .await?;
+        let Some(track) = track else { return Ok(None) };
+        Ok(self.track_rows(&[track]).await?.pop())
+    }
+
+    /// The name a person gave a song, which its tracks don't say.
+    pub async fn title_by_hand(&self, song: Id<Recording>) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT text FROM recording_alias WHERE recording_id = ? AND is_primary = 1 AND source = 'user' LIMIT 1",
+        )
+        .bind(song.raw())
+        .fetch_optional(self.reader())
+        .await?)
+    }
+
+    /// Whether the index has a file at this path, missing ones too.
+    pub async fn knows_file(&self, dir: LibraryDirId, file: &LibPath) -> Result<bool> {
+        Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM file WHERE dir_id = ? AND path = ?)")
+            .bind(dir.raw())
+            .bind(crate::library::path_str(file)?)
+            .fetch_one(self.reader())
+            .await?)
+    }
+
     /// The song whose turn it is, the longest waiting first.
     pub async fn next_download(&self, now: UnixMs) -> Result<Option<Download>> {
         let row = sqlx::query!(
@@ -379,6 +437,42 @@ mod tests {
             assert_eq!(store.disc_count(album).await.unwrap(), Some(disc));
         }
         assert_eq!(store.disc_count(Id::from_raw(999)).await.unwrap(), None);
+    }
+
+    /// An album's downloads are found before and after a scan; the owner's own files are none.
+    #[tokio::test]
+    async fn an_albums_downloads_are_known() {
+        let (store, _dir) = store().await;
+        let (song, track) = add_file(&store, &file("YTMusic/U/Untrue/1.opus", "One", 1, Codec::Opus)).await;
+        let (other, _) = add_file(&store, &file("Rips/U/2.opus", "Two", 2, Codec::Opus)).await;
+        let album = store.track(track).await.unwrap().unwrap().album_id;
+        assert_eq!(store.album_downloads(album).await.unwrap(), Vec::<String>::new());
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("me").unwrap(), false).await.unwrap().raw();
+        for song in [song, other] {
+            sqlx::query(
+                "INSERT INTO download (recording_id, user_id, state, next_at, asked_at) VALUES (?, ?, 'waiting', 0, 0)",
+            )
+            .bind(song.raw())
+            .bind(user)
+            .execute(tx.conn())
+            .await
+            .unwrap();
+        }
+        assert!(tx.download_filed(song, &filed_at("YTMusic/U/Untrue/1.opus", Service::YouTubeMusic)).await.unwrap());
+        tx.download_done(song).await.unwrap();
+        assert!(tx.download_filed(other, &filed_at("YouTube/U/Untrue/2.opus", Service::YouTube)).await.unwrap());
+        tx.commit().await.unwrap();
+        let mut at = store.album_downloads(album).await.unwrap();
+        at.sort();
+        assert_eq!(at, ["YTMusic/U/Untrue/1.opus", "YouTube/U/Untrue/2.opus"]);
+        let mine = store.downloaded_files().await.unwrap();
+        assert_eq!(mine.len(), 1);
+        for f in mine {
+            assert_eq!(store.track_of_file(f).await.unwrap().unwrap().recording, song);
+        }
+        assert!(store.knows_file(DIR, &LibPath::existing("Rips/U/2.opus").unwrap()).await.unwrap());
+        assert!(!store.knows_file(DIR, &LibPath::existing("Rips/U/3.opus").unwrap()).await.unwrap());
     }
 
     #[tokio::test]

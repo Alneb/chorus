@@ -509,6 +509,8 @@ MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`, `download.rs`, `nam
   off by default). It takes the curate scope: the files land in everybody's library.
 - **The list** is the table `download` (migration 0007), one row per song: `waiting` → `filed` →
   `done`, or `failed` with the reason. A failure that may pass is tried four times, ten minutes apart.
+  A folder that isn't there, a full disk or one chorus may not write to is no try †: it is looked at before
+  anything is fetched, and the song waits until it is mended.
   Cancelling a waiting one takes it off; one being filed finishes and its file is removed; a `filed`
   row can't be taken off before its scan.
 - **The audio** comes from the cache, else it is fetched through it. ffmpeg copies the stream into its
@@ -521,7 +523,10 @@ MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`, `download.rs`, `nam
   `download_dir` (an existing folder inside a library directory; unset is the first one).
   `chorus_domain::naming` parses and places the pattern (fields `source`, `albumartist`, `artist`,
   `album`, `title`, `year`, `disc`, `track`, `genre`; `[…]` dropped when empty; numbers padded
-  `{track:02}`); `{source}` is the provider's folder (`YTMusic`, `SoundCloud`, …). Names are safe on
+  `{track:02}`); `{source}` is the provider's folder (`YTMusic`, `SoundCloud`, …), and for an album that
+  has downloads already, in any edition, the folder most of them are in †: its songs often come from
+  several services, and it still is one folder. The reorganiser asks the same code (`downloads::place`),
+  so a fresh download is never one to move. Names are safe on
   FAT (`SafeName`) and never hidden, the same name twice is numbered (`Intro (2)`), and no file is ever
   written over. Bandcamp streams go to `Bandcamp Streams/` (`Bandcamp/` holds purchases). `POST /api/downloads/preview` (admin) shows an
   example base path or why a pattern is refused; the Server page previews it as it is typed.
@@ -543,7 +548,11 @@ MUSIC LIBRARY, not kept in a cache") (built, `downloads.rs`, `download.rs`, `nam
   is closed, and after three failures in a row. Live albums and compilations are left out.
 - **The tags** are the ones Picard writes: title, artists, album, date, numbers, first genre, the front
   cover, and the provider's address as the comment.
-- **One scan** follows when nothing is left to fetch. The file finds its song by its tags; when the scan
+- **Stopped on the way** †: a file gets its name in one step that never writes over another, so nothing empty is
+  left. When it had its name and that was not written down yet, the next try knows it by the address in its
+  comment and takes it. Folders made for a song that never came go again. († = written on 2026-12-23, not
+  compiled yet.)
+- **One scan** follows when nothing is left to fetch; when it was stopped, another each hour, three at most †. The file finds its song by its tags; when the scan
   made another song of it, the two are merged with the evidence "the file was made from its
   stream", which a person can undo.
 - **Read-only mode** can't write there, so the list waits and says why. The songs are pinned in the cache

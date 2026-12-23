@@ -304,6 +304,16 @@ impl NamePattern {
         Placed { folders, stem }.fit()
     }
 
+    /// The folders and the name `facts` give, before they are made safe for every disk.
+    pub fn said(&self, facts: &Facts<'_>) -> Vec<String> {
+        self.parts.iter().map(|p| fill(p, facts, &[])).collect()
+    }
+
+    /// Whether the pattern has this field.
+    pub fn uses(&self, field: Field) -> bool {
+        self.parts.iter().any(|p| fields_of(p).any(|f| f == field))
+    }
+
     /// Where `facts` put a file that is here already: its names as long as the disk takes them.
     ///
     /// # Errors

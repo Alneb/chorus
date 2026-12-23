@@ -55,6 +55,64 @@ fn fold(c: char) -> Fold {
     }
 }
 
+/// What stands in a name for a character its disk doesn't take, by whoever wrote the name: chorus, other
+/// downloaders, a person.
+const fn stands_in(c: char) -> bool {
+    matches!(
+        c,
+        ' ' | '_'
+            | '-'
+            | '\''
+            | '('
+            | ')'
+            | '\u{2019}'
+            | '：'
+            | '？'
+            | '＊'
+            | '＂'
+            | '＜'
+            | '＞'
+            | '｜'
+            | '⧸'
+            | '／'
+            | '＼'
+            | '⧹'
+    )
+}
+
+/// Whether the name `is` says `said`, but for capitals and for the characters not every disk takes, which
+/// may stand as they are, be another in their place, or be left out: `Who: Me?` is `Who- Me`, `who_ me`
+/// and `Who: Me?`. Any other difference counts.
+pub fn says_the_same(is: &str, said: &str) -> bool {
+    let letters = |s: &str| -> Vec<char> { s.nfc().flat_map(char::to_lowercase).collect() };
+    let (is, said) = (letters(is), letters(said));
+    // Dots and spaces at the end are such characters too.
+    let end = said.iter().rposition(|c| !matches!(c, '.' | ' ')).map_or(0, |n| n + 1);
+    let odd = |n: usize| n >= end || !matches!(fold(said[n]), Fold::Keep);
+    let gap = |n: usize| n < said.len() && (odd(n) || said[n].is_whitespace());
+    // The places in `is` one can be at after each letter of `said`.
+    let mut at = vec![false; is.len() + 1];
+    at[0] = true;
+    for (n, c) in said.iter().enumerate() {
+        let mut next = vec![false; is.len() + 1];
+        for i in (0..=is.len()).filter(|i| at[*i]) {
+            let here = is.get(i).copied();
+            let takes = here == Some(*c)
+                || (odd(n) && here.is_some_and(stands_in))
+                || (c.is_whitespace() && here.is_some_and(char::is_whitespace));
+            if takes {
+                next[i + 1] = true;
+            }
+            // A left out character leaves one space of the two around it.
+            if odd(n) || (c.is_whitespace() && (n.checked_sub(1).is_some_and(gap) || gap(n + 1))) {
+                next[i] = true;
+            }
+        }
+        at = next;
+    }
+    at[is.len()]
+}
+
 /// A path component known to be safe on FAT32/exFAT. Never empty, never `.` or `..`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(transparent)]
@@ -200,6 +258,39 @@ mod tests {
     }
 
     #[test]
+    fn names_that_differ_only_in_what_disks_refuse_say_the_same() {
+        for (is, said) in [
+            ("Who: Me?", "Who: Me?"),
+            ("Who- Me", "Who: Me?"),
+            ("who_ me", "Who: Me?"),
+            ("One   Two", "One / Two"),
+            ("One Two", "One / Two"),
+            ("One Two", "One/Two"),
+            ("One - Two", "One / Two"),
+            ("K.O.", "K.O."),
+            ("K.O", "K.O."),
+            ("The \u{2019}Best\u{2019}", "The \"Best\""),
+            ("La\u{301}grima", "Lágrima"),
+            ("_", "???"),
+            ("Live： Now", "Live: Now"),
+        ] {
+            assert!(says_the_same(is, said), "{is} | {said}");
+        }
+        for (is, said) in [
+            ("Lagrima", "Lágrima"),
+            ("KO", "K.O."),
+            ("One Two", "One - Two"),
+            ("Song", "Song 2"),
+            ("Who Me Too", "Who: Me?"),
+            ("01 Song", "1 Song"),
+            ("What?", "What"),
+            ("", "Song"),
+        ] {
+            assert!(!says_the_same(is, said), "{is} | {said}");
+        }
+    }
+
+    #[test]
     fn nfc_makes_both_spellings_one_name() {
         assert_eq!(SafeName::component("Lágrima"), SafeName::component("La\u{301}grima"));
     }
@@ -225,6 +316,7 @@ mod tests {
             prop_assert!(!t.ends_with('.') && !t.ends_with(' '));
             prop_assert!(s.utf16_len() <= MAX_COMPONENT_UTF16);
             prop_assert_eq!(SafeName::component(t), s.clone());
+            prop_assert!(says_the_same(&raw, &raw));
         }
     }
 }

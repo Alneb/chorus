@@ -62,16 +62,17 @@
     {@const start = saved.default}
     {#if plan.work === undefined}
       <p>chorus can put your music files in tidy folders and give them tidy names. First you see where each file would go, and nothing is touched until you say so. No file is ever written over, and you can put everything back afterwards. Plays, loves and playlists stay with their songs.</p>
-      {#if draft === start}<p>As chorus comes, it only puts the folders Spotify and YTMusic in order (artist, then year and album, then the song) and leaves all others alone. You can change that with rules.</p>{/if}
+      {#if draft === start}<p>As chorus comes, it puts what it downloaded itself where downloads go now, and the other files in the folders Spotify and YTMusic in order (artist, then year and album, then the song). It leaves all others alone, and names that differ only in capitals or in characters like <code>:</code> and <code>?</code> too. You can change that with rules.</p>{/if}
       <details open={draft !== start || problem !== undefined}>
         <summary>The rules</summary>
         <label class="rules"><small>They are read from the top: the first one that fits a file says where it goes</small>
-          <textarea class="field" rows="9" spellcheck="false" autocapitalize="off" wrap="off" bind:value={draft} aria-invalid={problem !== undefined} aria-describedby="rules-problem"></textarea></label>
+          <textarea class="field" rows="13" spellcheck="false" autocapitalize="off" wrap="off" bind:value={draft} aria-invalid={problem !== undefined} aria-describedby="rules-problem"></textarea></label>
         <p id="rules-problem" role="status">{#if problem !== undefined}Line {wrong?.line ?? 1}: {problem}{/if}</p>
         <details>
           <summary>What the rules can say</summary>
-          <p>A rule is <code>when</code>, a condition and <code>:</code>, and under it <code>keep</code> (the file stays) or <code>path</code> and where it goes. The ending (.flac) is added for you.</p>
-          <p>Conditions: <code>always</code>, <code>root in ["Spotify", "Rips"]</code> (the top folder it is in now), <code>type is soundtrack</code>, <code>codec is flac</code>, <code>path has "text"</code>, <code>compilation</code>, <code>multi_disc</code>. Join them with <code>and</code>, <code>or</code> and <code>not</code>.</p>
+          <p>A rule is <code>when</code>, a condition and <code>:</code>, and under it <code>keep</code> (the file stays), <code>as downloads</code> (where a download of it would go now) or <code>path</code> and where it goes. The ending (.flac) is added for you.</p>
+          <p>Conditions: <code>always</code>, <code>root in ["Spotify", "Rips"]</code> (the top folder it is in now), <code>type is soundtrack</code>, <code>codec is flac</code>, <code>path has "text"</code>, <code>compilation</code>, <code>multi_disc</code>, <code>downloaded</code> (chorus downloaded it itself). Join them with <code>and</code>, <code>or</code> and <code>not</code>.</p>
+          <p><code>characters change</code> above the rules also gives new names to files whose names have characters some disks don’t take; <code>characters keep</code> leaves them.</p>
           <p>Fields: {#each ["root", "filed_under", "albumartist", "artist", "album", "title", "year", "original_year", "track", "disc", "disc_title", "type", "genre", "composer", "media", "codec"] as f (f)}<code>{`{${f}}`}</code> {/each}. <code>{"{track:02}"}</code> writes 04. What stands between <code>[</code> and <code>]</code> is left out when its field is unknown; <code>\[</code> is a bracket in the name.</p>
         </details>
       </details>
