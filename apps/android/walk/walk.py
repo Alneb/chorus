@@ -287,7 +287,7 @@ def a_short_pull_closes_words_and_queue(p: Phone) -> None:
         close = f"Close the {opens.lower()}"
         # From the title, beside the button that closes it.
         title = p.see(close)
-        p.swipe(540, title.y, 540, title.y + 350, 200)
+        p.flick(540, title.y, title.y + 350, 200)
         p.gone(close)
         p.see("Close the player")
 

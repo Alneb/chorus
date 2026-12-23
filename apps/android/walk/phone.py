@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import socket
 import subprocess
 import time
 from dataclasses import dataclass
@@ -104,6 +105,27 @@ class Phone:
     def swipe(self, x0: int, y0: int, x1: int, y1: int, ms: int = 600) -> None:
         self.shell(f"input swipe {x0} {y0} {x1} {y1} {ms}")
         time.sleep(0.5)
+
+    def flick(self, x: int, y0: int, y1: int, ms: int) -> None:
+        """A quick finger, by the emulator itself. `input swipe` waits for the app between two touches: over 40 ms
+        apart they are a finger that rests, which no screen says of one that moves."""
+        port = int(self.adb("get-serialno").strip().rsplit("-", 1)[-1])
+        with socket.create_connection(("127.0.0.1", port), 10) as console:
+            console.recv(4096)
+
+            def say(what: str) -> None:
+                console.sendall(f"{what}\n".encode())
+
+            say(f"auth {(Path.home() / '.emulator_console_auth_token').read_text().strip()}")
+            time.sleep(0.3)
+            began = time.monotonic()
+            steps = max(2, ms // 12)
+            say(f"event mouse {x} {y0} 0 1")
+            for i in range(1, steps + 1):
+                time.sleep(max(0.0, began + ms * i / steps / 1000 - time.monotonic()))
+                say(f"event mouse {x} {y0 + (y1 - y0) * i // steps} 0 1")
+            say(f"event mouse {x} {y1} 0 0")
+            time.sleep(0.5)
 
     def settled(self, wait: float = 12) -> list[Node]:
         """What is on the screen once nothing on it moves."""
