@@ -218,11 +218,6 @@ impl Line {
     pub fn words(&self) -> &[Word] {
         &self.words
     }
-
-    /// The word being sung at `pos`, if this line is word-synced and has reached its first word.
-    pub fn word_at(&self, pos: Position) -> Option<usize> {
-        self.words.partition_point(|w| w.at <= pos).checked_sub(1)
-    }
 }
 
 /// Timed lines: at least one, sorted by time (stably: lines sharing a stamp keep their order).
@@ -721,8 +716,6 @@ mod tests {
         assert_eq!(line.text(), "Ground control to Major Tom");
         let w: Vec<_> = line.words().iter().map(|w| (w.at().0, w.text())).collect();
         assert_eq!(w, [(12_000, "Ground "), (12_500, "control "), (13_100, "to "), (13_400, "Major Tom")]);
-        assert_eq!(line.word_at(Position(12_700)), Some(1));
-        assert_eq!(line.word_at(Position(11_000)), None);
         assert_eq!(parse("[00:12.00]<00:12.00>a <00:12.50>b").lyrics.unwrap().sync(), LyricsSync::Word);
     }
 

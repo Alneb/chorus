@@ -341,22 +341,6 @@ pub struct PlaylistPage {
 }
 
 impl PlaylistPage {
-    /// What playing from entry `at` means: every playable entry, starting at the first
-    /// playable one at or after `at`.
-    pub fn play_from(&self, at: usize) -> Option<(Vec<TrackUid>, usize)> {
-        let mut tracks = Vec::new();
-        let mut start = None;
-        for (i, e) in self.entries.iter().enumerate() {
-            if let Some(t) = e.track {
-                if i >= at && start.is_none() {
-                    start = Some(tracks.len());
-                }
-                tracks.push(t);
-            }
-        }
-        Some((tracks, start?))
-    }
-
     /// Moving entry `at` one place down (or up): the entry it moves, the entry it then stands
     /// before (`None`: the end), and where it lands. `None` at the edge.
     pub fn one_place(&self, at: usize, down: bool) -> Option<(PlaylistEntryUid, Option<PlaylistEntryUid>, usize)> {
@@ -530,7 +514,7 @@ mod tests {
     }
 
     #[test]
-    fn playlists_play_from_the_next_playable_entry() {
+    fn a_playlists_entry_moves_one_place() {
         let row = |t: Option<u128>| EntryRow {
             matched: t.is_some(),
             entry: chorus_domain::id::Uid::from_u128(t.unwrap_or(99)),
@@ -549,11 +533,6 @@ mod tests {
             members: vec![],
             entries: vec![row(Some(10)), row(None), row(Some(11)), row(Some(12))],
         };
-        let (tracks, start) = page.play_from(1).unwrap();
-        assert_eq!((tracks.len(), start), (3, 1), "the unmatched entry is skipped; play starts at 11");
-        assert_eq!(page.play_from(0).unwrap().1, 0);
-        assert_eq!(page.play_from(4), None);
-
         let id = chorus_domain::id::Uid::from_u128;
         assert_eq!(page.one_place(0, true), Some((id(10), Some(id(11)), 1)), "down: before the one after next");
         assert_eq!(page.one_place(2, true), Some((id(11), None, 3)), "down to the end");

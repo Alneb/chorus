@@ -26,11 +26,6 @@ pub enum RetryClass {
 }
 
 impl RetryClass {
-    /// Whether the outcome may be remembered as an answer (for example "no match").
-    pub const fn cacheable(self) -> bool {
-        matches!(self, Self::Permanent)
-    }
-
     /// Whether an automatic retry makes sense.
     pub const fn retryable(self) -> bool {
         matches!(self, Self::Transient | Self::RateLimited { .. })
@@ -61,11 +56,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn transient_errors_are_never_cacheable() {
+    fn an_answers_status_says_whether_to_try_again() {
         let now = UnixMs(1_000);
-        assert!(!classify_http(503, now, None).cacheable());
         assert!(classify_http(503, now, None).retryable());
-        assert!(classify_http(404, now, None).cacheable());
+        assert!(!classify_http(404, now, None).retryable());
         assert_eq!(classify_http(401, now, None), RetryClass::Auth);
         assert_eq!(classify_http(429, now, Some(5_000)), RetryClass::RateLimited { until: UnixMs(6_000) });
     }

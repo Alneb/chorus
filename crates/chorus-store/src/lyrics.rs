@@ -344,12 +344,6 @@ impl Store {
         })
         .transpose()
     }
-
-    /// Does the recording have any version at all (an instrumental verdict counts)? The
-    /// providers' gate: they only ask about songs the files say nothing about.
-    pub async fn has_lyrics(&self, recording: Id<Recording>) -> Result<bool> {
-        Ok(!self.lyrics_of(recording).await?.is_empty())
-    }
 }
 
 #[cfg(test)]
@@ -477,7 +471,6 @@ mod tests {
         let got = store.lyrics_of(rec).await.unwrap();
         assert_eq!(got.len(), 1);
         assert_eq!(chorus_domain::lyrics::parse(&got[0].body).lyrics.unwrap().sync(), LyricsSync::Line);
-        assert!(store.has_lyrics(rec).await.unwrap());
     }
 
     #[tokio::test]

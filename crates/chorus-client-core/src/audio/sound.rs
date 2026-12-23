@@ -114,30 +114,6 @@ impl Preset {
     }
 }
 
-/// The next (or previous) preset; from a hand-made curve, the first (or last).
-pub fn step_preset(bands: [i8; 10], forward: bool) -> [i8; 10] {
-    let n = Preset::ALL.len();
-    let next = match (Preset::of(bands).and_then(|p| Preset::ALL.iter().position(|x| *x == p)), forward) {
-        (Some(i), true) => (i + 1) % n,
-        (Some(i), false) => (i + n - 1) % n,
-        (None, true) => 0,
-        (None, false) => n - 1,
-    };
-    Preset::ALL[next].bands()
-}
-
-pub fn equaliser_label(bands: [i8; 10]) -> String {
-    Preset::of(bands)
-        .map_or_else(|| bands.iter().map(|b| format!("{b:+}")).collect::<Vec<_>>().join(" "), |p| p.label().to_owned())
-}
-
-/// The next (or previous) crossfade length.
-pub fn step_crossfade(seconds: u8, forward: bool) -> u8 {
-    let n = CROSSFADES.len();
-    let i = CROSSFADES.iter().position(|s| *s >= seconds).unwrap_or(0);
-    CROSSFADES[if forward { (i + 1) % n } else { (i + n - 1) % n }]
-}
-
 /// What the sound chain must know about a load, given before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct TrackSound {
@@ -551,15 +527,6 @@ mod tests {
         // The preamp takes the boost back: 1 kHz stays at 0.2, the rest drops by 6 dB.
         assert!((boosted - 0.2).abs() < 0.01, "{boosted}");
         assert!((other - 0.2 * db(-6.0)).abs() < 0.01, "{other}");
-    }
-
-    #[test]
-    fn settings_step_and_name_themselves() {
-        assert_eq!(step_crossfade(0, true), 2);
-        assert_eq!(step_crossfade(0, false), 12);
-        assert_eq!(equaliser_label([0; 10]), "off");
-        assert_eq!(Preset::of(step_preset([0; 10], true)), Some(Preset::Bass));
-        assert_eq!(step_preset([1; 10], true), [0; 10], "from a hand-made curve: the first preset");
     }
 
     #[test]

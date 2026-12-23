@@ -168,17 +168,6 @@ pub fn as_opus(quality: Quality) -> Quality {
 }
 
 impl OfflineSettings {
-    /// The next (or previous) smart-cache choice: off, then each budget.
-    #[must_use]
-    pub fn step_smart(self, forward: bool) -> Self {
-        let now = if self.smart { BUDGETS.iter().position(|b| *b >= self.smart_bytes).map_or(1, |i| i + 1) } else { 0 };
-        let n = BUDGETS.len() + 1;
-        match if forward { (now + 1) % n } else { (now + n - 1) % n } {
-            0 => Self { smart: false, ..self },
-            i => Self { smart: true, smart_bytes: BUDGETS[i - 1], ..self },
-        }
-    }
-
     pub fn smart_label(self) -> String {
         if self.smart {
             format!("the next {AHEAD} songs and recent ones, up to {}", size_label(self.smart_bytes))
@@ -399,23 +388,6 @@ pub(crate) struct Parts {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_smart_cache_steps_through_off_and_every_budget() {
-        let on = OfflineSettings::default();
-        assert!(on.smart, "on until switched off");
-        let mut s = OfflineSettings { smart: false, ..on };
-        assert_eq!(s.smart_label(), "off");
-        let mut seen = Vec::new();
-        for _ in 0..BUDGETS.len() {
-            s = s.step_smart(true);
-            assert!(s.smart);
-            seen.push(s.smart_bytes);
-        }
-        assert_eq!(seen, BUDGETS);
-        assert!(!s.step_smart(true).smart, "wraps to off");
-        assert_eq!(s.step_smart(false).smart_bytes, BUDGETS[BUDGETS.len() - 2]);
-    }
 
     #[test]
     fn what_is_kept_is_opus_whatever_was_chosen_before() {
