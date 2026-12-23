@@ -19,7 +19,7 @@ import uniffi.chorus.Place
 import uniffi.chorus.Song
 
 /** From here on, downloading is asked about first. */
-private const val MANY = 40
+const val MANY = 40
 
 /** The songs, albums, artists and playlists picked to do one thing with all of them. They stay picked from page to page. */
 class Picking {

@@ -46,6 +46,7 @@ import uniffi.chorus.Edition
 import uniffi.chorus.Gap
 import uniffi.chorus.Heap
 import uniffi.chorus.Listed
+import uniffi.chorus.Own
 import uniffi.chorus.Page
 import uniffi.chorus.Place
 import uniffi.chorus.Song
@@ -163,7 +164,9 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       if (page.songs.isEmpty() && page.gaps.isEmpty()) {
         item("none") { NoSongs(place, page) }
       }
-      full?.let { item("whole") { WholeLine(place, it) } }
+      if (full?.known == false) item("whole") {
+        Text("Nobody could say for sure which songs this album has: these are the ones the server knows.", Modifier.padding(GUTTER, 10.dp), color = LocalColours.current.soft)
+      }
       if (album) about?.let { item("about") { AboutIt(it) } }
     }
   }
@@ -238,17 +241,6 @@ private fun NoSongs(place: Place, page: Page) {
   }
 }
 
-/** Below an album's songs: whether these are all, and a way to get the rest. */
-@Composable
-private fun WholeLine(place: Place, full: WholeAlbum) {
-  val model = LocalModel.current
-  val missing = (full.all - full.here).toInt()
-  Column(Modifier.fillMaxWidth().padding(GUTTER, 10.dp), Arrangement.spacedBy(8.dp)) {
-    if (!full.known) Text("Nobody could say for sure which songs this album has: these are the ones the server knows.", style = Type.text, color = LocalColours.current.soft)
-    if (missing > 0 && place is Place.Album && full.canOwn) Quiet("Download the ${if (missing == 1) "missing song" else "$missing missing songs"} to the server") { model.ownAlbum(place.id) }
-  }
-}
-
 /** Where another disc of an album begins. */
 @Composable
 private fun DiscHead(disc: String, play: () -> Unit) =
@@ -263,7 +255,7 @@ fun Section(says: String) = Text(says, Modifier.padding(GUTTER, 18.dp, GUTTER, 1
 /** The playlist's own order, not turned round. */
 private fun own(now: Sorting) = now.by == "own" && !now.reversed
 
-/** What can be done with an album, an artist or a playlist. `arrange`: only on a playlist's own page. */
+/** What can be done with an album, an artist or a playlist. `arrange`: only on its own page. */
 fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, picking: Picking, arrange: (() -> Unit)?): List<Choice> = buildList {
   val record = place is Place.Album || place is Place.Artist
   val list = place as? Place.Playlist
@@ -279,8 +271,9 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
     add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden, group = Group.PLAY) { model.hide(place, !page.hidden, page.title) })
   }
   if (record || place is Place.Edition) add(Choice(Glyph.ALBUMS, "Which files play", group = Group.PLAY) { menus.files(model, place, page.title) })
-  ownChoice(page.songs) { model.own(place) }?.let(::add)
-  if (keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { menus.keeping(place, page, model) })
+  // On its own page there is a button for both.
+  if (arrange == null) ownChoice(page.songs) { model.own(place) }?.let(::add)
+  if (arrange == null && keepable(place)) add(Choice(Glyph.KEEP, if (page.kept) "Remove from this phone" else "Download to this phone", fill = page.kept, group = Group.LIBRARY) { menus.keeping(place, page, model) })
   if (record) {
     add(Choice(Glyph.HEART, if (page.starred) "Loved" else "Love", fill = page.starred, group = Group.LIBRARY) { model.star(place, !page.starred) })
     if (place is Place.Artist) add(Choice(Glyph.CLOSE, if (page.refused) "No longer hated" else "Hate this artist", fill = page.refused, group = Group.LIBRARY) { model.refuse(place.id, page.title, !page.refused) })
@@ -318,6 +311,34 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
 private fun MenuHost.keeping(place: Place, page: Page, model: Model) {
   if (!page.kept || page.here == 0u) model.keep(place, !page.kept)
   else ask(Question.Sure("Remove ${page.title} from this phone?", "It stays in your library, and streams from the server.", "Remove") { model.keep(place, false) })
+}
+
+/** This phone or the server: two different things, so each says what it is for. */
+private fun MenuHost.downloads(place: Place, page: Page, full: WholeAlbum?, model: Model) {
+  val album = place as? Place.Album
+  // Of an album the server can also get what nobody has played yet.
+  val missing = maxOf(page.songs.count { it.own == Own.CAN }, if (album != null && full?.canOwn == true) (full.all - full.here).toInt() else 0)
+  fun own() {
+    val go = { if (album != null) model.ownAlbum(album.id) else model.own(place) }
+    if (missing < MANY) go()
+    else ask(Question.Sure("Download ${songs(missing)} to the server?", "It downloads one after another, so this can take a while.", "Download", go))
+  }
+  open(
+    page.title, "On this phone it plays without a connection. On the server it is a file of yours, for all your devices.", page.covers.singleOrNull(),
+    listOfNotNull(
+      when {
+        !keepable(place) -> null
+        page.kept -> Choice(Glyph.CLOSE, "Remove from this phone") { keeping(place, page, model) }
+        else -> Choice(Glyph.DEVICE, "To this phone: ${songs(page.songs.size)}") { keeping(place, page, model) }
+      },
+      when {
+        missing > 0 -> Choice(Glyph.GET, "To the server: ${songs(missing)}", act = ::own)
+        page.songs.any { it.own == Own.COMING } -> Choice(Glyph.GET, "On their way to the server", on = false) {}
+        page.songs.isNotEmpty() && page.songs.all { it.streams == null } -> Choice(Glyph.CHECK, "All of it is on the server", on = false) {}
+        else -> null
+      },
+    ),
+  )
 }
 
 /** It can be kept on this phone as a whole. */
@@ -358,19 +379,7 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
           tint = if (page.starred) colours.accent else colours.ink,
           state = if (page.starred) "On" else "Off",
         )
-        if (keepable(place)) Press(
-          if (page.kept) Glyph.KEPT else Glyph.KEEP,
-          if (page.kept) "Kept on this phone; tap to remove" else "Download to this phone",
-          { menus.keeping(place, page, model) },
-          tint = if (page.kept) colours.accent else colours.ink,
-          enabled = page.songs.isNotEmpty() || page.kept,
-        )
-        ServerButton(page.songs, page.title) {
-          val missing = page.songs.count { it.own == uniffi.chorus.Own.CAN }
-          val go = { (place as? Place.Album)?.let { model.ownAlbum(it.id) } ?: model.own(place); Unit }
-          if (missing < 40) go()
-          else menus.ask(Question.Sure("Download ${songs(missing)} to the server?", "It downloads one after another, so this can take a while.", "Download", go))
-        }
+        if (keepable(place) || page.songs.any { it.own != Own.NO }) DownloadButton(page) { menus.downloads(place, page, full, model) }
         Press(Glyph.MORE, "More about ${page.title}", { menus.open(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, menus, picking, arrange)) })
       }
     }

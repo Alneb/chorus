@@ -497,8 +497,11 @@ def play_on_a_headset_after_the_app_is_gone(p: Phone) -> None:
 @step
 def kept_songs_play_offline(p: Phone) -> None:
     album(p, "Bone Dry")
-    p.tap("Download to this phone")
-    p.see("Kept on this phone; tap to remove", 60)
+    p.tap("Download")
+    p.see("To this phone")
+    look(p, "download-choice")
+    p.tap("To this phone")
+    p.see("Kept on this phone", 60)
     look(p, "kept")
     home(p)
     library(p)
