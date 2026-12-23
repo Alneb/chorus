@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use chorus_client_core::writes::{Op, playlist_name};
-use chorus_domain::id::PlaylistUid;
+use chorus_domain::id::{PlaylistEntryUid, PlaylistUid};
 
 use crate::app::{Chorus, recording};
 use crate::live::Live;
@@ -26,24 +26,24 @@ impl Chorus {
         .await
     }
 
-    /// The songs of `place`, at the end of `playlist`.
-    pub async fn add_to_playlist(self: Arc<Self>, playlist: String, place: Place) -> Result<(), Trouble> {
+    /// The songs of `place`, at the end of `playlist`; their entries there, to take them out again.
+    pub async fn add_to_playlist(self: Arc<Self>, playlist: String, place: Place) -> Result<Vec<String>, Trouble> {
         let live = self.signed_in()?;
         let playlist = playlist.parse().map_err(Trouble::of)?;
         self.on_core(async move {
-            add(&live, playlist, &place).await?;
+            let added = add(&live, playlist, &place).await?;
             live.playlists_changed().await;
-            Ok(())
+            Ok(added.iter().map(ToString::to_string).collect())
         })
         .await
     }
 
-    /// Take one entry ([`crate::views::Page::entries`]) out.
-    pub async fn take_out(self: Arc<Self>, playlist: String, entry: String) -> Result<(), Trouble> {
+    /// Take entries ([`crate::views::Page::entries`]) out.
+    pub async fn take_out(self: Arc<Self>, playlist: String, entries: Vec<String>) -> Result<(), Trouble> {
         let live = self.signed_in()?;
         let op = Op::RemoveEntries {
             playlist: playlist.parse().map_err(Trouble::of)?,
-            entries: vec![entry.parse().map_err(Trouble::of)?],
+            entries: entries.iter().map(|e| e.parse()).collect::<Result<_, _>>().map_err(Trouble::of)?,
         };
         self.on_core(async move { changed(&live, op).await }).await
     }
@@ -82,13 +82,16 @@ impl Chorus {
     }
 }
 
-async fn add(live: &Live, playlist: PlaylistUid, place: &Place) -> Result<(), Trouble> {
+async fn add(live: &Live, playlist: PlaylistUid, place: &Place) -> Result<Vec<PlaylistEntryUid>, Trouble> {
     let tracks = live.shelf().playing(place).map(|p| p.tracks).unwrap_or_default();
     let recordings: Vec<_> = tracks.into_iter().filter_map(|t| recording(live, t)).collect();
     if recordings.is_empty() {
         return Err(Trouble::of("There is no song here to add."));
     }
-    change(live, Op::add_entries(playlist, recordings)).await
+    let op = Op::add_entries(playlist, recordings);
+    let added = if let Op::AddEntries { ids, .. } = &op { ids.clone() } else { Vec::new() };
+    change(live, op).await?;
+    Ok(added)
 }
 
 /// Made here at once, and on the server now or later.

@@ -182,7 +182,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
             else -> song.artist
           },
           more = if (place is Place.Playlist) listOfNotNull(
-            page.entries.getOrNull(i)?.let { entry -> Choice(Glyph.CLOSE, "Remove from this playlist", group = Group.LAST) { model.takeOut(place.id, entry) } },
+            page.entries.getOrNull(i)?.let { entry -> Choice(Glyph.CLOSE, "Remove from this playlist", group = Group.LAST) { model.takeOut(place.id, entry, song.title) } },
           ) else emptyList(),
         )
       }
@@ -234,7 +234,7 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   }
   if (record) {
     add(Choice(Glyph.MIX, "Start a mix", group = Group.PLAY) { model.mix(place) })
-    add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden, group = Group.PLAY) { model.hide(place, !page.hidden) })
+    add(Choice(Glyph.MINUS, if (page.hidden) "Back into shuffle" else "Keep out of shuffle", fill = page.hidden, group = Group.PLAY) { model.hide(place, !page.hidden, page.title) })
   }
   if (record || place is Place.Edition) add(Choice(Glyph.ALBUMS, "Which files play", group = Group.PLAY) { menus.files(model, place, page.title) })
   ownChoice(page.songs) { model.own(place) }?.let(::add)
