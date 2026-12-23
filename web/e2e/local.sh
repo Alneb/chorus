@@ -5,6 +5,10 @@
 # made in a new folder and taken away again; the server sees none of this computer's settings.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
+names=${1:-.}
+# Only the files with such a flow: one whose flows are all left out starts its browser anyway, and never ends.
+mapfile -t files < <(grep -lE "^void test\(\"[^\"]*($names)" "$root"/web/e2e/*.test.ts)
+[ ${#files[@]} -gt 0 ] || { echo "no flow is called \"$names\"" >&2; exit 2; }
 port=${CHORUS_E2E_PORT:-4711}
 web=$((port + 1))
 work=$(mktemp -d)
@@ -46,4 +50,4 @@ done
 # The scan of nine short files ends within this.
 sleep 5
 CHORUS_E2E_URL="http://127.0.0.1:$web" CHORUS_E2E_SHOTS="${CHORUS_E2E_SHOTS:-$root/web/e2e/shots}" \
-  node --test --test-concurrency=1 --test-name-pattern="${1:-.}" "$root"/web/e2e/*.test.ts
+  node --test --test-concurrency=1 --test-name-pattern="$names" "${files[@]}"
