@@ -179,7 +179,7 @@ impl Store {
         .bind(&undo)
         .fetch_one(self.reader())
         .await?;
-        Ok(Some(undo).filter(|_| !left))
+        Ok((!left).then_some(undo))
     }
 
     /// The files of a change that its undos have given back.
