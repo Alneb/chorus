@@ -17,7 +17,7 @@ pub struct ArtistDto {
     pub id: ArtistUid,
     pub name: String,
     pub album_count: u32,
-    /// Signed; `None` when no picture of them is kept (or the caller lacks the `stream` scope).
+    /// Signed: their portrait, else the cover of one of their albums. `None` when there is neither (or the caller lacks the `stream` scope).
     #[serde(default)]
     pub picture_url: Option<String>,
 }
