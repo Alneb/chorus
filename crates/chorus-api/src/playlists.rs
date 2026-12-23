@@ -745,7 +745,7 @@ pub async fn delete_folder(
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = [DeletedPlaylistDto])))]
 pub async fn deleted_playlists(
-    auth: Authed<PlaylistsScope>,
+    auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<DeletedPlaylistDto>>, ApiError> {
     let now = UnixMs(crate::now_ms());
@@ -767,7 +767,7 @@ pub async fn deleted_playlists(
     responses((status = 200, body = PlaylistDto),
               (status = 404, description = "Not a deleted playlist of the caller's, or deleted too long ago", body = ErrorBody)))]
 pub async fn restore_playlist(
-    auth: Authed<PlaylistsScope>,
+    auth: Open<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Path(uid): Path<PlaylistUid>,
 ) -> Result<Json<PlaylistDto>, ApiError> {

@@ -11,6 +11,7 @@ use chorus_api::router;
 use chorus_domain::audio::Codec;
 use chorus_domain::entity::{Recording, Track};
 use chorus_domain::id::{Id, UserId};
+use chorus_domain::scope::Scope;
 use chorus_domain::user::UserName;
 use chorus_services::discover::{Canned, Discover, StreamCache};
 use chorus_services::library::GUEST_SONGS_AN_HOUR;
@@ -21,7 +22,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use crate::common::{self, req};
-use crate::discover;
+use crate::{discover, scopes};
 
 /// The owner's library (one song of it is at the provider too) and a guest beside it.
 struct World {
@@ -243,4 +244,40 @@ async fn a_stream_does_not_say_when_it_came_here() {
     let (status, headers) = play(&theirs, Some("Fri, 31 Dec 2099 23:59:59 GMT")).await;
     assert_eq!(status, StatusCode::OK, "asked with a date, it answers as ever");
     assert!(!headers.contains_key(header::LAST_MODIFIED) && !headers.contains_key(header::ETAG), "{headers:?}");
+}
+
+/// A guest's app signs itself out like anybody's.
+#[tokio::test]
+async fn a_guests_app_signs_out() {
+    let w = World::new().await;
+    let phone = scopes::key(&w.store, w.guest_id, "phone", Scope::ALL).await;
+    assert_eq!(w.ask(&phone, "GET", "/api/me", None).await.0, StatusCode::OK);
+    assert_eq!(w.ask(&phone, "POST", "/api/device/sign-out", None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.ask(&phone, "GET", "/api/me", None).await.0, StatusCode::UNAUTHORIZED);
+}
+
+/// A guest takes back the deletion of their own playlist, and sees nobody else's.
+#[tokio::test]
+async fn a_guests_deleted_playlist_comes_back_to_them_alone() {
+    let w = World::new().await;
+    let mut deleted = Vec::new();
+    for (who, name) in [(&w.owner, "Theirs"), (&w.guest, "Mine")] {
+        let track = w.open(who, "Archangel").await;
+        let list = w.ok(who, "POST", "/api/playlists", Some(json!({"name": name}))).await;
+        let at = format!("/api/playlists/{}", list["id"].as_str().unwrap());
+        w.ok(who, "POST", &format!("{at}/entries"), Some(json!({"recordings": [track["recording"]]}))).await;
+        w.ok(who, "DELETE", &at, None).await;
+        deleted.push(list["id"].as_str().unwrap().to_owned());
+    }
+    let there = w.ok(&w.guest, "GET", "/api/playlists/deleted", None).await;
+    let names: Vec<_> = there.as_array().unwrap().iter().map(|d| (&d["name"], &d["id"])).collect();
+    assert_eq!(names, [(&json!("Mine"), &json!(deleted[1]))]);
+    let restore = |id: &str| format!("/api/playlists/deleted/{id}/restore");
+    assert_eq!(w.ask(&w.guest, "POST", &restore(&deleted[0]), None).await.0, StatusCode::NOT_FOUND);
+    w.ok(&w.guest, "POST", &restore(&deleted[1]), None).await;
+    let back = w.ok(&w.guest, "GET", &format!("/api/playlists/{}", deleted[1]), None).await;
+    assert_eq!(
+        (&back["entries"][0]["track"]["title"], back["entries"].as_array().unwrap().len()),
+        (&json!("Archangel"), 1)
+    );
 }

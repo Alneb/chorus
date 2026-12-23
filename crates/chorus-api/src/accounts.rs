@@ -225,7 +225,7 @@ pub async fn logout_me(State(state): State<Arc<ApiState>>, Person(me): Person) -
 #[utoipa::path(post, operation_id = "device_sign_out", path = "/api/device/sign-out", tag = "accounts", security(("device_key" = ["stream"]), ("session" = [])),
     responses((status = 204), (status = 403, body = ErrorBody, description = "not a device key, or one without `stream`")))]
 pub async fn device_sign_out(
-    auth: Authed<chorus_domain::scope::StreamScope>,
+    auth: Open<chorus_domain::scope::StreamScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<StatusCode, ApiError> {
     let Principal::Device(d) = auth.principal else {
