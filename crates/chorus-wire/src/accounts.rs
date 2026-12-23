@@ -111,6 +111,21 @@ pub struct UserDto {
     /// An admin disabled the account: no sign-in works; the data is kept.
     #[serde(default)]
     pub disabled: bool,
+    /// An admin deleted the account (it is `disabled`, too): from this moment on all of it is erased. Until
+    /// then it can be brought back.
+    #[serde(default)]
+    pub erase_at: Option<UnixMs>,
+    /// Their groups at the identity provider decided `admin` at the last sign-in, and do so again at the next:
+    /// what is set here lasts until then. `null`: no group decides it.
+    #[serde(default)]
+    pub admin_by_group: Option<bool>,
+    /// The same for `guest`.
+    #[serde(default)]
+    pub guest_by_group: Option<bool>,
+    /// They haven't signed in at the identity provider for longer than this server allows: their apps are
+    /// refused until they do.
+    #[serde(default)]
+    pub signs_in_again: bool,
 }
 
 /// `PUT /api/admin/users/{user}/disabled`.
@@ -126,6 +141,15 @@ pub struct SetDisabled {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DisabledDto {
     pub disabled: bool,
+    pub sessions_ended: u64,
+    pub devices_revoked: u64,
+}
+
+/// A deleted account: when it is erased, and what ended at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LeavingDto {
+    pub erase_at: UnixMs,
     pub sessions_ended: u64,
     pub devices_revoked: u64,
 }

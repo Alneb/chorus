@@ -205,7 +205,8 @@ impl WriteTx {
     }
 
     /// Claim up to `limit` jobs for `sink` due at `now`, oldest first, leasing them for
-    /// `lease_ms` (as [`WriteTx::claim_due`] does for listens). A switched-off account's jobs wait.
+    /// `lease_ms` (as [`WriteTx::claim_due`] does for listens). A switched-off account's jobs wait, and a
+    /// disabled user's.
     pub async fn claim_due_jobs(
         &mut self,
         sink: Sink,
@@ -218,6 +219,7 @@ impl WriteTx {
             r#"SELECT j.id AS "id!: i64", j.account_id, j.body, j.version, j.state, j.attempts, j.next_at, j.last_error,
                       j.reason, j.updated_at, a.generation
                FROM sink_job j JOIN scrobble_account a ON a.id = j.account_id
+                    JOIN user u ON u.id = a.user_id AND u.disabled_at IS NULL
                WHERE j.protocol = ?1 AND a.enabled = 1 AND j.state = 'pending' AND j.next_at <= ?2
                ORDER BY j.id LIMIT ?3"#,
             s,

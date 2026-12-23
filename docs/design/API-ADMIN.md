@@ -103,6 +103,14 @@ The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-s
 
 ## Built since this was written
 - Disabling a user (question 5): the `disabled` flag, session 008 (`PUT /api/admin/users/{user}/disabled`).
+- Deleting a user [G-001] (owner, 2026-12-23): `DELETE /api/admin/users/{user}` switches the account off at once and
+  sets `user.erase_at`, 30 days on; `POST …/restore` brings it back as it was until then (so does enabling it). A
+  daily job (`deleted accounts`) then erases the user's row and all that hangs on it: playlists nobody else could take
+  (their files too), listens, marks, settings, queue, devices, and the scrobble accounts with their sealed keys.
+  Nothing is deleted at ListenBrainz or Last.fm. A shared playlist goes to the member who joined first, editors before
+  viewers, never to a guest or somebody disabled. What the person changed in the library stays in the history under no
+  name. Files they left behind when they deleted playlists themselves stay in the playlist folder, as always.
+- A disabled account sends nothing: what waits for its scrobble accounts waits until it is enabled again.
 - A per-user curate grant (question 1): the `curator` flag (`PUT /api/admin/users/{user}/curate`).
 
 ## Resumable imports (built, session 013) [G-002]
@@ -130,7 +138,6 @@ row-level checkpoints aren't needed.
   same database and spool), ends `done` with both reports and the first file not imported twice.
 
 ## Not built
-- Deleting a user [G-001]. Partly decided (schema audit question 3, session 009): their shared playlists go to the oldest other editor and their private ones are deleted; what happens to their listens and scrobble accounts is still to design.
 - ~~Import progress that survives a restart (question 4) [G-002].~~ Built in session 013 (§Resumable imports; test `accounts::an_interrupted_import_continues_after_a_restart`).
 
 _Written in session-007 — 2026-12-09._

@@ -322,6 +322,8 @@ queued, by the owner's rule above; playlists made, renamed and put in order are,
 | `admin_set_admin` | `PUT /api/admin/users/{user}/admin` | online | — (browser only, or a person's own account action) |
 | `admin_set_guest` | `PUT /api/admin/users/{user}/guest` | online | — (browser only, or a person's own account action) |
 | `admin_set_disabled` | `PUT /api/admin/users/{user}/disabled` | online | — (browser only, or a person's own account action) |
+| `admin_delete_user` | `DELETE /api/admin/users/{user}` | online | — (browser only, or a person's own account action) |
+| `admin_restore_user` | `POST /api/admin/users/{user}/restore` | online | — (browser only, or a person's own account action) |
 | `admin_set_library_dir` | `PATCH /api/admin/library-dirs/{id}` | online | `admin_set_library_dir` |
 | `admin_set_password` | `PUT /api/admin/users/{user}/password` | online | — (browser only, or a person's own account action) |
 | `admin_settings` | `GET /api/admin/settings` | online | `admin_settings` |

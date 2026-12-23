@@ -13,7 +13,9 @@ pub use chorus_store::{
 // lists in any order, and what an id names
 pub use chorus_store::{ListScope, Named, PlayCounts};
 // accounts
-pub use chorus_store::{DeviceRow, Disabled, GuestTrack, PasswordRow, SessionMethod, SessionRow, UserRow, UserSummary};
+pub use chorus_store::{
+    DeviceRow, Disabled, Followed, GuestTrack, PasswordRow, Says, SessionMethod, SessionRow, UserRow, UserSummary,
+};
 // catalogue
 pub use chorus_store::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,

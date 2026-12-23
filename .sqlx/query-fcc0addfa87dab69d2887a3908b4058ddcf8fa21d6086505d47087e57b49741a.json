@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes,\n                      d.legacy_login AS legacy, d.generation, d.created_at AS created,\n                      d.last_seen_at AS last_seen, d.revoked_at AS revoked\n               FROM device d JOIN user u ON u.id = d.user_id\n               WHERE u.name = ? COLLATE NOCASE AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL\n               ORDER BY d.id",
+  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, (u.disabled_at IS NOT NULL OR u.paused_at IS NOT NULL) AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes,\n                      d.legacy_login AS legacy, d.generation, d.created_at AS created,\n                      d.last_seen_at AS last_seen, d.revoked_at AS revoked\n               FROM device d JOIN user u ON u.id = d.user_id\n               WHERE u.name = ? COLLATE NOCASE AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL AND u.paused_at IS NULL\n               ORDER BY d.id",
   "describe": {
     "columns": [
       {
@@ -221,5 +221,5 @@
       true
     ]
   },
-  "hash": "816a3a9abf559c0a1840ae06d817b9167ecea7fbdabe02b43692141cebd4e6fe"
+  "hash": "fcc0addfa87dab69d2887a3908b4058ddcf8fa21d6086505d47087e57b49741a"
 }

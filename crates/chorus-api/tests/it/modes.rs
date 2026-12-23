@@ -9,6 +9,7 @@ use axum::http::{Request, StatusCode, header};
 use chorus_api::mode::{AuthMode, Deployment, ProxyTrust};
 use chorus_api::router;
 use chorus_auth::new_api_key;
+use chorus_auth::roles::RoleGroups;
 use chorus_domain::device::DeviceKind;
 use common::{call, fake_oidc, from_peer, state, store};
 use serde_json::Value;
@@ -22,7 +23,7 @@ async fn deployment(mode: AuthMode) -> Deployment {
         AuthMode::OidcGated => Deployment::OidcGated(fake_oidc("http://127.0.0.1:4533").await.into()),
         AuthMode::ProxyHeader => Deployment::ProxyHeader(ProxyTrust {
             trusted_proxies: vec!["10.0.0.2".parse().unwrap()],
-            admin_group: None,
+            roles: RoleGroups::default(),
         }),
     }
 }
@@ -186,8 +187,9 @@ async fn log_in(app: &axum::Router, idp: &common::FakeIdp, return_to: Option<&st
 async fn the_admin_group_from_userinfo_sets_the_role_at_every_login() {
     let policy = chorus_auth::oidc::OidcPolicy {
         allowed_group: None,
-        admin_group: Some("chorus-admin".into()),
+        roles: RoleGroups { admin: Some("chorus-admin".into()), ..RoleGroups::default() },
         link_existing: true,
+        sign_in_again: None,
     };
     let idp = common::fake_idp_with_tokens().await;
     let dir = tempfile::tempdir().unwrap();
@@ -221,14 +223,119 @@ async fn the_admin_group_from_userinfo_sets_the_role_at_every_login() {
     }
 }
 
+/// Everybody's rights as the admin's list shows them.
+async fn row(db: &chorus_store::Store, name: &str) -> chorus_store::UserSummary {
+    db.users().await.unwrap().into_iter().find(|u| u.user.name == name).unwrap()
+}
+
+/// A guest group in a browser login: a new person starts as a guest, joins the library when their group says so,
+/// and loses it with their queue the same way. Their apps follow at once, whoever signed them in.
+#[tokio::test]
+async fn the_guest_group_decides_at_every_login() {
+    let policy = chorus_auth::oidc::OidcPolicy {
+        roles: RoleGroups {
+            admin: Some("chorus-admin".into()),
+            member: Some("chorus-member".into()),
+            guest: Some("chorus-guest".into()),
+        },
+        sign_in_again: Some(std::time::Duration::from_secs(7 * 86_400)),
+        ..chorus_auth::oidc::OidcPolicy::default()
+    };
+    let idp = common::fake_idp_with_tokens().await;
+    let dir = tempfile::tempdir().unwrap();
+    let db = store(dir.path()).await;
+    let app = oidc_app(&idp, &db, dir.path(), policy).await;
+    let says =
+        |groups: &[&str]| Some(serde_json::json!({"sub": "sub-1", "preferred_username": "friend", "groups": groups}));
+
+    *idp.userinfo.lock().unwrap() = says(&["others"]);
+    log_in(&app, &idp, None, "friend").await;
+    let new = row(&db, "friend").await;
+    assert!(new.user.standing.is_guest() && new.says.guest.is_none(), "in neither group: the safe side");
+
+    // An app of theirs, and a song waiting in their player.
+    let mut tx = db.write().await.unwrap();
+    let k = DeviceKind::ChorusApp;
+    let phone = tx.create_device(new.user.id, "phone", k, k.default_scopes(), false).await.unwrap();
+    let (key, h) = new_api_key().unwrap();
+    tx.add_api_key(phone, &h).await.unwrap();
+    tx.commit().await.unwrap();
+    let library = async || {
+        let r = Request::get("/api/library/release-groups")
+            .header(header::AUTHORIZATION, format!("Bearer {}", key.expose()));
+        call(&app, r.body(Body::empty()).unwrap()).await.0
+    };
+    assert_eq!(library().await, StatusCode::FORBIDDEN);
+
+    *idp.userinfo.lock().unwrap() = says(&["chorus-member"]);
+    log_in(&app, &idp, None, "friend").await;
+    let member = row(&db, "friend").await;
+    assert!(!member.user.standing.is_guest() && member.says.guest == Some(false));
+    assert_eq!(library().await, StatusCode::OK, "the same app, without signing in again");
+    // Nobody names the groups: nothing changes.
+    *idp.userinfo.lock().unwrap() = None;
+    log_in(&app, &idp, None, "friend").await;
+    assert!(!row(&db, "friend").await.user.standing.is_guest());
+
+    *idp.userinfo.lock().unwrap() = says(&["chorus-guest", "chorus-member"]);
+    log_in(&app, &idp, None, "friend").await;
+    let guest = row(&db, "friend").await;
+    assert!(guest.user.standing.is_guest() && guest.says.guest == Some(true), "guest counts more than member");
+    assert_eq!(library().await, StatusCode::FORBIDDEN, "the app follows at once");
+
+    // Not seen for too long: the app waits, and goes on after the next login.
+    let mut tx = db.write().await.unwrap();
+    assert_eq!(tx.pause_unseen(chorus_domain::time::UnixMs(i64::MAX)).await.unwrap(), [guest.user.id]);
+    tx.commit().await.unwrap();
+    assert_eq!(library().await, StatusCode::UNAUTHORIZED);
+    *idp.userinfo.lock().unwrap() = says(&["chorus-admin", "chorus-guest"]);
+    log_in(&app, &idp, None, "friend").await;
+    let admin = row(&db, "friend").await;
+    assert!(admin.user.is_admin && !admin.user.standing.is_guest() && !admin.paused, "admin wins");
+    assert_eq!(library().await, StatusCode::OK);
+}
+
+/// The proxy's groups are read at each request; who is a guest is stored, so that their apps follow.
+#[tokio::test]
+async fn the_proxys_groups_make_guests_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = store(dir.path()).await;
+    let mut tx = db.write().await.unwrap();
+    for name in ["friend", "keeper"] {
+        tx.create_user(&chorus_domain::user::UserName::parse(name).unwrap(), name == "keeper").await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let roles = RoleGroups {
+        admin: Some("chorus-admin".into()),
+        member: Some("chorus-member".into()),
+        guest: Some("chorus-guest".into()),
+    };
+    let trust = ProxyTrust { trusted_proxies: vec!["10.0.0.2".parse().unwrap()], roles };
+    let app = router(Arc::new(state(db.clone(), dir.path(), Deployment::ProxyHeader(trust), false)));
+    let library = async |user: &str, groups: &str| {
+        let r = Request::get("/api/library/release-groups").header("remote-user", user).header("remote-groups", groups);
+        call(&app, from_peer(r.body(Body::empty()).unwrap(), PROXY)).await.0
+    };
+    assert_eq!(library("friend", "others").await, StatusCode::OK, "here before, in no group: as they were");
+    assert_eq!(library("friend", "others,chorus-guest").await, StatusCode::FORBIDDEN);
+    assert!(row(&db, "friend").await.user.standing.is_guest(), "stored");
+    assert_eq!(library("friend", "others").await, StatusCode::FORBIDDEN, "stays so while no group says more");
+    assert_eq!(library("friend", "chorus-member").await, StatusCode::OK);
+    assert_eq!(library("keeper", "chorus-admin,chorus-guest").await, StatusCode::OK, "admin wins");
+    assert_eq!(library("keeper", "chorus-guest").await, StatusCode::FORBIDDEN);
+    let keeper = row(&db, "keeper").await;
+    assert!(!keeper.user.is_admin && keeper.user.standing.is_guest());
+}
+
 /// The first real login (2026-12-13) was refused: Authelia 4.39 keeps the username and groups
 /// out of the ID token. The userinfo endpoint fills them in.
 #[tokio::test]
 async fn an_id_token_without_a_profile_is_completed_from_userinfo() {
     let policy = chorus_auth::oidc::OidcPolicy {
         allowed_group: Some("admin".into()),
-        admin_group: Some("admin".into()),
+        roles: RoleGroups { admin: Some("admin".into()), ..RoleGroups::default() },
         link_existing: false,
+        sign_in_again: None,
     };
     let (to, db, _dir) = login_as(None, "", policy).await;
     assert_eq!(to, "/");

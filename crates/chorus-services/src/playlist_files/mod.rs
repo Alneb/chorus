@@ -7,6 +7,7 @@
 //! [`csv`] (Spotify's, by Exportify) and [`nsp`] (Navidrome's rules).
 
 mod csv;
+pub mod erase;
 pub mod import;
 pub mod jspf;
 mod links;

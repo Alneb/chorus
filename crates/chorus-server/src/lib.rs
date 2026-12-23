@@ -4,6 +4,7 @@
 //! MusicBrainz sweep ([`musicbrainz`], off by default), playlist files ([`playlists`]) and discovery's
 //! stream providers and extractor ([`discover`]). The binary (`main.rs`) parses the command line and starts things.
 
+pub mod account_cmd;
 pub mod admin_cmd;
 pub mod api_ports;
 pub mod config_file;

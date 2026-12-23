@@ -82,7 +82,7 @@ macro_rules! device_rows {
     ($from:tt $(, $arg:expr)* $(,)?) => {
         sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, (u.disabled_at IS NOT NULL OR u.paused_at IS NOT NULL) AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked"# + $from
             $(, $arg)*
@@ -275,7 +275,7 @@ impl Store {
         let r = device_rows!(
             r#"
                FROM api_key k JOIN device d ON d.id = k.device_id JOIN user u ON u.id = d.user_id
-               WHERE k.hash = ? AND d.revoked_at IS NULL AND u.disabled_at IS NULL"#,
+               WHERE k.hash = ? AND d.revoked_at IS NULL AND u.disabled_at IS NULL AND u.paused_at IS NULL"#,
             h
         )
         .fetch_optional(self.reader())
@@ -288,7 +288,7 @@ impl Store {
         let rows = device_rows!(
             r#"
                FROM device d JOIN user u ON u.id = d.user_id
-               WHERE u.name = ? COLLATE NOCASE AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL
+               WHERE u.name = ? COLLATE NOCASE AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL AND u.paused_at IS NULL
                ORDER BY d.id"#,
             user_name
         )

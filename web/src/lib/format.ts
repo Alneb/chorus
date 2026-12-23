@@ -71,15 +71,20 @@ export function source(from: string): string {
 /** The midnight a moment's day began with, here. */
 export const dayStart = (at: number): number => new Date(at).setHours(0, 0, 0, 0);
 
+/** "3 December", with the year when it isn't this one: a day to come, too. */
+export function date(at: number, now = Date.now()): string {
+  const d = new Date(at);
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  return d.toLocaleDateString("en", { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
 /** "Today", "Yesterday", "Thursday", "3 December". */
 export function day(at: number, now = Date.now()): string {
   const days = Math.round((dayStart(now) - dayStart(at)) / 86_400_000);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
-  const d = new Date(at);
-  if (days < 7) return d.toLocaleDateString("en", { weekday: "long" });
-  const sameYear = d.getFullYear() === new Date(now).getFullYear();
-  return d.toLocaleDateString("en", { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
+  if (days < 7) return new Date(at).toLocaleDateString("en", { weekday: "long" });
+  return date(at, now);
 }
 
 /** "Played 23 times, first on 4 May 2019, last yesterday". */

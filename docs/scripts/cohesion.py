@@ -259,6 +259,8 @@ def measure(paths: list[Path] | None = None) -> list[Report]:
         return [report(scan_file(p)) for p in paths]
     out = []
     for p in sorted((ROOT / "crates").glob("*/src/**/*.rs")):
+        if re.search(r"(^|_)tests?\.rs$", p.name):
+            continue  # tests in a file of their own
         scan = scan_file(p)
         if scan.lines >= MIN_FILE_LINES:
             out.append(report(scan))

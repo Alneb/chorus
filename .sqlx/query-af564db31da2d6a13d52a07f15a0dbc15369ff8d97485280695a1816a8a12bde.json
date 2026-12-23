@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes,\n                      d.legacy_login AS legacy, d.generation, d.created_at AS created,\n                      d.last_seen_at AS last_seen, d.revoked_at AS revoked\n               FROM device d JOIN user u ON u.id = d.user_id WHERE d.user_id = ? ORDER BY d.id",
+  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.guest, (u.disabled_at IS NOT NULL OR u.paused_at IS NOT NULL) AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes,\n                      d.legacy_login AS legacy, d.generation, d.created_at AS created,\n                      d.last_seen_at AS last_seen, d.revoked_at AS revoked\n               FROM device d JOIN user u ON u.id = d.user_id ORDER BY u.name, d.id",
   "describe": {
     "columns": [
       {
@@ -198,7 +198,7 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 0
     },
     "nullable": [
       false,
@@ -221,5 +221,5 @@
       true
     ]
   },
-  "hash": "8f5090644bb0d6f66fc0d837cbde41e5181c46dc7d27fe7447289a44182f7f8a"
+  "hash": "af564db31da2d6a13d52a07f15a0dbc15369ff8d97485280695a1816a8a12bde"
 }

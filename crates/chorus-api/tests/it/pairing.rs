@@ -15,6 +15,7 @@ use chorus_auth::device_flow::DeviceTokens;
 use chorus_auth::device_flow::test_idp::{ISSUER, jwks, mint};
 use chorus_auth::oidc::OidcPolicy;
 use chorus_auth::pairing::Timing;
+use chorus_auth::roles::RoleGroups;
 use chorus_auth::{hash_api_key, new_api_key};
 use chorus_domain::device::DeviceKind;
 use chorus_store::{SessionMethod, Store, StoreOptions};
@@ -227,7 +228,7 @@ async fn fast_polling_slows_down_and_starts_are_rate_limited() {
 async fn idp_device_flow_tokens_become_device_keys() {
     let idp = IdpDevice::ready(
         DeviceTokens::new(ISSUER, "chorus-tui", jwks()).unwrap(),
-        OidcPolicy { allowed_group: Some("music".into()), admin_group: None, link_existing: true },
+        OidcPolicy { allowed_group: Some("music".into()), link_existing: true, ..OidcPolicy::default() },
     );
     let e = env(DeviceLogin::new(None, Some(idp))).await;
     let (st, m) = send(&e.app, Request::get("/api/auth/methods").body(Body::empty()).unwrap()).await;
@@ -270,8 +271,12 @@ async fn idp_device_flow_tokens_become_device_keys() {
 #[tokio::test]
 async fn an_idp_device_login_learns_its_groups_from_userinfo() {
     let fake = common::fake_idp_with_tokens().await;
-    let policy =
-        OidcPolicy { allowed_group: Some("admin".into()), admin_group: Some("admin".into()), link_existing: true };
+    let policy = OidcPolicy {
+        allowed_group: Some("admin".into()),
+        roles: RoleGroups { admin: Some("admin".into()), ..RoleGroups::default() },
+        link_existing: true,
+        sign_in_again: None,
+    };
     let tokens = DeviceTokens::discover(&fake.issuer, "chorus-tui").await.unwrap();
     let e = env(DeviceLogin::new(None, Some(IdpDevice::ready(tokens, policy)))).await;
     let exchange = |sub: &str, access: Option<&str>| {
@@ -288,6 +293,26 @@ async fn an_idp_device_login_learns_its_groups_from_userinfo() {
     let (st, issued) = post(&e.app, path, None, &exchange("sub-1", Some("at"))).await;
     assert_eq!(st, StatusCode::OK, "{issued}");
     assert!(issued["scopes"].as_array().unwrap().iter().any(|s| s == "admin"), "{issued}");
+}
+
+/// A new person who signs in on an app first is a guest under a guest group, as in the browser.
+#[tokio::test]
+async fn an_idp_device_login_makes_a_new_person_a_guest() {
+    let roles = RoleGroups { member: Some("m".into()), guest: Some("g".into()), ..RoleGroups::default() };
+    let policy = OidcPolicy { roles, ..OidcPolicy::default() };
+    let idp = IdpDevice::ready(DeviceTokens::new(ISSUER, "chorus-tui", jwks()).unwrap(), policy);
+    let e = env(DeviceLogin::new(None, Some(idp))).await;
+    for (sub, name, groups, sees) in
+        [("s-1", "friend", &[][..], StatusCode::FORBIDDEN), ("s-2", "sister", &["m"][..], StatusCode::OK)]
+    {
+        let body = json!({"id_token": mint("chorus-tui", sub, name, groups, chrono::Utc::now()),
+            "device_name": "tui", "kind": "chorus_app"});
+        let (st, issued) = post(&e.app, "/api/auth/oidc/device-exchange", None, &body).await;
+        assert_eq!(st, StatusCode::OK, "{issued}");
+        let key = format!("Bearer {}", issued["api_key"].as_str().unwrap());
+        let list = Request::get("/api/library/release-groups").header(header::AUTHORIZATION, key);
+        assert_eq!(send(&e.app, list.body(Body::empty()).unwrap()).await.0, sees, "{name}");
+    }
 }
 
 /// Start a pairing from TCP peer `peer` with these `X-Forwarded-For` lines; the started body.

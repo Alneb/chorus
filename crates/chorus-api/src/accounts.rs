@@ -29,8 +29,8 @@ use chorus_domain::time::UnixMs;
 use chorus_domain::user::UserName;
 use chorus_services::model::{DeviceRow, UserRow};
 use chorus_wire::accounts::{
-    AppPassword, ChangePassword, DeviceAdmin, DeviceDto, DeviceStreamQuality, DisabledDto, LoggedOut, NewDevice,
-    NewUser, SetAdmin, SetDisabled, SetGuest, SetPassword, UserDto,
+    AppPassword, ChangePassword, DeviceAdmin, DeviceDto, DeviceStreamQuality, DisabledDto, LeavingDto, LoggedOut,
+    NewDevice, NewUser, SetAdmin, SetDisabled, SetGuest, SetPassword, UserDto,
 };
 use chorus_wire::login::NewDeviceKey;
 use tracing::{info, warn};
@@ -393,6 +393,10 @@ pub async fn users(State(state): State<Arc<ApiState>>, _: Authed<AdminScope>) ->
                 has_password: s.has_password,
                 devices: s.live_devices,
                 created_at: UnixMs(s.created_ms),
+                erase_at: s.erase_at,
+                admin_by_group: s.says.admin,
+                guest_by_group: s.says.guest,
+                signs_in_again: s.paused,
             })
             .collect(),
     ))
@@ -432,6 +436,10 @@ pub async fn create_user(
         has_password: phc.is_some(),
         devices: 0,
         created_at: UnixMs(crate::now_ms()),
+        erase_at: None,
+        admin_by_group: None,
+        guest_by_group: None,
+        signs_in_again: false,
     };
     Ok((StatusCode::CREATED, Json(dto)))
 }
@@ -548,6 +556,56 @@ pub async fn set_disabled(
     info!(admin = %auth.principal.user().name, user = %user.name, disabled = body.disabled,
         sessions = done.sessions, devices = done.devices, "user disabled flag changed");
     Ok(Json(DisabledDto { disabled: body.disabled, sessions_ended: done.sessions, devices_revoked: done.devices }))
+}
+
+/// Delete an account. At once: every sign-in refused, sessions ended, devices revoked, nothing more sent to its
+/// scrobble accounts. After 30 days all that is its own is erased, those accounts' keys too; shared playlists go
+/// to somebody who is in them. Nothing is deleted at ListenBrainz or Last.fm. Until then
+/// `POST /api/admin/users/{user}/restore` brings it back. Not yourself, and never the last enabled admin.
+#[utoipa::path(delete, operation_id = "admin_delete_user", path = "/api/admin/users/{user}", tag = "admin",
+    params(("user" = UserUid, Path, description = "the user")),
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = LeavingDto), (status = 400, body = ErrorBody, description = "yourself, or the last admin"),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn delete_user(
+    State(state): State<Arc<ApiState>>,
+    auth: Authed<AdminScope>,
+    Path(uid): Path<UserUid>,
+) -> Result<Json<LeavingDto>, ApiError> {
+    let user = named(&state, uid).await?;
+    if user.id == auth.principal.user().id {
+        return Err(ApiError::Invalid("you can't delete yourself".into()));
+    }
+    let leaving = state.svc().accounts().start_leaving(user.id).await.map_err(service_err)?;
+    let leaving = leaving.ok_or(ApiError::NotFound("user"))?;
+    // Open event sockets of the user's sessions and devices close at once.
+    state.logouts.send_modify(|n| *n += 1);
+    info!(admin = %auth.principal.user().name, user = %user.name, erase_at = leaving.erase_at.0, "account deleted; erased later");
+    Ok(Json(LeavingDto {
+        erase_at: leaving.erase_at,
+        sessions_ended: leaving.ended.sessions,
+        devices_revoked: leaving.ended.devices,
+    }))
+}
+
+/// Bring a deleted account back, with all that is its own: it signs in again (its devices pair again), and what
+/// waited for its scrobble accounts is sent. One that was disabled before it was deleted stays disabled.
+#[utoipa::path(post, operation_id = "admin_restore_user", path = "/api/admin/users/{user}/restore", tag = "admin",
+    params(("user" = UserUid, Path, description = "the user")),
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 204), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "the account isn't deleted")))]
+pub async fn restore_user(
+    State(state): State<Arc<ApiState>>,
+    auth: Authed<AdminScope>,
+    Path(uid): Path<UserUid>,
+) -> Result<StatusCode, ApiError> {
+    let user = named(&state, uid).await?;
+    if !state.svc().accounts().stop_leaving(user.id).await.map_err(service_err)? {
+        return Err(ApiError::Conflict("this account isn't deleted".into()));
+    }
+    info!(admin = %auth.principal.user().name, user = %user.name, "a deleted account was brought back");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Every user's devices.

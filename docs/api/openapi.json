@@ -1802,6 +1802,84 @@
         ]
       }
     },
+    "/api/admin/users/{user}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Delete an account. At once: every sign-in refused, sessions ended, devices revoked, nothing more sent to its\nscrobble accounts. After 30 days all that is its own is erased, those accounts' keys too; shared playlists go\nto somebody who is in them. Nothing is deleted at ListenBrainz or Last.fm. Until then\n`POST /api/admin/users/{user}/restore` brings it back. Not yourself, and never the last enabled admin.",
+        "operationId": "admin_delete_user",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "description": "the user",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UserUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeavingDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "yourself, or the last admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/users/{user}/admin": {
       "put": {
         "tags": [
@@ -2246,6 +2324,76 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/users/{user}/restore": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Bring a deleted account back, with all that is its own: it signs in again (its devices pair again), and what\nwaited for its scrobble accounts is sent. One that was disabled before it was deleted stays disabled.",
+        "operationId": "admin_restore_user",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "description": "the user",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UserUid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the account isn't deleted",
             "content": {
               "application/json": {
                 "schema": {
@@ -22835,6 +22983,30 @@
         ],
         "description": "A ListenBrainz-protocol user token (listenbrainz.org/settings, or the server's own page).\nChecked with the server before it is saved."
       },
+      "LeavingDto": {
+        "type": "object",
+        "description": "A deleted account: when it is erased, and what ended at once.",
+        "required": [
+          "erase_at",
+          "sessions_ended",
+          "devices_revoked"
+        ],
+        "properties": {
+          "devices_revoked": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "erase_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "sessions_ended": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "Level": {
         "type": "object",
         "description": "Hundredths of a unit: whole numbers compare and round-trip exactly.",
@@ -33567,6 +33739,13 @@
           "admin": {
             "type": "boolean"
           },
+          "admin_by_group": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Their groups at the identity provider decided `admin` at the last sign-in, and do so again at the next:\nwhat is set here lasts until then. `null`: no group decides it."
+          },
           "created_at": {
             "$ref": "#/components/schemas/UnixMs"
           },
@@ -33584,9 +33763,27 @@
             "type": "boolean",
             "description": "An admin disabled the account: no sign-in works; the data is kept."
           },
+          "erase_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "An admin deleted the account (it is `disabled`, too): from this moment on all of it is erased. Until\nthen it can be brought back."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "guest": {
             "type": "boolean",
             "description": "Streams and keeps lists of its own, and never sees the library."
+          },
+          "guest_by_group": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The same for `guest`."
           },
           "has_password": {
             "type": "boolean",
@@ -33597,6 +33794,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "signs_in_again": {
+            "type": "boolean",
+            "description": "They haven't signed in at the identity provider for longer than this server allows: their apps are\nrefused until they do."
           }
         }
       },

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation, u.created_at,\n                      u.password_hash IS NOT NULL AS \"has_password!: bool\",\n                      (SELECT COUNT(*) FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS \"live!: i64\"\n               FROM user u ORDER BY u.name",
+  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.guest, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation, u.created_at,\n                      u.erase_at, u.said_admin AS \"said_admin: bool\", u.said_guest AS \"said_guest: bool\", u.paused_at IS NOT NULL AS \"paused!: bool\",\n                      u.password_hash IS NOT NULL AS \"has_password!: bool\",\n                      (SELECT COUNT(*) FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS \"live!: i64\"\n               FROM user u ORDER BY u.name",
   "describe": {
     "columns": [
       {
@@ -98,14 +98,53 @@
         }
       },
       {
-        "name": "has_password!: bool",
+        "name": "erase_at",
         "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "erase_at"
+          }
+        }
+      },
+      {
+        "name": "said_admin: bool",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "said_admin"
+          }
+        }
+      },
+      {
+        "name": "said_guest: bool",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "said_guest"
+          }
+        }
+      },
+      {
+        "name": "paused!: bool",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "has_password!: bool",
+        "ordinal": 13,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
         "name": "live!: i64",
-        "ordinal": 10,
+        "ordinal": 14,
         "type_info": "Integer",
         "origin": "Expression"
       }
@@ -123,9 +162,13 @@
       false,
       false,
       false,
+      true,
+      true,
+      true,
+      false,
       false,
       false
     ]
   },
-  "hash": "0492172e801c891f7a9da76e925a30ab24d6a6e01e5486f525a1fa4b5b0fd4a8"
+  "hash": "ce51572eb1f2931108e48ba8fad5898b0a41bab08c7672568f3104334c454a31"
 }

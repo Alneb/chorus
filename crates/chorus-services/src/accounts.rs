@@ -5,15 +5,18 @@
 
 use std::net::IpAddr;
 
-use chorus_auth::oidc::{Identity, OidcError, OidcPolicy, resolve_user};
+use chorus_auth::oidc::{Identity, OidcError, OidcPolicy, Resolved, resolve_user};
 use chorus_auth::password::{LoginRefusal, PasswordLogins};
 use chorus_auth::{AuthError, NewDevice, device_for_api_key, register_device};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::entity::{Device, User};
 use chorus_domain::id::{DeviceId, Id, Uid};
 use chorus_domain::quality::StreamQuality;
+use chorus_domain::time::UnixMs;
 use chorus_domain::user::UserName;
-use chorus_store::{DeviceRow, Disabled, PasswordRow, Seen, SessionMethod, SessionRow, UserRow, UserSummary};
+use chorus_store::{
+    DeviceRow, Disabled, Followed, Leaving, PasswordRow, Says, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
+};
 
 use crate::error::Result;
 use crate::services::{area, pass, write};
@@ -57,9 +60,21 @@ impl Accounts<'_> {
         register_device(self.store, user, name, kind).await
     }
 
-    /// The user an IdP identity maps to, under `policy` (linking or creating as it allows).
-    pub async fn resolve_oidc_user(&self, policy: &OidcPolicy, identity: &Identity) -> Result<UserRow, OidcError> {
+    /// The user an IdP identity maps to, under `policy` (linking or creating as it allows), with the rights
+    /// their groups say.
+    pub async fn resolve_oidc_user(&self, policy: &OidcPolicy, identity: &Identity) -> Result<Resolved, OidcError> {
         resolve_user(self.store, policy, identity).await
+    }
+
+    /// Give a user the rights their groups say, as the proxy named them; `None` if there is no such user.
+    pub async fn follow_groups(&self, user: Id<User>, says: Says) -> Result<Option<Followed>> {
+        write(self.store, async |tx| tx.follow_groups(user, Some(says), false).await).await
+    }
+
+    /// End the sessions of whom the identity provider let in at `before` or earlier; their apps wait until they
+    /// sign in again.
+    pub async fn pause_unseen(&self, before: UnixMs) -> Result<Vec<Id<User>>> {
+        write(self.store, async |tx| tx.pause_unseen(before).await).await
     }
 
     /// Check a username and password (rate limited per username and peer by `logins`).
@@ -118,6 +133,16 @@ impl Accounts<'_> {
     /// Disable (sessions ended, devices revoked) or enable a user; `None` if there is none.
     pub async fn set_disabled(&self, user: Id<User>, disabled: bool) -> Result<Option<Disabled>> {
         write(self.store, async |tx| tx.set_disabled(user, disabled).await).await
+    }
+
+    /// Delete an account: off now, erased in 30 days; `None` if there is no such user.
+    pub async fn start_leaving(&self, user: Id<User>) -> Result<Option<Leaving>> {
+        write(self.store, async |tx| tx.start_leaving(user).await).await
+    }
+
+    /// Bring a deleted account back as it was; `false` if it wasn't leaving.
+    pub async fn stop_leaving(&self, user: Id<User>) -> Result<bool> {
+        write(self.store, async |tx| tx.stop_leaving(user).await).await
     }
 
     /// The device `user`'s browser plays count under, made with the first one.

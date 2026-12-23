@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT o.listen_id AS \"id!: i64\", o.account_id, o.state, o.attempts, o.next_at, o.last_error, o.reason,\n                      o.updated_at, l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number,\n                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, l.page, l.service, a.generation\n               FROM outbox o JOIN listen l ON l.id = o.listen_id JOIN scrobble_account a ON a.id = o.account_id\n               WHERE a.protocol = ?1 AND a.enabled = 1 AND o.state = 'pending' AND o.next_at <= ?2\n                 AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = o.listen_id AND k.account_id = o.account_id)\n               ORDER BY l.listened_at, l.id LIMIT ?3",
+  "query": "SELECT o.listen_id AS \"id!: i64\", o.account_id, o.state, o.attempts, o.next_at, o.last_error, o.reason,\n                      o.updated_at, l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number,\n                      l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, l.page, l.service, a.generation\n               FROM outbox o JOIN listen l ON l.id = o.listen_id JOIN scrobble_account a ON a.id = o.account_id\n                    JOIN user u ON u.id = a.user_id AND u.disabled_at IS NULL\n               WHERE a.protocol = ?1 AND a.enabled = 1 AND o.state = 'pending' AND o.next_at <= ?2\n                 AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = o.listen_id AND k.account_id = o.account_id)\n               ORDER BY l.listened_at, l.id LIMIT ?3",
   "describe": {
     "columns": [
       {
@@ -298,5 +298,5 @@
       false
     ]
   },
-  "hash": "630bfcd639a4f38a46600967314ca39f9ccab76796ac17013dd60484a73c7140"
+  "hash": "ac749d8644094608299d185376d3ed39217bda16b5cc7e65afc8c285421070c2"
 }

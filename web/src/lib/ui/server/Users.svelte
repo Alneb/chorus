@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, type Schemas } from "../../api/client";
   import { must, mustBeDone } from "../../data";
-  import { count, day } from "../../format";
+  import { count, date, day } from "../../format";
   import { notices } from "../../notices.svelte";
   import { ask } from "../ask.svelte";
   import Icon from "../Icon.svelte";
@@ -48,10 +48,32 @@
   }
 
   async function disable(u: User): Promise<void> {
-    const text = "They are signed out everywhere and their apps must be set up again. Their playlists and history stay.";
+    const text = "They are signed out everywhere and their apps must be set up again. Nothing is sent to their ListenBrainz or Last.fm. Their playlists and history stay.";
     if (!u.disabled && !(await ask.sure({ title: `Lock ${u.name} out?`, text, action: "Lock out" }))) return;
     must(await api.PUT("/api/admin/users/{user}/disabled", { ...at(u), body: { disabled: !u.disabled } }));
     await load();
+  }
+
+  /** An account that is deleted stays this long, and can be brought back (`LEAVING_FOR_MS`, chorus-store). */
+  const LEAVING_FOR = 30 * 86_400_000;
+
+  async function remove(u: User): Promise<void> {
+    const text = [
+      `Now: ${u.name} is signed out everywhere and can’t sign in, and nothing more is sent to their ListenBrainz or Last.fm.`,
+      `On ${date(Date.now() + LEAVING_FOR)}: their playlists, loves, history and settings are erased, and the keys to those services. A playlist they share goes to somebody in it.`,
+      "Until then you can bring them back. What they already sent to ListenBrainz or Last.fm stays there.",
+    ].join("\n\n");
+    if (!(await ask.sure({ title: `Delete ${u.name}’s account?`, text, action: "Delete the account" }))) return;
+    const { erase_at } = must(await api.DELETE("/api/admin/users/{user}", at(u)));
+    notices.say(`${u.name}’s account is off. It is erased on ${date(erase_at)}.`);
+    await load();
+  }
+
+  async function restore(u: User): Promise<void> {
+    mustBeDone(await api.POST("/api/admin/users/{user}/restore", at(u)));
+    await load();
+    const locked = users.find((x) => x.id === u.id)?.disabled === true;
+    notices.say(locked ? `${u.name} is back, and still locked out as before` : `${u.name} is back. Their apps must be set up again.`);
   }
 
   async function signOut(u: User): Promise<void> {
@@ -59,21 +81,30 @@
     notices.say(`Signed ${u.name} out of ${count(sessions, "browser")}`);
   }
 
-  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.guest === true ? "guest, without the library" : u.curator ? "may tidy the library" : "listener", count(u.devices, "app"), u.has_password ? "" : "no password", `since ${day(u.created_at)}`].filter((x) => x !== "").join(" · ");
+  /** Said where a right is switched that a group at the sign-in service gives or takes. */
+  const BY_GROUP = "A group at your sign-in service decides this, and decides it again at their next sign-in. Change the group there to make it last.";
+
+  const role = (u: User): string => [u.disabled ? "locked out" : u.admin ? "administrator" : u.guest === true ? "guest, without the library" : u.curator ? "may tidy the library" : "listener", count(u.devices, "app"), typeof (u.admin ? u.admin_by_group : u.guest_by_group) === "boolean" ? "by their group at the sign-in service" : "", u.signs_in_again === true ? "their apps wait until they sign in again" : "", u.has_password ? "" : "no password", `since ${day(u.created_at)}`].filter((x) => x !== "").join(" · ");
 
   async function setGuest(u: User): Promise<void> {
     const on = u.guest !== true;
     const text = on
       ? `${GUEST_CAN} ${GUEST_CANNOT} What waits in their player is taken out. ${GUEST_COSTS}`
       : "They will see and play the whole library, like everybody who isn’t a guest.";
-    if (!(await ask.sure({ title: on ? `Make ${u.name} a guest?` : `Open the library to ${u.name}?`, text, action: on ? "Make them a guest" : "Open the library" }))) return;
+    const lasts = typeof u.guest_by_group === "boolean" ? `\n\n${BY_GROUP}` : "";
+    if (!(await ask.sure({ title: on ? `Make ${u.name} a guest?` : `Open the library to ${u.name}?`, text: text + lasts, action: on ? "Make them a guest" : "Open the library" }))) return;
     mustBeDone(await api.PUT("/api/admin/users/{user}/guest", { ...at(u), body: { guest: on } }));
     await load();
   }
 
   async function setAdmin(u: User): Promise<void> {
-    const text = "They can change everything here: people and their passwords, the music folders, every setting. They can also take this away from you.";
-    if (!u.admin && !(await ask.sure({ title: `Make ${u.name} an administrator?`, text, action: "Make administrator" }))) return;
+    const byGroup = typeof u.admin_by_group === "boolean";
+    const title = u.admin ? `Should ${u.name} no longer be an administrator?` : `Make ${u.name} an administrator?`;
+    const text = [
+      ...(u.admin ? [] : ["They can change everything here: people and their passwords, the music folders, every setting. They can also take this away from you."]),
+      ...(byGroup ? [BY_GROUP] : []),
+    ].join("\n\n");
+    if (text !== "" && !(await ask.sure({ title, text, action: byGroup ? "Change it until then" : "Make administrator" }))) return;
     mustBeDone(await api.PUT("/api/admin/users/{user}/admin", { ...at(u), body: { admin: !u.admin } }));
     await load();
   }
@@ -90,6 +121,7 @@
         ...(u.guest === true ? [] : [{ label: u.admin ? "No longer an administrator" : "Make administrator…", act: () => { notices.attempt(setAdmin(u)); } }]),
         { label: "Sign out of every browser", act: () => { notices.attempt(signOut(u)); } },
         { label: u.disabled ? "Let in again" : "Lock out…", act: () => { notices.attempt(disable(u)); } },
+        { label: "Delete the account…", act: () => { notices.attempt(remove(u)); } },
       ]),
     ]);
   }
@@ -101,8 +133,13 @@
     <ul>
       {#each users as u (u.id)}
         <li>
-          <span class="what"><b class="cut">{u.name}</b><small>{role(u)}</small></span>
-          <button type="button" class="round" aria-label="More about {u.name}" onclick={(e) => { more(e, u); }}><Icon name="more" /></button>
+          {#if typeof u.erase_at === "number"}
+            <span class="what"><b class="cut">{u.name}</b><small>deleted · can’t sign in · everything of theirs is erased on {date(u.erase_at)}</small></span>
+            <button type="button" class="quiet small" onclick={() => { notices.attempt(restore(u)); }}>Bring back</button>
+          {:else}
+            <span class="what"><b class="cut">{u.name}</b><small>{role(u)}</small></span>
+            <button type="button" class="round" aria-label="More about {u.name}" onclick={(e) => { more(e, u); }}><Icon name="more" /></button>
+          {/if}
           {#if changing === u.id}
             <form onsubmit={(e) => { notices.attempt(setPassword(e, u)); }}>
               <input class="field" type="password" aria-label="New password for {u.name}" placeholder="New password" autocomplete="new-password" bind:value={next} />

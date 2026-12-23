@@ -203,7 +203,7 @@ impl WriteTx {
     /// Claim up to `limit` deliveries to accounts speaking `sink` that are due at `now`, oldest
     /// listen first, and push their `next_at` out by `lease_ms`, so a worker that dies mid-send
     /// leaves them to be retried after the lease. A listen the account has acknowledged is never
-    /// claimed, nor one for a switched-off account (it waits, pending, until it is on again).
+    /// claimed, nor one for a switched-off account or a disabled user's (it waits, pending, until they are on again).
     pub async fn claim_due(&mut self, sink: Sink, now: UnixMs, limit: u32, lease_ms: i64) -> Result<Vec<Claimed>> {
         let (s, t, lim) = (sink.as_str(), now.0, i64::from(limit));
         let rows = sqlx::query!(
@@ -211,6 +211,7 @@ impl WriteTx {
                       o.updated_at, l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number,
                       l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client, l.page, l.service, a.generation
                FROM outbox o JOIN listen l ON l.id = o.listen_id JOIN scrobble_account a ON a.id = o.account_id
+                    JOIN user u ON u.id = a.user_id AND u.disabled_at IS NULL
                WHERE a.protocol = ?1 AND a.enabled = 1 AND o.state = 'pending' AND o.next_at <= ?2
                  AND NOT EXISTS (SELECT 1 FROM sink_ack k WHERE k.listen_id = o.listen_id AND k.account_id = o.account_id)
                ORDER BY l.listened_at, l.id LIMIT ?3"#,

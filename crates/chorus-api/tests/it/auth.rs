@@ -7,6 +7,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use chorus_api::mode::{Deployment, ProxyTrust};
 use chorus_api::router;
+use chorus_auth::roles::RoleGroups;
 use chorus_auth::{hash_api_key, new_api_key};
 use chorus_domain::device::DeviceKind;
 use chorus_store::{Store, StoreOptions};
@@ -105,7 +106,10 @@ async fn proxy_header_mode_trusts_only_its_proxy() {
     tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
     let proxy: std::net::SocketAddr = "10.0.0.2:51000".parse().unwrap();
-    let trust = ProxyTrust { trusted_proxies: vec![proxy.ip()], admin_group: Some("admins".into()) };
+    let trust = ProxyTrust {
+        trusted_proxies: vec![proxy.ip()],
+        roles: RoleGroups { admin: Some("admins".into()), ..RoleGroups::default() },
+    };
     let app = router(Arc::new(state(store, dir.path(), Deployment::ProxyHeader(trust), true)));
 
     let req = |peer: std::net::SocketAddr, user: &str| {

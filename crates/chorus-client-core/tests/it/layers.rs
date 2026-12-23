@@ -47,6 +47,8 @@ const EXEMPT: &[(&str, &str)] = &[
     ("admin_set_guest", "admin is browser-only"),
     ("set_curator", "admin is browser-only"),
     ("admin_set_disabled", "admin is browser-only"),
+    ("admin_delete_user", "admin is browser-only"),
+    ("admin_restore_user", "admin is browser-only"),
     ("admin_logout_user", "admin is browser-only"),
     ("admin_set_password", "admin is browser-only"),
     // A person's own account actions take a browser session, never a device key (a stolen
