@@ -214,20 +214,41 @@ private fun Ordered(list: Place.Playlist, page: Page, now: Sorting) {
 
 /** The song that stands at `i` on this page. */
 @Composable
-private fun PageSong(place: Place, page: Page, i: Int, song: Song, playing: Boolean) {
+fun PageSong(place: Place, page: Page, i: Int, song: Song, playing: Boolean) {
   val model = LocalModel.current
+  val menus = LocalMenus.current
   val album = place is Place.Album || place is Place.Edition
+  val guess = place is Place.Playlist && i.toUInt() in page.guesses
+  // Which song it is, is for who may change the list to say.
+  val doubt = page.entries.getOrNull(i)?.takeIf { guess }?.let { entry -> { which(model, menus, (place as Place.Playlist).id, entry) } }
   SongLine(
     song, playing, { model.play(place, At(i.toUInt(), song.id), false) },
     number = album,
     under = when {
       album && song.artist == page.by -> ""
       place is Place.Artist -> song.album
+      guess -> "Best guess · ${song.artist}"
       else -> song.artist
     },
+    doubt = doubt,
     more = if (place is Place.Playlist) listOfNotNull(
+      doubt?.let { Choice(Glyph.SEARCH, "Is this the song?", act = it) },
       page.entries.getOrNull(i)?.let { entry -> Choice(Glyph.CLOSE, "Remove from this playlist", group = Group.LAST) { model.takeOut(place.id, entry, song.title) } },
     ) else emptyList(),
+  )
+}
+
+/** Say which song a best guess is: the guess itself, or another it was chosen from. */
+private fun which(model: Model, menus: MenuHost, list: String, entry: String) = model.attempt {
+  val offers = model.core.guessOffers(list, entry)
+  fun take(o: Listed) = model.then({ model.core.pickEntry(list, entry, o.play) }) { model.said.value = "“${o.title}” it is" }
+  if (offers.isEmpty()) model.said.value = "This song was found meanwhile."
+  else menus.open(
+    "Is this the song?", "${offers[0].title} · ${offers[0].artist}", offers[0].cover,
+    offers.mapIndexed { i, o ->
+      if (i == 0) Choice(Glyph.CHECK, "Yes, it’s right") { take(o) }
+      else Choice(Glyph.RING, listOf(o.title, o.artist, clock(o.durationMs.toLong())).filter { it != "" }.joinToString(" · ")) { take(o) }
+    },
   )
 }
 
@@ -296,7 +317,8 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
   if (list != null && member) add(Choice(Glyph.HEART, "Love every song", group = Group.LIBRARY) { model.lovePlaylist(list.id) })
   page.byId?.takeIf { place is Place.Album || place is Place.Composer }?.let { id -> add(Choice(Glyph.ARTISTS, "Go to the artist", group = Group.GO) { nav.open(Place.Artist(id)) }) }
   if (list != null) {
-    if (page.gaps.isNotEmpty()) add(Choice(Glyph.SEARCH, "Songs not found (${page.gaps.size})", group = Group.GO) { nav.go(Screen.Aside(Side.UNKNOWN, list.id)) })
+    val check = page.gaps.size + page.guesses.size
+    if (check > 0) add(Choice(Glyph.SEARCH, "Songs to check ($check)", group = Group.GO) { nav.go(Screen.Aside(Side.UNKNOWN, list.id)) })
     if (!page.smart) {
       add(Choice(Glyph.HISTORY, "Changes", group = Group.GO) { nav.go(Screen.Aside(Side.CHANGES, list.id)) })
     }

@@ -205,7 +205,9 @@ pub struct Page {
     pub here: u32,
     /// A playlist's: each song's entry, for taking it out; empty where that isn't allowed.
     pub entries: Vec<String>,
-    /// A playlist's: the songs nobody could tell, in order.
+    /// A playlist's: which of `songs` are only the best guess, by their place ([`crate::app::Chorus::guess_offers`]).
+    pub guesses: Vec<u32>,
+    /// A playlist's: the songs nothing plays, in order.
     pub gaps: Vec<Gap>,
     /// A playlist's: the order it is shown and played in ([`crate::app::Chorus::playlist_ways`]).
     pub order: Option<Sorting>,

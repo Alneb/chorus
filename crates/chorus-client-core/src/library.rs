@@ -132,7 +132,12 @@ impl Library {
         let mut c = Self::build(&groups, &editions, &artists);
         c.likes = likes(mirror).await?;
         c.marks = marks(mirror).await?;
-        (c.playlists, c.folders) = lists::playlists(mirror, &c.by_recording).await?;
+        let came;
+        (c.playlists, c.folders, came) = lists::playlists(mirror, &c.by_recording).await?;
+        // A best guess may be a song the library has no album of.
+        for t in &came {
+            c.note(t);
+        }
         Ok(c)
     }
 

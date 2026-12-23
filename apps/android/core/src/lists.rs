@@ -4,12 +4,14 @@
 use std::sync::Arc;
 
 use chorus_client_core::format::plural;
+use chorus_client_core::reads::Reads as _;
 use chorus_domain::id::{PlaylistEntryUid, PlaylistUid};
 use chorus_domain::playlist::Role;
 use chorus_wire::playlists::{CopyPlaylist, EntryLookup, PlaylistEditDto, PlaylistEditOp};
+use chorus_wire::song::SongIs;
 
 use crate::app::Chorus;
-use crate::beyond::{Listed, offered};
+use crate::beyond::{Listed, offered, placed};
 use crate::live::Live;
 use crate::views::Trouble;
 
@@ -171,6 +173,25 @@ impl Chorus {
                 EntryLookup::NoName => nothing("Without a title and an artist it can’t be looked for."),
                 EntryLookup::NoResult => nothing("No streaming service has it."),
                 EntryLookup::NoProvider => nothing("The streaming services don’t answer. Try again later."),
+            })
+        })
+        .await
+    }
+
+    /// What the best guess of an entry was chosen from, the guess itself first: a person says which it is
+    /// ([`Self::pick_entry`]). Empty when it is no guess any more.
+    pub async fn guess_offers(self: Arc<Self>, playlist: String, entry: String) -> Result<Vec<Listed>, Trouble> {
+        let (live, id) = self.playlist(&playlist)?;
+        let entry: PlaylistEntryUid = entry.parse().map_err(Trouble::of)?;
+        self.on_core(async move {
+            let list = live.session.client.reads().playlist(id).await.map_err(Trouble::of)?;
+            Ok(match list.entries.into_iter().find(|e| e.id == entry).map(|e| e.song) {
+                Some(SongIs::Guess { track, others }) => {
+                    let guess = placed(&live, *track);
+                    // The rows begin with the one the guess is.
+                    std::iter::once(guess).chain(others.iter().skip(1).filter_map(offered)).collect()
+                }
+                _ => Vec::new(),
             })
         })
         .await

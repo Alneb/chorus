@@ -683,12 +683,14 @@ pub mod tests {
             tracks: vec![n(1), n(9), n(2), n(1)],
             places: vec![n(21), n(22), n(23), n(24)],
             added: Vec::new(),
+            guesses: HashSet::from([n(23)]),
             gaps: vec![library::Gap {
                 entry: n(25),
                 title: "Lost".into(),
                 artist: String::new(),
                 after: 2,
                 lookup: Some(chorus_domain::link::StreamLookup::NoResult),
+                gone: false,
             }],
             entries: 5,
             editable,
@@ -706,6 +708,7 @@ pub mod tests {
         assert_eq!(own.songs.len(), 3);
         assert_eq!(own.entries, [21, 23, 24].map(|e| n::<()>(e).to_string()));
         assert!(own.mine && !shared.mine && shared.entries.is_empty());
+        assert_eq!((&own.guesses[..], &shared.guesses[..]), (&[1][..], &[1][..]), "its place among the songs shown");
         let lost = |p: &Page| p.gaps.iter().map(|g| (g.entry.is_some(), g.at)).collect::<Vec<_>>();
         assert_eq!(
             (lost(&own), lost(&shared)),
@@ -726,6 +729,7 @@ pub mod tests {
             tracks: vec![n(2)],
             places: vec![n(21)],
             added: Vec::new(),
+            guesses: HashSet::new(),
             gaps: Vec::new(),
             entries: 1,
             editable: true,
