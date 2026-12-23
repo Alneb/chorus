@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import org.chorus.android.Heard
 import uniffi.chorus.Again
 import uniffi.chorus.Chorus
@@ -215,6 +216,9 @@ private fun PlaysFrom(song: Song, p: Player) {
   }
 }
 
+/** A server that says nothing for this long isn't reached. */
+private const val ANSWERS_MS = 5_000L
+
 /** Why it doesn't sound yet, once that takes longer than a moment. */
 @Composable
 private fun Waiting(waiting: Boolean, song: String) {
@@ -224,7 +228,9 @@ private fun Waiting(waiting: Boolean, song: String) {
     says = null
     while (waiting) {
       delay(1_000)
-      says = try { core.loading(song) } catch (_: Trouble) { null }
+      // The server not answering is the reason itself: the song waits for the same connection.
+      val doing = withTimeoutOrNull(ANSWERS_MS) { try { Result.success(core.loading(song)) } catch (e: Trouble) { Result.failure(e) } }
+      says = if (doing?.isSuccess == true) doing.getOrNull() else "Waiting for a connection. It goes on by itself."
     }
   }
   says?.let { Text(it, style = Type.small, color = LocalColours.current.soft, maxLines = 2) }
