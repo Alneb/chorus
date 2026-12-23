@@ -221,6 +221,29 @@ fn halves(core: &str) -> Option<(&str, &str)> {
     )
 }
 
+/// The song's name where its title ends in the album's: "Harbour - Tide Hall Sessions Volume 1" on "The
+/// Tide Hall Sessions: Volumes 1 and 2". Every word behind the song has to be one of the album's, and two of
+/// them more than a number or an article. `None` for a title that ends otherwise, and for a title track.
+pub fn without_album(title: &Title, album: &str) -> Option<NameKey> {
+    let core = title.core();
+    let (song, behind) = match core.strip_suffix([')', ']']) {
+        Some(open) => open.rsplit_once(['(', '['])?,
+        None => core.rsplit_once(" - ")?,
+    };
+    // "Volume" and "Volumes" are one word here.
+    let words = |s: &str| -> Vec<String> {
+        let folded = fold(s);
+        let words = folded.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+        words.map(|w| if w.chars().count() > 3 { w.trim_end_matches('s') } else { w }.to_owned()).collect()
+    };
+    let (album, behind) = (words(album), words(behind));
+    let telling = behind.iter().filter(|w| w.chars().count() > 3 && !w.chars().all(char::is_numeric)).count();
+    let of_album = |words: &[String]| words.iter().all(|w| album.contains(w));
+    (telling > 1 && of_album(&behind) && !of_album(&words(song)))
+        .then(|| NameKey::text(&part_numbers(song.trim())))
+        .filter(|name| !name.is_empty())
+}
+
 /// The number a part is given in a title: "2", "II", "two", "dos".
 fn part_number(word: &str) -> Option<&'static str> {
     const PARTS: [&[&str]; 12] = [
@@ -708,6 +731,25 @@ mod tests {
             album_core("The Jordan Lake Sessions: Volumes 3 and 4", "Chris Thile"),
             "The Jordan Lake Sessions: Volumes 3 and 4"
         );
+    }
+
+    #[test]
+    fn an_albums_name_behind_a_song_is_not_the_songs() {
+        let less = |title: &str, album: &str| without_album(&Title::parse(title), album).map(NameKey::into_string);
+        let hall = "The Tide Hall Sessions: Volumes 1 and 2";
+        assert_eq!(less("Harbour - Tide Hall Sessions Volume 1", hall).as_deref(), Some("harbour"));
+        assert_eq!(less("Harbour (The Tide Hall Sessions Volume 2)", hall).as_deref(), Some("harbour"));
+        // Another volume, a part, one word, a title track, a plain title.
+        for (title, album) in [
+            ("Harbour - Tide Hall Sessions Volume 3", hall),
+            ("Harbour (Part 2)", "Harbour Part 2"),
+            ("Harbour - Sessions", hall),
+            ("Tide Hall (Sessions Volume 1)", hall),
+            ("Harbour", hall),
+            ("Suite - Harbour at Night", "Suite for Piano"),
+        ] {
+            assert_eq!(less(title, album), None, "{title}");
+        }
     }
 
     #[test]

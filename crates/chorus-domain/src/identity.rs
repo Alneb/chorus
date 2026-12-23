@@ -19,6 +19,9 @@
 //!    whose 1997 remaster runs 10 s longer, was listed twice);
 //!    So is one that stands at another song's place, within [`SAME_LENGTH_MS`]: a file made while only the
 //!    album's singles were out (owner, 2026-12-23: two songs at place 1);
+//!    So is one that a source wrote with the album's name behind it ("Harbour - Tide Hall Sessions Volume
+//!    1"), beside the plain title on that same album: within [`SAME_LENGTH_MS`] they are one, whatever their
+//!    numbers, as some sources count on from one disc to the next;
 //!    A plain title on an album and on that album in other takes ("Untrue" and "Untrue (Instrumentals)",
 //!    "(Remixes)", "(Acoustic)") → distinct, however equal the lengths;
 //!    The credits needn't name the same people: "Song (feat. B)" by A is "Song" by A and B (owner,
@@ -245,6 +248,9 @@ pub struct RecordingFacts<A = i64> {
     /// Who else plays, by the credit and the title.
     pub guests: Guests,
     pub title: Title,
+    /// The song's name alone, where its title ends in the name of an album it is on
+    /// ([`crate::title::without_album`]).
+    pub less_album: Option<NameKey>,
     pub duration_ms: Option<u64>,
     /// Where it stands on each release it appears on. Empty for a catalogue track: its album rowids are another
     /// id space, so "two tracks of one album" can't be told from them (and never applies to a
@@ -356,6 +362,14 @@ fn one_title<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<NameKey>
     (whole || (plain && within_length(a, b))).then_some(name)
 }
 
+/// On one release, and only one of the titles has that release's name behind the song.
+fn album_behind<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<NameKey> {
+    let name = a.less_album.as_ref().or(b.less_album.as_ref())?;
+    let called = |r: &RecordingFacts<A>| r.less_album.clone().unwrap_or_else(|| r.title.core_key());
+    let one = a.less_album.is_some() != b.less_album.is_some() && called(a) == called(b);
+    (one && together(&a.releases, &b.releases) != Together::Nowhere && within_length(a, b)).then(|| name.clone())
+}
+
 fn within_length<A>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> bool {
     delta(a.duration_ms, b.duration_ms).is_some_and(|d| d <= SAME_LENGTH_MS)
 }
@@ -390,7 +404,7 @@ fn credited<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Optio
 
 /// The same title core and version, by the same artists (rule 4).
 fn same_name<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> Option<(Evidence, Credited)> {
-    let name = one_title(a, b)?;
+    let name = one_title(a, b).or_else(|| album_behind(a, b))?;
     if !same_version(a, b) {
         return None;
     }
@@ -427,6 +441,7 @@ pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<
         return (Verdict::Distinct, Vec::new());
     }
     let (same_album, at_most) = match together(&a.releases, &b.releases) {
+        Together::Apart if album_behind(a, b).is_some() => (true, SAME_LENGTH_MS),
         Together::Apart => return (Verdict::Distinct, Vec::new()),
         Together::SamePlace => (true, SAME_PLACE_MS),
         Together::Unnumbered => (true, REVIEW_LENGTH_MS),

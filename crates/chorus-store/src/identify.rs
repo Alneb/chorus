@@ -23,7 +23,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use chorus_domain::curation::ReviewKind;
 use chorus_domain::guests::Guests;
 use chorus_domain::release::{PrimaryType, SecondaryType};
-use chorus_domain::title::{Title, album_key, is_self_titled, mentions_remaster};
+use chorus_domain::title::{Title, album_key, is_self_titled, mentions_remaster, without_album};
 use chorus_metadata::rules::{
     self as identity, AlbumSays, Evidence, GroupFacts, HeardOn, Placement, RecordingFacts, Verdict,
 };
@@ -208,6 +208,7 @@ pub(crate) async fn recording_candidates(
                 artists: ids(&r.artists),
                 lead: credit.first().map(|n| n.artist),
                 guests: Guests::of(&others, parsed.guests()),
+                less_album: albums.iter().find_map(|a| without_album(&parsed, a.title.as_deref()?)),
                 title: parsed,
                 duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
                 releases: albums
@@ -241,7 +242,7 @@ async fn recordings_judged(conn: &mut SqliteConnection) -> Result<Read<Recording
         for v in f.mbids.iter().chain(&f.linked) {
             buckets.entry(format!("mb\u{1f}{v}")).or_default().push(i);
         }
-        for name in f.title.names() {
+        for name in f.title.names().into_iter().chain(f.less_album.clone()) {
             buckets.entry(format!("text\u{1f}{:?}\u{1f}{name}", f.artists)).or_default().push(i);
             // One credit may name a guest another leaves out.
             if let Some(lead) = f.lead {

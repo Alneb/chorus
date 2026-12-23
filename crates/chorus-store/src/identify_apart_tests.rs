@@ -63,6 +63,25 @@ async fn two_tracks_of_one_album_never_merge_through_another_album() {
     assert_eq!(identify(&store).await.recordings_merged, 0);
 }
 
+/// A shop's files carry the album's name behind each song and count on over the discs.
+#[tokio::test]
+async fn a_shops_file_with_the_albums_name_behind_it_joins_the_albums_song() {
+    let (store, _dir) = store().await;
+    for (path, title, disc, track, ms) in [
+        ("Sync/KB/2-07.opus", "Harbour", 2, 7, 214_563),
+        ("Shop/KB/2-24.opus", "Harbour - Tide Hall Sessions Volume 2", 2, 24, 214_564),
+        ("Shop/KB/1-03.opus", "Harbour - Tide Hall Sessions Volume 1", 1, 3, 231_000),
+    ] {
+        let mut f = kate(path, "The Tide Hall Sessions: Volumes 1 and 2", title, ms);
+        (f.tags.disc, f.tags.track) = (Some(disc), Some(track));
+        add_file(&store, &f).await;
+    }
+    assert_eq!(identify(&store).await.recordings_merged, 1);
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM track").await, 2, "the other evening stays");
+    assert_eq!(count(&store, "SELECT COUNT(*) FROM track WHERE position = 7").await, 1, "the album's own number");
+    assert_eq!(identify(&store).await.recordings_merged, 0);
+}
+
 /// Kate with these guests in the credit.
 fn beside(path: &str, album: &str, title: &str, guests: &[&str]) -> crate::NewLocalFile {
     let mut f = kate(path, album, title, 200_000);

@@ -9,6 +9,7 @@ fn rec(title: &str, ms: Option<u64>) -> RecordingFacts {
         lead: Some(1),
         guests: Guests::of(&[], Title::parse(title).guests()),
         title: Title::parse(title),
+        less_album: None,
         duration_ms: ms,
         releases: vec![],
         heard_on: HeardOn::Unknown,
@@ -267,6 +268,33 @@ fn a_copy_at_another_songs_place_is_the_albums_song() {
     assert!(matches!(verdict(&on("Marea", 308_400, 1, true), &own), Verdict::Merge { .. }));
     assert_eq!(verdict(&on("Marea", 308_400, 1, false), &own), Verdict::Distinct, "two songs of one name");
     assert_eq!(verdict(&on("Marea", 311_000, 1, true), &own), Verdict::Distinct, "another cut");
+}
+
+/// A shop writes the session's name behind every song, and counts the second disc on from the first.
+#[test]
+fn a_title_with_its_albums_name_behind_it_is_the_albums_song() {
+    const ALBUM: &str = "The Tide Hall Sessions: Volumes 1 and 2";
+    let on = |title: &str, ms: u64, disc: i64, number: i64| {
+        let mut r = rec(title, Some(ms));
+        r.less_album = crate::title::without_album(&r.title, ALBUM);
+        r.releases = vec![Placement::at(4, Some((disc, number)))];
+        r.heard_on = HeardOn::Live;
+        r
+    };
+    let own = on("Harbour", 214_563, 2, 7);
+    let sold = on("Harbour - Tide Hall Sessions Volume 2", 214_564, 2, 24);
+    assert!(matches!(verdict(&own, &sold), Verdict::Merge { .. }));
+    let streamed = RecordingFacts {
+        releases: vec![Placement::at(4, None)],
+        ..on("Harbour (Tide Hall Sessions Volume 2)", 215_000, 1, 1)
+    };
+    assert!(matches!(verdict(&own, &streamed), Verdict::Merge { .. }));
+    // Played twice, on another album, or called otherwise: two.
+    assert_eq!(verdict(&own, &on("Harbour - Tide Hall Sessions Volume 1", 231_000, 1, 3)), Verdict::Distinct);
+    let studio = RecordingFacts { releases: vec![Placement::at(9, Some((1, 3)))], ..on("Harbour", 214_000, 1, 3) };
+    assert_eq!(verdict(&studio, &sold), Verdict::Distinct);
+    assert_eq!(verdict(&own, &on("Harbour - Winter Hall Sessions", 214_564, 2, 8)), Verdict::Distinct);
+    assert_eq!(verdict(&own, &on("Harbour", 214_564, 2, 8)), Verdict::Distinct, "two tracks of one name");
 }
 
 /// Owner, 2026-12-16, *Thick as a Brick*: the CD's two parts and the download of its remaster,

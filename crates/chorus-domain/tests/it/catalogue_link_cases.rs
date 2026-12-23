@@ -36,6 +36,7 @@ fn facts(v: &Value) -> RecordingFacts<NameKey> {
         lead: None,
         guests: Guests::default(),
         title: Title::parse(title),
+        less_album: None,
         duration_ms: v["duration_ms"].as_u64(),
         releases: vec![],
         heard_on: HeardOn::Unknown,

@@ -22,7 +22,7 @@ use chorus_domain::matching::title_key;
 use chorus_domain::release::{PartialDate, PrimaryType};
 use chorus_domain::stream::{ProviderId, StreamRef};
 use chorus_domain::time::DurationMs;
-use chorus_domain::title::{Title, album_key, mentions_remaster};
+use chorus_domain::title::{Title, album_key, mentions_remaster, without_album};
 use chorus_domain::upload;
 
 use crate::library::{EditionFacts, TagArtist, TagFacts, public_id, recording_key, release_key};
@@ -425,6 +425,7 @@ impl WriteTx {
             lead: Some(first),
             guests: Guests::of(&others, wanted.guests()),
             remastered: [Some(s.title.as_str()), s.album.as_deref()].into_iter().flatten().any(mentions_remaster),
+            less_album: s.album.as_deref().and_then(|a| without_album(&wanted, a)),
             title: wanted,
             duration_ms: s.duration.map(|d| d.0),
             releases,

@@ -62,6 +62,7 @@ The rules are tried in this order. The first that applies decides.
 | Both have a MusicBrainz id, and the ids differ | Two |
 | The same MusicBrainz id, or the same ISRC | One |
 | Different artists, titles or versions | Two |
+| On one edition, one title with that album's name behind it ("Song - Hall Sessions Volume 1"), within 2 s | One |
 | Two numbered places on one edition | Two |
 | A song on an album, and on that album in other takes ("(Instrumentals)", "(Remixes)") | Two |
 | The same place on the same edition, within 15 s | One |

@@ -64,6 +64,7 @@ fn facts(f: &Facts, artists: Vec<NameKey>) -> RecordingFacts<NameKey> {
         lead: None,
         guests: Guests::default(),
         title: Title::parse(title),
+        less_album: None,
         duration_ms: f.length.map(|l| l.ms),
         releases: Vec::new(),
         heard_on: HeardOn::Unknown,
