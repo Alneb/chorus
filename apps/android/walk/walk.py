@@ -368,6 +368,9 @@ def search(p: Phone) -> None:
     p.tap("Search", last=True)
     p.type("Songs, albums, artists", "Lantern")
     p.see("Marrow", 20)
+    p.tap("Albums")
+    p.see("No albums in your library have those words.")
+    p.tap("All")
     look(p, "search")
     # What a search led to makes it worth offering again.
     p.shell("input keyevent 66")

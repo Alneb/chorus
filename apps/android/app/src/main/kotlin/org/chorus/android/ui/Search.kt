@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,6 +44,9 @@ import uniffi.chorus.Streams
 import uniffi.chorus.To
 import uniffi.chorus.Trouble
 
+/** What a search may be kept to: one sort of thing has the whole list then. */
+private enum class Kind(val says: String) { ALL("All"), SONGS("Songs"), ALBUMS("Albums"), ARTISTS("Artists"), PLAYLISTS("Playlists") }
+
 @Composable
 fun SearchScreen() {
   val model = LocalModel.current
@@ -50,6 +55,7 @@ fun SearchScreen() {
   val playing = playingSong()
   val turn by model.turn.collectAsStateWithLifecycle()
   var words by rememberSaveable { mutableStateOf("") }
+  var kind by rememberSaveable { mutableStateOf(Kind.ALL) }
   // What was found stays until the next answer: no blank between two letters.
   var found by remember { mutableStateOf<Found?>(null) }
   var problem by remember { mutableStateOf<String?>(null) }
@@ -57,6 +63,7 @@ fun SearchScreen() {
     if (words.isBlank()) {
       found = null
       problem = null
+      kind = Kind.ALL
       return@LaunchedEffect
     }
     delay(180)
@@ -103,16 +110,23 @@ fun SearchScreen() {
       then()
     }
     val f = found ?: return
-    val none = f.artists.isEmpty() && f.albums.isEmpty() && f.playlists.isEmpty() && f.songs.isEmpty()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
-      if (none) item("none") { Text("Nothing in your library has those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
-      items(f.artists, { "a ${it.id}" }) { ArtistLine(it) { led { nav.open(Place.Artist(it.id)) } } }
-      items(f.albums, { "g ${it.id}" }) { a ->
+    fun <T> List<T>.only(of: Kind) = if (kind == Kind.ALL || kind == of) this else emptyList()
+    val (artists, albums) = f.artists.only(Kind.ARTISTS) to f.albums.only(Kind.ALBUMS)
+    val (playlists, songs) = f.playlists.only(Kind.PLAYLISTS) to f.songs.only(Kind.SONGS)
+    val none = artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && songs.isEmpty()
+    val far = streams?.let { it.copy(artists = it.artists.only(Kind.ARTISTS), albums = it.albums.only(Kind.ALBUMS), songs = it.songs.only(Kind.SONGS)) }
+    Chips(Kind.entries.map { it.says }, kind.ordinal, Modifier.padding(bottom = 8.dp)) { kind = Kind.entries[it] }
+    // Other words or another kind: from the top.
+    val list = key(words.trim(), kind) { rememberLazyListState() }
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
+      if (none) item("none") { Text(if (kind == Kind.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+      items(artists, { "a ${it.id}" }) { ArtistLine(it) { led { nav.open(Place.Artist(it.id)) } } }
+      items(albums, { "g ${it.id}" }) { a ->
         Line(a.title, "Album · ${a.artist}${hereOf(a.here, a.songs)}", { led { nav.open(Place.Album(a.id)) } }, Modifier.faint(a.here), lead = { Cover(a.cover, a.title, 52.dp) })
       }
-      items(f.playlists, { "p ${it.id}" }) { PlaylistLine(it) { led { nav.open(Place.Playlist(it.id)) } } }
-      items(f.songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { led { model.core.play(Place.Song(it.id), null, false) } }) }
-      elsewhere(streams, asking, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
+      items(playlists, { "p ${it.id}" }) { PlaylistLine(it) { led { nav.open(Place.Playlist(it.id)) } } }
+      items(songs, { "s ${it.id}" }) { SongLine(it, it.id == playing, { led { model.core.play(Place.Song(it.id), null, false) } }) }
+      if (kind != Kind.PLAYLISTS) elsewhere(far, asking, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
     }
   }
 }
