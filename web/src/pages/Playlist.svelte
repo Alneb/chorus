@@ -7,7 +7,9 @@
   import { changes } from "../lib/changes.svelte";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
-  import { add, arrange, editable, find, match, move } from "../lib/playlists";
+  import { placed as placeFor } from "../lib/found";
+  import { menu } from "../lib/ui/menu.svelte";
+  import { add, arrange, editable, find, match, move, remove } from "../lib/playlists";
   import { openMenu } from "../lib/ui/actions";
   import { download, ownable } from "../lib/downloads";
   import Fetch from "../lib/ui/Fetch.svelte";
@@ -24,6 +26,7 @@
   import Sharing from "../lib/ui/Sharing.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import SongTable from "../lib/ui/SongTable.svelte";
+  import type { Gap } from "../lib/ui/gap";
   import { songKeys, sorts } from "../lib/ui/sorting.svelte";
   import { standing } from "../lib/standing.svelte";
   import { hasWords } from "../lib/search";
@@ -32,8 +35,6 @@
   const { id }: { id: Schemas["PlaylistUid"] } = $props();
   let words = $state("");
   const finding = $derived(words.trim() !== "");
-
-  let room = $state(50);
 
   // Asked again after each change, with the old list on screen until the new one is there.
   const load = $derived.by(() => {
@@ -45,20 +46,75 @@
     };
   });
 
-  interface Row { entry: Entry; track: Track }
+  /** Without a track, nobody could tell yet which song it is. */
+  interface Row { entry: Entry; track?: Track }
 
   /** What plays an entry: its song, sure or the best guess (`track` from a server before `song`). */
   const playing = (e: Entry): Track | undefined => trackOf(e.song) ?? e.track ?? undefined;
 
-  /** The songs that play, in the order chosen; they play in the order shown. A best guess is a song
-   *  like the others, with its “?”. */
+  /** The songs in the order chosen; they play in the order shown. A best guess is a song like the
+   *  others, with its “?”. What isn't found yet stands in its place in the list's own order, else last. */
   function here(entries: readonly Entry[]): Row[] {
-    const held = entries.flatMap((entry) => {
+    const all = entries.map((entry): Row => {
       const track = playing(entry);
-      return track === undefined ? [] : [{ entry, track }];
+      return track === undefined ? { entry } : { entry, track };
     });
-    return sorts.arrange({ playlist: id }, held, ({ track, entry }) => ({ ...songKeys(track), added: entry.added_at }));
+    if (sorts.usual({ playlist: id })) return all;
+    const held = all.flatMap(({ entry, track }) => (track === undefined ? [] : [{ entry, track }]));
+    return [...sorts.arrange({ playlist: id }, held, ({ track, entry }) => ({ ...songKeys(track), added: entry.added_at })), ...all.filter((r) => r.track === undefined)];
   }
+
+  const idsOf = (rows: readonly Row[]): Track["id"][] => rows.flatMap((r) => (r.track === undefined ? [] : [r.track.id]));
+
+  /** The list from row `i` on; the rows without a song are left out. */
+  function playFrom(rows: readonly Row[], i: number): void {
+    player.play({ kind: "playlist", id }, idsOf(rows), idsOf(rows.slice(0, i)).length);
+  }
+
+  let busy: Entry["id"] | undefined = $state();
+  /** The line whose song a person is asked for, with what the services said when they were asked already. */
+  let asking: { entry: Entry; found?: Awaited<ReturnType<typeof find>> } | undefined = $state.raw();
+
+  /** Looks a line's song up and plays the list from it; when no service has it, a person may say. */
+  async function playGap(rows: readonly Row[], i: number): Promise<void> {
+    const entry = rows[i]?.entry;
+    if (entry === undefined || busy !== undefined) return;
+    busy = entry.id;
+    try {
+      const found = await find(id, entry.id);
+      const best = found.offers[0]?.hit;
+      const track = found.track ?? (best === null || best === undefined ? undefined : await placeFor(best));
+      if (track === undefined) {
+        asking = { entry, found };
+        return;
+      }
+      playFrom(rows.map((r) => (r.entry === entry ? { entry, track } : r)), i);
+      changes.saw("playlists");
+    } finally {
+      busy = undefined;
+    }
+  }
+
+  function gapMenu(e: MouseEvent, rows: readonly Row[], entry: Entry): void {
+    menu.open(e, [
+      { label: "Find it and play", icon: "play", act: () => { notices.attempt(playGap(rows, rows.findIndex((r) => r.entry === entry))); } },
+      { label: "Choose the song…", icon: "search", act: () => { asking = { entry }; } },
+      { label: "Remove from this playlist", icon: "minus", act: () => { notices.attempt(remove(id, [entry.id])); } },
+    ], entry.hints.title ?? "A song not found yet");
+  }
+
+  /** What the table shows of a row. */
+  function shown({ entry, track }: Row, rows: readonly Row[], mine: boolean): Track | Gap {
+    if (track !== undefined) return track;
+    const h = entry.hints;
+    return {
+      gap: true, id: entry.id, title: h.title ?? h.location ?? "Unnamed", artist: h.artist ?? "", album: h.album ?? "", duration_ms: h.duration_ms ?? null, busy: busy === entry.id,
+      play: () => { notices.attempt(playGap(rows, rows.findIndex((r) => r.entry === entry))); },
+      more: mine ? (e) => { gapMenu(e, rows, entry); } : undefined,
+    };
+  }
+
+  const named = (r: Row): Pick<Track, "title" | "artist" | "album"> => r.track ?? { title: r.entry.hints.title ?? "", artist: r.entry.hints.artist ?? "", album: r.entry.hints.album ?? "" };
 
   /** The “?” of a row that is the best guess; the answer is kept when the list is one's own. */
   function doubt(rows: readonly Row[], i: number, mine: boolean): ((e: MouseEvent) => void) | undefined {
@@ -102,9 +158,9 @@
     }));
   }
 
-  /** What isn't found yet goes last; then the list is looked at in its own order, which is this one. */
-  async function save(rows: readonly Row[], missing: readonly Entry[]): Promise<void> {
-    await arrange(id, [...rows.map((r) => r.entry), ...missing].map((e) => e.id));
+  /** Then the list is looked at in its own order, which is this one. */
+  async function save(rows: readonly Row[]): Promise<void> {
+    await arrange(id, rows.map((r) => r.entry.id));
     sorts.set({ playlist: id }, OWN);
   }
 
@@ -134,12 +190,11 @@
 <Load {load} last={() => playlist.last(id)}>
   {#snippet children({ playlist: p, entries, members, rules })}
     {@const rows = placed?.of === entries ? placed.rows : here(entries)}
-    {@const tracks = rows.map((r) => r.track)}
+    {@const tracks = rows.flatMap((r) => (r.track === undefined ? [] : [r.track]))}
     {@const mine = editable(p)}
-    {@const found = finding ? rows.filter((r) => hasWords(words, r.track)) : rows}
+    {@const found = finding ? rows.filter((r) => hasWords(words, named(r))) : rows}
     {@const ordered = mine && !finding && sorts.usual({ playlist: id })}
     {@const ids = tracks.map((t) => t.id)}
-    {@const missing = entries.filter((e) => playing(e) === undefined)}
     <PageHead title={p.name}>
       {#snippet picture()}<span class="covers"><Quad {tracks} name={p.name} size={216} /></span>{/snippet}
       <p class="soft">
@@ -164,7 +219,7 @@
     {#if rows.length >= LONG || finding || (mine && rows.length > 1 && !sorts.usual({ playlist: id }))}
       <div class="order">
         {#if rows.length >= LONG || finding}<FindBox bind:words what="this playlist" />{/if}
-        {#if mine && !sorts.usual({ playlist: id })}<button type="button" class="quiet" onclick={() => { notices.attempt(save(rows, missing)); }}>Save this order</button>{/if}
+        {#if mine && !sorts.usual({ playlist: id })}<button type="button" class="quiet" onclick={() => { notices.attempt(save(rows)); }}>Save this order</button>{/if}
       </div>
     {/if}
     <div {@attach songDrop((t) => { notices.attempt(add(p, t)); }, mine)} {@attach mine ? pasting(p) : undefined}>
@@ -174,9 +229,9 @@
       <p class="soft empty">No song in it has those words.</p>
     {:else}
       <SongTable
-        tracks={finding ? found.map((r) => r.track) : tracks}
+        tracks={found.map((r) => shown(r, rows, mine))}
         columns={["cover", "album", "year", "format"]}
-        play={(i) => { player.play({ kind: "playlist", id }, ids, finding ? rows.findIndex((r) => r === found[i]) : i); }}
+        play={(i) => { playFrom(rows, finding ? rows.findIndex((r) => r === found[i]) : i); }}
         place={(picked) => placeOf(p, found, picked, ordered)}
         {...ordered ? {
           move: (picked: readonly number[], to: number) => { moveTo(entries, rows, picked, to); },
@@ -186,14 +241,7 @@
       />
     {/if}
     </div>
-    {#if missing.length > 0}
-      <section>
-        <ul>
-          {#each missing.slice(0, room) as e (e.id)}<Match {id} entry={e} {mine} />{/each}
-        </ul>
-        {#if missing.length > room}<button type="button" class="quiet" onclick={() => { room += 100; }}>Show more</button>{/if}
-      </section>
-    {/if}
+    {#if asking !== undefined}<Match {id} entry={asking.entry} found={asking.found} {mine} close={() => { asking = undefined; }} />{/if}
   {/snippet}
 </Load>
 
@@ -217,11 +265,5 @@
   }
   .empty {
     padding: 8px 28px;
-  }
-  section {
-    padding: 8px 28px 28px;
-  }
-  section .quiet {
-    margin-top: 14px;
   }
 </style>
