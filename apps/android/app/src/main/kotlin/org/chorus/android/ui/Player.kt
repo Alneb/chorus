@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +40,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -348,6 +350,23 @@ private fun Full(heard: Heard, song: Song, sheets: PlayerSheets) {
         val tint = if (p.on != null) colours.accent else colours.soft
         Drawn(Glyph.DEVICE, null, size = 20.dp, tint = tint)
         Text(p.movingTo?.let { "Moving to $it…" } ?: p.on ?: "This phone", style = Type.small, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+      // The core doesn't tell of the timer: it is asked while the player is in sight.
+      val rest by produceState(core.resting()) {
+        while (true) {
+          delay(1_000)
+          value = core.resting()
+        }
+      }
+      rest?.let { left ->
+        Row(
+          Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Change the sleep timer", role = Role.Button) { menus.sleepTimer(core) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+          Arrangement.spacedBy(6.dp),
+          Alignment.CenterVertically,
+        ) {
+          Drawn(Glyph.HISTORY, "Sleep timer", size = 18.dp, tint = colours.accent)
+          Text(left, style = Type.small, color = colours.accent, maxLines = 1)
+        }
       }
       Press(Glyph.LYRICS, "Lyrics", { sheets.words.go(true) })
       Press(Glyph.QUEUE, "Queue", { sheets.queue.go(true) })
