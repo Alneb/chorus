@@ -10,6 +10,7 @@ import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -117,7 +118,7 @@ class Model(private val context: Context) : Listener {
   val entry: StateFlow<Entry> = _entry
   private val _player = MutableStateFlow(Heard(QUIET, 0))
   val player: StateFlow<Heard> = _player
-  private val _status = MutableStateFlow(Status(Copying.STARTING, Reached.HERE, 0u, 0u, "", 0u, 0u))
+  private val _status = MutableStateFlow(Status(Copying.STARTING, Reached.HERE, 0u, 0u, "", 0u, 0u, 0u))
   val status: StateFlow<Status> = _status
   private val _lists = MutableStateFlow(Lists())
   /** The whole library, as "All" lists it. */
@@ -182,6 +183,9 @@ class Model(private val context: Context) : Listener {
 
   /** A line for the bottom of the screen, once. */
   val said = MutableStateFlow<String?>(null)
+  /** Songs asked for on this phone are on their way: how that ended is said once. */
+  @Volatile internal var awaited = false
+
   /** What can be done about the line that is said; it goes with the line. */
   val remedy = MutableStateFlow<Remedy?>(null)
 
@@ -286,6 +290,27 @@ class Model(private val context: Context) : Listener {
     }
   }
 
+  /** Something the server may take a moment for: after a blink of silence `waits` is said, until it is done. */
+  fun slowly(waits: String, work: suspend () -> Unit) = attempt {
+    val says = scope.launch {
+      delay(300)
+      said.value = waits
+    }
+    try {
+      work()
+    } finally {
+      says.cancel()
+      said.compareAndSet(waits, null)
+    }
+  }
+
+  /** Try again what couldn't be downloaded to this phone. */
+  fun retryDownloads() {
+    awaited = true
+    core.retryDownloads()
+    said.value = "Trying again…"
+  }
+
   /** Something that may fail, and what follows on the screen when it didn't. */
   fun then(work: suspend () -> Unit, done: () -> Unit) = attempt {
     work()
@@ -366,6 +391,12 @@ class Model(private val context: Context) : Listener {
       scope.launch { readPart() }
     }
     if (before.left == 0u && status.left > 0u) KeepJob.ask(context)
+    if (awaited && before.left > 0u && status.left == 0u) {
+      awaited = false
+      val text = arrivedSays(status.failed.toInt())
+      if (status.failed > 0u) remedy.value = Remedy(text, "Try again", ::retryDownloads)
+      said.value = text
+    }
   }
 
   override fun news(news: News) {
@@ -396,6 +427,13 @@ class Model(private val context: Context) : Listener {
 
 /** A button beside the line `about`. */
 class Remedy(val about: String, val does: String, val act: () -> Unit)
+
+/** What is said once the songs asked for are here; `failed`: how many couldn't be. */
+fun arrivedSays(failed: Int): String = when (failed) {
+  0 -> "What you downloaded is on this phone now."
+  1 -> "1 song couldn’t be downloaded. The others are on this phone."
+  else -> "$failed songs couldn’t be downloaded. The others are on this phone."
+}
 
 /** What a person reads. */
 fun Trouble.said(): String = when (this) {

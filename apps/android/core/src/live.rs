@@ -203,6 +203,7 @@ impl Live {
                     // These may have changed while it was read.
                     shelf.here = now.here.clone();
                     shelf.pins = now.pins.clone();
+                    shelf.missed = now.missed.clone();
                     shelf.coming.clone_from(&now.coming);
                     shelf.strangers = now.strangers.clone();
                     shelf.heard = now.heard.clone();
@@ -452,6 +453,7 @@ fn status(view: SyncView, reach: Reach, offline: &OfflineView) -> Status {
         kept: offline.line(),
         left: count(offline.left),
         wanted: count(offline.wanted),
+        failed: count(offline.failed.len()),
     }
 }
 
@@ -477,13 +479,17 @@ async fn owning(live: Live, mut fetches: watch::Receiver<()>) {
 async fn kept(live: Live) {
     let mut view = live.session.offline.view();
     loop {
-        let (here, pins) = {
+        let (here, pins, failed) = {
             let v = view.borrow_and_update();
-            (v.here.clone(), v.pins.clone())
+            (v.here.clone(), v.pins.clone(), v.failed.clone())
         };
         let before = live.shelf();
-        if before.here != here || *before.pins != pins {
+        // The song, whichever of its albums the file was asked for with.
+        let missed: HashSet<_> =
+            failed.iter().filter_map(|(t, _)| before.library.track(*t).map(|t| t.recording)).collect();
+        if before.here != here || *before.pins != pins || *before.missed != missed {
             live.mark(|s| {
+                s.missed = Arc::new(missed);
                 s.here = here;
                 s.pins = Arc::new(pins);
                 s.cover_pins();

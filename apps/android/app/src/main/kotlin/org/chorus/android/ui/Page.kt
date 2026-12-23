@@ -323,8 +323,8 @@ fun acts(place: Place, page: Page, model: Model, nav: Nav, menus: MenuHost, pick
 
 /** Keep it on this phone, or no longer: what is here already goes only when that is meant, for getting it back takes the server and time. */
 private fun MenuHost.keeping(place: Place, page: Page, model: Model) {
-  if (!page.kept || page.here == 0u) model.keep(place, !page.kept)
-  else ask(Question.Sure("Remove ${page.title} from this phone?", "It stays in your library, and streams from the server.", "Remove") { model.keep(place, false) })
+  if (!page.kept || page.here == 0u) model.keep(place, !page.kept, page.title, here = page.here.toInt() >= page.songs.size)
+  else ask(Question.Sure("Remove ${page.title} from this phone?", "It stays in your library, and streams from the server.", "Remove") { model.keep(place, false, page.title) })
 }
 
 /** This phone or the server: two different things, so each says what it is for. */
@@ -384,7 +384,11 @@ private fun Head(place: Place, page: Page, full: WholeAlbum?, arrange: () -> Uni
       if (place is Place.Artist) PlayedOften(place)
       full?.takeIf { it.here < it.all }?.let { Text("${it.here} of ${songs(it.all.toInt())} on the server", style = Type.number, color = colours.soft) }
       val all = page.songs.size
-      if (page.kept && page.here.toInt() < all) Text(if (LocalAway.current) "${page.here} of $all are here; the rest wait for your server" else "Downloading: ${page.here} of $all", style = Type.number, color = colours.soft)
+      if (page.kept && page.here.toInt() < all) {
+        val missed = page.songs.count { it.missed }
+        Text(arrivingSays(page.here.toInt(), all, missed, LocalAway.current), style = Type.number, color = colours.soft)
+        if (missed > 0 && !LocalAway.current) Quiet("Try again", onClick = model::retryDownloads)
+      }
       // Close together: all of them fit beside the play button, on a narrow phone too.
       Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
         if (place is Place.Album || place is Place.Artist) Press(

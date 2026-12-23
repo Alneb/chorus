@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,11 +13,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,6 +66,17 @@ private val WHERES = linkedMapOf(
   Where.PHONE to (Glyph.PHONE to "On this phone"),
 )
 
+/** The way to the downloads; while songs come to this phone it is a ring that fills. */
+@Composable
+private fun ToDownloads(go: () -> Unit) {
+  val status by LocalModel.current.status.collectAsStateWithLifecycle()
+  val got = (status.wanted - status.left).toInt()
+  if (status.left == 0u) return Press(Glyph.KEEP, "Downloads", go)
+  Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = go).semantics { stateDescription = "$got of ${status.wanted} songs are on this phone" }, Alignment.Center) {
+    Arriving(if (got > 0) got.toFloat() / status.wanted.toInt() else null, "Downloads")
+  }
+}
+
 @Composable
 fun LibraryScreen() {
   if (LocalGuest.current) return GuestLists()
@@ -83,7 +98,7 @@ fun LibraryScreen() {
       if (kind < 4) Press(WHERES.getValue(at).first, "Which music", {
         menus.pick("Which music", WHERES.values.map { it.second }, WHERES.keys.indexOf(at), { model.show(WHERES.keys.elementAt(it)) }, "For albums, artists, playlists and songs.")
       }, state = WHERES.getValue(at).second)
-      Press(Glyph.KEEP, "Downloads", { nav.go(Screen.Aside(Side.DOWNLOADS)) })
+      ToDownloads { nav.go(Screen.Aside(Side.DOWNLOADS)) }
       Press(Glyph.SETTINGS, "Settings", { nav.go(Screen.Settings) })
     }
     val kinds = if (at == Where.PHONE) KINDS.take(4) else KINDS

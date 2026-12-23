@@ -50,6 +50,10 @@ If the page says "Waiting: the music folders are read-only (Server settings).", 
 **To keep an album, artist or playlist**, open it and tap the arrow, or choose **Download to this phone** in its menu.
 Kept playlists follow their changes: a song added later is fetched too.
 
+The arrow becomes a ring that fills as the songs arrive, and so does **Downloads** in the **Library** tab. A line at the
+bottom says when everything is there. A song that couldn't be fetched has a small cross; **Try again** on its album's
+page or under **Downloads** fetches it once more.
+
 **To see what is on the phone**, open **Downloads** in the **Library** tab and choose **This phone**.
 **Shuffle what is here** plays it. **How music is kept** has the options:
 

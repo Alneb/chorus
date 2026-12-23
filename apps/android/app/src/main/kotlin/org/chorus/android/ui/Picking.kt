@@ -120,8 +120,8 @@ private fun MenuHost.downloads(model: Model, picking: Picking) {
         go(server, "the server", if (albums > 0) "The server also looks for the songs of these albums that nobody has played yet. It downloads one after another, so this can take a while." else "It downloads one after another, so this can take a while.") { model.ownAll(places) }
       } else Choice(Glyph.DISC, "All of them are on the server", on = false) {},
       if (phone > 0) Choice(Glyph.KEEP, "To this phone: ${songs(phone)}") {
-        go(phone, "this phone", "They are downloaded on any network, also mobile data.") { model.keepAll(places) }
-      } else Choice(Glyph.KEEP, "All of them are on this phone: keep them here") { model.keepAll(places); picking.clear() },
+        go(phone, "this phone", "They are downloaded on any network, also mobile data.") { model.keepAll(places, phone) }
+      } else Choice(Glyph.KEEP, "All of them are on this phone: keep them here") { model.keepAll(places, 0); picking.clear() },
     ),
   )
 }

@@ -114,9 +114,10 @@ fun keepChoice(song: Song, model: Model): Choice {
   val place = Place.Song(song.id)
   val with = song.keptWith
   return when {
-    song.pinned -> Choice(Glyph.KEEP, if (song.here) "Remove from this phone" else "Downloading to this phone: stop", fill = true, group = Group.LIBRARY) { model.keep(place, false) }
+    song.missed && (song.pinned || with != null) -> Choice(Glyph.KEEP, "Try the download again", group = Group.LIBRARY) { model.retryDownloads() }
+    song.pinned -> Choice(Glyph.KEEP, if (song.here) "Remove from this phone" else "Downloading to this phone: stop", fill = true, group = Group.LIBRARY) { model.keep(place, false, song.title) }
     with != null -> Choice(Glyph.KEPT, if (song.here) "On this phone with “$with”" else "Comes to this phone with “$with”", on = false, group = Group.LIBRARY) {}
-    else -> Choice(Glyph.KEEP, "Download to this phone", group = Group.LIBRARY) { model.keep(place, true) }
+    else -> Choice(Glyph.KEEP, "Download to this phone", group = Group.LIBRARY) { model.keep(place, true, song.title, here = song.here) }
   }
 }
 

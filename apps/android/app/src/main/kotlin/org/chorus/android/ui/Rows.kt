@@ -158,7 +158,11 @@ fun SongLine(song: Song, playing: Boolean, onClick: () -> Unit, modifier: Modifi
 fun From(song: Song) {
   val soft = LocalColours.current.soft
   if (song.here) Drawn(Glyph.KEPT, "On this phone", size = 15.dp, tint = soft)
-  else if (song.pinned || song.keptWith != null) Drawn(Glyph.KEEP, if (LocalAway.current) "Comes to this phone later" else "Downloading to this phone", size = 15.dp, tint = LocalColours.current.rest)
+  else if (song.missed) Drawn(Glyph.CLOSE, "Couldn’t be downloaded to this phone", size = 15.dp, tint = soft)
+  else if (song.pinned || song.keptWith != null) {
+    val away = LocalAway.current
+    Drawn(Glyph.KEEP, if (away) "Comes to this phone later" else "Downloading to this phone", size = 15.dp, tint = if (away) soft else LocalColours.current.accent)
+  }
   if (song.streams == null) Drawn(Glyph.DISC, "A file on your server", size = 15.dp, tint = soft)
   else if (song.own == Own.COMING) Drawn(Glyph.GET, "Downloading to the server", size = 15.dp, tint = LocalColours.current.accent)
   else Drawn(Glyph.STREAM, "Streams from ${song.streams}", size = 15.dp, tint = LocalColours.current.accent)

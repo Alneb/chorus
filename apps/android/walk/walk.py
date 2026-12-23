@@ -684,6 +684,8 @@ def kept_songs_play_offline(p: Phone) -> None:
     p.see("To this phone")
     look(p, "download-choice")
     p.tap("To this phone")
+    # The press is answered at once; with songs this short the word that they arrived may be there already.
+    look(p, "download-taken")
     p.see("Kept on this phone", 60)
     look(p, "kept")
     home(p)

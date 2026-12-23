@@ -3,17 +3,38 @@ package org.chorus.android.ui
 import org.chorus.android.Model
 import uniffi.chorus.KeepChoice
 import uniffi.chorus.Place
+import uniffi.chorus.Reached
 
 // Music brought to this phone, and to the server.
 
+private const val ASKING = "Asking the server to download…"
+
 fun Model.changeKeeping(to: KeepChoice) = attempt { core.changeKeeping(to) }
 
-fun Model.keep(place: Place, on: Boolean) = attempt { core.keep(place, on) }
+/** Keep `what` on this phone, or no longer: said with the press, before a song has moved. `here`: it plays there already. */
+fun Model.keep(place: Place, on: Boolean, what: String, here: Boolean = false) {
+  awaited = on
+  backTaking(keepSays(what, on, here, away = status.value.reached != Reached.HERE)) { attempt { core.keep(place, !on) } }
+  attempt { core.keep(place, on) }
+}
 
-fun Model.keepAll(places: List<Place>) = attempt { core.keepAll(places) }
+/** `n`: how many of their songs have to come. */
+fun Model.keepAll(places: List<Place>, n: Int) {
+  awaited = true
+  said.value = if (n == 0) "They stay on this phone." else keepSays(songs(n), true, here = false, away = status.value.reached != Reached.HERE)
+  attempt { core.keepAll(places) }
+}
+
+/** The answer to a press on "Download to this phone", or on what takes that back. */
+fun keepSays(what: String, on: Boolean, here: Boolean, away: Boolean): String = when {
+  !on -> "No longer kept on this phone: $what"
+  here -> "Stays on this phone: $what"
+  away -> "Comes to this phone once your server answers: $what"
+  else -> "Downloading to this phone: $what"
+}
 
 /** Albums in full, also the songs of them nobody played yet; of the rest what is known. */
-fun Model.ownAll(places: List<Place>) = attempt {
+fun Model.ownAll(places: List<Place>) = slowly(ASKING) {
   val (albums, rest) = places.partition { it is Place.Album }
   var n = 0
   if (rest.isNotEmpty()) n += core.own(Place.Picked(core.songsOf(rest))).toInt()
@@ -26,13 +47,13 @@ fun Model.ownAll(places: List<Place>) = attempt {
 }
 
 /** Have the server fetch the files of what only streams. */
-fun Model.own(place: Place) = attempt {
+fun Model.own(place: Place) = slowly(ASKING) {
   val n = core.own(place).toInt()
   said.value = if (n == 0) "There is nothing to download." else "The server is downloading ${songs(n)}."
 }
 
 /** The whole of an album: what is known of it at once, then the songs nobody played yet. */
-fun Model.ownAlbum(id: String) = attempt {
+fun Model.ownAlbum(id: String) = slowly(ASKING) {
   val known = core.own(Place.Album(id)).toInt()
   if (known > 0) said.value = "The server is downloading ${songs(known)}, and looks for the rest of the album."
   val rest = core.ownAlbum(id)

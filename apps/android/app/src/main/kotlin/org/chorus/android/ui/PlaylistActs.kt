@@ -67,7 +67,7 @@ fun Model.moveInPlaylist(id: String, entry: String, before: String?) = attempt {
 fun Model.sortPlaylist(id: String, by: String) = attempt { core.sortPlaylist(id, by) }
 
 /** The order on the screen becomes the playlist's own. */
-fun Model.saveOrder(id: String) = attempt {
+fun Model.saveOrder(id: String) = slowly("Saving the order…") {
   core.saveOrder(id)
   said.value = "Saved. “Changes” in the playlist’s menu takes it back."
 }
@@ -80,9 +80,9 @@ fun Model.deletePlaylist(id: String, gone: () -> Unit) = attempt {
   withContext(Dispatchers.Main) { gone() }
 }
 
-fun Model.copyPlaylist(id: String, name: String, made: (String) -> Unit) = attempt {
+fun Model.copyPlaylist(id: String, name: String, made: (String) -> Unit) = slowly("Copying the playlist…") {
   val copy = core.copyPlaylist(id, name)
   withContext(Dispatchers.Main) { made(copy) }
 }
 
-fun Model.lovePlaylist(id: String) = attempt { said.value = core.lovePlaylist(id) }
+fun Model.lovePlaylist(id: String) = slowly("Loving its songs…") { said.value = core.lovePlaylist(id) }
