@@ -64,6 +64,17 @@ fun staves(s: Statistics): List<Stave> = s.overTime.map { p ->
 
 private fun counted(n: Int, what: String) = if (n == 1) "1 $what" else "$n ${what}s"
 
+/** This many words fit side by side under a chart, on a narrow phone. */
+private const val LABELS = 9
+
+/** The bars whose word is shown: each has room for it, up to the next one or the edge. */
+fun marked(bars: List<Stave>): List<Int> {
+  val room = bars.size.toFloat() / LABELS
+  val marks = mutableListOf<Int>()
+  for ((i, bar) in bars.withIndex()) if (bar.label != "" && bars.size - i >= room && (marks.isEmpty() || i - marks.last() >= room)) marks += i
+  return marks
+}
+
 /** A bar chart. A tap on a bar says what it is; so does a screen reader. */
 @Composable
 fun Bars(bars: List<Stave>, height: Dp, what: String) {
@@ -101,7 +112,7 @@ fun Bars(bars: List<Stave>, height: Dp, what: String) {
     } else {
       // Few of many bars have a word: each gets the room up to the next one.
       Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        val marks = bars.indices.filter { bars[it].label != "" }
+        val marks = marked(bars)
         if (marks.isEmpty()) Text("", style = Type.number)
         marks.firstOrNull()?.takeIf { it > 0 }?.let { Box(Modifier.weight(it.toFloat())) }
         marks.forEachIndexed { k, at ->
