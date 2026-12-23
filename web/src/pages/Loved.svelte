@@ -10,7 +10,8 @@
   import { prefs } from "../lib/prefs.svelte";
   import { trackOf } from "../lib/song";
   import { standing } from "../lib/standing.svelte";
-  import { hasWords } from "../lib/search";
+  import { router } from "../lib/router.svelte";
+  import { hasWords, says } from "../lib/search";
   import FindBox, { LONG } from "../lib/ui/FindBox.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
@@ -19,6 +20,7 @@
   import SongTable from "../lib/ui/SongTable.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import { songKeys, sorts } from "../lib/ui/sorting.svelte";
+  import { words as typedIn } from "../lib/ui/words.svelte";
 
   let words = $state("");
   const finding = $derived(words.trim() !== "");
@@ -40,6 +42,7 @@
   {#snippet children({ tracks: all, named })}
     {@const every = sorts.arrange("loved", only ? all.filter((t) => streams(t) === undefined) : all, songKeys)}
     {@const tracks = finding ? every.filter((t) => hasWords(words, t)) : every}
+    {@const loose = only ? [] : named.filter((n) => says(words, `${n.title} ${n.artist}`))}
     {@const ids = tracks.map((t) => t.id)}
     <p class="acts">
       <button type="button" class="go" disabled={ids.length === 0} onclick={() => { player.play({ kind: "tracks" }, ids, player.shuffled ? undefined : 0); }}><Icon name="play" fill />Play</button>
@@ -47,17 +50,17 @@
       <span class="soft">{count(tracks.length, "song")}</span>
       {#if every.length >= LONG || finding}<FindBox bind:words what="loved songs" />{/if}
     </p>
-    {#if tracks.length === 0 && finding}
+    {#if finding && tracks.length + loose.length === 0}
       <p class="soft empty">No loved song has those words.</p>
-    {:else if tracks.length === 0 && named.length === 0}
+    {:else if tracks.length + loose.length === 0}
       <p class="soft empty">Love a song with its heart and it shows up here.</p>
-    {:else}
+    {:else if tracks.length > 0}
       <SongTable {tracks} columns={["cover", "album", "format"]} play={(i) => { player.play({ kind: "tracks" }, ids, i); }} />
     {/if}
-    {#if named.length > 0 && !only}
+    {#if loose.length > 0}
       <section>
-        <h2>Loved by name <small>{count(named.length, "song")} no service has been matched to yet</small></h2>
-        <ul>{#each named as n, i (i)}<li><b class="cut">{n.title}</b> <span class="soft cut">{n.artist}</span></li>{/each}</ul>
+        <h2>Loved by name <small>{count(loose.length, "song")} that can’t be played yet. Press one to search for it.</small></h2>
+        <ul>{#each loose as n, i (i)}<li><button type="button" title="Search for it" onclick={() => { typedIn.type(`${n.title} ${n.artist}`); router.go({ page: "search" }); }}><b class="cut">{n.title}</b> <span class="soft cut">{n.artist}</span></button></li>{/each}</ul>
       </section>
     {/if}
   {/snippet}
@@ -81,11 +84,16 @@
     margin-inline-start: 10px;
     font-weight: 450;
   }
-  li {
+  li button {
     display: flex;
     gap: 10px;
-    min-height: 32px;
     align-items: center;
+    width: 100%;
+    min-height: 44px;
+    text-align: start;
+  }
+  li button:hover b {
+    text-decoration: underline;
   }
   @media (max-width: 720px) {
     .acts {

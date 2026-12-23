@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrangedFor, namedLists, plain } from "./search.ts";
+import { arrangedFor, namedLists, plain, says } from "./search.ts";
 
 const artist = (name: string) => ({ name });
 const album = (name: string, by: string) => ({ name, artist: by });
@@ -33,4 +33,12 @@ void test("a whole title beats the start of a name", () => {
 void test("accents, case and marks don't count; nothing found is no top", () => {
   assert.equal(plain("  Beyoncé! "), "beyonce");
   assert.equal(arrangedFor("x", { artists: [], albums: [], tracks: [] }).top, undefined);
+});
+
+void test("a genre or a name is found by any of its words, however they are written", () => {
+  assert.ok(says("dvorak", "Antonín Dvořák"));
+  assert.ok(says("bach johann", "Johann Sebastian Bach"));
+  assert.ok(says("hip hop", "Hip-Hop") && says("hip-hop", "hip hop"));
+  assert.ok(says("core", "Metalcore") && says("  ", "Anything"));
+  assert.ok(says("r&b", "Contemporary R&B") && !says("r&b", "Rock ballad"));
 });
