@@ -170,6 +170,6 @@ mod tests {
         let ours = || Some(KnownArtist { uid, name: "Kode9".into() });
         let all = [near("Actress", None), near("Kode 9", ours()), near("Kode 9", ours())];
         assert_eq!(similar(&all, 1), [json!({ "id": ids::artist(uid), "name": "Kode9" })]);
-        assert!(similar(&all[..1], 20).is_empty());
+        assert_eq!(similar(&all[..1], 20), Vec::<Value>::new());
     }
 }

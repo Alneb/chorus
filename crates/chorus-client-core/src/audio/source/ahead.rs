@@ -466,8 +466,8 @@ mod tests {
         (0..bytes).map(|i| u8::try_from(i % 251).unwrap()).collect()
     }
 
-    fn open(url: super::super::StreamUrl) -> Ahead {
-        Ahead::new(HttpSource::open(&url).unwrap(), Arc::new(|| Wait::Quietly)).unwrap()
+    fn open(url: &super::super::StreamUrl) -> Ahead {
+        Ahead::new(HttpSource::open(url).unwrap(), Arc::new(|| Wait::Quietly)).unwrap()
     }
 
     fn soon(what: &str, mut is: impl FnMut() -> bool) {
@@ -522,7 +522,7 @@ mod tests {
         let whole = song(8 * MB);
         let (url, asked) = files(whole.clone(), usize::MAX).await;
         tokio::task::spawn_blocking(move || {
-            let mut src = open(url.into());
+            let mut src = open(&url.into());
             let held = |s: &Ahead| s.shared.lock().read_at;
             let rests = |s: &Ahead| s.shared.lock().rests.is_some();
             // Not playing yet: its start only.
@@ -555,7 +555,7 @@ mod tests {
         let whole = song(6 * MB);
         let (url, asked) = files(whole.clone(), usize::MAX).await;
         tokio::task::spawn_blocking(move || {
-            let mut src = open(url.into());
+            let mut src = open(&url.into());
             assert_eq!(part(&mut src, 0, 300_000), whole[..300_000]);
             assert_eq!(part(&mut src, 1_000, 2_000), whole[1_000..3_000], "back, into the window");
             assert_eq!(asked.load(Ordering::SeqCst), 1);
@@ -579,7 +579,7 @@ mod tests {
         let whole = song(3_000);
         let (url, _) = files(whole.clone(), 2).await;
         tokio::task::spawn_blocking(move || {
-            let mut src = open(in_parts(url, None));
+            let mut src = open(&in_parts(url, None));
             soon("it broke", || src.shared.lock().rests.is_some());
             assert_eq!(part(&mut src, 0, 2_000), whole[..2_000]);
             assert!(src.read(&mut [0; 10]).is_err());
@@ -594,7 +594,7 @@ mod tests {
         let whole = song(3_000);
         let (url, up) = away_after(whole.clone(), 2).await;
         tokio::task::spawn_blocking(move || {
-            let mut src = open(in_parts(url, None));
+            let mut src = open(&in_parts(url, None));
             src.opened().tell(None);
             assert_eq!(part(&mut src, 0, 2_000), whole[..2_000]);
             src.shared.lock().patience = Duration::ZERO;
@@ -637,7 +637,7 @@ mod tests {
     fn a_seek_just_past_the_window_doesnt_wait_for_a_dead_connection() {
         let whole = song(MB);
         let server = stalling(whole.clone(), 100_000);
-        let mut src = open(server.url.clone().into());
+        let mut src = open(&server.url.clone().into());
         soon("the start is held", || src.shared.lock().read_at == 100_000);
         let begun = Instant::now();
         assert_eq!(part(&mut src, 150_000, 1_000), whole[150_000..151_000]);

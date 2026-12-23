@@ -450,7 +450,7 @@ fn a_song_that_runs_dry_says_so_and_goes_on() {
     };
     until(&mut rig, BackendEvent::Dry { load: LoadId(1) });
     let stopped = rig.engine.position();
-    rig.renderer.render(&mut [0.0; 9_600]);
+    rig.renderer.render(&mut vec![0.0; 9_600]);
     assert_eq!(rig.engine.position(), stopped);
 
     server.go.store(true, Ordering::SeqCst);
