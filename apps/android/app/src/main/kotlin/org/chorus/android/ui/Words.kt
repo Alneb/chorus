@@ -37,7 +37,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.chorus.android.Heard
 import org.chorus.android.said
 import uniffi.chorus.Song
@@ -58,6 +61,22 @@ private sealed interface Read {
 fun sung(lines: List<Sung>, position: Long): Int =
   lines.indexOfLast { line -> line.fromMs.let { it != null && it.toLong() <= position } }
 
+/** The words with their lines `by` ms sooner, as the server will answer. */
+fun sooner(words: Words, by: Long): Words {
+  fun at(ms: ULong?): ULong? = ms?.let { (it.toLong() - by).coerceAtLeast(0).toULong() }
+  return words.copy(
+    lines = words.lines.map { it.copy(fromMs = at(it.fromMs), seekMs = at(it.seekMs)) },
+    versions = words.versions.mapIndexed { i, v -> if (i == 0) v.copy(movedMs = v.movedMs + by) else v },
+  )
+}
+
+/** What the listener says of the words is seen at once and sent in its order; what the server has comes back when it
+ *  refuses. */
+private class Said(var sure: Words?) {
+  val turn = Mutex()
+  val last = AtomicInteger()
+}
+
 /** The song's words: the line being sung stays in sight, and a tap on a line goes there. */
 @Composable
 fun WordsScreen(heard: Heard, song: Song, sheet: Sheet) {
@@ -66,10 +85,11 @@ fun WordsScreen(heard: Heard, song: Song, sheet: Sheet) {
   val colours = LocalColours.current
   var read by remember(song.id) { mutableStateOf<Read>(Read.Asking) }
   var tries by remember(song.id) { mutableIntStateOf(0) }
+  val told = remember(song.id) { Said(null) }
   LaunchedEffect(song.id, tries) {
     read = Read.Asking
     read = try {
-      Read.Here(core.words(song.id))
+      Read.Here(core.words(song.id).also { told.sure = it })
     } catch (e: Trouble) {
       Read.Failed(e.said())
     }
@@ -90,7 +110,17 @@ fun WordsScreen(heard: Heard, song: Song, sheet: Sheet) {
         r.words == null -> Instead("No lyrics found for this song.")
         r.words.instrumental -> Instead("Instrumental.")
         else -> Lines(heard, r.words) { version, moved, first ->
-          model.attempt { core.sayWords(song.id, version, moved, first)?.let { read = Read.Here(it) } }
+          val shown = r.words.versions.firstOrNull()
+          if (shown?.id == version) read = Read.Here(sooner(r.words, moved - shown.movedMs))
+          val mine = told.last.incrementAndGet()
+          model.attempt {
+            try {
+              told.turn.withLock { core.sayWords(song.id, version, moved, first)?.let { told.sure = it } }
+            } finally {
+              // A press meanwhile has said something newer.
+              if (told.last.get() == mine) read = Read.Here(told.sure)
+            }
+          }
         }
       }
     }
