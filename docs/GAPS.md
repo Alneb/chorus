@@ -116,7 +116,6 @@ The web app, which is also the interface of the desktop app.
 | G-001 | partial | M1 | D | Deleting a user, with a 30-day grace period to restore the account, is implemented but still needs end-to-end verification. | [API-ADMIN](design/API-ADMIN.md) |
 | G-014 | missing | M6 | D | The queue's API response does not embed track details, so the web app looks them up separately. | [CONNECT](design/CONNECT.md) |
 | G-086 | partial | M6 | D | The terminal app does not show listening statistics; the web app and the Android app do. | [TUI](design/TUI.md) |
-| G-101 | partial | M6 | D | Cover addresses are not derived from their content, so clients cannot cache them as immutable. | [COVER-ART](design/COVER-ART.md) |
 | G-342 | partial | M4 | D | The web app has layouts for wide screens and phones; the phone layout is not final. | [STYLE](design/STYLE.md) |
 | G-343 | missing | M4 | D | There is no automated report that runs the same scenarios on every client. | [WEB](design/WEB.md) |
 | G-396 | partial | M6 | D | Rows do not show that a song has both a file and a stream; only the song's page does. | [WEB](design/WEB.md) |
@@ -156,7 +155,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-330 | partial | M4 | E | Genres from Last.fm and Bandcamp are not used. | [GENRES](design/GENRES.md) |
 | G-331 | missing | M4 | E | Genres cannot be renamed, hidden or merged, and users cannot add their own tags. | [GENRES](design/GENRES.md) |
 | G-382 | partial | M5 | E | Some pairs of albums with the same name are still put to the user as questions instead of being resolved. | [IDENTITY](design/IDENTITY.md) |
-| G-406 | missing | M4 | E | Clients request covers that do not exist, and an album in the library without a cover does not fall back to an outside one. | [COVER-ART](design/COVER-ART.md) |
 | G-407 | partial | M4 | E | A picture embedded in a file that changed is not found until the file is scanned again. | [COVER-ART](design/COVER-ART.md) |
 | G-412 | missing | M4 | E | Songs downloaded by early versions do not say which service they came from; it can be set by hand. | [IDENTITY](design/IDENTITY.md) |
 | G-443 | missing | M4 | E | Some columns of the schema are unused, for example `file.content_hash` and `medium.disc_id`. | [STATUS](reports/STATUS.md) |
@@ -267,6 +265,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-094 | done | M4 | E | Lyrics are also read from `.txt`, `.elrc`, `.ttml` and `.srt` files beside the song. | [LYRICS](design/LYRICS.md) |
 | G-095 | done | M4 | E | ID3 `SYLT` lyrics timed in MPEG frames are read. | [LYRICS](design/LYRICS.md) |
 | G-096 | done | M6 | D | Lyrics lookups at LRCLIB can be switched off on the settings page. | [LYRICS](design/LYRICS.md) |
+| G-101 | done | M6 | D | A cover's address changes when the picture does, so no app keeps showing the old one. | [COVER-ART](design/COVER-ART.md) |
 | G-102 | done | M4 | F | Artist pictures and missing covers come from the Cover Art Archive, fanart.tv and Wikidata. | [COVER-ART](design/COVER-ART.md) |
 | G-112 | done | — | A | A checked matrix shows each feature in every layer: API, Subsonic, shared client and apps. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-114 | done | M3 | C | Songs can be crossfaded. | [CLIENT-CORE](design/CLIENT-CORE.md) |
@@ -408,6 +407,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-399 | done | M6 | D | The history can be sorted as a whole. | [WEB](design/WEB.md) |
 | G-400 | done | M12 | F | The Flatpak package of the desktop app is built with every release. | [APP](design/APP.md) |
 | G-401 | done | M12 | F | The desktop app supports MPRIS and the media keys. | [APP](design/APP.md) |
+| G-406 | done | M4 | E | An album without a cover gives no cover address, so apps do not ask for one that is not there; outside pictures stand in when their source is on. | [COVER-ART](design/COVER-ART.md) |
 | G-408 | done | M8 | B | A stuck extractor process is replaced, and unreadable log output or titles do no harm. | [DISCOVERY](design/DISCOVERY.md) |
 | G-410 | done | M4 | E | A scan of an empty library directory, such as an unmounted disk, does not mark its files as missing. | [API-CURATION](design/API-CURATION.md) |
 | G-411 | done | M6 | D | The web app shows which service a copy came from. | [IDENTITY](design/IDENTITY.md) |
@@ -453,19 +453,19 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | A: foundation | 64 | 8 | 0 | 72 |
 | B: discovery and streaming | 32 | 17 | 12 | 61 |
 | C: terminal app and shared client | 50 | 11 | 8 | 69 |
-| D: web app | 46 | 5 | 2 | 53 |
-| E: library quality | 29 | 18 | 15 | 62 |
+| D: web app | 47 | 4 | 2 | 53 |
+| E: library quality | 30 | 18 | 14 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 234 | 69 | 62 | 365 |
+| **all** | 236 | 68 | 61 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 5 | 6 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
-| M4 | 29 | 9 | 8 | 46 |
+| M4 | 30 | 9 | 7 | 46 |
 | M5 | 6 | 9 | 6 | 21 |
-| M6 | 40 | 5 | 3 | 48 |
+| M6 | 41 | 4 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 33 | 16 | 12 | 61 |
 | M9 | 0 | 3 | 3 | 6 |

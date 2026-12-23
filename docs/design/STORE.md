@@ -10,7 +10,7 @@ the writer and the change log. Its methods take and return types of `chorus-doma
 ## Migrations
 
 The schema is in `crates/chorus-store/migrations`: `0001_schema.sql` and numbered changes up to
-`0038_songs_by_recording.sql`. The server applies missing ones when it starts.
+`0045_cover_mark.sql`. The server applies missing ones when it starts.
 
 - **A released migration never changes.** sqlx compares checksums and refuses a database whose migration was edited. Add a
   new file with the next number instead.
