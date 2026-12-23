@@ -22,6 +22,7 @@ mod line;
 mod lookup;
 mod lyrics;
 mod parity;
+mod parity_random;
 mod per_user;
 mod playlists;
 mod plays;
