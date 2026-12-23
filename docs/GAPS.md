@@ -57,17 +57,17 @@ would belong to.
 | A: base schema + close-out | 63 | 9 | 0 | 72 |
 | B: discovery (M8 stream tier) | 32 | 17 | 12 | 61 |
 | C: TUI (rest of M3) | 50 | 11 | 8 | 69 |
-| D: web (M6) | 45 | 5 | 3 | 53 |
+| D: web (M6) | 46 | 4 | 3 | 53 |
 | E: clean and complete (M4 + M5) | 26 | 18 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 13 | 10 | 25 | 48 |
-| **all** | 229 | 70 | 64 | 363 |
+| **all** | 230 | 69 | 64 | 363 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 44 | 4 | 7 | 55 |
 | M2 | 21 | 2 | 2 | 25 |
 | M3 | 45 | 11 | 5 | 61 |
-| M4 | 28 | 10 | 8 | 46 |
+| M4 | 29 | 9 | 8 | 46 |
 | M5 | 4 | 10 | 7 | 21 |
 | M6 | 40 | 5 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
