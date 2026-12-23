@@ -188,10 +188,32 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       }
       if (shown.isEmpty() && words != "") item("no words") { Text("No song here has those words.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
       if (page.songs.isEmpty() && page.gaps.isEmpty()) {
-        item("none") { Text(if (page.smart) "No song meets its rules now." else "There are no songs here yet.", Modifier.padding(GUTTER), color = LocalColours.current.soft) }
+        item("none") { NoSongs(place, page) }
       }
       full?.let { item("whole") { WholeLine(place, it) } }
       if (album) about?.let { item("about") { AboutIt(it) } }
+    }
+  }
+}
+
+/** A list without songs: how they come into it, and the way to them. */
+@Composable
+private fun NoSongs(place: Place, page: Page) {
+  val nav = LocalNav.current
+  val list = place is Place.Playlist
+  Column(Modifier.padding(GUTTER), Arrangement.spacedBy(12.dp)) {
+    Text(
+      when {
+        page.smart -> "No song meets its rules now."
+        list && page.mine -> "There are no songs here yet. The menu of a song, an album or an artist has “Add to a playlist”."
+        place == Place.Loved -> "There are no songs here yet. The heart beside what plays puts a song here."
+        else -> "There are no songs here yet."
+      },
+      color = LocalColours.current.soft,
+    )
+    if (list && page.mine) {
+      if (page.smart) Quiet("Change its rules", glyph = Glyph.SETTINGS) { nav.go(Screen.Aside(Side.RULES, (place as Place.Playlist).id)) }
+      else Quiet("Search for songs", glyph = Glyph.SEARCH) { nav.tab(Screen.Search) }
     }
   }
 }

@@ -204,9 +204,16 @@ fun Sorted(ways: List<SortWay>, now: Sorting, modifier: Modifier = Modifier, mor
   }
 }
 
-/** Said in a list the heart left empty. */
+/** Said in a list with nothing in it: the heart's doing, mostly. */
 @Composable
-private fun NoHearts() = Text("Nothing here has a heart yet.", Modifier.padding(GUTTER), style = Type.text, color = LocalColours.current.soft)
+private fun NoHearts() {
+  val model = LocalModel.current
+  val loved by model.onlyLoved.collectAsStateWithLifecycle()
+  Column(Modifier.padding(GUTTER), Arrangement.spacedBy(12.dp)) {
+    Text(if (loved) "Only what you love is listed, and nothing here has a heart yet." else "There is nothing here yet.", style = Type.text, color = LocalColours.current.soft)
+    if (loved) Quiet("Show everything") { model.onlyLoved.value = false }
+  }
+}
 
 @Composable
 private fun Artists(artists: List<Artist>) {
