@@ -340,6 +340,7 @@ class Model(private val context: Context) : Listener {
   fun renamePlaylist(id: String, name: String) = attempt { core.renamePlaylist(id, name) }
   fun deletePlaylist(id: String, gone: () -> Unit) = attempt {
     core.deletePlaylist(id)
+    backTaking("Deleted. For 30 days it can also come back at the end of your playlists.") { attempt { core.restorePlaylist(id, true) } }
     withContext(Dispatchers.Main) { gone() }
   }
   fun copyPlaylist(id: String, name: String, made: (String) -> Unit) = attempt {

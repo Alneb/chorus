@@ -207,6 +207,22 @@ export async function find(id: Uid, entry: EntryId): Promise<Schemas["EntryFound
   return found;
 }
 
+export type DeletedPlaylist = Schemas["DeletedPlaylistDto"];
+
+/** The deleted ones that can still come back whole (30 days), the last deleted first. */
+export const deletedPlaylists = async (): Promise<DeletedPlaylist[]> => must(await api.GET("/api/playlists/deleted"));
+
+export async function unerase(id: Uid): Promise<Playlist> {
+  const back = must(await api.POST("/api/playlists/deleted/{id}/restore", { params: at(id) }));
+  changes.saw("playlists");
+  return back;
+}
+
+/** The deleted imports that aren't in the list of what comes back whole: one deletion can leave both. */
+export async function lateImports(kept: readonly DeletedPlaylist[]): Promise<Schemas["DeletedImportDto"][]> {
+  return (await deletedImports()).filter((d) => !kept.some((k) => k.name === d.name && k.deleted_at === d.deleted_at));
+}
+
 export const deletedImports = async (): Promise<Schemas["DeletedImportDto"][]> => must(await api.GET("/api/playlists/deleted-imports"));
 
 export async function restore(source: string): Promise<void> {

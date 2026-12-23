@@ -34,13 +34,13 @@
     <label class="choice"><input type="radio" name="shuffler" checked={player.shuffler === how} onchange={() => { player.setShuffler(how); }} />{label}</label>
   {/each}
 </fieldset>
-<fieldset>
-  <legend>Queue</legend>
-  <GoOn />
-</fieldset>
 <Load {load}>
   {#if now !== undefined}
     {@const s = now}
+    {#if s.keep_playing !== undefined}<fieldset>
+      <legend>Queue</legend>
+      <GoOn />
+    </fieldset>{/if}
     <fieldset>
       <legend>Sound quality</legend>
       <p class="line">For your apps. “At home” counts for this browser too.</p>

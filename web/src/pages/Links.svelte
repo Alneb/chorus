@@ -8,6 +8,7 @@
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { clear, together } from "../lib/besides";
+  import { href } from "../lib/router.svelte";
   import { chooseGuess, guessed, trackOf } from "../lib/song";
   import Choose from "../lib/ui/tidy/Choose.svelte";
   import HistoryHead from "../lib/ui/HistoryHead.svelte";
@@ -35,6 +36,7 @@
   let shown: Open = $state("guessed");
   let progress: Schemas["TextProgressDto"] | undefined = $state();
   const all = $derived(progress === undefined ? 0 : Object.values(progress).reduce((n, m) => n + m, 0));
+  const none = $derived(progress !== undefined && all === 0);
   const part = (n: number): string => `${String((100 * n) / Math.max(1, all))}%`;
   const groups = $derived(together(texts, (t) => trackOf(t.song)?.recording));
   /** Guesses here that agree in all that is known: one press for all of them. */
@@ -142,7 +144,9 @@
 <Load waiting="Loading…" load={() => untrack(load)}>
   <section>
     <h2>Songs you played elsewhere</h2>
-    {#if progress !== undefined}
+    {#if none}
+      <p>Nothing yet. Songs you play in another app show up here once it <a href={href({ page: "settings", tab: "history" })}>scrobbles to chorus or your history is brought in</a>.</p>
+    {:else if progress !== undefined}
       <p>
         {progress.linked.toLocaleString()} of {count(all, "song")} found{progress.guessed > 0 ? `, ${progress.guessed.toLocaleString()} more with a best guess` : ""}{progress.waiting > 0 ? `; ${progress.waiting.toLocaleString()} still to look for` : ""}.
         <button type="button" class="quiet small" onclick={() => { notices.attempt(again()); }}>Look again</button>
@@ -167,7 +171,7 @@
       </ul>
     </section>
   {/if}
-  <section>
+  {#if !none}<section>
     {#if progress !== undefined}
       <div class="states" role="group" aria-label="Show">
         {#each STATES.filter((s) => s.state === shown || (progress?.[s.state] ?? 0) > 0) as s (s.state)}
@@ -203,7 +207,7 @@
       {/each}
     </ul>
     {#if texts.length < total}<button type="button" class="quiet more" onclick={() => { notices.attempt(more()); }} {@attach near(() => { notices.attempt(more()); })}>Show more</button>{/if}
-  </section>
+  </section>{/if}
 </Load>
 
 <style>
@@ -213,6 +217,9 @@
   p {
     margin: 8px 0;
     color: var(--ink-soft);
+  }
+  a {
+    text-decoration: underline;
   }
   ul {
     margin: 0;

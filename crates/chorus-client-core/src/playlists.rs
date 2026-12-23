@@ -6,9 +6,9 @@ use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistU
 use chorus_domain::playlist::{FolderContents, PlaylistKind, Role};
 use chorus_domain::smart::SmartRules;
 use chorus_wire::playlists::{
-    AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryFound, FindEntry, FolderDto, FolderPatch,
-    MatchEntry, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistHistory, PlaylistList,
-    PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, SmartPreview, TransferPlaylist,
+    AddEntries, CopyPlaylist, DeletedImportDto, DeletedPlaylistDto, EntriesAdded, EntryFound, FindEntry, FolderDto,
+    FolderPatch, MatchEntry, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistHistory,
+    PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, SmartPreview, TransferPlaylist,
 };
 use reqwest::{Method, StatusCode};
 
@@ -220,6 +220,16 @@ impl Api {
     pub async fn delete_folder(&self, id: PlaylistFolderUid, contents: FolderContents) -> Result<(), Failure> {
         let path = format!("api/playlist-folders/{id}?contents={}", contents.as_str());
         self.send_empty::<()>(Method::DELETE, &path, None).await
+    }
+
+    /// The user's deleted playlists that can still come back, newest first.
+    pub async fn deleted_playlists(&self) -> Result<Vec<DeletedPlaylistDto>, Failure> {
+        self.get("api/playlists/deleted").await
+    }
+
+    /// Bring a deleted playlist back whole, under the id it had.
+    pub async fn restore_playlist(&self, id: PlaylistUid) -> Result<PlaylistDto, Failure> {
+        self.send(Method::POST, &format!("api/playlists/deleted/{id}/restore"), None::<&()>).await
     }
 
     /// Imported playlists the user deleted (a re-import skips them), newest first.

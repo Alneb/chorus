@@ -149,6 +149,7 @@ they exist. `—` is missing, names with a gap are partial, and "web only" says 
 | A playlist's history and undo | `playlist_changes`, `undo_playlist_change` |  |  |
 | Share a playlist (members by user name) | `members`, `share`, `unshare` |  |  |
 | Playlist folders | `folders`, `make_folder`, `rename_folder`, `delete_folder`, `put_in_folder` |  |  |
+| Bring back a deleted playlist | `deleted_playlists`, `restore_playlist` |  |  |
 | Restore a deleted imported playlist | `deleted_playlists`, `restore_playlist` |  |  |
 | Import a folder of playlist files; write playlist files now (admin) | web only: administration stays on the web |  |  |
 | Star an album or artist | `star` |  |  |

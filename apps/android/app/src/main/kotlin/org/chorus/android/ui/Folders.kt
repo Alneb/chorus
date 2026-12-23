@@ -77,7 +77,7 @@ fun Playlists(lists: Lists) {
     }
     items(rows, { it.id }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { nav.open(Place.Playlist(p.id)) }) } }
     if (here == null) item("deleted") {
-      Quiet("Deleted imports", Modifier.padding(GUTTER)) { nav.go(Screen.Aside(Side.DELETED)) }
+      Quiet("Deleted playlists", Modifier.padding(GUTTER)) { nav.go(Screen.Aside(Side.DELETED)) }
     }
   } }
 }

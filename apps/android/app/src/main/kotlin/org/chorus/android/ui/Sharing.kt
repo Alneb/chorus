@@ -149,17 +149,18 @@ fun GapLine(place: Place.Playlist, gap: Gap) {
   }
 }
 
-/** Imported playlists that were deleted, which an import leaves out. */
+/** Playlists that were deleted: for 30 days they come back whole, after that an imported one by its next import. */
 @Composable
 fun DeletedScreen() {
   val model = LocalModel.current
   Column(Modifier.fillMaxSize()) {
-    Top("Deleted imports")
+    Top("Deleted playlists")
     Answered({ model.core.deletedPlaylists() }, "Reading them…") { deleted, again ->
-      if (deleted.isEmpty()) Message("None", "An imported playlist you delete is listed here, and can be let back.", null) {}
+      if (deleted.isEmpty()) Message("None", "A playlist you delete is listed here for 30 days, and can come back whole.", null) {}
       else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        items(deleted, { it.source }) { d ->
-          Line(d.name, "Deleted ${ago(System.currentTimeMillis() - d.atMs)}. Tap to let the next import bring it back.", { model.then({ model.core.restorePlaylist(d.source) }, again) }, whole = true)
+        items(deleted, { it.key }) { d ->
+          val back = if (d.whole) "${songs(d.songs.toInt())}. Tap to bring it back." else "Tap to let the next import bring it back."
+          Line(d.name, "Deleted ${ago(System.currentTimeMillis() - d.atMs)}. $back", { model.then({ model.core.restorePlaylist(d.key, d.whole) }, again) }, whole = true)
         }
       }
     }

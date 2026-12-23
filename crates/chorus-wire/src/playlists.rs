@@ -340,6 +340,17 @@ pub struct FolderPatch {
     pub parent: Option<Within>,
 }
 
+/// A playlist the caller deleted: for 30 days it can come back whole.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DeletedPlaylistDto {
+    pub id: PlaylistUid,
+    pub name: String,
+    /// How many entries it had.
+    pub entries: u32,
+    pub deleted_at: UnixMs,
+}
+
 /// An imported playlist its owner deleted: importing skips its source until restored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

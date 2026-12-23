@@ -362,6 +362,8 @@ fn playlist_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(playlists::transfer))
         .routes(routes!(playlists::create_folder))
         .routes(routes!(playlists::patch_folder, playlists::delete_folder))
+        .routes(routes!(playlists::deleted_playlists))
+        .routes(routes!(playlists::restore_playlist))
         .routes(routes!(playlists::deleted_imports))
         .routes(routes!(playlists::restore_import))
 }

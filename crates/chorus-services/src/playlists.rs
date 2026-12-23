@@ -15,8 +15,8 @@ use chorus_domain::id::{
 use chorus_domain::playlist::{Access, EntryHints, EntryMatch, FolderContents, Role};
 use chorus_domain::time::UnixMs;
 use chorus_store::{
-    DeletedImport, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow, PlaylistRow,
-    StoreError, TrackRow, TransferBy,
+    DeletedImport, DeletedPlaylist, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow,
+    PlaylistRow, StoreError, TrackRow, TransferBy,
 };
 
 use crate::archive::{Archive, Numbers};
@@ -154,6 +154,8 @@ impl Playlists<'_> {
         fn playlist_history(user: UserId, playlist: PlaylistId, before: Option<i64>, limit: u32, all: bool) -> Vec<PlaylistEditRow>;
         /// Tombstones of deleted imported playlists (so a later import doesn't bring them back).
         fn deleted_imports(owner: UserId) -> Vec<DeletedImport>;
+        /// The caller's deleted playlists that can still come back at `now`.
+        fn deleted_playlists(owner: UserId, now: UnixMs) -> Vec<DeletedPlaylist>;
     }
 
     pass_write! {
@@ -176,6 +178,8 @@ impl Playlists<'_> {
         fn transfer_playlist(by: TransferBy, playlist: PlaylistId, to: UserId) -> ();
         fn create_playlist_folder(owner: UserId, parent: Option<PlaylistFolderId>, name: &str) -> PlaylistFolderId;
         fn delete_playlist_folder(owner: UserId, folder: PlaylistFolderId, contents: FolderContents) -> ();
+        /// Bring a deleted playlist back whole, under the id it had.
+        fn restore_playlist(owner: UserId, uuid: PlaylistUid) -> PlaylistId;
         fn restore_deleted_import(owner: UserId, source: &str) -> bool;
     }
 

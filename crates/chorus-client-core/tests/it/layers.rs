@@ -459,6 +459,9 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.deleted_imports().await);
     seen.note(&api.restore_import("nowhere.m3u8").await);
     seen.note(&api.delete_playlist(pl).await);
+    seen.note(&api.deleted_playlists().await);
+    seen.note(&api.restore_playlist(pl).await);
+    seen.note(&api.delete_playlist(pl).await);
 
     // Queue, plays, listens and their links.
     seen.note(&api.queue().await);

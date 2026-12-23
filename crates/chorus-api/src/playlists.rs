@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::extract::Json;
-use crate::extract::Query;
+use crate::extract::{Path, Query};
 use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
@@ -20,14 +20,17 @@ use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, RecordingU
 use chorus_domain::playlist::{FolderContents, Role};
 use chorus_domain::scope::{PlaylistsScope, Scope};
 use chorus_domain::smart::SmartRules;
+use chorus_domain::time::UnixMs;
 use chorus_services::discover::identify::NotFound;
-use chorus_services::model::{EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow, PlaylistRow, TransferBy};
+use chorus_services::model::{
+    DeletedPlaylist, EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow, PlaylistRow, TransferBy,
+};
 use chorus_services::playlists::{Finder, FoundEntry};
 use chorus_wire::playlists::{
-    AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryDto, EntryFound, EntryLookup, FindEntry, FolderDto,
-    FolderPatch, LikeAll, LikedAll, MatchEntry, MemberDto, Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail,
-    PlaylistDto, PlaylistEditDto, PlaylistEditOp, PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries,
-    RestoreImport, Restored, SetMember, SmartPreview, TransferPlaylist,
+    AddEntries, CopyPlaylist, DeletedImportDto, DeletedPlaylistDto, EntriesAdded, EntryDto, EntryFound, EntryLookup,
+    FindEntry, FolderDto, FolderPatch, LikeAll, LikedAll, MatchEntry, MemberDto, Members, MoveEntry, NewFolder,
+    NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistEditDto, PlaylistEditOp, PlaylistHistory, PlaylistList,
+    PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, SmartPreview, TransferPlaylist,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -708,6 +711,41 @@ pub async fn delete_folder(
     let (user, contents) = (me(&auth.principal), q.contents.unwrap_or(FolderContents::Keep));
     state.svc().playlists().delete_playlist_folder(user, id, contents).await.map_err(service_err)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The caller's deleted playlists that can still come back, newest first. They are kept for 30 days.
+#[utoipa::path(get, path = "/api/playlists/deleted", tag = "playlists",
+    security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = [DeletedPlaylistDto])))]
+pub async fn deleted_playlists(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<Vec<DeletedPlaylistDto>>, ApiError> {
+    let now = UnixMs(crate::now_ms());
+    let rows = state.svc().playlists().deleted_playlists(me(&auth.principal), now).await.map_err(service_err)?;
+    let dto = |d: DeletedPlaylist| DeletedPlaylistDto {
+        id: d.uid,
+        name: d.name,
+        entries: d.entries,
+        deleted_at: d.deleted_at,
+    };
+    Ok(Json(rows.into_iter().map(dto).collect()))
+}
+
+/// Bring a deleted playlist back: its songs in their order, folder, members and rules, under the id it had. A song
+/// that is gone from the library meanwhile stays in its place by its name.
+#[utoipa::path(post, path = "/api/playlists/deleted/{id}/restore", tag = "playlists",
+    security(("device_key" = ["playlists"]), ("session" = [])),
+    params(("id" = PlaylistUid, Path)),
+    responses((status = 200, body = PlaylistDto),
+              (status = 404, description = "Not a deleted playlist of the caller's, or deleted too long ago", body = ErrorBody)))]
+pub async fn restore_playlist(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Path(uid): Path<PlaylistUid>,
+) -> Result<Json<PlaylistDto>, ApiError> {
+    let id = state.svc().playlists().restore_playlist(me(&auth.principal), uid).await.map_err(service_err)?;
+    Ok(Json(playlist_dto(&state, &auth.principal, id).await?))
 }
 
 /// The caller's deleted imports, newest first.
