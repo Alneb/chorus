@@ -96,6 +96,10 @@ still starts.
 YouTube holds what isn't on YouTube Music, such as concerts and uploads. SoundCloud tracks that play only in its own apps
 are left out. Sound is passed on as it comes and is not converted, unless the listener's settings ask for it.
 
+A Bandcamp artist may use a domain of their own, so a link can name any site. The server therefore reads such a page from
+public addresses only, takes a stream only from Bandcamp's own servers, and hands a page it can't read to yt-dlp only when
+it is on bandcamp.com.
+
 **One service never breaks the others.**
 
 - **Pause after failures:** 3 failures within 60 s pause a service for 5 minutes. Then one request tries it again. Playing

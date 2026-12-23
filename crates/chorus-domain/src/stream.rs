@@ -173,6 +173,17 @@ fn url_safe(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_' || c == '-'
 }
 
+/// A DNS name with a dot in it, as public sites have. Not an IP address (whose last part is a number, `0x7f` too):
+/// the server asks this host, and a number could be a machine beside it.
+fn names_a_site(host: &str) -> bool {
+    host.len() <= 253
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+        && host
+            .trim_end_matches('.')
+            .rsplit_once('.')
+            .is_some_and(|(_, last)| last.starts_with(|c: char| c.is_ascii_alphabetic()))
+}
+
 /// A YouTube video id: exactly 11 characters of the URL-safe base64 alphabet. YouTube Music
 /// songs are videos too, with the same ids.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
@@ -232,9 +243,7 @@ impl BandcampItemUrl {
     pub fn parse(s: &str) -> Result<Self, RefError> {
         let rest = s.strip_prefix("https://").ok_or(RefError::Bandcamp)?;
         let (host, path) = rest.split_once('/').ok_or(RefError::Bandcamp)?;
-        let host_ok = host.contains('.')
-            && host.len() <= 253
-            && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+        let host_ok = names_a_site(host);
         let mut parts = path.split('/');
         let kind_ok = matches!(parts.next(), Some("track" | "album"));
         let slug_ok = parts.next().is_some_and(|slug| !slug.is_empty() && slug.chars().all(url_safe));
@@ -281,10 +290,7 @@ pub struct BandcampBandUrl(String);
 impl BandcampBandUrl {
     pub fn parse(s: &str) -> Result<Self, RefError> {
         let host = s.strip_prefix("https://").ok_or(RefError::Bandcamp)?.trim_end_matches('/');
-        let ok = host.contains('.')
-            && host.len() <= 253
-            && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
-        ok.then(|| Self(format!("https://{host}"))).ok_or(RefError::Bandcamp)
+        names_a_site(host).then(|| Self(format!("https://{host}"))).ok_or(RefError::Bandcamp)
     }
 
     pub fn as_str(&self) -> &str {
@@ -611,6 +617,18 @@ impl ExtractorHealth {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bandcamp_address_names_a_site_and_never_a_machine_by_number() {
+        for ok in ["https://kaimoreno.bandcamp.com/track/x", "https://music.example.xn--p1ai/track/x"] {
+            assert!(BandcampItemUrl::parse(ok).is_ok(), "{ok}");
+        }
+        for no in ["127.0.0.1", "192.168.1.10", "0x7f.0.0.0x1", "127.1", "10.0.0.1.", "localhost", "a.b:80", "u@a.com"]
+        {
+            assert!(BandcampItemUrl::parse(&format!("https://{no}/track/x")).is_err(), "{no}");
+            assert!(BandcampBandUrl::parse(&format!("https://{no}")).is_err(), "{no}");
+        }
+    }
 
     #[test]
     fn provider_names_are_the_schema_check_values() {

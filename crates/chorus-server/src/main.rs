@@ -411,7 +411,8 @@ async fn serve(
     let beside = Beside::start(&api, sealer()?, &sink_config, sweeps, lrclib_sweep, watching.watch);
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
-    let served = listen_until_stopped(chorus_server::smaller::over(web.over(every_door(state, api))?), listen).await;
+    let app = chorus_server::smaller::over(web.over(every_door(state, api))?);
+    let served = listen_until_stopped(chorus_server::as_labelled(app), listen).await;
     // Whatever ended the server, stop the background tasks too.
     beside.stop().await;
     served

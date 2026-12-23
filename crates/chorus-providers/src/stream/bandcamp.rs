@@ -10,7 +10,10 @@
 //!   the page, the rest as JSON in `data-client-items`. A band with one record is sent to that
 //!   record's page instead. A label's page names each record's own artist.
 //! * **Fallback:** when a page isn't the shape this code knows, a resolve goes to the sidecar's
-//!   yt-dlp (`resolve_item`), which the updater keeps current.
+//!   yt-dlp (`resolve_item`), which the updater keeps current. Only for pages on bandcamp.com: yt-dlp
+//!   reads any site, and an artist's own domain can be anybody's.
+//! * **Whose word it is:** a link may name any domain, so what its page says is a stranger's. The page
+//!   is asked for on public addresses only, and the stream it names must be on Bandcamp's servers.
 //!
 //! **Prior art:** yt-dlp's `BandcampIE` reads the same `data-tralbum` attribute (Unlicense; the
 //! idea, re-written); research/13 §4 measured the search endpoint. Bandcamp's stream is a
@@ -42,6 +45,16 @@ const SEARCH_PATH: &str = "/api/bcsearch_public_api/1/autocomplete_elastic";
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// The stream format resolve takes (the only one Bandcamp streams).
 const FORMAT: &str = "mp3-128";
+
+/// Where Bandcamp keeps its sound.
+const SOUND: &str = "bcbits.com";
+
+/// Whether `url` is an `https` address at `site` or below it.
+fn is_at(url: &str, site: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(url) else { return false };
+    let below = |host: &str| host.strip_suffix(site).is_some_and(|rest| rest.is_empty() || rest.ends_with('.'));
+    url.scheme() == "https" && url.port().is_none() && url.host_str().is_some_and(below)
+}
 
 /// Why a page couldn't be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -77,7 +90,7 @@ impl Bandcamp {
     pub fn new(base: &str, x: Option<Extractor>) -> Result<Self, StreamError> {
         let builder = reqwest::Client::builder().user_agent(concat!("chorus/", env!("CARGO_PKG_VERSION")));
         let http =
-            crate::http::provider_client(builder, TIMEOUT).map_err(|e| StreamError::Unavailable(ID, e.to_string()))?;
+            crate::http::public_client(builder, TIMEOUT).map_err(|e| StreamError::Unavailable(ID, e.to_string()))?;
         Ok(Self { http, base: base.trim_end_matches('/').to_owned(), x })
     }
 
@@ -445,6 +458,9 @@ fn resolved_of(stream: &StreamRef, t: &Tralbum) -> Result<Resolved, PageError> {
     let ti = t.trackinfo.first().ok_or_else(|| PageError::Shape("no trackinfo".into()))?;
     // A track without a stream (unreleased, or sold only) is not playable: not found.
     let url = ti.file.as_ref().and_then(|f| f.get(FORMAT)).cloned().ok_or(PageError::NotFound)?;
+    if !is_at(&url, SOUND) {
+        return Err(PageError::Shape("a stream that isn't on Bandcamp's servers".into()));
+    }
     Ok(Resolved {
         stream: stream.clone(),
         expires_at: token_expiry(&url),
@@ -496,9 +512,11 @@ impl StreamProvider for Bandcamp {
             };
             match (self.page(url.as_str()).await.and_then(|t| resolved_of(r, &t)), &self.x) {
                 (Ok(res), _) => Ok(res),
-                (Err(PageError::Shape(m)), Some(x)) => {
+                (Err(PageError::Shape(m)), Some(x)) if is_at(url.as_str(), "bandcamp.com") => {
                     tracing::warn!(error = %m, "Bandcamp page not understood; yt-dlp resolves it");
-                    resolve_item(x, ID, r).await
+                    let res = resolve_item(x, ID, r).await?;
+                    let ours = is_at(&res.url, SOUND);
+                    ours.then_some(res).ok_or_else(|| PageError::Shape("a stream elsewhere".into()).into_stream())
                 }
                 (Err(e), _) => Err(e.into_stream()),
             }
@@ -555,6 +573,29 @@ mod tests {
         assert!(
             matches!(&hits[2].target, RemoteRef::Artist(ArtistRef::Bandcamp(u)) if u.as_str() == "https://kaimoreno.bandcamp.com")
         );
+    }
+
+    /// A page on anybody's domain names the stream: the server must not fetch what it likes from there.
+    #[test]
+    fn a_stream_is_only_taken_from_bandcamps_servers() {
+        let r = StreamRef::parse(ID, "https://music.example.com/track/x").unwrap();
+        let page = |url: &str| {
+            let mut t = parse_tralbum(&fixture("track.html")).unwrap();
+            t.trackinfo[0].file = Some(BTreeMap::from([(FORMAT.to_owned(), url.to_owned())]));
+            resolved_of(&r, &t)
+        };
+        assert!(page("https://t4.bcbits.com/stream/a/mp3-128/1?token=1_a").is_ok());
+        for elsewhere in [
+            "http://127.0.0.1:8080/secret",
+            "https://192.168.1.1/x",
+            "http://t4.bcbits.com/stream",
+            "https://t4.bcbits.com:8443/stream",
+            "https://evilbcbits.com/stream",
+            "https://bcbits.com@10.0.0.1/stream",
+            "file:///etc/passwd",
+        ] {
+            assert!(matches!(page(elsewhere), Err(PageError::Shape(_))), "{elsewhere}");
+        }
     }
 
     #[test]

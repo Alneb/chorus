@@ -110,3 +110,13 @@ pub async fn seed_root(store: &Store, root: &LibRoot) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// Every answer is what its `Content-Type` says: a browser must not read a picture out of a music file, or
+/// an error's text, as a page.
+pub fn as_labelled(app: axum::Router) -> axum::Router {
+    app.layer(axum::middleware::map_response(async |mut res: axum::response::Response| {
+        let nosniff = axum::http::HeaderValue::from_static("nosniff");
+        res.headers_mut().insert(axum::http::header::X_CONTENT_TYPE_OPTIONS, nosniff);
+        res
+    }))
+}
