@@ -22,6 +22,7 @@ use chorus_auth::{Authenticator, ServerKey};
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::path::LibRoot;
 use chorus_server::account_cmd::{self, DeviceCmd, UserCmd};
+use chorus_server::housekeeping::open_caches;
 use chorus_server::listens_cmd::ListensCmd;
 use chorus_server::lyrics::LrclibArgs;
 use chorus_server::musicbrainz::{MbLookup, MusicBrainzArgs};
@@ -350,8 +351,7 @@ async fn serve(
     }
     tracing::info!(warm_ms = store.warm().await?, "store warmed up");
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
-    let (transcoder, art) =
-        chorus_server::housekeeping::open_caches(ffmpeg.clone(), &cache, &art_dir, settings.subscribe())?;
+    let (transcoder, art) = open_caches(ffmpeg.clone(), &cache, &art_dir, settings.subscribe())?;
     // Builds its first index in the background: serving does not wait for it.
     let search = chorus_services::search::Search::start(store.clone());
     // One scrobble service for every ingress: "now playing" is shared between them.
