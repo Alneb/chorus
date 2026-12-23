@@ -3,6 +3,7 @@
   import { mediaUrl } from "../app";
   import { sized } from "../data";
   import { live } from "../live.svelte";
+  import { comesLater, isNone } from "../noPicture";
   import { pictureOf } from "../view";
   const {
     url,
@@ -10,26 +11,36 @@
     size,
     round = false,
   }: { url: string | null | undefined; name: string; size: number; round?: boolean } = $props();
-  /** The picture that didn't come. It may only be late (its archive is busy) or the server away: asked
-      again with growing waits, and once more when the server is back. A picture nobody has is answered
-      from the browser's own cache. */
+  /** The picture that didn't come. One there isn't is left to noPicture.ts. Else it may only be late (its
+      archive is busy) or the server away: asked again with growing waits, and once more when the server
+      is back. */
   const AGAIN = [1000, 4000, 15_000];
   let broken: string | undefined = $state();
   let failures = 0;
-  function fail(): void {
+  /** Goes up when the picture is another one, so an answer about the last one changes nothing. */
+  let turn = 0;
+  let again: ReturnType<typeof setTimeout> | undefined;
+  async function fail(): Promise<void> {
+    const [mine, asked] = [turn, src];
     broken = url ?? undefined;
     kept = undefined;
+    if (asked !== undefined && url?.startsWith("/") === true && await isNone(asked)) {
+      if (failures++ === 0 && await comesLater(asked) && mine === turn) broken = undefined;
+      return;
+    }
     const wait = AGAIN[failures++];
-    if (wait !== undefined) again = setTimeout(() => (broken = undefined), wait);
+    if (wait !== undefined && mine === turn) again = setTimeout(() => (broken = undefined), wait);
   }
-  let again: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     void url;
     if (live.connected) {
       failures = 0;
       broken = undefined;
     }
-    return () => { clearTimeout(again); };
+    return () => {
+      turn++;
+      clearTimeout(again);
+    };
   });
   /** What is drawn now. The same picture under another signature (a page drawn from what is kept here,
       then from the server's answer) stays as it is: a new address made every cover on it blink. */
@@ -47,7 +58,7 @@
   {#if src === undefined}
     <span class="letter" aria-hidden="true" style:--size="{size}px">{name.trim().charAt(0).toUpperCase()}</span>
   {:else}
-    <img {src} alt="" loading="lazy" decoding="async" onerror={fail} />
+    <img {src} alt="" loading="lazy" decoding="async" onerror={() => void fail()} />
   {/if}
 </span>
 
