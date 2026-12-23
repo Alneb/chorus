@@ -541,6 +541,13 @@ def an_artist(p: Phone) -> None:
     look(p, "artist")
 
 
+def look_for(p: Phone, words: str) -> None:
+    """Type into the search box: it is as an earlier step left it."""
+    if p.find("Clear"):
+        p.tap("Clear")
+    p.type("Songs, albums, artists", words)
+
+
 @step
 def back_to_where_a_list_stood(p: Phone) -> None:
     library(p)
@@ -550,7 +557,7 @@ def back_to_where_a_list_stood(p: Phone) -> None:
     opens_and_comes_back(p, "Second Wind")
     home(p)
     p.tap("Search", last=True)
-    p.type("Songs, albums, artists", "Harbour")
+    look_for(p, "Harbour")
     p.see("Second Wind", 20)
     # Moving the list by hand sends the keyboard away.
     p.swipe(540, 1100, 540, 1050, 300)
@@ -567,7 +574,7 @@ def lists_with_nothing_in_them(p: Phone) -> None:
     p.tap("Show everything")
     p.see("Tin Orchard")
     p.tap("Search", last=True)
-    p.type("Songs, albums, artists", "zzxqzzxq")
+    look_for(p, "zzxqzzxq")
     p.see("Nothing in your library has those words.", 20)
     look(p, "nothing-found")
     p.tap("Playlists")
@@ -585,10 +592,7 @@ def lists_with_nothing_in_them(p: Phone) -> None:
 @step
 def search(p: Phone) -> None:
     p.tap("Search", last=True)
-    # The search is as it was left.
-    if p.find("Clear"):
-        p.tap("Clear")
-    p.type("Songs, albums, artists", "Lantern")
+    look_for(p, "Lantern")
     p.see("Marrow", 20)
     p.tap("Albums")
     p.see("No albums in your library have those words.")
@@ -783,7 +787,7 @@ def pages_that_need_the_server(p: Phone) -> None:
         p.tap("Search", last=True)
         p.see("Nothing to suggest right now", 20)
         look(p, "suggestions-offline")
-        p.type("Songs, albums, artists", "zzxqzzxq")
+        look_for(p, "zzxqzzxq")
         p.see("Nothing in your library has those words.", 20)
         p.see("The streaming services are asked once your server can be reached.")
         look(p, "search-offline")
