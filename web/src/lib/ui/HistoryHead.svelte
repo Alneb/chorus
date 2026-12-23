@@ -2,6 +2,7 @@
   // The four pages about what was played: the listens, what they add up to, marks, and the listens to check.
   import type { Snippet } from "svelte";
   import { standing } from "../standing.svelte";
+  import { pageName } from "./pageName.svelte";
   import { openInSight } from "./tabs";
   /** `children`: the page's own controls (its sort), beside the title. */
   const { page, children }: { page: "history" | "stats" | "marks" | "links"; children?: Snippet } = $props();
@@ -9,7 +10,7 @@
 </script>
 
 <header>
-  <div class="top"><h1>History</h1>{@render children?.()}</div>
+  <div class="top"><h1 {@attach pageName.is(page === "history" ? "History" : parts[page])}>History</h1>{@render children?.()}</div>
   {#if !standing.guest}<nav aria-label="History" {@attach openInSight}>
     {#each Object.entries(parts) as [id, label] (id)}<a href="/{id}" aria-current={id === page ? "page" : undefined}>{label}</a>{/each}
   </nav>{/if}

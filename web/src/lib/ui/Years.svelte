@@ -20,7 +20,7 @@
   <button type="button" class="quiet small" aria-pressed={on} {title} onclick={() => { choose(to); }}>{label}</button>
 {/snippet}
 
-<Load on={changes.library} load={years}>
+<Load extra on={changes.library} load={years}>
   {#snippet children(all)}
     {#if all.length > 1}
       <div role="group" aria-label="Years">

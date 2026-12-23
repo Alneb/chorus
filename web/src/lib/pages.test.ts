@@ -70,3 +70,25 @@ void test("what was known is shown until the answer is here, never after it", as
   assert.deepEqual(await run(1, 20), ["before", "now"]);
   assert.deepEqual(await run(20, 1), ["now"]);
 });
+
+void test("a page that failed is asked for again, and the error of a list no longer asked for is dropped", async () => {
+  let broken = true;
+  let shown: readonly number[] = [];
+  const pages = new Pages<number>({
+    read: async (offset) => {
+      const fails = broken;
+      await later(5);
+      if (fails) throw new Error("no connection");
+      return { items: [offset], last: offset >= 1 };
+    },
+    show: (items) => { shown = items; },
+  });
+  await assert.rejects(pages.again(), /no connection/);
+  const old = pages.again();
+  broken = false;
+  await pages.again();
+  await old;
+  assert.deepEqual(shown, [0]);
+  await pages.more();
+  assert.deepEqual(shown, [0, 1]);
+});

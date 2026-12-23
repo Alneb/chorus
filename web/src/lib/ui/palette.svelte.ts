@@ -1,4 +1,5 @@
 // The command palette (Ctrl+K): everything the player and the pages can do, by name.
+import { curation } from "../curation.svelte";
 import { player } from "../player";
 import { FRAME_NAMES, FRAMES, LAYOUT_NAMES, LAYOUTS, MODE_NAMES, MODES, prefs, THEME_NAMES, THEMES } from "../prefs.svelte";
 import { forGuest } from "../guest";
@@ -35,8 +36,14 @@ const PLACES: readonly Command[] = [
   place("Songs", "songs", { page: "songs" }),
   place("Loved songs", "heart", { page: "loved" }),
   place("Playlists", "list", { page: "playlists" }),
+  place("Genres", "genres", { page: "genres" }),
+  place("Composers", "composers", { page: "composers" }),
   place("History", "history", { page: "history" }),
+  place("Statistics", "history", { page: "stats" }),
+  place("Loved and rated", "heart", { page: "marks" }),
   place("Now playing", "play", { page: "now" }),
+  place("Downloads", "down", { page: "downloads" }),
+  place("Tidy up", "tidy", { page: "tidy" }),
   place("Settings", "settings", { page: "settings" }),
   place("Apps & passwords", "settings", { page: "settings", tab: "apps" }),
   place("Account", "settings", { page: "settings", tab: "account" }),
@@ -58,7 +65,7 @@ export function commands(): Command[] {
     ...player.devices
       .filter((d) => !d.chosen)
       .map((d): Command => ({ label: `Play on ${d.name}`, icon: "device", act: () => { player.transfer(d.id); } })),
-    ...PLACES.filter((p) => !standing.guest || (p.to !== undefined && forGuest(p.to, false) === p.to)),
+    ...PLACES.filter((p) => curation.allowed || (p.to?.page !== "downloads" && p.to?.page !== "tidy")).filter((p) => !standing.guest || (p.to !== undefined && forGuest(p.to, false) === p.to)),
     ...THEMES.map((t): Command => ({ label: `Colours: ${THEME_NAMES[t]}`, icon: "settings", act: () => { prefs.theme = t; } })),
     ...MODES.map((m): Command => ({ label: `Light or dark: ${MODE_NAMES[m]}`, icon: "settings", act: () => { prefs.mode = m; } })),
     ...FRAMES.map((f): Command => ({ label: `Style: ${FRAME_NAMES[f]}`, icon: "settings", act: () => { prefs.frame = f; } })),

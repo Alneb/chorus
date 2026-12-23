@@ -15,11 +15,27 @@ class Notices {
   say(text: string, offer?: Offer): void {
     this.text = text;
     this.offer = offer;
+    this.go();
+  }
+
+  /** It stays while the pointer or the focus is on it. */
+  readonly stay = (): void => {
     clearTimeout(this.#timer);
-    this.#timer = setTimeout(this.clear, offer === undefined ? 5000 : 9000);
+  };
+  readonly go = (): void => {
+    this.stay();
+    this.#timer = setTimeout(this.clear, this.offer === undefined ? 5000 : 9000);
+  };
+
+  /** Take back what was just done, while the notice still offers it. */
+  undo(): boolean {
+    if (this.offer?.label !== "Undo") return false;
+    this.accept();
+    return true;
   }
 
   readonly clear = (): void => {
+    this.stay();
     this.text = "";
     this.offer = undefined;
   };

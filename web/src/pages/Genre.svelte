@@ -1,13 +1,15 @@
 <script lang="ts">
   // A genre, or what a composer wrote.
   import { api, type Schemas } from "../lib/api/client";
-  import { artist, composers, everything, genres, must, type Track } from "../lib/data";
+  import { artist, composers, everything, genres, messageOf, must, type Track } from "../lib/data";
   import { count } from "../lib/format";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
+  import { Rows } from "../lib/rows";
   import { href } from "../lib/router.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Icon from "../lib/ui/Icon.svelte";
+  import ListEnd from "../lib/ui/ListEnd.svelte";
   import Load from "../lib/ui/Load.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Shelf from "../lib/ui/Shelf.svelte";
@@ -15,31 +17,36 @@
   const { of }: { of: { page: "genre"; id: Schemas["GenreUid"] } | { page: "composer"; id: Schemas["ArtistUid"] } } = $props();
 
   const SIZE = 200;
-  let tracks: Track[] = $state.raw([]);
-  let done = false;
-  let reading: Promise<void> | undefined;
-  const page = async (offset: number): Promise<Track[]> => {
-    const query = { limit: SIZE, offset };
-    return of.page === "genre"
-      ? must(await api.GET("/api/genres/{id}/tracks", { params: { path: { id: of.id }, query } })).items
-      : must(await api.GET("/api/composers/{id}/tracks", { params: { path: { id: of.id }, query } })).items;
-  };
+  let tracks: readonly Track[] = $state.raw([]);
+  let done = $state(false);
+  /** Why the next rows couldn't be read. */
+  let trouble: string | undefined = $state();
+  const rows = new Rows<Track>({
+    size: SIZE,
+    read: async (offset) => {
+      const query = { limit: SIZE, offset };
+      return of.page === "genre"
+        ? must(await api.GET("/api/genres/{id}/tracks", { params: { path: { id: of.id }, query } })).items
+        : must(await api.GET("/api/composers/{id}/tracks", { params: { path: { id: of.id }, query } })).items;
+    },
+    show: (items, all) => { [tracks, done] = [items, all]; },
+  });
+  const ids = (some: readonly Track[]): Track["id"][] => some.map((t) => t.id);
 
-  async function next(): Promise<void> {
-    const items = await page(tracks.length);
-    tracks = [...tracks, ...items];
-    done = items.length < SIZE;
+  async function read(): Promise<void> {
+    trouble = undefined;
+    await rows.more().catch((e: unknown) => { trouble = messageOf(e); });
   }
+  void read();
 
-  /** The next page; whoever asks while it is read waits for the same one. */
-  async function more(): Promise<void> {
-    if (!done) await (reading ??= next().finally(() => (reading = undefined)));
-  }
-
-  /** All of them, also those not read yet. */
   async function play(): Promise<void> {
-    while (!done) await more();
-    player.play({ kind: "library" }, tracks.map((t) => t.id));
+    player.play({ kind: "library" }, ids(await rows.all()), player.shuffled ? undefined : 0);
+  }
+  async function shuffle(): Promise<void> {
+    player.shuffle({ kind: "library" }, ids(await rows.all()));
+  }
+  async function playFrom(i: number): Promise<void> {
+    player.play({ kind: "library" }, ids(await rows.from(i)), i);
   }
 
   async function mix(genre: Schemas["GenreUid"]): Promise<void> {
@@ -61,7 +68,7 @@
     {#snippet portrait()}<Cover url={g.picture_url} name={g.name} size={216} round />{/snippet}
     <PageHead picture={g.picture_url ? portrait : undefined} title={g.name.charAt(0).toUpperCase() + g.name.slice(1)}>
       <p class="soft">{count(g.songs, "song")} · {count(g.albums, "album")}</p>
-      {#snippet acts()}<button type="button" class="go" onclick={() => { notices.attempt(of.page === "genre" ? mix(of.id) : play()); }}><Icon name={of.page === "genre" ? "shuffle" : "play"} fill={of.page === "composer"} />{of.page === "genre" ? "Play a mix" : "Play"}</button>{#if of.page === "composer" && g.sings}<a class="quiet" title="Go to the artist" href={href({ page: "artist", id: of.id })}><Icon name="artists" />Go to the artist</a>{/if}{/snippet}
+      {#snippet acts()}<button type="button" class="go" onclick={() => { notices.attempt(of.page === "genre" ? mix(of.id) : play()); }}><Icon name={of.page === "genre" ? "shuffle" : "play"} fill={of.page === "composer"} />{of.page === "genre" ? "Play a mix" : "Play"}</button>{#if of.page === "composer"}<button type="button" class="quiet" onclick={() => { notices.attempt(shuffle()); }}><Icon name="shuffle" />Shuffle</button>{/if}{#if of.page === "composer" && g.sings}<a class="quiet" title="Go to the artist" href={href({ page: "artist", id: of.id })}><Icon name="artists" />Go to the artist</a>{/if}{/snippet}
     </PageHead>
   {/snippet}
 </Load>
@@ -69,9 +76,8 @@
   {@const { id } = of}
   <Load load={() => albums(id)}>{#snippet children(all)}<Shelf title="Albums" albums={all} />{/snippet}</Load>
 {/if}
-<Load load={more}>
-  <SongTable {tracks} more={() => { notices.attempt(more()); }} play={(i) => { player.play({ kind: "library" }, tracks.map((t) => t.id), i); }} />
-</Load>
+<SongTable {tracks} more={() => { if (trouble === undefined) void read(); }} play={(i) => { notices.attempt(playFrom(i)); }} />
+<ListEnd waiting={!done && tracks.length === 0} {trouble} again={() => { void read(); }} nothing={done && tracks.length === 0 ? "None of its songs is here any more." : undefined} />
 
 <style>
   .soft {

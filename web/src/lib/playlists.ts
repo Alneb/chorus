@@ -75,17 +75,22 @@ export async function remove(id: Uid, entries: EntryId[]): Promise<void> {
   notices.say(`Removed ${count(entries.length, "song")}`, { label: "Undo", act: () => undoMine(id, "removed", entries.length) });
 }
 
-/** Put entries just before another one, or at the end, in the order given. */
-export async function move(id: Uid, entries: readonly EntryId[], before: EntryId | null): Promise<void> {
+async function put(id: Uid, entries: readonly EntryId[], before: EntryId | null): Promise<void> {
   const [entry, ...others] = entries;
   if (entry === undefined) return;
   must(await api.POST("/api/playlists/{id}/entries/move", { params: at(id), body: { entry, with: others, before } }));
   changes.saw("playlists");
 }
 
+/** Put entries just before another one, or at the end, in the order given. */
+export async function move(id: Uid, entries: readonly EntryId[], before: EntryId | null): Promise<void> {
+  await put(id, entries, before);
+  notices.say(`Moved ${count(entries.length, "song")}`, { label: "Undo", act: () => undoMine(id, "moved", entries.length) });
+}
+
 /** Make `entries` the list's own order: every entry of it, as one edit. */
 export async function arrange(id: Uid, entries: readonly EntryId[]): Promise<void> {
-  await move(id, entries, null);
+  await put(id, entries, null);
   notices.say("Saved as the playlist’s own order", { label: "Undo", act: () => undoMine(id, "moved", entries.length) });
 }
 

@@ -72,7 +72,7 @@
 </script>
 
 <HistoryHead page="marks" />
-<Load load={() => read()}>
+<Load waiting="Loading…" load={() => read()}>
     <ol>
       {#each items as e (e.id)}
         {@const m = e.mark}
