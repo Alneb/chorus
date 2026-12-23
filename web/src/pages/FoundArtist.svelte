@@ -2,21 +2,20 @@
   // An artist with every album, wherever the albums are.
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { artistSongs, foundArtistInfo, fullArtist, type Track } from "../lib/data";
+  import { artistSongs, foundArtistInfo, fullArtist } from "../lib/data";
   import { count } from "../lib/format";
   import { others } from "../lib/discography";
-  import { artistCard, gathered, playListed, remembered, type Listed } from "../lib/found";
+  import { artistCard, playListed, remembered, type Listed } from "../lib/found";
   import { notices } from "../lib/notices.svelte";
   import { player } from "../lib/player";
   import { href, parse, router, type Route } from "../lib/router.svelte";
-  import { adding } from "../lib/ui/adding.svelte";
   import About from "../lib/ui/About.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Discography from "../lib/ui/Discography.svelte";
   import FoundCards from "../lib/ui/FoundCards.svelte";
+  import { foundMenu } from "../lib/ui/foundMenu";
   import Icon from "../lib/ui/Icon.svelte";
   import Load from "../lib/ui/Load.svelte";
-  import { menu } from "../lib/ui/menu.svelte";
   import PageHead from "../lib/ui/PageHead.svelte";
   import Popular from "../lib/ui/Popular.svelte";
   const { at }: { at: string } = $props();
@@ -33,18 +32,6 @@
   function page({ at: where, name }: Schemas["CreditedArtistDto"]): Route {
     const ours = parse(`/artist/${(where ?? "").replace(/^chorus:/, "")}`);
     return where?.startsWith("chorus:") === true && ours.page === "artist" ? ours : { page: "found", what: "artist", at: where ?? `name:${name}` };
-  }
-
-  /** The menu is about the songs they are known for, once those have their places. */
-  function more(e: MouseEvent, name: string, songs: readonly Listed[]): void {
-    const gather = (then: (tracks: Track[]) => void) => (): void => {
-      notices.attempt(gathered(songs).then((tracks) => { if (tracks.length > 0) then(tracks); }));
-    };
-    menu.open(e, [
-      { label: "Play next", icon: "queue", quick: true, act: gather((t) => { player.playNext(t.map((x) => x.id)); }) },
-      { label: "Add to queue", icon: "list", quick: true, act: gather((t) => { player.enqueue(t.map((x) => x.id)); }) },
-      { label: "Add to a playlist…", icon: "plus", quick: true, act: gather((t) => { adding.tracks = t; }) },
-    ], `Popular songs of ${name}`);
   }
 </script>
 
@@ -73,9 +60,10 @@
         {#key a.at}
           <Load extra load={() => artistSongs(a.at).catch(() => undefined)} last={() => artistSongs.last(a.at)}>
             {#snippet meanwhile()}{@render buttons([], true)}{/snippet}
-            {#snippet children(known)}{#if known !== undefined && known.songs.length > 0}{@render buttons(known.songs, false)}<button type="button" class="round" aria-haspopup="menu" aria-label="More about {a.name}" onclick={(e) => { more(e, a.name, known.songs); }}><Icon name="more" /></button>{/if}{/snippet}
+            {#snippet children(known)}{#if known !== undefined && known.songs.length > 0}{@render buttons(known.songs, false)}{/if}{/snippet}
           </Load>
         {/key}
+        <button type="button" class="round" aria-haspopup="menu" aria-label="More about {a.name}" onclick={(e) => { foundMenu(e, { page: "found", what: "artist", at }, a.name); }}><Icon name="more" /></button>
       {/snippet}
     </PageHead>
     {#key a.at}

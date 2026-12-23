@@ -4,21 +4,18 @@
   import { changes } from "../lib/changes.svelte";
   import { foundAlbumInfo, fullAlbum } from "../lib/data";
   import { count, source, span } from "../lib/format";
-  import { downloadAlbum, gathered, onFile, playListed, remembered, saveAlbum, type Listed } from "../lib/found";
+  import { downloadAlbum, onFile, playListed, remembered, saveAlbum } from "../lib/found";
   import { notices } from "../lib/notices.svelte";
-  import type { Track } from "../lib/data";
   import { player } from "../lib/player";
   import { href, router } from "../lib/router.svelte";
   import { standing } from "../lib/standing.svelte";
-  import { copyAddress } from "../lib/ui/actions";
-  import { adding } from "../lib/ui/adding.svelte";
   import About from "../lib/ui/About.svelte";
   import Cover from "../lib/ui/Cover.svelte";
   import Fetch from "../lib/ui/Fetch.svelte";
   import Icon from "../lib/ui/Icon.svelte";
   import ListedSongs from "../lib/ui/ListedSongs.svelte";
   import Load from "../lib/ui/Load.svelte";
-  import { menu } from "../lib/ui/menu.svelte";
+  import { foundMenu } from "../lib/ui/foundMenu";
   import PageHead from "../lib/ui/PageHead.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import { listedKeys, sorts } from "../lib/ui/sorting.svelte";
@@ -29,19 +26,6 @@
     const a = await fullAlbum(at);
     if (a.ours !== null && a.ours !== undefined) router.instead({ page: "album", id: a.ours });
     return a;
-  }
-
-  /** Once its songs have their places. */
-  function gather(songs: readonly Listed[], then: (tracks: Track[]) => void): void {
-    notices.attempt(gathered(songs).then((tracks) => { if (tracks.length > 0) then(tracks); }));
-  }
-  function more(e: MouseEvent, title: string, songs: readonly Listed[]): void {
-    menu.open(e, [
-      { label: "Play next", icon: "queue", quick: true, act: () => { gather(songs, (t) => { player.playNext(t.map((x) => x.id)); }); } },
-      { label: "Add to queue", icon: "list", quick: true, act: () => { gather(songs, (t) => { player.enqueue(t.map((x) => x.id)); }); } },
-      { label: "Add to a playlist…", icon: "plus", quick: true, act: () => { gather(songs, (t) => { adding.tracks = t; }); } },
-      { label: "Copy link", icon: "link", act: () => { notices.attempt(copyAddress({ page: "found", what: "album", at })); } },
-    ], title);
   }
 </script>
 
@@ -71,7 +55,7 @@
         <button type="button" class="quiet" onclick={() => { notices.attempt(playListed(songs, { shuffled: true })); }}><Icon name="shuffle" />Shuffle</button>
         {#if a.saving !== "looking" && !standing.guest}<button type="button" class="round" aria-label="Save {a.title}" title="Save the album" onclick={() => { notices.attempt(saveAlbum(a.at)); }}><Icon name="heart" size={24} /></button>{/if}
         <Fetch title={a.title} songs={a.tracks.flatMap((t) => (t.play.kind === "ours" ? [t.play.track.recording] : []))} missing={a.tracks.filter((t) => !onFile(t)).length} start={(format) => downloadAlbum(a.at, format)} />
-        <button type="button" class="round" aria-haspopup="menu" aria-label="More about {a.title}" onclick={(e) => { more(e, a.title, songs); }}><Icon name="more" /></button>
+        <button type="button" class="round" aria-haspopup="menu" aria-label="More about {a.title}" onclick={(e) => { foundMenu(e, { page: "found", what: "album", at }, a.title, songs); }}><Icon name="more" /></button>
       {/snippet}
       {#snippet views()}<SortBy view="album" />{/snippet}
     </PageHead>
