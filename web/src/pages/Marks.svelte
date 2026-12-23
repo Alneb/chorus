@@ -105,5 +105,21 @@
     ol + p {
       padding-inline: 18px;
     }
+    /* What was done in full, its day below it. */
+    li:not(.none) {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 14px;
+      padding-block: 8px;
+    }
+    li > .cut {
+      grid-area: 1 / 1;
+      white-space: normal;
+    }
+    li > .cut + * {
+      grid-area: 1 / 2 / 3 / 3;
+    }
+    li > small:first-child {
+      grid-area: 2 / 1;
+    }
   }
 </style>

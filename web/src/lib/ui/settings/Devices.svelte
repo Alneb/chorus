@@ -80,7 +80,7 @@
   <form onsubmit={(e) => { notices.attempt(add(e)); }}>
     <input class="field" aria-label="Name of the app" placeholder="Symfonium on my phone" maxlength="80" bind:value={name} />
     <select class="field" aria-label="Kind" bind:value={kind}><option value="subsonic_app">Music app (Subsonic)</option><option value="scrobbler">Scrobbler</option></select>
-    <button type="submit" disabled={name.trim() === ""}>Make a password</button>
+    <button type="submit" class="quiet" disabled={name.trim() === ""}>Make a password</button>
   </form>
   {#if secret !== undefined}
     <div class="secret" role="status">

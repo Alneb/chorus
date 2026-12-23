@@ -130,6 +130,9 @@
     margin-bottom: 8px;
   }
   .these {
+    /* A thumb's height, without moving the line. */
+    padding: 12px 8px;
+    margin: -12px -8px;
     color: var(--accent);
     font-size: 14px;
     font-weight: 600;
