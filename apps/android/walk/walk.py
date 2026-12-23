@@ -317,8 +317,11 @@ def a_short_pull_closes_words_and_queue(p: Phone) -> None:
         p.see(there)
         close = f"Close the {opens.lower()}"
         # From the title, beside the button that closes it.
-        title = p.see(close)
-        p.flick(540, title.y, title.y + 350, 200)
+        p.see(close)
+        time.sleep(1)
+        # Once the page stands still, and never from the phone's top edge: that pulls Android's notices down.
+        y = max(p.see(close).y, 200)
+        p.flick(540, y, y + 350, 200)
         p.gone(close)
         p.see("Close the player")
 
