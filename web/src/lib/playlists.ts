@@ -97,9 +97,15 @@ export async function edits(id: Uid): Promise<Edit[]> {
 
 const DID: Record<Edit["op"], string> = { added: "Added", removed: "Removed", moved: "Moved", matched: "Matched", renamed: "Renamed", member: "Shared" };
 
+/** "“Untrue”", "“Untrue” and 2 others"; "3 songs" when no name is known any more. */
+function touched(e: Edit): string {
+  if (e.song === null || e.song === undefined) return count(e.entries, "song");
+  return `“${e.song}”${e.entries > 1 ? ` and ${count(e.entries - 1, "other")}` : ""}`;
+}
+
 function did(e: Edit): string {
   if (e.op === "renamed") return `Renamed to ${e.after ?? "something else"}`;
-  if (e.op !== "member") return `${DID[e.op]} ${count(e.entries, "song")}`;
+  if (e.op !== "member") return `${DID[e.op]} ${touched(e)}`;
   const who = e.member ?? "somebody";
   if ((e.after ?? null) === null) return `Took ${who} off it`;
   return e.after === "editor" ? `Let ${who} edit it` : `Let ${who} listen to it`;

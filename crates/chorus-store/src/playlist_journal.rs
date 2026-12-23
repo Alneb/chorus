@@ -102,6 +102,8 @@ pub struct PlaylistEditRow {
     /// Who made it, by name (`None`: the account is gone).
     pub by: Option<String>,
     pub edit: EntryEdit,
+    /// The title of the first song it touched, as far as it is still known.
+    pub song: Option<String>,
     /// The event that undid this one (uuid).
     pub undone_by: Option<String>,
     /// The event this one undid (uuid).
@@ -283,9 +285,16 @@ impl crate::Store {
         let (p, limit) = (playlist.raw(), i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT e.id AS "id!: i64", e.uuid, e.at, e.payload,
-                      (SELECT name FROM user u WHERE 'user:' || u.id = e.actor) AS by_name,
-                      (SELECT uuid FROM event x WHERE x.id = e.undone_by) AS undone_by_uuid,
-                      (SELECT uuid FROM event x WHERE x.id = json_extract(e.payload, '$.undoes')) AS undoes_uuid
+                      (SELECT name FROM user u WHERE 'user:' || u.id = e.actor) AS "by_name?",
+                      (SELECT uuid FROM event x WHERE x.id = e.undone_by) AS "undone_by_uuid?",
+                      (SELECT uuid FROM event x WHERE x.id = json_extract(e.payload, '$.undoes')) AS "undoes_uuid?",
+                      ifnull((SELECT text FROM recording_alias a WHERE a.is_primary = 1 AND a.recording_id = ifnull(
+                                json_extract(e.payload, '$.edit.entries[0].recording_id'),
+                                (SELECT recording_id FROM playlist_entry p WHERE p.id = ifnull(
+                                    json_extract(e.payload, '$.edit.entry'),
+                                    json_extract(e.payload, '$.edit.entries[0][0]'))))),
+                             json_extract(json_extract(e.payload, '$.edit.entries[0].hints'), '$.title'))
+                          AS "song?: String"
                FROM event e
                WHERE e.kind = 'playlist' AND json_extract(e.payload, '$.playlist') = ? AND (? IS NULL OR e.id < ?)
                  AND (? OR json_extract(e.payload, '$.edit.op') NOT IN ('renamed', 'member'))
@@ -308,6 +317,7 @@ impl crate::Store {
                     at: UnixMs(r.at),
                     by: r.by_name,
                     edit,
+                    song: r.song,
                     undone_by: r.undone_by_uuid,
                     undoes: r.undoes_uuid,
                 })

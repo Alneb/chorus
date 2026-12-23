@@ -344,6 +344,8 @@ async fn playlist_edits_show_in_its_history_and_undo() {
     let order = async || titles(&w.call("GET", &url, &w.keys.owner, None).await.1);
 
     let h = history(&w.keys.owner).await;
+    assert_eq!(h[0]["song"], "Archangel", "the first of the three");
+    let middle = order().await[1].clone();
     assert_eq!((h.len(), &h[0]["op"], &h[0]["entries"], &h[0]["by"]), (1, &json!("added"), &json!(3), &json!("owner")));
 
     // The editor removes the middle entry; undo brings it back in its place, with its id.
@@ -352,6 +354,7 @@ async fn playlist_edits_show_in_its_history_and_undo() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(order().await, ["Archangel", "Shell of Light"]);
     let removal = history(&w.keys.owner).await[0].clone();
+    assert_eq!(removal["song"], middle, "what is gone from the list has its name still");
     assert_eq!((&removal["op"], &removal["by"]), (&json!("removed"), &json!("friend")));
     let (status, v) = undo(&w.keys.owner, &removal).await;
     assert_eq!(status, StatusCode::OK, "{v}");
@@ -379,6 +382,7 @@ async fn playlist_edits_show_in_its_history_and_undo() {
     let (status, v) = undo(&w.keys.owner, &first_move).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "moved again since: {v}");
     let second_move = history(&w.keys.owner).await[0].clone();
+    assert!(second_move["song"].is_string(), "{second_move}");
     assert_eq!(undo(&w.keys.owner, &second_move).await.0, StatusCode::OK);
     assert_eq!(order().await, ["Shell of Light", "Archangel"]);
 

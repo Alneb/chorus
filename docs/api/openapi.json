@@ -26096,6 +26096,13 @@
           "op": {
             "$ref": "#/components/schemas/PlaylistEditOp"
           },
+          "song": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title of the first of them, as far as it is still known."
+          },
           "undoes": {
             "oneOf": [
               {

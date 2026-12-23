@@ -7000,6 +7000,8 @@ export interface components {
             id: components["schemas"]["EventUid"];
             member?: string | null;
             op: components["schemas"]["PlaylistEditOp"];
+            /** @description The title of the first of them, as far as it is still known. */
+            song?: string | null;
             undoes?: components["schemas"]["EventUid"] | null;
             undone_by?: components["schemas"]["EventUid"] | null;
         };

@@ -501,6 +501,7 @@ fn edit_dto(e: PlaylistEditRow) -> Result<PlaylistEditDto, ApiError> {
         by: e.by,
         op,
         entries,
+        song: e.song,
         member,
         before,
         after,

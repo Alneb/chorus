@@ -390,6 +390,9 @@ pub struct PlaylistEditDto {
     pub op: PlaylistEditOp,
     /// How many entries it touched.
     pub entries: u32,
+    /// The title of the first of them, as far as it is still known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub member: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
