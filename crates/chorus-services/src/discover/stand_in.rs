@@ -79,10 +79,15 @@ impl Discover {
         self.inner.stand_ins.get(stream)
     }
 
+    /// What played in `stream`'s place doesn't any more.
+    pub fn forget_stand_in(&self, stream: &StreamRef) {
+        self.inner.stand_ins.found.lock().unwrap_or_else(PoisonError::into_inner).remove(stream);
+    }
+
     /// What was found for `stream` doesn't play either. It would stand in the way of the stream itself, which
     /// is often refused for a minute only; nor is it looked for again soon.
     pub fn stand_in_failed(&self, stream: &StreamRef, song: Song<'_>) {
-        self.inner.stand_ins.found.lock().unwrap_or_else(PoisonError::into_inner).remove(stream);
+        self.forget_stand_in(stream);
         if let Some(ms) = song.duration_ms {
             self.inner.stand_ins.put_nobody((stream.clone(), ms));
         }

@@ -247,7 +247,11 @@ async fn deliver_somehow(
         deliver(store, media, &source, user, wish, watch).await
     };
     if let Some(other) = media.discover.stand_in(&stream.stream) {
-        return by(other).await;
+        match by(other).await {
+            // It played a while ago and doesn't now: the stream itself is tried again.
+            Err(PlaybackError::Stream(e)) if stand_in::helps(&e) => media.discover.forget_stand_in(&stream.stream),
+            done => return done,
+        }
     }
     let refused = match deliver(store, media, &PlaySource::Stream(stream.clone()), user, wish, watch).await {
         Err(PlaybackError::Stream(e)) if stand_in::helps(&e) => e,
@@ -432,5 +436,34 @@ mod tests {
         assert_eq!(choose(Codec::Opus, Some(160), &wish(None, None), Some(Quality::Normal)), opus(128));
         assert_eq!(choose(Codec::Opus, None, &wish(None, None), Some(Quality::Normal)), Delivery::Original);
         assert_eq!(choose(Codec::Flac, None, &wish(None, None), Some(Quality::Normal)), opus(128));
+    }
+
+    /// Another service's row stood in for a stream that was refused for a minute, and was taken down since.
+    #[tokio::test]
+    async fn a_stand_in_that_stops_playing_gives_the_place_back() {
+        use std::sync::Arc;
+
+        use chorus_domain::stream::{ProviderId, RemoteRef, TrackKind};
+        use chorus_providers::stream::canned::Canned;
+
+        let (store, dir) = chorus_store::testutil::store().await;
+        let youtube = Canned::ytmusic(&[("4IJI6soiQhI", "Karma Police", "Radiohead", 264)]);
+        let mut cloud = Canned { id: ProviderId::SoundCloud, ..youtube.clone() };
+        let by = StreamRef::parse(ProviderId::SoundCloud, "12345").unwrap();
+        cloud.rows[0].target = RemoteRef::Track { stream: by.clone(), kind: TrackKind::Song };
+        let youtube = youtube.playing("http://127.0.0.1:9/song".into(), "webm", Vec::new());
+        let discover = Discover::new(vec![Arc::new(youtube), Arc::new(cloud)], None);
+        let transcoder = Transcoder::new("ffmpeg", dir.path().join("transcodes"), 0).unwrap();
+        let stream = StreamRef::parse(ProviderId::YtMusic, "4IJI6soiQhI").unwrap();
+        let song = stand_in::Song { title: "Karma Police", artist: "Radiohead", duration_ms: Some(264_000) };
+        assert_eq!(discover.find_stand_in(&stream, song).await, Some(by));
+
+        let media = Media { transcoder: &transcoder, discover: &discover };
+        let own = PlayableStream { stream: stream.clone(), codec: Codec::Opus, bitrate_kbps: None };
+        let raw = wish(Some("raw"), None);
+        let got = deliver_somehow(&store, media, Id::from_raw(1), &own, None, raw, None).await.unwrap();
+        let Planned::Remote(audio, _) = got else { panic!("{got:?}") };
+        assert_eq!(audio.resolved().stream, stream);
+        assert_eq!(discover.stand_in(&stream), None);
     }
 }
