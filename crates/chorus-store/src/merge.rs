@@ -1088,13 +1088,18 @@ impl WriteTx {
         Ok(())
     }
 
+    /// Songs that came apart, or one again: the songs and what plays them.
+    pub(super) fn record_songs(&mut self, songs: [i64; 2]) {
+        for id in songs {
+            self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
+            self.record(Change::Assets { recording: Id::from_raw(id) });
+        }
+    }
+
     async fn record_unmerge(&mut self, payload: &Value) -> Result<()> {
         let (from, into) = (payload["from"].as_i64().unwrap_or_default(), payload["into"].as_i64().unwrap_or_default());
         if payload["entity"] == "recording" {
-            for id in [from, into] {
-                self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
-                self.record(Change::Assets { recording: Id::from_raw(id) });
-            }
+            self.record_songs([from, into]);
             for album in self.releases_of(&[from, into]).await? {
                 self.record(Change::Release { id: Id::from_raw(album), op: Op::Upsert });
             }

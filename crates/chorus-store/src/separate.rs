@@ -11,7 +11,6 @@
 //! Data that knows the file follows it (owner, session 010): plays of a moved copy, playlist
 //! entries and copy pins on a moved copy, and the words read from its file. Likes, ratings and the rest stay on the original.
 
-use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Recording, Release, ReleaseGroup, Track};
 use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
@@ -428,10 +427,7 @@ impl WriteTx {
     pub(super) fn record_separated(&mut self, payload: &Value) {
         let (from, into) = (payload["from"].as_i64().unwrap_or_default(), payload["into"].as_i64().unwrap_or_default());
         if payload["entity"] == "recording" {
-            for id in [from, into] {
-                self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
-                self.record(Change::Assets { recording: Id::from_raw(id) });
-            }
+            self.record_songs([from, into]);
         }
         self.record_releases(payload);
     }

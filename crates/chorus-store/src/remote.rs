@@ -24,7 +24,7 @@ use chorus_domain::time::DurationMs;
 use chorus_domain::title::{Title, album_key, mentions_remaster};
 use chorus_domain::upload;
 
-use crate::library::{AlbumFrom, EditionFacts, TagArtist, TagFacts, public_id, release_key};
+use crate::library::{EditionFacts, TagArtist, TagFacts, public_id, release_key};
 use crate::merge::{Actor, Decision, MergeKind};
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -94,29 +94,17 @@ impl NewStream {
     /// The facts as tags say them, so the stream gets its release and recording by the same path
     /// as a file. Without an album, the song is its own single.
     fn facts(&self) -> TagFacts {
+        let single = crate::album_list::single(&self.title, self.artists.clone());
         TagFacts {
-            title: self.title.clone(),
-            artists: self.artists.clone(),
             album: self.album.clone().unwrap_or_else(|| self.title.clone()),
-            album_artists: self
-                .artists
-                .iter()
-                .take(1)
-                .map(|a| TagArtist { join: String::new(), ..a.clone() })
-                .collect(),
             disc: self.place.disc,
             track: self.place.number,
             edition: EditionFacts {
                 date: self.year.and_then(PartialDate::year_only),
                 primary_type: self.album.is_none().then_some(PrimaryType::Single),
-                album_from: AlbumFrom::Provider,
-                ..EditionFacts::default()
+                ..single.edition.clone()
             },
-            recording_mbid: None,
-            release_mbid: None,
-            isrcs: Vec::new(),
-            composers: Vec::new(),
-            genres: Vec::new(),
+            ..single
         }
     }
 }
