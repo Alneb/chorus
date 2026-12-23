@@ -2,7 +2,6 @@ package org.chorus.android.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -132,9 +131,7 @@ fun StatisticsView() {
     }
   }
   Column(Modifier.fillMaxSize()) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = GUTTER), Arrangement.spacedBy(8.dp)) {
-      TIMES.forEachIndexed { i, (_, says) -> Quiet(says, on = i == time) { time = i } }
-    }
+    Chips(TIMES.map { it.second }, time) { time = it }
     problem?.let { return@Column Message("The statistics aren't here", it, "Try again") { again++ } }
     val s = sum ?: return@Column
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {

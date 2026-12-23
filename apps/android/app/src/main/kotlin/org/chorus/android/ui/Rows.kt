@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,10 @@ import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import kotlin.math.abs
 import kotlin.math.sign
 import kotlinx.coroutines.launch
@@ -164,6 +169,20 @@ fun Quiet(says: String, modifier: Modifier = Modifier, on: Boolean = false, glyp
     val ink = if (on) colours.ink else colours.soft
     if (glyph != null) Drawn(glyph, null, size = 16.dp, tint = ink)
     Text(says, style = Type.strong, color = ink, maxLines = 1)
+  }
+}
+
+/** One of a few, in a row that scrolls sideways: the chosen one is brought to where it can be read whole. */
+@Composable
+fun Chips(says: List<String>, on: Int, modifier: Modifier = Modifier, choose: (Int) -> Unit) {
+  val scroll = rememberScrollState()
+  var middle by remember { mutableIntStateOf(0) }
+  LaunchedEffect(on, middle) { if (middle > 0) scroll.animateScrollTo(middle - scroll.viewportSize / 2) }
+  Row(Modifier.horizontalScroll(scroll).padding(horizontal = GUTTER).then(modifier), Arrangement.spacedBy(8.dp)) {
+    says.forEachIndexed { i, it ->
+      val place = if (i == on) Modifier.onPlaced { at -> middle = at.positionInParent().x.toInt() + at.size.width / 2 } else Modifier
+      Quiet(it, place, on = i == on) { choose(i) }
+    }
   }
 }
 
