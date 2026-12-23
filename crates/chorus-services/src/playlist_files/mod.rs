@@ -14,6 +14,7 @@ pub mod location;
 pub mod m3u8;
 pub mod made;
 mod nsp;
+mod otherwise;
 pub mod places;
 pub mod relocate;
 mod rules;

@@ -73,7 +73,7 @@ field on each song would copy the library again each time. So a client asks for 
 (`GET /api/genres/index`: each genre with the ids of its songs and albums, in the server's order), after a sync
 pass: once a day, or an hour after the last time when the pass brought something. It says which version it
 holds, and an unchanged index isn't sent. Offline, the genre pages are read from it and from the mirrored
-albums; a song or album gone since is left out. A mix of one genre still needs the server.
+albums, each genre with the same album's cover as the server gives it (`shown_album`); a song or album gone since is left out. A mix of one genre still needs the server.
 
 **Cost.** The view has no aggregate, so a genre or a track given by the caller reaches an index of each arm (checked with `EXPLAIN QUERY PLAN`).
 

@@ -556,6 +556,9 @@ pub async fn match_hints(store: &Store, h: &EntryHints, cache: &mut FindCache) -
             _ => return Ok(EntryMatch::Ambiguous),
         }
     }
+    if let Some(r) = super::otherwise::written_otherwise(store, h).await? {
+        return Ok(EntryMatch::Resolved(r));
+    }
     Ok(EntryMatch::Unresolved)
 }
 

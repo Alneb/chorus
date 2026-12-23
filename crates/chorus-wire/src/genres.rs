@@ -59,3 +59,10 @@ pub struct YearDto {
     pub year: i32,
     pub albums: u32,
 }
+
+/// The album whose cover stands for a genre, of all it has: by the genre's id, so that genres with the
+/// same albums differ. The server and a device without it choose the same.
+pub fn shown_album(genre: GenreUid, albums: &[ReleaseUid]) -> Option<ReleaseUid> {
+    let n = u128::try_from(albums.len()).ok().filter(|n| *n > 0)?;
+    albums.get(usize::try_from(genre.uuid().as_u128() % n).ok()?).copied()
+}

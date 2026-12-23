@@ -481,9 +481,11 @@ pub fn page_url(s: &str) -> Option<String> {
     (fine && !s.contains(|c: char| c.is_whitespace() || c.is_control())).then(|| s.to_owned())
 }
 
-/// Trim; blank is `None`; longer than [`MAX_TEXT`] is an error.
+/// Trim; blank is `None`; longer than [`MAX_TEXT`] is an error. NULs go: SQLite counts a text up to its
+/// first, so one of nothing else would be refused by the table, and an import with it would stop.
 pub fn optional(field: &'static str, s: Option<&str>) -> Result<Option<String>, ListenTextError> {
-    match s.map(str::trim).filter(|s| !s.is_empty()) {
+    let s = s.map(|s| s.replace('\0', ""));
+    match s.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(t) if t.chars().count() > MAX_TEXT => Err(ListenTextError::TooLong(field)),
         t => Ok(t.map(str::to_owned)),
     }

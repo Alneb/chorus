@@ -33,8 +33,8 @@
 {"artist":"n","input":"ŉ","text":"n"}
 {"artist":"at and t","input":"AT&T","text":"at and t"}
 {"artist":"spaced out","input":"  spaced   out  ","text":"spaced out"}
-{"artist":"","input":"...","text":""}
-{"artist":"","input":"¯","text":""}
+{"artist":"...","input":"...","text":""}
+{"artist":"̄","input":"¯","text":""}
 {"artist":"sigur rós","input":"Sigur Rós","text":"sigur rós"}
 {"artist":"mötley crüe","input":"Mötley Crüe","text":"mötley crüe"}
 {"artist":"ólafur arnalds","input":"Ólafur Arnalds","text":"ólafur arnalds"}
@@ -48,7 +48,7 @@
 {"artist":"ke ha","input":"Ke$ha","text":"ke ha"}
 {"artist":"nsync","input":"*NSYNC","text":"nsync"}
 {"artist":"44","input":"+44","text":"44"}
-{"artist":"","input":"!!!","text":""}
+{"artist":"!!!","input":"!!!","text":""}
 {"artist":"2pac","input":"2Pac","text":"2pac"}
 {"artist":"el pueblo unido jamás será vencido 1973 1983 collection lart de","input":"El pueblo unido jamás será vencido (1973-1983) [Collection \"L'art de...\"]","text":"el pueblo unido jamás será vencido 1973 1983 collection lart de"}
 {"artist":"アニソンlive大全集 熱烈 アニソン魂 アニたまlive vol 1 in ajf 2004","input":"アニソンLive大全集 熱烈!アニソン魂「アニたまLive」vol.1 in AJF 2004","text":"アニソンlive大全集 熱烈 アニソン魂 アニたまlive vol 1 in ajf 2004"}
@@ -191,7 +191,7 @@
 {"artist":"ខ្យល់ត្រជាក់","input":"ខ្យល់ត្រជាក់","text":"ខ្យល់ត្រជាក់"}
 {"artist":"one winged angel final fantasy vii","input":"One​-​Winged Angel (Final Fantasy VII)","text":"one winged angel final fantasy vii"}
 {"artist":"black ops m n a","input":"bLAcK oPs (m@n!a)","text":"black ops m n a"}
-{"artist":"","input":"･－･･ ･ － ･･ － －－･ －－－","text":""}
+{"artist":"・-・・ ・ - ・・ - --・ ---","input":"･－･･ ･ － ･･ － －－･ －－－","text":""}
 {"artist":"méxico por siempre","input":"¡MÉXICO Por Siempre!","text":"méxico por siempre"}
 {"artist":"pi song 100 digits of π","input":"The Pi Song (100 Digits of Π)","text":"the pi song 100 digits of π"}
 {"artist":"0 feat zillakami","input":"0% (feat. ZillaKami)","text":"0 feat zillakami"}

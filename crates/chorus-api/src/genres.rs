@@ -10,7 +10,7 @@ use chorus_domain::id::{GenreUid, Id, ReleaseUid};
 use chorus_domain::scope::LibraryScope;
 use chorus_services::genres::GenreContents;
 use chorus_services::model::GenreRow;
-use chorus_wire::genres::{GenreDto, GenreIndex, GenreSongs};
+use chorus_wire::genres::{GenreDto, GenreIndex, GenreSongs, shown_album};
 use chorus_wire::library::{AlbumDto, Page, TrackDto};
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -56,16 +56,10 @@ pub async fn genres(
     }
     let urls = Urls::for_principal(&auth.principal);
     let dto = |g: GenreRow| {
-        let shown = albums.get(&g.id).and_then(|all| one_of(g.uid, all));
+        let shown = albums.get(&g.id).and_then(|all| shown_album(g.uid, all));
         GenreDto { cover_url: shown.and_then(|a| urls.signed(&state, SignedKind::Cover, a)), ..genre_dto(g) }
     };
     Ok(Json(rows.into_iter().map(dto).collect()))
-}
-
-/// The album that stands for a genre: by the genre's id, so that genres with the same albums differ.
-fn one_of(genre: GenreUid, albums: &[ReleaseUid]) -> Option<ReleaseUid> {
-    let n = u128::try_from(albums.len()).ok().filter(|n| *n > 0)?;
-    albums.get(usize::try_from(genre.uuid().as_u128() % n).ok()?).copied()
 }
 
 fn genre_dto(g: GenreRow) -> GenreDto {

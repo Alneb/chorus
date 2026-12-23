@@ -68,6 +68,7 @@ pub mod naming;
 pub mod num;
 #[cfg(feature = "openapi")]
 pub mod openapi;
+pub mod other_script;
 pub mod outbox;
 pub mod path;
 pub mod path_rules;
