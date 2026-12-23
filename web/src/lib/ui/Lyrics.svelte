@@ -112,7 +112,7 @@
         {#if writing?.of === track.recording}
           {@const w = writing}
           <form class="write" onsubmit={(e) => { e.preventDefault(); notices.attempt(write(w.of, w.text)); }}>
-            <textarea class="field" aria-label="Your words for this song" aria-describedby="how-words" spellcheck="false" bind:value={writing.text}></textarea>
+            <textarea class="field" aria-label="Your words for this song" aria-describedby="how-words" spellcheck="false" {@attach (el) => { el.focus(); }} bind:value={writing.text}></textarea>
             <p id="how-words">Only you see them. A line that starts with its time, as in [01:23.50], follows the song.</p>
             <div>
               <button type="submit" class="go" disabled={saving || w.text.trim() === ""}>Save</button>
@@ -182,6 +182,8 @@
     grid-template-rows: 1fr auto auto;
     gap: 8px;
     height: 100%;
+    /* Room for the ring of what has the focus. */
+    padding: 3px;
     font: inherit;
     font-size: var(--size-text);
   }
