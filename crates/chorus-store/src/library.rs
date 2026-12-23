@@ -602,6 +602,7 @@ impl WriteTx {
         )
         .fetch_one(self.conn())
         .await?;
+        let id = self.own_id("artist", id).await?;
         self.insert_artist_alias(id, &a.name, source, true).await?;
         self.record(Change::Artist { id: Id::from_raw(id), op: Op::Upsert });
         Ok(Id::from_raw(id))

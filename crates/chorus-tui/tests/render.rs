@@ -54,6 +54,9 @@ mod genres;
 #[path = "render/info.rs"]
 mod info;
 
+/// Random keys and taps.
+#[path = "render/monkey.rs"]
+mod monkey;
 /// Playlist editing's steps [G-133].
 #[path = "render/playlists.rs"]
 mod playlists;
@@ -275,10 +278,8 @@ fn show(name: &str, text: &str) -> String {
     text.to_owned()
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn every_view_renders_and_taps_work_against_a_real_server() {
-    let srv = server().await;
-    let data = tempfile::tempdir().unwrap();
+/// The app on a fresh mirror of `srv`, as `main` starts it but for the sound.
+async fn start(srv: &Server, data: &std::path::Path) -> (Services, App, Inputs) {
     let account = Account {
         server: srv.url.clone(),
         stored: Stored {
@@ -289,17 +290,39 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
             gate: None,
         },
     };
-    let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };
+    let opts = Options { audio: Audio::None, connect: false, data_dir: data.to_owned() };
     let (session, streams) = session::start(&account, &opts).await.unwrap();
-    let (services, mut inputs) = Services::new(session, streams, Files::default());
+    let (services, inputs) = Services::new(session, streams, Files::default());
     let setup = Setup { art: Detection::fixed(Picker::halfblocks()), ..Setup::default() };
-    let mut app = App::new(services.clone(), inputs.streams.snapshots.borrow().clone(), setup);
-    while_the_first_sync_copies(&mut app);
-    // The library reloads as each kind lands: wait for the whole first sync, not the first albums.
-    pump(&mut app, &mut inputs, "the first sync and catalogue", |a| {
+    let app = App::new(services.clone(), inputs.streams.snapshots.borrow().clone(), setup);
+    (services, app, inputs)
+}
+
+/// The library reloads as each kind lands: wait for the whole first sync, not the first albums.
+async fn synced(app: &mut App, inputs: &mut Inputs) {
+    pump(app, inputs, "the first sync and catalogue", |a| {
         a.sync.synced() && a.library.albums.len() == 2 && !a.library.tracks.is_empty()
     })
     .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn random_keys_and_taps_never_panic() {
+    let srv = server().await;
+    let data = tempfile::tempdir().unwrap();
+    let (services, mut app, mut inputs) = start(&srv, data.path()).await;
+    synced(&mut app, &mut inputs).await;
+    monkey::plays(&mut app, &mut inputs).await;
+    services.session.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_view_renders_and_taps_work_against_a_real_server() {
+    let srv = server().await;
+    let data = tempfile::tempdir().unwrap();
+    let (services, mut app, mut inputs) = start(&srv, data.path()).await;
+    while_the_first_sync_copies(&mut app);
+    synced(&mut app, &mut inputs).await;
     browse_and_play(&mut app, &mut inputs).await;
     taps(&mut app, &mut inputs).await;
     explore(&mut app, &mut inputs).await;

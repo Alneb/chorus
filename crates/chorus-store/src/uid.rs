@@ -349,6 +349,36 @@ mod tests {
         }
     }
 
+    /// The same for artists: the next one, from a file or from a credit rule, isn't given a freed id.
+    #[tokio::test]
+    async fn an_artist_merged_away_keeps_its_id_for_the_undo() {
+        let (store, _dir) = store().await;
+        let ids = async || -> Vec<i64> {
+            sqlx::query_scalar("SELECT id FROM artist ORDER BY id").fetch_all(store.reader()).await.unwrap()
+        };
+        let mut events = Vec::new();
+        for (n, name) in ["Ana", "Berta", "Carla"].into_iter().enumerate() {
+            let mut song = file(&format!("Sync/{name}/x/1.opus"), name, 1, Codec::Opus);
+            for artist in song.tags.artists.iter_mut().chain(&mut song.tags.album_artists) {
+                name.clone_into(&mut artist.name);
+            }
+            let known = ids().await;
+            add_file(&store, &song).await;
+            let new = ids().await.into_iter().find(|id| !known.contains(id)).unwrap();
+            if n > 0 {
+                let mut tx = store.write().await.unwrap();
+                events.push(tx.merge(MergeKind::Artist, new, known[0], &by_hand()).await.unwrap());
+                tx.commit().await.unwrap();
+            }
+        }
+        for event in events {
+            let mut tx = store.write().await.unwrap();
+            tx.undo_event(event, &Actor::Scan).await.unwrap();
+            tx.commit().await.unwrap();
+        }
+        assert_eq!(ids().await.len(), 3);
+    }
+
     /// A library where a new song already has the id of one merged away: both still go their way.
     #[tokio::test]
     async fn a_song_with_the_id_of_one_merged_away_can_be_merged_too() {
