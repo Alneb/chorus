@@ -124,6 +124,39 @@ async fn a_refused_play_beside_an_answer_from_a_newer_server_holds_nothing_up() 
     assert_eq!(outbox.pending().await.unwrap(), 0);
 }
 
+/// The server fails (500) at one play, always: the later ones arrive, and that one waits for a server
+/// that can take it.
+#[tokio::test]
+async fn a_play_the_server_fails_at_holds_no_other_up() {
+    use axum::http::StatusCode;
+    let bad = Uid::from_u128(0x7e57_0010);
+    let app = axum::Router::new().fallback(move |body: String| async move {
+        if body.contains(&bad.to_string()) {
+            (StatusCode::INTERNAL_SERVER_ERROR, "{}")
+        } else {
+            (StatusCode::OK, "{\"accepted\":0}")
+        }
+    });
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = Api::new(&format!("http://{}", l.local_addr().unwrap()), "chk_0000".into()).unwrap();
+    tokio::spawn(async move { axum::serve(l, app).await });
+
+    let server = support::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let outbox = Outbox::new(server.mirror(dir.path()).await);
+    for track in [bad, server.tracks[0].0, server.tracks[1].0] {
+        for e in &full_play(track).1 {
+            outbox.push(e).await.unwrap();
+        }
+    }
+    match outbox.flush(&api).await.unwrap() {
+        Flushed::Stopped { sent: 4, refused: 0, failure } => assert_eq!(failure.admission(), Admission::Retry),
+        other => panic!("{other:?}"),
+    }
+    let waiting = outbox.peek(10).await.unwrap();
+    assert!(waiting.len() == 2 && waiting.iter().all(|e| e.track == bad), "{waiting:?}");
+}
+
 #[tokio::test]
 async fn the_player_plays_from_signed_urls_and_its_events_become_one_listen() {
     let server = support::start().await;
