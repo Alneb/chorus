@@ -17,6 +17,7 @@
   import Load from "../lib/ui/Load.svelte";
   import { foundMenu } from "../lib/ui/foundMenu";
   import PageHead from "../lib/ui/PageHead.svelte";
+  import PlayButtons from "../lib/ui/PlayButtons.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import { listedKeys, sorts } from "../lib/ui/sorting.svelte";
   const { at }: { at: string } = $props();
@@ -51,8 +52,7 @@
       {#if a.saving === "looking"}<p class="soft" role="status">Saved. Looking for the songs that are missing…</p>
       {:else if a.saving === "nothing"}<p class="soft" role="status">None of its songs could be found for sure, so it isn’t saved yet. Choose them below.</p>{/if}
       {#snippet acts()}
-        <button type="button" class="go" onclick={() => { notices.attempt(playListed(songs, { shuffled: player.shuffled })); }}><Icon name="play" fill />Play</button>
-        <button type="button" class="quiet" onclick={() => { notices.attempt(playListed(songs, { shuffled: true })); }}><Icon name="shuffle" />Shuffle</button>
+        <PlayButtons play={(shuffled: boolean) => playListed(songs, { shuffled: shuffled || player.shuffled })} />
         {#if a.saving !== "looking" && !standing.guest}<button type="button" class="round" aria-label="Save {a.title}" title="Save the album" onclick={() => { notices.attempt(saveAlbum(a.at)); }}><Icon name="heart" size={24} /></button>{/if}
         <Fetch title={a.title} songs={a.tracks.flatMap((t) => (t.play.kind === "ours" ? [t.play.track.recording] : []))} missing={a.tracks.filter((t) => !onFile(t)).length} start={(format) => downloadAlbum(a.at, format)} />
         <button type="button" class="round" aria-haspopup="menu" aria-label="More about {a.title}" onclick={(e) => { foundMenu(e, { page: "found", what: "album", at }, a.title, songs); }}><Icon name="more" /></button>

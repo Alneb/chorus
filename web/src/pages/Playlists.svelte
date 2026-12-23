@@ -15,15 +15,14 @@
   import PlaylistCard from "../lib/ui/PlaylistCard.svelte";
   import SortBy from "../lib/ui/SortBy.svelte";
   import { playlistKeys, sorts } from "../lib/ui/sorting.svelte";
+  import { says } from "../lib/search";
   import { standing } from "../lib/standing.svelte";
 
   /** The folder that is open; without it, the outermost level. */
   const { at }: { at?: Folder["id"] } = $props();
   /** Words of the name, in any order; found in every folder then. */
   let words = $state("");
-  const fold = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const seeking = $derived(words.trim() !== "");
-  const matches = (name: string): boolean => fold(words).split(/\s+/).every((w) => fold(name).includes(w));
 
   let folders: readonly Folder[] = $state.raw([]);
   const load = $derived.by(() => {
@@ -105,7 +104,7 @@
     {@const here = at === undefined ? all.playlists.filter((p) => !all.folders.some((f) => f.id === p.folder)) : all.playlists.filter((p) => p.folder === at)}
     {@const inner = foldersIn(all.folders, at ?? null)}
     {#if seeking}
-      {@const found = all.playlists.filter((p) => matches(p.name))}
+      {@const found = all.playlists.filter((p) => says(words, p.name))}
       {@render cards(found)}
       {#if found.length === 0}<p class="none">No playlist is called that.</p>{/if}
     {:else}
