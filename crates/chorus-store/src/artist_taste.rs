@@ -226,10 +226,10 @@ mod tests {
         let who = scrobbler(&mut tx).await;
         let (user, now) = (who.0, UnixMs(1_700_000_000_000));
         // The library's song, though the client named somebody else; then an artist it doesn't have,
-        // five times on one day long ago; then nobody known.
+        // four times on one day long ago; then nobody known.
         listen(&mut tx, who, "Archangel", Some(recording), Some(ACTRESS), now.0 - 1_000).await;
         listen(&mut tx, who, "9 Samurai", None, Some(KODE9), now.0 - HEARD_PERIOD_MS * 2 - 5).await;
-        for n in 1..5 {
+        for n in 1..4 {
             listen(&mut tx, who, "Black Sun", None, Some(KODE9), now.0 - HEARD_PERIOD_MS * 2 - 5 - n * 600_000).await;
         }
         listen(&mut tx, who, "Nothing", None, None, now.0 - 5).await;
@@ -239,11 +239,11 @@ mod tests {
         heard.sort_by_key(|h| h.periods_ago);
         let heard: Vec<_> =
             heard.into_iter().map(|h| (h.artist, h.periods_ago, h.listens, h.days, h.counted)).collect();
-        assert_eq!(heard, [(id(BURIAL), 0, 1, 1, 1), (id(KODE9), 2, 5, 1, 3)]);
+        assert_eq!(heard, [(id(BURIAL), 0, 1, 1, 1), (id(KODE9), 2, 4, 1, 3)]);
         assert_eq!(
             store.artists_to_relate(Source::ListenBrainz, now, 9).await.unwrap(),
             [id(BURIAL)],
-            "two listens are not enough"
+            "four listens are not enough"
         );
         let mut tx = store.write().await.unwrap();
         // Ten minutes apart: closer ones are one listen.
