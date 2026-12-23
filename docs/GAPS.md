@@ -56,11 +56,11 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 63 | 9 | 0 | 72 |
 | B: discovery (M8 stream tier) | 30 | 18 | 13 | 61 |
-| C: TUI (rest of M3) | 49 | 11 | 9 | 69 |
+| C: TUI (rest of M3) | 49 | 12 | 8 | 69 |
 | D: web (M6) | 41 | 9 | 3 | 53 |
 | E: clean and complete (M4 + M5) | 25 | 19 | 16 | 60 |
 | F: later milestones (M7, M9–M14) | 13 | 10 | 25 | 48 |
-| **all** | 221 | 76 | 66 | 363 |
+| **all** | 221 | 77 | 65 | 363 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 4 | 10 | 7 | 21 |
 | M6 | 36 | 9 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 28 | 17 | 14 | 59 |
+| M8 | 28 | 18 | 13 | 59 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
@@ -344,7 +344,7 @@ would belong to.
 | G-371 | done | M6 | C | No web page lists loved songs (the owner's 2026-12-13 decision names it as the place for loved songs not owned) **Built (session 022):** Loved songs, with the "Owned only" filter | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-372 | partial | M6 | C | Playlist and loved songs nobody could identify are listed after the song table, not in their place: the song table takes only tracks **Built (2026-12-23):** on the web and the phone a playlist's stand in their place, are looked for when played, and are taken out like any other. Left: loved ones (nobody has any on the owner's server) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-373 | partial | M8 | B | An album with no song here opens a second page (`/found/album/…`) with fewer actions; an artist the library doesn't know, a thinner one (`/found/artist/…`) **Built (2026-12-23):** the album’s page has what the library’s has: shuffle, sorting, how long it is, and a menu to play it next, queue it or put it in a playlist (web and phone; the phone’s has no sorting). The artist’s plays and shuffles the songs they are best known for (web and phone). More by the album’s artist is left out on purpose: it would ask the streaming services at every opening, and the artist’s name leads there. The artist’s page says which artists of the library are near them, from the lists kept already. Both pages have the text about them with its source, and the links, as the library’s have: from MusicBrainz and Wikipedia, no streaming service is asked (web and phone, `about_far`; `GET /api/discover/artist/info`, `GET /api/discover/album/info`). The artist’s page also names a band’s members or their bands, and its menu queues their popular songs or puts them in a playlist; a page of an artist the library has leads to the library’s, by their MusicBrainz id. The phone names them too, and has the same menu (`Far.kt`, `AboutIt`). Left: rating the album | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
-| G-374 | missing | M8 | C | Search lists the providers' songs in a second table under the library's | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
+| G-374 | partial | M8 | C | Search lists the providers' songs in a second table under the library's **Built in the Android app (2026-12-23):** one list of songs, the library's first and the services' right under them, each row marked; artists and albums below (`Search.kt`). Left: the web | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-375 | missing | M8 | C | A like by text only gets no guess (the like has no text key on the wire); streamed songs have no genres (G-330) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-376 | done | M8 | B | What plays now (`PlayingNow`) is text: no cover, album or artist link; it should carry `song: SongIs` like a listen (asked by the UI work) **Done (2026-12-22):** `PlayingNow.song` is a `SongIs`, as a listen's (test `what_plays_now_is_the_song`) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
 | G-377 | missing | M8 | B | client-core's views and the TUI don't read `song`: History and playlists there show text for streamed songs (*everywhere*) | [REFACTOR-one-catalogue](history/REFACTOR-one-catalogue.md) |
