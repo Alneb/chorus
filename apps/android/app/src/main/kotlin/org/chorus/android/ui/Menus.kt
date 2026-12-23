@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,8 +66,9 @@ private data class Menu(val title: String, val under: String, val cover: String?
 
 class MenuHost(val ask: (Question) -> Unit, private val show: (title: String, under: String, cover: String?, choices: List<Choice>) -> Unit, private val choicesOf: (Song) -> List<Choice>) {
   fun open(title: String, under: String, cover: String?, choices: List<Choice>) = show(title, under, cover, choices)
-  /** An album, an artist or a playlist, from a list or from its own page. */
+  /** A song, an album, an artist or a playlist, from a list or from its own page. */
   fun place(place: Place, model: Model, nav: Nav, picking: Picking, arrange: (() -> Unit)? = null) {
+    if (place is Place.Song) return model.core.song(place.id)?.let { song(it) } ?: Unit
     val page = model.core.page(place) ?: return
     show(page.title, page.by, page.covers.firstOrNull(), acts(place, page, model, nav, this, picking, arrange))
   }
@@ -198,7 +200,7 @@ private fun QuickChoice(choice: Choice, modifier: Modifier, act: () -> Unit) {
 @Composable
 private fun ChoiceLine(choice: Choice, act: () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().clickable(enabled = choice.on, role = Role.Button, onClick = act).padding(horizontal = 20.dp, vertical = 13.dp),
+    Modifier.fillMaxWidth().clickable(enabled = choice.on, role = Role.Button, onClick = act).heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 12.dp),
     Arrangement.spacedBy(18.dp),
     Alignment.CenterVertically,
   ) {

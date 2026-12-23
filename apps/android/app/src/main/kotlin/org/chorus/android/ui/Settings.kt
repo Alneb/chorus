@@ -1,6 +1,5 @@
 package org.chorus.android.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -20,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.chorus.android.BuildConfig
@@ -167,7 +165,7 @@ private fun Files() {
             Text(r.name, style = Type.strong)
             Text(r.note, style = Type.small, color = LocalColours.current.soft)
           }
-          Text("Remove", Modifier.clickable(role = Role.Button) { change { model.core.dropCopyRule(r.id) } }.padding(12.dp), style = Type.strong, color = LocalColours.current.accent)
+          Text("Remove", Modifier.presses { change { model.core.dropCopyRule(r.id) } }.padding(horizontal = 12.dp), style = Type.strong, color = LocalColours.current.accent)
         }
       }
     }

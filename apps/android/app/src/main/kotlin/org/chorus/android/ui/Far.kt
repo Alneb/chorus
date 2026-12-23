@@ -1,6 +1,5 @@
 package org.chorus.android.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -29,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -123,7 +121,7 @@ private fun Head(screen: Screen.Far, far: Far, changed: () -> Unit) {
       BoxWithConstraints { Cover(far.cover, far.title, if (screen.album) min(maxWidth, 400.dp) else 170.dp, round = !screen.album) }
       Text(far.title, Modifier.padding(top = 10.dp), style = Type.title)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (who in far.by) Text(who.name, Modifier.clickable(role = Role.Button) { nav.follow(who.to) }.padding(vertical = 6.dp), style = Type.strong)
+        for (who in far.by) Text(who.name, Modifier.presses { nav.follow(who.to) }, style = Type.strong)
       }
       Text(far.facts, color = colours.soft)
       far.saved?.let { Text(it, style = Type.small, color = colours.soft) }

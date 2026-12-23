@@ -133,9 +133,11 @@ private fun KeptLine(k: KeptHere, open: () -> Unit) {
   val menus = LocalMenus.current
   val soft = LocalColours.current.soft
   val done = k.here >= k.songs
-  Column {
+  Picked(k.place) { mark, tap, hold -> Column(mark) {
+    val picks = k.place.pickable()
     Line(
-      k.title, if (done) "${songs(k.songs.toInt())} · ${k.size}" else "${k.here} of ${songs(k.songs.toInt())} · ${k.size}", open,
+      k.title, if (done) "${songs(k.songs.toInt())} · ${k.size}" else "${k.here} of ${songs(k.songs.toInt())} · ${k.size}", if (picks) tap(open) else open,
+      onHold = hold.takeIf { picks },
       lead = { Covers(k.covers, k.title, 52.dp) },
     ) {
       Press(
@@ -145,7 +147,7 @@ private fun KeptLine(k: KeptHere, open: () -> Unit) {
       )
     }
     if (!done) Progress { k.here.toFloat() / k.songs.toFloat() }
-  }
+  } }
 }
 
 @Composable

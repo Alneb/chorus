@@ -228,6 +228,11 @@ impl Chorus {
         kept?.to_str().map(str::to_owned)
     }
 
+    /// A song by its id, as every list shows it.
+    pub fn song(&self, id: String) -> Option<Song> {
+        self.live()?.shelf().song(id.parse().ok()?)
+    }
+
     /// `ground`, on which `ink` and `accent` are written, with a little of a cover's colour in it
     /// ([`Self::cover`]'s names); `None` for a grey one, or none. Colours are `0xRRGGBB`.
     pub async fn tint(self: Arc<Self>, cover: String, ground: u32, ink: u32, accent: u32) -> Option<u32> {

@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +53,10 @@ fun Press(glyph: Glyph, says: String, onClick: () -> Unit, modifier: Modifier = 
   ) { Drawn(glyph, says, fill = fill, size = size, tint = if (enabled) tint else LocalColours.current.rest) }
 }
 
+/** Words that are pressed: as tall as a finger needs, whatever they say. */
+fun Modifier.presses(says: String? = null, act: () -> Unit): Modifier =
+  clickable(onClickLabel = says, role = Role.Button, onClick = act).heightIn(min = 48.dp).wrapContentHeight()
+
 /** Play, wherever it is what a screen is for. */
 @Composable
 fun RoundPlay(size: Dp, plays: Boolean, onClick: () -> Unit, waits: Boolean = false, enabled: Boolean = true) {
@@ -86,6 +92,8 @@ fun Quiet(says: String, modifier: Modifier = Modifier, on: Boolean = false, glyp
   val colours = LocalColours.current
   Row(
     modifier
+      // Drawn smaller than what a finger gets.
+      .minimumInteractiveComponentSize()
       .heightIn(min = 40.dp)
       .clip(RoundedCornerShape(20.dp))
       .background(if (on) colours.chosen else colours.hover)

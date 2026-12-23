@@ -292,7 +292,7 @@ private fun Said(modifier: Modifier) {
       remedy?.takeIf { it.about == last }?.let { o ->
         Text(
           o.does,
-          Modifier.clickable(role = Role.Button) { model.said.value = null; o.act() }.padding(horizontal = 16.dp, vertical = 12.dp),
+          Modifier.presses { model.said.value = null; o.act() }.padding(horizontal = 16.dp),
           style = Type.strong.copy(textDecoration = TextDecoration.Underline),
           color = colours.panel,
         )

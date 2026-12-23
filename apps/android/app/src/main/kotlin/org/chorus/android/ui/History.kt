@@ -204,14 +204,20 @@ private fun Listened(listen: Listen) {
     if (song != null) menus.song(song, listOf(forget))
     else menus.open(listen.title, listen.artist, null, listOf(Choice(Glyph.SEARCH, "Find and play this song") { model.play(listen) }, forget))
   }
-  Line(
-    listen.title,
-    listOfNotNull(listen.artist, listen.album.ifEmpty { null }, "best guess".takeIf { listen.guess }, listen.how, listen.late).joinToString(" · "),
-    { model.play(listen) },
-    onHold = menu,
-    lead = { Cover(song?.cover, listen.album.ifEmpty { listen.title }, 46.dp) },
-  ) {
-    Text(time, style = Type.number, color = colours.soft)
-    Press(Glyph.MORE, "More about ${listen.title}", menu, size = 20.dp, tint = colours.soft)
+  val row = @Composable { mark: Modifier, tap: (() -> Unit), hold: (() -> Unit) ->
+    Line(
+      listen.title,
+      listOfNotNull(listen.artist, listen.album.ifEmpty { null }, "best guess".takeIf { listen.guess }, listen.how, listen.late).joinToString(" · "),
+      tap,
+      mark,
+      onHold = hold,
+      lead = { Cover(song?.cover, listen.album.ifEmpty { listen.title }, 46.dp) },
+    ) {
+      Text(time, style = Type.number, color = colours.soft)
+      Press(Glyph.MORE, "More about ${listen.title}", menu, size = 20.dp, tint = colours.soft)
+    }
   }
+  // One without a place here can't be picked: held, it opens its menu.
+  if (song == null) row(Modifier, { model.play(listen) }, menu)
+  else Picked(Place.Song(song.id)) { mark, tap, hold -> row(mark, tap { model.play(listen) }, hold) }
 }

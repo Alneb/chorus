@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,8 +45,17 @@ class Picking {
 
   fun toggle(song: Song) = toggle(Place.Song(song.id))
 
-  fun clear() = picked.clear()
+  /** What was picked of songs the library doesn't hold: their place in it, by what plays them. */
+  val placed = mutableStateMapOf<String, Song>()
+
+  fun clear() {
+    picked.clear()
+    placed.clear()
+  }
 }
+
+/** Whether it can be picked with others, or only opened. */
+fun Place.pickable(): Boolean = this is Place.Song || this is Place.Album || this is Place.Artist || this is Place.Playlist
 
 val LocalPicking = staticCompositionLocalOf<Picking> { error("no Picking") }
 
