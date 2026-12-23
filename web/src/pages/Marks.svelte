@@ -1,14 +1,14 @@
 <script lang="ts">
   // What the user loved, rated and hid, newest first, each with its way back.
   import { api, type Schemas } from "../lib/api/client";
-  import { artist, group, must, recording } from "../lib/data";
+  import { must } from "../lib/data";
   import { count, day } from "../lib/format";
   import type { Target } from "../lib/marks.svelte";
   import { notices } from "../lib/notices.svelte";
-  import { href, type Route } from "../lib/router.svelte";
-  import HistoryHead from "../lib/ui/HistoryHead.svelte";
+    import HistoryHead from "../lib/ui/HistoryHead.svelte";
   import Load from "../lib/ui/Load.svelte";
   import { near } from "../lib/ui/near";
+  import Named from "../lib/ui/tidy/Named.svelte";
   type Event = Schemas["MarkEventDto"];
   type Mark = Schemas["MarkDto"];
 
@@ -45,15 +45,6 @@
     items = [...fresh, ...rest.map((x) => (x.id === e.id && by !== undefined ? { ...x, undone_by: by } : x))];
   }
 
-  interface Named { name: string; to: Route }
-  async function named(t: Target): Promise<Named> {
-    if (t.kind === "recording") return { name: (await recording(t.id)).title, to: { page: "song", id: t.id } };
-    if (t.kind === "artist") return { name: (await artist(t.id)).artist.name, to: { page: "artist", id: t.id } };
-    const g = (await group(t.id)).group;
-    const at = g.default_edition;
-    return { name: g.title, to: at === null || at === undefined ? { page: "albums" } : { page: "album", id: at } };
-  }
-
   const targetOf = (m: Mark): Target => (m.mark === "like" ? { kind: "recording", id: m.recording } : m.target);
 
   function did(m: Mark): string {
@@ -80,7 +71,7 @@
           <li class:undone={(e.undone_by ?? null) !== null}>
             <small>{day(e.at)}</small>
             <span class="cut">{did(m)}
-              <Load load={() => named(targetOf(m))}>{#snippet children(n)}<a href={href(n.to)}><b>{n.name}</b></a>{/snippet}</Load>
+              <Named it={targetOf(m)} />
             </span>
             {#if (e.undone_by ?? null) === null && (e.undoes ?? null) === null}
               <button type="button" class="quiet small" onclick={() => { notices.attempt(undo(e)); }}>Undo</button>
@@ -113,9 +104,6 @@
   }
   .undone .cut {
     opacity: 0.55;
-  }
-  a:hover {
-    text-decoration: underline;
   }
   @media (max-width: 720px) {
     ol,
