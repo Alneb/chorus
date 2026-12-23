@@ -118,8 +118,8 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-api/tests/it/main.rs:9 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-api/tests/it/playlists.rs:329 clippy::too_many_lines`
 - `crates/chorus-api/tests/snapshot_queries.rs:9 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/src/audio/test_audio.rs:14 clippy::cast_precision_loss`
-- `crates/chorus-client-core/src/audio/test_audio.rs:16 clippy::cast_possible_truncation`
+- `crates/chorus-client-core/src/audio/test_audio.rs:19 clippy::cast_precision_loss`
+- `crates/chorus-client-core/src/audio/test_audio.rs:21 clippy::cast_possible_truncation`
 - `crates/chorus-client-core/src/player/tests.rs:3 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/tests/it/layers.rs:215 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
@@ -305,7 +305,7 @@ None.
 
 - `crates/chorus-tui/src/app.rs 1851 lines, 2 big groups, z = 3.8`
 - `crates/chorus-store/src/merge.rs 1557 lines, 4 big groups, z = 2.7`
-- `crates/chorus-client-core/src/audio/engine.rs 906 lines, 4 big groups, z = 16.3`
+- `crates/chorus-client-core/src/audio/engine.rs 940 lines, 3 big groups, z = 14.6`
 - `crates/chorus-client-core/src/player.rs 887 lines, 3 big groups, z = 3.1`
 - `crates/chorus-services/src/scrobble/tests.rs 738 lines, 2 big groups, z = 6.6`
 - `crates/chorus-store/src/claim.rs 667 lines, 2 big groups, z = 2.7`
