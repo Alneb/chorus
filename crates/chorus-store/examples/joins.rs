@@ -11,6 +11,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let t = std::time::Instant::now();
         println!("pass {pass}: {:?} in {:?}", store.identify().await?, t.elapsed());
     }
+    for pass in 1..=2 {
+        let t = std::time::Instant::now();
+        println!(
+            "songs albums had on a single only, pass {pass}: {} in {:?}",
+            store.place_listed_songs().await?,
+            t.elapsed()
+        );
+    }
+    let mut tx = store.write().await?;
+    println!("settled: {}", tx.settle_library().await?);
+    tx.commit().await?;
     store.close().await;
     Ok(())
 }
