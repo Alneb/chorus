@@ -111,6 +111,9 @@ fun QueueScreen(player: Player, sheet: Sheet) {
           }
         }
       }
+      if (read >= 0 && !shown && !back && lines.none { it.toCome() }) item("last") {
+        Soft("Nothing is queued after this song. “Play next” and “Add to queue” are in the menu of every song, album and playlist.")
+      }
       if (!shown && !back) item("on") { GoOn() }
       if (shown && past.isNotEmpty()) item("past") { Section("Earlier queues") }
       if (shown) items(past, { "past ${it.id}" }) { p ->

@@ -25,7 +25,9 @@ beside them**. In order:
    `jpg|jpeg|png|webp`, in any letter case (below, "The image file beside the music");
 4. for a **single upload that is a version of a song on an album** (`recording_relation`), that album's cover: a frame of a video says little of the song (owner, 2026-12-22). A song with no album here keeps the upload's picture;
 5. the **fetched picture**;
-6. **no cover**: the same 404 / Subsonic error 70 as before.
+6. the cover of **another edition of the same album**, the one in front first (one a person hid is left out). It
+   only stands in: a stream's edition still gets its provider's picture when that comes;
+7. **no cover**: the same 404 / Subsonic error 70 as before.
 
 Within one file the front cover is preferred over its other pictures. A file that backs several
 tracks (a CUE image) is a candidate once.

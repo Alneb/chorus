@@ -190,7 +190,7 @@ private fun FullFoot(p: Player, song: Song, sheets: PlayerSheets) {
 
 private fun MenuHost.sleepTimer(core: Chorus) = open(
   "Sleep timer", "Pauses what this phone plays", null,
-  core.restChoices().mapIndexed { i, c -> Choice(if (c.chosen) Glyph.CHECK else Glyph.HISTORY, c.name) { core.restAfter(i.toUInt()) } },
+  core.restChoices().mapIndexed { i, c -> Choice(if (c.chosen) Glyph.CHECK else Glyph.HISTORY, c.name, chosen = c.chosen) { core.restAfter(i.toUInt()) } },
 )
 
 /** Your file, a service or this phone, and how it sounds. The copy on this phone has a format of its own. */

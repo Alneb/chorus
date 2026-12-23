@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,8 +63,10 @@ fun PageScreen(place: Place) {
   var arranging by remember(place) { mutableStateOf(false) }
   var why by remember(place) { mutableStateOf<String?>(null) }
   val asks = place is Place.Genre || place is Place.Composer || place is Place.Edition
-  LaunchedEffect(place) {
+  var tries by remember(place) { mutableIntStateOf(0) }
+  LaunchedEffect(place, tries) {
     if (asks) try {
+      why = null
       model.core.gather(place)
       page = withContext(Dispatchers.Default) { model.core.page(place) }
     } catch (e: Trouble) {
@@ -81,7 +84,15 @@ fun PageScreen(place: Place) {
   Column(Modifier.fillMaxSize()) {
     if (!arranging) Row(Modifier.fillMaxWidth().ground(LocalTop.current).padding(start = 4.dp)) { Press(Glyph.BACK, "Back", LocalNav.current::back) }
     when (val p = page) {
-      null -> if (asks && why == null) Soft("Opening it…") else Message(why ?: "No longer in the library", if (why == null) "It may have been moved or removed." else "Go back and try again.", null) {}
+      null -> {
+        val nav = LocalNav.current
+        val problem = why
+        when {
+          problem != null -> Message("This page can’t be opened now", problem, "Try again") { tries++ }
+          asks -> Soft("Opening it…")
+          else -> Message("No longer in the library", "It may have been moved or removed.", "Go back") { nav.back() }
+        }
+      }
       else -> if (arranging && place is Place.Playlist) Arranging(place.id, p) { arranging = false } else Opened(place, p, list) { arranging = true }
     }
   }

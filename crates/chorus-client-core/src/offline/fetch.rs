@@ -39,6 +39,22 @@ pub(super) enum DownloadError {
     Mirror(#[from] MirrorError),
 }
 
+impl DownloadError {
+    /// Beside the song that was given up, for a person.
+    pub(super) fn why(&self) -> String {
+        match self {
+            Self::Api(Failure::Status { status: StatusCode::NOT_FOUND | StatusCode::GONE, .. }) => {
+                "the server no longer has this song's file".to_owned()
+            }
+            Self::Api(Failure::Status { message, .. }) if !message.is_empty() => {
+                format!("the server won't send it: {message}")
+            }
+            Self::NoScope => "this device may not play music: sign in again".to_owned(),
+            _ => self.to_string(),
+        }
+    }
+}
+
 fn disk(e: &std::io::Error) -> String {
     match e.kind() {
         ErrorKind::StorageFull => "there is no room left on this device".to_owned(),
@@ -260,6 +276,16 @@ mod tests {
             }
         });
         url
+    }
+
+    #[test]
+    fn a_song_given_up_says_why_in_words() {
+        let status = |status, message: &str| {
+            DownloadError::Api(Failure::Status { status, message: message.to_owned(), retry_after: None }).why()
+        };
+        assert_eq!(status(StatusCode::NOT_FOUND, "track not found"), "the server no longer has this song's file");
+        assert_eq!(status(StatusCode::BAD_REQUEST, "no such quality"), "the server won't send it: no such quality");
+        assert!(!DownloadError::NoScope.why().contains("key"));
     }
 
     #[tokio::test]

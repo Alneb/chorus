@@ -117,13 +117,13 @@ fun SearchScreen() {
     }
     val f = found ?: return
     Chips(Among.entries.map { it.says }, kind.ordinal, Modifier.padding(bottom = 8.dp)) { kind = Among.entries[it] }
-    Results(words, kind, f, streams, asking, unheard, if (away) null else ({ tries++ }))
+    Results(words, kind, f, streams, asking, unheard, if (away) null else ({ tries++ })) { kind = Among.ALL }
   }
 }
 
-/** What was found, the library's own first. `asking`, `unheard` and `again`: as for [elsewhere]. */
+/** What was found, the library's own first. `asking`, `unheard` and `again`: as for [elsewhere]; `all`: looks for every kind. */
 @Composable
-private fun Results(words: String, kind: Among, found: Found, streams: Streams?, asking: Boolean, unheard: String?, again: (() -> Unit)?) {
+private fun Results(words: String, kind: Among, found: Found, streams: Streams?, asking: Boolean, unheard: String?, again: (() -> Unit)?, all: () -> Unit) {
   val model = LocalModel.current
   val nav = LocalNav.current
   val context = LocalContext.current
@@ -142,6 +142,7 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
   val list = key(words.trim(), kind) { rememberPlace() }
   LazyColumn(Modifier.fillMaxSize().keyboardAway(), list, contentPadding = PaddingValues(bottom = 20.dp)) {
     if (none) item("none") { Soft(if (kind == Among.ALL) "Nothing in your library has those words." else "No ${kind.says.lowercase()} in your library have those words.") }
+    if (none && kind != Among.ALL) item("all") { Quiet("Search everything", Modifier.padding(horizontal = GUTTER), onClick = all) }
     items(artists, { "a ${it.id}" }, { "artist" }) { a -> Picked(Place.Artist(a.id)) { mark, tap, hold -> ArtistLine(a, mark, hold, tap { led { nav.open(Place.Artist(a.id)) } }) } }
     items(albums, { "g ${it.id}" }, { "album" }) { a ->
       val place = Place.Album(a.id)
@@ -151,12 +152,13 @@ private fun Results(words: String, kind: Among, found: Found, streams: Streams?,
     }
     items(playlists, { "p ${it.id}" }, { "playlist" }) { p -> Picked(Place.Playlist(p.id)) { mark, tap, hold -> PlaylistLine(p, mark, hold, tap { led { nav.open(Place.Playlist(p.id)) } }) } }
     items(songs, { "s ${it.id}" }, { "song" }) { SongLine(it, it.id == playing, { led { model.play(Place.Song(it.id), null, false) } }) }
-    if (kind != Among.PLAYLISTS) elsewhere(far, asking, unheard, again, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
+    if (kind != Among.PLAYLISTS) elsewhere(far, none, asking, unheard, again, playing, { led { nav.follow(it) } }) { led { model.playListed(listOf(it), 0, false) } }
   }
 }
 
-/** What the streaming services have: their songs right under the library's own, then artists and albums. `unheard`: why they said nothing. */
-private fun LazyListScope.elsewhere(streams: Streams?, asking: Boolean, unheard: String?, again: (() -> Unit)?, playing: String?, follow: (To) -> Unit, play: (Listed) -> Unit) {
+/** What the streaming services have: their songs right under the library's own, then artists and albums. `none`: the library has nothing;
+ *  `unheard`: why they said nothing. */
+private fun LazyListScope.elsewhere(streams: Streams?, none: Boolean, asking: Boolean, unheard: String?, again: (() -> Unit)?, playing: String?, follow: (To) -> Unit, play: (Listed) -> Unit) {
   // One list of songs: a row says itself that it only streams.
   if (streams != null) itemsIndexed(streams.songs, { i, _ -> "far song $i" }, { _, _ -> "far song" }) { _, s -> ListedLine(s, playing) { play(s) } }
   val word = when {
@@ -164,7 +166,7 @@ private fun LazyListScope.elsewhere(streams: Streams?, asking: Boolean, unheard:
     unheard != null -> unheard
     streams == null -> null
     streams.silent != "" -> streams.silent
-    streams.songs.isEmpty() && streams.albums.isEmpty() && streams.artists.isEmpty() -> "The streaming services have nothing more."
+    streams.songs.isEmpty() && streams.albums.isEmpty() && streams.artists.isEmpty() -> if (none) "The streaming services have nothing either. Try fewer words, or another spelling." else "The streaming services have nothing more."
     else -> null
   }
   if (word != null) item("word") { Text(word, Modifier.padding(GUTTER, 8.dp), style = Type.small, color = LocalColours.current.soft) }

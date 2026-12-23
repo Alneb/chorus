@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use chorus_client_core::credentials;
 use chorus_client_core::gate::Gate;
-use chorus_client_core::login::{self, LoginError, Server, address};
+use chorus_client_core::login::{self, LogInError, LoginError, Server, address};
 use chorus_client_core::session::Account;
 
 use crate::views::{Code, Prompt, Trouble, Way, Ways};
@@ -20,7 +20,60 @@ impl From<LoginError> for Trouble {
     fn from(e: LoginError) -> Self {
         match e {
             LoginError::Gated => Self::Gated,
-            other => Self::of(other),
+            other => Self::of(plain(&other)),
+        }
+    }
+}
+
+/// What went wrong, and what to do about it, for someone who types an address for the first time.
+fn plain(e: &LoginError) -> String {
+    match e {
+        LoginError::BadUrl(typed) => {
+            format!("“{typed}” isn’t an address. Type it as in the browser, like music.example.org.")
+        }
+        LoginError::Http(e) if e.is_timeout() => {
+            "The server took too long to answer. Try again in a moment.".to_owned()
+        }
+        LoginError::Http(e) if e.is_decode() => {
+            "Something answers at this address, but not as chorus does. Check the address.".to_owned()
+        }
+        LoginError::Http(_) => "Nothing answers at this address. Check its spelling and this phone’s connection. A \
+             server at home may need your Wi-Fi or VPN, and one without https needs http:// in front."
+            .to_owned(),
+        LoginError::Refused { status, message } => refused(status.as_u16(), message),
+        LoginError::Denied => "The other device said no. Try again, or choose another way in.".to_owned(),
+        LoginError::Expired => "The code ran out before anyone approved it. Start again for a new one.".to_owned(),
+        LoginError::Grant(why) => format!("Signing in didn’t work: {why}. Try again, or choose another way in."),
+        LoginError::Unsupported(why) => format!("That doesn’t work here: {why}."),
+        LoginError::Gated => Trouble::Gated.to_string(),
+    }
+}
+
+/// An error the server answered with: its own words where they say more than the number does.
+fn refused(status: u16, message: &str) -> String {
+    match status {
+        401 if message.contains("password") => {
+            "The user name or the password is wrong. Capital letters count in both.".to_owned()
+        }
+        401 => "The server doesn’t take this key. Copy it again, or make a new one on the web.".to_owned(),
+        404 => "There is no chorus at this address. Check it, with everything after the slash.".to_owned(),
+        429 => format!("{}.", sentence(message, "Too many tries; wait a minute, then try again")),
+        500..=599 => "The server has a problem of its own just now. Try again in a moment.".to_owned(),
+        _ => format!("The server said no: {}.", if message.is_empty() { "it gave no reason" } else { message }),
+    }
+}
+
+/// `said` with a capital, else `other`.
+fn sentence(said: &str, other: &str) -> String {
+    let mut letters = said.chars();
+    letters.next().map_or_else(|| other.to_owned(), |first| first.to_uppercase().chain(letters).collect())
+}
+
+impl From<LogInError> for Trouble {
+    fn from(e: LogInError) -> Self {
+        match e {
+            LogInError::Login(e) => e.into(),
+            LogInError::Credentials(e) => Self::of(format!("This phone couldn’t keep the login: {e}")),
         }
     }
 }
@@ -65,11 +118,35 @@ pub async fn log_in(
         false,
         show,
     )
-    .await
-    .map_err(Trouble::of)?;
+    .await?;
     tracing::info!(device = %done.device, "signed in");
     let stored = credentials::load(&fresh).map_err(Trouble::of)?.remove(&done.server);
     let stored = stored.ok_or_else(|| Trouble::of("the login wasn't stored"))?;
     std::fs::rename(&fresh, path).map_err(Trouble::of)?;
     Ok(Account { server: done.server, stored })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_sign_in_says_what_to_do() {
+        let bad = Server::new("music example").map(|_| ()).unwrap_err();
+        assert!(plain(&bad).starts_with("“music example” isn’t an address."), "{}", plain(&bad));
+        assert!(refused(401, "wrong username or password").starts_with("The user name or the password is wrong."));
+        assert!(refused(401, "log in (session cookie)").contains("key"));
+        assert_eq!(
+            refused(429, "too many failed logins; try again in 40 s"),
+            "Too many failed logins; try again in 40 s."
+        );
+        assert_eq!(refused(429, ""), "Too many tries; wait a minute, then try again.");
+        assert!(refused(502, "<html>").starts_with("The server has a problem"));
+        assert_eq!(refused(403, "no new devices"), "The server said no: no new devices.");
+    }
+
+    #[test]
+    fn a_login_page_in_front_stays_its_own_case() {
+        assert!(matches!(Trouble::from(LogInError::Login(LoginError::Gated)), Trouble::Gated));
+    }
 }

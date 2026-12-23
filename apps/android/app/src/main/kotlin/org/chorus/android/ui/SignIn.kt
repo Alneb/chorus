@@ -132,7 +132,7 @@ fun SignIn() {
         ways = model.core.ways(server, gate())
         kind = null
       } catch (_: Trouble.Gated) {
-        problem = if (gate() == null) null else "The login page still answers. Check the header and its token."
+        problem = if (gate() == null) null else "A web page still answers instead of chorus. Check the address, the header and its token."
         gated = true
         if (headers.isEmpty()) headers.add(Header())
       } catch (e: Trouble) {
@@ -262,7 +262,7 @@ private fun Back(title: String, enabled: Boolean, back: () -> Unit) {
 @Composable
 private fun Headers(headers: MutableList<Header>, gated: Boolean, go: () -> Unit) {
   Text(
-    if (gated) "A login page answers in front of this server. It lets apps through by a token in a header: paste it here, as the login page’s token page shows it."
+    if (gated) "A web page answers at this address, not chorus. Check the address first. If a login page stands in front of your server, paste the header and the token it gives to apps here."
     else "Sent with every request, for a login page in front of the server that lets apps through by a token.",
     style = Type.small,
     color = LocalColours.current.soft,

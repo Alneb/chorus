@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -61,9 +62,9 @@ fun Modifier.presses(says: String? = null, act: () -> Unit): Modifier =
 @Composable
 fun RoundPlay(size: Dp, plays: Boolean, onClick: () -> Unit, waits: Boolean = false, enabled: Boolean = true) {
   val colours = LocalColours.current
-  Box(Modifier.size(size).clip(CircleShape).background(if (enabled) colours.fill else colours.hover).clickable(enabled, role = Role.Button, onClick = onClick), Alignment.Center) {
+  Box(Modifier.size(size).clip(CircleShape).background(if (enabled) colours.fill else colours.hover).clickable(enabled, role = Role.Button, onClick = onClick).semantics { if (waits) stateDescription = "Loading" }, Alignment.Center) {
     Drawn(if (plays) Glyph.PAUSE else Glyph.PLAY, if (plays) "Pause" else "Play", fill = true, size = size * 0.42f, tint = if (enabled) colours.onFill else colours.soft)
-    if (waits) CircularProgressIndicator(Modifier.size(size - 6.dp), colours.onFill, 2.dp)
+    if (waits) CircularProgressIndicator(Modifier.size(size - 6.dp).clearAndSetSemantics { }, colours.onFill, 2.dp)
   }
 }
 
@@ -145,12 +146,14 @@ fun ServerButton(songs: List<Song>, name: String, own: () -> Unit) {
   }
 }
 
-/** A ring that fills as songs come in; it turns while nobody can say how far they are. */
+/** A ring that fills as songs come in; it turns while nobody can say how far they are. Its words belong to the button
+ *  around it: an indicator of its own would leave that one without a name. */
 @Composable
 private fun Arriving(far: Float?, says: String) {
   val colours = LocalColours.current
-  if (far == null) CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = says }, colours.accent, 2.dp)
-  else CircularProgressIndicator({ far }, Modifier.size(28.dp).semantics { contentDescription = says }, colours.accent, 2.dp, colours.hover)
+  val ring = Modifier.size(28.dp).clearAndSetSemantics { contentDescription = says }
+  if (far == null) CircularProgressIndicator(ring, colours.accent, 2.dp)
+  else CircularProgressIndicator({ far }, ring, colours.accent, 2.dp, colours.hover)
   Drawn(Glyph.DOWN, null, size = 14.dp, tint = colours.accent)
 }
 

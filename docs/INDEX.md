@@ -27,7 +27,7 @@
 [CAPABILITIES](design/CAPABILITIES.md) (every feature through every layer)
 
 **The apps:** [WEB](design/WEB.md) · [APP](design/APP.md) (desktop and Android) · [ANDROID](design/ANDROID.md) (the Kotlin app) · [TUI](design/TUI.md) ·
-[CLIENT-CORE](design/CLIENT-CORE.md) · [MIRROR](design/MIRROR.md) and the plan for [OFFLINE](design/OFFLINE.md) · [SERVER-PAGE](design/SERVER-PAGE.md) ·
+[CLIENT-CORE](design/CLIENT-CORE.md) · [MIRROR](design/MIRROR.md) and the plan for [OFFLINE](design/OFFLINE.md) · [READ-AHEAD](design/READ-AHEAD.md) (planned) · [SERVER-PAGE](design/SERVER-PAGE.md) ·
 [STYLE](design/STYLE.md) · [DESIGN-UI](design/DESIGN-UI.md) · [ICON](design/ICON.md) · [PERF](design/PERF.md)
 
 ## Decisions

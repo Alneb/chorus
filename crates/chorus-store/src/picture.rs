@@ -323,6 +323,22 @@ impl Store {
         Ok(group.map(Id::from_raw))
     }
 
+    /// The other editions of `release`'s album whose covers may stand for it, the one in front first. One a
+    /// person hid is none of them.
+    pub async fn editions_beside(&self, release: Id<Release>) -> Result<Vec<Id<Release>>> {
+        let raw = release.raw();
+        let ids = sqlx::query_scalar!(
+            r#"SELECT e.id AS "id!: i64" FROM release r
+               JOIN release e ON e.release_group_id = r.release_group_id AND e.id <> r.id AND e.hidden = 0
+               JOIN release_group g ON g.id = r.release_group_id
+               WHERE r.id = ? ORDER BY (e.id IS g.default_release_id) DESC, e.owned DESC, e.id LIMIT 12"#,
+            raw
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(Id::from_raw).collect())
+    }
+
     /// Every kept picture's hash, in hex.
     pub async fn picture_hashes(&self) -> Result<Vec<String>> {
         Ok(sqlx::query_scalar!(r#"SELECT lower(hex(hash)) AS "h!: String" FROM image"#)

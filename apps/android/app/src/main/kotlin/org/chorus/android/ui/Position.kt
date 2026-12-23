@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +50,21 @@ fun position(heard: Heard): Long {
   return if (length > 0) now.coerceIn(0, length) else now
 }
 
+/** The place in a song as a screen reader is told it: in steps, or it would never stop talking. A twentieth of the
+ *  song, which is how far such a reader moves it at once, and at most ten seconds. */
+fun toldPlace(at: Long, length: Long): Long {
+  if (length <= 0) return 0
+  val step = (length / 20).coerceIn(1, 10_000)
+  return ((at + step / 2) / step * step).coerceIn(0, length)
+}
+
+/** "1 minute 20 seconds": a clock's figures are read out as anything but a time. */
+fun spokenTime(ms: Long): String {
+  val s = (ms / 1000).coerceAtLeast(0)
+  fun of(n: Long, unit: String) = if (n == 0L) null else if (n == 1L) "1 $unit" else "$n ${unit}s"
+  return listOfNotNull(of(s / 3600, "hour"), of(s / 60 % 60, "minute"), of(s % 60, "second")).joinToString(" ").ifEmpty { "0 seconds" }
+}
+
 /** The position, to drag: where it is dropped is where it plays on. */
 @Composable
 fun PositionBar(heard: Heard, song: Song) {
@@ -68,6 +84,7 @@ fun PositionBar(heard: Heard, song: Song) {
     held = to
     core.seek((to * length).toLong().toULong())
   }
+  val told = toldPlace((part * length).toLong(), length)
   Canvas(
     Modifier
       .fillMaxWidth()
@@ -85,8 +102,8 @@ fun PositionBar(heard: Heard, song: Song) {
       }
       .semantics {
         contentDescription = "Position"
-        stateDescription = "${clock((part * length).toLong())} of ${clock(length)}"
-        progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f)
+        stateDescription = "${spokenTime(told)} of ${spokenTime(length)}"
+        progressBarRangeInfo = ProgressBarRangeInfo(if (length > 0) told.toFloat() / length else 0f, 0f..1f)
         setProgress { seek(it.coerceIn(0f, 1f)); true }
       },
   ) {
@@ -106,7 +123,8 @@ fun PositionBar(heard: Heard, song: Song) {
     drawRoundRect(colours.accent, Offset(0f, top), Size(size.width * part, thick), CornerRadius(thick))
     drawCircle(colours.accent, if (touched) 10.dp.toPx() else 6.dp.toPx(), Offset(size.width * part, size.height / 2))
   }
-  Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+  // The bar has said it.
+  Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).clearAndSetSemantics { }) {
     Text(clock((part * length).toLong()), style = Type.number, color = colours.soft)
     Spacer(Modifier.weight(1f))
     Text(clock(length), style = Type.number, color = colours.soft)

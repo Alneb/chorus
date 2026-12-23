@@ -4,9 +4,9 @@
 //! **Precedence (the owner's rule):** the cover embedded in the tracks' tags wins over an image
 //! file beside them. In order: an embedded front cover (picture type 3) of the release's tracks in
 //! track order → any other embedded picture → `cover|folder|front.(jpg|jpeg|png|webp)` in the
-//! release's folder → a picture fetched for the edition, then for its album → no cover. Which tracks
-//! carry which pictures is known from the scan (the raw tags' `pictures`, stored per file version),
-//! so choosing opens no audio file.
+//! release's folder → a picture fetched for the edition, then for its album → another
+//! edition's cover → no cover. Which tracks carry which pictures is known from the scan (the raw
+//! tags' `pictures`, stored per file version), so choosing opens no audio file.
 //!
 //! **Cache:** every cover served (embedded or sidecar) is copied once into [`ArtCache`]'s
 //! directory, in chorus's own data directory, never the library, and clients get that copy. An
@@ -143,7 +143,27 @@ pub async fn sources(store: &Store, art: &ArtCache, album: Id<Release>) -> Resul
 
 /// `album`'s cover as a file in the art cache (`size`: a thumbnail's longest edge), or `None` when
 /// it has none. A source that can't be read (a file changed or removed since the scan) is skipped.
+/// With no picture of its own it shows another edition's of the same album.
 pub async fn cover(
+    store: &Store,
+    art: &ArtCache,
+    album: Id<Release>,
+    size: Option<u32>,
+) -> Result<Option<PathBuf>, StoreError> {
+    if let Some(found) = cover_of_its_own(store, art, album, size).await? {
+        return Ok(Some(found));
+    }
+    let size = thumb_edge(size);
+    for beside in store.editions_beside(album).await? {
+        if let Some(found) = own_cover(store, art, beside, size).await? {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
+}
+
+/// [`cover`] without the other editions': whether this one still needs a picture.
+pub async fn cover_of_its_own(
     store: &Store,
     art: &ArtCache,
     album: Id<Release>,

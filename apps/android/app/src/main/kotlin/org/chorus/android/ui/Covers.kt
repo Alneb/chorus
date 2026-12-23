@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
@@ -63,12 +64,13 @@ fun edge(pixels: Int): Int = EDGES.firstOrNull { it >= pixels } ?: EDGES.last()
 
 private fun corners(size: Dp) = RoundedCornerShape(if (size < 64.dp) 7.dp else if (size < 200.dp) 8.dp else 16.dp)
 
-/** A cover, or the first letter of what it stands for until (or unless) there is one. */
+/** A cover, or the first letter of what it stands for until (or unless) there is one. Never spoken: the name stands
+ *  beside it. */
 @Composable
 fun Cover(name: String?, of: String, size: Dp, modifier: Modifier = Modifier, round: Boolean = false) {
   val colours = LocalColours.current
   val shape = if (round) CircleShape else corners(size)
-  Box(modifier.size(size).clip(shape).background(colours.hover), Alignment.Center) {
+  Box(modifier.clearAndSetSemantics { }.size(size).clip(shape).background(colours.hover), Alignment.Center) {
     Text(of.take(1).uppercase(), style = Type.heading, color = colours.rest)
     if (name != null) Picture(name, size)
   }
