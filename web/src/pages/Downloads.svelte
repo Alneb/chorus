@@ -43,6 +43,10 @@
     for (const d of rows) await forget(d.recording);
     edited();
   }
+  async function cancelAll(rows: readonly Row[]): Promise<void> {
+    await takeOff(rows);
+    notices.say(`Cancelled ${count(rows.length, "download")}`, { label: "Undo", act: () => retry(rows) });
+  }
   async function wipe(state: "done" | "failed"): Promise<void> {
     await clear(state);
     edited();
@@ -118,7 +122,11 @@
       {/if}
       {#if queue.length > 0}
         <section aria-label="Waiting">
-          <div class="head"><h2>Waiting ({queue.length.toLocaleString()})</h2></div>
+          {@const waiting = queue.filter((d) => d.state === "waiting")}
+          <div class="head">
+            <h2>Waiting ({queue.length.toLocaleString()})</h2>
+            {#if waiting.length > 1}<button type="button" class="quiet small" onclick={() => { notices.attempt(cancelAll(waiting)); }}>Cancel all</button>{/if}
+          </div>
           <DownloadRows rows={queue} all={all.items} tries={all.most_tries ?? 0} acts={waitingActs} />
         </section>
       {/if}
@@ -126,6 +134,7 @@
         <section aria-label="Failed downloads">
           <div class="head">
             <h2>Failed ({failed.length.toLocaleString()})</h2>
+            {#if failed.length > 1 && failed.some((d) => d.track)}<button type="button" class="quiet small" onclick={() => { notices.attempt(retry(failed)); }}>Try all again</button>{/if}
             <button type="button" class="quiet small" onclick={() => { notices.attempt(wipe("failed")); }}>Clear</button>
           </div>
           <DownloadRows rows={failed} all={all.items} tries={all.most_tries ?? 0} acts={failedActs} />
@@ -165,6 +174,9 @@
   section {
     display: grid;
     gap: 4px;
+  }
+  .head h2 {
+    margin-inline-end: auto;
   }
   .head {
     display: flex;
