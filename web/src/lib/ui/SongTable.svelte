@@ -9,6 +9,7 @@
   import { learn, type Track } from "../data";
   import { clock, formatFrom } from "../format";
   import { player } from "../player";
+  import { playingRows } from "../player/playingRow";
   import { clip } from "../clip.svelte";
   import { live } from "../live.svelte";
   import { offline } from "../offline.svelte";
@@ -55,6 +56,7 @@
   const narrow = $derived(width > 0 && width < 560);
   const height = $derived(narrow ? 56 : columns.includes("cover") ? 52 : 44);
   const shown = $derived(narrow ? columns.filter((c) => c === "cover") : width < 760 ? columns.filter((c) => c !== "year") : columns);
+  const playing = $derived(playingRows(tracks, player.track?.id, player.played.at(-1)?.track, player.following[0]?.track));
   /** The format every song here has: said once, at the head, instead of on each row. */
   const same = $derived.by(() => {
     const [one] = tracks;
@@ -276,7 +278,7 @@
   <div bind:this={table} class="rows" role="listbox" aria-label="Songs" aria-multiselectable="true" tabindex="-1" class:list-moving={order.from !== undefined} style:height="{tracks.length * height}px" ondragover={aim} ondrop={drop} ondragleave={(e) => { if (!(e.relatedTarget instanceof Node && table?.contains(e.relatedTarget))) over = undefined; }}>
     {#if over !== undefined}<i class="here" style:top="{over * height}px"></i>{/if}
     {#each drawn as { t, i } (i)}
-      {@const now = player.track?.id === t.id}
+      {@const now = playing.has(i)}
       <div
         class="row song-row"
         class:now

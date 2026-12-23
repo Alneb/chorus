@@ -46,7 +46,9 @@
 {/snippet}
 
 {#snippet branch(folders: readonly Folder[], all: readonly Playlist[], f: Folder)}
-  <details>
+  {@const holds = listsWithin(folders, all, f.id).some((p) => router.path === href({ page: "playlist", id: p.id }))}
+  <!-- It opens for the playlist one is on, and never closes by itself. -->
+  <details {@attach holds && ((el) => { el.open = true; })}>
     <summary><Icon name="folder" size={18} /><span class="cut">{shown(f.name)}</span><small class="figures">{listsWithin(folders, all, f.id).length}</small></summary>
     <div class="inside">
       {#each foldersIn(folders, f.id).filter((x) => listsWithin(folders, all, x.id).length > 0) as x (x.id)}{@render branch(folders, all, x)}{/each}
@@ -154,6 +156,11 @@
     background: color-mix(in oklab, var(--ink) 13%, transparent);
     color: var(--ink);
     font-weight: 700;
+  }
+  /* The open playlist's own line says where one is; its place needn't say it too. */
+  .side:has(.list[aria-current]) .place[aria-current] {
+    background: none;
+    font-weight: 550;
   }
   .tools {
     display: flex;
