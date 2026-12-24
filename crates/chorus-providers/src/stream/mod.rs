@@ -48,6 +48,39 @@ pub const MAX_QUERY_CHARS: usize = 300;
 pub struct SearchQuery {
     text: String,
     limit: u8,
+    tongue: Option<Tongue>,
+}
+
+/// A language a service writes its names in on request. YouTube Music tells the same song as "夜明け前 - before the
+/// dawn" by "kensuke ushio" or, asked in Japanese, as "夜明け前" by "牛尾憲輔".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Tongue {
+    Japanese,
+    Korean,
+}
+
+impl Tongue {
+    /// The one these names are written in. Chinese characters alone may be Japanese or Chinese, and are
+    /// asked for in Japanese: for a Chinese song that is a question too many, never a wrong answer, as its rows are
+    /// judged like any other's.
+    pub fn of<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<Self> {
+        let mut found = None;
+        for c in names.into_iter().flat_map(str::chars) {
+            match c {
+                '\u{ac00}'..='\u{d7af}' => return Some(Self::Korean),
+                '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' => found = Some(Self::Japanese),
+                _ => {}
+            }
+        }
+        found
+    }
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Japanese => "ja",
+            Self::Korean => "ko",
+        }
+    }
 }
 
 impl SearchQuery {
@@ -55,7 +88,22 @@ impl SearchQuery {
     /// to 1..=50.
     pub fn new(text: &str, limit: u8) -> Option<Self> {
         let text: String = text.trim().chars().take(MAX_QUERY_CHARS).collect();
-        (!text.is_empty()).then(|| Self { text, limit: limit.clamp(1, crate::extract::protocol::MAX_LIMIT) })
+        (!text.is_empty()).then(|| Self {
+            text,
+            limit: limit.clamp(1, crate::extract::protocol::MAX_LIMIT),
+            tongue: None,
+        })
+    }
+
+    /// The same, answered with the names in `tongue`. Only YouTube Music's song search can.
+    #[must_use]
+    pub const fn told_in(mut self, tongue: Tongue) -> Self {
+        self.tongue = Some(tongue);
+        self
+    }
+
+    pub const fn tongue(&self) -> Option<Tongue> {
+        self.tongue
     }
 
     pub fn text(&self) -> &str {

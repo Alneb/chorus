@@ -14,7 +14,7 @@ use chorus_domain::stream_match::{
     StreamScore, VersionAgreement, Wanted, could_be, played_by_many, player_is_known, rank_versions, rank_with,
     read_as, same_but_for_script,
 };
-use chorus_providers::stream::{Kinds, RemoteHit};
+use chorus_providers::stream::{Kinds, RemoteHit, Tongue};
 use chorus_store::{Store, StoreError};
 
 use super::readings::other_words;
@@ -116,6 +116,82 @@ fn once_each(hits: Vec<RemoteHit>) -> Vec<RemoteHit> {
     all
 }
 
+/// Songs `told` in another language, beside the rows `known` in English: the same song is one id, so it goes by the
+/// title of either with the artist of either, as a playlist may write it.
+fn told_twice(known: &[RemoteHit], told: Vec<RemoteHit>) -> Vec<RemoteHit> {
+    let mut all = Vec::new();
+    for own in told {
+        // First, as of rows that fit equally well the first is taken.
+        all.push(own.clone());
+        if let Some(english) = known.iter().find(|k| k.target == own.target) {
+            all.push(RemoteHit { artists: english.artists.clone(), plays: english.plays, ..own.clone() });
+            all.push(RemoteHit { artists: own.artists, ..english.clone() });
+        }
+    }
+    all.retain(|h| !known.contains(h));
+    all
+}
+
+/// The names of artists and albums `told` in another language, each with the one a service gives by default.
+#[derive(Default)]
+struct UsualNames(Vec<(String, String)>);
+
+impl UsualNames {
+    /// From the songs that are in both answers.
+    fn from_both(known: &[RemoteHit], told: &[RemoteHit]) -> Self {
+        let mut pairs = Vec::new();
+        for own in told {
+            let Some(usual) = known.iter().find(|k| k.target == own.target) else { continue };
+            pairs.extend(own.album.clone().zip(usual.album.clone()));
+            if own.artists.len() == usual.artists.len() {
+                pairs.extend(own.artists.iter().cloned().zip(usual.artists.iter().cloned()));
+            }
+        }
+        Self(pairs)
+    }
+
+    fn of(&self, name: &str) -> String {
+        self.0.iter().find(|(own, _)| own == name).map_or(name, |(_, usual)| usual).to_owned()
+    }
+
+    /// `hit` by the artist and on the album as every other song and page of the service names them, so that a
+    /// second language makes no second artist or album. Its title stays in the language of who asked.
+    fn put_on(&self, hit: &mut RemoteHit) {
+        hit.artists = hit.artists.iter().map(|a| self.of(a)).collect();
+        hit.album = hit.album.as_deref().map(|a| self.of(a));
+    }
+
+    fn put_on_found(&self, found: &mut Identified) {
+        match found {
+            Identified::Sure(hit) => self.put_on(hit),
+            Identified::Unsure { hits, .. } => hits.iter_mut().for_each(|h| self.put_on(h)),
+            Identified::NotFound(_) => {}
+        }
+    }
+}
+
+/// [`judge_read`] over the rows `known` by their usual names and those `told` in the song's language.
+fn judge_twice(
+    hints: &EntryHints,
+    readings: &[Reading],
+    names: &Aliases,
+    known: &[RemoteHit],
+    told: Vec<RemoteHit>,
+) -> Identified {
+    let usual = UsualNames::from_both(known, &told);
+    let rows = [known, &told_twice(known, told)].concat();
+    let mut found = judge_read(hints, readings, names, &rows);
+    usual.put_on_found(&mut found);
+    found
+}
+
+/// The first `OFFERED` songs of a ranking, each once, by the names that fit best.
+fn offered(ranked: &[(usize, StreamScore)], playable: &[&RemoteHit]) -> Vec<RemoteHit> {
+    let mut hits = once_each(ranked.iter().map(|(i, _)| playable[*i].clone()).collect());
+    hits.truncate(OFFERED);
+    hits
+}
+
 /// A hint that says something.
 fn said(t: Option<&str>) -> Option<&str> {
     t.map(str::trim).filter(|t| !t.is_empty())
@@ -171,10 +247,7 @@ fn judge_as(wanted: &Wanted<'_>, readings: &[Reading], names: &Aliases, hits: &[
     match sure {
         Some(i) => Identified::Sure(Box::new(playable[i].clone())),
         None if ranked.is_empty() => Identified::NotFound(NotFound::NoResult),
-        None => Identified::Unsure {
-            hits: ranked.iter().take(OFFERED).map(|(i, _)| playable[*i].clone()).collect(),
-            partly: false,
-        },
+        None => Identified::Unsure { hits: offered(&ranked, &playable), partly: false },
     }
 }
 
@@ -246,6 +319,14 @@ impl Discover {
             answer.hits.extend(more.hits);
             answer.hits = once_each(answer.hits);
             found = judge_read(hints, &readings, names, &answer.hits);
+        }
+        let names_of = [Some(title), Some(artist), said(hints.album.as_deref())];
+        if !matches!(found, Identified::Sure(_))
+            && let Some(tongue) = Tongue::of(names_of.into_iter().flatten())
+        {
+            let own = self.songs_told_in(tongue, &format!("{artist} {title}"), ROWS, DEADLINE).await?;
+            found = judge_twice(hints, &readings, names, &answer.hits, own.hits);
+            answer.providers.extend(own.providers);
         }
         let answered = answer.providers.iter().filter(|p| matches!(p.status, SearchStatus::Ok { .. })).count();
         if answered == 0 && !matches!(found, Identified::Sure(_)) {
@@ -330,7 +411,10 @@ mod tests {
             judge(&WANTED, &Aliases::default(), &[live.clone(), right.clone()]),
             Identified::Sure(Box::new(right.clone()))
         );
-        let cover = row("Karma Police", "The Cover Band", 264_000, RecordingVersion::Original);
+        let cover = RemoteHit {
+            target: RemoteRef::Track { stream: "ytmusic:tIOBLlehkpA".parse().unwrap(), kind: TrackKind::Song },
+            ..row("Karma Police", "The Cover Band", 264_000, RecordingVersion::Original)
+        };
         let Identified::Unsure { hits: offered, .. } = judge(&WANTED, &Aliases::default(), &[cover, live]) else {
             panic!("neither is sure")
         };
@@ -415,6 +499,68 @@ mod tests {
         let mut names = Aliases::default();
         names.add("平野義久", "Yoshihisa Hirano", AliasRelation::Same, AliasSource::MusicBrainz);
         assert_eq!(judge(&wanted, &names, &rows), Identified::Sure(Box::new(found)));
+    }
+
+    /// YouTube Music on 2026-12-24: one song, told in English and in Japanese.
+    #[tokio::test]
+    async fn a_song_is_known_by_the_name_it_has_in_its_own_language() {
+        let is = |id: &str, title: &str, artist: &str, album: &str, ms| RemoteHit {
+            target: RemoteRef::Track { stream: format!("ytmusic:{id}").parse().unwrap(), kind: TrackKind::Song },
+            album: Some(album.into()),
+            ..row(title, artist, ms, RecordingVersion::Original)
+        };
+        let english = [is("3coZho08LJ4", "夜明け前 - before the dawn", "kensuke ushio", "Bakebake", 119_000)];
+        let own = is("3coZho08LJ4", "夜明け前", "牛尾憲輔", "ばけばけ", 119_000);
+        // Only the Japanese answer has it; the artist and the album are known by the song in both.
+        let second = is("tIOBLlehkpA", "霧の朝", "牛尾憲輔", "ばけばけ", 150_000);
+        let told = vec![is("Auk6Q8zcNwo", "夜明け", "牛尾憲輔", "平家物語", 290_000), second.clone(), own.clone()];
+        let wanted = |title: &str, artist: &str, ms| EntryHints {
+            title: Some(title.into()),
+            artist: Some(artist.into()),
+            duration_ms: Some(ms),
+            ..EntryHints::default()
+        };
+        let none = Aliases::default();
+        let judged = |w: &EntryHints| judge_twice(w, &[], &none, &english, told.clone());
+        let japanese = wanted("夜明け前", "牛尾憲輔", 119_500);
+        assert!(!matches!(judge_hints(&japanese, &none, &english), Identified::Sure(_)), "English doesn't tell");
+        for (w, song) in [(&japanese, &own), (&wanted("霧の朝", "牛尾憲輔", 150_400), &second)] {
+            let Identified::Sure(hit) = judged(w) else { panic!("{:?}", judged(w)) };
+            assert_eq!((&hit.target, &hit.title), (&song.target, &song.title));
+            let on = (hit.artists[0].as_str(), hit.album.as_deref());
+            assert_eq!(on, ("kensuke ushio", Some("Bakebake")), "as the artist's other songs are kept");
+        }
+        let Identified::Unsure { hits, .. } = judged(&wanted("夜明け前", "牛尾憲輔", 200_000)) else {
+            panic!("another length is no sure match")
+        };
+        assert_eq!(hits.len(), once_each(hits.clone()).len(), "each song is offered once");
+
+        // The question is asked: only the answer in Japanese has the song here.
+        let mut canned = super::super::Canned::ytmusic(&[]);
+        let nothing = Discover::new(vec![std::sync::Arc::new(canned.clone())], None);
+        canned.told = told.clone();
+        let service = Discover::new(vec![std::sync::Arc::new(canned)], None);
+        let found = service.identify_as(&japanese, &none).await.unwrap();
+        assert_eq!(found, Identified::Sure(Box::new(own)));
+        let found = nothing.identify_as(&japanese, &none).await.unwrap();
+        assert_eq!(found, Identified::NotFound(NotFound::NoResult));
+    }
+
+    #[test]
+    fn two_answers_about_one_song_are_told_apart_by_its_id_only() {
+        let english = row("One Summer's Day", "Joe Hisaishi", 240_000, RecordingVersion::Original);
+        let own = row("あの夏へ", "久石譲", 240_000, RecordingVersion::Original);
+        let names: Vec<_> = told_twice(std::slice::from_ref(&english), vec![own.clone()])
+            .into_iter()
+            .map(|h| (h.title, h.artists.concat()))
+            .collect();
+        let pair = |t: &str, a: &str| (t.to_owned(), a.to_owned());
+        assert_eq!(
+            names,
+            [pair("あの夏へ", "久石譲"), pair("あの夏へ", "Joe Hisaishi"), pair("One Summer's Day", "久石譲")]
+        );
+        assert!(told_twice(std::slice::from_ref(&english), vec![english.clone()]).is_empty(), "told alike: once");
+        assert_eq!(told_twice(&[], vec![own.clone()]), [own]);
     }
 
     /// A song of the public test set, and what YouTube Music answered for it on 2026-12-24.

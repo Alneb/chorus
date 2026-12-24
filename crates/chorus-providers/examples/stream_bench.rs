@@ -185,8 +185,9 @@ async fn warm_search(a: &Args, x: &Extractor, native: &Innertube) -> [Samples; 2
         side.add(t, &r);
         tokio::time::sleep(a.pause).await;
         let t = Instant::now();
-        let r = native.search(q, SearchScope::Songs, 10).await;
-        nat.add(t, &r);
+        if let Some(q) = SearchQuery::new(q, 10) {
+            nat.add(t, &native.search(&q, SearchScope::Songs).await);
+        }
         tokio::time::sleep(a.pause).await;
     }
     [side, nat]

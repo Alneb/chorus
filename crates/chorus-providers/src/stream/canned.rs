@@ -15,6 +15,8 @@ use super::{
 pub struct Canned {
     pub id: ProviderId,
     pub rows: Vec<RemoteHit>,
+    /// What it answers to a question in another language ([`SearchQuery::told_in`]), whatever the words.
+    pub told: Vec<RemoteHit>,
     /// What every stream resolves to; `None`: none can be played.
     pub audio: Option<CannedAudio>,
     /// The one album page it has: every row, in order.
@@ -62,6 +64,7 @@ impl Canned {
         Self {
             id: ProviderId::YtMusic,
             rows,
+            told: Vec::new(),
             audio: None,
             album: None,
             artist: None,
@@ -114,6 +117,9 @@ impl StreamProvider for Canned {
 
     fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
         Box::pin(async move {
+            if q.tongue().is_some() {
+                return Ok(self.told.clone());
+            }
             let needle = q.text().to_lowercase();
             let named = self.album.iter().filter(|a| kinds.albums && needle.contains(&a.title.to_lowercase()));
             let people = self.artist.iter().filter(|a| kinds.artists && needle.contains(&a.name.to_lowercase()));

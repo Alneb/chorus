@@ -573,4 +573,29 @@ mod tests {
         assert_eq!(order(&w, p).await, [Some(w.recs[2])]);
         assert_eq!(w.store.unmatched_entries(None, 10).await.unwrap().len(), 0);
     }
+
+    /// Migration 0058: songs that were only looked for by their English names are due once more.
+    #[tokio::test]
+    async fn unsure_songs_in_japanese_or_korean_are_due_again() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        let p = tx.create_playlist(w.owner, None, "Radio").await.unwrap();
+        let named = |title: &str| NewEntry {
+            matched: EntryMatch::Unresolved,
+            hints: EntryHints { title: Some(title.into()), artist: Some("Somebody".into()), ..EntryHints::default() },
+        };
+        let songs = ["夜明け前", "밤편지", "Été", "あの夏へ"].map(named);
+        let ids = tx.add_playlist_entries(w.owner, p, Place::End, &songs).await.unwrap();
+        tx.commit().await.unwrap();
+        for id in &ids[..3] {
+            w.store.note_entry_lookup(*id, UnixMs(1000), StreamLookup::Unsure).await.unwrap();
+        }
+        w.store.note_entry_lookup(ids[3], UnixMs(1000), StreamLookup::Failed).await.unwrap();
+        let mut tx = w.store.write().await.unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0058_ask_in_their_language.sql")).execute(tx.conn()).await.unwrap();
+        tx.commit().await.unwrap();
+        let retry = RetryBefore { answered: UnixMs(500), failed: UnixMs(500) };
+        let due: Vec<_> = w.store.entries_to_look_up(retry, 10).await.unwrap().iter().map(|e| e.entry).collect();
+        assert_eq!(due, ids[..2]);
+    }
 }
