@@ -118,7 +118,7 @@ in it.
   on the same album is preferred. Without an ISRC the best match by title, artist and length is taken.
 - **How often it is right.** Measured in December 2026 on a real library with about 8,000 linked songs. Of the links by
   title and artist whose ISRC could be compared with one from the tags or MusicBrainz, 96 % had the same. The other 4 %
-  were the same songs under another issue's ISRC, all within 7 s in length. No link went to another song. 99.8 % of all links
+  were the same songs under another issue's ISRC, all within 7 s in length. None of those checked was another song. 99.8 % of all links
   are within 3 s in length. "Remastered" in one name and not in the other is the usual difference (4 % of the links by
   title), and it is not held against a match.
 - **Band members.** Some albums credit each member instead of, or beside, the band; Camel's *Breathless* does. chorus

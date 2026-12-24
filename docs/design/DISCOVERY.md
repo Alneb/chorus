@@ -629,7 +629,6 @@ Rules:
 - The matcher doesn't use the catalogue's readings or an album's whole track list [G-170].
 - No public test set checks the quality of the stream search [G-171].
 - Missing songs aren't requested by themselves [G-175].
-- There is no report of albums that exist only in lossy or converted files [G-176].
 - Subsonic's `search3` gives no songs from the services [G-179].
 - Related artists don't come from YouTube Music, Last.fm or shared credits in the catalogue [G-181].
 - Mixes and suggestions learn from skips and from the radio, but have no control between familiar and new [G-183]. A design is in [TASTE-MODEL](TASTE-MODEL.md).
