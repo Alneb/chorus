@@ -273,7 +273,7 @@ async fn collections_with_our_song_dont_hide_its_album() {
         for ((title, ms), n) in same().into_iter().zip(1..=songs) {
             let mut f = file(&format!("Sync/U/{n}.opus"), title, n, Codec::Opus);
             f.duration = Some(DurationMs(ms));
-            f.isrcs = vec![format!("GBAYK070012{n}").parse().unwrap()];
+            f.tags.isrcs = vec![chorus_domain::id::Isrc::parse(&format!("GBAYK070012{n}")).unwrap()];
             add_file(&store, &f).await;
         }
         let source = Arc::new(Scripted { tracks: same(), collections: 20, ..Scripted::default() });
