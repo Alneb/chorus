@@ -360,7 +360,6 @@ fn what_needs_only_a_session_is_ones_own_account() {
         "DELETE /api/devices/{id}",
         "GET /api/devices",
         "GET /api/devices/{id}/password",
-        "POST /api/auth/app-pass",
         "POST /api/auth/device/approve",
         "POST /api/auth/device/deny",
         "POST /api/auth/device/pending",

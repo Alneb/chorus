@@ -24,7 +24,6 @@
 
 pub mod at_idp;
 pub mod device_flow;
-pub mod handover;
 mod keys;
 pub mod oidc;
 pub mod pairing;

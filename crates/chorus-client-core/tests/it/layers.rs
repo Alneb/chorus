@@ -64,7 +64,6 @@ const EXEMPT: &[(&str, &str)] = &[
     ("account_change_password", "a person's action: browser session only"),
     // The browser's half of pairing and of sign-in.
     ("device_approve", "the browser approves a pairing"),
-    ("app_pass", "the browser hands an app the way past a login page"),
     ("device_deny", "the browser denies a pairing"),
     ("device_pending", "the browser shows a pending pairing"),
     ("password_login", "browser sign-in (sets a cookie)"),

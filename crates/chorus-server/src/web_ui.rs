@@ -114,7 +114,6 @@ mod tests {
             "/albums",
             "/album/0190f0c0-0000-7000-8000-000000000001",
             "/pair",
-            "/app-pass",
             // A found album's address: one encoded segment whose host has dots (owner, 2026-12-14).
             "/found/album/bandcamp%3Ahttps%3A%2F%2Fstillfools.bandcamp.com%2Falbum%2Fstill-fools",
             "/found/artist/bandcamp%3Ahttps%3A%2F%2Fstillfools.bandcamp.com",

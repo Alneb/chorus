@@ -830,20 +830,18 @@ def a_songs_mix_begins_with_it(p: Phone) -> None:
 
 @step
 def a_login_page_in_front_of_the_server(p: Phone) -> None:
-    """Past it by a header typed at the sign-in; and by another one typed in the settings, from the line over the pages,
-    once the first no longer opens it. The very last step: it signs out and in to an address that is gone afterwards."""
+    """Signed in at it inside the app, without any header typed; and again, from the line over the pages, once it forgot
+    this phone. The very last step: it signs out and in to an address that is gone afterwards."""
     with Gate(urlsplit(sys.argv[1]).port or 80) as gate:
         p.tap("Settings")
         p.scroll_tap("Sign out")
         p.tap("Sign out", last=True)
         p.type("Server address", f"http://10.0.2.2:{gate.port}")
         p.tap("Continue")
-        p.see("A login page is in front of your server", 20)
-        p.see("Open the browser")
+        p.see("A web page answers at this address", 20)
         look(p, "gate-found")
-        p.tap("Custom headers")
-        header(p, gate)
-        p.tap("Continue")
+        p.tap("Open the login page")
+        p.tap("Open the gate", 40)
         with_password(p)
         gate.forgets()
         p.stop()
@@ -852,17 +850,10 @@ def a_login_page_in_front_of_the_server(p: Phone) -> None:
         look(p, "gate-in-the-way")
         p.tap("A login page is in the way")
         look(p, "gate-settings")
-        p.tap("New headers")
-        header(p, gate)
-        p.reach("Save")
-        p.tap("Save")
+        p.tap("Open the login page")
+        p.tap("Open the gate", 40)
         p.gone("A login page is in the way", 30)
         look(p, "gate-passed")
-
-
-def header(p: Phone, gate: Gate) -> None:
-    p.type("Header", "X-Gate")
-    p.type("Value", str(gate.remembers))
 
 
 def sign_in(p: Phone, url: str) -> None:

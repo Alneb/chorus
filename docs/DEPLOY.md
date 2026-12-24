@@ -266,12 +266,6 @@ only the web pages:
 `chorus login https://music.example.org --gate 'X-Token-Header: <token>'` (or `CHORUS_GATE`). The app sends it with every
 request. The gate must pass `Authorization` on untouched, because it carries the app's own key.
 
-On Android nobody has to type it. Put the header in a file, `X-Token-Header: <token>`, and name the file in
-`CHORUS_APP_PASS_FILE`. The app then opens the phone's browser: the person signs in at the gate and to chorus there, with a
-security key if the gate wants one, and taps **Let it through**. The page hands the app the header, sealed so that no other
-app can read it. Everyone with an account on this server can get the header that way, so use a token that opens chorus and
-nothing else.
-
 OpenSubsonic and Jellyfin apps generally need the first way.
 
 ## Every option
@@ -342,7 +336,6 @@ secret, keep it to yourself with `chmod 600`.
 | `--oidc-guest-group` | `CHORUS_OIDC_GUEST_GROUP` | none | This group are guests |
 | `--oidc-sign-in-again-days` | `CHORUS_OIDC_SIGN_IN_AGAIN_DAYS` | `7` | With a guest group: days until everybody signs in again; 0 for never |
 | `--oidc-link-existing` | `CHORUS_OIDC_LINK_EXISTING` | off | Join a first sign-in to the account of the same name |
-| `--app-pass-file` | `CHORUS_APP_PASS_FILE` | none | File with the header that lets an app past a login gate, see [Apps behind a login gate](#apps-behind-a-login-gate) |
 | `--oidc-device-client-id` | `CHORUS_OIDC_DEVICE_CLIENT_ID` | `chorus-tui` | The public client the terminal app signs in with |
 | `--trusted-proxy` | `CHORUS_TRUSTED_PROXIES` | none | `proxy-header` only: who may send `Remote-User` |
 | `--proxy-admin-group` | `CHORUS_PROXY_ADMIN_GROUP` | none | `proxy-header` only: this group administers |

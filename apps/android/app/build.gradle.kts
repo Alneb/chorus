@@ -85,6 +85,8 @@ dependencies {
   implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
   // Pictures: a memory cache and downscaling; the files come from the core.
   implementation("io.coil-kt.coil3:coil-compose:3.3.0")
+  // Security keys on a login page inside the app.
+  implementation("androidx.webkit:webkit:1.14.0")
   // Rows dragged to a new place in a lazy list.
   implementation("sh.calvin.reorderable:reorderable:3.0.0")
   // UniFFI's Kotlin calls the library through JNA.

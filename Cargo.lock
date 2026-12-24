@@ -794,7 +794,6 @@ name = "chorus-client-core"
 version = "0.0.17"
 dependencies = [
  "axum",
- "chacha20poly1305",
  "chorus-api",
  "chorus-auth",
  "chorus-client-core",
@@ -805,8 +804,6 @@ dependencies = [
  "cpal",
  "dirs",
  "futures-util",
- "getrandom 0.4.4",
- "hex",
  "hound",
  "image",
  "openidconnect",

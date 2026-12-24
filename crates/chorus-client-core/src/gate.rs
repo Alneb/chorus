@@ -6,8 +6,6 @@
 //!
 //! Optional and per server: stored with the device key in the credentials file.
 
-use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use thiserror::Error;
@@ -22,49 +20,6 @@ pub enum GateError {
     BadValue(String),
     #[error("chorus sends its own key as Authorization; the login page has to take its token in another header")]
     Ours,
-}
-
-/// An app's question for the way past a login page, asked through the person's browser: the server's page `/app-pass`
-/// answers with a link that only this key opens (`chorus_auth::handover` is the server's half).
-pub struct Handover([u8; 32]);
-
-impl std::fmt::Debug for Handover {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Handover(***)")
-    }
-}
-
-impl Handover {
-    /// `None`: the system has no random numbers to give.
-    pub fn new() -> Option<Self> {
-        let mut key = [0; 32];
-        getrandom::fill(&mut key).ok()?;
-        Some(Self(key))
-    }
-
-    /// The question asked before with this [`Self::key`].
-    pub fn kept(key: &str) -> Option<Self> {
-        Some(Self(hex::decode(key).ok()?.try_into().ok()?))
-    }
-
-    pub fn key(&self) -> String {
-        hex::encode(self.0)
-    }
-
-    /// The page to open, at the server's address.
-    pub fn page(&self, server: &str) -> String {
-        format!("{}/app-pass?key={}", server.trim_end_matches('/'), self.key())
-    }
-
-    /// The headers in the page's answer; `None` when it answers another question.
-    pub fn open(&self, sealed: &str) -> Option<Gate> {
-        let sealed = hex::decode(sealed).ok()?;
-        let (nonce, text) = sealed.split_first_chunk::<24>()?;
-        let plain = XChaCha20Poly1305::new(&self.0.into())
-            .decrypt(&XNonce::from(*nonce), Payload { msg: text, aad: b"chorus app pass 1" })
-            .ok()?;
-        Gate::parse(std::str::from_utf8(&plain).ok()?).ok()
-    }
 }
 
 /// One header or more, checked when made: a gate that exists can always be sent.
@@ -128,8 +83,7 @@ impl Gate {
         self.0.iter().map(|(name, _)| name.as_str()).collect()
     }
 
-    /// As [`Self::parse`] reads them: with what they hold.
-    pub fn lines(&self) -> String {
+    fn lines(&self) -> String {
         let line =
             |(name, value): &(HeaderName, HeaderValue)| format!("{name}: {}", value.to_str().unwrap_or_default());
         self.0.iter().map(line).collect::<Vec<_>>().join("\n")
@@ -169,19 +123,6 @@ mod tests {
         assert_eq!(Gate::parse("X-Token: a\u{7}b"), Err(GateError::BadValue("X-Token".into())));
         assert_eq!(Gate::parse("X-Token: a\nb"), Err(GateError::NoColon));
         assert_eq!(Gate::parse("authorization: Basic x"), Err(GateError::Ours));
-    }
-
-    #[test]
-    fn the_way_past_a_login_page_comes_sealed_for_the_app_that_asked() {
-        let ours = Handover::new().unwrap();
-        let key = ours.page("https://music.example.org/").split_once("?key=").unwrap().1.to_owned();
-        assert_eq!(key, ours.key());
-        let given = chorus_domain::secret::Secret::new("X-Gate: token\nX-Other: 2".to_owned());
-        let sealed = chorus_auth::handover::seal(chorus_auth::handover::key(&key).unwrap(), &given).unwrap();
-        assert_eq!(Handover::kept(&key).unwrap().open(&sealed), Gate::parse("X-Gate: token\nX-Other: 2").ok());
-        assert_eq!(Handover::new().unwrap().open(&sealed), None, "another app's key");
-        assert_eq!(ours.open("00"), None);
-        assert!(Handover::kept("ab").is_none());
     }
 
     #[test]

@@ -260,7 +260,6 @@ document must be in it exactly once, so a new route needs a row.
 | `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
 | `account_device_admin` | `POST /api/devices/{id}/admin` | online | — (browser only, or a person's own account action) |
 | `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) |
-| `app_pass` | `POST /api/auth/app-pass` | online | — (browser only, or a person's own account action) |
 | `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server searches; remote hits are stateless, DISCOVERY.md §6) |
 | `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) |
 | `discover_home` | `GET /api/discover/home` | online | `discover_home` (shelves with why; skip kinds you don't know) |

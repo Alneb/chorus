@@ -8,17 +8,15 @@ use std::time::Duration;
 use anyhow::Context;
 use chorus_api::ApiState;
 use chorus_api::mode::{AuthMode, Deployment, ProxyTrust};
-use chorus_api::pairing::{DeviceLogin, IdpDevice};
+use chorus_api::pairing::IdpDevice;
 use chorus_auth::at_idp::AtIdp;
 use chorus_auth::device_flow::DeviceTokens;
 use chorus_auth::oidc::{Oidc, OidcPolicy};
 use chorus_auth::roles::RoleGroups;
-use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
 use chorus_server::read_secret;
 use chorus_services::background::Job;
 use chorus_store::{Follows, Store};
-use tracing::warn;
 
 /// OpenID Connect login (`--auth-mode oidc` and `oidc-gated`).
 #[derive(Debug, clap::Args)]
@@ -61,10 +59,6 @@ pub(crate) struct OidcArgs {
     /// device keys at `/api/auth/oidc/device-exchange` (docs/design/AUTH.md §"IdP device flow").
     #[arg(long, env = "CHORUS_OIDC_DEVICE_CLIENT_ID", default_value = chorus_auth::device_flow::DEFAULT_DEVICE_CLIENT_ID)]
     pub(crate) oidc_device_client_id: String,
-    /// File holding the header that lets an app past a login page in front of chorus, `Name: value`, one to a line.
-    /// A signed-in person's own browser hands it to their app (docs/DEPLOY.md §"Apps behind a login gate").
-    #[arg(long, env = "CHORUS_APP_PASS_FILE")]
-    pub(crate) app_pass_file: Option<PathBuf>,
 }
 
 /// proxy-header only: what the groups in `Remote-Groups` decide.
@@ -83,29 +77,6 @@ pub(crate) struct ProxyGroups {
 }
 
 impl OidcArgs {
-    /// The sign-in of apps and devices, once the IdP's part in it is known.
-    pub(crate) fn device_login(&self) -> impl FnOnce(Option<IdpDevice>) -> DeviceLogin + use<> {
-        let (url, pass) = (self.public_url.clone(), self.app_pass());
-        move |idp| DeviceLogin::new(Some(url), idp).with_app_pass(pass)
-    }
-
-    /// What [`Self::app_pass_file`] holds; one that isn't there or isn't headers leaves the server without a pass.
-    fn app_pass(&self) -> Option<Secret<String>> {
-        let path = self.app_pass_file.as_ref()?;
-        let held = std::fs::read_to_string(path)
-            .inspect_err(|e| warn!(path = %path.display(), "no pass for apps: {e}"))
-            .ok()?;
-        let held = held.trim().to_owned();
-        let mut lines = held.lines().filter(|l| !l.trim().is_empty()).peekable();
-        if lines.peek().is_some()
-            && lines.all(|l| l.split_once(':').is_some_and(|(n, v)| !n.trim().is_empty() && !v.trim().is_empty()))
-        {
-            return Some(Secret::new(held));
-        }
-        warn!(path = %path.display(), "no pass for apps: a header is written `Name: value`");
-        None
-    }
-
     /// The browser login and the IdP device flow (an OIDC mode needs both). Both are found at
     /// the IdP at first use and retried in the background, so chorus starts while the IdP is
     /// down; only a bad setting (no issuer, an unreadable secret file) stops it here.

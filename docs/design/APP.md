@@ -86,12 +86,13 @@ Settings.
 headers. They are sent with every request and stored with the key. `Authorization` is refused, because chorus's own key
 goes there.
 
-The Kotlin app can also fetch them through the phone's browser, where passkeys and security keys work. It opens
-`/app-pass?key=<a key made for this one question>`. The person passes the gate, signs in to chorus and says yes. The page
-asks `POST /api/auth/app-pass` for the headers of `CHORUS_APP_PASS_FILE`, sealed under that key, and opens
-`chorus://pass?sealed=…` (`gate::Handover`, `chorus_auth::handover`). The browser's own session at the gate can't be used: no
-browser gives an app its cookies. Headers can be fetched or typed after signing in too, under **Settings → Login page**
-(`Gate.kt`, `App::pass_gate`); what plays goes on.
+The Kotlin app can also open the login page itself. Once chorus answers behind it, the app sends the page's cookies as a
+`Cookie` header, so no token is needed. When the page forgets the phone, a line over every page leads back to it. Both ways
+can be changed after signing in, under **Settings → Login page** (`Gate.kt`, `App::pass_gate`); what plays goes on.
+
+Passkeys and security keys work on that page as in a browser: the app may name a page's address to Android's credential
+manager (`CREDENTIAL_MANAGER_SET_ORIGIN`), and only the page shown is ever named. The person's passkey app must accept that
+from chorus. Authnkey accepts it from any app; one that keeps a list of browsers, such as Google's, refuses.
 
 **The stored login.** A new login replaces the old one only once the server has accepted its key. Only a key the server
 refuses leads back to this screen; a server that can't be reached doesn't.

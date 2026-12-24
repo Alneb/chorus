@@ -37,11 +37,6 @@ class MainActivity : ComponentActivity() {
 
   /** "Play … on chorus", said to the phone. */
   private fun asked(intent: Intent) {
-    // Back from the browser with the way past a login page (ui/Gate.kt).
-    intent.data?.takeIf { it.scheme == "chorus" }?.let { back ->
-      back.getQueryParameter("sealed")?.let(ChorusApp.model::passCame)
-      return
-    }
     if (intent.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
     val model = ChorusApp.model
     model.attempt {

@@ -54,21 +54,6 @@ pub struct DeviceStarted {
     pub interval: u64,
 }
 
-/// An app asks through the browser for the headers that let it past the login page in front of this server.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct AppPassAsk {
-    /// The app's own key for this one answer: 32 bytes in hex.
-    pub key: String,
-}
-
-/// The headers, one `Name: value` to a line, sealed under the app's key.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct AppPass {
-    pub sealed: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct UserCodeBody {

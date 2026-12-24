@@ -2535,80 +2535,6 @@
         ]
       }
     },
-    "/api/auth/app-pass": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "The headers that let an app past the login page in front of this server, for the person's own app: the page\n`/app-pass` asks, once they have signed in and said yes. They open that page's gate only; the app still signs in here.",
-        "operationId": "app_pass",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AppPassAsk"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AppPass"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "not a key",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "a device key, or a cross-site request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "this server has none to give",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
     "/api/auth/device/approve": {
       "post": {
         "tags": [
@@ -17893,31 +17819,6 @@
               "string",
               "null"
             ]
-          }
-        }
-      },
-      "AppPass": {
-        "type": "object",
-        "description": "The headers, one `Name: value` to a line, sealed under the app's key.",
-        "required": [
-          "sealed"
-        ],
-        "properties": {
-          "sealed": {
-            "type": "string"
-          }
-        }
-      },
-      "AppPassAsk": {
-        "type": "object",
-        "description": "An app asks through the browser for the headers that let it past the login page in front of this server.",
-        "required": [
-          "key"
-        ],
-        "properties": {
-          "key": {
-            "type": "string",
-            "description": "The app's own key for this one answer: 32 bytes in hex."
           }
         }
       },

@@ -18,7 +18,6 @@ use chorus_auth::pairing::Timing;
 use chorus_auth::roles::RoleGroups;
 use chorus_auth::{hash_api_key, new_api_key};
 use chorus_domain::device::DeviceKind;
-use chorus_domain::secret::Secret;
 use chorus_store::{SessionMethod, Store, StoreOptions};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -356,22 +355,4 @@ async fn behind_a_trusted_proxy_the_client_address_comes_from_x_forwarded_for() 
     }
     assert_eq!(start_via(&e.app, "10.0.0.1:443", &["198.51.100.4"]).await.0, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(start_via(&e.app, "10.0.0.1:443", &["198.51.100.6"]).await.0, StatusCode::OK, "another client");
-}
-
-#[tokio::test]
-async fn an_app_gets_its_way_past_a_login_page_through_the_browser_only() {
-    let e = env(DeviceLogin::new(None, None)).await;
-    let key = "ab".repeat(32);
-    let (st, _) = post(&e.app, "/api/auth/app-pass", Some(SESSION), &json!({"key": key})).await;
-    assert_eq!(st, StatusCode::NOT_FOUND, "no pass is set");
-
-    let line = "X-Gate: token";
-    let e = env(DeviceLogin::new(None, None).with_app_pass(Some(Secret::new(line.to_owned())))).await;
-    let (st, _) = post(&e.app, "/api/auth/app-pass", None, &json!({"key": key})).await;
-    assert_eq!(st, StatusCode::UNAUTHORIZED);
-    let (st, _) = post(&e.app, "/api/auth/app-pass", Some(SESSION), &json!({"key": "short"})).await;
-    assert_eq!(st, StatusCode::BAD_REQUEST);
-    let (st, given) = post(&e.app, "/api/auth/app-pass", Some(SESSION), &json!({"key": key})).await;
-    assert_eq!(st, StatusCode::OK, "{given}");
-    assert!(!given.to_string().contains("token"), "sealed for the app: {given}");
 }
