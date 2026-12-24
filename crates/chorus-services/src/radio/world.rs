@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Id, Mbid, TrackUid, UserId};
 use chorus_domain::radio::{self, Around, Song, World};
+use chorus_domain::shuffle::FOND_ONE;
 use chorus_domain::time::UnixMs;
 use chorus_metadata::lookup::Related;
 use chorus_metadata::map::{MapArtist, MapName, Surroundings};
@@ -116,9 +117,11 @@ impl Radio<'_> {
         let candidates = one_each(self.store.radio_candidates(user, &ids).await?);
         let plays = self.store.play_counts(user).await?;
         let mut of_artist: HashMap<usize, u32> = HashMap::new();
+        let mut lately: HashMap<usize, f64> = HashMap::new();
         for c in &candidates {
             if let (Some(at), Some((n, _))) = (c.artist.and_then(|a| place.get(&a)), plays.get(&c.track)) {
                 *of_artist.entry(*at).or_default() += n;
+                *lately.entry(*at).or_default() += f64::from(c.taste.fond) / f64::from(FOND_ONE);
             }
         }
         let mut each: BTreeMap<usize, Vec<(MixCandidate, Song)>> = BTreeMap::new();
@@ -166,11 +169,18 @@ impl Radio<'_> {
             .unzip();
         let leans = leans(self.store, user, now).await?;
         let genres = self.store.artist_genres(&ids).await?;
-        let most = of_artist.values().copied().max().unwrap_or(0);
+        // Lately counts double: on twelve dates it told who was played next a little better than all plays.
+        let fond = |i: &usize| {
+            2.0_f64.mul_add(
+                lately.get(i).copied().unwrap_or(0.0).ln_1p(),
+                f64::from(of_artist.get(i).copied().unwrap_or(0)).ln_1p(),
+            )
+        };
+        let most = of_artist.keys().map(fond).fold(1.0, f64::max);
         let artists = around.artists.iter().enumerate().map(|(i, a)| {
             let own = ours.get(&i);
             let g = own.and_then(|o| genres.get(&o.id)).cloned().unwrap_or_default();
-            let liked = f64::from(of_artist.get(&i).copied().unwrap_or(0)).ln_1p() / f64::from(most).ln_1p().max(1.0);
+            let liked = fond(&i) / most;
             // How the library writes a name is not a guest's to know.
             around_of(
                 own.filter(|_| !guest || a.name.is_empty()).map_or(&a.name, |o| &o.name),

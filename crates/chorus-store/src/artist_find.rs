@@ -138,7 +138,6 @@ mod tests {
     use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
     use chorus_domain::time::UnixMs;
 
-    use super::*;
     use crate::testutil::{add_file, file, scrobbler, store};
 
     const ONE: &str = "9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6";

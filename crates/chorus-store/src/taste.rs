@@ -12,9 +12,9 @@ use crate::{Result, Store, WriteTx};
 
 /// The user's taste for a track row, as SQL columns: feeling, the track's, album's and main
 /// artist's stars, an inherited star, the shuffle/radio exclusion, then the play statistics:
-/// the last counted listen's start, plays heard to the end and early skips since the window's
-/// start, all counted listens, and the same fading ([`shuffle::FOND_HALF_DAYS`]). The query binds the user as `?2`, the window's start as `?4` and the early-skip bound
-/// as `?5`, the fading as `?8` to `?10` ([`TasteBinds`]), and names the track `t`, its release `rel` and its main credit part
+/// the last counted listen's start, early skips since the window's start, all counted listens, and
+/// the same fading ([`shuffle::FOND_HALF_DAYS`]). The query binds the user as `?2`, the window's start as `?4`
+/// and the early-skip bound as `?5`, the fading as `?8` to `?10` ([`TasteBinds`]), and names the track `t`, its release `rel` and its main credit part
 /// `p`. A macro, so every query that reads taste stays one checked-at-a-glance literal
 /// ([`taste_at`] decodes it).
 macro_rules! taste_columns {
@@ -32,8 +32,6 @@ macro_rules! taste_columns {
             JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
            WHERE k.user_id = ?2 AND k.recording_id = t.recording_id),
          (SELECT COUNT(*) FROM play y WHERE y.user_id = ?2 AND y.recording_id = t.recording_id
-             AND y.started_at >= ?4 AND y.ended = 'completed'),
-         (SELECT COUNT(*) FROM play y WHERE y.user_id = ?2 AND y.recording_id = t.recording_id
              AND y.started_at >= ?4 AND y.ended = 'skipped' AND y.heard_ms < ?5),
          (SELECT COUNT(*) FROM listen_link k JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
            WHERE k.user_id = ?2 AND k.recording_id = t.recording_id),
@@ -48,7 +46,7 @@ macro_rules! taste_columns {
 #[derive(Debug, Clone, Copy)]
 struct TasteBinds {
     now: i64,
-    /// `?4`: plays from here on count for P.
+    /// `?4`: skips from here on count for P.
     window_start: i64,
     /// `?5`: a skip with less heard than this is early.
     early_ms: i64,
@@ -84,10 +82,9 @@ fn taste_at(r: &sqlx::sqlite::SqliteRow, at: usize, binds: TasteBinds) -> Result
         starred: r.try_get(at + 4)?,
         // A listen stamped after now (a clock ahead elsewhere) counts as just heard.
         heard_ago_ms: heard.map(|h| u64::try_from(binds.now.saturating_sub(h)).unwrap_or(0)),
-        done: count(r.try_get(at + 7)?),
-        skips: count(r.try_get(at + 8)?),
-        heard: count(r.try_get(at + 9)?),
-        fond: count(r.try_get(at + 10)?),
+        skips: count(r.try_get(at + 7)?),
+        heard: count(r.try_get(at + 8)?),
+        fond: count(r.try_get(at + 9)?),
     };
     Ok((taste, r.try_get(at + 5)?))
 }

@@ -69,7 +69,7 @@ a song to come first is its share of all weights. Then the last pass of spread r
 ## Weighted-shuffle inputs
 
 ```text
-w = min(W_MAX, L × S × R × P)
+w = min(W_MAX, L × S × H × R × P)
 ```
 
 | Factor | From | Value |
@@ -77,18 +77,22 @@ w = min(W_MAX, L × S × R × P)
 | L | a loved song | `W_LOVE` = 3 |
 | S | the rating, 1 to 5 stars | `W_RATING` = 0.25, 0.5, 1, 1.6, 2.5 |
 | R | time since the last counted listen | from `R_FLOOR` = 0.05 back to 1, with `TAU` = 7 days |
-| P | plays that were finished or skipped in the last 90 days | 0.8 to 1.5 |
+| H | how much it was heard, lately above all | 0.625 for a song heard long ago, 1 on average and for one never heard |
+| P | early skips in the last 90 days | 0.8 to 1 |
 
 - A song that isn't loved, on a starred album or by a starred main artist, has L = √3. A song without a rating takes
   the square root of its album's value for S, or else of its main artist's.
 - `R = 1 − (1 − R_FLOOR) × exp(−age / TAU)`. A song never heard has R = 1.
-- `P = min(1.5, 1 + 0.15 × ln(1 + finished)) × max(0.8, 0.95 ^ skips)`. Only skips within the first 30 seconds count, and
-  one skip changes little.
+- `P = max(0.8, 0.95 ^ skips)`. Only skips within the first 30 seconds count, and one skip changes little.
+- `H = (0.25 + ln(1 + f)) / 0.4`, where `f` counts the song's listens, each half as much after 120 days. A song never heard
+  has `H = 1`: how much of the unknown a mix or a radio plays is not for this weight to say.
 - `W_MAX` is 10.
-- Favourites and Balanced use `L × S × H × R × skips` instead, where `H = u + ln(1 + f)`. `f` counts the song's listens, each
-  half as much after 120 days. `u` is 0.005 for Favourites and 0.5 for Balanced. A loved, starred or highly rated song has
-  at least `H = 1`. **Why:** checked on twelve dates of one listener's history, `f` told a song they went on to play from
-  one they didn't in 90 of 100 pairs; `w` alone in 54.
+- Favourites and Balanced use `H = u + ln(1 + f)` for all songs, with `u` = 0.005 for Favourites and 0.5 for Balanced. A
+  loved, starred or highly rated song has at least `H = 1`.
+- **Why `f`:** it was checked on twelve dates of one listener's history. It told a song they went on to play from one they
+  didn't in 90 of 100 pairs. The weight before it, which counted finished plays of 90 days, did in 54. Among the songs of
+  one artist that weight gave the ones played next no better chance than a blind draw; with `f` they have about 1.8 times
+  that chance.
 - Hated and excluded songs have weight 0.
 - In a mix the server makes, an artist whose songs were skipped or heard to the end lately weighs up to a third less or
   more ([RADIO](RADIO.md#outside-the-radio)). The shuffle of an album or a playlist doesn't use this.

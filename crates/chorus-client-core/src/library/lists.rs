@@ -29,10 +29,7 @@ pub struct Playlist {
     pub entries: u32,
     /// The person may add to it (owner or editor).
     pub editable: bool,
-    /// Rules fill it.
-    pub smart: bool,
-    /// A service or the server made it for the person.
-    pub made: bool,
+    pub kind: PlaylistKind,
     /// It is theirs: they may rename and delete it.
     pub mine: bool,
     /// When it was made, and when a song was last added; an older server doesn't say.
@@ -40,6 +37,18 @@ pub struct Playlist {
     pub last_added_at: Option<chorus_domain::time::UnixMs>,
     /// Its owner's folder: one of [`Library::folders`](super::Library::folders) only when it is the person's own.
     pub folder: Option<PlaylistFolderUid>,
+}
+
+impl Playlist {
+    /// Rules fill it.
+    pub fn smart(&self) -> bool {
+        self.kind == PlaylistKind::Smart
+    }
+
+    /// A service or the server made it for the person.
+    pub fn made(&self) -> bool {
+        matches!(self.kind, PlaylistKind::External | PlaylistKind::Generated)
+    }
 }
 
 /// An entry of a playlist whose song nobody could tell.
@@ -117,8 +126,7 @@ pub(super) async fn playlists(
             gaps,
             entries: p.entries,
             editable,
-            smart: p.kind == PlaylistKind::Smart,
-            made: matches!(p.kind, PlaylistKind::External | PlaylistKind::Generated),
+            kind: p.kind,
             mine: p.access == chorus_domain::playlist::Access::Owner,
             created_at: p.created_at,
             last_added_at: p.last_added_at,

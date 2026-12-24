@@ -101,8 +101,6 @@ pub const R_FLOOR: f64 = 0.05;
 /// Recency's time constant: R climbs back to 1 over about three of these.
 pub const TAU_MS: u64 = 7 * DAY_MS;
 /// Play-through (P): the boost per `ln(1 + plays heard to the end)`, and its cap.
-pub const P_DONE: f64 = 0.15;
-pub const P_MAX: f64 = 1.5;
 /// Each early skip multiplies by this, never below `P_MIN`.
 pub const P_SKIP: f64 = 0.95;
 pub const P_MIN: f64 = 0.8;
@@ -123,6 +121,10 @@ pub const FOND_ONE: u32 = 1024;
 pub const UNKNOWN: f64 = 0.005;
 /// Balanced: the same there, where the unknown are welcome.
 const UNKNOWN_BALANCED: f64 = 0.5;
+/// Mixes and radios: the same for a song heard long ago, and what a heard song has on average (one listener's
+/// 8,761 songs).
+const UNKNOWN_MIX: f64 = 0.25;
+const HEARD_MEAN: f64 = 0.4;
 /// Forgotten: nothing heard in the last month is; what wasn't heard for a year is altogether.
 pub const FORGOTTEN_FROM_DAYS: f64 = 30.0;
 pub const FORGOTTEN_AT_DAYS: f64 = 365.0;
@@ -144,8 +146,6 @@ pub struct Taste {
     pub starred: bool,
     /// How long ago the user's last counted listen of the song started; `None`: never (R = 1).
     pub heard_ago_ms: Option<u64>,
-    /// The user's plays of it heard to the end within [`P_WINDOW_MS`].
-    pub done: u32,
     /// Its plays skipped before [`P_EARLY_MS`] within [`P_WINDOW_MS`].
     pub skips: u32,
     /// All the user's counted listens of it.
@@ -155,12 +155,15 @@ pub struct Taste {
 }
 
 impl Taste {
-    /// `L · S · R · P`, capped (SHUFFLE.md §Weighted-shuffle inputs). Hated → 0 (never).
+    /// In a mix or a radio: `L · S · H · R · P`, capped (SHUFFLE.md §Weighted-shuffle inputs). Hated → 0 (never).
+    /// `H` puts the songs that were heard in order and is 1 for one that wasn't, as for a heard one on average:
+    /// how much of the unknown plays is not this weight's to say.
     pub fn weight(self) -> Weight {
         if self.hated {
             return Weight::NEVER;
         }
-        Weight((self.marks() * self.recency() * self.played()).min(W_MAX))
+        let heard = if self.heard_ago_ms.is_some() { (self.lately() + UNKNOWN_MIX) / HEARD_MEAN } else { 1.0 };
+        Weight((self.marks() * heard * self.recency() * self.skipped()).min(W_MAX))
     }
 
     /// What this song weighs in a shuffle of this kind.
@@ -183,7 +186,7 @@ impl Taste {
     /// just after it was heard, and a little less for early skips.
     fn liking(self, unknown: f64) -> f64 {
         let marked = self.loved || self.starred || self.stars.is_some_and(|s| s > 3);
-        let heard = (f64::from(self.fond) / f64::from(FOND_ONE)).ln_1p();
+        let heard = self.lately();
         let known = if marked { heard.max(1.0) } else { heard + unknown };
         self.marks() * known * self.recency() * self.skipped()
     }
@@ -222,12 +225,12 @@ impl Taste {
         self.heard_ago_ms.map_or(1.0, |age| 1.0 - (1.0 - R_FLOOR) * (-(age as f64) / TAU_MS as f64).exp())
     }
 
-    /// P: a logarithmic boost for plays heard to the end, a small cost per early skip.
-    fn played(self) -> f64 {
-        let done = (1.0 + P_DONE * f64::from(self.done).ln_1p()).min(P_MAX);
-        done * self.skipped()
+    /// How much it was heard of late.
+    fn lately(self) -> f64 {
+        (f64::from(self.fond) / f64::from(FOND_ONE)).ln_1p()
     }
 
+    /// P: a small cost per early skip.
     fn skipped(self) -> f64 {
         P_SKIP.powi(i32::try_from(self.skips).unwrap_or(i32::MAX)).max(P_MIN)
     }
@@ -598,16 +601,18 @@ mod tests {
         );
         assert_eq!(w(Taste { stars: Some(3), album_stars: Some(5), ..Taste::default() }), 1.0, "the song's own wins");
         assert_eq!(w(Taste { loved: true, stars: Some(5), ..Taste::default() }), 7.5);
-        // R: heard just now is the floor; a week ago, about two thirds back; never heard, 1.
-        assert!((w(Taste { heard_ago_ms: Some(0), ..Taste::default() }) - R_FLOOR).abs() < 1e-12);
-        let week = w(Taste { heard_ago_ms: Some(TAU_MS), ..Taste::default() });
-        assert!((week - (1.0 - 0.95 / std::f64::consts::E)).abs() < 1e-12, "{week}");
-        // P: 5 plays heard through ×1.27 (SHUFFLE.md's table); skips cost 5 % each, never past −20 %.
-        assert!((w(Taste { done: 5, ..Taste::default() }) - (1.0 + 0.15 * 6f64.ln())).abs() < 1e-12);
-        assert!((w(Taste { done: 10_000, ..Taste::default() }) - P_MAX).abs() < 1e-12, "capped");
+        // R: heard just now is the floor; a week ago, about two thirds back. H: heard lately before long ago.
+        let heard = |ago, fond| Taste { heard_ago_ms: Some(ago), fond, ..Taste::default() };
+        let long_ago = w(heard(1_000 * DAY_MS, 0));
+        assert!((long_ago - 0.625).abs() < 1e-9, "{long_ago}");
+        assert!((w(heard(0, 0)) - 0.625 * R_FLOOR).abs() < 1e-9);
+        assert!((w(heard(TAU_MS, 0)) / 0.625 - (1.0 - 0.95 / std::f64::consts::E)).abs() < 1e-9);
+        assert!(w(heard(30 * DAY_MS, 10 * FOND_ONE)) > 5.0 * long_ago, "liked now");
+        assert!(w(heard(30 * DAY_MS, FOND_ONE)) > w(Taste::default()), "one the average");
+        // P: skips cost 5 % each, never past −20 %.
         assert!((w(Taste { skips: 2, ..Taste::default() }) - 0.9025).abs() < 1e-12);
         assert!((w(Taste { skips: 50, ..Taste::default() }) - P_MIN).abs() < 1e-12, "floored");
-        assert_eq!(w(Taste { hated: true, done: 20, ..Taste::default() }), 0.0, "hated stays never");
+        assert_eq!(w(Taste { hated: true, heard: 20, ..Taste::default() }), 0.0, "hated stays never");
     }
 
     #[test]

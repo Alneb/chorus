@@ -616,7 +616,7 @@ fn page_picks(app: &App) -> Picks {
             (Pl, A::PlaylistSharing, "sharing"),
             (G, A::Home, "back"),
         ],
-        Some(crate::page::Kind::Playlist(p)) if app.library.playlist(p.id).is_some_and(|l| l.smart && l.mine) => {
+        Some(crate::page::Kind::Playlist(p)) if app.library.playlist(p.id).is_some_and(|l| l.smart() && l.mine) => {
             &[(Li, A::Activate, "play from here"), (Pl, A::PlaylistRules, "its rules"), (G, A::Home, "back")]
         }
         Some(crate::page::Kind::Song(_)) if app.page().is_some_and(|p| p.selected_copy().is_some()) => &[
