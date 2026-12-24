@@ -6,7 +6,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.util.Log
-import android.webkit.CookieManager
 import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +35,7 @@ import uniffi.chorus.Listen
 import uniffi.chorus.Listener
 import uniffi.chorus.News
 import uniffi.chorus.Now
+import uniffi.chorus.PassAsk
 import uniffi.chorus.Place
 import uniffi.chorus.Player
 import uniffi.chorus.Playlist
@@ -184,6 +184,18 @@ class Model(private val context: Context) : Listener {
 
   /** A line for the bottom of the screen, once. */
   val said = MutableStateFlow<String?>(null)
+
+  /** The header for a login page that the browser came back with, until a page takes it. */
+  val pass = MutableStateFlow<String?>(null)
+  private var asked: PassAsk? = null
+
+  /** The page to open in the browser for the way past the login page of `server`. */
+  fun askPass(server: String): String? = core.passAsk(server)?.also { asked = it }?.page
+
+  fun passCame(sealed: String) {
+    val header = asked?.let { core.passOpen(it.key, sealed) }
+    if (header == null) said.value = "That answer wasn’t for this app. Open the browser again." else pass.value = header
+  }
   /** Songs asked for on this phone are on their way: how that ended is said once. */
   @Volatile internal var awaited = false
 
@@ -265,8 +277,6 @@ class Model(private val context: Context) : Listener {
   }
 
   fun signOut() = attempt {
-    // Whoever signs in next isn't let in at a login page as this person.
-    if ("cookie" in core.gate()) CookieManager.getInstance().removeAllCookies(null)
     core.signOut()
     readings.clear()
     _lists.value = Lists()

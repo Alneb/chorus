@@ -184,6 +184,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(pairing::device_pending))
         .routes(routes!(pairing::device_approve))
         .routes(routes!(pairing::device_deny))
+        .routes(routes!(pairing::app_pass))
         .routes(routes!(pairing::device_token))
         .routes(routes!(pairing::oidc_device_exchange))
         .merge(library_routes())

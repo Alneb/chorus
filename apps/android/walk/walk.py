@@ -577,12 +577,12 @@ def lists_with_nothing_in_them(p: Phone) -> None:
     p.see("Tin Orchard")
     p.tap("Search", last=True)
     look_for(p, "zzxqzzxq")
-    p.see("Nothing in your library has those words.", 20)
+    p.see("Not in your library.", 20)
     look(p, "nothing-found")
     p.tap("Playlists")
-    p.see("No playlists in your library have those words.")
+    p.see("No playlists in your library.")
     p.tap("Search everything")
-    p.see("Nothing in your library has those words.")
+    p.see("Not in your library.")
     home(p)
     play_album(p, "First Light", "Drift")
     open_player(p, "Drift")
@@ -790,8 +790,8 @@ def pages_that_need_the_server(p: Phone) -> None:
         p.see("Nothing to suggest right now", 20)
         look(p, "suggestions-offline")
         look_for(p, "zzxqzzxq")
-        p.see("Nothing in your library has those words.", 20)
-        p.see("The streaming services are asked once your server can be reached.")
+        p.see("Not in your library.", 20)
+        p.see("Offline: only your library was searched.")
         look(p, "search-offline")
         # The keyboard has the tabs' place.
         p.back()
@@ -830,18 +830,20 @@ def a_songs_mix_begins_with_it(p: Phone) -> None:
 
 @step
 def a_login_page_in_front_of_the_server(p: Phone) -> None:
-    """Signed in at it inside the app, without any header typed; and again, from the line over the pages, once it forgot
-    this phone. The very last step: it signs out and in to an address that is gone afterwards."""
+    """Past it by a header typed at the sign-in; and by another one typed in the settings, from the line over the pages,
+    once the first no longer opens it. The very last step: it signs out and in to an address that is gone afterwards."""
     with Gate(urlsplit(sys.argv[1]).port or 80) as gate:
         p.tap("Settings")
         p.scroll_tap("Sign out")
         p.tap("Sign out", last=True)
         p.type("Server address", f"http://10.0.2.2:{gate.port}")
         p.tap("Continue")
-        p.see("A web page answers at this address", 20)
+        p.see("A login page is in front of your server", 20)
+        p.see("Open the browser")
         look(p, "gate-found")
-        p.tap("Open the login page")
-        p.tap("Open the gate", 40)
+        p.tap("Custom headers")
+        header(p, gate)
+        p.tap("Continue")
         with_password(p)
         gate.forgets()
         p.stop()
@@ -850,10 +852,17 @@ def a_login_page_in_front_of_the_server(p: Phone) -> None:
         look(p, "gate-in-the-way")
         p.tap("A login page is in the way")
         look(p, "gate-settings")
-        p.tap("Open the login page")
-        p.tap("Open the gate", 40)
+        p.tap("New headers")
+        header(p, gate)
+        p.reach("Save")
+        p.tap("Save")
         p.gone("A login page is in the way", 30)
         look(p, "gate-passed")
+
+
+def header(p: Phone, gate: Gate) -> None:
+    p.type("Header", "X-Gate")
+    p.type("Value", str(gate.remembers))
 
 
 def sign_in(p: Phone, url: str) -> None:

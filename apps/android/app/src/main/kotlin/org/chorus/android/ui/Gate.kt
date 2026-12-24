@@ -1,16 +1,8 @@
 package org.chorus.android.ui
 
-import android.annotation.SuppressLint
-import android.webkit.CookieManager
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,11 +16,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.channels.Channel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.chorus.android.said
 import uniffi.chorus.Trouble
@@ -49,58 +41,22 @@ internal class Header {
 internal fun gateOf(headers: List<Header>, pass: String? = null): String? =
   (headers.map { it.line() } + listOfNotNull(pass)).filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { null }
 
-/** What a login page left in this app's browser, as a header. chorus's own session isn't part of it: the app has a key. */
-internal fun passOf(cookies: String?): String? =
-  cookies.orEmpty().split(';').map { it.trim() }
-    .filter { it.isNotEmpty() && !it.substringBefore('=').endsWith("chorus_session") }
-    .joinToString("; ").ifEmpty { null }?.let { "Cookie: $it" }
-
-/** A web page inside the app; `loaded` hears the address of each one that came. */
-@SuppressLint("SetJavaScriptEnabled") // Login pages are made of it, and nothing of this app is within its reach.
+/** A way to ask for the header at the login page: in the browser, where passkeys and security keys work. What is returned
+ *  opens it, and `came` gets the header the page there gave. */
 @Composable
-fun WebPage(title: String, note: String, url: String, close: () -> Unit, loaded: (String) -> Unit = {}) {
-  val hear by rememberUpdatedState(loaded)
-  var page by remember { mutableStateOf<WebView?>(null) }
-  BackHandler { page?.takeIf { it.canGoBack() }?.goBack() ?: close() }
-  Column(Modifier.fillMaxSize()) {
-    Row(Modifier.padding(start = 4.dp, end = GUTTER), verticalAlignment = Alignment.CenterVertically) {
-      Press(Glyph.CLOSE, "Close the page", close)
-      Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-        Text(title, style = Type.strong)
-        Text(note, style = Type.small, color = LocalColours.current.soft)
-      }
-    }
-    AndroidView(
-      { context ->
-        WebView(context).apply {
-          settings.javaScriptEnabled = true
-          settings.domStorageEnabled = true
-          webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView, url: String) = hear(url)
-          }
-          loadUrl(url)
-          page = this
-        }
-      },
-      Modifier.weight(1f).fillMaxWidth().background(LocalColours.current.panel),
-      onRelease = { it.destroy() },
-    )
+internal fun askAtGate(server: String, came: (String) -> Unit): () -> Unit {
+  val model = LocalModel.current
+  val context = LocalContext.current
+  val pass by model.pass.collectAsStateWithLifecycle()
+  val take by rememberUpdatedState(came)
+  LaunchedEffect(pass) {
+    val header = pass ?: return@LaunchedEffect
+    model.pass.value = null
+    take(header)
   }
-}
-
-/** The login page in front of `server` (its address with the slash after it). Once chorus itself answers behind it, `pass`
- *  gets the header that says so and answers what is wrong with it, if anything. */
-@Composable
-fun GatePage(server: String, close: () -> Unit, pass: suspend (String?) -> String?) {
-  // The last of them is enough, but it must be looked at.
-  val arrived = remember { Channel<Unit>(Channel.CONFLATED) }
-  val ask by rememberUpdatedState(pass)
-  var problem by remember { mutableStateOf<String?>(null) }
-  LaunchedEffect(server) {
-    for (one in arrived) problem = ask(passOf(CookieManager.getInstance().getCookie(server)))
-  }
-  WebPage("Sign in to reach your server", problem ?: "At the login page in front of it. This closes by itself.", "${server}api/auth/methods", close) { url ->
-    if (url.startsWith(server)) arrived.trySend(Unit)
+  return {
+    val page = model.askPass(server)
+    if (page == null || !open(context, page)) model.said.value = "No browser opened."
   }
 }
 
@@ -113,7 +69,6 @@ fun GateScreen() {
   val server = model.core.account()?.server ?: return
   val headers = remember { mutableStateListOf<Header>() }
   var now by remember { mutableStateOf(model.core.gate()) }
-  var page by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
   var problem by remember { mutableStateOf<String?>(null) }
 
@@ -140,31 +95,14 @@ fun GateScreen() {
     }
   }
 
-  if (page) {
-    GatePage(server, { page = false }) { pass ->
-      // Nothing was asked for: what is sent now is right, or the page's own way isn't a cookie.
-      if (pass == null) {
-        model.core.awake()
-        page = false
-        return@GatePage null
-      }
-      use(pass).also {
-        if (it == null) {
-          page = false
-          model.said.value = "Your server answers again."
-          nav.back()
-        }
-      }
-    }
-    return
-  }
+  val ask = askAtGate(server) { save(it, "Your server answers again.") }
   SettingsPage("Login page") {
-    Subject("Sign in at it", "For a login page such as Authelia’s in front of your server. This phone passes it for as long as the page remembers you.") {
-      Fill("Open the login page", Modifier.padding(vertical = 8.dp), Glyph.GLOBE) { page = true }
+    Subject("Sign in at it", "In your browser, where your security key works. Your server then gives this phone a header of its own to pass with.") {
+      Fill("Open the browser", Modifier.padding(vertical = 8.dp), Glyph.GLOBE, onClick = ask)
     }
     Subject("Custom headers", "Sent with every request, for a login page that lets apps through by a token.") {
       if (now.isNotEmpty()) {
-        Text(if (now == listOf("cookie")) "Now: signed in at the login page" else "Now: ${now.joinToString()}", Modifier.padding(vertical = 8.dp), style = Type.small)
+        Text("Now: ${now.joinToString()}", Modifier.padding(vertical = 8.dp), style = Type.small)
       }
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HeaderFields(headers) { save(gateOf(headers), "Headers saved.") }

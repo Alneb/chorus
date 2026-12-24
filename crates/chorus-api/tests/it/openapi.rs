@@ -57,6 +57,7 @@ fn every_route_is_described() {
         "/api/auth/device/start",
         "/api/auth/device/pending",
         "/api/auth/device/approve",
+        "/api/auth/app-pass",
         "/api/auth/device/deny",
         "/api/auth/device/token",
         "/api/auth/oidc/device-exchange",

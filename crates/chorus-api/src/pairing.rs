@@ -22,22 +22,24 @@ use std::time::{Duration, Instant};
 
 use crate::extract::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::AuthError;
 use chorus_auth::at_idp::AtIdp;
 use chorus_auth::device_flow::DeviceTokens;
+use chorus_auth::handover;
 use chorus_auth::oidc::{OidcError, OidcPolicy};
 use chorus_auth::pairing::{PairingError, Pairings, PendingInfo, Poll, Started, Timing, device_name_ok};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::UserId;
+use chorus_domain::secret::Secret;
 use chorus_services::model::UserRow;
 use chorus_wire::login::NewDeviceKey;
 use chorus_wire::pairing::{
-    DeviceExchange, DeviceGrantError, DeviceLoginMethods, DeviceStart, DeviceStarted, DeviceTokenRefusal,
-    DeviceTokenRequest, IdpDeviceInfo, PendingPairing, UserCodeBody,
+    AppPass, AppPassAsk, DeviceExchange, DeviceGrantError, DeviceLoginMethods, DeviceStart, DeviceStarted,
+    DeviceTokenRefusal, DeviceTokenRequest, IdpDeviceInfo, PendingPairing, UserCodeBody,
 };
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use crate::accounts::Person;
 use crate::client_addr::ClientAddr;
@@ -90,6 +92,8 @@ pub struct DeviceLogin {
     /// `/pair`, which the client resolves against the URL it called.
     public_url: Option<String>,
     idp: Option<IdpDevice>,
+    /// The headers that let an app past the login page in front of this server.
+    app_pass: Option<Secret<String>>,
 }
 
 impl DeviceLogin {
@@ -104,7 +108,14 @@ impl DeviceLogin {
             wrong_codes: Limiter::new(WRONG_CODES),
             public_url: public_url.map(|u| u.trim_end_matches('/').to_owned()),
             idp,
+            app_pass: None,
         }
+    }
+
+    /// Give apps these headers (one `Name: value` to a line) when a signed-in person asks for them.
+    #[must_use]
+    pub fn with_app_pass(self, headers: Option<Secret<String>>) -> Self {
+        Self { app_pass: headers, ..self }
     }
 
     /// Start a pairing asked for from `client`; `None` when that address asks too often. Every way to
@@ -250,6 +261,37 @@ fn pairing_refusal(e: &PairingError) -> Response {
         PairingError::BadName => StatusCode::BAD_REQUEST,
     };
     refuse(status, e.to_string())
+}
+
+/// The headers that let an app past the login page in front of this server, for the person's own app: the page
+/// `/app-pass` asks, once they have signed in and said yes. They open that page's gate only; the app still signs in here.
+#[utoipa::path(post, path = "/api/auth/app-pass", tag = "auth", request_body = AppPassAsk,
+    security(("session" = [])),
+    responses((status = 200, body = AppPass), (status = 400, description = "not a key", body = ErrorBody),
+        (status = 401, body = ErrorBody),
+        (status = 403, description = "a device key, or a cross-site request", body = ErrorBody),
+        (status = 404, description = "this server has none to give", body = ErrorBody)))]
+pub(crate) async fn app_pass(
+    State(state): State<Arc<ApiState>>,
+    Person(user): Person,
+    Json(body): Json<AppPassAsk>,
+) -> Response {
+    let Some(headers) = &state.device_login.app_pass else {
+        return refuse(StatusCode::NOT_FOUND, "this server has no pass for apps");
+    };
+    let Some(key) = handover::key(&body.key) else {
+        return refuse(StatusCode::BAD_REQUEST, "the app's key is 32 bytes in hex");
+    };
+    match handover::seal(key, headers) {
+        Ok(sealed) => {
+            info!(user = %user.name, "an app was given the way past the login page");
+            ([(header::CACHE_CONTROL, "no-store")], Json(AppPass { sealed })).into_response()
+        }
+        Err(e) => {
+            error!("sealing the pass for an app: {e}");
+            refuse(StatusCode::INTERNAL_SERVER_ERROR, "the pass could not be made")
+        }
+    }
 }
 
 /// What the pairing behind a user code asks for (shown before approving).

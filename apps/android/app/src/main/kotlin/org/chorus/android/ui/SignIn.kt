@@ -79,7 +79,7 @@ private fun kinds(ways: Ways): List<Pair<Kind, String>> = buildList {
 }
 
 /** The page in a tab of the browser over this app, so the way back is short. */
-private fun open(context: Context, url: String): Boolean = runCatching {
+internal fun open(context: Context, url: String): Boolean = runCatching {
   val tab = Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) }
   context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).putExtras(tab))
 }.isSuccess
@@ -101,9 +101,8 @@ fun SignIn() {
   // Secrets aren't written down with the rest of the screen.
   val headers = remember { mutableStateListOf<Header>() }
   var gated by remember { mutableStateOf(false) }
-  // What the login page in front of the server gave, and whether it is open.
+  // The header the browser brought from behind the login page.
   var pass by remember { mutableStateOf<String?>(null) }
-  var atGate by remember { mutableStateOf(false) }
   var device by rememberSaveable { mutableStateOf("chorus on ${Build.MODEL}") }
   var user by rememberSaveable { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
@@ -168,32 +167,9 @@ fun SignIn() {
     }
   }
 
-  val waits = approve
-  if (atGate) {
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-      GatePage(model.core.webAddress(server), { atGate = false }) { given ->
-        try {
-          ways = model.core.ways(server, gateOf(headers, given))
-          pass = given
-          kind = null
-          problem = null
-          atGate = false
-          null
-        } catch (_: Trouble.Gated) {
-          null
-        } catch (e: Trouble) {
-          e.said()
-        }
-      }
-    }
-    return
-  }
-  // Signed in at the login page here, and not in the phone's own browser: the server's page opens here too.
-  if (waits != null && pass != null && kind == Kind.BROWSER) {
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-      WebPage("Let this phone in", "If the page asks for a code, it is ${waits.code}.", waits.complete ?: waits.page, { model.core.logInCancel() })
-    }
-    return
+  val atGate = askAtGate(server) {
+    pass = it
+    look()
   }
   Column(
     Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -201,7 +177,7 @@ fun SignIn() {
     Alignment.CenterHorizontally,
   ) {
     Column(Modifier.widthIn(max = 440.dp).fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
-      val shown = waits
+      val shown = approve
       val offered = ways
       val asks = kind
       Mark(76.dp)
@@ -213,7 +189,7 @@ fun SignIn() {
           Field("Server address", server, { server = it; gated = false; pass = null }, "music.example.org", KeyboardType.Uri, if (headers.isEmpty()) ImeAction.Go else ImeAction.Next, ::look)
           if (gated || headers.isNotEmpty()) {
             Text(
-              if (gated) "A web page answers at this address, not chorus. If it is a login page in front of your server, sign in there. If it gives apps a token, add that as a custom header instead."
+              if (gated) "A login page is in front of your server. Sign in at it in your browser, or add the header it lets apps through by."
               else "Sent with every request, for a login page in front of the server that lets apps through by a token.",
               style = Type.small,
               color = LocalColours.current.soft,
@@ -222,7 +198,7 @@ fun SignIn() {
           HeaderFields(headers, ::look)
           Problem(problem)
           if (gated && headers.isEmpty()) {
-            Fill("Open the login page", Modifier.fillMaxWidth(), Glyph.GLOBE, enabled = !busy) { atGate = true }
+            Fill("Open the browser", Modifier.fillMaxWidth(), Glyph.GLOBE, enabled = !busy, onClick = atGate)
           } else {
             Fill(if (busy) "Looking…" else "Continue", Modifier.fillMaxWidth(), enabled = !busy && server.isNotBlank(), onClick = ::look)
           }

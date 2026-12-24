@@ -18,7 +18,6 @@
     android:icon="@mipmap/ic_launcher"
     android:label="@string/app_name"
     android:theme="@style/Chorus"
-    android:usesCleartextTraffic="true"
     tools:ignore="UnusedAttribute">
 
     <!-- Turned or resized, it stays: a sign-in waiting for a yes in the browser would start over. -->
@@ -35,6 +34,13 @@
       <intent-filter>
         <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
         <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <!-- The server's page /app-pass sends the browser back here; only this app can read what it brings. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="chorus" android:host="pass" />
       </intent-filter>
     </activity>
 

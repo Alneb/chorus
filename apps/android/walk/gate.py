@@ -1,14 +1,12 @@
-"""A login page in front of a server, as Authelia stands before one: whoever lacks its cookie gets the page."""
+"""A login page in front of a server, as Authelia stands before one: whoever lacks its token gets the page."""
 
 from __future__ import annotations
 
 import http.client
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, quote, urlsplit
 
-PAGE = """<!doctype html><meta name=viewport content="width=device-width"><title>Gate</title>
-<h1>The gate</h1><form method=post action="/the-gate?to={to}"><button style="font-size:24px;padding:24px">Open the gate</button></form>"""
+PAGE = b"<!doctype html><title>Gate</title><h1>The gate</h1>"
 HOP = {"connection", "transfer-encoding", "keep-alive", "te", "upgrade"}
 
 
@@ -28,20 +26,14 @@ class Gate:
 
             def answer(self) -> None:
                 body = self.rfile.read(int(self.headers.get("content-length") or 0))
-                at = urlsplit(self.path)
-                if at.path == "/the-gate" and self.command == "POST":
-                    self.say(303, b"", ("location", parse_qs(at.query)["to"][0]), ("set-cookie", f"gate={gate.remembers}; Path=/; HttpOnly"))
-                elif f"gate={gate.remembers}" not in (self.headers.get("cookie") or "").split("; "):
-                    self.say(200, PAGE.format(to=quote(self.path, safe="")).encode(), ("content-type", "text/html"))
+                if self.headers.get("x-gate") != str(gate.remembers):
+                    self.send_response(200)
+                    self.send_header("content-type", "text/html")
+                    self.send_header("content-length", str(len(PAGE)))
+                    self.end_headers()
+                    self.wfile.write(PAGE)
                 else:
                     self.through(body)
-
-            def say(self, status: int, body: bytes, *headers: tuple[str, str]) -> None:
-                self.send_response(status)
-                for name, value in (*headers, ("content-length", str(len(body)))):
-                    self.send_header(name, value)
-                self.end_headers()
-                self.wfile.write(body)
 
             def through(self, body: bytes) -> None:
                 server = http.client.HTTPConnection("127.0.0.1", gate.behind, timeout=60)
@@ -68,7 +60,7 @@ class Gate:
         self.port = self.http.server_port
 
     def forgets(self) -> None:
-        """Whoever was let in must sign in again."""
+        """The token of before opens it no longer."""
         self.remembers += 1
 
     def __enter__(self) -> Gate:

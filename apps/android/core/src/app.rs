@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use chorus_client_core::accent::{self, Rgb};
 use chorus_client_core::cover::{CoverError, Covers, Of};
+use chorus_client_core::gate::Handover;
 use chorus_client_core::offline::Pin;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::Audio;
@@ -23,7 +24,7 @@ use tokio::task::AbortHandle;
 use crate::browse::Sorting;
 use crate::live::Live;
 use crate::shelf::{self, cover_of};
-use crate::sign_in;
+use crate::sign_in::{self, PassAsk};
 use crate::steer::{self, Ask, entry};
 use crate::views::{
     Account, Album, Artist, At, Found, Listener, Now, Page, Place, Playlist, Prompt, Queued, Song, Status, Taker,
@@ -104,9 +105,14 @@ impl Chorus {
         self.on_core(async move { sign_in::ways(&server, gate).await }).await
     }
 
-    /// The address typed at the sign-in, as a browser opens it.
-    pub fn web_address(&self, typed: String) -> String {
-        sign_in::web_address(&typed)
+    /// The page to open in the browser for the way past a login page in front of `server` (as typed at the sign-in).
+    pub fn pass_ask(&self, server: String) -> Option<PassAsk> {
+        sign_in::pass_ask(&server)
+    }
+
+    /// The header lines that page answered with; `None` when the answer is another question's.
+    pub fn pass_open(&self, key: String, sealed: String) -> Option<String> {
+        Handover::kept(&key)?.open(&sealed).map(|gate| gate.lines())
     }
 
     /// The names of the headers sent to pass a login page in front of the server.

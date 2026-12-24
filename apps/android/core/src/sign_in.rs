@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use chorus_client_core::credentials;
-use chorus_client_core::gate::Gate;
+use chorus_client_core::gate::{Gate, Handover};
 use chorus_client_core::login::{self, LogInError, LoginError, Server, address};
 use chorus_client_core::session::Account;
 
@@ -90,9 +90,28 @@ pub async fn pass_gate(path: &Path, gate: Option<String>) -> Result<Option<Gate>
 }
 
 /// `typed` as the address a browser opens, with the slash after it.
-pub fn web_address(typed: &str) -> String {
+fn web_address(typed: &str) -> String {
     let address = address(typed);
     Server::canonical(&address).unwrap_or(address)
+}
+
+/// A question for the way past a login page, on its way through the browser.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PassAsk {
+    pub page: String,
+    /// For [`crate::app::Chorus::pass_open`]: only this opens the answer.
+    pub key: String,
+}
+
+impl std::fmt::Debug for PassAsk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PassAsk(***)")
+    }
+}
+
+pub fn pass_ask(server: &str) -> Option<PassAsk> {
+    let one = Handover::new()?;
+    Some(PassAsk { page: one.page(&web_address(server)), key: one.key() })
 }
 
 pub async fn ways(server: &str, gate: Option<String>) -> Result<Ways, Trouble> {

@@ -15,6 +15,10 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
+# The way past a login page, sealed for this app (`gate::Handover`).
+chacha20poly1305.workspace = true
+getrandom.workspace = true
+hex.workspace = true
 tokio = { workspace = true, features = ["time", "sync", "rt", "macros"] }
 dirs = "6"
 openidconnect.workspace = true

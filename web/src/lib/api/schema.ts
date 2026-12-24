@@ -641,6 +641,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/app-pass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The headers that let an app past the login page in front of this server, for the person's own app: the page
+         *     `/app-pass` asks, once they have signed in and said yes. They open that page's gate only; the app still signs in here.
+         */
+        post: operations["app_pass"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/device/approve": {
         parameters: {
             query?: never;
@@ -4382,6 +4402,15 @@ export interface components {
             provider: components["schemas"]["ProviderId"];
             provider_ref: string;
             web_url?: string | null;
+        };
+        /** @description The headers, one `Name: value` to a line, sealed under the app's key. */
+        AppPass: {
+            sealed: string;
+        };
+        /** @description An app asks through the browser for the headers that let it past the login page in front of this server. */
+        AppPassAsk: {
+            /** @description The app's own key for this one answer: 32 bytes in hex. */
+            key: string;
         };
         /** @description A device's derived Subsonic app password (shown on request; it is derived, not stored). */
         AppPassword: {
@@ -9528,6 +9557,8 @@ export type SchemaAliasDto = components['schemas']['AliasDto'];
 export type SchemaAliasKind = components['schemas']['AliasKind'];
 export type SchemaAliasSource = components['schemas']['AliasSource'];
 export type SchemaAlsoAt = components['schemas']['AlsoAt'];
+export type SchemaAppPass = components['schemas']['AppPass'];
+export type SchemaAppPassAsk = components['schemas']['AppPassAsk'];
 export type SchemaAppPassword = components['schemas']['AppPassword'];
 export type SchemaAppPlaying = components['schemas']['AppPlaying'];
 export type SchemaAppearanceDto = components['schemas']['AppearanceDto'];
@@ -11784,6 +11815,64 @@ export interface operations {
             };
             /** @description it plays nothing now, or can't be controlled */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    app_pass: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppPassAsk"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppPass"];
+                };
+            };
+            /** @description not a key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description a device key, or a cross-site request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server has none to give */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

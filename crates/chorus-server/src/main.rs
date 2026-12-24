@@ -370,6 +370,7 @@ async fn serve(
     let mb_client = musicbrainz.client()?;
     let metadata = sources.all(store, mb_client.clone(), &musicbrainz.agent(), art.clone(), &ears).await?;
     let public_url = oidc.public_url.clone();
+    let app_pass = oidc.app_pass();
     let told = found_by.jellyfin_discovery.then(|| format!("{}/jellyfin", public_url.trim_end_matches('/')));
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_groups)?;
     let sign_in_again = idp::follow_groups(store, &deployment, idp_device.as_ref()).await?;
@@ -388,7 +389,7 @@ async fn serve(
         secure_cookies: !insecure_cookies,
         public_origin,
         logouts: tokio::sync::watch::Sender::new(0),
-        device_login: DeviceLogin::new(Some(public_url), idp_device),
+        device_login: DeviceLogin::new(Some(public_url), idp_device).with_app_pass(app_pass),
         scrobbles: scrobbles.clone(),
         forwarded_for,
         ports: chorus_server::api_ports::ports(&sink_config, sealer()?, &scrobbles, beside_db(db, "import-spool"))

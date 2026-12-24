@@ -6,13 +6,13 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **258**
-- called by client-core: **216 of 258 (84 %)**
-- reached from the TUI (through client-core): **108 of 258 (42 %)** certain, at most 128 counting ambiguous names
-- called by the web: **248 of 258 (96 %)**
-- client-core public functions the TUI reaches: **385 of 868 (44 %)** certain, at most 659
-- client code: client-core 29,649 lines, chorus-tui 12,134 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
-- ambiguous names (197: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- API operations: **259**
+- called by client-core: **216 of 259 (83 %)**
+- reached from the TUI (through client-core): **108 of 259 (42 %)** certain, at most 128 counting ambiguous names
+- called by the web: **249 of 259 (96 %)**
+- client-core public functions the TUI reaches: **388 of 876 (44 %)** certain, at most 664
+- client code: client-core 29,757 lines, chorus-tui 12,134 lines; TUI files that never touch the terminal: 13 (2,585 lines: lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs), the first candidates for client-core [G-225]
+- ambiguous names (198: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -62,6 +62,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/admin/users/{user}/restore` | `admin_restore_user` | — | — | yes |
 | `GET /api/alerts` | `alerts` | `Api::alerts` | yes | yes |
 | `POST /api/apps/{device}/command` | `steer_app` | `Api::steer_app` | — | yes |
+| `POST /api/auth/app-pass` | `app_pass` | — | — | yes |
 | `POST /api/auth/device/approve` | `device_approve` | — | — | yes |
 | `POST /api/auth/device/deny` | `device_deny` | — | — | yes |
 | `POST /api/auth/device/pending` | `device_pending` | — | — | yes |
