@@ -357,6 +357,12 @@ pub(crate) mod tests {
         assert_eq!((tb.skips, tb.heard), (0, 1));
         assert!(tb.heard_ago_ms.is_some_and(|h| (59_000..120_000).contains(&h)), "{tb:?}");
         assert!(ta.weight().get() > 0.9 && tb.weight().get() < 0.2, "{ta:?} {tb:?}");
+
+        // An app is told the same, to shuffle without the server.
+        let told = store.plays_by_song(user).await.unwrap();
+        assert_eq!(told.len(), 1, "only what was listened to: {told:?}");
+        let h = told[0];
+        assert_eq!((h.plays, h.last, h.fond, h.skips), (tb.heard, UnixMs(now - 60_000), tb.fond, tb.skips));
     }
 
     #[tokio::test]

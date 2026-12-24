@@ -291,9 +291,10 @@ The whole library, in `crates/chorus-services/src/queue/deal_tests.rs`:
 
 An app shuffles at once and by itself, and the server's order replaces it when its answer comes. The app knows from its
 copy of the library whose the songs are, which are loved, starred, rated or hated, and which are kept out of shuffles
-(`chorus_client_core::taste`). It doesn't know the play history. What it knew is kept with the edit until the server has
-it, so the order stays the same when the edit is replayed, whatever was marked meanwhile. After a restart it is read
-again.
+(`chorus_client_core::taste`). What was heard, when last and how often it was skipped it asks the server
+(`GET /api/listens/counts`), twice a day at most, and keeps the answer. What it knew is kept with the edit until the
+server has it, after a restart too, so the order stays the same when the edit is replayed, whatever was marked or played
+meanwhile.
 
 ## In the code
 
@@ -306,8 +307,8 @@ again.
 
 ## Limitations
 
-- A shuffle made offline doesn't know what was heard, when, or skipped, so Favourites goes by hearts, stars and ratings
-  alone, and Forgotten and Never played can't tell the songs apart [G-152].
+- A shuffle made offline knows what was heard up to when the app last asked, twelve hours before its last sync at most.
+  Skips of a song that was never heard to the end it doesn't know [G-152].
 - The songs of the whole library are dealt by the server. A phone that loses it in the middle of a shuffle has the songs
   in its queue, 300 at most.
 - A shuffle of one genre holds 10,000 songs at most.

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use chorus_domain::entity::{Artist, Genre, Track, User};
-use chorus_domain::id::{Id, Uid};
+use chorus_domain::id::{Id, RecordingUid, Uid};
 use chorus_domain::queue::{Facts, NoFacts, Queue, QueueOp, TrackFacts};
 use chorus_domain::shuffle::{self, Taste};
 use chorus_domain::time::UnixMs;
@@ -89,6 +89,18 @@ fn taste_at(r: &sqlx::sqlite::SqliteRow, at: usize, binds: TasteBinds) -> Result
     Ok((taste, r.try_get(at + 5)?))
 }
 
+/// What a person heard of a song: the part of its [`Taste`] that no app can tell by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SongHistory {
+    pub song: RecordingUid,
+    pub plays: u32,
+    pub last: UnixMs,
+    /// [`Taste::fond`], now.
+    pub fond: u32,
+    /// [`Taste::skips`].
+    pub skips: u32,
+}
+
 /// A track a random mix may pick (`Store::mix_candidates`): raw ids, its keys and taste.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MixCandidate {
@@ -159,6 +171,46 @@ impl Store {
     pub async fn radio_candidates(&self, user: Id<User>, artists: &[Id<Artist>]) -> Result<Vec<MixCandidate>> {
         let ids: Vec<i64> = artists.iter().map(|a| a.raw()).collect();
         self.songs_to_pick(user, Years::default(), None, Some(&ids)).await
+    }
+
+    /// Every song `user` heard: for an app to sort and to shuffle by.
+    pub async fn plays_by_song(&self, user: Id<User>) -> Result<Vec<SongHistory>> {
+        let binds = TasteBinds::at(crate::now());
+        let rows: Vec<(String, i64, i64, i64, i64)> = sqlx::query_as(
+            "WITH keyed AS MATERIALIZED (
+                 SELECT messy_key, count(*) AS plays, max(listened_at) AS last,
+                        sum(?4 >> min(30, max(0, ?5 - listened_at) / ?6)) AS fond
+                 FROM listen WHERE user_id = ?1 GROUP BY messy_key),
+               skipped AS MATERIALIZED (
+                 SELECT recording_id, count(*) AS n FROM play
+                 WHERE user_id = ?1 AND started_at >= ?2 AND ended = 'skipped' AND heard_ms < ?3 GROUP BY recording_id)
+             SELECT c.uuid, sum(l.plays), max(l.last), sum(l.fond), ifnull(s.n, 0)
+             FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key
+             JOIN recording c ON c.id = k.recording_id AND c.hidden = 0
+             LEFT JOIN skipped s ON s.recording_id = c.id
+             GROUP BY c.id",
+        )
+        .bind(user.raw())
+        .bind(binds.window_start)
+        .bind(binds.early_ms)
+        .bind(binds.fading.0)
+        .bind(binds.fading.1)
+        .bind(binds.fading.2)
+        .fetch_all(self.reader())
+        .await?;
+        let count = |v: i64| u32::try_from(v).unwrap_or(u32::MAX);
+        rows.into_iter()
+            .map(|(uuid, plays, last, fond, skips)| {
+                let song = crate::browse::uid_of("recording", uuid)?;
+                Ok(SongHistory {
+                    song,
+                    plays: count(plays),
+                    last: UnixMs(last),
+                    fond: count(fond),
+                    skips: count(skips),
+                })
+            })
+            .collect()
     }
 
     async fn songs_to_pick(

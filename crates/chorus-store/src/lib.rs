@@ -238,7 +238,7 @@ pub use smart::{Asked, SmartPlaylist};
 pub use spare::{SpareFile, SpareFolder, Spares};
 pub use suggestion::{Met, Suggestion, SuggestionKind};
 pub use sync::{ChangeEntry, SyncWindow, Waiting};
-pub use taste::{MixCandidate, Years, one_each, one_of_each};
+pub use taste::{MixCandidate, SongHistory, Years, one_each, one_of_each};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
 pub use versions::{RelatedHere, VersionHere};

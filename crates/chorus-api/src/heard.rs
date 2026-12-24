@@ -168,7 +168,7 @@ pub async fn heard_artists(
     Ok(Json(rows.iter().map(|h| heard_artist(&state, &urls, h)).collect()))
 }
 
-/// How often the user played each song they played: for sorting a list an app has already.
+/// How often, when last and how much of late the user played each song: for sorting and shuffling in an app.
 #[utoipa::path(get, path = "/api/listens/counts", tag = "scrobbles", operation_id = "play_counts",
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = [SongPlays]), (status = 403, body = ErrorBody)))]
@@ -177,7 +177,14 @@ pub async fn play_counts(
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<SongPlays>>, ApiError> {
     let rows = state.svc().per_user().plays_by_song(auth.principal.user().id).await.map_err(|e| store_err(&e))?;
-    Ok(Json(rows.into_iter().map(|(recording, plays)| SongPlays { recording, plays }).collect()))
+    let told = rows.into_iter().map(|h| SongPlays {
+        recording: h.song,
+        plays: h.plays,
+        last_at: Some(h.last),
+        lately: h.fond,
+        skips: h.skips,
+    });
+    Ok(Json(told.collect()))
 }
 
 /// How often the user played this song, first and last.

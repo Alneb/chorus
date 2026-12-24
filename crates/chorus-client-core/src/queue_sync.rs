@@ -81,18 +81,6 @@ pub fn drawn(queue: &Queue, op: &QueueOp) -> Vec<TrackUid> {
     }
 }
 
-/// The songs of kept edits, when one of them may draw an order.
-pub fn drawn_again(base: &Queue, ops: &[QueueOp]) -> Vec<TrackUid> {
-    if base.shuffle().is_none() && !ops.iter().any(|op| matches!(op, QueueOp::SetShuffle { shuffle: Some(_), .. })) {
-        return Vec::new();
-    }
-    let played = ops.iter().filter_map(|op| match op {
-        QueueOp::PlayContext { tracks, .. } | QueueOp::Replace { tracks, .. } => Some(tracks),
-        _ => None,
-    });
-    base.tracks().chain(played.flatten().copied()).collect()
-}
-
 /// How entry ids moved in a re-derivation, and the intents that no longer fit.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Remap {
@@ -126,9 +114,9 @@ impl QueueSync {
 
     /// Edits kept from before a restart, replayed on their `base` (those that no longer fit
     /// are dropped and returned). `known`: of the songs in them.
-    pub fn restore(base: Queue, ops: Vec<QueueOp>, known: Known) -> (Self, Vec<(QueueOp, QueueError)>) {
+    pub fn restore(base: Queue, ops: Vec<QueueOp>, known: Arc<Known>) -> (Self, Vec<(QueueOp, QueueError)>) {
         let mut qs = Self::new(base);
-        qs.know(known);
+        qs.known = known;
         let dropped = ops.into_iter().filter_map(|op| qs.edit(op.clone()).err().map(|e| (op, e))).collect();
         qs.mark_late();
         // The app may have ended just before the answer.
@@ -136,9 +124,9 @@ impl QueueSync {
         (qs, dropped)
     }
 
-    /// The server queue the pending intents were made on, and the intents in order.
-    pub fn kept(&self) -> (&Queue, Vec<QueueOp>) {
-        (&self.base, self.pending.iter().map(|i| i.op.clone()).collect())
+    /// The server queue the pending intents were made on, the intents in order, and what they know of the songs.
+    pub fn kept(&self) -> (&Queue, Vec<QueueOp>, &Arc<Known>) {
+        (&self.base, self.pending.iter().map(|i| i.op.clone()).collect(), &self.known)
     }
 
     pub const fn revision(&self) -> u64 {
@@ -154,9 +142,10 @@ impl QueueSync {
         self.pending.len()
     }
 
-    /// What the next edits know of the songs ([`drawn`]).
+    /// What the next edits know of the songs ([`drawn`]). While others wait, what those know is kept beside it.
     pub fn know(&mut self, known: Known) {
-        self.known = Arc::new(known);
+        let waits = !self.pending.is_empty();
+        self.known = Arc::new(if waits { self.known.and(known) } else { known });
     }
 
     /// Apply an edit locally and keep it as an intent. Refused (and forgotten) if it doesn't fit.
@@ -379,12 +368,12 @@ mod tests {
         let r0 = s.revision();
         s.edit(QueueOp::Append { tracks: t(&[1, 2]) }).unwrap();
         assert!(s.revision() > r0);
-        let (base, ops) = s.kept();
+        let (base, ops, _) = s.kept();
         let mut ops = ops;
         let id = |n: u64| serde_json::from_value::<EntryId>(serde_json::json!(n)).unwrap();
         ops.push(QueueOp::Remove { entries: vec![id(0)] });
         ops.push(QueueOp::Jump { entry: id(99) });
-        let (restored, dropped) = QueueSync::restore(base.clone(), ops, Known::default());
+        let (restored, dropped) = QueueSync::restore(base.clone(), ops, Arc::default());
         assert_eq!(restored.pending(), 2, "the append and the remove of its first entry");
         assert_eq!(restored.local().entries().len(), 1);
         assert_eq!(dropped.len(), 1, "the jump to an entry that never was");
@@ -396,7 +385,7 @@ mod tests {
     fn late_intents_do_not_replace_a_queue_that_moved_on() {
         let base = server(&[QueueOp::Append { tracks: t(&[1, 2]) }]);
         let ops = vec![QueueOp::Append { tracks: t(&[7]) }, QueueOp::Replace { tracks: t(&[10]), start: 0 }];
-        let (mut s, _) = QueueSync::restore(base.clone(), ops.clone(), Known::default());
+        let (mut s, _) = QueueSync::restore(base.clone(), ops.clone(), Arc::default());
         assert_eq!(s.forget_late(&base), 0, "nobody else changed it");
         let moved =
             server(&[QueueOp::Append { tracks: t(&[1, 2]) }, QueueOp::Replace { tracks: t(&[5, 6]), start: 0 }]);
@@ -581,11 +570,14 @@ mod tests {
         assert!(order.windows(2).all(|w| w[0] > 4 || w[1] > 4), "{order:?}");
         assert_eq!(drawn(qs.local(), &shuffle).len(), 9, "the hidden one is asked about too");
 
-        qs.know(known(5));
+        // Something was marked meanwhile: neither a newer queue of the server nor a restart draws another order.
+        qs.edit(QueueOp::Advance { from: qs.local().current() }).unwrap();
+        let order = tracks(qs.local());
         qs.adopt(Queue::default());
         assert_eq!(tracks(qs.local()), order);
-        let (base, ops) = qs.kept();
-        let (again, dropped) = QueueSync::restore(base.clone(), ops, known(9));
-        assert_eq!((tracks(again.local()), dropped), (order, vec![]));
+        let (base, ops, kept) = qs.kept();
+        let (again, dropped) = QueueSync::restore(base.clone(), ops, kept.clone());
+        assert_eq!((again.local().current_track(), tracks(again.local())), (qs.local().current_track(), order));
+        assert!(dropped.is_empty(), "{dropped:?}");
     }
 }

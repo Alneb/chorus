@@ -32,6 +32,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 
 mod doc;
 mod genres;
+mod history;
 pub(crate) mod moved;
 mod offline;
 mod pending;
@@ -649,16 +650,23 @@ mod tests {
 
     #[tokio::test]
     async fn pending_queue_edits_are_kept_and_forgotten() {
-        use chorus_domain::queue::{Queue, QueueOp};
+        use chorus_domain::queue::{Facts, NoFacts, Queue, QueueOp, TrackFacts};
+        use chorus_domain::shuffle::Taste;
         let dir = tempfile::tempdir().unwrap();
         let m = open(dir.path()).await;
         assert_eq!(m.pending_queue().await.unwrap(), None);
-        let kept =
-            crate::player::PendingQueue { base: Queue::default(), ops: vec![QueueOp::Append { tracks: vec![n(4)] }] };
-        m.set_pending_queue(Some(&kept)).await.unwrap();
-        m.set_pending_queue(Some(&kept)).await.unwrap();
+        let facts = TrackFacts { taste: Taste { heard: 3, ..Taste::default() }, ..NoFacts.facts(n(4)) };
+        let known = std::sync::Arc::new([(n(4), facts)].into_iter().collect::<crate::taste::Known>());
+        let kept = crate::player::PendingQueue {
+            base: Queue::default(),
+            ops: vec![QueueOp::Append { tracks: vec![n(4)] }],
+            known,
+        };
+        m.set_pending_queue(Some(&kept), true).await.unwrap();
+        // What is known of the songs stays when only the edits are kept again.
+        m.set_pending_queue(Some(&kept), false).await.unwrap();
         assert_eq!(m.pending_queue().await.unwrap(), Some(kept));
-        m.set_pending_queue(None).await.unwrap();
+        m.set_pending_queue(None, true).await.unwrap();
         assert_eq!(m.pending_queue().await.unwrap(), None);
     }
 

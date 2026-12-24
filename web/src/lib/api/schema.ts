@@ -2729,7 +2729,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How often the user played each song they played: for sorting a list an app has already. */
+        /** How often, when last and how much of late the user played each song: for sorting and shuffling in an app. */
         get: operations["play_counts"];
         put?: never;
         post?: never;
@@ -9525,9 +9525,20 @@ export interface components {
         };
         /** @description How often the user played a song (`GET /api/listens/counts`). */
         SongPlays: {
+            last_at?: components["schemas"]["UnixMs"] | null;
+            /**
+             * Format: int32
+             * @description The plays, each counting half as much after 120 days, in parts of 1024: how much it is heard of late.
+             */
+            lately?: number;
             /** Format: int32 */
             plays: number;
             recording: components["schemas"]["RecordingUid"];
+            /**
+             * Format: int32
+             * @description How often it was skipped within its first 30 seconds in the last 90 days.
+             */
+            skips?: number;
         };
         /** @enum {string} */
         SongTie: "edit_of" | "remix_of" | "instrumental_of" | "a_cappella_of" | "karaoke_of" | "samples" | "dj_mix_of" | "mashup_of";

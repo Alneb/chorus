@@ -599,7 +599,7 @@ impl PendingStore for Kept {
         Box::pin(async move { k })
     }
 
-    fn save(&self, pending: Option<PendingQueue>) -> BoxFuture<'static, ()> {
+    fn save(&self, pending: Option<PendingQueue>, _known: bool) -> BoxFuture<'static, ()> {
         *self.0.lock().unwrap() = pending;
         Box::pin(async {})
     }

@@ -1,7 +1,7 @@
 //! Recently and most played albums and songs [G-116]: the user's listens, through the links that
 //! say which recording a text is. What all of them add up to is `listen_stats.rs`.
 
-use chorus_domain::id::{ArtistId, RecordingId, RecordingUid, UserId};
+use chorus_domain::id::{ArtistId, RecordingId, UserId};
 use chorus_domain::time::UnixMs;
 
 use crate::browse::{id_list, u32_of};
@@ -171,25 +171,6 @@ impl Store {
             first: UnixMs(first),
             last: UnixMs(last),
         }))
-    }
-
-    /// How often `user` played each song, by public id: for sorting lists the app has already.
-    pub async fn plays_by_song(&self, user: UserId) -> Result<Vec<(RecordingUid, u32)>> {
-        let user = user.raw();
-        sqlx::query!(
-            r#"WITH keyed AS MATERIALIZED (
-                   SELECT messy_key, count(*) AS plays FROM listen WHERE user_id = ?1 GROUP BY messy_key)
-               SELECT c.uuid AS "uuid!: String", sum(l.plays) AS "plays!: i64"
-               FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key
-               JOIN recording c ON c.id = k.recording_id AND c.hidden = 0
-               GROUP BY c.id"#,
-            user
-        )
-        .fetch_all(self.reader())
-        .await?
-        .into_iter()
-        .map(|r| Ok((crate::browse::uid_of("recording", r.uuid)?, u32_of(r.plays))))
-        .collect()
     }
 
     /// The artists the user played: everybody a song credits counts.

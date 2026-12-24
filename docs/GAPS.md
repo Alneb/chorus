@@ -93,7 +93,7 @@ receives fixes only, so entries about its screens are not planned.
 | G-091 | partial | M3 | C | Lines of lyrics cannot be selected and copied in the terminal app. | [TUI](design/TUI.md) |
 | G-113 | partial | M3 | C | The queue keeps songs added by the user apart from the playing album or playlist; some client views are not complete. | [CONNECT](design/CONNECT.md) |
 | G-133 | partial | M3 | C | The terminal app cannot edit the library or arrange playlists in folders. | [TUI](design/TUI.md) |
-| G-152 | partial | M3 | C | A shuffle made offline knows the artists, hearts, stars, ratings and hidden songs, but not the play history: Forgotten and Never played cannot tell songs apart there, and Favourites goes by the marks alone. | [SHUFFLE](design/SHUFFLE.md) |
+| G-152 | partial | M3 | C | A shuffle made offline knows the play history as the app last asked for it, up to twelve hours before its last sync, and not the skips of songs that were never counted as heard. | [SHUFFLE](design/SHUFFLE.md) |
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |

@@ -144,7 +144,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("playing_now", "what another client plays now is only known online"),
     ("heard_albums", "counted from the listens, which aren't mirrored"),
     ("heard_songs", "see heard_albums"),
-    ("play_counts", "see heard_albums"),
+    ("play_counts", "what the sync keeps for a shuffle made here"),
     ("song_played", "see heard_albums"),
     ("artist_played", "see heard_albums"),
     ("heard_artists", "see heard_albums"),

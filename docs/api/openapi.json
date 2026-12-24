@@ -11066,7 +11066,7 @@
         "tags": [
           "scrobbles"
         ],
-        "summary": "How often the user played each song they played: for sorting a list an app has already.",
+        "summary": "How often, when last and how much of late the user played each song: for sorting and shuffling in an app.",
         "operationId": "play_counts",
         "responses": {
           "200": {
@@ -34974,6 +34974,23 @@
           "plays"
         ],
         "properties": {
+          "last_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "When last. Absent from servers before 0.0.23."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lately": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The plays, each counting half as much after 120 days, in parts of 1024: how much it is heard of late.",
+            "minimum": 0
+          },
           "plays": {
             "type": "integer",
             "format": "int32",
@@ -34981,6 +34998,12 @@
           },
           "recording": {
             "$ref": "#/components/schemas/RecordingUid"
+          },
+          "skips": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often it was skipped within its first 30 seconds in the last 90 days.",
+            "minimum": 0
           }
         }
       },

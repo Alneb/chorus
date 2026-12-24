@@ -133,7 +133,8 @@ const LAST: f64 = 1e-6;
 const DAY_MS: u64 = 86_400_000;
 
 /// A song's taste, as the weighted shuffle reads it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Taste {
     pub loved: bool,
     pub hated: bool,

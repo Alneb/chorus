@@ -1,5 +1,7 @@
 //! What a shuffle needs to know of a queue's songs, and the order drawn from it (docs/design/SHUFFLE.md).
 
+use serde::{Deserialize, Serialize};
+
 use super::{Entry, Now, Queue, ShuffleOrder, to_u32};
 use crate::id::{ArtistUid, ReleaseGroupUid, TrackUid};
 use crate::shuffle::{self, Algorithm, Seed, Weight};
@@ -7,7 +9,7 @@ use crate::shuffle::{self, Algorithm, Seed, Weight};
 /// What a shuffle needs to know of a track (artists and albums to spread, taste to weigh). The
 /// server supplies it from the library and the user's marks ([`Queue::apply_with`]); without it
 /// ([`NoFacts`]) every track is its own artist and album, of neutral weight.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrackFacts {
     pub artist: Option<ArtistUid>,
     pub album: Option<ReleaseGroupUid>,
