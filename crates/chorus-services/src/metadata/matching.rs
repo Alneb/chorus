@@ -382,7 +382,8 @@ impl Metadata {
         Ok(())
     }
 
-    /// Records of linked artists and albums not fetched yet: an artist's names, kind, aliases and
+    /// Records of linked artists and albums that told them nothing yet (one kept since before the link needs no
+    /// request): an artist's names, kind, aliases and
     /// bands; the pages about either.
     async fn fetch_linked(
         &self,
@@ -393,7 +394,7 @@ impl Metadata {
         if report.stopped.is_some() || !self.source(source)?.can().kinds.contains(&kind) {
             return Ok(());
         }
-        for reference in self.store.links_without_record(source, kind, limit).await? {
+        for reference in self.store.links_unheard(source, kind, limit).await? {
             let record = match self.record(&reference).await {
                 Ok(r) => r,
                 Err(e) if e.is_passing() => {
