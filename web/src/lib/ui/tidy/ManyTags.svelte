@@ -62,7 +62,10 @@
         {#if apart}
           <p>What the files say now. Change what is wrong, or paste a list down a column; an empty cell takes the tag out of the file.</p>
           <Load load={() => read(first, others)} waiting="Reading the files…">
-            {#snippet children(files)}<EachTags {files} tags={COLUMNS} typed={cells} onedit={(now) => { each = now; }} />{/snippet}
+            {#snippet children(files)}
+              {#if files.length > tagging.songs.length}<p>These are {count(files.length, "file")}: some songs have more than one.</p>{/if}
+              <EachTags {files} tags={COLUMNS} typed={cells} onedit={(now) => { each = now; }} />
+            {/snippet}
           </Load>
         {:else}
         <p>What you leave empty stays as it is in each file. This changes the files; an album’s or artist’s name in chorus is corrected on its own page.</p>
@@ -91,6 +94,7 @@
   .segments {
     width: fit-content;
     max-width: 100%;
+    margin-block: 4px 14px;
   }
   summary {
     cursor: pointer;

@@ -11,6 +11,9 @@
 
   const HEADS: Partial<Record<Tag, string>> = { disc_number: "Disc", track_number: "No." };
   const name = (f: File): string => f.path.slice(f.path.lastIndexOf("/") + 1);
+  const folder = (f: File | undefined): string => f?.path.slice(0, f.path.lastIndexOf("/")) ?? "";
+  /** Of files in several folders each folder is named once: their names are often the same. */
+  const apart = $derived(new Set(files.map(folder)).size > 1);
   let table: HTMLTableElement | undefined = $state();
 
   $effect(() => {
@@ -46,12 +49,11 @@
 
   /** 1, 2, 3… down the files, from 1 again in each folder. */
   function number(): void {
-    let folder: string | undefined;
+    let last: string | undefined;
     let n = 0;
     for (const f of files) {
-      const its = f.path.slice(0, f.path.lastIndexOf("/") + 1);
-      n = its === folder ? n + 1 : 1;
-      folder = its;
+      n = folder(f) === last ? n + 1 : 1;
+      last = folder(f);
       if (!shut(f)) typed.set(cell(f.file, "track_number"), String(n));
     }
   }
@@ -62,6 +64,7 @@
     <thead><tr><th scope="col">File</th>{#each tags as t (t)}<th scope="col">{HEADS[t] ?? words(t)}</th>{/each}</tr></thead>
     <tbody>
       {#each files as f, i (f.file)}
+        {#if apart && (i === 0 || folder(f) !== folder(files[i - 1]))}<tr><th class="folder" scope="rowgroup" colspan={tags.length + 1}><span>{folder(f)}</span></th></tr>{/if}
         <tr>
           <th scope="row"><span title={f.path}>{name(f)}</span>{#if shut(f)}<small>{f.note}</small>{/if}</th>
           {#each tags as t (t)}
@@ -102,6 +105,16 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-weight: 400;
+  }
+  tbody .folder {
+    max-width: none;
+    overflow: visible;
+    padding-top: 10px;
+    color: var(--ink-soft);
+  }
+  .folder span {
+    position: sticky;
+    left: 4px;
   }
   small {
     display: block;
