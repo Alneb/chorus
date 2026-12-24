@@ -95,7 +95,7 @@ impl Store {
         let ids: Vec<i64> = found.iter().map(|(id, _)| *id).collect();
         let mut rows = self.track_rows(&ids).await?;
         let hits = found.into_iter().filter_map(|(id, line)| {
-            let at = rows.iter().position(|r| r.id == id)?;
+            let at = rows.iter().position(|r| r.id.raw() == id)?;
             Some(LyricsHit { track: rows.swap_remove(at), line })
         });
         Ok(hits.collect())
