@@ -55,6 +55,11 @@ itself be served under a base path, so its apps accept one.
 playlists, in what was played, and on an artist's or album's own page. A random list is dealt like a deck of cards: a
 device gets pages without repeats, and the deck is forgotten after ten quiet minutes.
 
+**Songs of the streaming services** follow the library's in a search for songs, by the same rules as in
+[Subsonic's searches](SUBSONIC.md#songs-of-the-streaming-services): on the first page while it has room, 20 at most, and
+only for a device with the `stream` scope. A search narrowed to favourites, a genre, a year or an album stays in the
+library. See [their ids](#ids-of-songs-that-only-stream).
+
 **Audio.** The original is sent when the app lists its format and the bit rate fits. Otherwise chorus makes Opus or MP3,
 whichever is nearer to what the app named; a request for AAC gets MP3. HLS is MP3 in pieces of ten seconds, cut
 out of one conversion while it is made, so a jump waits only until the conversion got there. An MP3 that is sent as it
@@ -70,6 +75,30 @@ It is also given a queue, by Jellyfin's `Play` message with `PlayNow`.
 **The app's queue** is read from `NowPlayingQueue` in the playback reports. Jellyfin's own apps send all of it and mark
 the song by `PlaylistItemId`; Finamp sends only what comes after the song, and only when it reports its queue.
 
+## Ids of songs that only stream
+
+A song that was only shown has no row in the library, but Jellyfin's apps expect a uuid. chorus makes one from the
+stream: 2 bits for the service, 66 for the song's name there and 54 for a check under the server's key.
+
+- **The same stream always has the same id.** It is a uuid of version 8, and the library's own ids are version 7, so the
+  two never meet. Nothing is stored for it.
+- **It can be read back** for YouTube Music, YouTube and SoundCloud, also after a restart: a song in an app's old queue
+  plays, whether it was used before or not.
+- **Bandcamp names a song by its page,** which is too long. The id holds a hash of it, looked for among the songs shown
+  lately and those that are in the library. After a restart, a Bandcamp song that nobody used is not found.
+- **Only this server can make one.** Pictures need no credential, and an id somebody made up must not tell what people
+  search for here. With a new server key, the ids that apps kept name nothing.
+- **It stays valid** beside the row's own id. An app that asks with it gets the item under it, so an app that restores
+  its queue finds its songs. Lists name the song by its row's id, so an app may take the two for two songs.
+
+| Request | A song that was only shown |
+|---|---|
+| Item details, `Items?ids=`, its picture | As the search showed it, which the server remembers for a day and until it restarts. No row |
+| Lyrics, removing a love | Not found. No row |
+| `Similar` | An empty list. No row |
+| `PlaybackInfo`, every kind of audio and download, a love, a playlist, a playback report, `InstantMix` | It gets its row first. If nobody remembers the song, its service is asked for it |
+| The rest of `NowPlayingQueue` in a report | It gets its row if the server remembers it; else it is left out, since reports come every few seconds |
+
 ## Not supported
 
 - Deleting songs or changing the library. Playlists can be deleted.
@@ -78,5 +107,6 @@ the song by `PlaylistItemId`; Finamp sends only what comes after the song, and o
 
 ## Limitations
 
-- Searches give nothing from the streaming services [G-179].
+- Searches give songs of the streaming services, but not their albums and artists [G-179].
+- Songs of the streaming services have not been tried with Finamp itself [G-179].
 - Remote control and moving the queue have not been tested with Finamp itself [G-461].

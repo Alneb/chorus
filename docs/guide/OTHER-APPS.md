@@ -54,8 +54,7 @@ it.
 What is different from chorus's own apps:
 
 - **Streamed songs** appear in searches of your library, loves, playlists and on an artist's or album's page. The full
-  lists show files only. In OpenSubsonic apps, songs of the streaming services follow your own in a search and play
-  like them. Jellyfin apps search your library only.
+  lists show files only. Songs of the streaming services follow your own in a search and play like them.
 - **Data.** chorus can't tell which network an OpenSubsonic app is on, and sends the quality chosen for mobile data. To
   change it for an app, choose **Sound quality…** in its menu under **Settings → Apps & passwords**.
 - **The library.** These apps can't delete songs, correct the library or manage the server.
@@ -81,6 +80,7 @@ Apps that only report what you play elsewhere are described in
 [OpenSubsonic](../design/SUBSONIC.md) and [Jellyfin](../design/JELLYFIN.md) list what each API supports.
 
 ## Limitations
-- OpenSubsonic: searches find songs of the streaming services, but not their albums and artists [G-179]. There are no
-  public shares [G-031], no jukebox [G-122], no radio stations [G-123] and no podcasts [G-124].
-- Jellyfin: no search in the streaming services [G-179]. Moving the queue has not been tried with Finamp itself yet [G-461].
+- Searches find songs of the streaming services, but not their albums and artists [G-179].
+- OpenSubsonic: there are no public shares [G-031], no jukebox [G-122], no radio stations [G-123] and no podcasts
+  [G-124].
+- Jellyfin: songs of the streaming services have not been tried with Finamp itself yet [G-179]. Moving the queue has not been tried with Finamp itself yet [G-461].

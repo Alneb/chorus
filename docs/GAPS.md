@@ -57,7 +57,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. A saved album's songs are told apart by its whole track list; a single song of an album that is played or listed by name is not. | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | done | M8 | B | A public test set of 52 songs checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |
-| G-179 | partial | M8 | B | Subsonic's searches return songs of the streaming providers, but no albums or artists; the Jellyfin API's search returns nothing from them. | [SUBSONIC](design/SUBSONIC.md) |
+| G-179 | partial | M8 | B | The searches of the Subsonic and Jellyfin APIs return songs of the streaming providers, but no albums or artists. | [SUBSONIC](design/SUBSONIC.md) |
 | G-180 | done | M8 | B | ListenBrainz's weekly playlists come as soon as they are turned on. Its Weekly Exploration stands in when its recommendations don't answer. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | partial | M9 | B | Related artists come from MusicBrainz, ListenBrainz and the catalogue's shared credits; YouTube Music and Last.fm are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-183 | done | M9 | B | Mixes and suggestions learn from skips and from what the radio learned. The radio and the songs to try have a control between familiar and new. | [TASTE-MODEL](design/TASTE-MODEL.md) |
