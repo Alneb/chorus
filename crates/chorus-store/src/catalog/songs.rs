@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use chorus_domain::catalog::{CreditRole, FactSource, HiddenRows};
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup, Track};
 use chorus_domain::id::{Id, Uid};
+use chorus_domain::key::NameKey;
 use chorus_domain::title::RecordingVersion;
 
 use super::{CreditPartRow, opt_wire, raw_ids, take_in_order, u64_of, wire};
@@ -58,8 +59,26 @@ pub struct RoleRow {
     pub name: String,
     pub role: CreditRole,
     pub credited_as: Option<String>,
+    /// What more is known of it: instruments, "lead vocals", "additional".
+    pub what: Vec<String>,
     pub source: FactSource,
 }
+
+/// A person is named once for what they did, by the first who says it (the files before MusicBrainz), with what another
+/// source knows beside it.
+fn add_role(known: &mut Vec<RoleRow>, role: RoleRow) {
+    let name = NameKey::artist(&role.name);
+    let same =
+        |k: &&mut RoleRow| k.role == role.role && (k.artist_uid == role.artist_uid || NameKey::artist(&k.name) == name);
+    match known.iter_mut().find(same) {
+        Some(k) if k.what.is_empty() => k.what = role.what,
+        Some(_) => {}
+        None => known.push(role),
+    }
+}
+
+/// Recording, artist, name, role, credited as, source, what more.
+type StoredRole = (i64, String, String, String, Option<String>, String, Option<String>);
 
 impl Store {
     /// A recording with its appearances (editions the read shows) and roles.
@@ -152,32 +171,34 @@ impl Store {
     /// Who did what on these recordings (a JSON list of row ids), by row id.
     async fn roles_of(&self, shown: &str, all: bool) -> Result<HashMap<i64, Vec<RoleRow>>> {
         let mut roles: HashMap<i64, Vec<RoleRow>> = HashMap::new();
-        for x in sqlx::query!(
-            r#"SELECT cr.recording_id AS "rec!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
-                      cr.role AS "role!: String", cr.credited_as, cr.source AS "source!: String"
-               FROM credit_role cr
-               JOIN artist a ON a.id = cr.artist_id
-               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
-               WHERE cr.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR a.hidden = 0)
-               ORDER BY cr.recording_id, cr.role, al.sort_key, cr.id"#,
-            shown,
-            all
+        let rows: Vec<StoredRole> = sqlx::query_as(
+            "SELECT cr.recording_id, a.uuid, al.text, cr.role, cr.credited_as, cr.source, cr.attributes ->> '$.what'
+             FROM credit_role cr
+             JOIN artist a ON a.id = cr.artist_id
+             JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
+             WHERE cr.recording_id IN (SELECT value FROM json_each(?1)) AND (?2 OR a.hidden = 0)
+             ORDER BY cr.recording_id, cr.role, al.sort_key, cr.source = 'musicbrainz', cr.id",
         )
+        .bind(shown)
+        .bind(all)
         .fetch_all(self.reader())
-        .await?
-        {
+        .await?;
+        for (recording, uid, name, role, credited_as, source, what) in rows {
             let role = RoleRow {
-                artist_uid: uid_of("artist", x.uid)?,
-                name: x.name,
-                role: wire("credit_role", "role", x.role, CreditRole::parse)?,
-                credited_as: x.credited_as,
-                source: wire("credit_role", "source", x.source, FactSource::parse)?,
+                artist_uid: uid_of("artist", uid)?,
+                name,
+                role: wire("credit_role", "role", role, CreditRole::parse)?,
+                credited_as,
+                what: what.as_deref().and_then(|w| serde_json::from_str(w).ok()).unwrap_or_default(),
+                source: wire("credit_role", "source", source, FactSource::parse)?,
             };
-            // Every file of a song names its composer: once is enough.
-            let known = roles.entry(x.rec).or_default();
-            if !known.contains(&role) {
-                known.push(role);
-            }
+            add_role(roles.entry(recording).or_default(), role);
+        }
+        // Who made the music or the words needn't be named as a writer as well.
+        for of_song in roles.values_mut() {
+            let made = |r: &RoleRow| matches!(r.role, CreditRole::Composer | CreditRole::Lyricist);
+            let makers: Vec<NameKey> = of_song.iter().filter(|r| made(r)).map(|r| NameKey::artist(&r.name)).collect();
+            of_song.retain(|r| r.role != CreditRole::Writer || !makers.contains(&NameKey::artist(&r.name)));
         }
         Ok(roles)
     }

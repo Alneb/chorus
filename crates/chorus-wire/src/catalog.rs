@@ -196,6 +196,9 @@ pub struct RoleDto {
     pub name: String,
     pub role: CreditRole,
     pub credited_as: Option<String>,
+    /// What more is known of it: instruments, "lead vocals", "additional".
+    #[serde(default)]
+    pub what: Vec<String>,
     pub source: FactSource,
 }
 

@@ -117,7 +117,7 @@ pub const MIRROR_SHAPES: MirrorShapes = MirrorShapes {
     albums: 0xda18_266e,
     editions: 0x72bc_040a,
     artists: 0x39dc_381d,
-    recordings: 0xa71e_8b8e,
+    recordings: 0xcffe_9726,
     copies: 0x48c6_3101,
     own: 0x0248_dac8,
     ..SHAPES_OF_0_0_14

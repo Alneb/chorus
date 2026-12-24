@@ -129,7 +129,8 @@ impl Store {
             .collect())
     }
 
-    /// Artists without a picture that `source` wasn't asked about lately ([`face_key`]), the most played first.
+    /// Artists without a picture that `source` wasn't asked about lately ([`face_key`]), the most played first. Nobody
+    /// who only wrote or produced a song: a name alone finds too many.
     pub async fn faceless_artists(&self, source: Source, limit: u32) -> Result<Vec<FacelessArtist>> {
         let rows: Vec<(i64, String, String)> = sqlx::query_as(
             "SELECT f.id, f.name,
@@ -146,6 +147,7 @@ impl Store {
                            WHERE p.artist_id = a.id) AS plays
                    FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1
                    WHERE a.hidden = 0 AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)
+                     AND EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.artist_id = a.id)
                      AND NOT EXISTS (SELECT 1 FROM lookup_cache c WHERE c.source = ?1 AND c.query_key = 'face:' || a.id
                                      AND c.outcome = 'not_found' AND c.check_again_at > ?2)
                    ORDER BY plays DESC, a.id DESC LIMIT ?3) f

@@ -1,7 +1,8 @@
 //! What MusicBrainz's relations say, in the words the store keeps them by: artists of artists, recordings of
-//! recordings, and the works a recording performs.
+//! recordings, the works a recording performs, and who played, produced and wrote it.
 
-use chorus_metadata::relations::{ArtistTie, Performance, RecordingTie, Relations};
+use chorus_domain::catalog::CreditRole;
+use chorus_metadata::relations::{ArtistTie, Credited, Performance, RecordingTie, Relations};
 
 use super::document::{Recording, Relation};
 
@@ -84,10 +85,64 @@ pub(super) fn artist_ties(relations: Vec<Relation>) -> Vec<ArtistTie> {
     relations.into_iter().filter_map(one).collect()
 }
 
+/// What an artist did on a recording or a work: MusicBrainz's word, our role, and what the role leaves out. Others are no
+/// credit of the music (a video's director, whom it samples).
+const ROLES: [(&str, CreditRole, &str); 27] = [
+    ("composer", CreditRole::Composer, ""),
+    ("lyricist", CreditRole::Lyricist, ""),
+    ("writer", CreditRole::Writer, ""),
+    ("librettist", CreditRole::Librettist, ""),
+    ("arranger", CreditRole::Arranger, ""),
+    ("instrument arranger", CreditRole::Arranger, ""),
+    ("vocal arranger", CreditRole::Arranger, ""),
+    ("orchestrator", CreditRole::Orchestrator, ""),
+    ("producer", CreditRole::Producer, ""),
+    ("engineer", CreditRole::Engineer, ""),
+    ("recording", CreditRole::Engineer, "recording"),
+    ("sound", CreditRole::Engineer, "sound"),
+    ("audio", CreditRole::Engineer, "audio"),
+    ("balance", CreditRole::Engineer, "balance"),
+    ("editor", CreditRole::Engineer, "editing"),
+    ("programming", CreditRole::Engineer, "programming"),
+    ("mix", CreditRole::Mixer, ""),
+    ("mastering", CreditRole::Mastering, ""),
+    ("remixer", CreditRole::Remixer, ""),
+    ("conductor", CreditRole::Conductor, ""),
+    ("performer", CreditRole::Performer, ""),
+    ("instrument", CreditRole::Performer, ""),
+    ("vocal", CreditRole::Performer, "vocals"),
+    ("concertmaster", CreditRole::Performer, "concertmaster"),
+    ("performing orchestra", CreditRole::Orchestra, ""),
+    ("mix-DJ", CreditRole::DjMixer, ""),
+    ("compiler", CreditRole::Compiler, ""),
+];
+
+/// Who took part, by one relation of the recording or of a work it performs.
+fn credited(recording: &str, r: &Relation) -> Option<Credited> {
+    let artist = r.artist.as_ref()?;
+    let (_, role, word) = ROLES.iter().find(|(theirs, ..)| *theirs == r.kind)?;
+    // "task" only announces a text that isn't among the attributes.
+    let mut what: Vec<String> = r.attributes.iter().filter(|a| *a != "task").cloned().collect();
+    // "lead vocals" says "vocals" already.
+    if !word.is_empty() && !what.iter().any(|w| w.contains(word)) {
+        what.push((*word).to_owned());
+    }
+    let credited_as = r.credited_as.as_deref().map(str::trim).filter(|n| !n.is_empty() && *n != artist.name);
+    Some(Credited {
+        recording: recording.to_owned(),
+        artist: artist.id.clone(),
+        name: artist.name.clone(),
+        credited_as: credited_as.map(str::to_owned),
+        role: *role,
+        what,
+    })
+}
+
 /// What a recording's relations say, into `out`.
 pub(super) fn recording_ties(recording: Recording, out: &mut Relations) {
     let id = recording.id;
     for r in recording.relations {
+        out.credits.extend(credited(&id, &r));
         if let Some(other) = &r.recording
             && let Some((kind, outgoing)) = tie(&RECORDING_TIES, &r)
         {
@@ -96,6 +151,7 @@ pub(super) fn recording_ties(recording: Recording, out: &mut Relations) {
         } else if r.kind == "performance"
             && let Some(work) = r.work
         {
+            out.credits.extend(work.relations.iter().filter_map(|w| credited(&id, w)));
             let marked = |mark: &str| r.attributes.iter().any(|a| a == mark);
             let kind = if marked("medley") {
                 "medley"
