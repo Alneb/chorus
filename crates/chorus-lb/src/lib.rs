@@ -3,6 +3,7 @@
 //! * [`listenbrainz`]: the ListenBrainz API under `/1/`: `submit-listens` (`single`,
 //!   `playing_now`, `import`), `validate-token`, `user/{u}/playing-now`, `user/{u}/listens`.
 //!   Pano Scrobbler, Web Scrobbler and multi-scrobbler point their "custom ListenBrainz" at chorus.
+//! * `feedback`: loves and hates.
 //! * `charts`, `activity`: ListenBrainz's statistics of one's own listens, `stats/user/{u}/…`.
 //! * [`audioscrobbler`]: the Last.fm 2.0 scrobble API under `/2.0/` (`auth.getMobileSession`,
 //!   `track.scrobble`, `track.updateNowPlaying`) for clients that only speak Last.fm/GNU FM.
@@ -18,6 +19,7 @@
 mod activity;
 pub mod audioscrobbler;
 mod charts;
+mod feedback;
 pub mod listenbrainz;
 
 use std::sync::Arc;
@@ -49,6 +51,7 @@ pub fn router(state: Arc<LbState>) -> Router {
     listenbrainz::router()
         .merge(charts::router())
         .merge(activity::router())
+        .merge(feedback::router())
         .merge(audioscrobbler::router())
         .with_state(state)
 }
@@ -58,7 +61,7 @@ pub fn router(state: Arc<LbState>) -> Router {
 pub(crate) enum KeyRefusal {
     /// No such live key.
     Unknown,
-    /// A live key without the `scrobble` scope (a capture-only key, say).
+    /// A live key without the scope asked for (a capture-only key, say).
     NoScope,
     /// The lookup itself failed (logged).
     Internal,
@@ -66,8 +69,13 @@ pub(crate) enum KeyRefusal {
 
 /// The device behind a key, if it may scrobble.
 pub(crate) async fn scrobbler(state: &LbState, key: &str) -> Result<DeviceRow, KeyRefusal> {
+    device(state, key, Scope::Scrobble).await
+}
+
+/// The device behind a key, if the key has `scope`.
+pub(crate) async fn device(state: &LbState, key: &str, scope: Scope) -> Result<DeviceRow, KeyRefusal> {
     match state.svc().accounts().device_for_api_key(key).await {
-        Ok(Some(d)) if d.allows(Scope::Scrobble) => Ok(d),
+        Ok(Some(d)) if d.allows(scope) => Ok(d),
         Ok(Some(_)) => Err(KeyRefusal::NoScope),
         Ok(None) => Err(KeyRefusal::Unknown),
         Err(e) => {

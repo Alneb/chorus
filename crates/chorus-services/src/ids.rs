@@ -3,9 +3,9 @@
 
 use std::collections::HashMap;
 
-use chorus_domain::entity::Artist;
+use chorus_domain::entity::{Artist, Recording, ReleaseGroup};
 use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseId, Uid};
-use chorus_store::{AlbumIds, HasUid, Named, Resolved, SongIds};
+use chorus_store::{AlbumIds, AlbumOfMbid, ArtistOfMbid, HasUid, Named, Resolved, SongIds};
 use uuid::Uuid;
 
 use crate::error::Result;
@@ -23,6 +23,10 @@ impl Ids<'_> {
         fn song_ids(songs: &[RecordingId]) -> HashMap<RecordingId, SongIds>;
         fn album_ids(albums: &[ReleaseId]) -> HashMap<ReleaseId, AlbumIds>;
         fn artist_ids(artists: &[ArtistId]) -> HashMap<ArtistId, Mbid<Artist>>;
+        /// And the other way round: what the library has of them.
+        fn recordings_by_mbid(ids: &[Mbid<Recording>]) -> HashMap<Mbid<Recording>, RecordingId>;
+        fn artists_by_mbid(ids: &[Mbid<Artist>]) -> HashMap<Mbid<Artist>, ArtistOfMbid>;
+        fn albums_by_mbid(ids: &[Mbid<ReleaseGroup>]) -> HashMap<Mbid<ReleaseGroup>, AlbumOfMbid>;
     }
 
     /// Where `uid` leads: its own row, a merge survivor, or unknown.

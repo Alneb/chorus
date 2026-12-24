@@ -23,7 +23,7 @@ use chorus_domain::stream_match::{
     text_key,
 };
 use chorus_domain::title::{RecordingVersion, Title};
-use chorus_store::{RecordingFacts, Relinked, ReviewLink, TextProgress, UnlinkedGroup};
+use chorus_store::{RecordingFacts, Relinked, ReviewLink, StoredLink, TextProgress, UnlinkedGroup};
 use tracing::info;
 
 use super::{ScrobbleError, Scrobbles, likes, resolve};
@@ -151,6 +151,20 @@ impl Scrobbles {
         let known = self.store.mb_cached(&link.key).await?;
         let names = self.names_for(&link.text, known.as_ref()).await?;
         Ok(plainly_the_same(&link.text, song, &names))
+    }
+
+    /// The song a text means to `user`: the one their listens of it are linked to, else the one the library
+    /// is sure of. Nothing is kept.
+    pub async fn song_named(&self, user: UserId, text: &ListenText) -> Result<Option<RecordingId>, ScrobbleError> {
+        if let Some(link) = self.store.link_of(user, &text.key()).await? {
+            return Ok(Some(link.recording));
+        }
+        Ok(resolve::find(&self.store, text).await?.map(|l| l.found.target))
+    }
+
+    /// What `user`'s listens of a text are linked to, and how.
+    pub async fn link_of(&self, user: UserId, key: &MessyKey) -> Result<Option<StoredLink>, ScrobbleError> {
+        Ok(self.store.link_of(user, key).await?)
     }
 
     /// A person links `key` to `recording`. `None` when the user has nothing with that key.

@@ -27,16 +27,16 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use chorus_domain::entity::{Artist, Recording, Release};
 use chorus_domain::id::{Isrc, Mbid, RecordingId};
-use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::listen::{ListenOrigin, ListenText, MessyKey, NewListen};
+use chorus_domain::scope::Scope;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::model::{DeviceRow, ListenRange, SongIds, StoredListen};
-use chorus_services::scrobble::{NowPlaying, now};
+use chorus_services::scrobble::{NowPlaying, ScrobbleError, now};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tracing::warn;
 
-use crate::{KeyRefusal, LbState, MAX_FUTURE_MS, from_secs, scrobbler, to_secs};
+use crate::{KeyRefusal, LbState, MAX_FUTURE_MS, device, from_secs, to_secs};
 
 /// LB's `MAX_LISTENS_PER_REQUEST`.
 pub const MAX_LISTENS_PER_REQUEST: usize = 1_000;
@@ -61,8 +61,6 @@ pub(crate) fn router() -> Router<Arc<LbState>> {
         .route("/1/user/{user}/playing-now", get(playing_now))
         .route("/1/user/{user}/listens", get(listens))
         .route("/1/user/{user}/listen-count", get(listen_count))
-        .route("/1/feedback/recording-feedback", post(feedback))
-        .route("/1/feedback/user/{user}/get-feedback", get(get_feedback))
         .route("/1/delete-listen", post(delete_listen))
         .route("/1/user/{user}/following", get(following))
         .route("/1/user/{user}/followers", get(followers))
@@ -83,7 +81,10 @@ impl LbError {
     fn unauthorized(message: impl Into<String>) -> Self {
         Self { status: StatusCode::UNAUTHORIZED, message: message.into() }
     }
-    fn not_found(user: &str) -> Self {
+    pub(crate) fn forbidden(message: impl Into<String>) -> Self {
+        Self { status: StatusCode::FORBIDDEN, message: message.into() }
+    }
+    pub(crate) fn not_found(user: &str) -> Self {
         Self { status: StatusCode::NOT_FOUND, message: format!("Cannot find user: {user}") }
     }
     /// What was asked for isn't there.
@@ -110,12 +111,20 @@ fn header_token(headers: &HeaderMap) -> Option<&str> {
 
 /// The calling device, or LB's 401.
 async fn authorised(state: &LbState, headers: &HeaderMap) -> Result<DeviceRow, LbError> {
+    authorised_for(state, headers, Scope::Scrobble).await
+}
+
+/// The calling device, whose key must have `scope`.
+async fn authorised_for(state: &LbState, headers: &HeaderMap, scope: Scope) -> Result<DeviceRow, LbError> {
     let Some(key) = header_token(headers) else {
         return Err(LbError::unauthorized("You need to provide an Authorization header."));
     };
-    match scrobbler(state, key).await {
+    match device(state, key, scope).await {
         Ok(d) => Ok(d),
         Err(KeyRefusal::Unknown) => Err(LbError::unauthorized("Invalid authorization token.")),
+        Err(KeyRefusal::NoScope) if scope != Scope::Scrobble => {
+            Err(LbError::forbidden(format!("This token may not do this (no `{}` scope).", scope.as_str())))
+        }
         Err(KeyRefusal::NoScope) => {
             Err(LbError::unauthorized("This token may not submit listens (no `scrobble` scope)."))
         }
@@ -290,7 +299,7 @@ fn with_additional_info(mut t: ListenText, info: &Map<String, Value>) -> ListenT
 
 /// An integer sent as a number or as a string of digits. Clients that divide milliseconds send
 /// fractions ("245.3" seconds, `1700000000.0`): the whole part is meant.
-fn integer(v: &Value) -> Option<i64> {
+pub(crate) fn integer(v: &Value) -> Option<i64> {
     let whole = |f: f64| format!("{:.0}", f.trunc()).parse().ok();
     match v {
         Value::Number(n) => n.as_i64().or_else(|| n.as_f64().and_then(whole)),
@@ -300,13 +309,13 @@ fn integer(v: &Value) -> Option<i64> {
 }
 
 /// A MessyKey spelled like an MSID (a UUID): the same 128 bits, hyphenated.
-fn msid(key: &MessyKey) -> String {
+pub(crate) fn msid(key: &MessyKey) -> String {
     let h = key.as_str();
     format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 
 /// The key an MSID chorus handed out stands for (the inverse of [`msid`]).
-fn key_of_msid(msid: &str) -> Option<MessyKey> {
+pub(crate) fn key_of_msid(msid: &str) -> Option<MessyKey> {
     MessyKey::from_stored(&msid.trim().replace('-', "").to_ascii_lowercase())
 }
 
@@ -334,20 +343,48 @@ async fn validate(
     .into_response())
 }
 
-/// The caller, who must be the `{user}` of the address (a key reads only its own user's history).
-pub(crate) struct Own(pub(crate) DeviceRow);
+/// Extractors of the caller, whose key has a scope. An `own` one must also be the `{user}` of the address: a
+/// key reads only its own user's things.
+macro_rules! callers {
+    ($($(#[$m:meta])* $name:ident => $scope:ident, own: $own:literal;)*) => {$(
+        $(#[$m])*
+        pub(crate) struct $name(pub(crate) DeviceRow);
 
-impl FromRequestParts<Arc<LbState>> for Own {
-    type Rejection = LbError;
+        impl FromRequestParts<Arc<LbState>> for $name {
+            type Rejection = LbError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &Arc<LbState>) -> Result<Self, LbError> {
-        let named = RawPathParams::from_request_parts(parts, state).await;
-        let named = named.map_err(|_| LbError::bad("the address is not readable"))?;
-        let user = named.iter().find(|(name, _)| *name == "user").map(|(_, user)| user.to_owned());
-        let user = user.ok_or_else(|| LbError::bad("the address names no user"))?;
-        let d = authorised(state, &parts.headers).await?;
-        if d.user.name.eq_ignore_ascii_case(&user) { Ok(Self(d)) } else { Err(LbError::not_found(&user)) }
-    }
+            async fn from_request_parts(parts: &mut Parts, state: &Arc<LbState>) -> Result<Self, LbError> {
+                let caller = authorised_for(state, &parts.headers, Scope::$scope).await?;
+                if $own {
+                    let user = named_user(parts, state).await?;
+                    if !caller.user.name.eq_ignore_ascii_case(&user) {
+                        return Err(LbError::not_found(&user));
+                    }
+                }
+                Ok(Self(caller))
+            }
+        }
+    )*};
+}
+
+callers! {
+    /// The listens and loves of the caller.
+    Own => Scrobble, own: true;
+    /// The caller's playlists.
+    OwnPlaylists => Playlists, own: true;
+    /// What the library knows.
+    OwnLibrary => Library, own: true;
+    Scrobbler => Scrobble, own: false;
+    PlaylistsKey => Playlists, own: false;
+    LibraryKey => Library, own: false;
+}
+
+/// The `{user}` of the address.
+async fn named_user(parts: &mut Parts, state: &Arc<LbState>) -> Result<String, LbError> {
+    let named = RawPathParams::from_request_parts(parts, state).await;
+    let named = named.map_err(|_| LbError::bad("the address is not readable"))?;
+    let user = named.iter().find(|(name, _)| *name == "user").map(|(_, user)| user.to_owned());
+    user.ok_or_else(|| LbError::bad("the address names no user"))
 }
 
 /// `GET /1/user/{user}/playing-now`.
@@ -442,7 +479,10 @@ async fn followers(Own(d): Own) -> Response {
 type Known = HashMap<RecordingId, SongIds>;
 
 /// The MusicBrainz ids of all the songs of an answer, in one read.
-async fn known_songs(state: &LbState, songs: impl IntoIterator<Item = RecordingId>) -> Result<Known, LbError> {
+pub(crate) async fn known_songs(
+    state: &LbState,
+    songs: impl IntoIterator<Item = RecordingId>,
+) -> Result<Known, LbError> {
     let songs: Vec<RecordingId> = songs.into_iter().collect();
     if songs.is_empty() {
         return Ok(Known::new());
@@ -492,7 +532,7 @@ fn listen_json(l: &StoredListen, user: &str, known: &Known) -> Value {
     })
 }
 
-fn track_metadata(t: &ListenText, song: Option<RecordingId>, known: &Known) -> Value {
+pub(crate) fn track_metadata(t: &ListenText, song: Option<RecordingId>, known: &Known) -> Value {
     let mut info = Map::new();
     let mut put = |k: &str, v: Value| {
         info.insert(k.to_owned(), v);
@@ -537,103 +577,10 @@ fn track_metadata(t: &ListenText, song: Option<RecordingId>, known: &Known) -> V
     meta
 }
 
-// ───────────────────────────── feedback and deletes ─────────────────────────────
-
-#[derive(Debug, Deserialize)]
-struct FeedbackBody {
-    recording_mbid: Option<String>,
-    recording_msid: Option<String>,
-    score: Option<Value>,
-}
-
-fn internal_from(e: &chorus_services::scrobble::ScrobbleError) -> LbError {
-    warn!(error = %e, "ListenBrainz feedback/delete failed");
+/// A scrobbling step that failed, logged.
+pub(crate) fn internal_from(e: &ScrobbleError) -> LbError {
+    warn!(error = %e, "answering a ListenBrainz client failed");
     LbError::internal()
-}
-
-/// `POST /1/feedback/recording-feedback`: `score` 1 love, -1 hate, 0 remove, for a
-/// `recording_mbid` or a `recording_msid` (one chorus gave out: a listen's or `playing_now`'s
-/// key). Stored as a like and mirrored to the user's ListenBrainz and Last.fm.
-async fn feedback(State(state): State<Arc<LbState>>, headers: HeaderMap, body: Bytes) -> Result<Response, LbError> {
-    let device = authorised(&state, &headers).await?;
-    let b: FeedbackBody =
-        serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
-    let score = b.score.as_ref().and_then(integer).ok_or_else(|| LbError::bad("JSON document requires a score."))?;
-    let wish = Feeling::from_lb_score(score).map_err(|e| LbError::bad(e.to_string()))?;
-    let user = device.user.id;
-    let target = if let Some(m) = b.recording_mbid.as_deref().filter(|m| !m.trim().is_empty()) {
-        LikeTarget::Mbid(Mbid::parse(m.trim()).map_err(|_| LbError::bad("recording_mbid is not a valid UUID."))?)
-    } else if let Some(m) = b.recording_msid.as_deref() {
-        let key = key_of_msid(m).ok_or_else(|| LbError::bad("recording_msid is not a valid UUID."))?;
-        let text = state.scrobbles.text_for_key(user, &key).await.map_err(|e| internal_from(&e))?;
-        LikeTarget::Text(Box::new(text.ok_or_else(|| {
-            LbError::bad("chorus knows no listen with this recording_msid; send the recording_mbid instead.")
-        })?))
-    } else {
-        return Err(LbError::bad("JSON document must contain either recording_msid or recording_mbid."));
-    };
-    state.scrobbles.set_like(user, target, wish).await.map_err(|e| internal_from(&e))?;
-    Ok(axum::Json(json!({ "status": "ok" })).into_response())
-}
-
-#[derive(Debug, Deserialize)]
-struct GetFeedbackQuery {
-    score: Option<String>,
-    count: Option<String>,
-    offset: Option<String>,
-    /// `true`: each with its `track_metadata`.
-    metadata: Option<String>,
-}
-
-/// `GET /1/feedback/user/{user}/get-feedback`: the user's likes, newest first (LB's shape;
-/// a key of that user only, like the listens).
-async fn get_feedback(
-    State(state): State<Arc<LbState>>,
-    Own(d): Own,
-    Query(q): Query<GetFeedbackQuery>,
-) -> Result<Response, LbError> {
-    let only = number(q.score.as_deref(), "score")?
-        .map(|s| Feeling::from_lb_score(s).map_err(|e| LbError::bad(e.to_string())))
-        .transpose()?
-        .flatten();
-    let count = usize::try_from(
-        number(q.count.as_deref(), "count")?.unwrap_or(i64::from(DEFAULT_COUNT)).clamp(0, i64::from(MAX_COUNT)),
-    )
-    .unwrap_or(0);
-    let offset = usize::try_from(number(q.offset.as_deref(), "offset")?.unwrap_or(0).max(0)).unwrap_or(0);
-    let likes = state.svc().per_user().likes(d.user.id, 100_000).await.map_err(|e| {
-        warn!(error = %e, "reading likes failed");
-        LbError::internal()
-    })?;
-    let matching: Vec<_> = likes.into_iter().filter(|l| only.is_none_or(|f| l.feeling == f)).collect();
-    let shown = matching.iter().skip(offset).take(count);
-    let known = known_songs(&state, shown.clone().filter_map(|l| l.recording)).await?;
-    let with_names = q.metadata.as_deref().is_some_and(|v| v.eq_ignore_ascii_case("true"));
-    let page: Vec<Value> = shown
-        .map(|l| {
-            let names = l.artist.as_deref().zip(l.title.as_deref());
-            let key = names.map(|(a, t)| MessyKey::of(a, t, l.release.as_deref()));
-            let mbid = l.recording_mbid.or_else(|| known.get(&l.recording?)?.recording);
-            let mut item = json!({
-                "created": to_secs(l.updated_at),
-                "recording_mbid": mbid.map(|m| m.to_string()),
-                "recording_msid": key.as_ref().map(msid),
-                "score": Feeling::lb_score(Some(l.feeling)),
-                "user_id": d.user.name,
-            });
-            // LB's shape: null for one loved by its id alone, whose names nobody here knows.
-            if with_names {
-                let text = names.and_then(|(a, t)| ListenText::new(a, t, l.release.as_deref()).ok());
-                item["track_metadata"] = text.map_or(Value::Null, |mut text| {
-                    text.recording_mbid = mbid;
-                    track_metadata(&text, l.recording, &known)
-                });
-            }
-            item
-        })
-        .collect();
-    Ok(axum::Json(json!({ "feedback": page, "count": page.len(), "offset": offset, "total_count": matching.len() }))
-        .into_response())
 }
 
 #[derive(Debug, Deserialize)]

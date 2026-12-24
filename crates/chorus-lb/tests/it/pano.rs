@@ -75,3 +75,39 @@ async fn there_is_nobody_to_follow() {
         assert_eq!(send(&f.app, get(&format!("/1/user/owner/{list}"), None)).await.0, StatusCode::UNAUTHORIZED);
     }
 }
+
+#[tokio::test]
+async fn feedback_is_answered_for_the_recordings_asked_about() {
+    let f = fixture().await;
+    known_song(&f).await;
+    assert_eq!(send(&f.app, submit("/1/submit-listens", Some(&f.key), &ferns(TS))).await.0, StatusCode::OK);
+    let love = json!({ "recording_mbid": PEBBLE, "score": 1 });
+    assert_eq!(send(&f.app, submit("/1/feedback/recording-feedback", Some(&f.key), &love)).await.0, StatusCode::OK);
+    let (_, b) = send(&f.app, get("/1/user/owner/listens", Some(&f.key))).await;
+    let msid = json_of(&b)["payload"]["listens"][0]["recording_msid"].as_str().unwrap().to_owned();
+
+    // By either id; one nobody loved has a score of 0, not an absence.
+    let path = "/1/feedback/user/owner/get-feedback-for-recordings";
+    let query = format!("{path}?recording_msids={msid}&recording_mbids={PEBBLE},{TIDE}");
+    let (s, asked) = send(&f.app, get(&query, Some(&f.key))).await;
+    assert_eq!(s, StatusCode::OK, "{asked}");
+    let body = json!({ "recording_msids": [msid], "recording_mbids": [PEBBLE, TIDE] });
+    let (_, posted) = send(&f.app, submit(path, Some(&f.key), &body)).await;
+    assert_eq!(json_of(&asked), json_of(&posted));
+    let of = json_of(&asked)["feedback"].clone();
+    let scores: Vec<_> = of.as_array().unwrap().iter().map(|i| (&i["recording_mbid"], &i["score"])).collect();
+    assert_eq!(scores, [(&json!(PEBBLE), &json!(1)), (&json!(TIDE), &json!(0)), (&json!(PEBBLE), &json!(1))]);
+    assert_eq!(of[2]["recording_msid"], json!(msid));
+
+    for (path, total) in [
+        (format!("/1/feedback/recording/{PEBBLE}/get-feedback-mbid"), 1),
+        (format!("/1/feedback/recording/{PEBBLE}/get-feedback-mbid?score=-1"), 0),
+        (format!("/1/feedback/recording/{TIDE}/get-feedback-mbid"), 0),
+        (format!("/1/feedback/recording/{msid}/get-feedback"), 1),
+    ] {
+        let (s, b) = send(&f.app, get(&path, Some(&f.key))).await;
+        assert_eq!((s, &json_of(&b)["total_count"]), (StatusCode::OK, &json!(total)), "{path}");
+        assert_eq!(send(&f.app, get(&path, None)).await.0, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(send(&f.app, get(path, Some(&f.key))).await.0, StatusCode::BAD_REQUEST);
+}

@@ -30,6 +30,7 @@ mod background_run;
 mod bookmark;
 mod browse;
 mod browser_device;
+mod by_mbid;
 mod catalog;
 mod claim;
 mod composer;
@@ -153,6 +154,7 @@ pub use bookmark::Bookmark;
 pub use browse::{
     AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, PlayedPart, RowSource, TrackRow,
 };
+pub use by_mbid::{AlbumOfMbid, ArtistOfMbid};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
@@ -177,7 +179,7 @@ pub use identify::IdentifyReport;
 pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};
 pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilter, ReviewRow, ScanRow, SideFacts};
-pub use known_ids::{AlbumIds, KnownRelease, SongIds};
+pub use known_ids::{AlbumIds, Credited, KnownRelease, SongIds};
 pub use leaving::{LEAVING_FOR_MS, Leaving};
 pub use library::{
     AlbumFrom, EditionFacts, FileFingerprint, FilePart, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts,

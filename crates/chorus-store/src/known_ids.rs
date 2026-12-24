@@ -19,11 +19,22 @@ pub struct KnownRelease {
     pub group: Option<Mbid<ReleaseGroup>>,
 }
 
+/// One artist of a credit, as it is printed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Credited {
+    pub name: String,
+    /// What stands between this name and the next.
+    pub join: String,
+    pub mbid: Option<Mbid<Artist>>,
+}
+
 /// What the library knows of one song.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SongIds {
     pub recording: Option<Mbid<Recording>>,
+    /// Those of its credit that have an id.
     pub artists: Vec<Mbid<Artist>>,
+    pub credit: Vec<Credited>,
     /// The releases it is on: those with a file here first, then albums, then the oldest.
     pub releases: Vec<KnownRelease>,
 }
@@ -46,13 +57,14 @@ pub struct AlbumIds {
     pub release: Option<Mbid<Release>>,
     pub group: Option<Mbid<ReleaseGroup>>,
     pub artists: Vec<Mbid<Artist>>,
+    pub credit: Vec<Credited>,
 }
 
 #[derive(sqlx::FromRow)]
 struct SongLine {
     id: i64,
     recording: Option<String>,
-    artists: String,
+    credit: String,
     release: Option<String>,
     name: Option<String>,
     release_group: Option<String>,
@@ -65,18 +77,23 @@ struct AlbumLine {
     name: String,
     release: Option<String>,
     release_group: Option<String>,
-    artists: String,
+    credit: String,
 }
 
 fn known<T>(table: &'static str, v: Option<String>) -> Result<Option<Mbid<T>>> {
     v.map(|s| Mbid::parse(&s).map_err(|_| StoreError::Corrupt { table, column: "mbid", value: s })).transpose()
 }
 
-/// A JSON array of ids, as the queries here gather them.
-fn all_known(list: &str) -> Result<Vec<Mbid<Artist>>> {
+/// A credit, as the queries here gather it: `[[name, join, mbid], …]`.
+fn credit_of(list: &str) -> Result<Vec<Credited>> {
     let corrupt = |value: String| StoreError::Corrupt { table: "artist", column: "mbid", value };
-    let ids: Vec<String> = serde_json::from_str(list).map_err(|_| corrupt(list.to_owned()))?;
-    ids.into_iter().map(|s| Mbid::parse(&s).map_err(|_| corrupt(s))).collect()
+    let parts: Vec<(String, String, Option<String>)> =
+        serde_json::from_str(list).map_err(|_| corrupt(list.to_owned()))?;
+    parts.into_iter().map(|(name, join, mbid)| Ok(Credited { name, join, mbid: known("artist", mbid)? })).collect()
+}
+
+fn with_ids(credit: &[Credited]) -> Vec<Mbid<Artist>> {
+    credit.iter().filter_map(|c| c.mbid).collect()
 }
 
 impl Store {
@@ -85,8 +102,8 @@ impl Store {
         let list = id_list(&songs.iter().map(|s| s.raw()).collect::<Vec<_>>())?;
         let rows: Vec<SongLine> = sqlx::query_as(
             "SELECT c.id, c.mbid AS recording, r.mbid AS release, ra.text AS name, g.mbid AS release_group,
-                    (SELECT json_group_array(a.mbid ORDER BY p.position) FROM artist_credit_part p
-                     JOIN artist a ON a.id = p.artist_id WHERE p.credit_id = c.credit_id AND a.mbid IS NOT NULL) AS artists
+                    (SELECT json_group_array(json_array(p.credited_as, p.join_phrase, a.mbid) ORDER BY p.position) FROM artist_credit_part p
+                     JOIN artist a ON a.id = p.artist_id WHERE p.credit_id = c.credit_id) AS credit
              FROM (SELECT DISTINCT value AS id FROM json_each(?1)) j JOIN recording c ON c.id = j.id
              LEFT JOIN track t ON t.recording_id = c.id
              LEFT JOIN release r ON r.id = t.release_id AND r.mbid IS NOT NULL AND r.hidden = 0
@@ -101,7 +118,8 @@ impl Store {
         for row in rows {
             let of = out.entry(Id::from_raw(row.id)).or_default();
             of.recording = known("recording", row.recording)?;
-            of.artists = all_known(&row.artists)?;
+            of.credit = credit_of(&row.credit)?;
+            of.artists = with_ids(&of.credit);
             if let Some((mbid, name)) = known("release", row.release)?.zip(row.name) {
                 of.releases.push(KnownRelease { name, mbid, group: known("release_group", row.release_group)? });
             }
@@ -114,8 +132,8 @@ impl Store {
         let list = id_list(&albums.iter().map(|a| a.raw()).collect::<Vec<_>>())?;
         let rows: Vec<AlbumLine> = sqlx::query_as(
             "SELECT r.id, g.id AS album, ra.text AS name, r.mbid AS release, g.mbid AS release_group,
-                    (SELECT json_group_array(a.mbid ORDER BY p.position) FROM artist_credit_part p
-                     JOIN artist a ON a.id = p.artist_id WHERE p.credit_id = r.credit_id AND a.mbid IS NOT NULL) AS artists
+                    (SELECT json_group_array(json_array(p.credited_as, p.join_phrase, a.mbid) ORDER BY p.position) FROM artist_credit_part p
+                     JOIN artist a ON a.id = p.artist_id WHERE p.credit_id = r.credit_id) AS credit
              FROM release r JOIN release_group g ON g.id = r.release_group_id
              JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
              WHERE r.id IN (SELECT value FROM json_each(?1))",
@@ -125,12 +143,14 @@ impl Store {
         .await?;
         rows.into_iter()
             .map(|r| {
+                let credit = credit_of(&r.credit)?;
                 let ids = AlbumIds {
                     album: Some(Id::from_raw(r.album)),
                     name: r.name,
                     release: known("release", r.release)?,
                     group: known("release_group", r.release_group)?,
-                    artists: all_known(&r.artists)?,
+                    artists: with_ids(&credit),
+                    credit,
                 };
                 Ok((Id::from_raw(r.id), ids))
             })
@@ -196,7 +216,8 @@ mod tests {
         let (_, track) = add_file(&store, &file("Sync/a.opus", "Pebble", 1, Codec::Opus)).await;
         let song = store.recording_of_track(track).await.unwrap().unwrap();
         let bare = store.song_ids(&[song]).await.unwrap();
-        assert_eq!(bare.get(&song), Some(&SongIds::default()));
+        let burial = Credited { name: "Burial".into(), join: String::new(), mbid: None };
+        assert_eq!(bare.get(&song), Some(&SongIds { credit: vec![burial], ..SongIds::default() }));
 
         let mut tx = store.write().await.unwrap();
         let (user, _) = scrobbler(&mut tx).await;
