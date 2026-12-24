@@ -121,11 +121,11 @@ mod tests {
     #[tokio::test]
     async fn a_song_is_found_by_a_line_of_it() {
         let (store, _dir) = store_with_lib().await;
-        let sung = [
+        let songs = [
             ("One", "[00:01.00]Déjame dormir\n[00:04.00]que mañana hay que madrugar"),
             ("Two", "mañana no quiero dormir\ndéjame en paz"),
         ];
-        for (n, (title, body)) in (1u32..).zip(sung) {
+        for (n, (title, body)) in (1u32..).zip(songs) {
             let (song, _) = add_file(&store, &file(&format!("a/0{n}.opus"), title, n, Codec::Opus)).await;
             let mut tx = store.write().await.unwrap();
             let format = if body.starts_with('[') { ("line", "lrc") } else { ("none", "plain") };
