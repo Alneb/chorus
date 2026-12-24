@@ -4,31 +4,52 @@
 use chorus_domain::playlist::EntryHints;
 use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::time::UnixMs;
-use chorus_metadata::model::RecordRef;
+use chorus_metadata::model::{RecordKind, RecordRef, Source};
 use chorus_metadata::normal::NameKey;
 use chorus_providers::stream::Kinds;
+use tracing::debug;
 
 use super::{PlayWith, SEARCH_WAIT, Whole};
 use crate::discover::cover::Picture;
 use crate::discover::hits::{Wished, keep_hits, kept_hits, sign_found};
 use crate::discover::identify::Identified;
 use crate::metadata::albums::album_key;
+use crate::recommend::SuggestedArtist;
 use crate::suggestions::SongToTry;
 
 impl Whole<'_> {
     /// Whether `picture` can be shown: a provider's own, or a record's that a picture source has
     /// (fetched now and kept, so the page shows it at once). Only for the background: it may ask
-    /// the picture sources.
-    pub(crate) async fn pictured(&self, picture: Option<&Picture>) -> bool {
-        match (picture, picture.and_then(Picture::record), self.metadata) {
-            (Some(Picture::Provider { .. }), _, _) => true,
-            (_, Some(record), Some(m)) => matches!(m.outside_picture(&record).await, Ok(Some(_))),
-            _ => false,
+    /// the picture sources. `new`: it came out these days or is still to come, so "none" is believed briefly.
+    pub(crate) async fn sight(&self, picture: Option<&Picture>, new: bool) -> Sight {
+        let (record, m) = match (picture, picture.and_then(Picture::record), self.metadata) {
+            (Some(Picture::Provider { .. }), _, _) => return Sight::There,
+            (_, Some(record), Some(m)) => (record, m),
+            _ => return Sight::Nowhere,
+        };
+        match if new { m.picture_of_new(&record).await } else { m.outside_picture(&record).await } {
+            Ok(Some(_)) => Sight::There,
+            Ok(None) => Sight::Nowhere,
+            Err(e) => {
+                debug!(error = %e, "whether there is a picture can't be said now");
+                Sight::Unknown
+            }
+        }
+    }
+
+    /// Fetch the pictures of the artists a person is suggested, so the page shows them at once: those of the
+    /// library have their own.
+    pub async fn picture_artists(&self, artists: &[SuggestedArtist]) {
+        for a in artists.iter().filter(|a| a.artist.known.is_none()) {
+            let record = RecordRef::new(Source::MusicBrainz, RecordKind::Artist, a.artist.mbid.to_string());
+            let picture = record.ok().as_ref().and_then(Picture::of_record);
+            self.sight(picture.as_ref(), false).await;
         }
     }
 
     /// What makes a song to try play at once: the row that surely is it, kept as text, and its cover. One search
-    /// says both; an upload's picture is no cover, so then its album is searched for.
+    /// says both. The picture its proposal names goes first: it needs no streaming service. An upload's picture is no
+    /// cover, so without another its album is searched for.
     pub(crate) async fn ready(&self, song: &SongToTry) -> (String, Option<Picture>) {
         let hints = EntryHints {
             title: Some(song.title.clone()),
@@ -41,13 +62,18 @@ impl Whole<'_> {
             Ok(Identified::Sure(hit)) => Some(hit),
             _ => None,
         };
-        let cover = sure.as_ref().filter(|h| matches!(h.target, RemoteRef::Track { kind: TrackKind::Song, .. }));
-        let cover = cover.and_then(|h| Some(Picture::provider(h.provider(), h.thumbnail.clone()?)));
+        let named = self.sight(song.thumbnail.as_ref(), false).await;
+        let of_row = sure.as_ref().filter(|h| matches!(h.target, RemoteRef::Track { kind: TrackKind::Song, .. }));
+        let of_row = of_row.and_then(|h| Some(Picture::provider(h.provider(), h.thumbnail.clone()?)));
         let row = sure.map(|h| keep_hits(&[*h])).unwrap_or_default();
-        match cover {
-            Some(cover) => (row, Some(cover)),
-            None => (row, self.provider_picture(&song.artist, song.album.as_deref().unwrap_or(&song.title)).await),
-        }
+        let cover = match (named, of_row) {
+            (Sight::There, _) | (Sight::Unknown, None) => song.thumbnail.clone(),
+            (_, Some(of_row)) => Some(of_row),
+            (Sight::Nowhere, None) => {
+                self.provider_picture(&song.artist, song.album.as_deref().unwrap_or(&song.title)).await
+            }
+        };
+        (row, cover)
     }
 
     /// How a song to try plays: by the row found for it, else it is looked for.
@@ -76,9 +102,20 @@ impl Whole<'_> {
     }
 }
 
+/// What is known of a picture before a page shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Sight {
+    /// It can be shown.
+    There,
+    /// Who may have it doesn't answer now: whoever shows the page asks again.
+    Unknown,
+    /// Nobody has it.
+    Nowhere,
+}
+
 /// The picture of an album a source lists: a MusicBrainz release group's (the Cover Art Archive's),
 /// a catalogue album's (the file's image tables); a provider is asked only where neither has one
-/// ([`Whole::pictured`], [`Whole::provider_picture`]).
+/// ([`Whole::sight`], [`Whole::provider_picture`]).
 pub(super) fn record_picture(reference: &RecordRef) -> Option<Picture> {
     Picture::of_record(reference)
 }

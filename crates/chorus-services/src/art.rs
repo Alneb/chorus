@@ -378,9 +378,14 @@ impl ArtCache {
 
     /// Whether `key` was found to have no picture less than `MISS_KEPT` ago ([`ArtCache::miss`]).
     pub fn missed(&self, key: &str) -> bool {
+        self.missed_within(key, MISS_KEPT)
+    }
+
+    /// [`ArtCache::missed`], for a memory of another length.
+    pub fn missed_within(&self, key: &str, kept: std::time::Duration) -> bool {
         let marker = self.dir.join(format!("{}.miss", remembered_stem(key)));
         let age = std::fs::metadata(&marker).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
-        age.is_some_and(|a| a < MISS_KEPT)
+        age.is_some_and(|a| a < kept)
     }
 
     /// Remember that `key` has no picture (its server said it's gone), so a page shown again asks

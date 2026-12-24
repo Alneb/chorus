@@ -16,6 +16,7 @@ mod artist;
 mod best;
 mod by_list;
 mod pictures;
+pub(crate) use pictures::Sight;
 use pictures::record_picture;
 mod save;
 

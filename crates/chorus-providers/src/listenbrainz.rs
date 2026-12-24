@@ -191,6 +191,8 @@ pub struct TopRecording {
     pub artist: String,
     pub artist_mbids: Vec<String>,
     pub album: Option<String>,
+    /// The release whose cover the Cover Art Archive has, for ListenBrainz' own pages.
+    pub pictured: Option<String>,
     pub duration_ms: Option<u64>,
 }
 
@@ -204,6 +206,7 @@ fn top_recordings(body: &str) -> Result<Vec<TopRecording>, serde_json::Error> {
         #[serde(default)]
         artist_mbids: Vec<String>,
         release_name: Option<String>,
+        caa_release_mbid: Option<String>,
         length: Option<u64>,
     }
     let rows: Vec<Row> = serde_json::from_str(body)?;
@@ -214,6 +217,7 @@ fn top_recordings(body: &str) -> Result<Vec<TopRecording>, serde_json::Error> {
             artist: r.artist_name?,
             artist_mbids: r.artist_mbids,
             album: r.release_name,
+            pictured: r.caa_release_mbid,
             duration_ms: r.length,
         })
     };
@@ -234,6 +238,7 @@ fn described(body: &str, asked: &[String]) -> Result<Vec<TopRecording>, serde_js
             artist: text("/artist/name")?,
             artist_mbids: artists.iter().filter_map(id).collect(),
             album: text("/release/name"),
+            pictured: text("/release/caa_release_mbid"),
             duration_ms: r.pointer("/recording/length").and_then(Value::as_u64),
         })
     };
@@ -726,22 +731,25 @@ mod tests {
     fn songs_to_try_are_read_as_documented() {
         let top = r#"[{"artist_mbids":["b7ffd2af-418f-4be2-bdd1-22f8b48613da"],"artist_name":"Nine Inch Nails","length":373133,
             "recording_mbid":"13dd61c7-ce73-4e97-9f0c-9f0e53144411","recording_name":"Closer","release_name":"The Downward Spiral",
+            "caa_id":1,"caa_release_mbid":"0a7ef2e6-8a1a-4a8a-9a0c-0c0d0a0b0c0d",
             "total_listen_count":1380798},{"recording_mbid":"x","recording_name":null,"artist_name":null}]"#;
         assert!(accepted(top.to_owned(), Answer::Page, 200, None).is_ok(), "a bare list is an answer");
         assert!(accepted(top.to_owned(), Answer::Ack, 200, None).is_err());
         let top = top_recordings(top).unwrap();
         assert_eq!(top.len(), 1);
         assert_eq!((top[0].title.as_str(), top[0].duration_ms), ("Closer", Some(373_133)));
+        assert_eq!(top[0].pictured.as_deref(), Some("0a7ef2e6-8a1a-4a8a-9a0c-0c0d0a0b0c0d"));
 
         let made = r#"{"payload":{"mbids":[{"recording_mbid":"a","score":9.3,"latest_listened_at":null},
             {"recording_mbid":"b","score":8.1,"latest_listened_at":"2026-01-01T00:00:00Z"},{"recording_mbid":"c","score":7}]}}"#;
         assert_eq!(unheard(made).unwrap(), ["a", "c"]);
         assert_eq!(unheard("").unwrap().len(), 0, "none made yet");
-        let about = r#"{"c":{"recording":{"name":"Raver","length":299000},"release":{"name":"Untrue"},
+        let about = r#"{"c":{"recording":{"name":"Raver","length":299000},"release":{"name":"Untrue","caa_release_mbid":"b"},
             "artist":{"name":"Burial","artists":[{"artist_mbid":"9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6","name":"Burial"}]}}}"#;
         let told = described(about, &["a".into(), "c".into()]).unwrap();
         assert_eq!(told.len(), 1);
         assert_eq!((told[0].title.as_str(), told[0].album.as_deref()), ("Raver", Some("Untrue")));
+        assert_eq!(told[0].pictured.as_deref(), Some("b"));
         assert_eq!(told[0].artist_mbids, ["9ddce51c-2b75-4b3e-ac8c-1db09e7c89c6"]);
     }
 

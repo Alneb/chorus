@@ -31,7 +31,7 @@ use crate::playlist_files::made;
 use crate::playlist_files::sync::SyncError;
 use crate::recommend::Recommend;
 use crate::suggestions::AlbumToTry;
-use crate::whole::{AlbumAt, Whole};
+use crate::whole::{AlbumAt, Sight, Whole};
 
 /// Releases kept for the shelf.
 const MOST: usize = 30;
@@ -113,12 +113,10 @@ impl Recommend<'_> {
             let Ok(record) = RecordRef::new(Source::MusicBrainz, RecordKind::ReleaseGroup, group) else { continue };
             *n += 1;
             let picture = Picture::of_record(&record);
-            let thumbnail = if whole.pictured(picture.as_ref()).await {
-                picture
-            } else if services {
-                whole.provider_picture(&r.artist, &r.title).await
-            } else {
-                None
+            let thumbnail = match whole.sight(picture.as_ref(), true).await {
+                Sight::Nowhere if services => whole.provider_picture(&r.artist, &r.title).await,
+                Sight::Nowhere => None,
+                Sight::There | Sight::Unknown => picture,
             };
             let album = AlbumToTry {
                 at: AlbumAt::Record(record).to_string(),

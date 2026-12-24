@@ -61,7 +61,8 @@ When neither the files nor the folder have a picture, one from outside can stand
 | The [catalogue file](CATALOGUE.md) | Covers and portraits | A catalogue file prepared with its extras; an artist by their Spotify page, else as the file credits them on a song of theirs that is matched | `--catalogue` |
 
 - The first that has a picture is kept; YouTube Music is asked last.
-- "None" is remembered for a week, then longer. A source that is down is left alone until the next pass.
+- "None" is remembered for a week, then longer; for a suggested new release, less than a day, as its cover often comes
+  in its first days. A source that is down is left alone until the next pass.
 - The tables are `image` (page, author, licence), `release_image`, `release_group_image` and `artist_image`.
 
 [Services](SERVICES.md) lists what each one is sent.
@@ -76,6 +77,12 @@ SoundCloud is asked by the song's number (its public oEmbed address) when no sea
 Search results and recommendations show pictures of things that aren't in the library. Their address is
 `/cover/found/{token}`, where the token is signed by the server and names either a provider's picture or a record of a
 metadata source. A client can't make the server fetch another address, and the browser talks to chorus only.
+
+An artist from outside the library whose portrait nobody has is shown with the front cover of one of their albums, from
+MusicBrainz's list of them. A portrait that is found later goes before it. The pictures of suggestions are fetched when
+the day's lists are made ([DISCOVERY](DISCOVERY.md#11-suggestions)).
+
+Without any picture, clients show the name's first letter or digit, or a note when it has none.
 
 ## The art cache
 
@@ -107,7 +114,7 @@ a cover then has at most five entries in the cache.
 |---|---|---|
 | `GET /cover/{id}` | An edition's cover; the address is signed. `v=` changes with the picture | Until the signature ends |
 | `GET /cover/playlist/{id}` | A playlist's picture; signed | Until the signature ends |
-| `GET /artist-image/{id}` | An artist's picture; signed. `v=` changes with the picture | Until the signature ends |
+| `GET /artist-image/{id}` | An artist's picture; signed. `v=` changes with the picture. Without a portrait, the cover of one of their albums | Until the signature ends; a cover, one day |
 | `GET /cover/found/{token}` | A picture of something outside the library | One week |
 | OpenSubsonic `getCoverArt` | The same pictures, by album, song or artist | One day |
 

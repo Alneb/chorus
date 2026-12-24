@@ -494,7 +494,17 @@ don't know, or both as they were found. A day's list has at most 20 of its 30 so
 the choice only orders it, so it holds at once.
 
 **Songs to try play at once.** When the day's list is made, a service is asked for each song. A row that surely is the
-song is kept with it, and its cover too; one that isn't sure is looked for when somebody plays it.
+song is kept with it; one that isn't sure is looked for when somebody plays it.
+
+**Pictures** are fetched in the background, so a page waits for none.
+
+- **Songs:** the cover in the Cover Art Archive that ListenBrainz names with the song, else the picture of the row that was
+  found, else a service is asked for its album. The first needs no service, so songs have covers while YouTube refuses.
+- **Albums and releases:** their record's picture, else a service's.
+- **Artists:** every 2 hours those suggested then are looked for: the library's own picture, else a portrait from the
+  sources, else the cover of one of their albums ([COVER-ART](COVER-ART.md)).
+- When the archive doesn't answer, no service is asked in its place: the page asks the archive again.
+- The archive needs `--cover-art-archive`.
 
 **Not interested.** `POST /api/discover/dismiss` stops an artist from being suggested, or takes that back.
 

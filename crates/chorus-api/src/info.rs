@@ -172,8 +172,15 @@ pub async fn artist_image(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    match state.svc().library().portrait(&state.art, id, q.size).await {
-        Ok(Some(path)) => playback::http::cover(path, req, q.keep()).await,
+    let library = state.svc().library();
+    let own = library.portrait(&state.art, id, q.size).await;
+    let (found, keep) = match own {
+        // One of their albums' covers stands for them, for a day: their own may come.
+        Ok(None) => (library.stand_in_cover(&state.art, id, q.size).await, playback::http::Keep::Day),
+        own => (own, q.keep()),
+    };
+    match found {
+        Ok(Some(path)) => playback::http::cover(path, req, keep).await,
         Ok(None) => crate::media::no_picture("artist picture"),
         Err(e) => store_err(&e).into_response(),
     }
