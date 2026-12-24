@@ -204,6 +204,82 @@ async fn a_file_that_cant_be_checked_is_left_alone() {
     assert!(!copy_path(&path, "a").exists());
 }
 
+/// A copy that sounds different, or a file written while the two were compared: the file stays as it is.
+#[tokio::test]
+async fn a_copy_that_sounds_different_never_takes_the_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(path) = song(dir.path(), KINDS[0]) else { return };
+    let mut was = std::fs::read(&path).unwrap();
+    let bad = Ears::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/bad-ffmpeg.sh"), None);
+    let asked = [change(TagField::Title, &["New"])];
+    let write = async || rewrite_tags(&LibraryWrite::for_tests(), &bad, (&path, seen(&path)), "a", &asked, None).await;
+    assert_eq!(write().await, Err(WriteRefusal::Check("the audio is not the same".into())));
+    assert_eq!(std::fs::read(&path).unwrap(), was);
+    assert_eq!(files_in(dir.path()), 1, "the copy is gone");
+
+    std::fs::write(dir.path().join("meanwhile"), "").unwrap();
+    assert_eq!(write().await, Err(WriteRefusal::Changed));
+    was.push(b'x');
+    assert_eq!(std::fs::read(&path).unwrap(), was, "what the other program wrote stays");
+    assert_eq!(files_in(dir.path()), 2, "the song and the mark");
+}
+
+/// What the check of a copy compares: a tag or a picture that nobody asked to change is noticed.
+#[test]
+fn a_change_nobody_asked_for_is_noticed() {
+    for kind in KINDS {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(path) = song(dir.path(), kind) else { return };
+        let file = type_of(&path).unwrap();
+        let read = || NativeTags::read(&path, file).unwrap();
+        let format = read().format();
+        let was = raw_tags(&path).unwrap();
+        let same = |asked: &[TagChange]| {
+            others(&was, format, asked).unwrap() == others(&raw_tags(&path).unwrap(), format, asked).unwrap()
+        };
+        let title = change(TagField::Title, &["New"]);
+        let mut tags = read();
+        tags.set(TagField::Title, &title.after).unwrap();
+        tags.save(&path).unwrap();
+        assert!(same(std::slice::from_ref(&title)), "{kind:?}: only what was asked");
+        assert!(!same(&[]), "{kind:?}: the title, unasked");
+
+        let had = tags.get(TagField::Cover);
+        tags.set(TagField::Cover, &[]).unwrap();
+        tags.save(&path).unwrap();
+        assert!(!same(std::slice::from_ref(&title)), "{kind:?}: the picture is gone, unasked");
+        let out = TagChange { field: TagField::Cover, before: had, after: Vec::new() };
+        assert!(same(&[title, out]), "{kind:?}: both asked");
+    }
+}
+
+/// A file keeps its permissions; one that is a link, or lies in a folder that is closed, is left alone.
+#[cfg(unix)]
+#[tokio::test]
+async fn permissions_stay_and_links_and_closed_folders_are_left_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let Some(path) = song(dir.path(), KINDS[0]) else { return };
+    let (ears, permit) = (Ears::default(), LibraryWrite::for_tests());
+    let asked = [change(TagField::Title, &["New"])];
+    let mode = |path: &Path, mode| std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    mode(&path, 0o640);
+    let now = rewrite_tags(&permit, &ears, (&path, seen(&path)), "a", &asked, None).await.unwrap();
+    assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o640);
+
+    let link = dir.path().join("link.flac");
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    let refused = rewrite_tags(&permit, &ears, (&link, now), "b", &asked, None).await;
+    assert_eq!(refused, Err(WriteRefusal::Io("not a regular file".into())));
+    assert!(link.is_symlink());
+
+    mode(dir.path(), 0o555);
+    let refused = rewrite_tags(&permit, &ears, (&path, now), "c", &asked, None).await;
+    let root = super::disk::may_write(dir.path());
+    mode(dir.path(), 0o755);
+    assert!(root || refused == Err(WriteRefusal::Io("chorus may not write in its folder".into())), "{refused:?}");
+}
+
 /// A cover goes into every format and comes out of it, and nothing else in the file changes.
 #[tokio::test]
 async fn a_cover_goes_in_and_out_of_every_format() {
