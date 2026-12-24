@@ -28,13 +28,15 @@ class Update(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.work, self.out = Path(folder.name, "work"), Path(folder.name, "map.db")
         write(self.out, "listenbrainz-dump-1-full", 100)
+        write(self.out.with_name(music_map.SONGS), "listenbrainz-dump-1-full", 100)
         (self.work / "listenbrainz-dump-1-full").mkdir(parents=True)
 
     def update(self, dump: str, artists: int) -> mock.Mock:
         steps = mock.Mock()
         steps.build.side_effect = lambda work, out, most, least: write(out, dump, artists)
+        steps.song_file.side_effect = lambda work, out: write(out, dump, artists)
         with (
-            mock.patch.multiple(music_map, listens=steps.listens, artists=steps.artists, styles=steps.styles, build=steps.build),
+            mock.patch.multiple(music_map, song_file=steps.song_file, listens=steps.listens, artists=steps.artists, styles=steps.styles, build=steps.build),
             mock.patch.object(music_map, "dump_url", lambda: f"https://x/{dump}/a.tar"),
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -45,6 +47,13 @@ class Update(unittest.TestCase):
         self.update("listenbrainz-dump-2-full", 90)
         self.assertEqual(music_map.told(self.out)["dump"], "listenbrainz-dump-2-full")
         self.assertEqual((list(self.work.iterdir()), list(self.out.parent.glob("*.new"))), ([], []))
+
+    def test_a_missing_song_file_is_made_and_the_map_stays(self) -> None:
+        self.out.with_name(music_map.SONGS).unlink()
+        steps = self.update("listenbrainz-dump-1-full", 70)
+        self.assertEqual([c[0] for c in steps.mock_calls], ["listens", "song_file"])
+        self.assertEqual(music_map.told(self.out.with_name(music_map.SONGS))["artists"], "70")
+        self.assertEqual((music_map.told(self.out)["artists"], list(self.work.iterdir())), ("100", []))
 
     def test_nothing_is_fetched_when_the_map_is_from_the_newest(self) -> None:
         self.assertEqual(self.update("listenbrainz-dump-1-full", 90).mock_calls, [])

@@ -10,7 +10,8 @@
     music-map.py styles WORK                 # Discogs' public dump: what the albums of an artist are (streamed, ~0.6 GB)
     music-map.py build WORK map.db           # the map: about 100 MB
     music-map.py names WORK map.db           # MusicBrainz's other names of its artists, into a map made without them
-    music-map.py update WORK map.db          # all of it, when the public data are newer than the map
+    music-map.py update WORK map.db          # all of it, and the song file beside it (song-map.py), when the public
+                                             # data are newer
     chorusd serve --music-map map.db
 
 Each step can be stopped and started again. Nothing of this server or its users goes in: the map holds counts
@@ -45,6 +46,8 @@ from pathlib import Path
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "3")
 
 SCHEMA_VERSION = "1"
+# The song file's name, beside the map: chorus finds it there.
+SONGS = "song-map.db"
 AGENT = "chorus-music-map/1 (a public dataset reader)"
 DUMPS = "https://data.metabrainz.org/pub/musicbrainz"
 DISCOGS = "https://data.discogs.com/"
@@ -98,14 +101,24 @@ def ask(url: str, start: int | None = None, end: int | None = None) -> bytes:
         return r.read()
 
 
+def script(name: str):
+    """Another script of this folder."""
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 def name_keys():
     """chorus's own name rules (catalogue-prepare.py), so that the map finds an artist by name as the library does."""
-    path = Path(__file__).with_name("catalogue-prepare.py")
-    spec = importlib.util.spec_from_file_location("catalogue_prepare", path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["catalogue_prepare"] = module
-    spec.loader.exec_module(module)
+    module = script("catalogue-prepare")
     return module.artist_key, module.text_key
+
+
+def song_file(work: Path, out: Path) -> None:
+    """Which songs the same people play, from the same listens."""
+    script("song-map").build(work, out)
 
 
 # ── listens: people × songs, one file of the dump after another ───────────────────────────────────
@@ -450,12 +463,25 @@ def told(map_file: Path) -> dict[str, str]:
         db.close()
 
 
+def put(new: Path, out: Path, old: dict[str, str], counted: tuple[str, ...]) -> None:
+    made = told(new)
+    for what in counted:
+        was, now = (int(m.get(what, 0)) for m in (old, made))
+        if now * 5 < was * 4:
+            raise SystemExit(f"the new {out.name} has {now} {what}, the old one {was}: the old one stays; look at {new}")
+    # Copied beside it first: the two may be on different disks, and chorus must never see half a file.
+    beside = out.with_suffix(".new")
+    shutil.copyfile(new, beside)
+    beside.replace(out)
+
+
 def update(work: Path, out: Path, files: int, room: float, at_once: int, least: int) -> None:
-    """The old map stays until the new one is whole and at least about as big."""
+    """The old files stay until the new ones are whole and at least about as big."""
     old, url = told(out), dump_url()
-    dump = url.split("/")[-2]
-    if old.get("dump") == dump:
-        say("the map is already from", dump)
+    songs, dump = out.with_name(SONGS), url.split("/")[-2]
+    old_songs = told(songs)
+    if old.get("dump") == dump == old_songs.get("dump"):
+        say("the map and the song file are already from", dump)
         return
     here = work / dump
     # Listens counted for an older map: this one counts all again.
@@ -464,6 +490,12 @@ def update(work: Path, out: Path, files: int, room: float, at_once: int, least: 
             shutil.rmtree(past)
     here.mkdir(parents=True, exist_ok=True)
     listens(here, files, room, at_once, url)
+    if old_songs.get("dump") != dump:
+        song_file(here, here / SONGS)
+        put(here / SONGS, songs, old_songs, ("songs", "listeners"))
+    if old.get("dump") == dump:
+        shutil.rmtree(here)
+        return
     if not (here / "artists.tsv").exists():
         artists(here)
     if not (here / "styles.tsv").exists():
@@ -473,15 +505,7 @@ def update(work: Path, out: Path, files: int, room: float, at_once: int, least: 
             say("without Discogs' styles this time:", e)
     new = here / "map.db"
     build(here, new, None, least)
-    made = told(new)
-    for what in ("artists", "listeners"):
-        was, now = (int(m.get(what, 0)) for m in (old, made))
-        if now * 5 < was * 4:
-            raise SystemExit(f"the new map has {now} {what}, the old one {was}: the old one stays; look at {new}")
-    # Copied beside it first: the two may be on different disks, and chorus must never see half a file.
-    beside = out.with_suffix(".new")
-    shutil.copyfile(new, beside)
-    beside.replace(out)
+    put(new, out, old, ("artists", "listeners"))
     shutil.rmtree(here)
     say("the map is new, from", dump)
 
