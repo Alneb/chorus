@@ -112,6 +112,8 @@ Two artists are near when more people play both than chance gives, measured by t
 behind them. An artist needs eight listeners and a pair four in common, so no person can be told from the file. Nothing of
 the server or its users goes in, and nothing about them leaves it.
 
+Discover's [suggested artists](DISCOVERY.md#similar-taste) come from it too.
+
 **Why Discogs' styles are added:** the rule that says whether two artists' genres go together told near artists from strangers
 in 73 of 100 pairs with them and in 67 without. An artist without a genre at MusicBrainz went from 50, a guess, to 74.
 If Discogs doesn't answer, the map is made without them.
@@ -134,8 +136,6 @@ only the first.
 
 ## Limitations
 
-- Suggestions on Discover use what the radio learned (see [Outside the radio](#outside-the-radio)), but not the map: checked
-  against what one listener later came to play, the map suggested no better than the similar artists of ListenBrainz.
 - How a song sounds plays no part: see [what was tried](TASTE-MODEL.md#what-sound-tells).
 - A radio learns from plays by the app's clock. One up to a day behind the server's still counts; further back it doesn't.
 - Artists that few people of the public data play have few neighbours.

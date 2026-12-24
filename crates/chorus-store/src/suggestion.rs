@@ -1,6 +1,6 @@
 //! What was suggested to whom, and when (`suggestion`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chorus_domain::entity::Artist;
 use chorus_domain::id::{Mbid, UserId};
@@ -19,13 +19,15 @@ chorus_domain::wire_enum! {
         Release = "release",
         /// One that isn't out yet.
         Coming = "coming",
+        /// An artist to try.
+        Artist = "artist",
     }
 }
 
 /// A thing suggested.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Suggestion {
-    /// An album's or a new release's page address; a song's MusicBrainz recording.
+    /// An album's or a new release's page address; a song's MusicBrainz recording; an artist's MusicBrainz id.
     pub item: String,
     pub artist: Option<Mbid<Artist>>,
     /// What a shelf shows of it, as JSON.
@@ -158,6 +160,26 @@ impl Store {
         .fetch_one(self.reader())
         .await?;
         Ok(day)
+    }
+
+    /// What was suggested to the user before `day`, from `since` on, each with the last day it was.
+    pub async fn last_suggested(
+        &self,
+        user: UserId,
+        kind: SuggestionKind,
+        since: i64,
+        day: i64,
+    ) -> Result<HashMap<String, i64>> {
+        let rows: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT item, max(day) FROM suggestion WHERE user_id = ? AND kind = ? AND day >= ? AND day < ? GROUP BY item",
+        )
+        .bind(user.raw())
+        .bind(kind.as_str())
+        .bind(since)
+        .bind(day)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().collect())
     }
 
     /// What was suggested to the user on `day` or later.

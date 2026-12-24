@@ -79,8 +79,8 @@ pub struct SourceArgs {
     /// without it, and off with a warning when the file can't be opened).
     #[arg(long, global = true, env = "CHORUS_CATALOGUE")]
     pub catalogue: Option<PathBuf>,
-    /// The map of music prepared by docs/scripts/music-map.py: who is played by the same people, for radios (read
-    /// only). Unless set, `music-map.db` in the catalogue file's folder, when there is one at the start. Without a map a
+    /// The map of music prepared by docs/scripts/music-map.py: who is played by the same people, for radios and
+    /// suggested artists (read only). Unless set, `music-map.db` in the catalogue file's folder, when there is one at the start. Without a map a
     /// radio goes by what the sources say of the library's own artists.
     #[arg(long, global = true, env = "CHORUS_MUSIC_MAP")]
     pub music_map: Option<PathBuf>,

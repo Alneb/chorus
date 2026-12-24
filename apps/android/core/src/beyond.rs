@@ -436,8 +436,7 @@ fn suggested(live: &Live, shelf: Offered) -> Option<Suggested> {
     let shelf = match shelf {
         Offered::ArtistsForYou { artists } => {
             let card = |a: chorus_wire::discover::SuggestedArtistDto| {
-                let why: Vec<&str> = a.because.iter().map(|b| b.name.as_str()).collect();
-                let note = if why.is_empty() { String::new() } else { format!("because you play {}", why.join(", ")) };
+                let note = chorus_client_core::discover::why(&a);
                 Card { note, suggested: Some(a.artist.mbid.to_string()), ..person(&here, a.artist) }
             };
             things("Artists for you", artists.into_iter().map(card).collect(), true)

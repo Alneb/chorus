@@ -61,7 +61,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-180 | done | M8 | B | ListenBrainz's weekly playlists come as soon as they are turned on. Its Weekly Exploration stands in when its recommendations don't answer. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | partial | M9 | B | Related artists come from MusicBrainz, ListenBrainz and the catalogue's shared credits; YouTube Music and Last.fm are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-183 | done | M9 | B | Mixes and suggestions learn from skips and from what the radio learned. The radio and the songs to try have a control between familiar and new. | [TASTE-MODEL](design/TASTE-MODEL.md) |
-| G-184 | missing | M9 | B | Suggestions do not use listeners with similar taste, Bandcamp, music blogs or radio stations. | [DISCOVERY](design/DISCOVERY.md) |
+| G-184 | partial | M9 | B | Artists are suggested by listeners with similar taste. Songs to try need a ListenBrainz account; Bandcamp, music blogs and radio stations are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-185 | missing | M7 | B | Songs heard in other apps cannot be captured into chorus. | [DISCOVERY](design/DISCOVERY.md) |
 | G-186 | partial | M8 | B | The terminal app's Discover view has search only: no shelves, no reasons and no feedback on suggestions. | [TUI](design/TUI.md) |
 | G-219 | missing | M8 | B | Music bought on Bandcamp cannot be downloaded from the user's Bandcamp account. | [DISCOVERY](design/DISCOVERY.md) |
@@ -454,12 +454,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 47 | 9 | 5 | 61 |
+| B: discovery and streaming | 47 | 10 | 4 | 61 |
 | C: terminal app and shared client | 57 | 9 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 50 | 6 | 6 | 62 |
 | F: later | 20 | 8 | 20 | 48 |
-| **all** | 291 | 39 | 35 | 365 |
+| **all** | 291 | 40 | 34 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -471,7 +471,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M6 | 46 | 1 | 1 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 48 | 9 | 4 | 61 |
-| M9 | 2 | 1 | 3 | 6 |
+| M9 | 2 | 2 | 2 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |
 | M12 | 4 | 1 | 5 | 10 |

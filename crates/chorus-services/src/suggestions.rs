@@ -33,7 +33,7 @@ const DAY_MS: i64 = 86_400_000;
 /// Things kept for a day's shelf.
 const A_DAY: usize = 30;
 /// Days after which a thing may be shown as if it were new.
-const RESTED: i64 = 14;
+pub(crate) const RESTED: i64 = 14;
 /// Artists whose albums are looked at.
 const ARTISTS_READ: usize = 40;
 const ALBUMS_PER_ARTIST: usize = 12;
@@ -98,7 +98,7 @@ impl SongVoice {
     }
 }
 
-const fn day_of(now: UnixMs) -> i64 {
+pub(crate) const fn day_of(now: UnixMs) -> i64 {
     now.0.div_euclid(DAY_MS)
 }
 
