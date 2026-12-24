@@ -9,7 +9,7 @@ What comes next in chorus, in order. Smaller open items are in [Known limitation
 
 ## Next
 **Discovery**
-- **Suggestions from people:** listeners with similar taste, Bandcamp, blogs and radio stations [G-184].
+- **Suggestions from people:** Bandcamp, blogs and radio stations; songs to try without a ListenBrainz account [G-184].
 
 ## Later
 - Bandcamp purchases as FLAC [G-219], and songs caught from other apps [G-185].

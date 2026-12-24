@@ -36,8 +36,13 @@
     shelves = must(await api.GET("/api/discover/home")).shelves;
   }
 
-  const card = ({ artist, because }: Suggested): FoundCard =>
-    artistCard(artist, because.length === 0 ? "" : `because you play ${because.map((b) => b.name).join(", ")}`);
+  /** What people play named them, or a band's people and shared songs. */
+  function why({ because, sources = [] }: Suggested): string {
+    const names = new Intl.ListFormat("en-GB").format(because.map((b) => b.name));
+    if (names === "") return "";
+    return sources.some((s) => s === "listenbrainz" || s === "music_map") ? `people who play ${names} play them too` : `because you play ${names}`;
+  }
+  const card = (s: Suggested): FoundCard => artistCard(s.artist, why(s));
 
   const albumCard = (a: Schemas["SuggestedAlbumDto"], when = a.date?.slice(0, 4)): FoundCard => ({
     to: { page: "found", what: "album", at: a.at },

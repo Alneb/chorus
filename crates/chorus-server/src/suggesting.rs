@@ -1,4 +1,4 @@
-//! The day's albums and songs to try, found in the background for each person.
+//! The day's artists, albums and songs to try, found in the background for each person.
 //! Songs come from ListenBrainz, which tells them only to
 //! somebody with an account: each person's own is used, and who has none gets no songs. New releases
 //! need none: the list of all of them is asked for once a day, for everybody.
@@ -139,6 +139,9 @@ async fn pass(api: &ApiState, sealer: &Sealer, failing: &Mutex<Failing>) -> anyh
     // A guest has no Discover page.
     for u in api.store.users().await?.into_iter().filter(|u| !u.user.disabled && !u.user.standing.is_guest()) {
         let user = u.user.id;
+        if !recommend.is_prepared(user, SuggestionKind::Artist, now).await? {
+            recommend.prepare_artists(api.ports.radio.map.as_ref(), user, now).await?;
+        }
         if !recommend.is_prepared(user, SuggestionKind::Album, now).await? {
             let whole = api.svc().whole(&api.discover, api.ports.metadata.as_ref(), &api.art, &api.key);
             recommend.prepare_albums(&whole, user, now).await?;
@@ -225,7 +228,7 @@ async fn songs(api: &ApiState, sealer: &Sealer, user: UserId, now: UnixMs) -> an
     };
     let recommend = api.svc().recommend();
     let mut best = Vec::new();
-    for a in recommend.artists_for(user, now, ARTISTS_ASKED).await? {
+    for a in recommend.artists_to_try(api.ports.radio.map.as_ref(), user, now, ARTISTS_ASKED).await? {
         best.push(best_known(&lb, &a.artist.mbid.to_string()).await);
     }
     // Each artist's best known song first, then each one's second.

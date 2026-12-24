@@ -9656,12 +9656,15 @@ export interface components {
             /** Format: int32 */
             tracks?: number | null;
         };
-        /** @description An artist to try, with the reason to show: "because you listen to …". */
+        /** @description An artist to try, with the reason to show: "people who play … play them too". */
         SuggestedArtistDto: {
             artist: components["schemas"]["DiscoverArtist"];
             /** @description The user's own artists it rests on, the strongest first; at most three. */
             because: components["schemas"]["DiscoverArtist"][];
-            /** @description Who proposed them: `listenbrainz`, `musicbrainz`. */
+            /**
+             * @description Who proposed them: `listenbrainz` and `music_map` go by what people play, `musicbrainz` and `catalogue` by who
+             *     plays with whom.
+             */
             sources?: string[];
         };
         /** @enum {string} */

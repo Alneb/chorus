@@ -9,6 +9,7 @@ pub mod accounts;
 pub mod archive;
 pub mod around;
 pub mod art;
+mod artists_to_try;
 pub mod background;
 pub mod catalog;
 pub mod connect;

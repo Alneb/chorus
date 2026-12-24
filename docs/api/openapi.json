@@ -35197,7 +35197,7 @@
       },
       "SuggestedArtistDto": {
         "type": "object",
-        "description": "An artist to try, with the reason to show: \"because you listen to …\".",
+        "description": "An artist to try, with the reason to show: \"people who play … play them too\".",
         "required": [
           "artist",
           "because"
@@ -35218,7 +35218,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Who proposed them: `listenbrainz`, `musicbrainz`."
+            "description": "Who proposed them: `listenbrainz` and `music_map` go by what people play, `musicbrainz` and `catalogue` by who\nplays with whom."
           }
         }
       },

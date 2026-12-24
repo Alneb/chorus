@@ -8,7 +8,9 @@ use std::time::{Duration, SystemTime};
 
 use chorus_domain::retry::RetryClass;
 use chorus_metadata::lookup::SourceError;
-use chorus_metadata::map::{MapArtist, MapFuture, MapName, MapSong, MusicMap, NamesFuture, Surroundings};
+use chorus_metadata::map::{
+    MapArtist, MapFuture, MapName, MapNear, MapSong, MusicMap, NamesFuture, NearFuture, Surroundings,
+};
 use chorus_metadata::model::Source;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use tracing::{info, warn};
@@ -150,6 +152,19 @@ impl MapFile {
         Ok(out.into_iter().map(|(_, a)| a).collect())
     }
 
+    async fn near(&self, artists: &[String]) -> Result<Vec<MapNear>, sqlx::Error> {
+        let rows: Vec<(String, String, String, String, f64)> = sqlx::query_as(
+            "SELECT a.mbid, a.name, b.mbid, b.name, n.share FROM json_each(?) j JOIN artist a ON a.mbid = j.value
+               JOIN near n ON n.artist = a.id JOIN artist b ON b.id = n.other
+              WHERE b.mbid IS NOT NULL ORDER BY j.key, n.place",
+        )
+        .bind(serde_json::to_string(artists).unwrap_or_else(|_| "[]".to_owned()))
+        .fetch_all(&self.db().await)
+        .await?;
+        let near = |(from, from_name, to, name, near)| MapNear { from, from_name, to, name, near };
+        Ok(rows.into_iter().map(near).collect())
+    }
+
     async fn look(&self, names: &[MapName], most: usize) -> Result<Surroundings, sqlx::Error> {
         let db = &self.db().await;
         let start = Self::ids(db, names).await?;
@@ -229,6 +244,10 @@ impl MusicMap for MapFile {
     fn called<'a>(&'a self, key: &'a str) -> NamesFuture<'a> {
         Box::pin(async move { self.named(key).await.map_err(|e| failed(&e)) })
     }
+
+    fn near_each<'a>(&'a self, artists: &'a [String]) -> NearFuture<'a> {
+        Box::pin(async move { self.near(artists).await.map_err(|e| failed(&e)) })
+    }
 }
 
 #[cfg(test)]
@@ -277,6 +296,16 @@ mod tests {
         // An id the map doesn't have: the best known one of the name.
         assert_eq!(map.around(&[name(Some("other"), "a")], 9).await.unwrap().artists[0].mbid.as_deref(), Some("m4"));
         assert_eq!(map.around(&[name(None, "nobody")], 9).await.unwrap(), Surroundings::default());
+    }
+
+    #[tokio::test]
+    async fn those_near_each_artist_come_with_their_ids() {
+        let more =
+            "UPDATE artist SET mbid = 'm3' WHERE id = 3; INSERT INTO near VALUES (1, 1, 3, 0.4), (4, 0, 1, 1.5);";
+        let (_dir, map) = file(&format!("{FILE} {more}")).await;
+        let near = map.unwrap().near_each(&["m4".to_owned(), "m1".to_owned(), "nobody".to_owned()]).await.unwrap();
+        let said: Vec<_> = near.iter().map(|n| (n.from.as_str(), n.to.as_str(), n.name.as_str(), n.near)).collect();
+        assert_eq!(said, [("m4", "m1", "A", 1.5), ("m1", "m3", "C", 0.4)], "B has no id");
     }
 
     #[tokio::test]
