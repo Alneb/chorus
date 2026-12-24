@@ -537,6 +537,20 @@ program `search_eval` in `chorus-providers` measures search and matching against
 | Only some services answered a look-up | doesn't write the song off, and asks again a day later |
 | The catalogue file is missing | leaves out what depends on it |
 
+**Whose trouble it is** is always said. `StreamError::said` turns a failure into one sentence, and every app shows it: the
+player, search, the downloads and the server page. The causes (`stream/said.rs`):
+
+| Cause | What an app says |
+|---|---|
+| The service limits this server (a bot check, a 429) | "YouTube is limiting this server, which asked it too often; try again in 12 min" |
+| chorus waits by itself, within its budget | "chorus is holding back so that YouTube doesn't block this server; …" |
+| No answer, or not in time | "the server gets no answer from YouTube" |
+| The service fails itself (5xx) | "YouTube has a problem of its own" |
+| It gave an address and then not the audio | "YouTube refused to send this song" |
+| chorus can't read its answers | "YouTube changed something that chorus can't read yet" |
+| Another country, an age check, protected, not out yet | says which; nothing is paused for it |
+| The song is gone | "this song is no longer on its streaming service" |
+
 ## 19. In the code
 
 | Part | Where |

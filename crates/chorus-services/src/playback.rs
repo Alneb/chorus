@@ -24,7 +24,7 @@ use tokio::sync::mpsc;
 use tracing::{info, warn};
 
 use crate::discover::{
-    ByteRange, Discover, FetchError, Kept, LookUpClient, StreamAudio, StreamError, Transport, stand_in,
+    ByteRange, Cause, Discover, FetchError, Kept, LookUpClient, StreamAudio, StreamError, Transport, stand_in,
 };
 use crate::stream_status::Watch;
 use crate::transcode::{
@@ -103,8 +103,8 @@ pub enum PlaybackError {
     #[error(transparent)]
     Stream(#[from] StreamError),
     /// The server that has the audio doesn't answer: nobody's refusal, so nobody else is asked.
-    #[error("the audio's server doesn't answer: {0}")]
-    NoAnswer(String),
+    #[error("{0}'s file server doesn't answer: {1}")]
+    NoAnswer(ProviderId, String),
 }
 
 /// Why a stream did not open. A refusal is the provider's, and another service may have the song.
@@ -114,7 +114,10 @@ fn unopened(provider: ProviderId, e: FetchError) -> PlaybackError {
         FetchError::Refused(status) if status.is_client_error() => {
             PlaybackError::Stream(StreamError::Unavailable(provider, format!("it refused the stream ({status})")))
         }
-        e => PlaybackError::NoAnswer(chorus_providers::http::clip(&crate::transcode::hide_urls(&e.to_string()))),
+        e => {
+            let why = chorus_providers::http::clip(&crate::transcode::hide_urls(&e.to_string()));
+            PlaybackError::NoAnswer(provider, why)
+        }
     }
 }
 
@@ -122,22 +125,28 @@ fn unopened(provider: ProviderId, e: FetchError) -> PlaybackError {
 const FAILED_FOR: Duration = Duration::from_secs(30);
 
 impl PlaybackError {
-    /// What the player shows: a service that rests says until when.
+    /// What the player shows: whose trouble it is, the service's, the way to it, or chorus's own.
     pub fn said(&self) -> String {
-        let Self::Stream(StreamError::CircuitOpen(provider, _)) = self else { return self.to_string() };
-        let minutes = self.again_after().map_or(1, |wait| wait.as_secs().div_ceil(60));
-        format!("{} gives this server no songs right now; try again in {minutes} min", provider.display_name())
+        match self {
+            Self::Stream(e) => e.said(),
+            Self::NoAnswer(provider, why) => match Cause::of(why) {
+                Cause::Unknown => Cause::NoAnswer.says(*provider),
+                cause => cause.says(*provider),
+            },
+            Self::Transcode(_) => "chorus couldn't convert this song; the server's log says why".to_owned(),
+            Self::NotFound | Self::Store(_) => self.to_string(),
+        }
     }
 
     /// The song can't be had now but may be later: when to ask again. `None`: asking again won't help.
     pub fn again_after(&self) -> Option<Duration> {
         let e = match self {
             Self::Stream(e) => e,
-            Self::NoAnswer(_) => return Some(FAILED_FOR),
+            Self::NoAnswer(..) => return Some(FAILED_FOR),
             Self::NotFound | Self::Store(_) | Self::Transcode(_) => return None,
         };
         match e {
-            StreamError::CircuitOpen(_, until) => {
+            StreamError::CircuitOpen(_, until, _) => {
                 let wait = until.0.saturating_sub(chorus_providers::http::now().0);
                 Some(Duration::from_millis(u64::try_from(wait).unwrap_or(0)).max(Duration::from_secs(1)))
             }
@@ -145,7 +154,10 @@ impl PlaybackError {
             | StreamError::Timeout(_)
             | StreamError::Broken(..)
             | StreamError::Busy(..) => Some(FAILED_FOR),
-            StreamError::NotFound | StreamError::Unsupported(..) | StreamError::BadRequest(_) => None,
+            StreamError::NotFound
+            | StreamError::Withheld(..)
+            | StreamError::Unsupported(..)
+            | StreamError::BadRequest(_) => None,
         }
     }
 }
@@ -230,7 +242,7 @@ async fn send(
         PlaySource::Stream(s) => deliver_somehow(store, media, track, s, user, wish, watch.as_ref()).await,
     };
     if let (Some(w), Err(e)) = (&watch, &result) {
-        w.fail(&e.to_string());
+        w.fail(&e.said());
     }
     result.map(|planned| planned.on_board(watch))
 }
@@ -564,8 +576,8 @@ mod tests {
     #[test]
     fn a_service_that_rests_says_for_how_long() {
         let until = chorus_domain::time::UnixMs(chorus_providers::http::now().0 + 90_000);
-        let e = PlaybackError::Stream(StreamError::CircuitOpen(ProviderId::YtMusic, until));
-        assert_eq!(e.said(), "YouTube Music gives this server no songs right now; try again in 2 min");
+        let e = PlaybackError::Stream(StreamError::CircuitOpen(ProviderId::YtMusic, until, Cause::Unknown));
+        assert_eq!(e.said(), "YouTube Music gives this server nothing right now; try again in 2 min");
         assert_eq!(PlaybackError::NotFound.said(), "no playable file for this track");
     }
 

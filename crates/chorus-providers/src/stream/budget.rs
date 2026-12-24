@@ -387,7 +387,9 @@ impl Budget {
     pub fn note<T>(&self, what: What, out: &Result<T, StreamError>) {
         match out {
             Err(e) if is_refusal(e) => self.told_off(what, &e.to_string()),
-            Ok(_) | Err(StreamError::NotFound) => self.with(|s, now| ((), s.answered(now, what))),
+            Ok(_) | Err(StreamError::NotFound | StreamError::Withheld(..)) => {
+                self.with(|s, now| ((), s.answered(now, what)))
+            }
             Err(_) => {}
         }
     }

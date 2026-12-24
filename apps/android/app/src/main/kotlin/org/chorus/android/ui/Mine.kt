@@ -157,7 +157,7 @@ fun MyChanges() {
   val list = all
   val problem = why
   when {
-    list == null && problem != null -> Message("The server didn’t answer", problem, "Try again") { scope.launch { more(emptyList()) } }
+    list == null && problem != null -> Message("This didn’t load", problem, "Try again") { scope.launch { more(emptyList()) } }
     list == null -> Soft("Reading it…")
     list.isEmpty() -> Message("Nothing yet", "Hearts, ratings, stars and hidden things are listed here.", null) {}
     else -> LazyColumn(Modifier.fillMaxSize(), rememberPlace(), contentPadding = PaddingValues(bottom = 24.dp)) {

@@ -69,8 +69,8 @@ impl std::fmt::Display for Why {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::NoNetwork => "this device has no network",
-            Self::NoAnswer => "the server can't be reached",
-            Self::LoginPage => "a login page answers instead of the server",
+            Self::NoAnswer => "chorus can't be reached",
+            Self::LoginPage => "a login page answers instead of chorus",
         })
     }
 }

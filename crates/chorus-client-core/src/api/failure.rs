@@ -6,7 +6,7 @@ use reqwest::StatusCode;
 use reqwest::header::HeaderMap;
 use thiserror::Error;
 
-use crate::line::Why;
+use crate::line::{Why, stranger};
 
 /// Why a request failed.
 #[derive(Debug, Error)]
@@ -14,13 +14,13 @@ pub enum Failure {
     #[error("{0} is not a valid server URL (use https://host[:port])")]
     BadUrl(String),
     /// The request never got an answer (DNS, connect, TLS, timeout, a cut connection).
-    #[error("the server can't be reached: {}", plainly(.0))]
+    #[error("chorus can't be reached: {}", plainly(.0))]
     Unreachable(#[source] reqwest::Error),
     /// The server is known to be out of reach: not asked ([`crate::line`]).
     #[error("{0}")]
     Away(Why),
     /// The server answered with an error status (its `{"error": …}` message, or the body).
-    #[error("the server answered {status}: {message}")]
+    #[error("{}", answered(*.status, .message, *.retry_after))]
     Status {
         status: StatusCode,
         message: String,
@@ -44,6 +44,32 @@ pub(crate) fn plainly(e: &reqwest::Error) -> &'static str {
         "no connection"
     } else {
         "the connection broke off"
+    }
+}
+
+/// What an error answer comes to, for a person. Without a message it wasn't chorus that spoke.
+fn answered(status: StatusCode, message: &str, wait: Option<Duration>) -> String {
+    match status.as_u16() {
+        429 => {
+            let said = if message.is_empty() { "too many requests from here at once" } else { message };
+            match wait.filter(|_| !said.contains("try again")) {
+                Some(wait) => format!("{said}; try again in {} s", wait.as_secs().max(1)),
+                None => said.to_owned(),
+            }
+        }
+        502..=504 if message.is_empty() => format!("{}: only the proxy in front of it answers", Why::NoAnswer),
+        // Somebody else's trouble, in chorus's words: a streaming service's, mostly.
+        502 => message.to_owned(),
+        _ if message.is_empty() => format!("chorus answered {status}"),
+        _ => format!("chorus answered {status}: {message}"),
+    }
+}
+
+/// An error answer in words, for those who read it themselves (the player).
+pub(crate) fn words(status: StatusCode, content_type: Option<&str>, headers: &HeaderMap, body: &[u8]) -> String {
+    match stranger(status, content_type, body) {
+        Some(Why::LoginPage) => Why::LoginPage.to_string(),
+        _ => Failure::refused(status, headers, body).to_string(),
     }
 }
 
@@ -102,12 +128,15 @@ impl Failure {
     }
 }
 
-/// The server's `{"error": "…"}` message, else the body as text (cut to 500 characters).
+/// The server's `{"error": "…"}` message, else the body as text (cut to 500 characters); a web page says nothing.
 fn error_message(body: &[u8]) -> String {
     serde_json::from_slice::<serde_json::Value>(body)
         .ok()
         .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_owned))
-        .unwrap_or_else(|| String::from_utf8_lossy(body).chars().take(500).collect())
+        .unwrap_or_else(|| {
+            let text = String::from_utf8_lossy(body);
+            if text.trim_start().starts_with('<') { String::new() } else { text.chars().take(500).collect() }
+        })
 }
 
 #[cfg(test)]
@@ -149,5 +178,28 @@ mod tests {
     fn error_bodies_give_their_message() {
         assert_eq!(error_message(br#"{"error":"no such track"}"#), "no such track");
         assert_eq!(error_message(b"plain"), "plain");
+        assert_eq!(error_message(b"<html>502 Bad Gateway"), "");
+    }
+
+    #[test]
+    fn whose_trouble_it_is_is_said() {
+        let said = |code: u16, kind: &str, body: &str| {
+            words(StatusCode::from_u16(code).unwrap(), Some(kind), &HeaderMap::new(), body.as_bytes())
+        };
+        let (json, page) = ("application/json", "text/html");
+        assert_eq!(
+            said(502, json, r#"{"error":"YouTube is limiting this server"}"#),
+            "YouTube is limiting this server"
+        );
+        assert_eq!(said(502, page, "<html>"), "chorus can't be reached: only the proxy in front of it answers");
+        assert_eq!(said(401, page, "<html>"), "a login page answers instead of chorus");
+        assert_eq!(said(429, page, "<html>"), "too many requests from here at once");
+        assert_eq!(
+            said(500, json, r#"{"error":"internal error"}"#),
+            "chorus answered 500 Internal Server Error: internal error"
+        );
+        let headers = HeaderMap::from_iter([(reqwest::header::RETRY_AFTER, "30".parse().unwrap())]);
+        let limited = Failure::refused(StatusCode::TOO_MANY_REQUESTS, &headers, b"");
+        assert_eq!(limited.to_string(), "too many requests from here at once; try again in 30 s");
     }
 }

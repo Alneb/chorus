@@ -294,7 +294,7 @@ async fn a_dead_provider_opens_its_breaker_without_touching_the_other() {
     for _ in 0..2 {
         assert!(matches!(broken.search(&q, Kinds::TRACKS).await, Err(StreamError::Broken(..))));
     }
-    assert!(matches!(broken.search(&q, Kinds::TRACKS).await, Err(StreamError::CircuitOpen(ProviderId::YouTube, _))));
+    assert!(matches!(broken.search(&q, Kinds::TRACKS).await, Err(StreamError::CircuitOpen(ProviderId::YouTube, ..))));
     assert!(matches!(broken.health().await.state, ProviderState::Paused { .. }));
     assert_ne!(healthy.search(&q, Kinds::TRACKS).await.unwrap().len(), 0);
 }

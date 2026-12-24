@@ -97,7 +97,9 @@ impl Whole<'_> {
                             cards.extend(remote_cards(page));
                         }
                         // SoundCloud has no artist pages to read: its albums come as rows.
-                        None | Some(Err(StreamError::Unsupported(..) | StreamError::NotFound)) => {}
+                        None
+                        | Some(Err(StreamError::Unsupported(..) | StreamError::NotFound | StreamError::Withheld(..))) =>
+                            {}
                         Some(Err(e)) => silent = Some(e),
                     }
                 }

@@ -16,6 +16,7 @@
   import { must, type Track } from "../data";
   import { provider } from "../format";
   import { placed } from "../found";
+  import { serviceTrouble } from "../trouble";
   import { arranged, OWN, sameSong, trackKeys, type Choice, type Keys } from "../view";
   import FoundCards from "./FoundCards.svelte";
   import Load from "./Load.svelte";
@@ -107,9 +108,7 @@
     </ul>
     </div>
     {#if slow.length > 0}<p role="status">{waiting ? `Still asking ${named(slow)}…` : `${named(slow)} didn’t answer in time.`}</p>{/if}
-    {#if failed(r).length > 0}
-      <p title={failed(r).map((p) => `${provider(p.provider)}: ${p.message ?? p.outcome}`).join("\n")}>{named(failed(r))} didn’t answer, so there may be more.</p>
-    {/if}
+    {#each failed(r) as p (p.provider)}<p>{serviceTrouble(provider(p.provider), p.message)}</p>{/each}
   {/snippet}
 </Load>
 

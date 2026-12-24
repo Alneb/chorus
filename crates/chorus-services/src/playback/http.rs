@@ -89,7 +89,7 @@ fn watched<T: AsRef<[u8]> + Send + 'static>(
             let Some(piece) = piece else { return };
             match &piece {
                 Ok(bytes) => watch.add(bytes.as_ref().len() as u64),
-                Err(e) => watch.fail(&e.to_string()),
+                Err(e) => watch.fail(&format!("the song broke off: {e}")),
             }
             if tx.send(piece).await.is_err() {
                 return;
@@ -111,12 +111,11 @@ async fn remote(audio: StreamAudio, asked: Option<ByteRange>, watch: Option<Watc
         }
         Err(e) => {
             tracing::warn!(%stream, "the provider's stream did not open: {e}");
+            let said = super::unopened(stream.provider(), e).said();
             if let Some(w) = &watch {
-                w.fail(&e.to_string());
+                w.fail(&said);
             }
-            let error =
-                ErrorBody { error: format!("{} did not give the song", stream.provider().display_name()), into: None };
-            return (StatusCode::BAD_GATEWAY, axum::Json(error)).into_response();
+            return (StatusCode::BAD_GATEWAY, axum::Json(ErrorBody::new(said))).into_response();
         }
     };
     if let Some(w) = &watch {

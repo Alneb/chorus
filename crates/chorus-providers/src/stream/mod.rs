@@ -17,6 +17,7 @@ pub mod fetch;
 pub mod guard;
 pub mod innertube;
 pub mod resolve_cache;
+pub mod said;
 pub mod sidecar;
 pub mod skips;
 pub mod soundcloud;
@@ -32,6 +33,7 @@ use chorus_domain::stream::{AlbumRef, ArtistRef, ExtractorHealth, ProviderId, Re
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::{RecordingVersion, Title};
 
+pub use self::said::Cause;
 use crate::extract::ExtractError;
 use crate::extract::protocol::Item;
 pub use crate::extract::protocol::LookUpClient;
@@ -173,7 +175,10 @@ pub enum StreamError {
     /// The breaker is open after repeated failures, or the budget ([`budget`]) has no call left for this; calls
     /// resume at `until`.
     #[error("{0} is paused for a while")]
-    CircuitOpen(ProviderId, UnixMs),
+    CircuitOpen(ProviderId, UnixMs, Cause),
+    /// The song is there, but not for this server: another country, an age check, protected.
+    #[error("{}", .1.says(*.0))]
+    Withheld(ProviderId, Cause),
     /// The provider's extractor is failing in a way that looks like breakage.
     #[error("{0}'s extractor is failing: {1}")]
     Broken(ProviderId, String),
@@ -195,15 +200,21 @@ impl StreamError {
     pub const fn trips_breaker(&self) -> bool {
         match self {
             Self::Unavailable(..) | Self::Timeout(_) | Self::Broken(..) => true,
-            Self::NotFound | Self::CircuitOpen(..) | Self::Unsupported(..) | Self::BadRequest(_) | Self::Busy(..) => {
-                false
-            }
+            Self::NotFound
+            | Self::CircuitOpen(..)
+            | Self::Withheld(..)
+            | Self::Unsupported(..)
+            | Self::BadRequest(_)
+            | Self::Busy(..) => false,
         }
     }
 
     pub(crate) fn from_extract(provider: ProviderId, e: ExtractError) -> Self {
         match e {
-            ExtractError::NotFound(_) => Self::NotFound,
+            ExtractError::NotFound(m) => match Cause::of(&m) {
+                cause if cause.is_the_songs() => Self::Withheld(provider, cause),
+                _ => Self::NotFound,
+            },
             ExtractError::Unavailable(m) => Self::Unavailable(provider, m),
             ExtractError::Timeout(_) => Self::Timeout(provider),
             ExtractError::Crashed => Self::Busy(provider, "the extractor restarted".into()),

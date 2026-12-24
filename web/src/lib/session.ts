@@ -1,5 +1,6 @@
 // How the web UI gets a signed-in user: ask `/api/me`; without a session, ask the server what it
 // offers (`/api/auth/methods`, which depends on the deployment mode) and act on it.
+import { answered } from "./trouble";
 import { api, type Schemas } from "./api/client";
 import { forgetLasting, lastingFor } from "./lasting";
 import { readStored, SEARCHED, writeStored } from "./stored";
@@ -69,11 +70,11 @@ export async function resolveEntry(returnTo?: string): Promise<Entry> {
     return { kind: "signed-in", me: me.data };
   }
   if (me.response.status !== 401) {
-    return { kind: "problem", message: `chorus answered ${String(me.response.status)} to /api/me.` };
+    return { kind: "problem", message: answered(me.response) };
   }
   const methods = await api.GET("/api/auth/methods");
   if (methods.data === undefined) {
-    return { kind: "problem", message: "Could not ask chorus how to sign in." };
+    return { kind: "problem", message: answered(methods.response) };
   }
   return entryFor(methods.data, returnTo);
 }

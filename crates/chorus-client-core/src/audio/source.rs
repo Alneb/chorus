@@ -10,7 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use chorus_wire::error::ErrorBody;
 use reqwest::StatusCode;
 use reqwest::blocking::{Client, Response};
 use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE};
@@ -18,6 +17,7 @@ use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE};
 use super::decode::{DecodeError, TrackDecoder};
 use super::{Hears, Source, StreamUrl};
 use crate::gate::Gate;
+use crate::line::Why;
 
 mod ahead;
 use ahead::Ahead;
@@ -176,12 +176,12 @@ impl HttpSource {
             None => format!("bytes={from}-"),
         };
         let sent = self.client.get(&self.url).header(RANGE, range).send();
-        let resp = sent.map_err(|e| io::Error::other(crate::api::plainly(&e)))?;
+        let resp = sent.map_err(|e| io::Error::other(format!("{}: {}", Why::NoAnswer, crate::api::plainly(&e))))?;
         let status = resp.status();
         // A whole file where its middle was asked for would be read as that middle.
         let there = if from == 0 { status.is_success() } else { status == StatusCode::PARTIAL_CONTENT };
         let kind = if REFUSED.contains(&status) { io::ErrorKind::PermissionDenied } else { io::ErrorKind::Other };
-        if there { Ok(resp) } else { Err(io::Error::new(kind, reason(resp))) }
+        if there && !is_page(&resp) { Ok(resp) } else { Err(io::Error::new(kind, reason(resp))) }
     }
 
     /// Read on from the spare, when it is the same file (a byte here is the same byte there).
@@ -219,18 +219,21 @@ impl HttpSource {
     }
 }
 
-/// Why there is no audio: in the server's own words where it gives any ("youtube is paused for a while").
+/// Why there is no audio: in the server's own words where it gives any ("YouTube is limiting this server"), else who
+/// answered in its place.
 fn reason(resp: Response) -> String {
-    let status = resp.status();
-    let is_json = resp.headers().get(CONTENT_TYPE).is_some_and(|t| t.as_bytes().starts_with(b"application/json"));
+    let (status, headers) = (resp.status(), resp.headers().clone());
+    let kind = headers.get(CONTENT_TYPE).and_then(|t| t.to_str().ok());
     let mut said = Vec::new();
-    if is_json
-        && resp.take(MOST_WORDS).read_to_end(&mut said).is_ok()
-        && let Ok(ErrorBody { error, .. }) = serde_json::from_slice(&said)
-    {
-        return error;
+    if resp.take(MOST_WORDS).read_to_end(&mut said).is_err() {
+        said.clear();
     }
-    format!("HTTP {status}")
+    crate::api::words(status, kind, &headers, &said)
+}
+
+/// A web page is never a song: a login page's answer reads as a success.
+fn is_page(resp: &Response) -> bool {
+    resp.headers().get(CONTENT_TYPE).is_some_and(|t| t.as_bytes().to_ascii_lowercase().starts_with(b"text/html"))
 }
 
 /// An answer that says why there is no audio is no longer than this.
@@ -406,8 +409,7 @@ mod tests {
     async fn a_refusal_is_told_in_the_servers_words() {
         for (body, json, told) in [
             (r#"{"error":"youtube is paused for a while"}"#, true, "youtube is paused for a while"),
-            (r#"{"error":"youtube is paused for a while"}"#, false, "HTTP 502 Bad Gateway"),
-            ("[]", true, "HTTP 502 Bad Gateway"),
+            ("<html>502 Bad Gateway", false, "chorus can't be reached: only the proxy in front of it answers"),
         ] {
             let kind = if json { "application/json" } else { "text/html" };
             let app = axum::Router::new()

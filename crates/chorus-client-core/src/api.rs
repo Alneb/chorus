@@ -29,7 +29,7 @@ pub use failure::{Admission, Failure};
 pub use marks::{MarkOn, StarOn};
 pub use queue::QueueEditError;
 
-pub(crate) use failure::plainly;
+pub(crate) use failure::{plainly, words};
 
 use crate::gate::Gate;
 use crate::line::{Line, Watch};

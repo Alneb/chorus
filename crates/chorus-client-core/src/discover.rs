@@ -79,9 +79,22 @@ pub struct Answer {
     pub incomplete: bool,
 }
 
+/// Why a provider gave nothing, as a sentence: the server's words name whose trouble it is.
+pub fn trouble(p: &ProviderSearchStatus) -> Option<String> {
+    if matches!(p.outcome, SearchOutcome::Ok | SearchOutcome::Late) {
+        return None;
+    }
+    let said = p.message.clone().unwrap_or_else(|| format!("{} didn’t answer", p.provider.display_name()));
+    let mut letters = said.chars();
+    letters.next().map(|first| first.to_uppercase().chain(letters).chain(['.']).collect())
+}
+
 /// One provider's part of the status line.
 fn status(p: &ProviderSearchStatus) -> String {
     let name = p.provider.display_name();
+    if let Some(why) = trouble(p) {
+        return why.trim_end_matches('.').to_owned();
+    }
     match p.outcome {
         SearchOutcome::Ok => format!("{name} {}", p.hits),
         SearchOutcome::Late => format!("{name} late"),

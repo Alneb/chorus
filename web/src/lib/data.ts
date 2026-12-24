@@ -2,6 +2,7 @@
 import { api, type Schemas } from "./api/client";
 import { EVERYTHING, stale, idsIn, type Changed } from "./staleness";
 import { keepLast, lastOf } from "./lasting";
+import { answered, broken } from "./trouble";
 import { coverEdge } from "./view";
 
 export { EVERYTHING, type Changed } from "./staleness";
@@ -40,7 +41,7 @@ function said(error: unknown): string | undefined {
 /** The answer's data, or a `Refused` with what the server said. */
 export function must<T>(r: Answer<T>): T {
   if (r.data === undefined) {
-    throw new Refused(said(r.error) ?? `The server answered ${String(r.response.status)}.`, r.response.status);
+    throw new Refused(said(r.error) ?? answered(r.response), r.response.status);
   }
   return r.data;
 }
@@ -48,12 +49,12 @@ export function must<T>(r: Answer<T>): T {
 /** Throws unless the answer was a success (for answers without a body). */
 export function mustBeDone(r: Answer<unknown>): void {
   if (!r.response.ok) {
-    throw new Refused(said(r.error) ?? `The server answered ${String(r.response.status)}.`, r.response.status);
+    throw new Refused(said(r.error) ?? answered(r.response), r.response.status);
   }
 }
 
 export function messageOf(e: unknown): string {
-  return e instanceof Refused ? e.message : "The server can't be reached.";
+  return e instanceof Refused ? e.message : broken(e);
 }
 
 type Kind = "library" | "playlists" | "history";

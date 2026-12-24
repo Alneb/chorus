@@ -846,7 +846,7 @@ fn unknown(e: MetadataError) -> ServiceError {
 fn unanswered(e: StreamError) -> ServiceError {
     match e {
         StreamError::NotFound => ServiceError::NotFound("page"),
-        e => ServiceError::Conflict(e.to_string()),
+        e => ServiceError::Conflict(e.said()),
     }
 }
 

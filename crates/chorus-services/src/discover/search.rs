@@ -64,6 +64,15 @@ pub struct SearchAnswer {
 }
 
 type Answer = (std::result::Result<Vec<RemoteHit>, StreamError>, Duration);
+
+/// How a provider that gave no rows did, in words for a person.
+fn stopped(e: &StreamError) -> SearchStatus {
+    let reason = e.said();
+    match *e {
+        StreamError::CircuitOpen(_, until, _) => SearchStatus::Paused { until, reason },
+        _ => SearchStatus::Failed { reason },
+    }
+}
 type Pending = oneshot::Receiver<Answer>;
 
 /// One question to one provider. Who asks is part of it: one that somebody waits for may be let through
@@ -142,10 +151,7 @@ impl Discover {
                 Started::Cached(rows) => (SearchStatus::Ok { took: Duration::ZERO, cached: true }, rows),
                 Started::Running(rx) => match tokio::time::timeout_at(until.into(), rx).await {
                     Ok(Ok((Ok(rows), took))) => (SearchStatus::Ok { took, cached: false }, rows),
-                    Ok(Ok((Err(StreamError::CircuitOpen(_, until)), _))) => {
-                        (SearchStatus::Paused { until, reason: "paused for a while".into() }, Vec::new())
-                    }
-                    Ok(Ok((Err(e), _))) => (SearchStatus::Failed { reason: e.to_string() }, Vec::new()),
+                    Ok(Ok((Err(e), _))) => (stopped(&e), Vec::new()),
                     Ok(Err(_)) => (SearchStatus::Failed { reason: "the search task ended".into() }, Vec::new()),
                     Err(_) => (SearchStatus::Late, Vec::new()),
                 },
