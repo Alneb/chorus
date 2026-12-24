@@ -395,6 +395,7 @@ document must be in it exactly once, so a new route needs a row.
 | `list_playlists` | `GET /api/playlists` | mirror | `playlists` online; `Reads` answers from the mirror offline |
 | `list_recording_copies` | `GET /api/library/recordings/{id}/copies` | mirror | `recording_copies` online; `Reads` answers from the mirror offline |
 | `list_recording_versions` | `GET /api/library/recordings/{id}/versions` | online | `recording_versions` |
+| `recording_genres` | `GET /api/library/recordings/{id}/genres` | online | `recording_genres` (only the page that corrects them asks) |
 | `find_entry` | `POST /api/playlists/{id}/entries/find` | online | `find_entry` (the server searches the providers) |
 | `list_recording_lyrics` | `GET /api/library/recordings/{id}/lyrics` | online | `recording_lyrics`; `lyrics::LyricsStore` keeps each answer on disk, so a song heard online shows its words offline (LYRICS.md §9) |
 | `fetch_recording_lyrics` | `POST /api/library/recordings/{id}/lyrics/fetch` | online | `fetch_recording_lyrics`; `LyricsStore` asks once per song per session when it has nothing synced (the server's provider looks it up now) |
@@ -463,6 +464,7 @@ document must be in it exactly once, so a new route needs a row.
 | `artist_info` | `GET /api/library/artists/{id}/info` | online | `artist_info` |
 | `batch` | `POST /api/batch` | online | — (the web page's own) |
 | `release_group_info` | `GET /api/library/release-groups/{id}/info` | online | `release_group_info` |
+| `release_group_genres` | `GET /api/library/release-groups/{id}/genres` | online | `release_group_genres` (only the page that corrects them asks) |
 | `entity_sources` | `GET /api/metadata/{kind}/{id}/sources` | online | `entity_sources` (claim lists are large; the mirror keeps the shown values: METADATA.md §17 Q7) |
 | `metadata_sources` | `GET /api/metadata/sources` | online | `metadata_sources` |
 | `metadata_record` | `GET /api/metadata/records/{source}/{kind}/{external_id}` | online | `metadata_record` |
