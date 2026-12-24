@@ -9,6 +9,7 @@
 mod charts;
 mod http;
 mod metadata;
+mod others;
 mod pano;
 mod playlists;
 // The adapters reach the store only through chorus-services: the same check as chorus-api's
