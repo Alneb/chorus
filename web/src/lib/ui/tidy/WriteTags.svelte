@@ -82,7 +82,7 @@
       {#each told as f (f.path)}
         <li><span class="what"><span title={f.path}>{name(f.path)}</span>
           {#if f.note !== null && f.note !== undefined}<small class="note">Left alone: {f.note}</small>{/if}
-          {#each f.changes as c (c.field)}<small>{c.field === "cover" ? "Picture" : tag(c.field)}: <s>{value(c, "before")}</s> → <b>{value(c, "after")}</b></small>{/each}</span></li>
+          {#each f.changes as c (c.field)}<small>{c.field === "cover" ? "Picture" : tagName(c.field)}: <s>{value(c, "before")}</s> → <b>{value(c, "after")}</b></small>{/each}</span></li>
       {/each}
     </ul>
   {/if}
