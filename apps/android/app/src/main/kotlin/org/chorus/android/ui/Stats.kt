@@ -150,7 +150,7 @@ fun StatisticsView() {
   Column(Modifier.fillMaxSize()) {
     Chips(TIMES.map { it.second }, time) { time = it }
     val why = problem
-    val s = sum ?: return@Column if (why == null) Soft("Adding it up…") else Message("The statistics aren't here", why, "Try again") { again++ }
+    val s = sum ?: return@Column if (why == null) Soft("Adding it up…") else Message("The statistics aren’t here", why, "Try again") { again++ }
     if (why != null) Earlier(why) { again++ }
     if (s.listens.toLong() == 0L) return@Column Message("Nothing was played then", "Choose a longer time, or play something.", null) {}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
@@ -190,7 +190,7 @@ internal fun Top(title: String, rows: List<Ranked>, round: Boolean = false, over
   for (row in rows) {
     val open = {
       when (val place = row.place) {
-        null -> model.said.value = "${row.name} isn't in your library."
+        null -> model.said.value = "${row.name} isn’t in your library."
         is Place.Song -> model.play(place, null, false)
         else -> nav.open(place)
       }

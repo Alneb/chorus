@@ -852,13 +852,13 @@ def pages_that_need_the_server(p: Phone) -> None:
         p.back()
         p.tap("History", last=True)
         p.tap("Statistics")
-        p.see("The statistics aren't here", 20)
+        p.see("The statistics aren’t here", 20)
         p.button("Try again")
         look(p, "statistics-offline")
     p.gone("No network", 40)
-    if p.find("The statistics aren't here"):
+    if p.find("The statistics aren’t here"):
         p.tap("Try again")
-    p.gone("The statistics aren't here", 20)
+    p.gone("The statistics aren’t here", 20)
 
 
 @step

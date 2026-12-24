@@ -153,7 +153,7 @@ private fun Played() {
   when {
     seeking -> Unit
     !past.read -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Reading your history…", color = LocalColours.current.soft) }
-    past.listens.isEmpty() && problem != null -> Message("Your history isn't here", problem, "Try again") { scope.launch { model.readPast() } }
+    past.listens.isEmpty() && problem != null -> Message("Your history isn’t here", problem, "Try again") { scope.launch { model.readPast() } }
     past.listens.isEmpty() -> Message("Nothing played yet", "Songs you play show up here.", if (guest) "Search for a song" else "Open your library") { nav.tab(if (guest) Screen.Search else Screen.Library) }
   }
   // One place for both lists: the field one types in stays.
