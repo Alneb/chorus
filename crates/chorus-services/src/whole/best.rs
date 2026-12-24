@@ -118,7 +118,10 @@ impl Whole<'_> {
                 let from = page.target.provider();
                 (heard(page.songs, from), ListFrom::Provider(from))
             }
-            None => (Vec::new(), ListFrom::Ours),
+            None => match self.discover.silence() {
+                Some(why) => return Err(ServiceError::Conflict(why)),
+                None => (Vec::new(), ListFrom::Ours),
+            },
         })
     }
 

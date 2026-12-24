@@ -78,6 +78,9 @@ pub struct VersionList {
     pub versions: Vec<VersionDto>,
     /// Providers that didn't answer: the list may lack theirs.
     pub silent: Vec<ProviderId>,
+    /// Why the first of them didn't, a sentence without its end; `null`: it took too long.
+    #[serde(default)]
+    pub why: Option<String>,
 }
 
 /// `POST /api/discover/materialise`: a search row somebody wants to play or keep.

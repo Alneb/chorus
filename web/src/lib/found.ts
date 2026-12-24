@@ -1,12 +1,13 @@
 // Songs listed on full album pages: playing and saving what isn't here yet.
 import { api, type Schemas } from "./api/client";
 import { changes } from "./changes.svelte";
-import { learn, must, type Track } from "./data";
+import { learn, messageOf, must, type Track } from "./data";
 import { ask, ownable } from "./downloads";
 import { count } from "./format";
 import { notices } from "./notices.svelte";
 import { player, type Source } from "./player";
 import type { Route } from "./router.svelte";
+import { lost, unanswered } from "./trouble";
 
 export type Listed = Schemas["FullTrackDto"];
 export type Offer = Schemas["RemoteHitDto"];
@@ -70,6 +71,17 @@ export async function best(t: Listed): Promise<{ track: Track; others: readonly 
   return hit === null || hit === undefined ? got : { track: await placed(hit), others: got.offers };
 }
 
+/** As [`best`]; when it can't be had, why, unless nobody has it. */
+async function tried(t: Listed): Promise<{ track: Track; others: readonly Offer[] } | { why: string | undefined }> {
+  try {
+    const got = await best(t);
+    if ("track" in got) return got;
+    return { why: got.outcome === "no_provider" ? unanswered(got.why) : undefined };
+  } catch (e) {
+    return { why: messageOf(e) };
+  }
+}
+
 let turn = 0;
 
 interface Playing {
@@ -90,12 +102,15 @@ export async function playListed(listed: readonly Listed[], { source = { kind: "
   const mine = ++turn;
   const got: (Track | undefined)[] = listed.map(() => undefined);
   let left = 0;
+  let why: string | undefined;
   const find = async (i: number): Promise<void> => {
     const t = listed[i];
     if (t === undefined) return;
-    const found = await best(t).catch(() => undefined);
-    if (found === undefined || !("track" in found)) left++;
-    else {
+    const found = await tried(t);
+    if ("why" in found) {
+      left++;
+      why = found.why ?? why;
+    } else {
       got[i] = found.track;
       if (found.others.length > 0 && mine === turn) guessed?.(t, found.others);
     }
@@ -111,7 +126,7 @@ export async function playListed(listed: readonly Listed[], { source = { kind: "
   if (mine !== turn) return;
   const known = got.flatMap((g, i) => (g === undefined ? [] : [{ id: g.id, i }]));
   if (known.length === 0) {
-    notices.say("None of its songs could be found.");
+    notices.say(lost(1, 1, why));
     return;
   }
   const start = from === undefined ? 0 : known.findIndex((k) => k.i >= from);
@@ -124,16 +139,18 @@ export async function playListed(listed: readonly Listed[], { source = { kind: "
     if (mine !== turn) return;
     if (track !== undefined && !(await join(got, i, track.id))) return;
   }
-  if (left > 0) notices.say(`${count(left, "song")} of it couldn’t be found.`);
+  if (left > 0) notices.say(lost(left, listed.length, why));
 }
 
 /** Every song of a list that can be had, each given its place: for the queue or a playlist. The known
  *  ones together, those still to be looked for one after the other. */
 export async function gathered(listed: readonly Listed[]): Promise<Track[]> {
   const got: (Track | undefined)[] = listed.map(() => undefined);
+  let why: string | undefined;
   const find = async (t: Listed, i: number): Promise<void> => {
-    const found = await best(t).catch(() => undefined);
-    if (found !== undefined && "track" in found) got[i] = found.track;
+    const found = await tried(t);
+    if ("why" in found) why = found.why ?? why;
+    else got[i] = found.track;
   };
   const slow = listed.filter((t) => t.play.kind === "find").length;
   if (slow > 0) notices.say(`Looking for ${count(slow, "song")}…`);
@@ -141,8 +158,7 @@ export async function gathered(listed: readonly Listed[]): Promise<Track[]> {
   for (const [i, t] of listed.entries()) if (t.play.kind === "find") await find(t, i);
   const tracks = got.flatMap((t) => (t === undefined ? [] : [t]));
   const left = listed.length - tracks.length;
-  if (tracks.length === 0) notices.say("None of its songs could be found.");
-  else if (left > 0) notices.say(`${count(left, "song")} of it couldn’t be found.`);
+  if (left > 0) notices.say(lost(left, listed.length, why));
   return tracks;
 }
 

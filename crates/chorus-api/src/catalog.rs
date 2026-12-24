@@ -461,7 +461,8 @@ pub async fn recording_versions(
             VersionDto { hit: RemoteHitDto { title: v.title, artists: v.artists, ..hit }, kin: v.kin }
         })
         .collect();
-    Ok(Json(VersionList { versions, silent: found.silent }))
+    let why = if found.silent.is_empty() { None } else { state.discover.silence() };
+    Ok(Json(VersionList { versions, silent: found.silent, why }))
 }
 
 /// The answers of `GET /api/library/recordings/{id}/copies` for many ids (see

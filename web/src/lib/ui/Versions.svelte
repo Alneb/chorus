@@ -5,6 +5,7 @@
   import { versions } from "../data";
   import { provider } from "../format";
   import { placed } from "../found";
+  import { unanswered } from "../trouble";
   import Load from "./Load.svelte";
   import StreamRow from "./StreamRow.svelte";
   const { recording }: { recording: Schemas["RecordingUid"] } = $props();
@@ -31,7 +32,7 @@
       {#if same.length > 0}{@render rows(same)}{:else}<p class="soft">This recording wasn’t found there.</p>{/if}
       {#if others.length > 0}<h2>Other versions to stream</h2>{@render rows(others)}{/if}
       {#if covers.length > 0}<details><summary>Covers <span class="soft figures">{covers.length}</span></summary>{@render rows(covers)}</details>{/if}
-      {#if all.silent.length > 0}<p class="soft">{all.silent.map(provider).join(", ")} didn’t answer, so there may be more.</p>{/if}
+      {#if all.silent.length > 0}<p class="soft">There may be more: {all.why === null || all.why === undefined ? `${all.silent.map(provider).join(", ")} didn’t answer in time.` : unanswered(all.why)}</p>{/if}
     {/snippet}
   </Load>
 </section>

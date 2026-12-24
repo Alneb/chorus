@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answered, broken, serviceTrouble, unreached } from "./trouble.ts";
+import { answered, broken, lost, serviceTrouble, unanswered, unreached } from "./trouble.ts";
 
 const answer = (status: number, headers: Record<string, string> = {}): string => answered({ status, headers: new Headers(headers) });
 
@@ -21,6 +21,16 @@ void test("a limit says how long", () => {
 void test("a service's trouble is the server's sentence", () => {
   assert.equal(serviceTrouble("YouTube", "the server gets no answer from YouTube"), "The server gets no answer from YouTube.");
   assert.equal(serviceTrouble("Bandcamp", null), "Bandcamp didn’t answer.");
+});
+
+void test("a song nobody has is told from one nobody could say anything of", () => {
+  const refused = unanswered("YouTube refuses this server; chorus asks it again in 2 min");
+  assert.equal(refused, "YouTube refuses this server; chorus asks it again in 2 min.");
+  assert.match(unanswered(null), /didn’t answer in time/);
+  assert.equal(lost(3, 3, undefined), "None of its songs could be found.");
+  assert.equal(lost(3, 3, refused), refused);
+  assert.equal(lost(1, 3, undefined), "1 song of it couldn’t be found.");
+  assert.equal(lost(2, 3, refused), `2 songs of it couldn’t be found: ${refused}`);
 });
 
 void test("what chorus itself throws says why; what fetch throws is no answer", () => {

@@ -17,7 +17,7 @@ use crate::app::{Chorus, recording};
 use crate::listed::How;
 use crate::live::Live;
 use crate::shelf::{Shelf, length};
-use crate::views::{Own, Place, Song, Trouble};
+use crate::views::{Own, Place, Song, Trouble, unanswered};
 
 /// Where a card leads.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -198,19 +198,19 @@ impl Chorus {
     /// An album in full: every song of it, wherever it is.
     pub async fn far_album(self: Arc<Self>, at: String) -> Result<Far, Trouble> {
         let live = self.signed_in()?;
-        self.on_core(async move { far_album(&live, &at).await.map_err(|e| Trouble::asking(&e)) }).await
+        self.on_core(async move { far_album(&live, &at).await.map_err(|e| unopened(&e)) }).await
     }
 
-    /// The songs people know an artist of [`Self::far_artist`] by; none when nobody can tell or answers.
+    /// The songs people know an artist of [`Self::far_artist`] by; none when nobody can tell.
     pub async fn far_songs(self: Arc<Self>, at: String) -> Result<Vec<Listed>, Trouble> {
         let live = self.signed_in()?;
-        self.on_core(async move { Ok(popular(&live, &at).await.unwrap_or_default()) }).await
+        self.on_core(async move { popular(&live, &at).await.map_err(|e| unopened(&e)) }).await
     }
 
     /// An artist with every album. [`Self::far_songs`] has their songs: slower, so they come after.
     pub async fn far_artist(self: Arc<Self>, at: String) -> Result<Far, Trouble> {
         let live = self.signed_in()?;
-        self.on_core(async move { far_artist(&live, &at).await.map_err(|e| Trouble::asking(&e)) }).await
+        self.on_core(async move { far_artist(&live, &at).await.map_err(|e| unopened(&e)) }).await
     }
 
     /// What is known of an album of the library as a whole; nothing when its list can't be asked for.
@@ -261,8 +261,12 @@ impl Chorus {
         let live = self.signed_in()?;
         self.on_core(async move {
             let whole = live.session.client.api().full_artist(&format!("chorus:{artist}")).await;
-            let missing = whole.map_err(Trouble::of)?.albums.into_iter().filter(|a| a.held == 0).collect();
-            Ok(shelves(&live.shelf(), missing))
+            let whole = whole.map_err(Trouble::of)?;
+            let missing: Vec<_> = whole.albums.into_iter().filter(|a| a.held == 0).collect();
+            match whole.why {
+                Some(why) if missing.is_empty() => Err(Trouble::of(unanswered(Some(why)))),
+                _ => Ok(shelves(&live.shelf(), missing)),
+            }
         })
         .await
     }
@@ -413,6 +417,11 @@ async fn far_artist(live: &Live, at: &str) -> Result<Far, Failure> {
         at: whole.at,
         title: whole.name,
     })
+}
+
+/// Why a page of somewhere else doesn't open. A service that can't answer now may the next time.
+fn unopened(e: &Failure) -> Trouble {
+    if e.is_conflict() { Trouble::of(e) } else { Trouble::asking(e) }
 }
 
 async fn popular(live: &Live, at: &str) -> Result<Vec<Listed>, Failure> {

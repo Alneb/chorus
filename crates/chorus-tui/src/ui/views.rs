@@ -815,7 +815,7 @@ fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Lin
                 Span::styled(format!("   {} {}", e.credit, e.duration), dim()),
             ];
             if e.track.is_none() {
-                let why = app.missing.get(&e.entry).copied().unwrap_or("not in the library");
+                let why = app.missing.get(&e.entry).map_or("not in the library", String::as_str);
                 spans.push(Span::styled(format!("  {why}"), dim()));
             } else if !e.matched {
                 spans.push(Span::styled("  a guess", dim()));

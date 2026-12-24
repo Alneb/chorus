@@ -95,7 +95,8 @@ private fun Opened(screen: Screen.Far, page: Far, list: LazyListState, changed: 
   // Asked once the page is answered: by its albums the server tells an artist from a namesake.
   val about = asked<About?>(screen, null, "about ${screen.text()}") { model.core.aboutFar(page.at, screen.album) }
   // An artist's songs take longer than the albums; `null`: not told yet.
-  val known = if (screen.album) null else asked<List<Listed>?>(screen, null, "songs ${screen.text()}") { model.core.farSongs(screen.at) }
+  var silent by remember(screen) { mutableStateOf<String?>(null) }
+  val known = if (screen.album) null else asked<List<Listed>?>(screen, null, "songs ${screen.text()}", { silent = it }) { model.core.farSongs(screen.at) }
   val far = if (screen.album) page else page.copy(songs = known.orEmpty())
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val (_, tile) = tiles(maxWidth)
@@ -107,7 +108,9 @@ private fun Opened(screen: Screen.Far, page: Far, list: LazyListState, changed: 
           ListedLine(s, playing, number = true, under = if (s.artist == by) "" else s.artist) { model.playListed(far.songs, i, false) }
         }
       } else {
-        if (known == null) item("coming") { Asking(true, "Looking up their songs", Modifier.padding(GUTTER, 8.dp)) }
+        val why = silent
+        if (known == null && why != null) item("silent") { Soft(why) }
+        else if (known == null) item("coming") { Asking(true, "Looking up their songs", Modifier.padding(GUTTER, 8.dp)) }
         popular(far.songs, all, playing, { all = true }) { model.playListed(far.songs, it, false) }
       }
       if (!screen.album && known?.isEmpty() == true && far.shelves.isEmpty()) item("nothing") {

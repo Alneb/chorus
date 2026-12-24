@@ -78,14 +78,18 @@ impl Follow {
 }
 
 /// Why an entry doesn't play, for its row and footer; `None` when it was found.
-pub fn why(found: &EntryFound) -> Option<&'static str> {
-    Some(match found.outcome {
+pub fn why(found: &EntryFound) -> Option<String> {
+    let said = match found.outcome {
         EntryLookup::Found => return None,
         EntryLookup::Unsure => "found something close: Enter to choose",
         EntryLookup::NoName => "the playlist gives no title or no artist",
         EntryLookup::NoResult => "no stream found",
-        EntryLookup::NoProvider => "the stream providers didn't answer: Enter tries again",
-    })
+        EntryLookup::NoProvider => match &found.why {
+            Some(why) => return Some(why.clone()),
+            None => "the stream providers didn't answer: Enter tries again",
+        },
+    };
+    Some(said.to_owned())
 }
 
 #[cfg(test)]

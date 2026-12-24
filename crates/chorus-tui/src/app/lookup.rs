@@ -86,7 +86,7 @@ impl App {
         let Some(track) = &found.track else {
             if of.asked {
                 if let Some(why) = follow::why(&found).filter(|_| found.outcome != EntryLookup::Unsure) {
-                    self.say(why.to_owned());
+                    self.say(why);
                 }
                 self.open_matching(of, found.offers);
             }

@@ -220,6 +220,8 @@ pub struct FullArtist {
     pub albums: Vec<AlbumCard>,
     pub list: ListFrom,
     pub complete: bool,
+    /// Why there may be more albums: a provider gave no answer.
+    pub why: Option<String>,
 }
 
 /// An album as its source lists it, before it meets what is here.

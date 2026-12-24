@@ -40,12 +40,12 @@ pub use chorus_providers::extract::update::state::StateStore;
 pub use chorus_providers::extract::update::{HoldChange, UpdateAlert, UpdateStatus, Updater, set_hold};
 pub use chorus_providers::extract::{Counters, Extractor, Launch, Sandbox, Status as ExtractorStatus};
 pub use chorus_providers::stream::canned::Canned;
-use chorus_providers::stream::fetch;
 pub use chorus_providers::stream::fetch::{ByteRange, FetchError, Opened, RemoteAudio};
 pub use chorus_providers::stream::{
     Cause, Kinds, LookUpClient, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved,
     SearchQuery, StreamError, StreamProvider, Transport,
 };
+use chorus_providers::stream::{budget, fetch};
 pub use extractor_state::DbState;
 pub use search::{ProviderOutcome, SearchAnswer, SearchStatus};
 
@@ -76,6 +76,8 @@ struct Inner {
     cache: cache::AnswerCache<cache::Key, Vec<RemoteHit>>,
     /// The searches the providers are answering now.
     asked: search::Asked,
+    /// The providers that gave a person no answer.
+    silent: search::Silent,
     /// The songs shown to apps that know only a library.
     beyond: beyond::Memory,
     albums: cache::AnswerCache<AlbumRef, RemoteAlbum>,
@@ -205,6 +207,7 @@ impl Discover {
                 updater,
                 cache: cache::AnswerCache::default(),
                 asked: search::Asked::default(),
+                silent: search::Silent::default(),
                 beyond: beyond::Memory::default(),
                 albums: cache::AnswerCache::lasting(cache::PAGE_TTL),
                 artists: cache::AnswerCache::lasting(cache::PAGE_TTL),
@@ -310,7 +313,11 @@ impl Discover {
         if let Some(known) = self.inner.artists.get(at) {
             return Ok(known);
         }
-        let artist = self.provider(at.provider())?.artist(at).await?;
+        let asked = self.provider(at.provider())?.artist(at).await;
+        if budget::who() == budget::Who::Person {
+            self.inner.silent.heard(at.provider(), asked.as_ref().err());
+        }
+        let artist = asked?;
         self.inner.artists.put(at.clone(), artist.clone());
         Ok(artist)
     }

@@ -128,12 +128,15 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   var words by rememberSaveable { mutableStateOf("") }
   val shown = remember(page, words) { rows(page, words) }
   val core = model.core
+  val away = LocalAway.current
   val artist = (place as? Place.Artist)?.id
   // Under this name what the server says of it is kept until one comes back.
   val id = Screen.Open(place).text()
-  val known = asked<List<Listed>>(place, emptyList(), "popular $id") { artist?.let { core.popular(it) }.orEmpty() }
+  // Why their songs or albums elsewhere aren't told, said once for both.
+  var silent by remember(place) { mutableStateOf<String?>(null) }
+  val known = asked<List<Listed>>(place, emptyList(), "popular $id", { silent = it ?: silent }) { artist?.let { core.popular(it) }.orEmpty() }
   val most = asked<List<Ranked>>(place, emptyList(), "most $id") { artist?.let { core.mostOf(it) }.orEmpty() }
-  val elsewhere = asked<List<Cards>>(place, emptyList(), "elsewhere $id") { artist?.let { core.elsewhere(it) }.orEmpty() }
+  val elsewhere = asked<List<Cards>>(place, emptyList(), "elsewhere $id", { silent = it ?: silent }) { artist?.let { core.elsewhere(it) }.orEmpty() }
   val near = asked<List<Card>>(place, emptyList(), "near $id") { artist?.let { core.related(it) }.orEmpty() }
   val full = asked<WholeAlbum?>(page, null, "whole $id") { (place as? Place.Album)?.let { core.wholeAlbum(it.id) } }
   val whole = full?.songs.orEmpty()
@@ -149,6 +152,8 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       if (most.isNotEmpty()) item("most") { Column { Top("You play most", most) } }
       if (page.albums.isNotEmpty()) item("albums") { AlbumShelf(page.albums, tile) }
       items(elsewhere, { "elsewhere ${it.title}" }) { CardShelf(it.copy(title = "${it.title} you don’t have"), tile) }
+      // Without the server every page is what this phone has, and the app says so.
+      silent?.takeIf { !away && (known.isEmpty() || elsewhere.isEmpty()) }?.let { why -> item("silent") { Soft("They may have more songs and albums. $why") } }
       if (near.isNotEmpty()) item("near") { CardShelf(Cards("Related artists", near, true), tile) }
       if (place is Place.Artist) {
         about?.let { item("about") { AboutIt(it, page.title) } }

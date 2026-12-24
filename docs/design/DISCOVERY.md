@@ -644,7 +644,7 @@ player, search, the downloads and the server page. The causes (`stream/said.rs`)
 
 | Cause | What an app says |
 |---|---|
-| The service limits this server (a bot check, a 429) | "YouTube is limiting this server, which asked it too often; try again in 12 min" |
+| The service refuses this server (a bot check, a 429) | "YouTube refuses this server, which asked it too often; chorus asks it again in 12 min". A song that doesn't play for it adds "Songs that are files on the server still play" |
 | chorus waits by itself, within its budget | "chorus is holding back so that YouTube doesn't block this server; …" |
 | No answer, or not in time | "the server gets no answer from YouTube" |
 | The service fails itself (5xx) | "YouTube has a problem of its own" |
@@ -652,6 +652,12 @@ player, search, the downloads and the server page. The causes (`stream/said.rs`)
 | chorus can't read its answers | "YouTube changed something that chorus can't read yet" |
 | Another country, an age check, protected, not out yet | says which; nothing is paused for it |
 | The song is gone | "this song is no longer on its streaming service" |
+
+**A look-up nobody answered isn't "not found".** `Discover::silence` keeps, for half a minute, why a service gave a person
+no answer. A song looked for (`SongFound`, `EntryFound`), a song's versions (`VersionList`) and an artist's albums
+(`FullArtistDto`) carry it as `why`, and an artist's page or best known songs that only a silent service could tell of
+answer 409 with it. Without a `why` the services were only too slow. What an app says of a list some songs of which
+can't be had ends with the last such reason.
 
 ## 19. In the code
 

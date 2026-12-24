@@ -91,18 +91,20 @@ fun <T : Any> Answered(ask: suspend () -> T, wait: String, keep: String? = null,
 }
 
 /** Asked of the server once a page: until (or unless) it answers, `nothing`; or what it said the last time, kept under
- *  the name `keep`. */
+ *  the name `keep`. `silent` hears why there is no answer, and `null` once there is one. */
 @Composable
-fun <T> asked(key: Any?, nothing: T, keep: String? = null, ask: suspend () -> T): T {
+fun <T> asked(key: Any?, nothing: T, keep: String? = null, silent: (String?) -> Unit = {}, ask: suspend () -> T): T {
   val answers = LocalModel.current.answers
   val before = remember { keep?.let { answers.of<T>(it) } ?: nothing }
   val got by produceState(before, key) {
     try {
       val answer = ask()
       value = answer
+      silent(null)
       if (keep != null) answers.keep(keep, answer.takeIf { it != nothing })
     } catch (e: Trouble) {
       note("not told: ${e.said()}")
+      silent(e.said())
     }
   }
   return got

@@ -271,7 +271,7 @@ impl Services {
                     Event::Materialised { track: placed.map(|m| Box::new(m.track)).map_err(|e| e.to_string()), then }
                 }
                 Ok(whole::Found::Choose(page)) => Event::Full(Ok(Box::new(page))),
-                Ok(whole::Found::Nothing(why)) => Event::Notice(why.to_owned()),
+                Ok(whole::Found::Nothing(why)) => Event::Notice(why),
                 Err(e) => Event::Notice(format!("can't look for it: {e}")),
             }
         });

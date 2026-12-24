@@ -3,6 +3,7 @@ package org.chorus.android.ui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.chorus.android.Model
+import org.chorus.android.said
 import uniffi.chorus.Far
 import uniffi.chorus.Listed
 import uniffi.chorus.Place
@@ -45,7 +46,9 @@ fun Model.placeAll(songs: List<Listed>, then: (Place) -> Unit) = attempt {
   if (ids.isEmpty()) why?.let { throw it } ?: return@attempt
   val left = songs.size - ids.size
   withContext(Dispatchers.Main) { then(Place.Picked(ids)) }
-  if (left > 0) said.value = if (left == 1) "1 song of it couldn’t be found." else "$left songs of it couldn’t be found."
+  // Nobody has it, or nobody could say: the last reason stands for all.
+  val reason = why?.let { ": ${it.said()}" } ?: "."
+  if (left > 0) said.value = if (left == 1) "1 song of it couldn’t be found$reason" else "$left songs of it couldn’t be found$reason"
 }
 
 fun Model.save(album: Far, then: () -> Unit) = attempt {

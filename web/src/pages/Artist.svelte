@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Schemas } from "../lib/api/client";
   import { changes } from "../lib/changes.svelte";
-  import { album, artistInfo, fullArtist, learn, mostOf, profile, relatedArtists } from "../lib/data";
+  import { album, artistInfo, fullArtist, learn, messageOf, mostOf, profile, relatedArtists } from "../lib/data";
   import { artistCard, nearness } from "../lib/found";
   import { prefs } from "../lib/prefs.svelte";
   import { mine, others, type Elsewhere, type Mine } from "../lib/discography";
@@ -9,6 +9,7 @@
   import { player } from "../lib/player";
   import { href, type Route } from "../lib/router.svelte";
   import { tieName } from "../lib/ties";
+  import { unanswered } from "../lib/trouble";
   import { openMenu } from "../lib/ui/actions";
   import KeepHere from "../lib/ui/KeepHere.svelte";
   import About from "../lib/ui/About.svelte";
@@ -33,15 +34,19 @@
   /** Their albums that aren't here. Known from the last visit they stand among the library's from the
    *  start; heard of only now they come in a place of their own, so nothing on screen moves. */
   let before: Elsewhere[] | undefined = $state.raw();
-  let now: { albums: Elsewhere[]; from: string } | "asking" | "silent" = $state.raw("asking");
+  let now: { albums: Elsewhere[]; from: string } | "asking" | { silent: string } = $state.raw("asking");
   $effect(() => {
     const of = id;
     before = undefined;
     now = "asking";
     void fullArtist.last(`chorus:${of}`).then((w) => { if (w !== undefined && of === id && now === "asking") before = others(w.albums); });
     fullArtist(`chorus:${of}`).then(
-      (w) => { if (of === id) now = { albums: others(w.albums), from: source(w.list_from) }; },
-      () => { if (of === id) now = "silent"; },
+      (w) => {
+        if (of !== id) return;
+        const albums = others(w.albums);
+        now = albums.length === 0 && w.why !== null && w.why !== undefined ? { silent: unanswered(w.why) } : { albums, from: source(w.list_from) };
+      },
+      (e: unknown) => { if (of === id) now = { silent: messageOf(e) }; },
     );
   });
 
@@ -94,7 +99,7 @@
       <Discography name={a.name} albums={owned} elsewhere={before ?? []} />
       {#if before === undefined && !(prefs.ownedOnly && owned.length > 0)}
         {#if now === "asking"}<p class="asking soft" role="status">Looking for their other albums…</p>
-        {:else if now === "silent"}<p class="asking soft">Their other albums can’t be looked up now.</p>
+        {:else if "silent" in now}<p class="asking soft">Their other albums can’t be looked up now. {now.silent}</p>
         {:else if now.albums.length > 0}<Discography name={a.name} albums={[]} elsewhere={now.albums} title={owned.length > 0 ? "Not in your library" : "Discography"} from={now.from} />{/if}
       {/if}
     {/key}
