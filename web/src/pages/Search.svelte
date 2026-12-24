@@ -82,10 +82,11 @@
           </section>
         {/if}
         {@const far = more(q).songs}
-        <!-- One list: the library's songs, then what only streams. -->
-        {#if tracks.length > FIRST || far > 0}
-          <h2 class="songs">{tracks.length > 0 ? "All songs" : "Songs"} <SortBy view="search" /></h2>
-          {#if tracks.length > 0}<SongTable {tracks} goesOn={far > 0} play={(i) => { play(tracks, i); }} />{/if}
+        <!-- One list: the library's songs, then what only streams. The library's few aren't told twice. -->
+        {@const many = tracks.length > FIRST}
+        {#if many || far > 0}
+          <h2 class="songs">{many ? "All songs" : tracks.length > 0 ? "More songs" : "Songs"} <SortBy view="search" /></h2>
+          {#if many}<SongTable {tracks} goesOn={far > 0} play={(i) => { play(tracks, i); }} />{/if}
         {/if}
         {#if !prefs.ownedOnly && !offline.away}
           <Streams {q} mine={r.tracks} artists={r.artists.map((a) => a.name)} choice={sorts.of("search")} share={(found) => { elsewhere = { q, found }; }} />
