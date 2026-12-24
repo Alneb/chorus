@@ -200,7 +200,7 @@ async fn a_refused_change_is_taken_back_and_holds_nothing_up() {
     client.sync().await.unwrap();
     api.delete_playlist(gone).await.unwrap();
     let why = client.write_or_why(Op::RenamePlaylist { playlist: gone, name: "x".to_owned() }).await.unwrap_err();
-    assert!(why.contains("404"), "{why}");
+    assert!(why.contains("playlist not found"), "{why}");
     assert_eq!(client.writes().untold().await.unwrap(), None, "that one was told with the press");
     assert!(client.reads().playlist(gone).await.is_err());
 }
