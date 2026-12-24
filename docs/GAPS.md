@@ -147,7 +147,6 @@ Metadata, identification, lyrics, covers, tags and files.
 | G-229 | missing | M5 | E | Identification does not use learned confidence scores or a language model. | [IDENTITY](design/IDENTITY.md) |
 | G-230 | missing | M5 | E | Soulseek is not supported as a source of lossless files. | [ROADMAP](ROADMAP.md) |
 | G-235 | partial | M4 | E | Matching the library with MusicBrainz works, but its coverage has not been verified on a large real library. | [METADATA](design/METADATA.md) |
-| G-302 | partial | M4 | E | The volume of stored source values has not been measured at 100,000 tracks. | [METADATA](design/METADATA.md) |
 | G-306 | missing | M4 | E | Some identification rules are still outside the `chorus-metadata` crate, and some lookups have caches of their own. | [METADATA](design/METADATA.md) |
 | G-308 | partial | M4 | E | The metadata quality report exists as a script; results for a reference library are not published. | [METADATA](design/METADATA.md) |
 | G-330 | partial | M4 | E | Genres from Last.fm and Bandcamp are not used. | [GENRES](design/GENRES.md) |
@@ -447,6 +446,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-481 | done | M8 | B | A streamed song is fetched once however many ask for it, outlasts a short failure of the service's file server, and is transcoded from the server's own fetch. | [DISCOVERY](design/DISCOVERY.md) |
 | G-042 | done | M1 | F | Entries of people's own journals (loves, stars, ratings, exclusions) that can no longer be undone are dropped after a year. | [STORE](design/STORE.md) |
 | G-368 | done | M6 | C | Artists, albums, songs and composers in other scripts are sorted by their Latin form: a given sort name or romanised name, else a reading, on the server and in the clients' own lists alike. | [METADATA](design/METADATA.md) |
+| G-302 | done | M4 | E | What the sources said is estimated at half a gigabyte for 100,000 songs, about 5.5 KB a song, with everything identified; `docs/scripts/claim-weight.py` works it out from the schema or measures a real database. | [METADATA](design/METADATA.md) |
 
 ## Totals
 
@@ -458,16 +458,16 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 36 | 16 | 10 | 62 |
 | C: terminal app and shared client | 53 | 11 | 5 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
-| E: library quality | 33 | 17 | 12 | 62 |
+| E: library quality | 34 | 16 | 12 | 62 |
 | F: later | 14 | 10 | 24 | 48 |
-| **all** | 248 | 65 | 53 | 366 |
+| **all** | 249 | 64 | 53 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 45 | 5 | 5 | 55 |
 | M2 | 22 | 1 | 2 | 25 |
 | M3 | 46 | 11 | 4 | 61 |
-| M4 | 31 | 10 | 5 | 46 |
+| M4 | 32 | 9 | 5 | 46 |
 | M5 | 8 | 7 | 6 | 21 |
 | M6 | 43 | 3 | 2 | 48 |
 | M7 | 0 | 0 | 1 | 1 |

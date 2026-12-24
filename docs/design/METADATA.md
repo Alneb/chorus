@@ -298,6 +298,20 @@ Neighbouring artists, the list of new releases, and genres.
 | `artist_edge` | Neighbouring artists and shared membership |
 | `user_override` | What a person set, field by field |
 
+What the sources said takes about half a gigabyte at 100,000 songs when everything is identified and every source is on,
+about 5.5 KB a song. `docs/scripts/claim-weight.py` fills the tables with a small made-up library, answers of the services'
+shape included, and scales it up; with a database as its argument it measures that one.
+
+| Step | Adds at 100,000 songs | Mostly |
+|---|---|---|
+| The files' tags, fully tagged | 157 MiB | 1.8 million claims, a third of it their indexes |
+| Every album at MusicBrainz | 176 MiB | 65 MiB of records, 77 MiB of claims |
+| Every song in the catalogue | 108 MiB | a record, a link and a kept answer for each song |
+| Every artist at MusicBrainz, Wikidata and ListenBrainz | 92 MiB | the texts, and 100 neighbours each |
+
+This is an estimate, not a measurement of a real library: a scan in many parts leaves pages less full, and values a source
+took back stay beside the new ones. The number of songs decides, so nothing is dropped or thinned out for its size.
+
 ## 11. API and clients: exploring and correcting
 
 `{kind}` is `artist`, `release_group`, `release` or `recording`. An id that was merged away answers 308 to its successor.
