@@ -12,7 +12,7 @@
 
   async function turn(to: boolean): Promise<void> {
     on = must(await api.PATCH("/api/me/settings", { body: { lb_weeklies: to } })).lb_weeklies;
-    if (on) notices.say("They come with the next look at ListenBrainz, and then every week.");
+    if (on) notices.say("They come in a moment when your ListenBrainz account is connected here, and then every week.");
     changes.saw("playlists");
   }
 </script>

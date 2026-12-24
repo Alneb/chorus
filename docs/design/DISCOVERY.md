@@ -465,7 +465,7 @@ is the shelf "Coming soon", the soonest first. A release leaves the shelf the da
 With the user setting `lb_weeklies`, off by default, chorus brings the playlists that ListenBrainz makes for the user. It
 needs the user's ListenBrainz account ([SCROBBLES](SCROBBLES.md)).
 
-- They are looked for every 6 hours and put into the playlist folder `ListenBrainz`, each once.
+- They are looked for when they are turned on and every 6 hours, and put into the playlist folder `ListenBrainz`, each once.
 - The switch is on the web's playlists page, over "Made for you", and in the settings.
 - Weekly lists leave after 12 weeks. Yearly ones stay. Daily ones aren't taken.
 - A deleted one doesn't come back.
@@ -608,7 +608,6 @@ Rules:
 - Missing songs aren't requested by themselves [G-175].
 - There is no report of albums that exist only in lossy or converted files [G-176].
 - Subsonic's `search3` gives no songs from the services [G-179].
-- ListenBrainz's playlists can't be fetched on demand and don't influence suggestions [G-180].
 - Related artists don't come from YouTube Music, Last.fm or shared credits in the catalogue [G-181].
 - Mixes and suggestions learn from skips and from the radio, but have no control between familiar and new [G-183]. A design is in [TASTE-MODEL](TASTE-MODEL.md).
 - Listeners with similar taste, Bandcamp, blogs and radio stations aren't sources of suggestions [G-184].
