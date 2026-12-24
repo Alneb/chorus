@@ -60,6 +60,10 @@ When a song has several files, chorus takes the best one. To change that for eve
 **A stream, not my files**, and mobile data can have its own. For one song, press **Always play this** beside the file
 on its page; **Let chorus choose** undoes it.
 
+## An album in one file
+When a CUE sheet (`.cue`) lies beside a long file, chorus shows and plays the songs in it one by one. Edit the sheet and
+scan again, and the songs follow. chorus never writes tags into such a file and never renames it.
+
 ## One song on a single and on an album
 The same recording is often on a single, an album and a compilation. chorus treats it as one song that stands on several
 albums. Its plays, love and rating are the same wherever you find it, and one file is enough for all of them: if
@@ -141,5 +145,5 @@ services. **Only yours** leaves the services out.
 In the web app, Ctrl+K opens a small window that finds music and pages from anywhere.
 
 ## Limitations
-- One file that holds a whole album with a CUE sheet is one song [G-060].
+- The songs of an album in one file are not evened out in loudness, and get no lyrics from files [G-060].
 - Playlists can't be shared by a public link [G-031].

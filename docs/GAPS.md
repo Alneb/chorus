@@ -52,7 +52,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
-| G-007 | partial | M8 | B | Remote copies stream, but segments and disc copies cannot be played: `/stream/copies/{id}` answers 404 for them. | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
+| G-007 | partial | M8 | B | Remote copies stream, but a part of a stream and a copy on a disc cannot be played: `/stream/copies/{id}` answers 404 for them. A part of a local file plays. | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
 | G-162 | partial | M8 | B | YouTube Music's moods, charts and new releases are not used. | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | partial | M8 | B | A song with an ISRC is also looked for by the names the catalogue file has for it. A saved album's songs are told apart by its whole track list; a single song of an album that is played or listed by name is not. | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | done | M8 | B | A public test set of 52 songs checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
@@ -117,7 +117,7 @@ Metadata, identification, lyrics, covers, tags and files.
 |---|---|---|---|---|---|
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
 | G-057 | partial | M4 | E | The series of an album is not known, nor a release's videos: nothing fills the tables for them. | [STORE](design/STORE.md) |
-| G-060 | missing | M1 | E | CUE sheets are not read, so an album in one file is not divided into its tracks. | [STORE](design/STORE.md) |
+| G-060 | partial | M1 | E | A CUE sheet divides an album in one file into its songs. Those songs get no loudness (ReplayGain), no fingerprint and so no answer from AcoustID, and no lyrics from files. A playlist file does not name the audio file for them. A CUE sheet without disc numbers in a folder of several long files puts them all on disc 1. The streams inside one video or disc file (`copy.stream_index`) are not told apart. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-190 | partial | M5 | E | Tags cannot be written to APE files. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -457,13 +457,13 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | B: discovery and streaming | 47 | 9 | 5 | 61 |
 | C: terminal app and shared client | 57 | 9 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
-| E: library quality | 50 | 5 | 7 | 62 |
+| E: library quality | 50 | 6 | 6 | 62 |
 | F: later | 20 | 8 | 20 | 48 |
-| **all** | 291 | 38 | 36 | 365 |
+| **all** | 291 | 39 | 35 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 47 | 4 | 4 | 55 |
+| M1 | 47 | 5 | 3 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
 | M3 | 50 | 9 | 2 | 61 |
 | M4 | 40 | 4 | 2 | 46 |

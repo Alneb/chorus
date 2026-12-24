@@ -7,7 +7,7 @@ use chorus_domain::tags::{TagField, TagSet};
 use chorus_store::{FileScope, IndexedFile, Store};
 
 use super::native::{NativeTags, type_of};
-use super::ops::{OpError, files_of};
+use super::ops::{DIVIDED, OpError, files_of};
 use super::rewrite::writable;
 
 /// Files a table may hold: more is no longer one to read through.
@@ -35,6 +35,7 @@ pub(super) async fn held_in(files: Vec<IndexedFile>, fields: &[TagField]) -> Res
         let row = |f: IndexedFile| {
             let path = f.at.abs();
             let (tags, why) = match tags_in(&path, &fields) {
+                Ok(tags) if f.divided => (tags, Some(DIVIDED.into())),
                 Ok(tags) => (tags, writable(&path).err().map(|e| e.to_string())),
                 Err(why) => (Vec::new(), Some(why)),
             };

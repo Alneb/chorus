@@ -13,6 +13,7 @@
 //! | [`name`], [`path`] | a FAT-unsafe filename, or a path escaping the library root |
 //! | [`naming`] | a name pattern that climbs out with `..`, makes an empty folder, or names two songs alike |
 //! | [`library_file`] | the scanner, the watcher and the playlist import disagreeing on which files count |
+//! | [`cue`] | an album in one file divided by half a sheet, or by the sheet of another file |
 //! | [`audio`] | re-encoding a lossy file (Opus is only ever made from a [`audio::LosslessFile`]) |
 //! | [`asset`] | a copy's origin left behind by a move; an owner's provenance overwritten by a guess |
 //! | [`pipeline`] | placing a track that was never reviewed |
@@ -45,6 +46,7 @@ pub mod catalog;
 pub mod change;
 pub mod copy_rule;
 pub mod credit;
+pub mod cue;
 pub mod curation;
 pub mod device;
 pub mod download;

@@ -18799,7 +18799,7 @@
             }
           },
           "404": {
-            "description": "no such copy, or one that can't be streamed (missing, a segment)",
+            "description": "no such copy, or one that can't be streamed (missing, a part of a stream)",
             "content": {
               "application/json": {
                 "schema": {

@@ -484,3 +484,20 @@ async fn an_exchange_cut_short_loses_nothing() {
     assert_eq!(b.undo(&op.uuid).await.unwrap().counts.done, 2);
     assert_eq!((b.files(), b.was("One"), b.was("Two")), (before, "One".to_owned(), "Two".to_owned()));
 }
+
+#[tokio::test]
+async fn a_file_of_several_songs_stays_where_it_is() {
+    let b = Bench::new(&["CDs/Untrue/Untrue.wav", "CDs/Untrue/Other.wav"], &[]).await;
+    let (old, _) = b.plan(BY_ALBUM).await;
+    let sheet = "FILE \"Untrue.wav\" WAVE\nTRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\n\
+                 TRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:00:05\n";
+    b.put("CDs/Untrue/Untrue.cue", sheet);
+    b.scan().await;
+    let done = apply(&b.store, &old.uuid, &old.plan_hash).await.unwrap();
+    assert_eq!((done.counts.done, done.counts.failed), (1, 1), "a plan made before the sheet came");
+    assert!(b.lib.join("CDs/Untrue/Untrue.wav").exists() && b.lib.join("CDs/Untrue/Untrue.cue").exists());
+    let (_, items) = b.plan(BY_ALBUM).await;
+    let one = items.iter().find(|i| i.item.path.as_path().ends_with("Untrue.wav")).unwrap();
+    assert_eq!(one.item.state, ItemState::Refused);
+    assert!(one.item.note.as_deref().unwrap().contains("several songs"));
+}

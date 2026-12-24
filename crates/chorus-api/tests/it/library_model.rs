@@ -14,8 +14,9 @@ use chorus_auth::register_device;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{Mbid, Uid};
+use chorus_domain::time::DurationMs;
 use chorus_store::testutil::{file, store_with_lib as store};
-use chorus_store::{Actor, Decision, HasUid, MergeKind, NewLocalFile, Store};
+use chorus_store::{Actor, Decision, FilePart, HasUid, MergeKind, NewLocalFile, Store};
 use common::req;
 use serde_json::Value;
 use tower::ServiceExt;
@@ -29,7 +30,7 @@ struct World {
     store: Store,
     key: String,
     scrobbler: String,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 fn deluxe(n: u32) -> NewLocalFile {
@@ -68,7 +69,7 @@ impl World {
         let flac = dir.path().join("lib").join(deluxe_flac().path.as_path());
         std::fs::create_dir_all(flac.parent().unwrap()).unwrap();
         std::fs::write(&flac, vec![7_u8; 1000]).unwrap();
-        let w = Self { app, store, key: String::new(), scrobbler: String::new(), _dir: dir };
+        let w = Self { app, store, key: String::new(), scrobbler: String::new(), dir };
         w.scan(&[deluxe(1), deluxe(2), deluxe(3), original(), kindred()]).await;
         let mut tx = w.store.write().await.unwrap();
         let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
@@ -458,4 +459,45 @@ async fn a_persons_own_words_stand_first_and_are_theirs_alone() {
     assert_eq!(write("la ".repeat(40_000).into()).await.0, StatusCode::BAD_REQUEST, "too long");
     let (status, list) = write(Value::Null).await;
     assert_eq!((status, sources(&list)), (StatusCode::OK, vec!["lrclib".to_owned()]), "taken back");
+}
+
+/// A song that is part of a longer file [G-060]: its URL gives that part alone, seeking included.
+#[tokio::test]
+async fn a_part_of_a_file_streams_by_itself() {
+    if std::process::Command::new("ffmpeg").arg("-version").output().is_err() {
+        eprintln!("skipped: no ffmpeg");
+        return;
+    }
+    let w = World::new().await;
+    let at = "CDs/Burial/Album.wav";
+    chorus_services::testutil::wav_of(&w.dir.path().join("lib").join(at), 3000);
+    let whole = file(at, "Album", 1, Codec::Wav);
+    let part = |title: &str, n, start, end| FilePart {
+        start: DurationMs(start),
+        end,
+        duration: Some(DurationMs(1000)),
+        tags: file(at, title, n, Codec::Wav).tags,
+    };
+    let parts = [part("First", 1, 0, Some(DurationMs(1000))), part("Second", 2, 1000, None)];
+    let scan = w.store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
+    let mut tx = w.store.write().await.unwrap();
+    tx.upsert_file_parts(&whole, &parts, scan).await.unwrap();
+    tx.settle_library().await.unwrap();
+    tx.commit().await.unwrap();
+
+    let second = w.store.tracks_page(100, 0).await.unwrap().into_iter().find(|t| t.title == "Second").unwrap();
+    let list = w.ok(&format!("/api/library/recordings/{}/copies", second.recording_uid)).await;
+    let copy = &list["copies"][0];
+    assert_eq!((copy["segment_start_ms"].as_u64(), copy["segment_end_ms"].is_null()), (Some(1000), true));
+    let url = copy["stream_url"].as_str().unwrap();
+    let get = async |range: &str| {
+        let r = axum::http::Request::get(format!("{url}&format=raw")).header(header::RANGE, range);
+        w.app.clone().oneshot(r.body(axum::body::Body::empty()).unwrap()).await.unwrap()
+    };
+    let resp = get("bytes=0-3").await;
+    assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(resp.headers()[header::CONTENT_TYPE], "audio/flac");
+    let bytes = axum::body::to_bytes(resp.into_body(), 100).await.unwrap();
+    assert_eq!(&bytes[..], b"fLaC");
+    assert_eq!(get("bytes=100-").await.status(), StatusCode::PARTIAL_CONTENT);
 }
