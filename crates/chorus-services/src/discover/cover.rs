@@ -19,6 +19,7 @@ pub use chorus_metadata::model::{RecordKind, RecordRef, Source as MbSource};
 use chorus_providers::stream::cover::{CoverUrl, PLACEHOLDERS, SOUNDCLOUD};
 use chorus_store::{NewPicture, PictureOf, Store, StreamToPicture};
 use serde::{Deserialize, Serialize};
+use tokio::task::JoinHandle;
 use tracing::{debug, info};
 
 use crate::art::{self, ArtCache};
@@ -196,9 +197,13 @@ const COVER_WAIT: Duration = Duration::from_millis(1500);
 
 /// [`keep_cover`], waiting only a moment: a slow picture arrives by itself later.
 pub async fn keep_cover_soon(store: &Store, art: &ArtCache, release: Id<Release>, cover: CoverUrl) {
+    let _ = tokio::time::timeout(COVER_WAIT, keep_cover_later(store, art, release, cover)).await;
+}
+
+/// [`keep_cover`] in the background.
+pub(super) fn keep_cover_later(store: &Store, art: &ArtCache, release: Id<Release>, cover: CoverUrl) -> JoinHandle<()> {
     let (store, art) = (store.clone(), art.clone());
-    let kept = tokio::spawn(async move { keep_cover(&store, &art, release, &cover).await });
-    let _ = tokio::time::timeout(COVER_WAIT, kept).await;
+    tokio::spawn(async move { keep_cover(&store, &art, release, &cover).await })
 }
 
 /// Give `release` this picture, unless it has a cover of its own. A picture that can't be had is no failure

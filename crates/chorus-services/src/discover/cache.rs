@@ -50,6 +50,7 @@ impl Key {
 pub struct AnswerCache<K, V> {
     map: Mutex<HashMap<K, (Instant, V)>>,
     ttl: Duration,
+    capacity: usize,
 }
 
 impl<K, V> Default for AnswerCache<K, V> {
@@ -60,7 +61,13 @@ impl<K, V> Default for AnswerCache<K, V> {
 
 impl<K, V> AnswerCache<K, V> {
     pub fn lasting(ttl: Duration) -> Self {
-        Self { map: Mutex::default(), ttl }
+        Self { map: Mutex::default(), ttl, capacity: CAPACITY }
+    }
+
+    /// The same, for this many answers.
+    #[must_use]
+    pub fn holding(self, capacity: usize) -> Self {
+        Self { capacity, ..self }
     }
 }
 
@@ -83,9 +90,9 @@ impl<K: Eq + Hash + Clone, V: Clone> AnswerCache<K, V> {
 
     pub fn put(&self, key: K, answer: V) {
         let mut map = lock(&self.map);
-        if map.len() >= CAPACITY {
+        if map.len() >= self.capacity {
             map.retain(|_, (at, _)| at.elapsed() < self.ttl);
-            if map.len() >= CAPACITY
+            if map.len() >= self.capacity
                 && let Some(oldest) = map.iter().min_by_key(|(_, (at, _))| *at).map(|(k, _)| k.clone())
             {
                 map.remove(&oldest);
