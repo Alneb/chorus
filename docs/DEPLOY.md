@@ -359,6 +359,24 @@ secret, keep it to yourself with `chmod 600`.
 | `--sponsorblock` | `CHORUS_SPONSORBLOCK` | `false` | Skip the parts of YouTube videos that aren't music |
 | `--sponsorblock-url` | `CHORUS_SPONSORBLOCK_URL` | `https://sponsor.ajay.app` | The SponsorBlock server |
 
+#### YouTube cookies
+
+YouTube sometimes asks a server to sign in "to confirm you're not a bot", and its songs don't play for a while. The cookies
+of a YouTube account help then. chorus uses them only when YouTube refuses it without them, and only for what people play
+or download. Use a spare account: YouTube can restrict it.
+
+1. Open a private window in your browser and sign in to YouTube with the spare account.
+2. Open `https://www.youtube.com/robots.txt` in the same tab, and close every other tab of that window.
+3. Export the cookies of youtube.com with a browser extension that writes a `cookies.txt` file (Netscape format). It must
+   be allowed to run in private windows.
+4. Close the window without signing out. YouTube renews the cookies of an open session, and the exported ones would stop
+   working; signing out ends them at once.
+5. On the Server page, under **Sources**, **Stream sources**, choose **Upload…** and pick the file. Then delete your copy.
+
+The file is a secret: whoever has it can use the account. chorus keeps only its youtube.com and google.com lines, under
+`extract/cache/youtube-cookies` in the data folder, where only its own account can read them. **Remove** deletes them. When
+the page says that YouTube no longer accepts them, export new ones.
+
 ### Lyrics
 | Flag | Variable | Default | What it does |
 |---|---|---|---|

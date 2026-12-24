@@ -356,7 +356,7 @@ pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Di
     } else {
         info!(stage = "update", "extractor updates are off");
     }
-    let budget = budget::share(data.join("youtube-budget.json"));
+    let budget = budget::share(data.join("youtube-budget.json"), x.cookies());
     let all = providers(&x, args.ytm_native_search, skip_source(args).as_ref(), &budget);
     let d = Discover::with_updater(all, Some(x), updater);
     d.set_pre_resolve(args.discover_pre_resolve == Switch::On);

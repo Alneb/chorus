@@ -29,7 +29,7 @@ use chorus_domain::skip::SkipSegment;
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
-use super::budget::{self, Budget, What};
+use super::budget::{self, Budget, Session, What};
 use super::resolve_cache::ResolveCache;
 use super::skips::SkipSource;
 use super::{
@@ -388,6 +388,14 @@ impl<P: StreamProvider> Guarded<P> {
         self.through(&self.shared.breaker, What::Look, call).await
     }
 
+    /// Why an answer counts against the provider in its breaker. A refused play doesn't when there is a budget: that
+    /// pauses it, and knows when uploaded cookies end the pause.
+    fn failure<T>(&self, what: What, out: &Result<T, StreamError>) -> Option<String> {
+        let by_budget = what == What::Play && self.budget.is_some();
+        let e = out.as_ref().err().filter(|e| e.trips_breaker() && !(by_budget && budget::is_refusal(e)))?;
+        Some(e.to_string())
+    }
+
     /// Run `call` through `breaker` and the bucket.
     async fn through<T>(
         &self,
@@ -414,6 +422,7 @@ impl<P: StreamProvider> Guarded<P> {
             }
             tokio::time::sleep(wait).await;
         }
+        let session = self.budget.as_ref().map_or(Session::Stranger, |b| b.session(budget::who(), what));
         if let Some(b) = &self.budget {
             // Not a provider failure: the breaker isn't told.
             let cause = || {
@@ -423,18 +432,15 @@ impl<P: StreamProvider> Guarded<P> {
                     Cause::HoldsBack
                 }
             };
-            b.turn(budget::who(), what).await.map_err(|until| StreamError::CircuitOpen(id, until, cause()))?;
+            b.turn(budget::who(), what, session).await.map_err(|until| StreamError::CircuitOpen(id, until, cause()))?;
         }
         ticket.asked();
         let out = call.await;
         if let Some(b) = &self.budget {
-            b.note(what, &out);
+            b.note(what, session, &out);
         }
-        let outcome = match &out {
-            Err(e) if e.trips_breaker() => Outcome::Failure,
-            _ => Outcome::Success,
-        };
-        let why = out.as_ref().err().filter(|e| e.trips_breaker()).map(ToString::to_string);
+        let why = self.failure(what, &out);
+        let outcome = if why.is_some() { Outcome::Failure } else { Outcome::Success };
         ticket.booked();
         let mut b = lock(breaker);
         b.record(Instant::now(), outcome, why.as_deref());
@@ -759,5 +765,48 @@ mod tests {
         assert_eq!(skips_with(Script::Hang, &video).await, (Vec::new(), 1));
         let sc = StreamRef::parse(ProviderId::SoundCloud, "123456").unwrap();
         assert_eq!(skips_with(Script::Answer(seg), &sc).await, (Vec::new(), 0), "only YouTube videos are asked about");
+    }
+
+    /// A provider that takes everybody for a bot.
+    #[derive(Debug)]
+    struct Refuses;
+
+    impl StreamProvider for Refuses {
+        fn id(&self) -> ProviderId {
+            ProviderId::YouTube
+        }
+        fn search<'a>(&'a self, _: &'a SearchQuery, _: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+        fn resolve<'a>(&'a self, _: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
+            let why = "Sign in to confirm you're not a bot".to_owned();
+            Box::pin(async { Err(StreamError::Unavailable(ProviderId::YouTube, why)) })
+        }
+        fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
+            Box::pin(async { Err(StreamError::NotFound) })
+        }
+        fn artist<'a>(&'a self, _: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+            Box::pin(async { Err(StreamError::NotFound) })
+        }
+        fn health(&self) -> BoxFuture<'_, ProviderHealth> {
+            Box::pin(async { ProviderHealth { provider: self.id(), state: ProviderState::Ok, extractor: None } })
+        }
+    }
+
+    /// Refused plays pause by the budget alone: a breaker open besides would outlast it.
+    #[tokio::test]
+    async fn an_upload_of_cookies_lets_the_next_play_through_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let cookies = crate::extract::cookies::CookieFolder::in_cache(dir.path());
+        let line = ".youtube.com\tTRUE\t/\tTRUE\t0\tLOGIN_INFO\tmade-up\n";
+        cookies.put(&chorus_domain::secret::Secret::new(line.to_owned())).unwrap();
+        let budget = Arc::new(Budget::open(None).with_cookies(cookies));
+        let g = Guarded::new(Refuses).with_budget(budget.clone());
+        let video = StreamRef::parse(ProviderId::YouTube, "4IJI6soiQhI").unwrap();
+        for _ in 0..BreakerPolicy::default().failures + 1 {
+            assert!(matches!(g.resolve(&video).await, Err(StreamError::Unavailable(..))));
+            assert!(matches!(g.resolve(&video).await, Err(StreamError::CircuitOpen(..))), "refused: it waits");
+            budget.other_cookies();
+        }
     }
 }

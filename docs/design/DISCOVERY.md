@@ -139,6 +139,28 @@ to 8 hours. Searches and plays are tried again after 1, 2, 5, 15 and 30 minutes,
 refusal the count starts again. A song refused by the bot check is asked once more, in yt-dlp's own way. The counts and
 the pause are in `extract/youtube-budget.json`, so a restart doesn't reset them.
 
+**YouTube cookies.** An administrator can upload the cookies of a YouTube account, for when YouTube asks chorus to sign in
+"to confirm you're not a bot" ([how to get them](../DEPLOY.md#youtube-cookies)).
+
+- **A stranger first.** The first request goes without them. After a bot check, the second one uses a yt-dlp session with
+  the cookies. For the next 30 minutes the cookies are used at once, which saves a request that would most likely fail.
+  After "too many requests" they aren't used: that is about the address, whoever asks.
+- **Only for people.** They serve what somebody plays or downloads. Searches, chorus's own look-ups, songs prepared as a
+  guess and the updater's canary never use them, to spare the account.
+- **The budget** counts a bot check answered with the cookies as an answer. The pauses after a stranger's bot check don't
+  stop who may use them, and an upload has the same effect on a pause that is running. When the cookies are refused too,
+  everybody waits as described above.
+- **Files.** The server keeps the youtube.com and google.com lines in `extract/cache/youtube-cookies/uploaded.txt`, readable
+  by its own account only. YouTube renews cookies as they are used; the sidecar keeps the renewed ones in a second file,
+  written beside it and renamed. All its workers share one session and take turns. **Why:** two sessions with a copy each
+  would make each other's cookies invalid. The sidecar looks at the upload for every song, so a new one or a removal needs
+  no restart.
+- **An end.** When YouTube signs the account out, the cookies aren't used again, and the Server page says so.
+- **A secret.** No answer, error or log line has any of the content.
+
+`PUT` and `DELETE /api/admin/extractor/cookies` upload and remove them; `GET /api/admin/extractor` says when they were
+uploaded and whether YouTube still accepts them.
+
 The native apps can ask YouTube themselves, from their own address ([CLIENT-LOOKUPS](CLIENT-LOOKUPS.md)).
 
 ## 5. Extractor updates

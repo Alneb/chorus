@@ -15,6 +15,7 @@
 //! * [`Discover::providers`]: each provider's state and the extractor's health (G-189).
 
 pub mod cache;
+pub mod cookies;
 pub mod cover;
 pub mod extractor_state;
 pub mod hits;
@@ -35,7 +36,7 @@ use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
 pub use chorus_providers::extract::update::layout::EnvName;
 pub use chorus_providers::extract::update::state::StateStore;
 pub use chorus_providers::extract::update::{HoldChange, UpdateAlert, UpdateStatus, Updater, set_hold};
-pub use chorus_providers::extract::{Counters, Extractor, Status as ExtractorStatus};
+pub use chorus_providers::extract::{Counters, Extractor, Launch, Sandbox, Status as ExtractorStatus};
 pub use chorus_providers::stream::canned::Canned;
 use chorus_providers::stream::fetch;
 pub use chorus_providers::stream::fetch::{ByteRange, FetchError, Opened, RemoteAudio};

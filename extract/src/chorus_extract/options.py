@@ -5,7 +5,8 @@ playlists, the JS runtime, the cache directory, the timeouts) can't differ betwe
 sites. The settings come from the environment chorusd sets when it spawns the sidecar
 (chorus-providers ``extract::Launch``):
 
-* ``CHORUS_EXTRACT_CACHE``: the only writable directory (yt-dlp's player cache lives here);
+* ``CHORUS_EXTRACT_CACHE``: the only writable directory (yt-dlp's player cache lives here, and the YouTube
+  cookies an administrator uploaded, ``account.py``);
 * ``CHORUS_EXTRACT_JS``: the JS runtimes yt-dlp may use for YouTube's challenges, in order of
   preference, comma-separated (default ``deno,quickjs``: as measured,
   deno resolves ~3x faster; QuickJS, the smallest runtime, is the fallback).
@@ -44,6 +45,10 @@ class WarningLog:
         lines = getattr(self._local, "lines", [])
         self._local.lines = []
         return lines
+
+    def said(self, text: str) -> bool:
+        """Whether a line of the current request has `text`."""
+        return any(text in line for line in getattr(self._local, "lines", []))
 
     def _keep(self, msg: str) -> None:
         lines = getattr(self._local, "lines", None)

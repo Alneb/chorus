@@ -22,7 +22,7 @@ use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, HeaderName, HeaderValue, RANG
 use reqwest::{Response, StatusCode};
 use tokio::sync::mpsc;
 
-use super::{Resolved, StreamError, StreamProvider};
+use super::{Resolved, StreamError, StreamProvider, budget};
 use crate::http::{CONNECT_TIMEOUT, ProviderError, USER_AGENT, now};
 
 /// The most bytes asked for in one request (what yt-dlp uses; more is throttled).
@@ -228,7 +228,9 @@ impl RemoteAudio {
         }
         let content_type = content_type(&self.resolved, &first);
         let (tx, body) = mpsc::channel(BUFFER);
-        tokio::spawn(async move { self.pump(first, start, (end, place.total), &tx).await });
+        // A stream asked for again on the way is asked for by the same one.
+        let pump = async move { self.pump(first, start, (end, place.total), &tx).await };
+        tokio::spawn(budget::asked_by(budget::who(), pump));
         Ok(Opened { start, end, total: place.total, content_type, body })
     }
 

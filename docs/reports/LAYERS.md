@@ -6,12 +6,12 @@ from the code (owner, session 014: "measure what part the client core actually i
 and is then used by the TUI and the rest of clients")._
 
 ## Summary
-- API operations: **283**
-- called by client-core: **239 of 283 (84 %)**
-- reached from the TUI (through client-core): **114 of 283 (40 %)** certain, at most 134 counting ambiguous names
-- called by the web: **273 of 283 (96 %)**
-- client-core public functions the TUI reaches: **392 of 903 (43 %)** certain, at most 667
-- client code: client-core 30,370 lines, chorus-tui 12,248 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
+- API operations: **285**
+- called by client-core: **241 of 285 (85 %)**
+- reached from the TUI (through client-core): **114 of 285 (40 %)** certain, at most 134 counting ambiguous names
+- called by the web: **275 of 285 (96 %)**
+- client-core public functions the TUI reaches: **393 of 906 (43 %)** certain, at most 668
+- client code: client-core 30,425 lines, chorus-tui 12,248 lines; TUI files that never touch the terminal: 15 (2,767 lines: copies.rs, likes.rs, lookup.rs, playlists.rs, popups.rs, selection.rs, settings.rs, info.rs, lib.rs, login.rs, marks.rs, mix.rs, keys.rs, playlists.rs, services.rs)
 - ambiguous names (197: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
@@ -29,6 +29,8 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `DELETE /api/admin/devices/{id}` | `admin_revoke_device` | — | — | yes |
 | `GET /api/admin/extractor` | `admin_extractor` | `Api::admin_extractor` | — | yes |
 | `POST /api/admin/extractor/check` | `admin_extractor_check` | `Api::check_extractor` | — | yes |
+| `DELETE /api/admin/extractor/cookies` | `admin_extractor_remove_cookies` | `Api::remove_youtube_cookies` | — | yes |
+| `PUT /api/admin/extractor/cookies` | `admin_extractor_set_cookies` | `Api::upload_youtube_cookies` | — | yes |
 | `POST /api/admin/extractor/hold` | `admin_extractor_hold` | `Api::set_extractor_hold` | — | yes |
 | `GET /api/admin/jobs` | `jobs_status` | — | — | yes |
 | `PUT /api/admin/lastfm` | `set_lastfm_app` | — | — | yes |
