@@ -456,6 +456,7 @@ and it names nobody. The comparison with the followed artists happens on the ser
 
 - At most 30 releases are kept, 3 of one artist, the best-liked artists first.
 - Compilations, DJ mixes and spoken word are left out, and so is what the library has.
+- A release leaves the shelf after 35 days, also when nothing newer took its place.
 - They are the first shelf and the playlist "Release Radar", with the first two songs of each. A user who deletes the
   playlist doesn't get it back by itself; the Playlists page of the web brings it back.
 
