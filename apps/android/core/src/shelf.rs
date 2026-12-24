@@ -419,7 +419,7 @@ impl Shelf {
                     self.library.playlist(id).map(|p| self.in_order(p).into_iter().map(|i| p.tracks[i]).collect());
                 (ContextRef::Playlist { id }, tracks.unwrap_or_default())
             }
-            Place::Songs => (ContextRef::Library, self.songs.to_vec()),
+            Place::Songs => (ContextRef::Library { whole: false }, self.songs.to_vec()),
             Place::Here => (ContextRef::Tracks, self.here_tracks()),
             Place::Loved => (ContextRef::Liked, self.loved_tracks()),
             // Its order is what it is about: played as it comes.
@@ -436,6 +436,10 @@ impl Shelf {
                 let albums = self.decade(*from).into_iter().filter_map(|a| self.library.album(a));
                 (ContextRef::Tracks, albums.flat_map(|a| a.tracks.iter().copied()).collect())
             }
+            Place::Label { name } => {
+                let albums = self.on_label(name).into_iter().filter_map(|a| self.library.album(a));
+                (ContextRef::Tracks, albums.flat_map(|a| a.tracks.iter().copied()).collect())
+            }
         };
         (!tracks.is_empty()).then_some(Playing { source, tracks })
     }
@@ -447,6 +451,15 @@ impl Shelf {
         let mut years: Vec<_> = all.filter(|(year, _)| decade(*year) == from).collect();
         years.sort_by_key(|(year, _)| *year);
         years.into_iter().map(|(_, a)| a).collect()
+    }
+
+    /// The albums on a label, the latest first and those of no known year last.
+    pub fn on_label(&self, name: &str) -> Vec<ReleaseGroupUid> {
+        let all = self.albums.iter().filter_map(|a| self.library.album(*a));
+        // Stable: by title within a year.
+        let mut on: Vec<_> = all.filter(|a| a.labels.iter().any(|l| l == name)).map(|a| (a.year, a.id)).collect();
+        on.sort_by_key(|(year, _)| std::cmp::Reverse(*year));
+        on.into_iter().map(|(_, a)| a).collect()
     }
 
     /// `n` albums by chance; the same ones for the same `seed`.
@@ -564,6 +577,7 @@ pub mod tests {
                     added: None,
                     lossless: false,
                     owned: true,
+                    labels: vec!["Quay".into(), format!("Harbour {id}")],
                 },
             );
         }
@@ -666,6 +680,13 @@ pub mod tests {
         let mut s = shelf();
         let nineties = s.page(&Place::Decade { from: 1990 }).unwrap();
         assert_eq!((nineties.title.as_str(), nineties.albums.len(), nineties.songs.len()), ("1990s", 1, 2));
+        // A label lists its albums the latest first, and an album names its labels.
+        let label = |name: &str| s.page(&Place::Label { name: name.into() }).unwrap();
+        let quay = label("Quay");
+        assert_eq!((quay.title.as_str(), quay.songs.len()), ("Quay", 3));
+        assert_eq!(quay.albums.iter().map(|a| a.year).collect::<Vec<_>>(), [Some(2007), Some(1999)]);
+        assert_eq!((label("Harbour 1").albums.len(), label("Elsewhere").albums.len()), (1, 0));
+        assert_eq!(s.page(&Place::Album { id: n::<()>(1).to_string() }).unwrap().labels, ["Quay", "Harbour 1"]);
         let genre = Place::Genre { id: "g".into() };
         assert_eq!(s.page(&genre), None, "not read yet");
         let tracks = vec![n(1), n(2), n(3)];

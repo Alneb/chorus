@@ -464,6 +464,7 @@ mod tests {
             hidden: false,
             owned: true,
             added_at: None,
+            labels: vec![],
         }
     }
 

@@ -174,12 +174,38 @@ list.
 Clients show the queue in sections: *Played*, *Now playing*, *Next in queue* with the number of user entries, and *Next
 from: <name>* with the algorithm and the number of songs. In client-core this is `queue_view.rs`.
 
+## The whole library
+
+"Shuffle everything" plays every song of the library, however many there are [G-224]. The queue doesn't hold them all: it
+holds the songs that play about now, and the server deals the others while it plays. Its source is
+`{"kind": "library", "whole": true}`.
+
+| Part of the queue | Songs |
+|---|---|
+| Played already | 100, as many as the history goes back |
+| Still to come, after a deal | 300 |
+| More are dealt when fewer are to come than | 100 |
+
+- **Start.** A client sends the first songs, or as many as a queue may have; the server keeps the first 300.
+- **What was dealt** is a bit for each recording, kept in the queue's own row beside the queue. No client sees it. It is
+  written with the queue, so it survives a restart. A recording that is on two albums comes once.
+- **A deal** draws from the songs that weren't dealt, with the shuffler of the queue. It is an edit of the queue like any
+  other: the version goes up, and every device hears of it. It has no effect when somebody edits the queue meanwhile;
+  that edit makes the server look again.
+- **A song that is new in the library** comes in the same shuffle, and one that is gone doesn't.
+- **A song taken out of the queue** doesn't come again in the same shuffle.
+- **Shuffle off, or on again,** concerns only what is still to come. Off keeps the order it has: a list to go back to
+  doesn't exist. With another algorithm, the songs to come are chosen again from all that are left.
+- **Repeat all** begins again when every song was dealt. The songs still in the queue then come late in the new pass.
+- **An older app** doesn't read `whole`. It shows the queue as it is, and the server deals all the same. An older app that
+  starts a shuffle sends one list of up to 10,000 songs, as before.
+
 ## Random mixes
 
 | Route | Gives |
 |---|---|
 | `GET /api/library/random-tracks` | a mix: the algorithm, the seed and the songs |
-| `GET /api/library/shuffled` | the ids of the whole library, shuffled |
+| `GET /api/library/shuffled` | the ids of the whole library, shuffled, each recording once; `size` of them, 10,000 at most |
 | `GET /api/library/track-ids` | the ids of the whole library in order |
 
 `random-tracks` takes `size` (50 by default, 500 at most), `from_year`, `to_year`, `genre` and `seed`. It uses the user's
@@ -251,16 +277,29 @@ The queue table, in `crates/chorus-domain/src/queue/tests.rs`:
 | `failed_edits_change_nothing` | a refused edit |
 | `invariants_survive_any_edit_sequence` | every rule above, over random edits |
 
+The whole library, in `crates/chorus-services/src/queue/deal_tests.rs`:
+
+| Test | Holds |
+|---|---|
+| `every_song_comes_once_and_again_only_with_repeat` | no song twice before every other one |
+| `edits_in_the_middle_lose_and_repeat_nothing` | remove, move, previous, another algorithm, off |
+| `a_restart_goes_on_with_the_same_shuffle` | what was dealt is stored |
+| `a_library_may_grow_and_shrink_meanwhile` | new songs come, lost ones don't |
+| `any_other_list_is_left_alone` | only this queue is dealt to |
+
 ## In the code
 
 | Part | Where |
 |---|---|
 | Algorithms and weights | `chorus_domain::shuffle` |
 | The queue | `chorus_domain::queue` |
+| The whole library | `chorus_domain::queue::whole`, `chorus_store::Deck`, `Queue::deal` in `crates/chorus-services/src/queue.rs` |
 | Subsonic's queue | `crates/chorus-subsonic/src/queue.rs` |
 
 ## Limitations
 
 - An edit that a client applies while it is offline has no taste data, so a weighted shuffle made offline may differ from
   the server's [G-152].
-- Shuffling the whole library plays a sample of 10,000 songs at most [G-224].
+- The songs of the whole library are dealt by the server. A phone that loses it in the middle of a shuffle has the songs
+  in its queue, 300 at most.
+- A shuffle of one genre holds 10,000 songs at most.

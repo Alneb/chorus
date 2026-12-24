@@ -114,8 +114,9 @@ pub enum TargetUid {
 /// changes, on either side, the client copies that kind once more, where it is, and the rest stays.
 /// chorus-api's `openapi::` tests work them out from the schema and say the new ones.
 pub const MIRROR_SHAPES: MirrorShapes = MirrorShapes {
+    albums: 0xda18_266e,
     editions: 0x72bc_040a,
-    artists: 0x8de2_ee02,
+    artists: 0x39dc_381d,
     recordings: 0xa71e_8b8e,
     copies: 0x48c6_3101,
     own: 0xc636_6ed4,

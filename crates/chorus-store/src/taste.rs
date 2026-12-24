@@ -109,10 +109,20 @@ pub struct MixCandidate {
 /// it, one the user doesn't hate before one they do (owner, 2026-12-22: "it does not register any
 /// relation to the original song").
 pub fn one_each(all: Vec<MixCandidate>) -> Vec<MixCandidate> {
+    one_by(all, |c| c.song)
+}
+
+/// One track of each recording, in the order given: what is on an album and on a collection too comes once. A
+/// concert's take is a song of its own here.
+pub fn one_of_each(all: Vec<MixCandidate>) -> Vec<MixCandidate> {
+    one_by(all, |c| c.recording)
+}
+
+fn one_by(all: Vec<MixCandidate>, key: impl Fn(&MixCandidate) -> i64) -> Vec<MixCandidate> {
     let rank = |c: &MixCandidate| (!c.taste.hated, c.plain);
     let mut best: HashMap<i64, MixCandidate> = HashMap::with_capacity(all.len());
     for c in &all {
-        best.entry(c.song)
+        best.entry(key(c))
             .and_modify(|b| {
                 if rank(c) > rank(b) {
                     *b = *c;
@@ -120,7 +130,7 @@ pub fn one_each(all: Vec<MixCandidate>) -> Vec<MixCandidate> {
             })
             .or_insert(*c);
     }
-    all.into_iter().filter(|c| best.get(&c.song).is_some_and(|b| b.track == c.track)).collect()
+    all.into_iter().filter(|c| best.get(&key(c)).is_some_and(|b| b.track == c.track)).collect()
 }
 
 /// Which years a mix draws from (a release's year; a bound leaves out undated releases).

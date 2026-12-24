@@ -119,7 +119,7 @@ mod tests {
     fn queue() -> Queue {
         let mut q = Queue::default();
         let start = QueueOp::PlayContext {
-            source: ContextRef::Library,
+            source: ContextRef::Library { whole: false },
             tracks: ts(&[1, 2, 3, 4, 5, 6]),
             start: Some(0),
             seed: 0,

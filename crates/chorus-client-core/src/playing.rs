@@ -51,21 +51,42 @@ pub fn toggle_shuffle(queue: &Queue, preferred: Algorithm) -> QueueOp {
 
 /// "Shuffle the whole library": shuffle on with the user's shuffler, then the library as the
 /// context (one track per song, so an album's two editions don't play the same song twice).
-/// A library over the queue's [`MAX_ENTRIES`] is sampled down by the same seed, so a replayed
-/// offline intent picks the same songs (a lazily played library context is G-224's later half).
+/// Of a library over the queue's [`MAX_ENTRIES`] a part is sent ([`fitting`]); the server keeps the first songs
+/// and deals the others while it plays [G-224].
 pub fn shuffle_all(songs: impl IntoIterator<Item = TrackUid>, algorithm: Algorithm) -> Vec<QueueOp> {
     let seed = new_seed();
     let mut tracks: Vec<TrackUid> = songs.into_iter().collect();
     tracks.sort_unstable();
     tracks.dedup();
-    if tracks.len() > MAX_ENTRIES {
-        tracks.sort_by_cached_key(|t| sample_key(seed, *t));
-        tracks.truncate(MAX_ENTRIES);
-    }
+    let (tracks, _) = fitting(tracks, None, Some(seed), |_| true);
     vec![
         QueueOp::SetShuffle { shuffle: Some(algorithm), seed },
-        QueueOp::PlayContext { source: ContextRef::Library, tracks, start: None, seed },
+        QueueOp::PlayContext { source: ContextRef::Library { whole: true }, tracks, start: None, seed },
     ]
+}
+
+/// Of a list that is longer than a queue can be, the part to play, and where in it `start` is now. Shuffled
+/// (`Some`: the seed), any songs, those that `can` play now before others; else the songs around `start`.
+pub fn fitting(
+    mut tracks: Vec<TrackUid>,
+    start: Option<usize>,
+    shuffled: Option<u64>,
+    can: impl Fn(TrackUid) -> bool,
+) -> (Vec<TrackUid>, Option<usize>) {
+    let over = tracks.len().saturating_sub(MAX_ENTRIES);
+    if over == 0 {
+        return (tracks, start);
+    }
+    let Some(seed) = shuffled else {
+        let from = start.unwrap_or(0).min(over);
+        tracks.drain(..from);
+        tracks.truncate(MAX_ENTRIES);
+        return (tracks, start.map(|s| s - from));
+    };
+    let first = start.and_then(|s| tracks.get(s).copied());
+    tracks.sort_by_cached_key(|t| (Some(*t) != first, !can(*t), sample_key(seed, *t)));
+    tracks.truncate(MAX_ENTRIES);
+    (tracks, first.map(|_| 0))
 }
 
 /// "Play a mix" [G-259]: the server's random mix (already in the order its shuffler gave), as the
@@ -234,12 +255,33 @@ mod tests {
         else {
             panic!("{ops:?}")
         };
-        assert_eq!((source, tracks.len(), *start), (&ContextRef::Library, 2, None));
+        assert_eq!((source, tracks.len(), *start), (&ContextRef::Library { whole: true }, 2, None));
         let mut q = Queue::default();
         for op in ops {
             q.apply(op).unwrap();
         }
         assert!(q.current().is_some(), "something plays");
         assert_eq!(q.shuffle(), Some(Algorithm::Spread));
+    }
+
+    #[test]
+    fn a_library_longer_than_a_queue_begins_with_a_part_of_it() {
+        let most = u128::try_from(MAX_ENTRIES).unwrap();
+        let all: Vec<TrackUid> = (1..=most + 5).map(TrackUid::from_u128).collect();
+        let ops = shuffle_all(all.clone(), Algorithm::Spread);
+        let Some(QueueOp::PlayContext { source, tracks, .. }) = ops.last() else { panic!("a list plays") };
+        assert_eq!((source, tracks.len()), (&ContextRef::Library { whole: true }, MAX_ENTRIES));
+
+        // In order: the songs around the one tapped.
+        let (part, at) = fitting(all.clone(), Some(2), None, |_| true);
+        assert_eq!((part.len(), at, part[0]), (MAX_ENTRIES, Some(0), all[2]));
+        let (part, at) = fitting(all.clone(), Some(MAX_ENTRIES), None, |_| true);
+        assert_eq!((part.len(), part[at.unwrap()]), (MAX_ENTRIES, all[MAX_ENTRIES]));
+        // Shuffled: the one tapped, and those that can play before the others.
+        let here = &all[MAX_ENTRIES - 1..];
+        let (part, at) = fitting(all.clone(), Some(7), Some(1), |t| here.contains(&t));
+        assert_eq!((part.len(), part[at.unwrap()]), (MAX_ENTRIES, all[7]));
+        assert!(here.iter().all(|t| part.contains(t)));
+        assert_eq!(fitting(all[..3].to_vec(), Some(1), Some(1), |_| true), (all[..3].to_vec(), Some(1)));
     }
 }

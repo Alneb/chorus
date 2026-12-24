@@ -73,7 +73,7 @@ leaves nothing behind. [Sync](SYNC.md) describes the log.
 | Accounts | `user`, `oidc_identity`, `session`, `device`, `api_key`, `guest_song` | no |
 | Settings | `server_setting`, `server_setting_lock`, `user_setting`, `device_setting`, `server_secret` | no |
 | Artists | `artist`, `artist_alias`, `artist_credit`, `artist_credit_part`, `artist_relation` | yes, except edits |
-| Albums | `release_group`, `release`, `release_alias`, `medium`, `track` | yes, except edits |
+| Albums | `release_group`, `release`, `release_alias`, `medium`, `track`, `label`, `release_label` | yes, except edits |
 | Songs | `recording`, `recording_alias`, `recording_key`, `recording_relation`, `work`, `credit_role` | yes, except edits |
 | Files | `library_dir`, `library_root`, `file`, `file_tags`, `copy`, `scan` | mostly: older versions of tags are not |
 | Metadata | `source_record`, `source_link`, `claim`, `external_id`, `image`, `tag`, `genre`, `lyrics` | fetched again |
@@ -99,6 +99,24 @@ Back up the database together with `server.key`. Four views join what is read of
   first. The view `track_copy` expresses this.
 - **`copy.pick_rank`** is a generated column with the default order: local first, then lossless, bit depth, sample rate and
   bit rate. Everything that chooses a copy orders by it, before a person's [pins and rules](COPY-RULES.md).
+
+### Labels
+
+An album's page names its labels, and each opens the albums on it: `GET /api/labels/albums?name=`.
+
+- **What is said stays a [claim](METADATA.md)** of the source on an edition. **`label`** holds each label once, and
+  **`release_label`** the editions on it. Both are worked out from the claims, in the transaction that changes them, and
+  at the first start for claims from before.
+- **Why tables, and not a search in the claims:** a claim holds one spelling, and an edition can have claims of several
+  sources that disagree. Finding a label's albums there would mean reading and weighing every edition's claims.
+- **Spellings are joined by `label.key`:** the [name key](METADATA.md), so case, spaces, dots, dashes and "&" for "and"
+  make no difference. Accents and the signs `+ # $ % =` do, and so does every word: "Quay" and "Quay Records" stay two
+  labels, because no source here says that they are one. The label is shown in the spelling met first.
+- **An album is on the labels of its edition in front,** or of the first other edition that names any. The album's page
+  and the label's page read the same rule, so they agree.
+- **A label is asked for by name** and has no public id. Clients keep each album's `labels` in their mirror and make the
+  page from them, which works offline.
+- Two labels of exactly one name are one here: Discogs tells them apart by a number, which is left out.
 
 ### Hidden, never deleted
 
@@ -191,6 +209,6 @@ Speed on large libraries is in [Performance](PERF.md).
 
 ## Limitations
 
-- Some tables have no writer yet: series, labels and videos of releases [G-057].
+- Some tables have no writer yet: the series and videos of releases [G-057].
 - CUE sheets are not read, although a copy can be a part of a longer file [G-060].
 - Some comments in `0001_schema.sql` are out of date. They stay, because an edit would change the checksum [G-063].

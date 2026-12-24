@@ -165,6 +165,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | The whole library shuffled, as ids, for a queue as long as the library | `play` |  |  |
 | Browse by genre | `heaps`, `gather` |  |  |
 | Browse by composer (the files' tags) | `heaps`, `gather` |  |  |
+| The albums on a label, from an album that names it | `on_label` |  |  |
 | Browse by year and decade | `heaps`, `sort` |  |  |
 | Albums some of whose songs have no file here | `holed_albums`, `own_edition` |  |  |
 | Albums that are here in lossy files alone | web only: tidying the library stays on the web |  |  |
@@ -243,6 +244,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Users (create, admin, curator, guest, disable, delete, bring back, password, log out) | web only: administration stays on the web |  |  |
 | Every user's devices (admin) | web only: administration stays on the web |  |  |
 | The extractor's automatic updates: status, history, hold, check now (admin) | web only: administration stays on the web |  |  |
+| YouTube cookies for when YouTube refuses the server: upload, remove (admin) | web only: administration stays on the web |  |  |
 | The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) | web only: administration stays on the web |  |  |
 | Background jobs and every user's scrobble accounts (admin) | web only: administration stays on the web |  |  |
 | What the server does by itself: each job, how it last went, run it now, stop it (admin) | web only: administration stays on the web |  |  |

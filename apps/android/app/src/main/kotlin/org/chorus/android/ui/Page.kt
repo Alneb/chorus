@@ -181,7 +181,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       if (full?.known == false) item("whole") {
         Text("There may be more songs on this album.", Modifier.padding(GUTTER, 10.dp), color = LocalColours.current.soft)
       }
-      if (album) about?.let { item("about") { AboutIt(it, "${page.by} ${page.title}") } }
+      if (album && (about != null || page.labels.isNotEmpty())) item("about") { AboutIt(about, "${page.by} ${page.title}", page.labels) }
     }
   }
 }

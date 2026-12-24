@@ -85,7 +85,7 @@ receives fixes only, so entries about its screens are not planned.
 | G-008 | missing | M1 | C | The identity provider's device flow has not been tested against Authelia. | [AUTH](design/AUTH.md) |
 | G-011 | partial | M3 | C | The audio engine does not resample across a gapless seam, and reopening on a device change needs testing with more hardware. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-012 | partial | M3 | C | Pins, the smart cache and downloads exist in the shared client library, but the terminal app has no screens for them. | [CLIENT-CORE](design/CLIENT-CORE.md) |
-| G-015 | partial | M3 | C | The shuffle feature is not complete; the remaining work is listed under [G-152] and [G-224]. | [SHUFFLE](design/SHUFFLE.md) |
+| G-015 | partial | M3 | C | The shuffle feature is not complete; the remaining work is listed under [G-152]. | [SHUFFLE](design/SHUFFLE.md) |
 | G-064 | partial | M3 | C | The terminal app has no visualiser and no command palette. | [TUI](design/TUI.md) |
 | G-067 | done | M3 | C | The client's local copy finds the album of a song by an index. | [MIRROR](design/MIRROR.md) |
 | G-068 | done | M3 | C | Every test suite starts the same in-process server (`crates/chorus-api/src/testutil.rs`). | [TUI](design/TUI.md) |
@@ -94,7 +94,6 @@ receives fixes only, so entries about its screens are not planned.
 | G-113 | partial | M3 | C | The queue keeps songs added by the user apart from the playing album or playlist; some client views are not complete. | [CONNECT](design/CONNECT.md) |
 | G-133 | partial | M3 | C | The terminal app cannot edit the library or arrange playlists in folders. | [TUI](design/TUI.md) |
 | G-152 | partial | M3 | C | Weighted shuffle offline does not know the user's play history, so its first song may differ from the server's choice. | [SHUFFLE](design/SHUFFLE.md) |
-| G-224 | partial | M3 | C | "Shuffle the whole library" plays a sample of at most 10,000 songs instead of the full library. | [SHUFFLE](design/SHUFFLE.md) |
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |
@@ -117,7 +116,7 @@ Metadata, identification, lyrics, covers, tags and files.
 | Id | Status | Milestone | Area | Description | Page |
 |---|---|---|---|---|---|
 | G-035 | missing | M5 | E | There is no list of wanted music that chorus acquires when it becomes available. | [DISCOVERY](design/DISCOVERY.md) |
-| G-057 | partial | M4 | E | An album names its label as text. A label has no page with its albums, and the series of an album is not known: nothing fills the tables for them. | [STORE](design/STORE.md) |
+| G-057 | partial | M4 | E | The series of an album is not known, nor a release's videos: nothing fills the tables for them. | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets are not read, so an album in one file is not divided into its tracks. | [STORE](design/STORE.md) |
 | G-097 | partial | M4 | E | LRCLIB and Genius are the only online lyrics sources; Musixmatch, NetEase and QQ Music are not supported. | [LYRICS](design/LYRICS.md) |
 | G-134 | missing | M5 | E | The tagger does not combine all outside sources or identify untagged files by itself. | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -446,6 +445,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-368 | done | M6 | C | Artists, albums, songs and composers in other scripts are sorted by their Latin form: a given sort name or romanised name, else a reading, on the server and in the clients' own lists alike. | [METADATA](design/METADATA.md) |
 | G-302 | done | M4 | E | What the sources said is estimated at half a gigabyte for 100,000 songs, about 5.5 KB a song, with everything identified; `docs/scripts/claim-weight.py` works it out from the schema or measures a real database. | [METADATA](design/METADATA.md) |
 | G-342 | done | M4 | D | The web app has a layout for wide screens and one for phones; every page, menu and dialog was looked at 390 px wide. | [STYLE](design/STYLE.md) |
+| G-224 | done | M3 | C | "Shuffle everything" plays every song of the library once before any comes again, also with more than 10,000 songs. | [SHUFFLE](design/SHUFFLE.md) |
 
 ## Totals
 
@@ -455,17 +455,17 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
-| C: terminal app and shared client | 56 | 10 | 3 | 69 |
+| C: terminal app and shared client | 57 | 9 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 50 | 5 | 7 | 62 |
 | F: later | 20 | 8 | 20 | 48 |
-| **all** | 290 | 38 | 37 | 365 |
+| **all** | 291 | 37 | 37 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 47 | 4 | 4 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
-| M3 | 49 | 10 | 2 | 61 |
+| M3 | 50 | 9 | 2 | 61 |
 | M4 | 40 | 4 | 2 | 46 |
 | M5 | 16 | 1 | 4 | 21 |
 | M6 | 46 | 1 | 1 | 48 |

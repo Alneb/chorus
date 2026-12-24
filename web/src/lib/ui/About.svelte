@@ -13,14 +13,14 @@
     open = !open;
     if (!open) block?.scrollIntoView({ block: "nearest" });
   }
-  const labels = $derived((info.labels ?? []).join(", "));
+  const labels = $derived(info.labels ?? []);
   const text = $derived(info.text?.text ?? "");
   const long = $derived(text.length > 480);
   const PAGES: Record<string, string> = { "official homepage": "Home page", allmusic: "AllMusic", imdb: "IMDb", youtube: "YouTube", soundcloud: "SoundCloud", lastfm: "Last.fm" };
   const name = (kind: string): string => PAGES[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 </script>
 
-{#if text !== "" || labels !== "" || links.length > 0 || discogs !== undefined}
+{#if text !== "" || labels.length > 0 || links.length > 0 || discogs !== undefined}
   <section bind:this={block}>
     <h2>About</h2>
     {#if text !== ""}
@@ -32,7 +32,7 @@
         <small>From {#if info.text?.page === null || info.text?.page === undefined}{name(info.text?.source ?? "")}{:else}<a href={info.text.page} target="_blank" rel="noreferrer">{name(info.text.source)}</a>{/if}{#if info.text?.licence !== null && info.text?.licence !== undefined}, {info.text.licence}{/if}</small>
       </p>
     {/if}
-    {#if labels !== ""}<p class="label">Label: {labels}</p>{/if}
+    {#if labels.length > 0}<p class="label">Label: {#each labels as l, i (l)}{i > 0 ? ", " : ""}<a href={href({ page: "label", name: l })}>{l}</a>{/each}</p>{/if}
     {#if links.length > 0 || discogs !== undefined}
       <ul>{#if discogs !== undefined}<li><a href={href({ page: "discogs", at: discogs })}>{info.discogs === "search" ? "Look on Discogs" : "Discogs: editions and credits"}</a></li>{/if}{#each links as l (l.url)}<li><a href={l.url} target="_blank" rel="noreferrer">{name(l.kind)}</a></li>{/each}</ul>
     {/if}

@@ -13,7 +13,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::skip::{SkipKind, SkipSegment};
 use chorus_domain::stream::{ProviderId, RemoteRef, StreamRef, TrackKind};
-use chorus_services::discover::{Canned, Discover, StreamCache};
+use chorus_services::discover::{Canned, Discover, Extractor, Launch, Sandbox, StreamCache};
 use chorus_store::testutil::{add_file, file, store};
 use common::{json_of, req};
 use http_body_util::BodyExt;
@@ -87,6 +87,66 @@ async fn the_extractor_admin_routes_are_admin_only_and_say_when_updates_are_off(
     assert_eq!(status, StatusCode::CONFLICT, "no updater on this server");
     let (status, _) = common::call(&app, req("POST", "/api/admin/extractor/check", &b, None)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+/// The uploaded YouTube cookies: an admin's alone, and nothing the server answers has any of them.
+#[tokio::test]
+async fn youtube_cookies_are_uploaded_by_an_admin_and_never_given_back() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let admin = tx.create_user(&chorus_domain::user::UserName::parse("root").unwrap(), true).await.unwrap();
+    let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let (root, b) = (common::session(&store, admin).await, common::session(&store, bob).await);
+    let uri = "/api/admin/extractor/cookies";
+    let put = |key: &str, body: Vec<u8>| {
+        let mut r = req("PUT", uri, key, None);
+        *r.body_mut() = body.into();
+        r
+    };
+    let good = ".youtube.com\tTRUE\t/\tTRUE\t1799999999\tLOGIN_INFO\thunter2\n\
+        .bank.example\tTRUE\t/\tTRUE\t1799999999\tsession\thunter3\n";
+
+    let none = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
+    let (status, _) = common::call(&none, put(&root, good.into())).await;
+    assert_eq!(status, StatusCode::CONFLICT, "no extractor on this server");
+
+    let cache = dir.path().join("cache");
+    let launch = Launch::for_env(dir.path(), dir.path(), &cache, Sandbox::None);
+    let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+    state.discover = Discover::new(Vec::new(), Some(Extractor::new(launch)));
+    let app = router(Arc::new(state));
+    let kept = cache.join("youtube-cookies/uploaded.txt");
+
+    for r in [put(&b, good.into()), req("DELETE", uri, &b, None), req("GET", "/api/admin/extractor", &b, None)] {
+        assert_eq!(common::call(&app, r).await.0, StatusCode::FORBIDDEN);
+    }
+    for (body, want) in [
+        (b"hunter2".to_vec(), StatusCode::BAD_REQUEST),
+        (b".youtube.com hunter2 \xff".to_vec(), StatusCode::BAD_REQUEST),
+        (vec![b'x'; 1024 * 1024 + 1], StatusCode::PAYLOAD_TOO_LARGE),
+    ] {
+        let (status, text) = common::call(&app, put(&root, body)).await;
+        assert_eq!(status, want, "{text}");
+        assert!(!text.contains("hunter2"));
+    }
+    assert!(!kept.exists());
+
+    let (status, text) = common::call(&app, put(&root, good.into())).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let (_, seen) = common::call(&app, req("GET", "/api/admin/extractor", &root, None)).await;
+    for answer in [&text, &seen] {
+        assert!(!answer.contains("hunter"), "{answer}");
+        let cookies = &json_of(answer)["youtube_cookies"];
+        assert_eq!(cookies["accepted"], true);
+        assert!(cookies["uploaded_at"].as_i64().unwrap() > 0);
+    }
+    let written = std::fs::read_to_string(&kept).unwrap();
+    assert!(written.contains("hunter2") && !written.contains("hunter3"), "only YouTube's and Google's lines");
+
+    let (status, text) = common::call(&app, req("DELETE", uri, &root, None)).await;
+    assert_eq!((status, &json_of(&text)["youtube_cookies"]), (StatusCode::OK, &serde_json::Value::Null));
+    assert!(!kept.exists());
 }
 
 /// The bytes a provider's file server gives (Range honoured by `ServeFile`, as theirs is).

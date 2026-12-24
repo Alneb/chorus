@@ -1140,7 +1140,7 @@ impl App {
         if tracks.is_empty() {
             return self.say("nothing to shuffle yet: the library is still syncing".into());
         }
-        let n = tracks.len();
+        let n = self.library.by_recording.len();
         for op in ops {
             self.services.player(Command::Edit(op));
         }

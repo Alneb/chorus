@@ -118,6 +118,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("hidden_genres", "curation: to show one again, online-only"),
     ("composers", "the server's list; offline `flat` derives it"),
     ("composer_tracks", "the server's order of albums; offline `flat` derives it"),
+    ("label_albums", "clients with a mirror read the labels of its albums"),
     ("album_years", "clients with a mirror count the years of its albums"),
     ("holed_albums", "a tool for tidying the server's files: online-only"),
     ("lossy_albums", "see holed_albums"),

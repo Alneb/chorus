@@ -1,14 +1,18 @@
 //! The play queue (design/CONNECT.md): one versioned queue per user, shared by their devices.
 
 use chorus_domain::entity::User;
-use chorus_domain::id::Id;
-use chorus_domain::queue::{QueueOp, QueueVersion};
-use chorus_store::{PastQueue, QueueRefusal, StoredQueue};
+use chorus_domain::id::{Id, TrackUid};
+use chorus_domain::queue::{DEAL_BELOW, DEALT_AHEAD, EntryId, QueueOp, QueueVersion, Repeat};
+use chorus_store::{Deck, MixCandidate, PastQueue, QueueRefusal, StoredQueue, Years, one_of_each};
 use std::collections::HashSet;
 
 use crate::error::Result;
+use crate::library::{drawn, fresh_seed};
 use crate::recommend::Recommend;
 use crate::services::{area, pass, pass_write};
+
+#[cfg(test)]
+mod deal_tests;
 
 /// Songs added when a queue reaches its last one, and how many are looked at to find new ones.
 const MORE: usize = 25;
@@ -48,6 +52,66 @@ impl Queue<'_> {
             tx.commit().await?;
         }
         Ok(outcome)
+    }
+
+    /// More of the whole library, once few songs are left to come, or when another shuffler was chosen (SHUFFLE.md,
+    /// "The whole library") [G-224]. No song comes twice before every other one came. `None`: nothing was dealt (not
+    /// that queue, enough to come, nothing left, or the queue changed meanwhile, whose own edit asks again).
+    pub async fn deal(&self, user: Id<User>) -> Result<Option<StoredQueue>> {
+        let Some((queue, mut deck)) = self.store.queue_with_deck(user).await? else { return Ok(None) };
+        if queue.current().is_none() {
+            return Ok(None);
+        }
+        let chosen = self.store.user_settings(user).await?.shuffle_algorithm;
+        let was = deck.by.unwrap_or(chosen);
+        let algorithm = queue.shuffle().unwrap_or(was);
+        let (played, mut to_come) = queue.context_parts();
+        if algorithm == was && to_come.len() >= DEAL_BELOW {
+            return Ok(None);
+        }
+        let all = self.store.mix_candidates(user, Years::default(), None).await?;
+        let tracks: Vec<TrackUid> = played.iter().chain(&to_come).map(|e| e.track).collect();
+        let recording = self.store.recordings_of(&tracks).await?;
+        let mut out: HashSet<EntryId> = HashSet::new();
+        if algorithm != was {
+            // The other shuffler chooses among them again. What isn't in a shuffle (hidden, a stream) stays.
+            let drawable: HashSet<i64> = all.iter().map(|c| c.recording).collect();
+            to_come.retain(|e| {
+                let Some(r) = recording.get(&e.track).filter(|r| drawable.contains(*r)) else { return true };
+                deck.take_back(*r);
+                out.insert(e.id);
+                false
+            });
+        }
+        let room = DEALT_AHEAD.saturating_sub(to_come.len());
+        let how = (algorithm, fresh_seed());
+        let left = |deck: &Deck, but: &HashSet<i64>| -> Vec<MixCandidate> {
+            one_of_each(all.iter().filter(|c| !deck.has(c.recording) && !but.contains(&c.recording)).copied().collect())
+        };
+        let mut songs = drawn(self.store, user, &left(&deck, &HashSet::new()), room, how).await?;
+        if songs.is_empty() && queue.repeat() == Repeat::All {
+            // Every song came: they come again, those that are still in the list later than the others.
+            deck.gather();
+            let here = played.iter().chain(&to_come).filter_map(|e| recording.get(&e.track).copied()).collect();
+            songs = drawn(self.store, user, &left(&deck, &here), room, how).await?;
+        }
+        if songs.is_empty() && out.is_empty() {
+            return Ok(None);
+        }
+        deck.by = Some(algorithm);
+        let picked: HashSet<i64> = songs.iter().copied().collect();
+        for c in all.iter().filter(|c| picked.contains(&c.track)) {
+            deck.put(c.recording);
+        }
+        let ids: Vec<_> = songs.into_iter().map(Id::from_raw).collect();
+        let names = self.store.uids_of(&ids).await?;
+        let new: Vec<TrackUid> = ids.iter().filter_map(|id| names.get(id).copied()).collect();
+        let mut tx = self.store.write().await?;
+        let dealt = tx.deal_queue(user, queue.version(), (&out, &new), &deck).await?;
+        if dealt.is_some() {
+            tx.commit().await?;
+        }
+        Ok(dealt)
     }
 
     /// Whether something is to follow the queue's last song: always one played by itself (owner, 2026-12-24), a

@@ -306,7 +306,9 @@ impl Chorus {
         let at = at.and_then(|at| position(&list.tracks, &at));
         let wanted = shuffle.then_some(live.shelf().shuffler);
         let queue = live.snapshots.borrow().queue.clone();
-        let begun = steer::begin(&live, &list.tracks, at, shuffle || queue.shuffle().is_some());
+        let shuffled = shuffle || queue.shuffle().is_some();
+        let (list, at) = steer::fitting(&live, list, at, shuffled);
+        let begun = steer::begin(&live, &list.tracks, at, shuffled);
         if !begun.nothing {
             let at = begun.at.or_else(|| steer::opens(&live, &queue, &list.tracks, wanted));
             live.ask(Ask::Edit(steer::start(&queue, list.source, list.tracks, at, wanted)));

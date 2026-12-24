@@ -248,6 +248,18 @@ pub struct ExtractorAdmin {
     pub failed: Vec<String>,
     /// Newest first.
     pub history: Vec<UpdateStepDto>,
+    /// The YouTube cookies an administrator uploaded, never their content.
+    #[serde(default)]
+    pub youtube_cookies: Option<YoutubeCookies>,
+}
+
+/// Uploaded YouTube cookies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct YoutubeCookies {
+    pub uploaded_at: UnixMs,
+    /// `false`: YouTube no longer accepts them, and they aren't used.
+    pub accepted: bool,
 }
 
 /// `POST /api/admin/extractor/hold`.

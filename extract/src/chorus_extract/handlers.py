@@ -17,7 +17,7 @@ import urllib.parse
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
-from . import PROTOCOL_VERSION, items, options
+from . import PROTOCOL_VERSION, account, items, options
 from .protocol import (
     Album,
     Artist,
@@ -32,6 +32,7 @@ from .protocol import (
 )
 
 LOG = options.WarningLog()
+ACCOUNT = account.Account(LOG)
 _local = threading.local()
 
 # What yt-dlp's and ytmusicapi's errors mean, by their texts (lower case), asked in this order.
@@ -344,7 +345,7 @@ def _has_audio(info: dict[str, Any]) -> bool:
     return bool(fmt.get("url")) and fmt.get("vcodec") in (None, "none")
 
 
-def _video(url: str) -> dict[str, Any]:
+def _video(url: str, cookies: bool = False) -> dict[str, Any]:
     """A video's page through yt-dlp: the light way first (``options.light_youtube_args``), then
     yt-dlp's own default for what that can't play, or answers only with a picture. Not after a rate
     limit or a dead network: asking six more times makes those worse.
@@ -352,7 +353,15 @@ def _video(url: str) -> dict[str, Any]:
     A session YouTube turned away is thrown out: it goes by the visitor it once gave us, and this
     thread would go on being that visitor until the process ended. A bot check is asked once more, as
     somebody new and yt-dlp's own way: it comes and goes, and one client may get it while another
-    plays (2026-12-24)."""
+    plays (2026-12-24).
+
+    With `cookies` (a person asked, and an administrator uploaded them), the once more is as that account
+    instead, and for a while after a bot check the account is asked first (``account.py``). Never after a rate
+    limit: that is about this address, whoever asks."""
+    if cookies and ACCOUNT.first():
+        if (info := ACCOUNT.ask(url)) is not None:
+            return info
+        LOG.start()  # what cookies that no longer work said is no part of a stranger's answer
     ydl = _ydl()
     saved = ydl.params.get("extractor_args")
     ydl.params["extractor_args"] = {**(saved or {}), "youtube": options.light_youtube_args()}
@@ -365,8 +374,11 @@ def _video(url: str) -> dict[str, Any]:
         if classify(e).cls == "unavailable":
             if refused(e):
                 _local.ydl = None
+                ACCOUNT.stranger_refused(bot_check(e))
             if not bot_check(e):
                 raise
+            if cookies and (info := ACCOUNT.ask(url)) is not None:
+                return info
         print(f"the light way failed, trying yt-dlp's default: {e}"[:300], file=sys.stderr)
     finally:
         ydl.params["extractor_args"] = saved or {}
@@ -376,12 +388,13 @@ def _video(url: str) -> dict[str, Any]:
     except Exception as e:  # noqa: BLE001 - only looked at
         if refused(e):
             _local.ydl = None
+            ACCOUNT.stranger_refused(bot_check(e))
         raise
 
 
 def resolve(r: Resolve) -> dict[str, Any]:
     host = "music.youtube.com" if r.provider == "ytmusic" else "www.youtube.com"
-    info = _video(f"https://{host}/watch?v={r.video_id}")
+    info = _video(f"https://{host}/watch?v={r.video_id}", r.cookies)
     if not info:
         raise ProtocolError("extractor", "yt-dlp answered nothing")
     fmt = (info.get("requested_formats") or [info])[0]

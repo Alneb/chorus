@@ -297,6 +297,8 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `admin_extractor` | `GET /api/admin/extractor` | online | `admin_extractor` (`chorusd extract status`) |
 | `admin_extractor_hold` | `POST /api/admin/extractor/hold` | online | `set_extractor_hold` (`chorusd extract hold`/`release`) |
 | `admin_extractor_check` | `POST /api/admin/extractor/check` | online | `check_extractor` (`chorusd extract update`) |
+| `admin_extractor_set_cookies` | `PUT /api/admin/extractor/cookies` | online | `upload_youtube_cookies` |
+| `admin_extractor_remove_cookies` | `DELETE /api/admin/extractor/cookies` | online | `remove_youtube_cookies` |
 | `admin_overview` | `GET /api/admin/overview` | online | `admin_overview` (SERVER-PAGE.md) |
 | `admin_storage` | `GET /api/admin/storage` | online | `admin_storage` |
 | `admin_empty_cache` | `POST /api/admin/storage/{cache}/empty` | online | `admin_empty_cache` |
@@ -464,6 +466,7 @@ document must be in it exactly once, so a new route needs a row, and every read 
 | `composers` | `GET /api/composers` | derived | `composers` |
 | `composer_tracks` | `GET /api/composers/{id}/tracks` | derived | `composer_tracks` |
 | `album_years` | `GET /api/library/years` | online | `album_years` |
+| `label_albums` | `GET /api/labels/albums` | online | `label_albums` |
 | `holed_albums` | `GET /api/library/holes` | online | `holed_albums` |
 | `lossy_albums` | `GET /api/library/lossy` | online | `lossy_albums` |
 | `spare_files` | `GET /api/library/spare` | online | `spare_files` |

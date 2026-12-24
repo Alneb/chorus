@@ -47,6 +47,10 @@ impl Shelf {
                 let albums = self.decade(*from).into_iter().filter_map(|a| self.album(a)).collect();
                 Page { title: decade_name(*from), albums, ..page }
             }
+            Place::Label { name } => {
+                let albums = self.on_label(name).into_iter().filter_map(|a| self.album(a)).collect();
+                Page { title: name.clone(), albums, ..page }
+            }
             Place::Songs | Place::Song { .. } | Place::Picked { .. } => return None,
         })
     }
@@ -77,6 +81,7 @@ impl Shelf {
             by_id: by.map(|a| a.id.to_string()),
             facts: facts(album.year, &page.songs, 0),
             covers: album.cover.into_iter().collect(),
+            labels: self.library.album(id).map(|a| a.labels.clone()).unwrap_or_default(),
             ..page
         })
     }
