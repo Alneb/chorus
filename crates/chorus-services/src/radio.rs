@@ -80,6 +80,19 @@ struct Kept {
     planned: Option<Running>,
 }
 
+impl Kept {
+    /// `running` is the one that runs, unless another began since it was read: that one's queue is there now, and
+    /// would get no more songs.
+    fn take_up(&mut self, running: &mut Running) {
+        if self.running.as_ref().is_some_and(|r| r.seed != running.seed && r.since > running.since) {
+            return;
+        }
+        running.follow(self);
+        self.planned.take_if(|p| p.seed == running.seed);
+        self.running = Some(running.clone());
+    }
+}
+
 /// A radio.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Running {
@@ -425,12 +438,7 @@ impl Radio<'_> {
 
     /// Keep `running` as the one that runs. One planned meanwhile waits for the app to play it.
     async fn taken_up(&self, user: UserId, mut running: Running) -> Result<Running> {
-        self.change(user, |kept| {
-            running.follow(kept);
-            kept.planned.take_if(|p| p.seed == running.seed);
-            kept.running = Some(running.clone());
-        })
-        .await?;
+        self.change(user, |kept| kept.take_up(&mut running)).await?;
         Ok(running)
     }
 
@@ -843,6 +851,21 @@ mod tests {
         let mut bare = Queue::default();
         bare.apply(QueueOp::Append { tracks: vec![TrackUid::from_u128(9)] }).unwrap();
         assert_eq!(after(&bare, bare.current(), &[]), None);
+    }
+
+    /// A list was played while the radio before it chose songs: the old one was written over the new one, whose queue
+    /// then ran out.
+    #[test]
+    fn a_radio_that_began_meanwhile_stays() {
+        let of = RadioOf { kind: RadioFrom::Queue, item: Uuid::nil(), name: "Alder".to_owned() };
+        let radio = |seed: u64, since: i64| Running::new(of.clone(), Controls::default(), seed, UnixMs(since));
+        let mut kept = Kept { running: Some(radio(2, 20)), planned: None };
+        kept.take_up(&mut radio(1, 10));
+        assert_eq!(kept.running, Some(radio(2, 20)));
+        // One planned later takes its turn, and is not planned any more.
+        kept.planned = Some(radio(3, 30));
+        kept.take_up(&mut radio(3, 30));
+        assert_eq!(kept, Kept { running: Some(radio(3, 30)), planned: None });
     }
 
     /// Seen once in the API's tests, 2026-12-24: the radio that played had most songs of the next one, which was taken
