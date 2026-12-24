@@ -10,6 +10,7 @@
 //! `Arc<dyn StreamProvider>` and tests plug in fakes.
 
 pub mod bandcamp;
+pub mod breaker;
 pub mod budget;
 pub mod canned;
 pub mod cover;
