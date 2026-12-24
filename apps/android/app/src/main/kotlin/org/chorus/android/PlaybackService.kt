@@ -27,7 +27,9 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.service.media.MediaBrowserService
+import android.view.KeyEvent
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -75,6 +77,17 @@ class PlaybackService : MediaBrowserService() {
         override fun onSkipToPrevious() = core.previous()
         override fun onSeekTo(pos: Long) = core.seek(pos.coerceAtLeast(0).toULong())
         override fun onStop() = quiet()
+
+        /**
+         * Headphones ask for a pause by themselves: when they are taken off, or turn to another device. That is
+         * for this phone's sound, never for another device's. The buttons of the lock screen don't come this way.
+         */
+        override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+          val key = IntentCompat.getParcelableExtra(mediaButtonIntent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+          if (key == null || latest.on == null || key.keyCode !in PAUSES) return super.onMediaButtonEvent(mediaButtonIntent)
+          if (key.action == KeyEvent.ACTION_DOWN) note("a headset asked to pause; ${latest.on} plays on")
+          return true
+        }
       })
       setSessionActivity(open())
       if (Build.VERSION.SDK_INT >= 31) setMediaButtonBroadcastReceiver(ComponentName(this@PlaybackService, ButtonReceiver::class.java))
@@ -339,6 +352,8 @@ class PlaybackService : MediaBrowserService() {
     private const val LEAVE_AFTER_MS = 10 * 60 * 1000L
     /** Longer than the moment between two songs. */
     private const val ENDED_AFTER_MS = 15_000L
+    /** What headphones send without a press; a press while music plays is mostly the one key for both. */
+    private val PAUSES = setOf(KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP)
     private val MUSIC: AudioAttributes = AudioAttributes.Builder()
       .setUsage(AudioAttributes.USAGE_MEDIA)
       .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)

@@ -290,7 +290,8 @@ impl Chorus {
         let queue = live.snapshots.borrow().queue.clone();
         let begun = steer::begin(&live, &list.tracks, at, shuffle || queue.shuffle().is_some());
         if !begun.nothing {
-            live.ask(Ask::Edit(steer::start(&queue, list.source, list.tracks, begun.at, wanted)));
+            let at = begun.at.or_else(|| steer::opens(&live, &queue, &list.tracks, wanted));
+            live.ask(Ask::Edit(steer::start(&queue, list.source, list.tracks, at, wanted)));
         }
         begun.says
     }
