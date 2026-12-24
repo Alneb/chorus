@@ -8,7 +8,7 @@ use std::time::Duration;
 use anyhow::Context;
 use chorus_api::ApiState;
 use chorus_api::mode::{AuthMode, Deployment, ProxyTrust};
-use chorus_api::pairing::IdpDevice;
+use chorus_api::pairing::{DeviceLogin, IdpDevice};
 use chorus_auth::at_idp::AtIdp;
 use chorus_auth::device_flow::DeviceTokens;
 use chorus_auth::oidc::{Oidc, OidcPolicy};
@@ -83,8 +83,14 @@ pub(crate) struct ProxyGroups {
 }
 
 impl OidcArgs {
+    /// The sign-in of apps and devices, once the IdP's part in it is known.
+    pub(crate) fn device_login(&self) -> impl FnOnce(Option<IdpDevice>) -> DeviceLogin + use<> {
+        let (url, pass) = (self.public_url.clone(), self.app_pass());
+        move |idp| DeviceLogin::new(Some(url), idp).with_app_pass(pass)
+    }
+
     /// What [`Self::app_pass_file`] holds; one that isn't there or isn't headers leaves the server without a pass.
-    pub(crate) fn app_pass(&self) -> Option<Secret<String>> {
+    fn app_pass(&self) -> Option<Secret<String>> {
         let path = self.app_pass_file.as_ref()?;
         let held = std::fs::read_to_string(path)
             .inspect_err(|e| warn!(path = %path.display(), "no pass for apps: {e}"))

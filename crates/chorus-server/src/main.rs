@@ -17,7 +17,6 @@ use std::time::Duration;
 use anyhow::Context;
 use chorus_api::ApiState;
 use chorus_api::mode::AuthMode;
-use chorus_api::pairing::DeviceLogin;
 use chorus_auth::{Authenticator, ServerKey};
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::path::LibRoot;
@@ -369,9 +368,8 @@ async fn serve(
     // One set of sources for the sweeps and the API's on-demand reads: one rate limit.
     let mb_client = musicbrainz.client()?;
     let metadata = sources.all(store, mb_client.clone(), &musicbrainz.agent(), art.clone(), &ears).await?;
-    let public_url = oidc.public_url.clone();
-    let app_pass = oidc.app_pass();
-    let told = found_by.jellyfin_discovery.then(|| format!("{}/jellyfin", public_url.trim_end_matches('/')));
+    let told = found_by.jellyfin_discovery.then(|| format!("{}/jellyfin", oidc.public_url.trim_end_matches('/')));
+    let device_login = oidc.device_login();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_groups)?;
     let sign_in_again = idp::follow_groups(store, &deployment, idp_device.as_ref()).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
@@ -389,7 +387,7 @@ async fn serve(
         secure_cookies: !insecure_cookies,
         public_origin,
         logouts: tokio::sync::watch::Sender::new(0),
-        device_login: DeviceLogin::new(Some(public_url), idp_device).with_app_pass(app_pass),
+        device_login: device_login(idp_device),
         scrobbles: scrobbles.clone(),
         forwarded_for,
         ports: chorus_server::api_ports::ports(&sink_config, sealer()?, &scrobbles, beside_db(db, "import-spool"))

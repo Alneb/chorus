@@ -74,7 +74,8 @@ const PAUSE: Duration = Duration::from_millis(400);
 const AGAIN: Duration = Duration::from_secs(1);
 
 /// An address that answers so won't change its mind: YouTube's belong to the network that asked for them.
-const REFUSED: [StatusCode; 3] = [StatusCode::FORBIDDEN, StatusCode::NOT_FOUND, StatusCode::GONE];
+const REFUSED: [StatusCode; 4] =
+    [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN, StatusCode::NOT_FOUND, StatusCode::GONE];
 
 /// An unused connection is kept this long: a song's end and the next one's start, not a change of network.
 const IDLE: Duration = Duration::from_secs(15);
