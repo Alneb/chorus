@@ -252,8 +252,7 @@ void test("every playlist is in one list, and folders an import made are tidied"
     const make = async (at: string, data: object): Promise<string> => {
       const made = await page.context().request.post(at, { data, headers: { Origin: URL } });
       assert.equal(made.status(), 201);
-      const { id } = JSON.parse(await made.text()) as { id: string };
-      return id;
+      return /"id":"([^"]+)"/.exec(await made.text())?.[1] ?? "";
     };
     const top = await make("/api/playlist-folders", { name: "ListenBrainz_recommendations", parent: null });
     const week = await make("/api/playlist-folders", { name: "W26", parent: top });
