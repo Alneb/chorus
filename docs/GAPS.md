@@ -95,7 +95,6 @@ receives fixes only, so entries about its screens are not planned.
 | G-133 | partial | M3 | C | The terminal app cannot edit the library or arrange playlists in folders. | [TUI](design/TUI.md) |
 | G-152 | partial | M3 | C | Weighted shuffle offline does not know the user's play history, so its first song may differ from the server's choice. | [SHUFFLE](design/SHUFFLE.md) |
 | G-224 | partial | M3 | C | "Shuffle the whole library" plays a sample of at most 10,000 songs instead of the full library. | [SHUFFLE](design/SHUFFLE.md) |
-| G-225 | missing | M3 | C | Some logic that every client needs still lives in the terminal app instead of the shared client library. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-319 | partial | M3 | C | The terminal app's search does not show results from streaming providers. | [TUI](design/TUI.md) |
 | G-367 | missing | M6 | C | The terminal app does not show Latin readings of names and lyrics in other scripts. | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-372 | done | M6 | C | Loved songs that could not be identified stand in their place among the others (`web/src/pages/Loved.svelte`). | [WEB](design/WEB.md) |
@@ -317,6 +316,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-221 | done | M3 | C | Lyrics in the terminal app are clickable and can be moved through with the keyboard. | [LYRICS](design/LYRICS.md) |
 | G-222 | done | M3 | C | The terminal app's Now view and help are laid out from the current keys. | [TUI](design/TUI.md) |
 | G-223 | done | M1 | A | All outside services, their keys and their limits are documented. | [SERVICES](design/SERVICES.md) |
+| G-225 | done | M3 | C | What clients share is in the shared client library, and the desktop and Android apps are built on it. The terminal app keeps its screens, keys and popups, and small helpers that only those use. | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-226 | done | M3 | C | The terminal app's library can be filtered and sorted. | [TUI](design/TUI.md) |
 | G-227 | done | M2 | A | A YouTube Music listening history is imported from a Google Takeout export. | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-228 | done | M6 | D | The statistics include a yearly recap. | [SCROBBLES](design/SCROBBLES.md) |
@@ -455,17 +455,17 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
 | B: discovery and streaming | 47 | 8 | 6 | 61 |
-| C: terminal app and shared client | 54 | 11 | 4 | 69 |
+| C: terminal app and shared client | 55 | 11 | 3 | 69 |
 | D: web app | 51 | 1 | 1 | 53 |
 | E: library quality | 50 | 5 | 7 | 62 |
 | F: later | 20 | 8 | 20 | 48 |
-| **all** | 288 | 39 | 38 | 365 |
+| **all** | 289 | 39 | 37 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 47 | 4 | 4 | 55 |
 | M2 | 23 | 1 | 1 | 25 |
-| M3 | 48 | 10 | 3 | 61 |
+| M3 | 49 | 10 | 2 | 61 |
 | M4 | 40 | 4 | 2 | 46 |
 | M5 | 16 | 1 | 4 | 21 |
 | M6 | 46 | 1 | 1 | 48 |
