@@ -180,7 +180,9 @@ pub use merge::{
 };
 pub use namesake::MixedAlbum;
 pub use past_queue::PastQueue;
-pub use picture::{ArtistToPicture, KeptPicture, NewPicture, PictureOf, ReleaseToPicture, StreamToPicture};
+pub use picture::{
+    ArtistToPicture, FacelessArtist, KeptPicture, NewPicture, PictureOf, ReleaseToPicture, StreamToPicture, face_key,
+};
 pub use playlist::{DeletedImport, PlaylistRow};
 pub use playlist_access::{MemberRow, TransferBy};
 pub use playlist_deleted::DeletedPlaylist;

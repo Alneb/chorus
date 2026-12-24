@@ -14,6 +14,7 @@ use chorus_domain::settings::ServerSettings;
 use chorus_domain::time::UnixMs;
 use chorus_services::art::ArtCache;
 use chorus_services::background::Job;
+use chorus_services::discover::Discover;
 use chorus_services::playlist_files::erase::erase_accounts;
 use chorus_services::playlist_files::sync::{Tried, rematch_unmatched};
 use chorus_services::scans::Scans;
@@ -68,10 +69,10 @@ async fn lighten(art: &ArtCache) {
     }
 }
 
-pub fn job(store: Store, art: ArtCache) -> Job {
+pub fn job(store: Store, art: ArtCache, discover: Discover) -> Job {
     let tried = Arc::new(Mutex::new(Tried::default()));
     Job::new("housekeeping", EVERY, move || {
-        let (store, art, tried) = (store.clone(), art.clone(), tried.clone());
+        let (store, art, discover, tried) = (store.clone(), art.clone(), discover.clone(), tried.clone());
         async move {
             match pass(&store, &mut *tried.lock().await).await? {
                 s if s == Swept::default() => debug!("housekeeping: nothing to do"),
@@ -89,6 +90,10 @@ pub fn job(store: Store, art: ArtCache) -> Job {
             let pictured = chorus_services::discover::cover::fill(&store, &art).await?;
             if pictured > 0 {
                 info!(pictured, "housekeeping: streamed songs without a picture got their provider's");
+            }
+            let faces = chorus_services::discover::portraits::fill(&store, &art, &discover).await?;
+            if faces > 0 {
+                info!(faces, "housekeeping: artists without a picture got the one their page has");
             }
             Ok(false)
         }

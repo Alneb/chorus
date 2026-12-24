@@ -182,7 +182,7 @@ pub async fn fetch_found(
     }
 }
 
-const fn source(p: ProviderId) -> Source {
+pub(super) const fn source(p: ProviderId) -> Source {
     match p {
         ProviderId::YtMusic => Source::YouTubeMusic,
         ProviderId::YouTube => Source::YouTube,

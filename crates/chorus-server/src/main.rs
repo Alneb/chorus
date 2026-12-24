@@ -569,7 +569,7 @@ impl Beside {
     ) -> Self {
         let store = api.store.clone();
         // Expired sessions and the playlist-entry re-match, hourly.
-        api.background.start(chorus_server::housekeeping::job(store.clone(), api.art.clone()));
+        api.background.start(chorus_server::housekeeping::job(store.clone(), api.art.clone(), api.discover.clone()));
         let (of, art) = (store.clone(), api.art.clone());
         let covers = tokio::spawn(chorus_services::background::kept_alive("covers", move || {
             chorus_services::art::marks::keep(of.clone(), art.clone())

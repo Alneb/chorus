@@ -102,6 +102,19 @@ pub struct ArtistToPicture {
     pub songs: Vec<String>,
 }
 
+/// An artist with no picture, and what tells them from a namesake: the titles of their songs and albums here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FacelessArtist {
+    pub artist: Id<Artist>,
+    pub name: String,
+    pub titles: Vec<String>,
+}
+
+/// The key a service's artist page is asked under, for [`WriteTx::put_lookup`].
+pub fn face_key(artist: Id<Artist>) -> String {
+    format!("face:{}", artist.raw())
+}
+
 impl WriteTx {
     /// `source`'s picture of `of`, in place of the one it gave before.
     pub async fn put_picture(&mut self, of: PictureOf, source: Source, p: &NewPicture) -> Result<()> {
@@ -444,6 +457,43 @@ impl Store {
             .filter_map(|r| {
                 let stream = StreamRef::parse(ProviderId::parse(&r.provider)?, &r.key).ok()?;
                 Some(StreamToPicture { release: Id::from_raw(r.release), stream, others: r.others })
+            })
+            .collect())
+    }
+
+    /// Artists without a picture that `source` wasn't asked about lately ([`face_key`]), the most played first.
+    pub async fn faceless_artists(&self, source: Source, limit: u32) -> Result<Vec<FacelessArtist>> {
+        let rows: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT f.id, f.name,
+                    (SELECT json_group_array(t.title) FROM (
+                        SELECT x.text AS title FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id
+                        JOIN release_alias x ON x.release_id = r.id AND x.is_primary = 1 WHERE p.artist_id = f.id
+                        UNION
+                        SELECT x.text FROM artist_credit_part p JOIN recording r ON r.credit_id = p.credit_id
+                        JOIN recording_alias x ON x.recording_id = r.id AND x.is_primary = 1 WHERE p.artist_id = f.id) t)
+             FROM (SELECT a.id, n.text AS name,
+                          (SELECT count(*) FROM artist_credit_part p JOIN recording r ON r.credit_id = p.credit_id
+                           JOIN listen_link k ON k.recording_id = r.id
+                           JOIN listen l ON l.user_id = k.user_id AND l.messy_key = k.messy_key
+                           WHERE p.artist_id = a.id) AS plays
+                   FROM artist a JOIN artist_alias n ON n.artist_id = a.id AND n.is_primary = 1
+                   WHERE a.hidden = 0 AND NOT EXISTS (SELECT 1 FROM artist_image i WHERE i.artist_id = a.id)
+                     AND NOT EXISTS (SELECT 1 FROM lookup_cache c WHERE c.source = ?1 AND c.query_key = 'face:' || a.id
+                                     AND c.outcome = 'not_found' AND c.check_again_at > ?2)
+                   ORDER BY plays DESC, a.id DESC LIMIT ?3) f
+             ORDER BY f.plays DESC, f.id DESC",
+        )
+        .bind(source.as_str())
+        .bind(crate::now().0)
+        .bind(limit)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, name, titles)| FacelessArtist {
+                artist: Id::from_raw(id),
+                name,
+                titles: serde_json::from_str(&titles).unwrap_or_default(),
             })
             .collect())
     }
