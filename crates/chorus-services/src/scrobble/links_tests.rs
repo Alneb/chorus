@@ -363,8 +363,8 @@ async fn suspicious_links_are_scored_and_a_confirmation_takes_one_off_the_list()
     add_file(store, &other).await;
     let clear = listen(&w, 1_700_000_300_000, "Metric", "Help I'm Alive", None).await;
     assert!(store.link_of(w.user, &clear.key()).await.unwrap().is_some());
-    // The same, but a minute longer: another version, perhaps.
-    let main_artist = listen(&w, 1_700_000_000_000, "Metric", "Gimme Sympathy", Some(260)).await;
+    // The same, but some seconds longer: another version, perhaps.
+    let main_artist = listen(&w, 1_700_000_000_000, "Metric", "Gimme Sympathy", Some(220)).await;
     let exact = listen(&w, 1_700_000_600_000, "Burial", "Near Dark", Some(200)).await;
     assert_eq!(store.link_of(w.user, &main_artist.key()).await.unwrap().unwrap().recording, gimme);
     let s = w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap();
@@ -638,6 +638,44 @@ async fn a_shared_link_leaves_alone_who_wants_none_and_moves_loves() {
     assert_eq!(store.link_of(leo, &key).await.unwrap().unwrap().recording, w.archangel);
     assert_eq!(store.feeling_about(leo, w.near_dark).await.unwrap(), None);
     assert_eq!(store.feeling_about(leo, w.archangel).await.unwrap(), Some(Feeling::Love));
+}
+
+/// The names agree, and yet it was another take: minutes longer, or a concert. It is neither linked nor asked about,
+/// and one linked by an older version is let go, once.
+#[tokio::test]
+async fn another_take_is_neither_linked_nor_asked_about() {
+    let w = world().await;
+    let store = w.s.store();
+    let long = listen(&w, 1_700_000_000_000, "Burial", "Near Dark", Some(420)).await;
+    let mut concert = ListenText::new("Burial", "Archangel", Some("Live in Lake Hall")).unwrap();
+    concert.duration = None;
+    let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Burial", "Archangel", 200, Some("GBAYE0601498"))]);
+    let origin = ListenOrigin::External { client: w.pano };
+    let l = NewListen { user: w.user, at: UnixMs(1_700_001_000_000), text: concert.clone(), origin, recording: None };
+    w.s.submit(&[l]).await.unwrap();
+    sweep_user(store, &mb, w.user, 10).await.unwrap();
+    for text in [&long, &concert] {
+        assert_eq!(store.link_of(w.user, &text.key()).await.unwrap(), None, "{}", text.title());
+    }
+
+    let old = |song, method| Link::new(song, method, "an older version's").unwrap();
+    let mut tx = store.write().await.unwrap();
+    assert!(tx.link_key(w.user, &long.key(), &old(w.near_dark, LinkMethod::LibraryText)).await.unwrap());
+    assert!(tx.link_key(w.user, &concert.key(), &old(w.archangel, LinkMethod::MusicBrainz)).await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap(), []);
+    assert_eq!(w.s.judge_links_again().await.unwrap(), 2);
+    resolve::link_unlinked_all(store, 100).await.unwrap();
+    sweep_user(store, &mb, w.user, 10).await.unwrap();
+    assert_eq!(store.links_for_review(w.user).await.unwrap(), []);
+    assert_eq!(w.s.judge_links_again().await.unwrap(), 0, "settled");
+
+    // An id is somebody's word for it: that is a question.
+    let mut tx = store.write().await.unwrap();
+    assert!(tx.link_key(w.user, &long.key(), &old(w.near_dark, LinkMethod::Mbid)).await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(w.s.judge_links_again().await.unwrap(), 0);
+    assert_eq!(w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap().len(), 1);
 }
 
 /// Last.fm's loves, brought over: nobody here listened to them.

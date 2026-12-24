@@ -15,7 +15,8 @@
 //! * **Length** (Picard's `length_score`, with beets' grace): within 3 s is 1.0, then linear down to
 //!   0 at 33 s; **more than 30 s apart vetoes the match** (a live or extended version).
 //! * **Concerts** (owner, 2026-12-15): a listen whose title or album says it is a concert isn't a
-//!   recording whose albums don't, nor the other way round, unless the lengths agree within 3 s.
+//!   recording whose albums don't, nor the other way round, unless the lengths agree within 3 s
+//!   or the very title is on the very album.
 //!
 //! A candidate is [`accepted`](Score::accepted) when its weighted score is at least [`ACCEPT`]
 //! and its class is `Medium` or better, or `Low` with the length confirming it (both known,
@@ -306,7 +307,7 @@ pub fn score(text: &ListenText, c: &Candidate) -> Score {
     let heard = heard_live([text.title()], text.release().as_slice());
     let held = c.releases.iter().map(String::as_str).collect::<Vec<_>>();
     let held = heard_live(c.titles.iter().map(String::as_str), &held);
-    let another_take = !length_agrees && heard.zip(held).is_some_and(|(a, b)| a != b);
+    let another_take = !length_agrees && !album_agrees && heard.zip(held).is_some_and(|(a, b)| a != b);
     let worst = t_edits.max(a_edits);
     let quality = if vetoed || another_take || worst > MEDIUM_MAX_EDITS {
         None

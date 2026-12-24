@@ -5,6 +5,8 @@
 //! They only class what already stands apart from the title (a bracket, a suffix). Whether a word
 //! belongs to the name is told by the song itself where it is known ([`crate::upload::read`]).
 
+use std::collections::BTreeSet;
+
 use crate::listen::normalise;
 use crate::matching::fold;
 use crate::title::RecordingVersion as Is;
@@ -116,6 +118,16 @@ const GOES_ON: Words = &[
 /// Beside "bootleg" they tell of a concert somebody taped or of a series, and not of a remix.
 const TAPED: &[&str] = &["official", "series"];
 
+/// Words around a take's kind that don't tell one from another: "Single Version", "Live at the …".
+const BESIDE_A_TAKE: Words = &[
+    "version", "ver", "single", "radio", "take", "track", "full", "the", "a", "an", "at", "in", "from", "on", "of",
+    "to", "en", "el", "la", "de", "del", "by",
+];
+
+fn is_year(word: &str) -> bool {
+    word.len() == 4 && word.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// A text by its words, with accents and without, to look them up in.
 pub(crate) struct Text {
     plain: String,
@@ -177,6 +189,27 @@ impl Text {
             })
         };
         found(&self.plain) || found(&self.marked)
+    }
+
+    /// The words that say more than what kind of take or edition it is: a name, a place, a day. A year beside
+    /// "remastered" is the remaster's.
+    pub(crate) fn telling(&self) -> BTreeSet<String> {
+        let words = self.words();
+        let remastered = words.iter().any(|w| w.starts_with("remaster"));
+        let of_table = |word: &str| {
+            let alone = Self { plain: format!(" {word} "), marked: format!(" {word} ") };
+            word == "flip" || TABLE.iter().any(|(_, words)| words.iter().any(|w| alone.has(w)))
+        };
+        let says_nothing = |w: &str| BESIDE_A_TAKE.contains(&w) || of_table(w) || remastered && is_year(w);
+        words.into_iter().filter(|w| !says_nothing(w)).map(str::to_owned).collect()
+    }
+
+    /// "2011" of "2011 Mix", an edition's own mix; "Kite Mix" and "2011 Kite Mix" are somebody's.
+    pub(crate) fn year_of_mix(&self) -> Option<String> {
+        match self.words()[..] {
+            [year, "mix"] if is_year(year) => Some(year.to_owned()),
+            _ => None,
+        }
     }
 
     /// What it says, by the first group of the table one of whose words it has; what tells of an

@@ -73,6 +73,14 @@ fn numbered(words: &[&str]) -> Vec<String> {
 /// Dots written in the middle of the line: Japanese and typographic separators.
 const MIDDLE_DOTS: [char; 6] = ['\u{b7}', '\u{2022}', '\u{2027}', '\u{2219}', '\u{30fb}', '\u{ff65}'];
 
+/// A [`text_key`] with every Roman numeral of two letters or more as a number: "star quest iv" is
+/// "star quest 4". Only for names compared as a whole; in a title "ii" may be anything.
+pub(super) fn roman_words(key: &str) -> String {
+    let arabic =
+        |w: &str| roman(&w.to_uppercase()).filter(|_| w.len() > 1).map_or_else(|| w.to_owned(), |n| n.to_string());
+    key.split(' ').map(arabic).collect::<Vec<_>>().join(" ")
+}
+
 /// A Roman numeral up to 39 (movements, parts), upper case only: "I." in prose stays a word.
 fn roman(w: &str) -> Option<u32> {
     if w.is_empty() || !w.chars().all(|c| matches!(c, 'I' | 'V' | 'X')) {
