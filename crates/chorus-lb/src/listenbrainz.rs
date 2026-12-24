@@ -455,44 +455,6 @@ fn track_metadata(t: &ListenText, stored: Option<&StoredListen>) -> Value {
     meta
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn numbers_may_be_strings_and_msids_look_like_uuids() {
-        assert_eq!(integer(&json!("1700000000")), Some(1_700_000_000));
-        assert_eq!(integer(&json!(12)), Some(12));
-        assert_eq!(integer(&json!("x")), None);
-        assert_eq!(integer(&json!(1_700_000_000.0)), Some(1_700_000_000));
-        assert_eq!((integer(&json!(245.9)), integer(&json!("245.9"))), (Some(245), Some(245)));
-        assert_eq!((integer(&json!(1e30)), integer(&json!("inf"))), (None, None));
-        let k = MessyKey::of("a", "b", None);
-        let m = msid(&k);
-        assert_eq!((m.len(), m.matches('-').count()), (36, 4));
-        assert_eq!(m.replace('-', ""), k.as_str());
-    }
-
-    #[test]
-    fn additional_info_is_taken_leniently() {
-        let info = json!({
-            "recording_mbid": "not-a-uuid", "release_mbid": "f5093c06-23e3-404f-aeaa-40f72885ee3a",
-            "isrc": "GB-AYE-06-01498", "tracknumber": "3", "duration": 245, "submission_client": "Web Scrobbler",
-            "submission_client_version": "3.9", "release_artist_name": "Burial",
-            "origin_url": "https://www.youtube.com/watch?v=4IJI6soiQhI", "music_service": "youtube.com"
-        });
-        let t = with_additional_info(ListenText::new("Burial", "Archangel", None).unwrap(), info.as_object().unwrap());
-        assert_eq!(t.recording_mbid, None);
-        assert!(t.release_mbid.is_some());
-        assert_eq!(t.isrc.as_ref().map(Isrc::as_str), Some("GBAYE0601498"));
-        assert_eq!((t.track_number, t.duration), (Some(3), Some(DurationMs(245_000))));
-        assert_eq!(t.client.as_deref(), Some("Web Scrobbler 3.9"));
-        assert_eq!(t.release_artist.as_deref(), Some("Burial"));
-        assert_eq!(t.page.as_deref(), Some("https://www.youtube.com/watch?v=4IJI6soiQhI"));
-        assert_eq!(t.service.as_deref(), Some("youtube.com"));
-    }
-}
-
 // ───────────────────────────── feedback and deletes ─────────────────────────────
 
 #[derive(Debug, Deserialize)]
@@ -611,4 +573,42 @@ async fn delete_listen(
         state.scrobbles.delete_listen(user, id).await.map_err(|e| internal_from(&e))?;
     }
     Ok(axum::Json(json!({ "status": "ok" })).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_may_be_strings_and_msids_look_like_uuids() {
+        assert_eq!(integer(&json!("1700000000")), Some(1_700_000_000));
+        assert_eq!(integer(&json!(12)), Some(12));
+        assert_eq!(integer(&json!("x")), None);
+        assert_eq!(integer(&json!(1_700_000_000.0)), Some(1_700_000_000));
+        assert_eq!((integer(&json!(245.9)), integer(&json!("245.9"))), (Some(245), Some(245)));
+        assert_eq!((integer(&json!(1e30)), integer(&json!("inf"))), (None, None));
+        let k = MessyKey::of("a", "b", None);
+        let m = msid(&k);
+        assert_eq!((m.len(), m.matches('-').count()), (36, 4));
+        assert_eq!(m.replace('-', ""), k.as_str());
+    }
+
+    #[test]
+    fn additional_info_is_taken_leniently() {
+        let info = json!({
+            "recording_mbid": "not-a-uuid", "release_mbid": "f5093c06-23e3-404f-aeaa-40f72885ee3a",
+            "isrc": "GB-AYE-06-01498", "tracknumber": "3", "duration": 245, "submission_client": "Web Scrobbler",
+            "submission_client_version": "3.9", "release_artist_name": "Burial",
+            "origin_url": "https://www.youtube.com/watch?v=4IJI6soiQhI", "music_service": "youtube.com"
+        });
+        let t = with_additional_info(ListenText::new("Burial", "Archangel", None).unwrap(), info.as_object().unwrap());
+        assert_eq!(t.recording_mbid, None);
+        assert!(t.release_mbid.is_some());
+        assert_eq!(t.isrc.as_ref().map(Isrc::as_str), Some("GBAYE0601498"));
+        assert_eq!((t.track_number, t.duration), (Some(3), Some(DurationMs(245_000))));
+        assert_eq!(t.client.as_deref(), Some("Web Scrobbler 3.9"));
+        assert_eq!(t.release_artist.as_deref(), Some("Burial"));
+        assert_eq!(t.page.as_deref(), Some("https://www.youtube.com/watch?v=4IJI6soiQhI"));
+        assert_eq!(t.service.as_deref(), Some("youtube.com"));
+    }
 }

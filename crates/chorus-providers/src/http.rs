@@ -399,6 +399,107 @@ pub fn redirected(service: &str, status: u16) -> ProviderError {
     ProviderError::permanent(format!("{service} answered {status} (a redirect): check the configured base URL"))
 }
 
+/// A stream provider's HTTP client: `builder`'s own settings, plus a 10 s connect (long enough
+/// for a resolver list with a dead first server: glibc waits 5 s), `timeout` per request, cached
+/// DNS lookups ([`CachingResolver`]) and gzip.
+pub fn provider_client(builder: reqwest::ClientBuilder, timeout: Duration) -> reqwest::Result<reqwest::Client> {
+    builder
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(timeout)
+        .dns_resolver(Arc::new(CachingResolver::default()))
+        .gzip(true)
+        .build()
+}
+
+/// [`provider_client`] for addresses a person can name (a Bandcamp artist's own domain): it asks public
+/// addresses only, so nobody can point the server at a machine beside it, and follows at most five
+/// redirects, each to another `https` name.
+pub fn public_client(builder: reqwest::ClientBuilder, timeout: Duration) -> reqwest::Result<reqwest::Client> {
+    let onward = reqwest::redirect::Policy::custom(|to| {
+        let named = to.url().scheme() == "https" && to.url().domain().is_some();
+        if named && to.previous().len() <= 5 { to.follow() } else { to.error("a redirect that leads nowhere public") }
+    });
+    builder
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(timeout)
+        .redirect(onward)
+        .dns_resolver(Arc::new(CachingResolver { public_only: true, ..CachingResolver::default() }))
+        .gzip(true)
+        .build()
+}
+
+/// Whether `ip` is on the internet, not this machine or a network beside it.
+fn is_public(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            // 100.64.0.0/10: carriers' and VPNs' own addresses.
+            let shared = a == 100 && (64..128).contains(&b);
+            !(a == 0
+                || shared
+                || v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_multicast()
+                || v4.is_broadcast())
+        }
+        IpAddr::V6(v6) => {
+            !(v6.is_unspecified()
+                || v6.is_loopback()
+                || v6.is_unique_local()
+                || v6.is_unicast_link_local()
+                || v6.is_multicast())
+        }
+    }
+}
+
+/// Name lookups remembered for a while (reqwest's [`reqwest::dns::Resolve`]).
+///
+/// **Why:** every new connection asks the system resolver again, and a resolver list whose
+/// first server is dead costs its whole timeout (5 s, glibc's default) on *each* lookup: the
+/// development machine's case. Idle pooled connections close
+/// after 90 s, so without this a search after a pause pays it again. Addresses are kept for
+/// [`DNS_TTL`]; a failed lookup is never kept.
+#[derive(Debug, Clone, Default)]
+pub struct CachingResolver {
+    cache: Arc<Mutex<HashMap<String, Lookup>>>,
+    /// Leave out addresses that aren't on the internet ([`public_client`]).
+    public_only: bool,
+}
+
+/// When a name was looked up, and its addresses.
+type Lookup = (Instant, Vec<SocketAddr>);
+
+/// How long a lookup is reused.
+pub const DNS_TTL: Duration = Duration::from_secs(10 * 60);
+
+impl reqwest::dns::Resolve for CachingResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_owned();
+        let (cache, public_only) = (self.cache.clone(), self.public_only);
+        Box::pin(async move {
+            let hit = cache
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&host)
+                .filter(|(at, _)| at.elapsed() < DNS_TTL)
+                .map(|(_, a)| a.clone());
+            let addrs = if let Some(a) = hit {
+                a
+            } else {
+                let found = tokio::net::lookup_host((host.as_str(), 0)).await?;
+                let a: Vec<SocketAddr> = found.filter(|a| !public_only || is_public(a.ip())).collect();
+                if a.is_empty() {
+                    return Err(format!("{host} has no public address").into());
+                }
+                cache.lock().unwrap_or_else(PoisonError::into_inner).insert(host, (Instant::now(), a.clone()));
+                a
+            };
+            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use reqwest::header::HeaderValue;
@@ -512,106 +613,5 @@ mod tests {
     fn the_user_agent_names_only_chorus() {
         assert!(USER_AGENT.starts_with("chorus/"));
         assert!(!USER_AGENT.contains(' '));
-    }
-}
-
-/// A stream provider's HTTP client: `builder`'s own settings, plus a 10 s connect (long enough
-/// for a resolver list with a dead first server: glibc waits 5 s), `timeout` per request, cached
-/// DNS lookups ([`CachingResolver`]) and gzip.
-pub fn provider_client(builder: reqwest::ClientBuilder, timeout: Duration) -> reqwest::Result<reqwest::Client> {
-    builder
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(timeout)
-        .dns_resolver(Arc::new(CachingResolver::default()))
-        .gzip(true)
-        .build()
-}
-
-/// [`provider_client`] for addresses a person can name (a Bandcamp artist's own domain): it asks public
-/// addresses only, so nobody can point the server at a machine beside it, and follows at most five
-/// redirects, each to another `https` name.
-pub fn public_client(builder: reqwest::ClientBuilder, timeout: Duration) -> reqwest::Result<reqwest::Client> {
-    let onward = reqwest::redirect::Policy::custom(|to| {
-        let named = to.url().scheme() == "https" && to.url().domain().is_some();
-        if named && to.previous().len() <= 5 { to.follow() } else { to.error("a redirect that leads nowhere public") }
-    });
-    builder
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(timeout)
-        .redirect(onward)
-        .dns_resolver(Arc::new(CachingResolver { public_only: true, ..CachingResolver::default() }))
-        .gzip(true)
-        .build()
-}
-
-/// Whether `ip` is on the internet, not this machine or a network beside it.
-fn is_public(ip: IpAddr) -> bool {
-    match ip.to_canonical() {
-        IpAddr::V4(v4) => {
-            let [a, b, ..] = v4.octets();
-            // 100.64.0.0/10: carriers' and VPNs' own addresses.
-            let shared = a == 100 && (64..128).contains(&b);
-            !(a == 0
-                || shared
-                || v4.is_loopback()
-                || v4.is_private()
-                || v4.is_link_local()
-                || v4.is_multicast()
-                || v4.is_broadcast())
-        }
-        IpAddr::V6(v6) => {
-            !(v6.is_unspecified()
-                || v6.is_loopback()
-                || v6.is_unique_local()
-                || v6.is_unicast_link_local()
-                || v6.is_multicast())
-        }
-    }
-}
-
-/// Name lookups remembered for a while (reqwest's [`reqwest::dns::Resolve`]).
-///
-/// **Why:** every new connection asks the system resolver again, and a resolver list whose
-/// first server is dead costs its whole timeout (5 s, glibc's default) on *each* lookup: the
-/// development machine's case. Idle pooled connections close
-/// after 90 s, so without this a search after a pause pays it again. Addresses are kept for
-/// [`DNS_TTL`]; a failed lookup is never kept.
-#[derive(Debug, Clone, Default)]
-pub struct CachingResolver {
-    cache: Arc<Mutex<HashMap<String, Lookup>>>,
-    /// Leave out addresses that aren't on the internet ([`public_client`]).
-    public_only: bool,
-}
-
-/// When a name was looked up, and its addresses.
-type Lookup = (Instant, Vec<SocketAddr>);
-
-/// How long a lookup is reused.
-pub const DNS_TTL: Duration = Duration::from_secs(10 * 60);
-
-impl reqwest::dns::Resolve for CachingResolver {
-    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
-        let host = name.as_str().to_owned();
-        let (cache, public_only) = (self.cache.clone(), self.public_only);
-        Box::pin(async move {
-            let hit = cache
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get(&host)
-                .filter(|(at, _)| at.elapsed() < DNS_TTL)
-                .map(|(_, a)| a.clone());
-            let addrs = if let Some(a) = hit {
-                a
-            } else {
-                let found = tokio::net::lookup_host((host.as_str(), 0)).await?;
-                let a: Vec<SocketAddr> = found.filter(|a| !public_only || is_public(a.ip())).collect();
-                if a.is_empty() {
-                    return Err(format!("{host} has no public address").into());
-                }
-                cache.lock().unwrap_or_else(PoisonError::into_inner).insert(host, (Instant::now(), a.clone()));
-                a
-            };
-            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
-        })
     }
 }

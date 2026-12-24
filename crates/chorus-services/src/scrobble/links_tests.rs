@@ -684,3 +684,107 @@ async fn a_love_without_a_listen_is_looked_for_too() {
     assert_eq!(due().await, Vec::<String>::new());
     assert_eq!(store.texts_to_look_up(retry, 10).await.unwrap().len(), 1);
 }
+
+async fn love_by_id(w: &World, id: &str) {
+    w.s.set_like(w.user, LikeTarget::Mbid(Mbid::parse(id).unwrap()), Some(Feeling::Love)).await.unwrap();
+}
+
+/// The loved texts a stream is due to be looked for.
+async fn loves_due(w: &World) -> Vec<String> {
+    let retry = RetryBefore { answered: UnixMs(0), failed: UnixMs(0) };
+    let due = w.s.store().loves_to_look_up(retry, 10).await.unwrap();
+    due.into_iter().map(|t| format!("{} / {}", t.text.artist(), t.text.title())).collect()
+}
+
+/// ListenBrainz feedback names a song by its id only [G-375].
+#[tokio::test]
+async fn a_love_by_id_only_gets_its_names_and_is_looked_for() {
+    let w = world().await;
+    let store = w.s.store();
+    love_by_id(&w, ARCHANGEL_MBID).await;
+    assert!(loves_due(&w).await.is_empty(), "nothing to look for it by");
+    let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Kode9", "Black Sun", 200, None)]);
+    let r = super::musicbrainz::sweep(store, &mb, 10).await.unwrap();
+    assert_eq!((r.looked_up, r.matched, r.linked), (1, 1, 0));
+    assert_eq!(loves_due(&w).await, ["Kode9 / Black Sun"]);
+
+    // No service has it: neither they nor MusicBrainz are asked again at once.
+    let key = ListenText::new("Kode9", "Black Sun", None).unwrap().key();
+    let mut tx = store.write().await.unwrap();
+    tx.note_text_lookup(w.user, &key, StreamLookup::NoResult).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(loves_due(&w).await, [""; 0]);
+    assert_eq!(super::musicbrainz::sweep(store, &mb, 10).await.unwrap().looked_up, 0);
+    assert_eq!(mb.calls(), [format!("recording {ARCHANGEL_MBID}")]);
+
+    // Found: the love goes to a song without that id, and is still taken back by it.
+    let link = Link::new(w.near_dark, LinkMethod::Provider, "found").unwrap();
+    let mut tx = store.write().await.unwrap();
+    assert!(tx.link_key(w.user, &key, &link).await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(store.feeling_about(w.user, w.near_dark).await.unwrap(), Some(Feeling::Love));
+    w.s.set_like(w.user, LikeTarget::Mbid(Mbid::parse(ARCHANGEL_MBID).unwrap()), None).await.unwrap();
+    assert_eq!(store.likes(w.user, 10).await.unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn a_love_by_id_only_goes_to_the_song_the_library_has() {
+    let w = world().await;
+    love_by_id(&w, ARCHANGEL_MBID).await;
+    // The library's copy has no MusicBrainz id, but the ISRC.
+    let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Burial", "Archangel", 200, Some("GBAYE0601498"))]);
+    assert_eq!(sweep_user(w.s.store(), &mb, w.user, 10).await.unwrap().linked, 1);
+    assert_eq!(w.s.store().feeling_about(w.user, w.archangel).await.unwrap(), Some(Feeling::Love));
+    assert_eq!(loves_due(&w).await, [""; 0]);
+}
+
+#[tokio::test]
+async fn a_loved_id_musicbrainz_does_not_know_waits() {
+    let w = world().await;
+    let store = w.s.store();
+    love_by_id(&w, ARCHANGEL_MBID).await;
+    let down = FakeMb { fail: Some(RetryClass::Transient), ..FakeMb::new(Vec::new()) };
+    let r = sweep_user(store, &down, w.user, 10).await.unwrap();
+    assert!(r.stopped.is_some() && r.looked_up == 0, "being down is no answer: {r:?}");
+
+    let mb = FakeMb::new(Vec::new());
+    let r = sweep_user(store, &mb, w.user, 10).await.unwrap();
+    assert_eq!((r.looked_up, r.no_match), (1, 1));
+    assert_eq!(sweep_user(store, &mb, w.user, 10).await.unwrap(), SweepReport::default());
+    assert_eq!(mb.calls().len(), 1, "not asked again in the next pass");
+    assert_eq!(loves_due(&w).await, [""; 0]);
+    assert_eq!(store.likes(w.user, 10).await.unwrap().len(), 1, "the love stays");
+    let in_two_days = UnixMs(super::now().0 + 2 * 24 * 3_600_000);
+    assert_eq!(store.loves_without_names(w.user, in_two_days, 10).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn loved_ids_are_asked_about_together_and_leave_half_of_a_pass() {
+    let w = world().await;
+    for n in 1..=3 {
+        love_by_id(&w, &format!("aaaaaaaa-0000-4000-8000-00000000000{n}")).await;
+    }
+    love_by_id(&w, ARCHANGEL_MBID).await;
+    listen(&w, 1_700_000_000_000, "Nobody", "At Home", None).await;
+    let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Kode9", "Black Sun", 200, None)]);
+    let r = sweep_user(w.s.store(), &mb, w.user, 2).await.unwrap();
+    assert_eq!((r.looked_up, r.matched, r.no_match), (3, 1, 2), "one found together, one alone, one text");
+    let calls = mb.calls();
+    assert_eq!(calls[0], "recordings 4");
+    assert!(calls[1].starts_with("recording aaaaaaaa"), "{calls:?}");
+    assert_eq!(calls[2..], ["search Nobody / At Home"]);
+}
+
+#[tokio::test]
+async fn a_love_by_id_and_one_by_text_become_one() {
+    let w = world().await;
+    let text = ListenText::new("Kode9", "Black Sun", None).unwrap();
+    w.s.set_like(w.user, LikeTarget::Text(Box::new(text)), Some(Feeling::Love)).await.unwrap();
+    love_by_id(&w, ARCHANGEL_MBID).await;
+    let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Kode9", "Black Sun", 200, None)]);
+    sweep_user(w.s.store(), &mb, w.user, 10).await.unwrap();
+    let likes = w.s.store().likes(w.user, 10).await.unwrap();
+    assert_eq!(likes.len(), 1);
+    assert_eq!(likes[0].recording_mbid, Some(Mbid::parse(ARCHANGEL_MBID).unwrap()));
+    assert_eq!(loves_due(&w).await, ["Kode9 / Black Sun"]);
+}

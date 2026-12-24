@@ -370,6 +370,11 @@ impl MessyKey {
         Self(h.finalize().to_hex()[..32].to_owned())
     }
 
+    /// The key of a song known by its MusicBrainz id only: the id's own 32 digits.
+    pub fn of_recording(id: Mbid<Recording>) -> Self {
+        Self(id.uuid().simple().to_string())
+    }
+
     /// A key read back from storage: exactly 32 lowercase hex digits.
     pub fn from_stored(s: &str) -> Option<Self> {
         (s.len() == 32 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))).then(|| Self(s.to_owned()))
