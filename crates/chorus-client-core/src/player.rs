@@ -145,6 +145,12 @@ pub enum Command {
         at: Position,
         play: bool,
     },
+    /// The session: the music comes here from another device. As [`Self::StartAt`], but when the song gives no
+    /// sound here no other is tried: it goes back to where it played, at the same song.
+    TakeOver {
+        at: Position,
+        play: bool,
+    },
     /// The session: whether another endpoint is the active player. While it is and nothing plays
     /// here, edits only edit the queue (the active player follows it); `Play` still plays here.
     OtherPlayer(bool),
@@ -744,6 +750,10 @@ impl Actor {
             Command::Adopt(dto) => self.adopt(&dto, false).await,
             Command::AdoptRestored(dto) => self.adopt(&dto, true).await,
             Command::StartAt { at, play } => self.begin(at, play).await,
+            Command::TakeOver { at, play } => {
+                self.silent = SILENT_AT_MOST - 1;
+                self.begin(at, play).await;
+            }
             Command::OtherPlayer(other) => self.other_plays(other).await,
         }
         Ok(())

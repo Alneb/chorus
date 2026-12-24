@@ -50,7 +50,9 @@ fn words(json: &str) -> Vec<String> {
 
 async fn read(path: &Path) -> Result<SqlitePool, SourceError> {
     let options = SqliteConnectOptions::new().filename(path).read_only(true).busy_timeout(Duration::from_secs(5));
-    let db = SqlitePoolOptions::new().max_connections(2).connect_with(options).await.map_err(|e| failed(&e))?;
+    // Opened once and kept: opened again later, it would be whatever file lies there by then.
+    let pool = SqlitePoolOptions::new().min_connections(2).max_connections(2).idle_timeout(None).max_lifetime(None);
+    let db = pool.connect_with(options).await.map_err(|e| failed(&e))?;
     let meta: HashMap<String, String> = sqlx::query_as("SELECT key, value FROM meta")
         .fetch_all(&db)
         .await
@@ -242,8 +244,14 @@ mod tests {
         assert_eq!(name().await, "A");
         std::fs::rename(other.path().join("map.db"), &place).unwrap();
         assert_eq!(name().await, "New A with a longer name");
-        std::fs::write(&place, "not a map").unwrap();
-        assert_eq!(name().await, "New A with a longer name", "the old one stays");
+        let broken = dir.path().join("broken");
+        std::fs::write(&broken, "not a map").unwrap();
+        std::fs::rename(&broken, &place).unwrap();
+        for _ in 0..3 {
+            // Several at once need more than one connection.
+            let all = tokio::join!(name(), name(), name());
+            assert_eq!(all.0, "New A with a longer name", "the old one stays");
+        }
     }
 
     #[tokio::test]

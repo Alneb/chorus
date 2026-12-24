@@ -563,23 +563,7 @@ async fn dispatch(
             let artists = svc.library().artists().await.map_err(|e| internal(&e))?;
             ok(f, Some("artists"), Some(to_value(&payload::artist_index(&artists, &st))?))
         }
-        Method::GetArtist => {
-            let Some(SubsonicId::Artist(id)) =
-                SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))?
-            else {
-                return Err(SubsonicError::not_found("artist"));
-            };
-            let mut artist = svc
-                .library()
-                .artist(id)
-                .await
-                .map_err(|e| internal(&e))?
-                .ok_or_else(|| SubsonicError::not_found("artist"))?;
-            let albums = svc.library().albums_that_play(id).await.map_err(|e| internal(&e))?;
-            // These players list every edition as an album of its own.
-            artist.album_count = u32::try_from(albums.len()).unwrap_or(u32::MAX);
-            ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, &st))?))
-        }
+        Method::GetArtist => artist(svc, p, f, &st).await?,
         Method::GetIndexes => folders::indexes(svc, p, f, &st).await?,
         Method::GetMusicDirectory => folders::directory(svc, p, f, &st).await?,
         Method::GetAlbum => album(svc, p, f, &st).await?,
@@ -639,6 +623,18 @@ async fn mark(app: &SubsonicState, method: Method, p: &Params, device: &DeviceRo
         Method::DeleteBookmark => bookmarks::remove(app.svc(), p, device).await,
         _ => Err(SubsonicError::new(ErrorCode::Generic, "not a mark")),
     }
+}
+
+async fn artist(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
+    let Some(SubsonicId::Artist(id)) = SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))? else {
+        return Err(SubsonicError::not_found("artist"));
+    };
+    let mut artist =
+        svc.library().artist(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("artist"))?;
+    let albums = svc.library().albums_that_play(id).await.map_err(|e| internal(&e))?;
+    // These players list every edition as an album of its own.
+    artist.album_count = u32::try_from(albums.len()).unwrap_or(u32::MAX);
+    Ok(ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, st))?)))
 }
 
 /// An album with its songs.

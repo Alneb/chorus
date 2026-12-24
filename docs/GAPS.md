@@ -61,7 +61,7 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-173 | partial | M8 | B | Links between the library and the catalogue file have not been verified on a large real library. | [CATALOGUE](design/CATALOGUE.md) |
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | missing | M8 | B | Subsonic's `search3` does not return songs from streaming providers. | [SUBSONIC](design/SUBSONIC.md) |
-| G-180 | partial | M8 | B | ListenBrainz's weekly playlists are imported, but not on demand, and they do not influence suggestions. | [DISCOVERY](design/DISCOVERY.md) |
+| G-180 | done | M8 | B | ListenBrainz's weekly playlists come as soon as they are turned on. Its Weekly Exploration stands in when its recommendations don't answer. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | partial | M9 | B | Related artists do not use YouTube Music, Last.fm or the catalogue's shared credits. | [DISCOVERY](design/DISCOVERY.md) |
 | G-183 | partial | M9 | B | Mixes and suggestions learn from skips and from what the radio learned. They have no control between familiar and new. | [TASTE-MODEL](design/TASTE-MODEL.md) |
 | G-184 | missing | M9 | B | Suggestions do not use listeners with similar taste, Bandcamp, music blogs or radio stations. | [DISCOVERY](design/DISCOVERY.md) |
@@ -454,12 +454,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 66 | 6 | 0 | 72 |
-| B: discovery and streaming | 39 | 15 | 7 | 61 |
+| B: discovery and streaming | 40 | 14 | 7 | 61 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 35 | 16 | 11 | 62 |
 | F: later | 15 | 10 | 23 | 48 |
-| **all** | 254 | 62 | 49 | 365 |
+| **all** | 255 | 61 | 49 | 365 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -470,7 +470,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 9 | 6 | 6 | 21 |
 | M6 | 43 | 2 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 40 | 15 | 6 | 61 |
+| M8 | 41 | 14 | 6 | 61 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 2 | 0 | 0 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

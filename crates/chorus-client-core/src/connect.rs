@@ -548,7 +548,7 @@ impl Link {
         self.player(Command::OtherPlayer(false)).await?;
         if known {
             self.fetch(Then::Look);
-            return self.player(Command::StartAt { at, play }).await;
+            return self.player(Command::TakeOver { at, play }).await;
         }
         self.fetch(Then::Start { epoch, at, play });
         Ok(())
