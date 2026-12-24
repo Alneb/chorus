@@ -72,13 +72,13 @@ pub(super) struct Covers(Option<(Id<Release>, Option<Arc<Cover>>)>);
 
 impl Covers {
     /// The cover `album` shows of its own; another edition's is not written into its files.
-    pub(super) async fn of(&mut self, shelf: Shelf<'_>, album: Id<Release>) -> Result<Option<Arc<Cover>>, StoreError> {
+    pub(super) async fn of(&mut self, at: Shelf<'_'>, album: Id<Release>) -> Result<Option<Arc<Cover>>, StoreError> {
         if let Some((of, cover)) = &self.0
             && *of == album
         {
             return Ok(cover.clone());
         }
-        let shown = art::cover_of_its_own(shelf.store, shelf.art, album, None).await?;
+        let shown = art::cover_of_its_own(at.store, at.art, album, None).await?;
         let read = move |path: PathBuf| Cover::of(std::fs::read(path).ok()?).map(Arc::new);
         let cover = match shown {
             Some(path) => tokio::task::spawn_blocking(move || read(path)).await.ok().flatten(),
