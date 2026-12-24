@@ -180,12 +180,11 @@ pub(crate) async fn group_items(state: &LbState, chart: &[Heard<AlbumRow>]) -> R
     for h in chart {
         let Some(ids) = known.get(&h.item.id) else { continue };
         let Some(album) = ids.album else { continue };
-        match at.get(&album).and_then(|i| groups.get_mut(*i)) {
-            Some((_, _, plays)) => *plays = plays.saturating_add(h.plays),
-            None => {
-                at.insert(album, groups.len());
-                groups.push((h, ids.clone(), h.plays));
-            }
+        if let Some((_, _, plays)) = at.get(&album).and_then(|i| groups.get_mut(*i)) {
+            *plays = plays.saturating_add(h.plays);
+        } else {
+            at.insert(album, groups.len());
+            groups.push((h, ids.clone(), h.plays));
         }
     }
     groups.sort_by_key(|(_, _, plays)| std::cmp::Reverse(*plays));
