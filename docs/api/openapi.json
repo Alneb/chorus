@@ -414,6 +414,150 @@
         ]
       }
     },
+    "/api/admin/extractor/cookies": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Upload a cookies.txt (Netscape format) of a YouTube account, in place of any there was: the body is the\nfile. Only its youtube.com and google.com lines are kept, and nothing gives them back. It is used only for\nwhat people play and download, when YouTube refuses this server without it.",
+        "operationId": "admin_extractor_set_cookies",
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractorAdmin"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no cookies.txt with a line for youtube.com or google.com",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server runs no extractor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "over 1 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Remove the uploaded YouTube cookies.",
+        "operationId": "admin_extractor_remove_cookies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractorAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server runs no extractor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/extractor/hold": {
       "post": {
         "tags": [
@@ -6532,6 +6676,68 @@
           {
             "device_key": [
               "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/labels/albums": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "The albums of the library that came out on a label, the latest first. Empty for a label no album here is on.",
+        "operationId": "label_albums",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "Its name, as an album says it. Case, spaces and punctuation make no difference.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AlbumDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
             ]
           },
           {
@@ -20837,6 +21043,10 @@
                 "enum": [
                   "library"
                 ]
+              },
+              "whole": {
+                "type": "boolean",
+                "description": "All of it, shuffled: the queue holds the songs that play about now, and the server deals the others\nwhile it plays, each once. Older apps don't read this."
               }
             }
           },
@@ -23674,6 +23884,17 @@
               "null"
             ],
             "description": "The environment being watched after a swap."
+          },
+          "youtube_cookies": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/YoutubeCookies",
+                "description": "The YouTube cookies an administrator uploaded, never their content."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -28033,6 +28254,13 @@
                 "id": {
                   "$ref": "#/components/schemas/ReleaseGroupUid"
                 },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The labels it came out on, each spelled the same on every album: `GET /api/labels/albums` lists one's."
+                },
                 "owned": {
                   "type": "boolean",
                   "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
@@ -31169,6 +31397,13 @@
           },
           "id": {
             "$ref": "#/components/schemas/ReleaseGroupUid"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The labels it came out on, each spelled the same on every album: `GET /api/labels/albums` lists one's."
           },
           "owned": {
             "type": "boolean",
@@ -37149,6 +37384,23 @@
           "year": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "YoutubeCookies": {
+        "type": "object",
+        "description": "Uploaded YouTube cookies.",
+        "required": [
+          "uploaded_at",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "`false`: YouTube no longer accepts them, and they aren't used."
+          },
+          "uploaded_at": {
+            "$ref": "#/components/schemas/UnixMs"
           }
         }
       }

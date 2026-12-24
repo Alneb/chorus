@@ -41,8 +41,8 @@ use crate::entity::Track;
 use crate::id::{ArtistUid, PlaylistUid, ReleaseGroupUid, ReleaseUid, TrackUid, Uid};
 use crate::shuffle::{self, Algorithm, Seed, Weight};
 
-/// Longest context accepted (a whole large library played in order is about this size; more is a
-/// client bug, and the queue is stored and sent as one document).
+/// Longest context accepted: the queue is stored and sent as one document. A whole library that is
+/// shuffled is dealt in parts ([`Queue::deal`]).
 pub const MAX_ENTRIES: usize = 10_000;
 /// Longest user queue ("Next in queue").
 pub const MAX_USER: usize = 1_000;
@@ -104,7 +104,12 @@ pub enum ContextRef {
     Search {
         query: String,
     },
-    Library,
+    Library {
+        /// All of it, shuffled: the queue holds the songs that play about now, and the server deals the others
+        /// while it plays, each once. Older apps don't read this.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        whole: bool,
+    },
     Liked,
     /// A random mix the server picked with the user's shuffler (`GET /api/library/random-tracks`):
     /// already in its order, so it plays as it came.
@@ -235,6 +240,7 @@ pub enum QueueOp {
     },
     /// Shuffle on (an algorithm), another algorithm, or off (`None`). On mid-context, everything
     /// but the current track is shuffled; off continues in context order after the current one.
+    /// Of the whole library, only what is still to come is shuffled, and off keeps that order.
     SetShuffle {
         shuffle: Option<Algorithm>,
         #[serde(default)]
@@ -307,14 +313,6 @@ pub struct Context {
 }
 
 impl Context {
-    /// The play order as slots into `entries`.
-    fn play_order(&self) -> Vec<usize> {
-        match &self.order {
-            Some(o) => o.slots.iter().map(|s| *s as usize).collect(),
-            None => (0..self.entries.len()).collect(),
-        }
-    }
-
     fn slot_of(&self, id: EntryId) -> Option<usize> {
         self.entries.iter().position(|e| e.id == id)
     }
@@ -757,6 +755,9 @@ impl Queue {
 
     fn set_shuffle(&mut self, shuffle: Option<Algorithm>, seed: Seed, facts: &dyn Facts) -> Applied {
         self.shuffle = shuffle;
+        if self.is_whole_library() {
+            return self.shuffle_to_come(seed, facts);
+        }
         let current_slot = match self.now {
             Some(Now::Context { slot }) => Some(slot as usize),
             _ => None,
@@ -986,5 +987,7 @@ fn shuffled(
 }
 
 mod arrange;
+mod whole;
+pub use whole::{DEAL_BELOW, DEALT_AHEAD};
 #[cfg(test)]
 mod tests;

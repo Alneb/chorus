@@ -10,7 +10,13 @@ use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::path::LibPath;
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_store::{Actor, Decision, EditionFacts, MergeKind, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+use chorus_metadata::lookup::{Record, Stated};
+use chorus_metadata::model::{
+    EntityKind, Facts, FieldId, LinkMethod, RecordKind, RecordRef, ReleaseField, Share, Source,
+};
+use chorus_store::{
+    Actor, Decision, EditionFacts, MergeKind, NewLocalFile, SourceLink, Store, StoreOptions, TagArtist, TagFacts,
+};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
@@ -143,6 +149,8 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     a_random_mix_names_its_shuffler_and_seed(&app, &key).await;
 
     a_genre_lists_its_songs_and_albums(&app, &key).await;
+
+    a_label_lists_its_albums(&app, &store, &key, &album_id).await;
 
     an_artists_portrait_comes_with_their_information(&app, &store, dir.path(), &key).await;
 
@@ -359,6 +367,51 @@ async fn a_genre_lists_its_songs_and_albums(app: &axum::Router, key: &str) {
     for path in [format!("/api/genres/{unknown}/tracks"), format!("/api/library/random-tracks?genre={unknown}")] {
         assert_eq!(get(app, &path, Some(key), None).await.0, StatusCode::NOT_FOUND, "{path}");
     }
+}
+
+/// G-057: an album names its labels, and each leads to the albums on it, in any spelling.
+async fn a_label_lists_its_albums(app: &axum::Router, store: &Store, key: &str, album: &str) {
+    let uid = chorus_domain::id::Uid::<chorus_domain::entity::Release>::parse(album).unwrap();
+    let id = store.resolve_uid(uid).await.unwrap().id().unwrap().raw();
+    let reference = RecordRef::new(Source::Discogs, RecordKind::Release, "7").unwrap();
+    let label =
+        |value: &str| Stated { field: FieldId::Release(ReleaseField::Label), value: value.into(), share: Share::FULL };
+    let mut tx = store.write().await.unwrap();
+    tx.link_unjournaled(&SourceLink {
+        entity: EntityKind::Release,
+        id,
+        record: reference.clone(),
+        method: LinkMethod::Text,
+        confidence: 0.9,
+    })
+    .await
+    .unwrap();
+    tx.put_record_claims(&Record {
+        reference,
+        facts: Facts::default(),
+        tracks: vec![],
+        stated: vec![label("Quay & Sons"), label("Harbour")],
+        related: vec![],
+        payload: "{}".into(),
+    })
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let read = |uri: &'static str| async move {
+        let (st, body) = get(app, uri, Some(key), None).await;
+        assert_eq!(st, StatusCode::OK, "{uri}");
+        serde_json::from_slice::<Value>(&body).unwrap()
+    };
+    let albums = read("/api/library/release-groups").await;
+    assert_eq!(albums["items"][0]["labels"], serde_json::json!(["Quay & Sons", "Harbour"]), "{albums}");
+    let on = read("/api/labels/albums?name=QUAY%20and%20sons&limit=1").await;
+    assert_eq!((&on["items"][0]["id"], &on["limit"]), (&Value::from(album), &Value::from(1)), "{on}");
+    for none in ["/api/labels/albums?name=Harbour&offset=1", "/api/labels/albums?name=Harbour%20Records"] {
+        assert_eq!(read(none).await["items"], serde_json::json!([]), "{none}");
+    }
+    assert_eq!(get(app, "/api/labels/albums", Some(key), None).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(get(app, "/api/labels/albums?name=Harbour", None, None).await.0, StatusCode::UNAUTHORIZED);
 }
 
 /// G-246: a random mix says which shuffler picked it and with what seed; the seed repeats it.

@@ -127,6 +127,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/extractor/cookies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload a cookies.txt (Netscape format) of a YouTube account, in place of any there was: the body is the
+         *     file. Only its youtube.com and google.com lines are kept, and nothing gives them back. It is used only for
+         *     what people play and download, when YouTube refuses this server without it.
+         */
+        put: operations["admin_extractor_set_cookies"];
+        post?: never;
+        /** Remove the uploaded YouTube cookies. */
+        delete: operations["admin_extractor_remove_cookies"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/extractor/hold": {
         parameters: {
             query?: never;
@@ -1705,6 +1727,23 @@ export interface paths {
         };
         /** One import: its progress, and each file's report. */
         get: operations["import_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labels/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The albums of the library that came out on a label, the latest first. Empty for a label no album here is on. */
+        get: operations["label_albums"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5195,6 +5234,11 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "library";
+            /**
+             * @description All of it, shuffled: the queue holds the songs that play about now, and the server deals the others
+             *     while it plays, each once. Older apps don't read this.
+             */
+            whole?: boolean;
         } | {
             /** @enum {string} */
             kind: "liked";
@@ -6070,6 +6114,7 @@ export interface components {
             updates: boolean;
             /** @description The environment being watched after a swap. */
             watching?: string | null;
+            youtube_cookies?: components["schemas"]["YoutubeCookies"] | null;
         };
         /** @description The extractor's health, as the supervisor and the canary see it (DISCOVERY.md §2). */
         ExtractorHealth: {
@@ -7484,6 +7529,8 @@ export interface components {
                 /** @description A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md). */
                 hidden?: boolean;
                 id: components["schemas"]["ReleaseGroupUid"];
+                /** @description The labels it came out on, each spelled the same on every album: `GET /api/labels/albums` lists one's. */
+                labels?: string[];
                 /** @description A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone. */
                 owned?: boolean;
                 primary_type?: components["schemas"]["PrimaryType"] | null;
@@ -8393,6 +8440,8 @@ export interface components {
             /** @description A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md). */
             hidden?: boolean;
             id: components["schemas"]["ReleaseGroupUid"];
+            /** @description The labels it came out on, each spelled the same on every album: `GET /api/labels/albums` lists one's. */
+            labels?: string[];
             /** @description A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone. */
             owned?: boolean;
             primary_type?: components["schemas"]["PrimaryType"] | null;
@@ -10285,6 +10334,12 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        /** @description Uploaded YouTube cookies. */
+        YoutubeCookies: {
+            /** @description `false`: YouTube no longer accepts them, and they aren't used. */
+            accepted: boolean;
+            uploaded_at: components["schemas"]["UnixMs"];
+        };
     };
     responses: never;
     parameters: never;
@@ -10832,6 +10887,7 @@ export type SchemaWaveformDto = components['schemas']['WaveformDto'];
 export type SchemaWebLinkDto = components['schemas']['WebLinkDto'];
 export type SchemaWhoseSongs = components['schemas']['WhoseSongs'];
 export type SchemaYearDto = components['schemas']['YearDto'];
+export type SchemaYoutubeCookies = components['schemas']['YoutubeCookies'];
 export type $defs = Record<string, never>;
 export interface operations {
     admin_background: {
@@ -11112,6 +11168,116 @@ export interface operations {
                 };
             };
             /** @description automatic updates are off on this server */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_extractor_set_cookies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/plain": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractorAdmin"];
+                };
+            };
+            /** @description no cookies.txt with a line for youtube.com or google.com */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server runs no extractor */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description over 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_extractor_remove_cookies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractorAdmin"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server runs no extractor */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15309,6 +15475,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    label_albums: {
+        parameters: {
+            query: {
+                /** @description Its name, as an album says it. Case, spaces and punctuation make no difference. */
+                name: string;
+                offset?: number;
+                /** @description Default 50, capped at 500. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AlbumDto"];
                 };
             };
         };

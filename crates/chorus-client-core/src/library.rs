@@ -64,6 +64,8 @@ pub struct Album {
     /// A file of it is here: [`Library::artists`] lists it. Otherwise it is only reached from a
     /// song, a search or the history (DISCOVERY.md §Reachable, owned, hidden).
     pub owned: bool,
+    /// The labels it came out on, a label by the same name on all its albums.
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -210,6 +212,7 @@ impl Library {
                     added: g.group.added_at,
                     lossless: g.editions.iter().any(|e| e.rank.owned_lossless),
                     owned: g.group.owned,
+                    labels: g.group.labels.clone(),
                 },
             );
         }

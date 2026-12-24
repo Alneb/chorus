@@ -523,7 +523,7 @@ void test("an artist turned away is on the page of what was learned, and comes b
 
 void test("every page opens, on a desktop and on a phone", async () => {
   const pages = [
-    "/", "/search", "/search?q=calm", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/learned", "/history/%22Calm%22", "/genres", "/composers",
+    "/", "/search", "/search?q=calm", "/albums", "/artists", "/songs", "/loved", "/history", "/playlists", "/now", "/now/more", "/marks", "/links", "/stats", "/learned", "/history/%22Calm%22", "/genres", "/composers", "/label/Quay%20%26%20Sons",
     "/downloads", "/device", "/settings", "/settings/playing", "/settings/history", "/settings/apps", "/settings/account", "/tidy", "/tidy/changes", "/tidy/names", "/tidy/sources",
     "/server", "/server/people", "/server/sources", "/server/settings", "/server/activity",
   ];

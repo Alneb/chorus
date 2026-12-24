@@ -165,7 +165,8 @@ async fn cold(a: &Args, x: &Extractor, native: &Innertube) -> Vec<Samples> {
     let mut resolve = Samples::new("cold: first resolve");
     if let Some(video_id) = a.ids.first() {
         let started = Instant::now();
-        let answer = x.ask(&p::Resolve { provider: SidecarProvider::YtMusic, video_id: video_id.clone() }).await;
+        let answer =
+            x.ask(&p::Resolve { provider: SidecarProvider::YtMusic, video_id: video_id.clone(), cookies: false }).await;
         resolve.add(started, &answer);
     }
     let mut first = Samples::new("cold: native client's first connection");

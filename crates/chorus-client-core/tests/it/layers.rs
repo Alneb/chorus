@@ -242,6 +242,7 @@ async fn call_lists(api: &chorus_client_core::api::Api, seen: &mut Seen, artist:
     seen.note(&api.edit_genre(fake.cast(), &de(json!({}))).await);
     seen.note(&api.composers().await);
     seen.note(&api.composer_tracks(artist, 0, 10).await);
+    seen.note(&api.label_albums("Quay & Sons", 0, 10).await);
     seen.note(&api.album_years().await);
     seen.note(&api.holed_albums().await);
     seen.note(&api.lossy_albums(5).await);
@@ -549,6 +550,8 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&granted.undo_admin_setting(&change.id.to_string()).await);
     seen.note(&api.set_extractor_hold(false, None).await);
     seen.note(&api.check_extractor().await);
+    seen.note(&api.upload_youtube_cookies("none".into()).await);
+    seen.note(&api.remove_youtube_cookies().await);
     seen.note(&api.set_admin_settings(&de(json!({}))).await);
     seen.note(&api.undo_admin_setting(&fake.to_string()).await);
 
@@ -809,6 +812,9 @@ async fn sign_in_to_the_end(server: &support::Server) {
 const SAME_ANSWER: &[(&str, &str)] = &[
     // The test server runs no extractor updater (409).
     ("admin_extractor_hold", "admin_extractor"),
+    // Nor an extractor (409).
+    ("admin_extractor_set_cookies", "admin_extractor"),
+    ("admin_extractor_remove_cookies", "admin_extractor"),
     // Needs an identity provider.
     ("oidc_device_exchange", "token"),
     // The fixture's songs are only rows: nothing is written, so nothing is taken back.

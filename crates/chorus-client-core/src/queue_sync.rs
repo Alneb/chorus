@@ -484,7 +484,7 @@ mod tests {
         use chorus_domain::queue::ContextRef;
         use chorus_domain::shuffle::Algorithm;
         let play = |seed| QueueOp::PlayContext {
-            source: ContextRef::Library,
+            source: ContextRef::Library { whole: false },
             tracks: t(&[1, 2, 3, 4, 5, 6, 7, 8]),
             start: None,
             seed,

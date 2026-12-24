@@ -91,6 +91,7 @@ release id. The view with every edition, medium and copy is in [Library model](A
 | `PATCH /api/genres/{id}`, `GET /api/genres/hidden` | Rename or hide a genre, and the hidden ones. For curators |
 | `GET /api/genres/index?version` | Every genre with its song and album ids, for browsing offline; `genres` is `null` while `version` is current |
 | `GET /api/composers`, `/api/composers/{id}/tracks` | Who wrote the library's songs, and those songs |
+| `GET /api/labels/albums?name` | The albums on a [label](STORE.md#labels), the latest first. In any spelling; empty for an unknown one |
 | `GET /api/search?q&limit` | Artists, albums and tracks together ([Search](SEARCH.md)) |
 
 ### Mixes
@@ -98,7 +99,7 @@ release id. The view with every edition, medium and copy is in [Library model](A
 | Route | Answer |
 |---|---|
 | `GET /api/library/random-tracks` | A random mix by the caller's shuffle setting: 50 songs by default, 500 at most |
-| `GET /api/library/shuffled` | The same over the whole library, ids only, up to the 10,000 songs a queue holds |
+| `GET /api/library/shuffled` | The same over the whole library, ids only, up to the 10,000 songs a queue holds; `size` of them |
 | `GET /api/library/mix-around?item` | A mix around a song, an album, an artist or a genre |
 
 ### The radio

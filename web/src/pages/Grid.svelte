@@ -16,7 +16,7 @@
   import AlbumCard from "../lib/ui/AlbumCard.svelte";
   import ArtistCard from "../lib/ui/ArtistCard.svelte";
   import Icon from "../lib/ui/Icon.svelte";
-  import { Pages } from "../lib/pages";
+  import { Pages, watchEnd } from "../lib/pages";
   import ListEnd from "../lib/ui/ListEnd.svelte";
   import LibraryHead from "../lib/ui/LibraryHead.svelte";
   import Sort from "../lib/ui/Sort.svelte";
@@ -93,17 +93,7 @@
     if (where !== "device") again();
   });
 
-  $effect(() => {
-    if (end === undefined) return;
-    const seen = new IntersectionObserver(
-      (entries) => { void reading(pages.near(entries.at(-1)?.isIntersecting === true)); },
-      { root: end.closest("[data-view]"), rootMargin: "600px" },
-    );
-    seen.observe(end);
-    return () => {
-      seen.disconnect();
-    };
-  });
+  $effect(() => end && watchEnd(end, (is) => { void reading(pages.near(is)); }));
 </script>
 
 <LibraryHead page={kind}>

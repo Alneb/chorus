@@ -100,6 +100,9 @@ impl Ask for Search {
 pub struct Resolve {
     pub provider: SidecarProvider,
     pub video_id: VideoId,
+    /// Whether the uploaded YouTube cookies may be used when YouTube refuses a stranger: only for a person
+    /// ([`crate::stream::budget::for_a_person`]).
+    pub cookies: bool,
 }
 
 impl Ask for Resolve {
@@ -439,9 +442,13 @@ mod tests {
             line,
             r#"{"id":3,"kind":"search","deadline_ms":5000,"provider":"ytmusic","query":"q","scope":"songs","limit":5}"#
         );
-        let r = Resolve { provider: SidecarProvider::YouTube, video_id: VideoId::parse("4IJI6soiQhI").unwrap() };
+        let video_id = VideoId::parse("4IJI6soiQhI").unwrap();
+        let r = Resolve { provider: SidecarProvider::YouTube, video_id, cookies: true };
         let line = serde_json::to_string(&Envelope { id: 4, kind: Resolve::KIND, deadline_ms: 1, body: &r }).unwrap();
-        assert_eq!(line, r#"{"id":4,"kind":"resolve","deadline_ms":1,"provider":"youtube","video_id":"4IJI6soiQhI"}"#);
+        assert_eq!(
+            line,
+            r#"{"id":4,"kind":"resolve","deadline_ms":1,"provider":"youtube","video_id":"4IJI6soiQhI","cookies":true}"#
+        );
         let line =
             serde_json::to_string(&Envelope { id: 5, kind: Health::KIND, deadline_ms: 1, body: &Health }).unwrap();
         assert_eq!(line, r#"{"id":5,"kind":"health","deadline_ms":1}"#);

@@ -56,6 +56,7 @@ mod import_job;
 mod jobs;
 mod joint_names;
 mod journal;
+mod labels;
 mod learnt_ids;
 mod leaving;
 mod library;
@@ -93,6 +94,7 @@ mod playlist_entry;
 mod playlist_folder;
 mod playlist_mirror;
 mod queue;
+mod queue_deck;
 mod radio;
 mod radio_kin;
 mod rating;
@@ -204,6 +206,7 @@ pub use playlist_entry::{EntryRow, EntryToLookUp, NewEntry, Place};
 pub use playlist_folder::FolderRow;
 pub use playlist_mirror::{ChangedPlaylists, Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{QueueRefusal, StoredQueue};
+pub use queue_deck::Deck;
 pub use radio::{ArtistGenres, PlayedThrough, RadioArtist};
 pub use recap::{Recap, RecapQuery, Streak};
 pub use release_facts::{NamedRelease, RecordingToAsk, ReleaseFacts, ReleaseToAsk};
@@ -222,7 +225,7 @@ pub use smart::{Asked, SmartPlaylist};
 pub use spare::{SpareFile, SpareFolder, Spares};
 pub use suggestion::{Met, Suggestion, SuggestionKind};
 pub use sync::{ChangeEntry, SyncWindow, Waiting};
-pub use taste::{MixCandidate, Years, one_each};
+pub use taste::{MixCandidate, Years, one_each, one_of_each};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
 pub use versions::{RelatedHere, VersionHere};
@@ -333,6 +336,7 @@ impl Store {
         MIGRATOR.run(&writer).await?;
         title_key::fill(&writer).await?;
         sorts_as::fill(&writer).await?;
+        labels::fill(&writer).await?;
 
         // Readers are opened up front (min = max): a lazily opened connection made the first API
         // request after start-up take ~1 s on the real library (measured 2026-12-08).

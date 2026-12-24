@@ -55,6 +55,7 @@
   import Playlists from "./pages/Playlists.svelte";
   import Search from "./pages/Search.svelte";
   import Settings from "./pages/Settings.svelte";
+  import Label from "./pages/Label.svelte";
   import Learned from "./pages/Learned.svelte";
   import Links from "./pages/Links.svelte";
   import Marks from "./pages/Marks.svelte";
@@ -92,7 +93,7 @@
         ? [["/search", "Search", "search"], ["/playlists", "Playlists", "playlists"], ["/loved", "Loved", "heart"], ["/history", "History", "history"], ["/settings", "Settings", "settings"]]
         : [["/", "Home", "home"], ["/search", "Search", "search"], ["/albums", "Library", "albums"], ["/history", "History", "history"]],
   );
-  const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder", "genres", "genre", "composers", "composer"]);
+  const libraryPages = new Set(["albums", "artists", "songs", "loved", "playlists", "album", "artist", "playlist", "folder", "genres", "genre", "composers", "composer", "label"]);
   const historyPages = new Set(["history", "stats", "learned", "recap", "marks", "links"]);
   const tabOn = (to: string): boolean => router.path === to || (to === "/search" && route.page === "search") || (to === "/playlists" && (route.page === "playlist" || route.page === "folder")) || (to === "/albums" && libraryPages.has(route.page)) || (to === "/history" && historyPages.has(route.page));
   /** The player shows a cover, and what stands on it takes a little of its colour. */
@@ -188,6 +189,7 @@
     {:else if route.page === "downloads" && me.curate}<Downloads />
     {:else if route.page === "genres" || route.page === "composers"}{#key route.page}<Genres what={route.page} />{/key}
     {:else if route.page === "genre" || route.page === "composer"}{#key route.id}<Genre of={route} />{/key}
+    {:else if route.page === "label"}{#key route.name}<Label name={route.name} />{/key}
     {:else if route.page === "playlist"}{#key route.id}<Playlist id={route.id} />{/key}
     {:else}<p class="lost">There is nothing at this address. <a href="/">Go home</a></p>{/if}
   </main>

@@ -36,6 +36,7 @@ chorus is pre-release software. Fixes go to `main` and into the next release; ol
 | Permissions | Every API operation requires a scope; a scrobbler's key, for example, can only submit listens |
 | Audio and cover addresses | Signed, limited in time, and invalid once the device is revoked |
 | Accounts at other services | Encrypted in the database with the server key |
+| Uploaded YouTube cookies | In a file that only chorus's own account and the stream extractor can read, not encrypted; never shown again, and used only when YouTube refuses the server |
 | Reverse proxies | `Remote-User` and `X-Forwarded-For` are read only from the addresses you configure |
 | Web app | Served with a strict content security policy; browsers are told to take every answer as the type it names |
 | The database | A new one is readable by the account chorus runs as, and by nobody else |

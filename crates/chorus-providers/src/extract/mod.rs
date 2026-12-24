@@ -37,6 +37,7 @@
 //! the new [`Launch`]; the old one gets end-of-input, finishes what it was doing (its answers
 //! still arrive) and is killed after [`DRAIN`] if it hasn't exited.
 
+pub mod cookies;
 pub mod launch;
 mod live;
 pub mod proc;
@@ -245,6 +246,11 @@ impl Extractor {
 
     pub fn launch(&self) -> Launch {
         lock(&self.inner.launch).clone()
+    }
+
+    /// The YouTube cookies an administrator may have uploaded.
+    pub fn cookies(&self) -> cookies::CookieFolder {
+        cookies::CookieFolder::in_cache(&lock(&self.inner.launch).cache_dir)
     }
 
     /// Send one request and wait for its answer. Inside [`background`] it doesn't wait for a

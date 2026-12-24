@@ -4,6 +4,8 @@ use proptest::prelude::*;
 
 use super::*;
 
+mod whole;
+
 fn t(n: i64) -> Uid<Track> {
     Uid::from_uuid(uuid::Uuid::from_u128(n.unsigned_abs().into()))
 }
@@ -363,7 +365,8 @@ fn songs_found_while_a_context_plays_go_after_their_entry_and_never_into_the_pas
         let mut q = Queue::default();
         q.apply(QueueOp::SetShuffle { shuffle, seed: 7 }).unwrap();
         let tracks: Vec<TrackUid> = (1..=5).map(t).collect();
-        q.apply(QueueOp::PlayContext { source: ContextRef::Library, tracks, start: Some(1), seed: 7 }).unwrap();
+        q.apply(QueueOp::PlayContext { source: ContextRef::Library { whole: false }, tracks, start: Some(1), seed: 7 })
+            .unwrap();
         let current = q.current();
         let before = q.entries();
         let last = before.last().unwrap().id;
@@ -389,7 +392,8 @@ fn more_songs_follow_the_last_one_in_the_order_played() {
         assert!(!q.at_the_end(), "nothing plays");
         q.apply(QueueOp::SetShuffle { shuffle, seed: 3 }).unwrap();
         let tracks = (1..=4).map(t).collect();
-        q.apply(QueueOp::PlayContext { source: ContextRef::Library, tracks, start: Some(0), seed: 3 }).unwrap();
+        q.apply(QueueOp::PlayContext { source: ContextRef::Library { whole: false }, tracks, start: Some(0), seed: 3 })
+            .unwrap();
         while !q.at_the_end() {
             q.apply(QueueOp::Advance { from: q.current() }).unwrap();
         }
@@ -418,7 +422,8 @@ fn an_album_begun_in_the_middle_is_filled_in_around_what_plays_and_repeats_from_
         q.apply(QueueOp::SetRepeat { repeat: Repeat::All }).unwrap();
         // Songs 2, 4 and 6 are known; 4 plays.
         let tracks = vec![t(2), t(4), t(6)];
-        q.apply(QueueOp::PlayContext { source: ContextRef::Library, tracks, start: Some(1), seed: 7 }).unwrap();
+        q.apply(QueueOp::PlayContext { source: ContextRef::Library { whole: false }, tracks, start: Some(1), seed: 7 })
+            .unwrap();
         let of = |q: &Queue, n: u128| q.entries().iter().find(|e| e.track == t(n)).unwrap().id;
         let playing = q.current();
         for (new, beside, after) in [(1, 2, false), (3, 4, false), (5, 4, true), (7, 6, true)] {

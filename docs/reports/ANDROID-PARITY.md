@@ -3,7 +3,7 @@
 Written by `docs/scripts/android_parity.py --write` from [ANDROID.md §10](../design/ANDROID.md); do not edit by hand.
 The yardstick is every feature the web has in the [capability matrix](../design/CAPABILITIES.md).
 
-**100 %** of what the phone should do (a partial feature counts half): 63 done, 0 partial, 0 missing, of 63; and 35 left to the web on purpose.
+**100 %** of what the phone should do (a partial feature counts half): 64 done, 0 partial, 0 missing, of 64; and 36 left to the web on purpose.
 
 ## Missing (0)
 
@@ -11,7 +11,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 ## Partial (0)
 
 
-## Done (63)
+## Done (64)
 
 - Love / hate a song — `love`, `hate`
 - Rate a song, album or artist (a song's rating wins over love/hate) — `rate`
@@ -28,6 +28,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - The whole library shuffled, as ids, for a queue as long as the library — `play`
 - Browse by genre — `heaps`, `gather`
 - Browse by composer (the files' tags) — `heaps`, `gather`
+- The albums on a label, from an album that names it — `on_label`
 - Browse by year and decade — `heaps`, `sort`
 - Albums some of whose songs have no file here — `holed_albums`, `own_edition`
 - Search the library — `search`
@@ -77,7 +78,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - My scrobble accounts: link, switch on or off, retry, remove — `link_listenbrainz`, `link_lastfm`, `finish_lastfm`, `switch_scrobbler`, `retry_scrobbler`, `remove_scrobbler`
 - My devices, app passwords, password and "log out everywhere"; letting a device manage the server — `sign_out`, `webPage`: the server lets only a signed-in browser do the rest: the phone opens its page
 
-## Left to the web (35)
+## Left to the web (36)
 
 - Albums that are here in lossy files alone (tidying the library stays on the web)
 - Lossy files whose song is here in a lossless file too (tidying the library stays on the web)
@@ -109,6 +110,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - Users (create, admin, curator, guest, disable, delete, bring back, password, log out) (administration stays on the web)
 - Every user's devices (admin) (administration stays on the web)
 - The extractor's automatic updates: status, history, hold, check now (admin) (administration stays on the web)
+- YouTube cookies for when YouTube refuses the server: upload, remove (admin) (administration stays on the web)
 - The server at a glance: overview with problems, storage and caches (empty one), outside services' health, recent warnings and errors (admin; SERVER-PAGE.md) (administration stays on the web)
 - Background jobs and every user's scrobble accounts (admin) (administration stays on the web)
 - What the server does by itself: each job, how it last went, run it now, stop it (admin) (administration stays on the web)

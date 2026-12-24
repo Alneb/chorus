@@ -233,6 +233,16 @@ export const gridArtists = Object.assign(
   { last: (all: boolean) => firstArtists.last(all ? "all" : "server") },
 );
 
+async function labelRows(name: string, offset: number): Promise<Album[]> {
+  return must(await api.GET("/api/labels/albums", { params: { query: { name, limit: GRID, offset } } })).items;
+}
+const firstOnLabel = kept("library", (name: string) => labelRows(name, 0), { listing: true, lasting: "labelAlbums" });
+/** A page of the albums on a label, the latest first. */
+export const labelAlbums = Object.assign(
+  (name: string, offset: number) => (offset === 0 ? firstOnLabel(name) : labelRows(name, offset)),
+  { last: (name: string) => firstOnLabel.last(name) },
+);
+
 /** An album or artist in full, by its address: ours, a service’s or a catalogue’s. */
 export const fullAlbum = kept("library", async (at: string) => must(await api.GET("/api/discover/album", { params: { query: { at } } })), { lasting: "fullAlbum" });
 export const fullArtist = kept("library", async (at: string) => must(await api.GET("/api/discover/artist", { params: { query: { at } } })), { lasting: "fullArtist" });
@@ -262,9 +272,15 @@ export const hiddenGenres = (): Promise<Schemas["GenreDto"][]> => hiddenLists("a
 const composerLists = kept<"all", Schemas["ComposerDto"][]>("library", async () => must(await api.GET("/api/composers")), { listing: true });
 export const composers = (): Promise<Schemas["ComposerDto"][]> => composerLists("all");
 
-/** Every song there is (or of one genre), shuffled, for a queue that goes on. */
-export const everything = async (genre?: Schemas["GenreUid"]): Promise<Schemas["TrackUid"][]> =>
-  must(await api.GET("/api/library/shuffled", { params: { query: genre === undefined ? {} : { genre } } })).tracks;
+/** The songs of one genre, shuffled, for a queue that goes on. */
+export const everythingOf = async (genre: Schemas["GenreUid"]): Promise<Schemas["TrackUid"][]> =>
+  must(await api.GET("/api/library/shuffled", { params: { query: { genre } } })).tracks;
+
+/** The whole library, shuffled: its first songs. Played as such, the server deals the others while it plays. */
+export const everything = async (): Promise<{ from: Schemas["ContextRef"]; tracks: Schemas["TrackUid"][] }> => {
+  const { tracks } = must(await api.GET("/api/library/shuffled", { params: { query: { size: 300 } } }));
+  return { from: { kind: "library", whole: true }, tracks };
+};
 
 /** A radio around a song, album, artist or playlist: its first songs. Once they are the queue, the server keeps it going. */
 export const startRadio = async (item: string): Promise<Schemas["RadioPlan"]> => must(await api.POST("/api/radio", { body: { item } }));

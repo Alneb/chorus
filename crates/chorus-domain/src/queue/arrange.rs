@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{Entry, EntryId, MAX_ENTRIES, NoFacts, Now, Queue, QueueError, TrackUid, to_u32};
+use super::{Context, Entry, EntryId, MAX_ENTRIES, NoFacts, Now, Queue, QueueError, TrackUid, to_u32};
 
 impl Queue {
     /// Entries as the context's slots from `at`, played from `place` of its order on (unshuffled,
@@ -66,7 +66,7 @@ impl Queue {
 
     /// The first place of the context that hasn't played.
     fn next_place(&self) -> usize {
-        self.context.as_ref().and_then(|c| c.position).map_or(0, |p| p as usize + 1)
+        self.context.as_ref().map_or(0, Context::next_place)
     }
 
     /// What hasn't played yet: the user's entries and the rest of the context.

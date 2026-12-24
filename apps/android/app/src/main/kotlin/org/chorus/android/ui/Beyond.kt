@@ -116,10 +116,11 @@ fun LazyListScope.popular(songs: List<Listed>, all: Boolean, playing: String?, m
 
 private const val FEW = 5
 
-/** What others wrote, and where else they are. `name`: what to look for at Discogs when nobody says which page it is. */
+/** What others wrote, and where else they are. `name`: what to look for at Discogs when nobody says which page it is.
+ *  `labels`: of an album of the library, known without the server too. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AboutIt(about: About, name: String) {
+fun AboutIt(about: About?, name: String, labels: List<String> = emptyList()) {
   val pages = LocalUriHandler.current
   val nav = LocalNav.current
   val colours = LocalColours.current
@@ -128,12 +129,16 @@ fun AboutIt(about: About, name: String) {
   fun open(url: String) = runCatching { pages.openUri(url) }.onFailure { note("no page opened: $it") }
   Section("About")
   Column(Modifier.fillMaxWidth().padding(horizontal = GUTTER), Arrangement.spacedBy(8.dp)) {
-    if (about.text != "") {
+    if (about != null && about.text != "") {
       Text(about.text, Modifier.clickable(onClickLabel = if (whole) "Show less" else "Show all of it") { whole = !whole }, maxLines = if (whole) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis)
       val page = about.page
       Text("From ${about.from}", if (page == null) Modifier else Modifier.presses { open(page) }, style = Type.small, color = if (page == null) colours.soft else colours.accent)
     }
-    if (about.labels.isNotEmpty()) Text("Label: ${about.labels.joinToString(", ")}", color = colours.soft)
+    if (labels.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text("Label", Modifier.heightIn(min = 48.dp).wrapContentHeight(), color = colours.soft)
+      for (label in labels) Text(withLatin(label), Modifier.presses { nav.open(Place.Label(label)) }, style = Type.strong)
+    }
+    if (about == null) return@Column
     for ((what, who) in listOf("Members" to about.members, "Member of" to about.bands)) if (who.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(what, Modifier.heightIn(min = 48.dp).wrapContentHeight(), color = colours.soft)
       for (one in who) Text(withLatin(one.name), Modifier.presses { nav.follow(one.to) }, style = Type.strong)

@@ -54,6 +54,7 @@ internal fun Screen.text(): String = when (this) {
     is Place.Genre -> "genre ${p.id}"
     is Place.Composer -> "composer ${p.id}"
     is Place.Decade -> "decade ${p.from}"
+    is Place.Label -> "label ${p.name}"
     is Place.Edition -> "edition ${p.album} ${p.id}"
   }
 }
@@ -80,6 +81,7 @@ internal fun screen(text: String): Screen {
     "composer" -> Screen.Open(Place.Composer(id))
     "edition" -> Screen.Open(Place.Edition(id.substringBefore(' '), id.substringAfter(' ')))
     "decade" -> Screen.Open(Place.Decade(id.toInt()))
+    "label" -> Screen.Open(Place.Label(id))
     else -> Side.entries.find { it.name == text.substringBefore(' ') }?.let { Screen.Aside(it, id) } ?: Screen.Library
   }
 }

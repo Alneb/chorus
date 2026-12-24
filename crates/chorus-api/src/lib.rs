@@ -32,6 +32,7 @@ mod guests;
 mod heard;
 pub mod imports;
 mod info;
+mod labels;
 pub mod library;
 mod library_dirs;
 pub mod likes;
@@ -293,6 +294,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(genres::genre_albums))
         .routes(routes!(composers::composers))
         .routes(routes!(composers::composer_tracks))
+        .routes(routes!(labels::label_albums))
         .routes(routes!(library::album_years))
         .routes(routes!(library::holed_albums))
         .routes(routes!(library::lossy_albums))
@@ -366,6 +368,7 @@ fn discover_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(discover::admin_extractor))
         .routes(routes!(discover::admin_extractor_hold))
         .routes(routes!(discover::admin_extractor_check))
+        .routes(routes!(discover::admin_extractor_set_cookies, discover::admin_extractor_remove_cookies))
 }
 
 /// Playlists, their entries, members, folders and imports.

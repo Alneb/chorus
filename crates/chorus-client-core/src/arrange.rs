@@ -193,6 +193,7 @@ mod tests {
                     added: Some(UnixMs(NOW.0 - added_days_ago * DAY)),
                     lossless,
                     owned: true,
+                    labels: vec![],
                 },
             );
             lib.tracks.insert(

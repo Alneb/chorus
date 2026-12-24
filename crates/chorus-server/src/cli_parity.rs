@@ -96,6 +96,8 @@ const NO_COMMAND: &[(&str, &str)] = &[
         "the Server page's live preview while typing; `chorusd settings set download_pattern` checks the pattern",
     ),
     ("set_lastfm_app", "admin is browser-only"),
+    ("admin_extractor_set_cookies", "the file comes from the browser it was exported in"),
+    ("admin_extractor_remove_cookies", "goes with `admin_extractor_set_cookies`"),
 ];
 
 /// Leaf command paths ("user add"), without clap's generated `help`.

@@ -7,13 +7,17 @@ handlers that talk to providers are replaced by fakes.
 import io
 import json
 import os
+import sys
+import tempfile
 import threading
 import time
+import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from chorus_extract import __main__ as loop
-from chorus_extract import handlers, items
+from chorus_extract import account, handlers, items, options
 from chorus_extract.protocol import Album, Artist, ProtocolError, Resolve, ResolveItem, Search, parse
 
 
@@ -27,6 +31,12 @@ class Parse(unittest.TestCase):
             parse({"id": 2, "kind": "resolve", "provider": "youtube", "video_id": "4IJI6soiQhI"}),
             (2, Resolve("youtube", "4IJI6soiQhI")),
         )
+        self.assertEqual(
+            parse({"id": 2, "kind": "resolve", "provider": "ytmusic", "video_id": "4IJI6soiQhI", "cookies": True}),
+            (2, Resolve("ytmusic", "4IJI6soiQhI", cookies=True)),
+        )
+        with self.assertRaises(ProtocolError):
+            parse({"id": 2, "kind": "resolve", "provider": "ytmusic", "video_id": "4IJI6soiQhI", "cookies": 1})
         self.assertEqual(
             parse({"id": 3, "kind": "search", "provider": "soundcloud", "query": "q", "scope": "tracks", "limit": 5}),
             (3, Search("soundcloud", "q", "tracks", 5)),
@@ -291,6 +301,194 @@ class LightFirst(unittest.TestCase):
         film = {"url": "v", "vcodec": "avc1"}
         answer, asked, light = self.ask(film, {"url": "u", "vcodec": "none"})
         self.assertEqual((answer["url"], asked), ("u", [light, {}]))
+
+
+BOT = Exception("Sign in to confirm you\u2019re not a bot")
+LIMITED = Exception("HTTP Error 429: Too Many Requests")
+URL = "https://www.youtube.com/watch?v=4IJI6soiQhI"
+
+
+class WithCookies(unittest.TestCase):
+    """A cookies file helps a person past a bot check, with a stand-in for yt-dlp."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name) / account.FOLDER
+        self.folder.mkdir()
+        self.stamp = 1_800_000_000_000_000_001
+        self.asked: list[str] = []
+        self.account: list = []  # what the account is answered, in order
+        self.stranger: list = []
+        self.sessions: list[str] = []
+        self.meanwhile = lambda: None
+        test = self
+
+        class Jar:
+            def save(self, f):
+                f.write("renewed")
+
+        class AsAccount:
+            def __init__(self, params):
+                test.sessions.append(Path(params["cookiefile"]).name)
+                self.log = params["logger"]
+                self.cookiejar = Jar()
+
+            def extract_info(self, url, download):
+                test.asked.append("account")
+                test.meanwhile()
+                out = test.account.pop(0)
+                if out == "signed out":
+                    self.log.warning("[youtube] The provided YouTube account cookies are no longer valid. …")
+                    raise BOT
+                if isinstance(out, Exception):
+                    raise out
+                return out
+
+        class AsStranger:
+            params: dict = {}
+
+            def extract_info(self, url, download):
+                test.asked.append("stranger")
+                out = test.stranger.pop(0)
+                if isinstance(out, Exception):
+                    raise out
+                return out
+
+        fake = types.ModuleType("yt_dlp")
+        fake.YoutubeDL = AsAccount
+        for patch in (
+            mock.patch.dict(os.environ, {"CHORUS_EXTRACT_CACHE": temp.name}),
+            mock.patch.dict("sys.modules", {"yt_dlp": fake}),
+            mock.patch.object(options, "load_yt_dlp"),
+            mock.patch.object(options, "light_youtube_args", return_value={}),
+            mock.patch.object(handlers, "_ydl", side_effect=AsStranger),
+            mock.patch.object(handlers, "ACCOUNT", account.Account(handlers.LOG)),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def upload(self) -> str:
+        """A new upload, as chorusd writes it; its id."""
+        self.stamp += 1_000
+        for old in self.folder.iterdir():
+            old.unlink()
+        file = self.folder / account.UPLOADED
+        file.write_text("uploaded")
+        os.utime(file, ns=(self.stamp, self.stamp))
+        return str(self.stamp)
+
+    def play(self, cookies=True):
+        self.asked.clear()
+        handlers.LOG.start()
+        try:
+            answer = handlers._video(URL, cookies)
+        except Exception as e:  # noqa: BLE001
+            answer = e
+        return answer, list(self.asked)
+
+    def names(self):
+        return sorted(p.name for p in self.folder.iterdir())
+
+    def test_a_stranger_who_is_answered_needs_no_account(self):
+        self.upload()
+        self.stranger = [{"url": "u"}]
+        self.assertEqual(self.play(), ({"url": "u"}, ["stranger"]))
+
+    def test_a_bot_check_is_asked_again_as_the_account_then_the_account_first(self):
+        self.upload()
+        self.stranger, self.account = [BOT], [{"url": "a"}, {"url": "b"}]
+        self.assertEqual(self.play(), ({"url": "a"}, ["stranger", "account"]))
+        self.assertEqual(self.play(), ({"url": "b"}, ["account"]))
+        with mock.patch.object(account.time, "monotonic", return_value=time.monotonic() + account.STRAIGHT_FOR + 1):
+            self.stranger = [{"url": "u"}]
+            self.assertEqual(self.play(), ({"url": "u"}, ["stranger"]), "later, as a stranger again")
+
+    def test_a_rate_limit_never_reaches_the_account(self):
+        self.upload()
+        self.stranger = [LIMITED]
+        self.assertEqual(self.play(), (LIMITED, ["stranger"]))
+        self.stranger, self.account = [BOT, LIMITED], [{"url": "a"}]
+        self.play()
+        self.play(cookies=False)
+        self.stranger = [LIMITED]
+        self.assertEqual(self.play(), (LIMITED, ["stranger"]), "the short cut is over")
+
+    def test_what_chorus_asks_by_itself_never_uses_the_account(self):
+        self.upload()
+        self.stranger = [BOT, BOT, BOT, BOT]
+        self.assertEqual(self.play(cookies=False), (BOT, ["stranger", "stranger"]))
+        self.assertEqual(self.play(cookies=False), (BOT, ["stranger", "stranger"]), "nor in the short cut")
+        self.assertEqual(self.sessions, [])
+
+    def test_a_refused_account_is_a_refusal(self):
+        self.upload()
+        self.stranger, self.account = [BOT], [BOT]
+        self.assertEqual(self.play(), (BOT, ["stranger", "account"]))
+
+    def test_the_renewed_cookies_are_kept_whole_and_private(self):
+        upload = self.upload()
+        self.stranger, self.account = [BOT], [{"url": "a"}, {"url": "b"}]
+        self.play()
+        self.assertEqual(self.names(), sorted([f"{upload}.session", "uploaded.txt"]), "no other file is left")
+        session = self.folder / f"{upload}.session"
+        self.assertEqual((session.read_text(), session.stat().st_mode & 0o777), ("renewed", 0o600))
+        self.assertEqual((self.folder / "uploaded.txt").read_text(), "uploaded")
+        handlers.ACCOUNT = account.Account(handlers.LOG)  # chorus started again
+        self.stranger = [BOT]
+        self.play()
+        self.assertEqual(self.sessions, ["uploaded.txt", f"{upload}.session"])
+
+    def test_cookies_no_longer_valid_are_not_used_again(self):
+        upload = self.upload()
+        self.stranger, self.account = [BOT, {"url": "u"}], ["signed out"]
+        self.assertEqual(self.play(), ({"url": "u"}, ["stranger", "account", "stranger"]))
+        self.assertEqual(self.names(), sorted([f"{upload}.refused", "uploaded.txt"]))
+        self.assertFalse(handlers.LOG.said("no longer valid"), "no part of the stranger's answer")
+        self.stranger = [{"url": "u"}]
+        self.assertEqual(self.play(), ({"url": "u"}, ["stranger"]))
+        self.upload()
+        self.account = [{"url": "a"}]
+        self.assertEqual(self.play(), ({"url": "a"}, ["account"]), "another upload is tried at once")
+
+    def test_an_upload_and_a_removal_need_no_restart(self):
+        self.stranger = [BOT, BOT]
+        self.assertEqual(self.play(), (BOT, ["stranger", "stranger"]))
+        self.upload()
+        self.account = [{"url": "a"}]
+        self.assertEqual(self.play(), ({"url": "a"}, ["account"]))
+        for file in self.folder.iterdir():
+            file.unlink()
+        self.stranger = [{"url": "u"}]
+        self.assertEqual(self.play(), ({"url": "u"}, ["stranger"]))
+
+    def test_a_removal_during_a_request_leaves_nothing_behind(self):
+        self.upload()
+        self.stranger, self.account = [BOT], [{"url": "a"}]
+        self.meanwhile = (self.folder / "uploaded.txt").unlink
+        self.assertEqual(self.play()[0], {"url": "a"})
+        self.assertEqual(self.names(), [])
+
+    def test_an_unreadable_file_is_not_quoted(self):
+        upload = self.upload()
+
+        def broken(params):
+            params["logger"].warning("skipping cookie file entry: 'a secret'")
+            raise ValueError("a secret")
+
+        self.stranger = [BOT, {"url": "u"}]
+        said = io.StringIO()
+        with mock.patch.object(sys.modules["yt_dlp"], "YoutubeDL", broken), mock.patch("sys.stderr", said):
+            self.assertEqual(self.play()[0], {"url": "u"})
+        self.assertNotIn("a secret", said.getvalue() + str(handlers.LOG.take()))
+        self.assertIn(f"{upload}.refused", self.names())
+
+    def test_one_song_at_a_time_is_asked_as_the_account(self):
+        self.upload()
+        with mock.patch.object(account, "MOST_WAIT", 0.01), handlers.ACCOUNT._lock:
+            self.stranger = [BOT]
+            answer, asked = self.play()
+        self.assertEqual((answer.cls, asked), ("busy", ["stranger"]))
 
 
 class LookUpClients(unittest.TestCase):
