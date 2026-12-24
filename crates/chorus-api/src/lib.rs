@@ -278,6 +278,7 @@ fn library_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(composers::composer_tracks))
         .routes(routes!(library::album_years))
         .routes(routes!(library::holed_albums))
+        .routes(routes!(library::lossy_albums))
         .routes(routes!(info::artist_info))
         .routes(routes!(info::release_group_info))
         .routes(routes!(library::search))

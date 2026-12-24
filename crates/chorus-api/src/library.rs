@@ -19,12 +19,13 @@ use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid, UserId};
 use chorus_domain::scope::{LibraryScope, StreamScope};
 use chorus_services::listing::{ListKind, ListSort, ListWish};
 use chorus_services::model::{
-    AlbumOrder, AlbumRow, ArtistRow, Editions, Hole, HoledAlbum, ListScope, PlaySource, RowSource, TrackOrder, TrackRow,
+    AlbumOrder, AlbumRow, ArtistRow, Editions, Hole, HoledAlbum, ListScope, LossyAlbum, PlaySource, RowSource,
+    TrackOrder, TrackRow,
 };
 use chorus_wire::genres::YearDto;
 use chorus_wire::library::{
-    AlbumDto, AlbumPage, ArtistDto, ArtistPage, HoleDto, HoledAlbumDto, LookUpClientDto, LookUpDto, Page, SearchResult,
-    SkipDto, TrackDto, WaveformDto,
+    AlbumDto, AlbumPage, ArtistDto, ArtistPage, HoleDto, HoledAlbumDto, LookUpClientDto, LookUpDto, LossyAlbumDto,
+    Page, SearchResult, SkipDto, TrackDto, WaveformDto,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -388,6 +389,35 @@ pub async fn holed_albums(
         holes: a.holes.into_iter().map(hole).collect(),
     };
     Ok(Json(rows.into_iter().map(dto).collect()))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct LossyParams {
+    /// Default 100, at most 500.
+    pub limit: Option<u32>,
+}
+
+/// The albums that are here in lossy files alone, those the caller plays most first: what is worth
+/// having again in better quality.
+#[utoipa::path(get, path = "/api/library/lossy", tag = "library", operation_id = "lossy_albums", params(LossyParams),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = Vec<LossyAlbumDto>)))]
+pub async fn lossy_albums(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<LossyParams>,
+) -> Result<Json<Vec<LossyAlbumDto>>, ApiError> {
+    let (user, limit) = (auth.principal.user().id, p.limit.unwrap_or(100).clamp(1, 500));
+    let rows = state.svc().library().lossy_albums(user, limit).await.map_err(|e| store_err(&e))?;
+    let urls = Urls::for_principal(&auth.principal);
+    let dto = |a: &LossyAlbum| LossyAlbumDto {
+        album: album_dto(&state, &urls, &a.album),
+        songs: a.songs,
+        kbps: a.kbps,
+        plays: a.plays,
+    };
+    Ok(Json(rows.iter().map(dto).collect()))
 }
 
 /// One album and its tracks.

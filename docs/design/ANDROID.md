@@ -165,6 +165,7 @@ the Kotlin app does about it. `docs/scripts/android_parity.py` checks it and wri
 | Browse by composer (the files' tags) | `heaps`, `gather` |  |  |
 | Browse by year and decade | `heaps`, `sort` |  |  |
 | Albums some of whose songs have no file here | `holed_albums`, `own_edition` |  |  |
+| Albums that are here in lossy files alone | web only: tidying the library stays on the web |  |  |
 | Search the library | `search` |  |  |
 | Search the stream providers (YouTube Music, YouTube) through the server | `search_streams` |  |  |
 | Play, love or playlist a stream found by a search (the server gives it a track) | `play_listed`, `place_listed` |  |  |

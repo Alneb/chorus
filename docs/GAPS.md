@@ -61,7 +61,6 @@ Streaming providers, search beyond the library, suggestions and downloads.
 | G-171 | partial | M8 | B | There is no public test corpus that checks the quality of the stream search automatically. | [DISCOVERY](design/DISCOVERY.md) |
 | G-173 | partial | M8 | B | Links between the library and the catalogue file have not been verified on a large real library. | [CATALOGUE](design/CATALOGUE.md) |
 | G-175 | partial | M8 | B | Songs can be requested for download, but there are no captures, no wants and no automatic requests for missing songs. | [DISCOVERY](design/DISCOVERY.md) |
-| G-176 | partial | M8 | B | Missing songs of an album are listed, but there is no report of albums that exist only in lossy or transcoded files. | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | missing | M8 | B | Subsonic's `search3` does not return songs from streaming providers. | [SUBSONIC](design/SUBSONIC.md) |
 | G-180 | partial | M8 | B | ListenBrainz's weekly playlists are imported, but not on demand, and they do not influence suggestions. | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | partial | M9 | B | Related artists do not use YouTube Music, Last.fm or the catalogue's shared credits. | [DISCOVERY](design/DISCOVERY.md) |
@@ -308,6 +307,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | G-169 | done | M8 | B | Search shows the library and the providers in one list, with each song, album and artist once. | [DISCOVERY](design/DISCOVERY.md) |
 | G-172 | done | M8 | B | A script outside the server prepares the optional catalogue file. | [CATALOGUE](design/CATALOGUE.md) |
 | G-174 | done | M8 | B | A Spotify playlist exported as CSV is imported like any other playlist file. | [DISCOVERY](design/DISCOVERY.md) |
+| G-176 | done | M8 | B | Missing songs of an album are listed, and so are the albums that are here only in lossy files; a lossless file made from a lossy one is not recognised. | [DISCOVERY](design/DISCOVERY.md) |
 | G-177 | done | M8 | B | Songs that were played but are not in the library find a stream when they are played. | [DISCOVERY](design/DISCOVERY.md) |
 | G-178 | done | M8 | B | Playlist files keep remote songs with their provider's address. | [DISCOVERY](design/DISCOVERY.md) |
 | G-182 | done | M10 | B | A release radar lists new releases of the artists a user follows. | [DISCOVERY](design/DISCOVERY.md) |
@@ -455,12 +455,12 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | Area | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: foundation | 65 | 7 | 0 | 72 |
-| B: discovery and streaming | 34 | 17 | 11 | 62 |
+| B: discovery and streaming | 35 | 16 | 11 | 62 |
 | C: terminal app and shared client | 52 | 11 | 6 | 69 |
 | D: web app | 47 | 4 | 2 | 53 |
 | E: library quality | 31 | 18 | 13 | 62 |
 | F: later | 13 | 10 | 25 | 48 |
-| **all** | 242 | 67 | 57 | 366 |
+| **all** | 243 | 66 | 57 | 366 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -471,7 +471,7 @@ The descriptions say how chorus behaves now, or why the entry was closed.
 | M5 | 6 | 9 | 6 | 21 |
 | M6 | 42 | 3 | 3 | 48 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 35 | 17 | 10 | 62 |
+| M8 | 36 | 16 | 10 | 62 |
 | M9 | 0 | 3 | 3 | 6 |
 | M10 | 1 | 0 | 1 | 2 |
 | M11 | 1 | 3 | 0 | 4 |

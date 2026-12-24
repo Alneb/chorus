@@ -466,6 +466,8 @@ needs the user's ListenBrainz account ([SCROBBLES](SCROBBLES.md)).
 
 - **Missing songs of an album:** `GET /api/library/holes` lists the albums that are mostly here as files, the ones with the
   fewest missing songs first.
+- **Albums in lossy files alone:** `GET /api/library/lossy` lists the albums with at least three songs here and no
+  lossless file in any edition, those the caller plays most first.
 - **Listened but not owned:** `GET /api/listens/songs?by=most&owned=false` lists what the user hears and has no file of.
 - **Spotify playlists:** a CSV file from Exportify in a library directory is imported like any playlist file. Songs are
   matched by ISRC and text.

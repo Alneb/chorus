@@ -192,6 +192,21 @@ pub struct Page<T> {
     pub next: Option<i64>,
 }
 
+/// `GET /api/library/lossy`: an album that is here in lossy files alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LossyAlbumDto {
+    /// By its edition with most files.
+    pub album: AlbumDto,
+    /// How many of its songs have a file.
+    pub songs: u32,
+    /// The lowest bitrate among them, where the files say one.
+    #[serde(default)]
+    pub kbps: Option<u32>,
+    /// How often the caller played its songs.
+    pub plays: u32,
+}
+
 /// `GET /api/library/holes`: an album most of which is here as files, but not all.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

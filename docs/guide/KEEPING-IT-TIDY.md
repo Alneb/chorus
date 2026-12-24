@@ -14,7 +14,7 @@ Open **Tidy up** at the foot of the side bar. If it isn't there, ask an administ
 |---|---|
 | **To decide** | Questions chorus can't answer alone |
 | **Changes** | What was changed, by people and by chorus, with **Undo** |
-| **Missing songs** | Albums you have in part |
+| **Albums** | Albums you have in part, and those you have in lossy files only |
 | **Artist names** | Names that stand for several artists |
 | **Files** | Tags of many songs, and moving files |
 | **Sources** | What the outside sources know of the library |
@@ -27,7 +27,7 @@ now** leaves it for later. The keys `Y`, `N` and `L` answer yes, no and later.
 You can take back a yes under **Changes**. A no is final: chorus doesn't ask again.
 
 ### Find missing songs
-**Missing songs** lists the albums most of which you have, with what each one lacks. Press **Download** to fetch those
+**Albums with songs missing** lists the albums most of which you have, with what each one lacks. Press **Download** to fetch those
 songs from the streaming services. On Android, the list is under **Downloads → The server → Missing songs**.
 
 ### Split names of several artists

@@ -63,6 +63,7 @@ mod listen_lookup;
 mod listen_search;
 mod listen_stats;
 mod listing;
+mod lossy;
 mod loudness;
 mod lyrics;
 mod lyrics_own;
@@ -167,6 +168,7 @@ pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, TextProgress, Un
 pub use listen_lookup::{RetryBefore, TextToLookUp};
 pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
 pub use listing::{ListFacts, ListScope, Named, PlayCounts};
+pub use lossy::LossyAlbum;
 pub use loudness::Unmeasured;
 pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use lyrics_say::{LyricsSay, MOST_MOVED_MS};
