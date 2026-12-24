@@ -45,10 +45,7 @@ fn artist_dto(a: WantedArtist) -> WantedArtistDto {
 #[utoipa::path(get, path = "/api/wanted", tag = "personal", operation_id = "wanted",
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = WantedDto), (status = 403, body = ErrorBody)))]
-pub async fn wanted(
-    auth: Caller,
-    State(state): State<Arc<ApiState>>,
-) -> Result<Json<WantedDto>, ApiError> {
+pub async fn wanted(auth: Caller, State(state): State<Arc<ApiState>>) -> Result<Json<WantedDto>, ApiError> {
     let (user, svc) = (auth.principal.user().id, state.svc().wanted());
     let urls = Urls::for_principal(&auth.principal);
     let albums = svc.albums(user).await.map_err(service_err)?;
