@@ -79,6 +79,8 @@ crate::wire_enum! {
         WorkMbids = "work_mbids",
         /// chorus's own id of the song, so a file moved outside chorus is followed by it.
         ChorusRecording = "chorus_recording",
+        /// The pictures in the file, by hash. Only a file without one is given its album's cover; it can't be typed.
+        Cover = "cover",
     }
 }
 
@@ -95,6 +97,8 @@ pub enum TagKind {
     Uuids,
     Isrcs,
     Flag,
+    /// A picture, named by the blake3 hash of its bytes.
+    Picture,
 }
 
 /// The two counted places a track has.
@@ -209,6 +213,7 @@ impl TagField {
             Self::TrackPeak => level("REPLAYGAIN_TRACK_PEAK", "replaygain_track_peak"),
             Self::AlbumGain => level("REPLAYGAIN_ALBUM_GAIN", "replaygain_album_gain"),
             Self::AlbumPeak => level("REPLAYGAIN_ALBUM_PEAK", "replaygain_album_peak"),
+            Self::Cover => Spec(TagKind::Picture, Frame("APIC"), "METADATA_BLOCK_PICTURE", Atom(*b"covr")),
             Self::RecordingMbid
             | Self::TrackMbid
             | Self::ReleaseMbid
@@ -311,6 +316,9 @@ impl TagField {
             TagKind::Uuid | TagKind::Uuids => (every(|v| uuid::Uuid::parse_str(v).is_ok()), "takes a uuid"),
             TagKind::Isrcs => (every(|v| Isrc::parse(v).is_ok()), "takes an ISRC"),
             TagKind::Flag => (every(|v| v == "1"), "takes 1, or nothing"),
+            TagKind::Picture => {
+                (every(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit())), "takes a picture's hash")
+            }
         };
         if ok { Ok(values) } else { Err(bad(why)) }
     }

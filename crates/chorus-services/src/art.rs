@@ -618,7 +618,7 @@ fn quarters(four: &[PathBuf; 4]) -> Option<Vec<u8>> {
     as_webp(&whole.into(), QUARTER * 2)
 }
 
-fn decoded(bytes: &[u8]) -> Result<image::DynamicImage, String> {
+pub(crate) fn decoded(bytes: &[u8]) -> Result<image::DynamicImage, String> {
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(256 * 1024 * 1024);

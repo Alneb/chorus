@@ -72,6 +72,7 @@ pub fn printed(credit: &[CreditName]) -> String {
 /// The library's values for one file's song on its edition.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LibraryTags {
+    pub release: Id<Release>,
     pub recording_uuid: String,
     pub title: String,
     pub credit: Vec<CreditName>,
@@ -238,6 +239,7 @@ impl Store {
         }
         let claims = self.claims(EntityKind::Release, r.release).await?;
         Ok(Some(LibraryTags {
+            release: Id::from_raw(r.release),
             recording_uuid: r.rec_uuid,
             title: r.title,
             credit: self.credit_names(r.credit).await?,

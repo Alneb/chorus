@@ -12,11 +12,13 @@ use chorus_domain::user::UserName;
 use chorus_store::testutil::store_with_lib;
 use chorus_store::{Actor, Edit, FileScope, Store, TrackRow};
 
+use super::covers::Shelf;
 use super::native::{NativeTags, type_of};
 use super::ops::{Fill, OpError, USUAL, apply, plan, recover, undo, way_back};
 use super::rewrite::copy_path;
 use super::table::held;
 use super::tests::{KINDS, song};
+use crate::art::ArtCache;
 use crate::hearing::Ears;
 use crate::scanner::Scanner;
 use crate::scans::Scans;
@@ -27,6 +29,7 @@ struct Bench {
     file: PathBuf,
     root: PathBuf,
     ears: Ears,
+    art: ArtCache,
     _tmp: tempfile::TempDir,
 }
 
@@ -40,9 +43,14 @@ impl Bench {
         let mut tx = store.write().await.unwrap();
         let user = tx.create_user(&UserName::parse("ana").unwrap(), true).await.unwrap();
         tx.commit().await.unwrap();
-        let b = Self { store, user, file, root, ears: Ears::default(), _tmp: tmp };
+        let art = ArtCache::new(tmp.path().join("art"), 1 << 24).unwrap();
+        let b = Self { store, user, file, root, ears: Ears::default(), art, _tmp: tmp };
         b.scan().await;
         Some(b)
+    }
+
+    const fn shelf(&self) -> Shelf<'_> {
+        Shelf { store: &self.store, art: &self.art }
     }
 
     /// Another song of the album, in the library too.
@@ -81,7 +89,7 @@ impl Bench {
     /// The song renamed by hand, and the plan to write that.
     async fn renamed(&self, title: &str) -> chorus_store::OpRow {
         self.edit(Edit::RenameRecording(self.song().await.recording, title.to_owned())).await;
-        plan(&self.store, self.user, &[self.album().await], &Fill::Library(vec![TagField::Title])).await.unwrap()
+        plan(self.shelf(), self.user, &[self.album().await], &Fill::Library(vec![TagField::Title])).await.unwrap()
     }
 }
 
@@ -100,7 +108,7 @@ async fn what_the_library_says_is_previewed_written_and_taken_back() {
     let by = NamePart { name: "William Bevan".into(), join: String::new() };
     b.edit(Edit::GroupArtists(group, vec![by])).await;
 
-    let p = plan(&b.store, b.user, &[b.album().await], &Fill::Library(USUAL.to_vec())).await.unwrap();
+    let p = plan(b.shelf(), b.user, &[b.album().await], &Fill::Library(USUAL.to_vec())).await.unwrap();
     assert_eq!((p.state, p.counts.planned), (OpState::Planned, 1));
     assert_eq!(std::fs::read(&b.file).unwrap(), was, "a preview writes nothing");
     let item = b.store.library_op_items(p.id, None, None, 10).await.unwrap().remove(0).item;
@@ -112,26 +120,26 @@ async fn what_the_library_says_is_previewed_written_and_taken_back() {
     );
     assert!(changes.iter().all(|c| c.field != TagField::Artist), "already as the library says: {changes:?}");
 
-    assert!(apply(&b.store, &b.ears, &p.uuid, "another plan").await.is_err(), "only the plan that was seen");
-    let done = apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap();
+    assert!(apply(b.shelf(), &b.ears, &p.uuid, "another plan").await.is_err(), "only the plan that was seen");
+    let done = apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await.unwrap();
     assert_eq!((done.state, done.counts.done, done.counts.failed), (OpState::Done, 1, 0));
     assert_eq!(b.held(TagField::Title), ["Archangel"]);
     assert_eq!(b.held(TagField::Album), ["Untrue (2007)"]);
     assert_eq!(b.held(TagField::AlbumArtist), ["William Bevan"]);
-    assert!(apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.is_err(), "once");
+    assert!(apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await.is_err(), "once");
 
     // The scan finds the same song, and nothing is left to write.
     b.scan().await;
     let after = b.song().await;
     assert_eq!((after.recording, after.album_id, after.title.as_str()), (song.recording, song.album_id, "Archangel"));
-    let again = plan(&b.store, b.user, &[b.album().await], &Fill::Library(USUAL.to_vec())).await.unwrap();
+    let again = plan(b.shelf(), b.user, &[b.album().await], &Fill::Library(USUAL.to_vec())).await.unwrap();
     assert_eq!((again.counts.planned, again.counts.unchanged), (0, 1));
 
-    let back = undo(&b.store, &b.ears, b.user, &p.uuid).await.unwrap();
+    let back = undo(b.shelf(), &b.ears, b.user, &p.uuid).await.unwrap();
     assert_eq!((back.counts.done, back.undoes.as_deref()), (1, Some(p.uuid.as_str())));
     assert_eq!(b.held(TagField::Title), ["Old"]);
     assert_eq!(b.held(TagField::AlbumArtist), Vec::<String>::new());
-    assert!(undo(&b.store, &b.ears, b.user, &p.uuid).await.is_err(), "once");
+    assert!(undo(b.shelf(), &b.ears, b.user, &p.uuid).await.is_err(), "once");
     b.scan().await;
     let last = b.song().await;
     assert_eq!((last.recording, last.album_id, last.title.as_str()), (song.recording, song.album_id, "Old"));
@@ -143,14 +151,14 @@ async fn what_the_library_says_is_previewed_written_and_taken_back() {
 async fn a_file_changed_since_is_neither_written_nor_taken_back() {
     let Some(b) = Bench::new().await else { return };
     let (first, second) = (b.renamed("One").await, b.renamed("Two").await);
-    apply(&b.store, &b.ears, &first.uuid, &first.plan_hash).await.unwrap();
-    let late = apply(&b.store, &b.ears, &second.uuid, &second.plan_hash).await.unwrap();
+    apply(b.shelf(), &b.ears, &first.uuid, &first.plan_hash).await.unwrap();
+    let late = apply(b.shelf(), &b.ears, &second.uuid, &second.plan_hash).await.unwrap();
     assert_eq!((late.counts.done, late.counts.failed), (0, 1));
     assert_eq!(b.held(TagField::Title), ["One"]);
 
     let third = b.renamed("Three").await;
-    apply(&b.store, &b.ears, &third.uuid, &third.plan_hash).await.unwrap();
-    assert!(matches!(undo(&b.store, &b.ears, b.user, &first.uuid).await, Err(OpError::Refused(_))));
+    apply(b.shelf(), &b.ears, &third.uuid, &third.plan_hash).await.unwrap();
+    assert!(matches!(undo(b.shelf(), &b.ears, b.user, &first.uuid).await, Err(OpError::Refused(_))));
     assert_eq!(b.held(TagField::Title), ["Three"]);
 }
 
@@ -161,13 +169,13 @@ async fn several_writes_are_taken_back_one_after_the_other() {
     let mut done = Vec::new();
     for (field, value) in [(TagField::Title, "One"), (TagField::Album, "Two"), (TagField::Title, "Three")] {
         let typed = Fill::Typed(vec![TagSet { field, values: vec![value.to_owned()] }]);
-        let p = plan(&b.store, b.user, &[b.album().await], &typed).await.unwrap();
-        assert_eq!(apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 1);
+        let p = plan(b.shelf(), b.user, &[b.album().await], &typed).await.unwrap();
+        assert_eq!(apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 1);
         done.push(p.uuid);
         b.scan().await;
     }
     for uuid in done.iter().rev() {
-        assert_eq!(undo(&b.store, &b.ears, b.user, uuid).await.unwrap().counts.done, 1);
+        assert_eq!(undo(b.shelf(), &b.ears, b.user, uuid).await.unwrap().counts.done, 1);
         b.scan().await;
     }
     assert_eq!((b.held(TagField::Title), b.held(TagField::Album)), (vec!["Old".to_owned()], vec![]), "it had no album");
@@ -181,8 +189,8 @@ async fn a_name_that_stands_in_is_never_written() {
     tags.set(TagField::Artist, &[]).unwrap();
     tags.save(&b.file).unwrap();
     b.scan().await;
-    let p = plan(&b.store, b.user, &[b.album().await], &Fill::Library(USUAL.to_vec())).await.unwrap();
-    apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap();
+    let p = plan(b.shelf(), b.user, &[b.album().await], &Fill::Library(USUAL.to_vec())).await.unwrap();
+    apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await.unwrap();
     assert_eq!((b.held(TagField::Artist), b.held(TagField::AlbumArtist)), (Vec::<String>::new(), Vec::<String>::new()));
 }
 
@@ -192,8 +200,8 @@ async fn half_an_undo_can_be_finished() {
     let Some(b) = Bench::new().await else { return };
     let two = b.second_song().await;
     let typed = Fill::Typed(vec![TagSet { field: TagField::Genre, values: vec!["Dub".into()] }]);
-    let p = plan(&b.store, b.user, &[FileScope::Everything], &typed).await.unwrap();
-    assert_eq!(apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 2);
+    let p = plan(b.shelf(), b.user, &[FileScope::Everything], &typed).await.unwrap();
+    assert_eq!(apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 2);
     let half = way_back(&b.store, b.user, &p.uuid, None).await.unwrap();
     // One is touched after the undo was planned.
     let touch = |ahead| {
@@ -201,17 +209,17 @@ async fn half_an_undo_can_be_finished() {
         std::fs::File::open(&two).unwrap().set_modified(at).unwrap();
     };
     touch(5);
-    let half = apply(&b.store, &b.ears, &half.uuid, &half.plan_hash).await.unwrap();
+    let half = apply(b.shelf(), &b.ears, &half.uuid, &half.plan_hash).await.unwrap();
     assert_eq!((half.counts.done, half.counts.failed), (1, 1));
     assert_eq!(b.store.library_op(&p.uuid).await.unwrap().unwrap().undone_by, None, "not all of it");
-    let rest = undo(&b.store, &b.ears, b.user, &p.uuid).await.unwrap();
+    let rest = undo(b.shelf(), &b.ears, b.user, &p.uuid).await.unwrap();
     assert_eq!((rest.counts.done, rest.counts.failed), (1, 0));
     for file in [&b.file, &two] {
         assert_eq!(NativeTags::read(file, type_of(file).unwrap()).unwrap().get(TagField::Genre), Vec::<String>::new());
     }
     let whole = b.store.library_op(&p.uuid).await.unwrap().unwrap().undone_by;
     assert_eq!(whole.as_deref(), Some(rest.uuid.as_str()));
-    assert!(undo(&b.store, &b.ears, b.user, &p.uuid).await.is_err(), "once");
+    assert!(undo(b.shelf(), &b.ears, b.user, &p.uuid).await.is_err(), "once");
 }
 
 /// Some files of a write go back, the others keep what was written, and can go back later.
@@ -221,20 +229,20 @@ async fn some_files_of_a_write_are_taken_back() {
     let two = b.second_song().await;
     let genre = |file: &Path| NativeTags::read(file, type_of(file).unwrap()).unwrap().get(TagField::Genre);
     let typed = Fill::Typed(vec![TagSet { field: TagField::Genre, values: vec!["Dub".into()] }]);
-    let p = plan(&b.store, b.user, &[FileScope::Everything], &typed).await.unwrap();
-    let op = apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap();
+    let p = plan(b.shelf(), b.user, &[FileScope::Everything], &typed).await.unwrap();
+    let op = apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await.unwrap();
     let items = b.store.library_op_items(op.id, None, None, 10).await.unwrap();
     let second = items.iter().find(|i| i.item.path.as_path().ends_with("two.flac")).unwrap();
 
     let only = [second.seq];
     let some = way_back(&b.store, b.user, &p.uuid, Some(&only)).await.unwrap();
-    assert_eq!(apply(&b.store, &b.ears, &some.uuid, &some.plan_hash).await.unwrap().counts.done, 1);
+    assert_eq!(apply(b.shelf(), &b.ears, &some.uuid, &some.plan_hash).await.unwrap().counts.done, 1);
     assert_eq!((genre(&b.file), genre(&two)), (vec!["Dub".to_owned()], vec![]));
     assert_eq!(b.store.library_op(&p.uuid).await.unwrap().unwrap().undone_by, None, "not all of it");
     assert!(way_back(&b.store, b.user, &p.uuid, Some(&only)).await.is_err(), "once");
     assert!(way_back(&b.store, b.user, &p.uuid, Some(&[99])).await.is_err(), "no such file");
 
-    let rest = undo(&b.store, &b.ears, b.user, &p.uuid).await.unwrap();
+    let rest = undo(b.shelf(), &b.ears, b.user, &p.uuid).await.unwrap();
     assert_eq!((rest.counts.done, genre(&b.file)), (1, vec![]));
     let whole = b.store.library_op(&p.uuid).await.unwrap().unwrap().undone_by;
     assert_eq!(whole.as_deref(), Some(rest.uuid.as_str()));
@@ -248,7 +256,7 @@ async fn a_read_only_library_is_never_written() {
     let mut tx = b.store.write().await.unwrap();
     tx.set_server_settings(patch, &Actor::User(b.user)).await.unwrap();
     tx.commit().await.unwrap();
-    assert!(matches!(apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await, Err(OpError::ReadOnly)));
+    assert!(matches!(apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await, Err(OpError::ReadOnly)));
     assert_eq!(b.held(TagField::Title), ["Old"]);
 }
 
@@ -275,7 +283,7 @@ async fn a_restart_finds_out_what_was_done() {
         let failed = b.store.library_op_items(p.id, Some(ItemState::Failed), None, 10).await.unwrap();
         assert_eq!(failed.len(), usize::from(!written));
         if written {
-            undo(&b.store, &b.ears, b.user, &p.uuid).await.unwrap();
+            undo(b.shelf(), &b.ears, b.user, &p.uuid).await.unwrap();
         }
         assert_eq!(b.held(TagField::Title), ["Old"]);
     }
@@ -287,7 +295,7 @@ async fn the_server_writes_in_the_background_and_scans_after() {
     let song = b.song().await;
     let p = b.renamed("New").await;
     let scans = Scans::with_ears(b.store.clone(), b.ears.clone());
-    let begun = scans.write_tags(&p.uuid, &p.plan_hash).await.unwrap();
+    let begun = scans.write_tags(&b.art, &p.uuid, &p.plan_hash).await.unwrap();
     assert_eq!(begun.state, OpState::Running);
     let shown = async || loop {
         let now = b.song().await;
@@ -316,14 +324,41 @@ async fn each_file_gets_its_own_values() {
     let set = |title: &str| vec![TagSet { field: TagField::Title, values: vec![title.to_owned()] }];
 
     let one = Fill::Each([(id("Other"), set("Second"))].into());
-    let p = plan(&b.store, b.user, &all, &one).await.unwrap();
+    let p = plan(b.shelf(), b.user, &all, &one).await.unwrap();
     assert_eq!((p.counts.planned, p.counts.unchanged), (1, 0));
     let both = Fill::Each([(id("Other"), set("Second")), (id("Old"), set("First"))].into());
-    let p = plan(&b.store, b.user, &all, &both).await.unwrap();
-    assert_eq!(apply(&b.store, &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 2);
+    let p = plan(b.shelf(), b.user, &all, &both).await.unwrap();
+    assert_eq!(apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await.unwrap().counts.done, 2);
     assert_eq!(b.held(TagField::Title), ["First"]);
     assert_eq!(NativeTags::read(&two, type_of(&two).unwrap()).unwrap().get(TagField::Title), ["Second"]);
 
     let nobody = Fill::Each([(-1, set("Lost"))].into());
-    assert!(matches!(plan(&b.store, b.user, &all, &nobody).await, Err(OpError::Refused(_))));
+    assert!(matches!(plan(b.shelf(), b.user, &all, &nobody).await, Err(OpError::Refused(_))));
+}
+
+/// The album's cover goes into the file that has no picture, is never put over another, and comes out again.
+#[tokio::test]
+async fn a_cover_is_written_only_where_there_is_none() {
+    let Some(b) = Bench::new().await else { return };
+    let two = b.second_song().await;
+    let pictures = || NativeTags::read(&two, type_of(&two).unwrap()).unwrap().get(TagField::Cover);
+    let mut tags = NativeTags::read(&two, type_of(&two).unwrap()).unwrap();
+    tags.set(TagField::Cover, &[]).unwrap();
+    tags.save(&two).unwrap();
+    b.scan().await;
+    assert!(pictures().is_empty());
+
+    let fill = Fill::Library(vec![TagField::Cover]);
+    let p = plan(b.shelf(), b.user, &[b.album().await], &fill).await.unwrap();
+    assert_eq!((p.counts.planned, p.counts.unchanged), (1, 1), "the other has its own");
+    let done = apply(b.shelf(), &b.ears, &p.uuid, &p.plan_hash).await.unwrap();
+    assert_eq!((done.counts.done, done.counts.failed), (1, 0));
+    assert_eq!(pictures(), b.held(TagField::Cover));
+    b.scan().await;
+    assert_eq!(undo(b.shelf(), &b.ears, b.user, &p.uuid).await.unwrap().counts.done, 1);
+    assert!(pictures().is_empty());
+    assert_eq!(b.held(TagField::Cover).len(), 1, "the other keeps its own");
+
+    let typed = Fill::Typed(vec![TagSet { field: TagField::Cover, values: vec!["0".repeat(64)] }]);
+    assert!(matches!(plan(b.shelf(), b.user, &[b.album().await], &typed).await, Err(OpError::Refused(_))));
 }

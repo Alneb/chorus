@@ -35486,7 +35486,8 @@
           "artist_mbids",
           "album_artist_mbids",
           "work_mbids",
-          "chorus_recording"
+          "chorus_recording",
+          "cover"
         ]
       },
       "TagSet": {

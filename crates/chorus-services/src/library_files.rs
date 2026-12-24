@@ -5,6 +5,7 @@
 //! the files are and what they are called.
 
 mod company;
+mod covers;
 pub(crate) mod disk;
 pub mod moves;
 #[cfg(test)]
@@ -18,6 +19,8 @@ pub mod rewrite;
 pub mod table;
 #[cfg(test)]
 mod tests;
+
+pub use covers::Shelf;
 
 use chorus_store::{LibraryTags, Store, StoreError, printed};
 
