@@ -7,6 +7,7 @@
 //!    If chorus also changed the playlist since that write (the revisions differ), the file can't
 //!    tell "added in chorus" from "removed in the file", so only the file's **additions** are
 //!    taken; nothing is removed or reordered (no entry is ever lost to a conflict).
+//!    A playlist chorus fills by itself takes no edits: its file is written again.
 //! 2. **Writes** the current entries as `.m3u8` and `.xspf`: to a temporary file beside the
 //!    target, then a rename, so a reader never sees half a playlist. A file whose bytes are
 //!    already right is left alone (its mtime too, so device sync doesn't recopy it).
@@ -297,7 +298,14 @@ async fn read_back(
             read_edit(store, FileAt { format: row.format, file: &abs, places }, playlist, &doc, conflict, true, cache)
                 .await?;
         let mut tx = store.write().await?;
-        let r = tx.apply_file_edit(playlist, &edit).await?;
+        let r = match tx.apply_file_edit(playlist, &edit).await {
+            Ok(r) => r,
+            Err(StoreError::Forbidden(why)) => {
+                tracing::warn!(path = %row.location, why, "an edited playlist file is written again: its songs aren't changed by hand");
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
         tx.commit().await?;
         tracing::info!(path = %row.location, conflict, added = r.added, removed = r.removed, reordered = r.reordered, "playlist file edited outside chorus: read back");
         report.edits_read += 1;
@@ -623,6 +631,7 @@ mod tests {
 
     use chorus_domain::audio::Codec;
     use chorus_domain::id::{RecordingId, UserId};
+    use chorus_domain::playlist::Generator;
     use chorus_store::Place;
     use chorus_store::testutil::{add_file, file, store};
 
@@ -666,6 +675,40 @@ mod tests {
         std::fs::remove_file(file("Three.xspf")).unwrap();
         assert_eq!(edited_outside(&store, &places).await.unwrap(), [lists[0], lists[2]]);
         sync_some(&store, &places, &[lists[0], lists[2]], &w).await.unwrap();
+        assert_eq!(edited_outside(&store, &places).await.unwrap(), []);
+    }
+
+    /// A playlist chorus fills can't be changed through its file: the file is written again, and the
+    /// playlists after it still get their edits.
+    #[tokio::test]
+    async fn an_edited_file_of_a_generated_playlist_is_written_again_and_stops_no_other() {
+        let (store, _dir) = store().await;
+        add_file(&store, &file("a.mp3", "One", 1, Codec::Mp3)).await;
+        let song = store.tracks_page(1, 0).await.unwrap()[0].recording;
+        let places = Places::load(&store, None).await.unwrap().unwrap();
+        let w = LibraryWrite::for_tests();
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let radar = tx.create_generated_playlist(owner, Generator::ReleaseRadar, "Radar").await.unwrap();
+        let entry = NewEntry { matched: EntryMatch::Resolved(song), hints: EntryHints::default() };
+        tx.refresh_generated_playlist(radar, std::slice::from_ref(&entry)).await.unwrap();
+        let mine = tx.create_playlist(owner, None, "Mine").await.unwrap();
+        tx.add_playlist_entries(owner, mine, Place::End, &[entry]).await.unwrap();
+        tx.commit().await.unwrap();
+        sync_all(&store, &places, &w).await.unwrap();
+
+        let at = |name: &str| places.playlists().join("owner").join(name);
+        let written = std::fs::read_to_string(at("Radar.m3u8")).unwrap();
+        let (_, songs) = blocks(&written);
+        for name in ["Radar.m3u8", "Mine.m3u8"] {
+            let text = std::fs::read_to_string(at(name)).unwrap();
+            std::fs::write(at(name), format!("{text}{}", songs[0])).unwrap();
+        }
+        let r = sync_all(&store, &places, &w).await.unwrap();
+        assert_eq!((r.edits_read, r.entries_added), (1, 1), "only the playlist of one's own");
+        assert_eq!(store.playlist_entries(owner, radar).await.unwrap().len(), 1);
+        assert_eq!(store.playlist_entries(owner, mine).await.unwrap().len(), 2);
+        assert_eq!(std::fs::read_to_string(at("Radar.m3u8")).unwrap(), written);
         assert_eq!(edited_outside(&store, &places).await.unwrap(), []);
     }
 

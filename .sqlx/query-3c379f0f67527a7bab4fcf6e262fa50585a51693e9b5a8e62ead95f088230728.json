@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT provider_ref AS \"key!: String\" FROM copy\n               WHERE provider = ? AND provider_ref IS NOT NULL AND file_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "key!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider_ref"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "3c379f0f67527a7bab4fcf6e262fa50585a51693e9b5a8e62ead95f088230728"
+}

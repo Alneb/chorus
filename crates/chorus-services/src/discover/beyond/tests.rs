@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use chorus_domain::audio::Codec;
-use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId};
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, TrackKind};
 use chorus_providers::stream::canned::Canned;
 use chorus_providers::stream::{
     BoxFuture, Cause, ProviderHealth, RemoteAlbum, RemoteArtist, Resolved, SearchQuery, StreamProvider,
@@ -198,4 +198,27 @@ async fn a_song_nobody_remembers_is_asked_for_once() {
     assert_eq!(s.fake.asked(), ["ytmusic:4IJI6soiQh1"]);
     assert!(matches!(s.place(&s.discover, &at("4IJI6soiQh9")).await, Err(ServiceError::NotFound(_))));
     assert!(matches!(s.place(&Discover::none(), &at("4IJI6soiQh8")).await, Err(ServiceError::NotFound(_))));
+}
+
+/// A Bandcamp song's uuid holds only a hash of its page.
+#[tokio::test]
+async fn a_bandcamp_songs_uuid_is_found_again_once_it_was_used() {
+    let page: StreamRef = "bandcamp:https://burial.bandcamp.com/track/lucky".parse().unwrap();
+    let mut rows = Canned::ytmusic(&[("4IJI6soiQh1", "Lucky", "Radiohead", 259)]);
+    rows.id = ProviderId::Bandcamp;
+    rows.rows[0].target = RemoteRef::Track { stream: page.clone(), kind: TrackKind::Upload };
+    let s = setup(Fake { rows, ..Fake::new(&[]) }).await;
+    let key = ServerKey::load_or_create(&s.dir.path().join("server.key")).unwrap();
+    let id = crate::discover::guid::guid(&key, &page);
+    let named = async |discover: &Discover| {
+        let library = Services::new(&s.store).library();
+        library.streams_of_guids(discover, &key, &[id]).await.unwrap().remove(&id)
+    };
+    assert_eq!(named(&s.discover).await, None, "never shown");
+    assert_eq!(s.follows(1, "lucky", 20).await, ["Lucky"]);
+    assert_eq!(named(&s.discover).await, Some(page.clone()));
+    let restarted = Discover::new(vec![s.fake.clone()], None);
+    assert_eq!(named(&restarted).await, None, "nobody used it");
+    s.place(&s.discover, &page).await.unwrap();
+    assert_eq!(named(&restarted).await, Some(page));
 }

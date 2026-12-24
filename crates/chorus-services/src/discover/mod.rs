@@ -19,6 +19,7 @@ pub mod cache;
 pub mod cookies;
 pub mod cover;
 pub mod extractor_state;
+pub mod guid;
 pub mod hits;
 pub mod identify;
 pub mod length;

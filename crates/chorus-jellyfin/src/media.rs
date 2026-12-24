@@ -7,9 +7,10 @@
 //!   makes that HLS allows without wrapping, in pieces of ten seconds (`hls1/main/{n}.mp3`,
 //!   [`pieces`]). An MP3 that is sent as it is comes whole.
 //! * Covers are answered without a credential, as Jellyfin does: apps put their addresses in plain
-//!   image tags. The id in one is random, so only somebody who was told it can ask.
+//!   image tags. The id in one is random or holds a check, so only somebody who was told it can ask.
 
 use std::fmt::Write as _;
+use std::path::PathBuf;
 
 use axum::Json;
 use axum::http::header;
@@ -25,7 +26,7 @@ use tracing::warn;
 use uuid::Uuid;
 
 use crate::request::{Call, Credential, Refused, guid, named};
-use crate::{JellyfinState, dto};
+use crate::{JellyfinState, dto, found};
 
 /// `/Items/{id}/Images/{type}[/{index}]`. Only primary images exist.
 pub(crate) async fn picture(app: &JellyfinState, call: &Call, path: &[&str]) -> Result<Option<Response>, Refused> {
@@ -38,8 +39,24 @@ pub(crate) async fn picture(app: &JellyfinState, call: &Call, path: &[&str]) -> 
     }
     let sizes = ["width", "maxwidth", "fillwidth", "height", "maxheight", "fillheight"];
     let size = sizes.iter().filter_map(|s| call.number(s)).max();
+    let own = match found::find(app, id).await? {
+        Some(item) => own_picture(app, item, size).await?,
+        None => None,
+    };
+    let file = match own {
+        Some(file) => file,
+        // A found song's own picture is fetched after the song got its row.
+        None => found::picture(app, id, size).await?.ok_or(Refused::NotFound("picture"))?,
+    };
+    let mut req = axum::extract::Request::new(axum::body::Body::empty());
+    *req.method_mut() = call.parts.method.clone();
+    *req.headers_mut() = call.parts.headers.clone();
+    Ok(Some(playback::http::cover(file, req, playback::http::Keep::Day).await))
+}
+
+async fn own_picture(app: &JellyfinState, item: Named, size: Option<u32>) -> Result<Option<PathBuf>, Refused> {
     let library = app.svc().library();
-    let file = match named(app, id).await? {
+    Ok(match item {
         Named::Artist(a) => library.portrait(&app.art, a, size).await?,
         Named::Album(a) => library.cover(&app.art, a, size).await?,
         Named::Track(t) => match library.track(t).await? {
@@ -48,16 +65,11 @@ pub(crate) async fn picture(app: &JellyfinState, call: &Call, path: &[&str]) -> 
         },
         Named::Playlist(p) => library.playlist_cover(&app.art, p, size).await?,
         Named::Genre(_) => None,
-    };
-    let file = file.ok_or(Refused::NotFound("picture"))?;
-    let mut req = axum::extract::Request::new(axum::body::Body::empty());
-    *req.method_mut() = call.parts.method.clone();
-    *req.headers_mut() = call.parts.headers.clone();
-    Ok(Some(playback::http::cover(file, req, playback::http::Keep::Day).await))
+    })
 }
 
-async fn song(app: &JellyfinState, id: &str) -> Result<TrackRow, Refused> {
-    let Named::Track(t) = named(app, id).await? else { return Err(Refused::NotFound("song")) };
+async fn song(app: &JellyfinState, item: Named) -> Result<TrackRow, Refused> {
+    let Named::Track(t) = item else { return Err(Refused::NotFound("song")) };
     app.svc().library().track(t).await?.ok_or(Refused::NotFound("song"))
 }
 
@@ -79,15 +91,18 @@ async fn words(app: &JellyfinState, t: &TrackRow, user: UserId) -> Result<Option
     }))
 }
 
-/// `/Audio/{id}/Lyrics` and `/Items/{id}/PlaybackInfo`.
-pub(crate) async fn about(app: &JellyfinState, user: UserId, path: &[&str]) -> Result<Response, Refused> {
-    let t = song(app, path[1]).await?;
-    let lyrics = words(app, &t, user).await?;
-    let body = if path[2] == "lyrics" {
+/// `/Audio/{id}/Lyrics` and `/Items/{id}/PlaybackInfo`. Apps ask for the second to play the song, so it is a use.
+pub(crate) async fn about(app: &JellyfinState, device: &DeviceRow, path: &[&str]) -> Result<Response, Refused> {
+    let only_words = path[2] == "lyrics";
+    let item = if only_words { named(app, path[1]).await? } else { found::used(app, device, path[1]).await? };
+    let t = song(app, item).await?;
+    let lyrics = words(app, &t, device.user.id).await?;
+    let body = if only_words {
         lyrics.ok_or(Refused::NotFound("lyrics"))?
     } else {
         let session = guid(Uuid::now_v7());
-        json!({ "MediaSources": [dto::source(&t, lyrics.is_some())], "PlaySessionId": session })
+        let info = json!({ "MediaSources": [dto::source(&t, lyrics.is_some())], "PlaySessionId": session });
+        found::as_asked(info, path[1])
     };
     Ok(Json(body).into_response())
 }
@@ -161,7 +176,7 @@ pub(crate) async fn stream(
     device: &DeviceRow,
     path: &[&str],
 ) -> Result<Response, Refused> {
-    let t = song(app, path[1]).await?;
+    let t = song(app, found::used(app, device, path[1]).await?).await?;
     let (format, max_kbps, original_only) = match *path {
         ["items", ..] => (None, None, true),
         ["audio", _, "main.m3u8" | "master.m3u8"] => return hls(app, &call, device, &t).await,

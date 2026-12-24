@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use tracing::warn;
 use uuid::Uuid;
 
-use crate::JellyfinState;
+use crate::{JellyfinState, found};
 
 /// The largest body read: a queue of a few thousand songs fits.
 const MAX_BODY: usize = 1 << 20;
@@ -220,8 +220,7 @@ pub fn parse_ids<'a>(raw: impl Iterator<Item = &'a str>) -> Result<Vec<Uuid>, Re
 
 /// What an id in the path names today.
 pub async fn named(app: &JellyfinState, raw: &str) -> Result<Named, Refused> {
-    let id = Uuid::parse_str(raw).map_err(|_| Refused::NotFound("item"))?;
-    app.svc().ids().named(&[id]).await?.remove(&id).ok_or(Refused::NotFound("item"))
+    found::find(app, raw).await?.ok_or(Refused::NotFound("item"))
 }
 
 /// A field of a body, its name in any case (apps written in Dart and TypeScript differ).

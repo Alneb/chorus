@@ -441,6 +441,22 @@ pub mod testutil {
 
     use super::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts, WriteTx};
 
+    /// The one text column a query asks for.
+    pub async fn texts(store: &Store, sql: &'static str) -> Vec<String> {
+        sqlx::query_scalar(sql).fetch_all(store.reader()).await.unwrap()
+    }
+
+    /// Where a recording's present copy begins and ends in its file (milliseconds).
+    pub async fn cut(store: &Store, recording: RecordingId) -> (Option<i64>, Option<i64>) {
+        sqlx::query_as(
+            "SELECT segment_start_ms, segment_end_ms FROM copy WHERE recording_id = ? AND status = 'present'",
+        )
+        .bind(recording.raw())
+        .fetch_one(store.reader())
+        .await
+        .unwrap()
+    }
+
     pub fn artist(name: &str) -> TagArtist {
         TagArtist { name: name.into(), join: String::new(), mbid: None }
     }

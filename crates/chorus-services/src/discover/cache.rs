@@ -88,6 +88,12 @@ impl<K: Eq + Hash + Clone, V: Clone> AnswerCache<K, V> {
         }
     }
 
+    /// What the answers that still count are for.
+    pub fn keys(&self) -> Vec<K> {
+        let map = lock(&self.map);
+        map.iter().filter(|(_, (at, _))| at.elapsed() < self.ttl).map(|(key, _)| key.clone()).collect()
+    }
+
     pub fn put(&self, key: K, answer: V) {
         let mut map = lock(&self.map);
         if map.len() >= self.capacity {

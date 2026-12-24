@@ -18,7 +18,7 @@ it knows nothing of how much a song matters to the listener.
 
 The answer holds artists, albums and tracks. An album appears once, whatever its number of editions. The Subsonic
 `search3` method uses the same index, and songs of the streaming services follow its answer
-([SUBSONIC](SUBSONIC.md#songs-of-the-streaming-services)). An empty query lists artists and albums by name and tracks by
+([SUBSONIC](SUBSONIC.md#songs-of-the-streaming-services)); Jellyfin's search does the same. An empty query lists artists and albums by name and tracks by
 id, which is how Subsonic clients read a whole library.
 
 The apps search on the server while they are online, 25 results of each kind, and wait 3 seconds at most. Offline they
