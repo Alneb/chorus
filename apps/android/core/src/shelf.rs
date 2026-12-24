@@ -419,7 +419,7 @@ impl Shelf {
                     self.library.playlist(id).map(|p| self.in_order(p).into_iter().map(|i| p.tracks[i]).collect());
                 (ContextRef::Playlist { id }, tracks.unwrap_or_default())
             }
-            Place::Songs => (ContextRef::Library, self.songs.to_vec()),
+            Place::Songs => (ContextRef::Library { whole: false }, self.songs.to_vec()),
             Place::Here => (ContextRef::Tracks, self.here_tracks()),
             Place::Loved => (ContextRef::Liked, self.loved_tracks()),
             // Its order is what it is about: played as it comes.

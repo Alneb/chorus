@@ -36,7 +36,8 @@
   const small = new MediaQuery("max-width: 720px");
 
   async function shuffle(): Promise<void> {
-    player.play({ kind: "library" }, await everything());
+    const { from, tracks } = await everything();
+    player.play(from, tracks);
   }
 
   /** Asked for in place of the first ones picked. */

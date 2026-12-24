@@ -5195,6 +5195,9 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "library";
+            /** @description All of it, shuffled: the queue holds the songs that play about now, and the server deals the others
+             *     while it plays, each once. Older apps don't read this. */
+            whole?: boolean;
         } | {
             /** @enum {string} */
             kind: "liked";

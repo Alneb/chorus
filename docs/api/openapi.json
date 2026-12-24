@@ -20837,6 +20837,10 @@
                 "enum": [
                   "library"
                 ]
+              },
+              "whole": {
+                "type": "boolean",
+                "description": "All of it, shuffled: the queue holds the songs that play about now, and the server deals the others\nwhile it plays, each once. Older apps don't read this."
               }
             }
           },
