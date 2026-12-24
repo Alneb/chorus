@@ -147,8 +147,8 @@ const fn level(name: &'static str, mp4: &'static str) -> Spec {
 impl TagField {
     /// (values, ID3, Vorbis comment, MP4). A position has no Vorbis name here: see [`Place`].
     const fn spec(self) -> Spec {
-        use NativeKey::{Atom, CommentFrame, FileId, Frame, Freeform, Position, UserText};
-        use TagKind::{Date, Flag, Isrcs, Number, Text, Texts, Uuid, Uuids, Year};
+        use NativeKey::{Atom, CommentFrame, Frame, Freeform, Position, UserText};
+        use TagKind::{Date, Flag, Isrcs, Number, Text, Texts, Year};
         const fn free(name: &'static str) -> NativeKey {
             Freeform(ITUNES, name)
         }
@@ -209,6 +209,25 @@ impl TagField {
             Self::TrackPeak => level("REPLAYGAIN_TRACK_PEAK", "replaygain_track_peak"),
             Self::AlbumGain => level("REPLAYGAIN_ALBUM_GAIN", "replaygain_album_gain"),
             Self::AlbumPeak => level("REPLAYGAIN_ALBUM_PEAK", "replaygain_album_peak"),
+            Self::RecordingMbid
+            | Self::TrackMbid
+            | Self::ReleaseMbid
+            | Self::ReleaseGroupMbid
+            | Self::ArtistMbids
+            | Self::AlbumArtistMbids
+            | Self::WorkMbids
+            | Self::ChorusRecording => self.id_spec(),
+        }
+    }
+
+    /// [`Self::spec`] of the fields that hold an id.
+    const fn id_spec(self) -> Spec {
+        use NativeKey::{FileId, Freeform, UserText};
+        use TagKind::{Uuid, Uuids};
+        const fn free(name: &'static str) -> NativeKey {
+            Freeform(ITUNES, name)
+        }
+        match self {
             Self::RecordingMbid => Spec(Uuid, FileId(MB_OWNER), "MUSICBRAINZ_TRACKID", free("MusicBrainz Track Id")),
             Self::TrackMbid => Spec(
                 Uuid,
@@ -237,7 +256,7 @@ impl TagField {
             Self::WorkMbids => {
                 Spec(Uuids, UserText("MusicBrainz Work Id"), "MUSICBRAINZ_WORKID", free("MusicBrainz Work Id"))
             }
-            Self::ChorusRecording => Spec(
+            _ => Spec(
                 Uuid,
                 UserText("CHORUS_RECORDING_ID"),
                 "CHORUS_RECORDING_ID",

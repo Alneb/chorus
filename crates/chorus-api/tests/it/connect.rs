@@ -215,6 +215,13 @@ async fn say(ws: &mut Ws, msg: Value) {
 #[tokio::test]
 async fn the_queue_goes_on_with_similar_songs_for_those_who_want_it() {
     let (_dir, addr, store, [phone, tui, _]) = serve().await;
+    // The list below has two songs: something has to be left to follow it.
+    let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    for n in 3..=4 {
+        tx.upsert_local_file(&track(n), scan).await.unwrap();
+    }
+    tx.commit().await.unwrap();
     let all: Vec<String> = store.tracks_page(10, 0).await.unwrap().iter().map(|t| t.uid.to_string()).collect();
     let mut watching = connect(addr, &tui).await;
     expect(&mut watching, "welcome").await;
