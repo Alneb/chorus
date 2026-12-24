@@ -259,7 +259,7 @@ mod tests {
         use chorus_wire::sinks::{SinkFailure, StateCount};
         let c = |state, count| StateCount { state, count };
         let mut s = SinkDto {
-            id: ScrobbleAccountUid::new_v7(),
+            id: ScrobbleAccountUid::from_u128(1),
             protocol: Sink::ListenBrainz,
             base_url: BaseUrl::parse("https://api.listenbrainz.org").unwrap(),
             user: "owner".into(),

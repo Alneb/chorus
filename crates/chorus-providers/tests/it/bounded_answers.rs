@@ -62,7 +62,7 @@ async fn an_oversized_page_is_permanent() {
     let m = Mock::start(|_| ok(&huge(Answer::Page.limit() + 1))).await;
     let e = lb(&m.base).find_msid("u", UnixMs(1_700_000_000_000), "A", "T").await.unwrap_err();
     assert_eq!(e.class, RetryClass::Permanent, "{e}");
-    let e = lastfm(&m).recent_tracks_page("u", 1, None, None).await.unwrap_err();
+    let e = lastfm(&m).top_tags("Artist", None).await.unwrap_err();
     assert_eq!(e.class, RetryClass::Permanent, "{e}");
 }
 

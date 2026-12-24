@@ -167,7 +167,7 @@ mod tests {
 
     fn status(state: ImportState, reports: Vec<ImportFileReport>) -> ImportStatus {
         ImportStatus {
-            id: chorus_domain::id::ImportJobUid::new_v7(),
+            id: chorus_domain::id::ImportJobUid::from_u128(1),
             format: ImportFormat::Spotify,
             state,
             files: u32::try_from(reports.len()).unwrap(),
