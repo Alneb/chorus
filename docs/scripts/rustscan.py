@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
@@ -67,6 +68,12 @@ def module_of(path: Path) -> str:
     return path.parent.name if path.stem in ("mod", "lib", "main") else path.stem
 
 
+# Where a comment, a string or a char may start; all else is copied as it is.
+OPENS = re.compile(r"[/\"']|b?r#*\"")
+RAW_RE = re.compile(r'b?r(#*)"')
+CHAR_RE = re.compile(r"'(?:\\.|\\u\{[0-9a-fA-F]+\}|[^'\\])'")
+
+
 def code_only(line: str, state: dict) -> str:
     """The line with string/char literals blanked and comments removed, so braces count true.
     `state["block"]` carries an open `/* */` across lines, `state["raw"]` an open string."""
@@ -88,6 +95,13 @@ def code_only(line: str, state: dict) -> str:
             state["raw"] = None
             out.append('""')
             continue
+        found = OPENS.search(line, i)
+        if found is None:
+            out.append(line[i:])
+            break
+        if found.start() > i:
+            out.append(line[i:found.start()])
+            i = found.start()
         c = line[i]
         if line.startswith("//", i):
             break
@@ -95,7 +109,7 @@ def code_only(line: str, state: dict) -> str:
             state["block"] = True
             i += 2
             continue
-        m = re.match(r'b?r(#*)"', line[i:])
+        m = RAW_RE.match(line, i)
         if m and (i == 0 or not (line[i - 1].isalnum() or line[i - 1] == "_")):
             state["raw"] = '"' + m.group(1)
             i += len(m.group(0))
@@ -111,7 +125,7 @@ def code_only(line: str, state: dict) -> str:
             i = j + 1
             continue
         if c == "'":
-            m = re.match(r"'(?:\\.|\\u\{[0-9a-fA-F]+\}|[^'\\])'", line[i:])
+            m = CHAR_RE.match(line, i)
             if m:  # a char literal; otherwise a lifetime
                 out.append("' '")
                 i += len(m.group(0))
@@ -123,8 +137,12 @@ def code_only(line: str, state: dict) -> str:
 
 def scan_file(path: Path) -> FileScan:
     """Every fn with its owner, exact body and line span, plus the file's declared items.
-    `#[cfg(test)]` modules (and everything under `tests/`) are marked as tests."""
-    text = path.read_text()
+    `#[cfg(test)]` modules (and everything under `tests/`) are marked as tests. Read once a run: don't change it."""
+    return scan_text(path, path.read_text())
+
+
+@lru_cache(maxsize=None)
+def scan_text(path: Path, text: str) -> FileScan:
     raw = text.splitlines()
     # a file outside the repo (the self-tests' samples, in a fresh clone with no target/) is not a test file
     rel = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else path.name
