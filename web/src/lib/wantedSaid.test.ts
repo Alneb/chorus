@@ -10,5 +10,5 @@ void test("a wanted album says what is left to get", () => {
   assert.equal(saidOf({ ...a, date: "2028" }, today), "");
   assert.equal(saidOf({ ...a, have: 9, songs: 12 }, today), "9 of 12 songs here");
   assert.equal(saidOf({ ...a, have: 12, songs: 12, better: true }, today), "In better quality");
-  assert.equal(saidOf({ ...a, have: 12, songs: 12, got: true }, today), "Here now");
+  assert.equal(saidOf({ ...a, have: 12, songs: 12, got: true }, today), "", "it stands under Here now");
 });

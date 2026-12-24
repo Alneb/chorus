@@ -127,7 +127,7 @@ fn album(shelf: &Shelf, a: WantedAlbumDto, today: &str) -> WantedAlbum {
 /// The web's `wantedSaid.ts` says the same.
 fn says(a: &WantedAlbumDto, today: &str) -> String {
     match (&a.date, a.songs) {
-        _ if a.got => "Here now".to_owned(),
+        _ if a.got => String::new(),
         _ if a.better => "In better quality".to_owned(),
         (_, Some(all)) if a.have > 0 => format!("{} of {all} songs here", a.have),
         (_, None) if a.have > 0 => format!("{} here", a.have),
@@ -166,6 +166,6 @@ mod tests {
         assert_eq!(said(json!({"date": "2027-01-08"})).says, "Out on 2027-01-08");
         assert_eq!(said(json!({"have": 9, "songs": 12})).says, "9 of 12 songs here");
         assert_eq!(said(json!({"have": 12, "songs": 12, "better": true})).says, "In better quality");
-        assert_eq!(said(json!({"have": 12, "songs": 12, "got": true})).says, "Here now");
+        assert_eq!(said(json!({"have": 12, "songs": 12, "got": true})).says, "", "it stands under Here now");
     }
 }

@@ -209,7 +209,7 @@ impl Store {
         let albums: Vec<i64> = album_of.iter().map(|(_, album)| *album).collect();
         let mut best: HashMap<i64, Edition> = HashMap::new();
         let rank = |e: &Edition| (e.have, Reverse(e.holes.len()), e.lossless, Reverse(e.id));
-        for one in self.editions(Some(&albums), 1).await? {
+        for one in self.filed_editions(Some(&albums), 1).await? {
             if best.get(&one.album).is_none_or(|b| rank(&one) > rank(b)) {
                 best.insert(one.album, one);
             }

@@ -97,7 +97,7 @@ fn edition(of: &Printed, songs: &[Printed], list: &[ListedSong]) -> Edition {
 
 impl Store {
     /// Every edition here with at least `fewest` files, and what it lacks: of all albums, or of these only.
-    pub(crate) async fn editions(&self, albums: Option<&[i64]>, fewest: usize) -> Result<Vec<Edition>> {
+    pub(crate) async fn filed_editions(&self, albums: Option<&[i64]>, fewest: usize) -> Result<Vec<Edition>> {
         let of = if albums.is_some() { "AND r.release_group_id IN (SELECT value FROM json_each(?1))" } else { "" };
         let sql = format!(
             "SELECT r.id AS release, r.release_group_id AS album, m.position AS disc, t.position AS number, t.title,
@@ -138,7 +138,7 @@ impl Store {
     /// editions the one that lacks least; none when one is whole.
     pub async fn holed_albums(&self) -> Result<Vec<HoledAlbum>> {
         let mut best: HashMap<i64, Edition> = HashMap::new();
-        for one in self.editions(None, FEWEST).await? {
+        for one in self.filed_editions(None, FEWEST).await? {
             if best.get(&one.album).is_none_or(|b| one.holes.len() < b.holes.len()) {
                 best.insert(one.album, one);
             }
