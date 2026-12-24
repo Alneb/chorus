@@ -225,7 +225,7 @@ impl Store {
         .transpose()
     }
 
-    /// A release group, named and dated by its default release.
+    /// A release group, named and dated by its default release, or its first until one is chosen.
     async fn group_side(&self, id: i64) -> Result<Option<SideFacts>> {
         let r = sqlx::query!(
             r#"SELECT g.uuid AS "uuid!: String", a.text AS "title!: String", rel.date_year AS "year?: i64",
@@ -234,7 +234,8 @@ impl Store {
                       (SELECT COUNT(*) FROM track t JOIN release r2 ON r2.id = t.release_id
                          WHERE r2.release_group_id = g.id) AS "tracks!: i64",
                       g.mbid AS "mbid?: String"
-               FROM release_group g JOIN release rel ON rel.id = g.default_release_id
+               FROM release_group g JOIN release rel ON rel.id = COALESCE(g.default_release_id,
+                      (SELECT MIN(x.id) FROM release x WHERE x.release_group_id = g.id))
                JOIN release_alias a ON a.release_id = rel.id AND a.is_primary = 1
                WHERE g.id = ?"#,
             id

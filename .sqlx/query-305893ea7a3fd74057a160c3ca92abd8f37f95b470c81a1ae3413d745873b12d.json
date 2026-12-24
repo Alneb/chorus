@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT g.uuid AS \"uuid!: String\", a.text AS \"title!: String\", rel.date_year AS \"year?: i64\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)\n                         FROM artist_credit_part c WHERE c.credit_id = g.credit_id) AS \"artist?: String\",\n                      (SELECT COUNT(*) FROM track t JOIN release r2 ON r2.id = t.release_id\n                         WHERE r2.release_group_id = g.id) AS \"tracks!: i64\",\n                      g.mbid AS \"mbid?: String\"\n               FROM release_group g JOIN release rel ON rel.id = g.default_release_id\n               JOIN release_alias a ON a.release_id = rel.id AND a.is_primary = 1\n               WHERE g.id = ?",
+  "query": "SELECT g.uuid AS \"uuid!: String\", a.text AS \"title!: String\", rel.date_year AS \"year?: i64\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)\n                         FROM artist_credit_part c WHERE c.credit_id = g.credit_id) AS \"artist?: String\",\n                      (SELECT COUNT(*) FROM track t JOIN release r2 ON r2.id = t.release_id\n                         WHERE r2.release_group_id = g.id) AS \"tracks!: i64\",\n                      g.mbid AS \"mbid?: String\"\n               FROM release_group g JOIN release rel ON rel.id = COALESCE(g.default_release_id,\n                      (SELECT MIN(x.id) FROM release x WHERE x.release_group_id = g.id))\n               JOIN release_alias a ON a.release_id = rel.id AND a.is_primary = 1\n               WHERE g.id = ?",
   "describe": {
     "columns": [
       {
@@ -72,5 +72,5 @@
       true
     ]
   },
-  "hash": "fb8a8af524db1712248e9d4c466c81e8b049cca761efd8f48c2f8e1fee63178d"
+  "hash": "305893ea7a3fd74057a160c3ca92abd8f37f95b470c81a1ae3413d745873b12d"
 }
