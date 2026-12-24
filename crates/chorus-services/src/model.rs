@@ -50,6 +50,8 @@ pub use chorus_store::{
     MbCached, NewAccount, PlayedOf, Recap, RecapQuery, Relinked, SinkSummary, StatsQuery, StatsStep, StoredLike,
     StoredListen,
 };
+// how listens lie over a time
+pub use chorus_store::{ArtistInStep, GenreAtHour, HourOfWeek, ListenStep};
 // what a radio learned
 pub use chorus_store::HiddenThing;
 // queue and sync

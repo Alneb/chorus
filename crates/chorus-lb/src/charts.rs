@@ -1,20 +1,21 @@
 //! ListenBrainz's statistics (`/1/stats/user/{user}/…`) of the caller's own listens: most played
-//! artists, releases and recordings, and how many listens at each time. The counting is the native
+//! artists, releases, albums and recordings, and how many listens at each time. The counting is the native
 //! API's (`/api/listens/…`): only listens linked to a song have an artist or an album to count for.
 //!
 //! LB counts in batches and answers 204 until it has; chorus counts when asked, so a time without
 //! listens is a 200 with empty lists (some clients read a body whatever the status is).
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use chorus_domain::id::UserId;
+use chorus_domain::id::{ReleaseGroupId, UserId};
 use chorus_domain::time::UnixMs;
 use chorus_services::error::ServiceError;
-use chorus_services::model::{HeardOrder, HeardQuery, StatsQuery};
+use chorus_services::model::{AlbumIds, AlbumRow, ArtistRow, Heard, HeardOrder, HeardQuery, StatsQuery, TrackRow};
 use chorus_services::scrobble::now;
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate};
 use serde::Deserialize;
@@ -28,13 +29,14 @@ pub(crate) fn router() -> Router<Arc<LbState>> {
     Router::new()
         .route("/1/stats/user/{user}/artists", get(artists))
         .route("/1/stats/user/{user}/releases", get(releases))
+        .route("/1/stats/user/{user}/release-groups", get(release_groups))
         .route("/1/stats/user/{user}/recordings", get(recordings))
         .route("/1/stats/user/{user}/listening-activity", get(listening_activity))
 }
 
 /// LB's `ALLOWED_STATISTICS_RANGE`. One without `this_` is the last complete one, in UTC as LB's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Range {
+pub(crate) enum Range {
     ThisWeek,
     ThisMonth,
     ThisYear,
@@ -62,7 +64,7 @@ enum Bar {
 }
 
 impl Range {
-    fn parse(s: Option<&str>) -> Result<Self, LbError> {
+    pub(crate) fn parse(s: Option<&str>) -> Result<Self, LbError> {
         Ok(match s.unwrap_or("all_time") {
             "this_week" => Self::ThisWeek,
             "this_month" => Self::ThisMonth,
@@ -77,7 +79,7 @@ impl Range {
         })
     }
 
-    const fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::ThisWeek => "this_week",
             Self::ThisMonth => "this_month",
@@ -126,12 +128,12 @@ impl Range {
 }
 
 /// Midnight in UTC.
-fn midnight(day: NaiveDate) -> UnixMs {
+pub(crate) fn midnight(day: NaiveDate) -> UnixMs {
     UnixMs(day.and_time(chrono::NaiveTime::MIN).and_utc().timestamp_millis())
 }
 
 /// The first and the last moment that count of a range.
-fn times(range: Range, now: UnixMs) -> Result<(UnixMs, UnixMs), LbError> {
+pub(crate) fn times(range: Range, now: UnixMs) -> Result<(UnixMs, UnixMs), LbError> {
     let Some((span, _)) = spans(range, now)? else { return Ok((UnixMs(0), now)) };
     Ok((midnight(span.from), last_of(span, now)))
 }
@@ -145,7 +147,7 @@ fn spans(range: Range, now: UnixMs) -> Result<Option<(Span, Span)>, LbError> {
     Ok(range.spans(today))
 }
 
-fn failed(e: &ServiceError) -> LbError {
+pub(crate) fn failed(e: &ServiceError) -> LbError {
     warn!(error = %e, "reading ListenBrainz statistics failed");
     LbError::internal()
 }
@@ -224,20 +226,7 @@ async fn artists(
     let asked = Asked::read(&q)?;
     let chart = state.svc().per_user().heard_artists(d.user.id, asked.query()).await.map_err(|e| failed(&e))?;
     let page = asked.page(&chart);
-    let ids: Vec<_> = page.iter().map(|h| h.item.id).collect();
-    let known = state.svc().ids().artist_ids(&ids).await.map_err(|e| failed(&e))?;
-    let items: Vec<Value> = page
-        .iter()
-        .map(|h| {
-            let mbid = known.get(&h.item.id).map(ToString::to_string);
-            json!({
-                "artist_name": h.item.name,
-                "artist_mbid": mbid,
-                "artist_mbids": mbid.iter().collect::<Vec<_>>(),
-                "listen_count": h.plays,
-            })
-        })
-        .collect();
+    let items = artist_items(&state, page).await?;
     Ok(asked.answer(&d.user.name, ("artists", "total_artist_count"), &items, chart.len()))
 }
 
@@ -277,29 +266,91 @@ async fn recordings(
     let asked = Asked::read(&q)?;
     let chart = state.svc().per_user().heard_songs(d.user.id, asked.query()).await.map_err(|e| failed(&e))?;
     let page = asked.page(&chart);
-    let ids: Vec<_> = page.iter().map(|h| h.item.recording).collect();
-    let known = state.svc().ids().song_ids(&ids).await.map_err(|e| failed(&e))?;
-    let items: Vec<Value> = page
-        .iter()
-        .map(|h| {
-            let ids = known.get(&h.item.recording).cloned().unwrap_or_default();
-            json!({
-                "artist_name": h.item.artist,
-                "artist_mbids": ids.artists.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                "track_name": h.item.title,
-                "recording_mbid": ids.recording.map(|m| m.to_string()),
-                "release_name": h.item.album,
-                "release_mbid": ids.release(Some(&h.item.album)).map(|r| r.mbid.to_string()),
-                "listen_count": h.plays,
-            })
-        })
-        .collect();
+    let items = song_items(&state, page).await?;
     Ok(asked.answer(&d.user.name, ("recordings", "total_recording_count"), &items, chart.len()))
 }
 
+/// `chart` as LB lists artists.
+pub(crate) async fn artist_items(state: &LbState, chart: &[Heard<ArtistRow>]) -> Result<Vec<Value>, LbError> {
+    let ids: Vec<_> = chart.iter().map(|h| h.item.id).collect();
+    let known = state.svc().ids().artist_ids(&ids).await.map_err(|e| failed(&e))?;
+    let item = |h: &Heard<ArtistRow>| {
+        let mbid = known.get(&h.item.id).map(ToString::to_string);
+        json!({
+            "artist_name": h.item.name,
+            "artist_mbid": mbid,
+            "artist_mbids": mbid.iter().collect::<Vec<_>>(),
+            "listen_count": h.plays,
+        })
+    };
+    Ok(chart.iter().map(item).collect())
+}
+
+/// `chart` as LB lists recordings.
+pub(crate) async fn song_items(state: &LbState, chart: &[Heard<TrackRow>]) -> Result<Vec<Value>, LbError> {
+    let ids: Vec<_> = chart.iter().map(|h| h.item.recording).collect();
+    let known = state.svc().ids().song_ids(&ids).await.map_err(|e| failed(&e))?;
+    let item = |h: &Heard<TrackRow>| {
+        let ids = known.get(&h.item.recording).cloned().unwrap_or_default();
+        json!({
+            "artist_name": h.item.artist,
+            "artist_mbids": ids.artists.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            "track_name": h.item.title,
+            "recording_mbid": ids.recording.map(|m| m.to_string()),
+            "release_name": h.item.album,
+            "release_mbid": ids.release(Some(&h.item.album)).map(|r| r.mbid.to_string()),
+            "listen_count": h.plays,
+        })
+    };
+    Ok(chart.iter().map(item).collect())
+}
+
+/// A chart of editions as LB lists release groups: those of one album together, the most played first.
+pub(crate) async fn group_items(state: &LbState, chart: &[Heard<AlbumRow>]) -> Result<Vec<Value>, LbError> {
+    let ids: Vec<_> = chart.iter().map(|h| h.item.id).collect();
+    let known = state.svc().ids().album_ids(&ids).await.map_err(|e| failed(&e))?;
+    let mut at: HashMap<ReleaseGroupId, usize> = HashMap::new();
+    let mut groups: Vec<(&Heard<AlbumRow>, AlbumIds, u32)> = Vec::new();
+    for h in chart {
+        let Some(ids) = known.get(&h.item.id) else { continue };
+        let Some(album) = ids.album else { continue };
+        match at.get(&album).and_then(|i| groups.get_mut(*i)) {
+            Some((_, _, plays)) => *plays = plays.saturating_add(h.plays),
+            None => {
+                at.insert(album, groups.len());
+                groups.push((h, ids.clone(), h.plays));
+            }
+        }
+    }
+    groups.sort_by_key(|(_, _, plays)| std::cmp::Reverse(*plays));
+    let item = |(h, ids, plays): (&Heard<AlbumRow>, AlbumIds, u32)| {
+        json!({
+            "artist_name": h.item.artist,
+            "artist_mbids": ids.artists.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            "release_group_name": h.item.name,
+            "release_group_mbid": ids.group.map(|m| m.to_string()),
+            "listen_count": plays,
+        })
+    };
+    Ok(groups.into_iter().map(item).collect())
+}
+
+/// `GET /1/stats/user/{user}/release-groups`: albums, whatever the edition played.
+async fn release_groups(
+    State(state): State<Arc<LbState>>,
+    Own(d): Own,
+    Query(q): Query<ChartQuery>,
+) -> Result<Response, LbError> {
+    let asked = Asked::read(&q)?;
+    let editions = state.svc().per_user().heard_albums(d.user.id, asked.query()).await.map_err(|e| failed(&e))?;
+    let chart = group_items(&state, &editions).await?;
+    let of = ("release_groups", "total_release_group_count");
+    Ok(asked.answer(&d.user.name, of, asked.page(&chart), chart.len()))
+}
+
 #[derive(Debug, Deserialize)]
-struct ActivityQuery {
-    range: Option<String>,
+pub(crate) struct ActivityQuery {
+    pub(crate) range: Option<String>,
 }
 
 /// `GET /1/stats/user/{user}/listening-activity`: the time asked for and, as LB does, the one before
@@ -339,12 +390,7 @@ async fn listening_activity(
                 Bar::Month => (first.checked_add_months(Months::new(1))?, first.format("%B %Y")),
                 Bar::Year => (first.checked_add_months(Months::new(12))?, first.format("%Y")),
             };
-            Some(json!({
-                "from_ts": to_secs(midnight(first)),
-                "to_ts": to_secs(midnight(next)) - 1,
-                "time_range": name.to_string(),
-                "listen_count": listens,
-            }))
+            Some(bar_item(first, next, &name.to_string(), listens))
         })
         .collect();
     let body = json!({ "payload": {
@@ -358,8 +404,18 @@ async fn listening_activity(
     Ok(axum::Json(body).into_response())
 }
 
+/// One bar of a time, from `first` until the day before `next`.
+pub(crate) fn bar_item(first: NaiveDate, next: NaiveDate, name: &str, listens: u32) -> Value {
+    json!({
+        "from_ts": to_secs(midnight(first)),
+        "to_ts": to_secs(midnight(next)) - 1,
+        "time_range": name,
+        "listen_count": listens,
+    })
+}
+
 /// The listens of each day or month (whichever the statistics tell of so long a time), silent ones too.
-async fn told(
+pub(crate) async fn told(
     state: &LbState,
     user: UserId,
     since: Option<UnixMs>,

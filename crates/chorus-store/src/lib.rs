@@ -68,6 +68,7 @@ mod links;
 mod listed_songs;
 mod listen_lookup;
 mod listen_search;
+mod listen_shape;
 mod listen_stats;
 mod listing;
 mod lossy;
@@ -187,6 +188,7 @@ pub use library_tags::{CreditName, FileScope, IndexedFile, KnownPath, LibraryTag
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, TextProgress, UnlinkedGroup};
 pub use listen_lookup::{RetryBefore, TextToLookUp};
+pub use listen_shape::{ArtistInStep, GenreAtHour, HourOfWeek, ListenStep};
 pub use listen_stats::{ListenStats, StatsPoint, StatsQuery, StatsStep};
 pub use listing::{ListFacts, ListScope, Named, PlayCounts};
 pub use lossy::LossyAlbum;

@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Query, RawPathParams, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -85,6 +85,10 @@ impl LbError {
     }
     fn not_found(user: &str) -> Self {
         Self { status: StatusCode::NOT_FOUND, message: format!("Cannot find user: {user}") }
+    }
+    /// What was asked for isn't there.
+    pub(crate) fn none(message: impl Into<String>) -> Self {
+        Self { status: StatusCode::NOT_FOUND, message: message.into() }
     }
     pub(crate) fn internal() -> Self {
         Self { status: StatusCode::INTERNAL_SERVER_ERROR, message: "internal error; see the chorus log".into() }
@@ -337,8 +341,10 @@ impl FromRequestParts<Arc<LbState>> for Own {
     type Rejection = LbError;
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<LbState>) -> Result<Self, LbError> {
-        let named = Path::<String>::from_request_parts(parts, state).await;
-        let Path(user) = named.map_err(|_| LbError::bad("the address names no user"))?;
+        let named = RawPathParams::from_request_parts(parts, state).await;
+        let named = named.map_err(|_| LbError::bad("the address is not readable"))?;
+        let user = named.iter().find(|(name, _)| *name == "user").map(|(_, user)| user.to_owned());
+        let user = user.ok_or_else(|| LbError::bad("the address names no user"))?;
         let d = authorised(state, &parts.headers).await?;
         if d.user.name.eq_ignore_ascii_case(&user) { Ok(Self(d)) } else { Err(LbError::not_found(&user)) }
     }

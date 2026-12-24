@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
-use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseId, UserId};
+use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseGroupId, ReleaseId, UserId};
 use chorus_domain::key::NameKey;
 use chorus_domain::time::UnixMs;
 
@@ -40,6 +40,9 @@ impl SongIds {
 /// What the library knows of one album.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AlbumIds {
+    /// Its album, whatever the edition; `None` only of an album that isn't there.
+    pub album: Option<ReleaseGroupId>,
+    pub name: String,
     pub release: Option<Mbid<Release>>,
     pub group: Option<Mbid<ReleaseGroup>>,
     pub artists: Vec<Mbid<Artist>>,
@@ -58,6 +61,8 @@ struct SongLine {
 #[derive(sqlx::FromRow)]
 struct AlbumLine {
     id: i64,
+    album: i64,
+    name: String,
     release: Option<String>,
     release_group: Option<String>,
     artists: String,
@@ -108,10 +113,11 @@ impl Store {
     pub async fn album_ids(&self, albums: &[ReleaseId]) -> Result<HashMap<ReleaseId, AlbumIds>> {
         let list = id_list(&albums.iter().map(|a| a.raw()).collect::<Vec<_>>())?;
         let rows: Vec<AlbumLine> = sqlx::query_as(
-            "SELECT r.id, r.mbid AS release, g.mbid AS release_group,
+            "SELECT r.id, g.id AS album, ra.text AS name, r.mbid AS release, g.mbid AS release_group,
                     (SELECT json_group_array(a.mbid ORDER BY p.position) FROM artist_credit_part p
                      JOIN artist a ON a.id = p.artist_id WHERE p.credit_id = r.credit_id AND a.mbid IS NOT NULL) AS artists
              FROM release r JOIN release_group g ON g.id = r.release_group_id
+             JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
              WHERE r.id IN (SELECT value FROM json_each(?1))",
         )
         .bind(list)
@@ -120,6 +126,8 @@ impl Store {
         rows.into_iter()
             .map(|r| {
                 let ids = AlbumIds {
+                    album: Some(Id::from_raw(r.album)),
+                    name: r.name,
                     release: known("release", r.release)?,
                     group: known("release_group", r.release_group)?,
                     artists: all_known(&r.artists)?,
