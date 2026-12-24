@@ -10,7 +10,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
 | Ignored tests | 9 | 9 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
-| Functions over 80 lines (production code) | 15 | 15 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
+| Functions over 80 lines (production code) | 14 | 14 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 6 | 6 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 52 | 52 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
@@ -160,12 +160,11 @@ None.
 
 None.
 
-### Functions over 80 lines (production code) (15)
+### Functions over 80 lines (production code) (14)
 
 - `crates/chorus-api/src/lib.rs:176 documented (87 lines)`
-- `crates/chorus-domain/src/tags.rs:149 spec (99 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
-- `crates/chorus-server/src/main.rs:300 serve (122 lines)`
+- `crates/chorus-server/src/main.rs:305 serve (119 lines)`
 - `crates/chorus-services/src/playlist_files/import.rs:249 import_file (81 lines)`
 - `crates/chorus-services/src/scanner.rs:202 stages (81 lines)`
 - `crates/chorus-store/src/catalog.rs:994 artist_profiles (91 lines)`
@@ -432,7 +431,7 @@ None.
 - `App::run crates/chorus-tui/src/app.rs:911 (CCN 99)`
 - `Method::parse crates/chorus-subsonic/src/lib.rs:197 (CCN 58)`
 - `App::on_event crates/chorus-tui/src/app.rs:568 (CCN 56)`
-- `TagField::spec crates/chorus-domain/src/tags.rs:149 (CCN 53)`
+- `TagField::spec crates/chorus-domain/src/tags.rs:149 (CCN 46)`
 - `src::dispatch crates/chorus-subsonic/src/lib.rs:526 (CCN 44)`
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:193 (CCN 36)`
 - `matching::score crates/chorus-domain/src/matching.rs:284 (CCN 34)`

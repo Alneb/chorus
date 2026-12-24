@@ -353,13 +353,13 @@ async fn a_radio_after_a_list_or_a_song_stays_as_it_was_chosen() {
     for (source, tracks) in
         [(json!({"kind": "liked"}), &list[..]), (json!({"kind": "search", "query": "a"}), &list[..1])]
     {
-        let last = tracks.len() - 1;
-        s.edit(json!({"op": "play_context", "source": source, "tracks": tracks, "start": last, "seed": 1})).await;
+        let start = tracks.len() - 1;
+        s.edit(json!({"op": "play_context", "source": source, "tracks": tracks, "start": start, "seed": 1})).await;
         s.until("songs follow", async |s| s.queue().await.len() > 5).await;
         s.ok("PUT", "/api/radio", Some(json!({"wander": 35, "fresh": 0, "language": 30}))).await;
         let chosen = s.queue().await;
         for t in tracks {
-            assert_eq!(chosen.iter().filter(|c| *c == t).count(), usize::from(*t == tracks[last]), "{chosen:?}");
+            assert_eq!(chosen.iter().filter(|c| *c == t).count(), usize::from(*t == tracks[start]), "{chosen:?}");
         }
         s.ok("PUT", "/api/radio", Some(json!({"wander": 35, "fresh": 0, "language": 30}))).await;
         assert_eq!(s.queue().await, chosen);

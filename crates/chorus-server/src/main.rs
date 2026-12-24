@@ -266,13 +266,18 @@ fn forwarded_for(
 }
 
 /// The server's scan handle, once what a stopped server was writing into files is settled: a scan
-/// reads that log.
+/// reads that log. `scan`: the folders are read once before the server answers.
 async fn open_scans(
     store: &Store,
     ears: &chorus_services::hearing::Ears,
+    scan: bool,
 ) -> anyhow::Result<chorus_services::scans::Scans> {
     chorus_services::library_files::ops::recover(store).await.context("closing interrupted tag writes")?;
-    Ok(chorus_services::scans::Scans::with_ears(store.clone(), ears.clone()))
+    let scans = chorus_services::scans::Scans::with_ears(store.clone(), ears.clone());
+    if scan {
+        scan_dirs_and_relink(store, ears).await?;
+    }
+    Ok(scans)
 }
 
 /// With a read-only library, none of chorus's own files (`ours`) may lie inside it.
@@ -345,10 +350,7 @@ async fn serve(
     let key_file = key_path(db, server_key);
     check_read_only(store, &settings, &[db, &key_file, &cache, &art_dir, &beside_db(db, "import-spool")]).await?;
     let ears = hearing.ears(&ffmpeg);
-    let scans = open_scans(store, &ears).await?;
-    if scan {
-        scan_dirs_and_relink(store, &ears).await?;
-    }
+    let scans = open_scans(store, &ears, scan).await?;
     tracing::info!(warm_ms = store.warm().await?, "store warmed up");
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
     let (transcoder, art) = open_caches(ffmpeg.clone(), &cache, &art_dir, settings.subscribe())?;
