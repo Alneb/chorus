@@ -108,7 +108,9 @@ fn by_genres(rows: &[(i64, i64, i64)]) -> HashMap<i64, HashMap<i64, f64>> {
         let length = genres.values().map(|w| w * w).sum::<f64>().sqrt();
         // A genre everybody has says nothing.
         genres.retain(|_, w| *w > 0.0);
-        genres.values_mut().for_each(|w| *w /= length);
+        for w in genres.values_mut() {
+            *w /= length;
+        }
     }
     of
 }

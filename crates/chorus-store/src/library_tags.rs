@@ -355,8 +355,8 @@ mod tests {
         assert_eq!(all_said(ReleaseField::CatalogueNumber, &two), ["QUAY 01"]);
         let own =
             [says("one", ReleaseField::Label, "[no label]"), says("one", ReleaseField::CatalogueNumber, "[none]")];
-        assert!(all_said(ReleaseField::Label, &own).is_empty());
-        assert!(all_said(ReleaseField::CatalogueNumber, &own).is_empty());
+        assert_eq!(all_said(ReleaseField::Label, &own), [""; 0]);
+        assert_eq!(all_said(ReleaseField::CatalogueNumber, &own), [""; 0]);
         let others = [says("one", ReleaseField::Label, "Harbour"), says("two", ReleaseField::Label, "Quay Records")];
         assert_eq!(all_said(ReleaseField::Label, &others).len(), 1, "two records are not mixed");
     }

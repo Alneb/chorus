@@ -704,17 +704,22 @@ impl Running {
     }
 
     /// The planned radio with the entries its songs got, when `queue` has them: its first song and most of the others
-    /// (an app leaves out one it doesn't know yet).
+    /// (an app leaves out one it doesn't know yet), in its order: in a small library another radio's queue has many of
+    /// them too.
     fn begun(&self, queue: &Queue) -> Option<Self> {
         let entries = queue.entries();
         let mut begun = self.clone();
+        let mut from = 0;
+        let mut in_order = true;
         begun.placed.retain_mut(|p| {
-            let entry = entries.iter().find(|e| e.track == p.track);
-            p.entry = entry.map_or(EntryId::NONE, |e| e.id);
-            entry.is_some()
+            let Some(at) = entries.iter().position(|e| e.track == p.track) else { return false };
+            in_order &= at >= from;
+            from = at;
+            p.entry = entries[at].id;
+            true
         });
         let first = begun.placed.first()?.track == self.placed.first()?.track;
-        (first && begun.placed.len() * 2 > self.placed.len()).then_some(begun)
+        (first && in_order && begun.placed.len() * 2 > self.placed.len()).then_some(begun)
     }
 
     /// Take over what was looked for meanwhile ([`Radio::stock`] writes beside whoever chooses songs).
@@ -838,5 +843,34 @@ mod tests {
         let mut bare = Queue::default();
         bare.apply(QueueOp::Append { tracks: vec![TrackUid::from_u128(9)] }).unwrap();
         assert_eq!(after(&bare, bare.current(), &[]), None);
+    }
+
+    /// Seen once in the API's tests, 2026-12-24: the radio that played had most songs of the next one, which was taken
+    /// for running on that queue and was gone when its own came.
+    #[test]
+    fn a_planned_radio_is_not_the_one_that_plays_the_same_songs_in_another_order() {
+        let of = RadioOf { kind: RadioFrom::Song, item: Uuid::nil(), name: "Birch 1".to_owned() };
+        let mut planned = Running::new(of, Controls::default(), 1, UnixMs(0));
+        for n in 1..=6_u8 {
+            planned.placed.push(Placed {
+                entry: EntryId::NONE,
+                track: TrackUid::from_u128(n.into()),
+                recording: n.into(),
+                back: false,
+                why: Reason::Back { to: String::new() },
+                known: Known::New,
+            });
+        }
+        let plays = |tracks: &[u128]| {
+            let mut queue = Queue::default();
+            let tracks = tracks.iter().map(|t| TrackUid::from_u128(*t)).collect();
+            queue.apply(QueueOp::Replace { tracks, start: 0 }).unwrap();
+            planned.begun(&queue).map(|r| r.placed.len())
+        };
+        assert_eq!(plays(&[1, 2, 3, 4, 5, 6]), Some(6));
+        assert_eq!(plays(&[1, 2, 4, 5, 6]), Some(5), "an app leaves out one it doesn't know yet");
+        assert_eq!(plays(&[9, 3, 1, 5, 2, 6, 4]), None, "another radio");
+        assert_eq!(plays(&[1, 2, 3]), None, "too few of them");
+        assert_eq!(plays(&[2, 3, 4, 5, 6]), None, "it doesn't begin with its song");
     }
 }

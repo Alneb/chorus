@@ -30,7 +30,10 @@ const HERE: usize = 8;
 const SONGS_EACH: usize = 5;
 
 #[derive(Debug)]
-struct Forest;
+struct Forest {
+    /// Whether it knows a song of each, by which one the library lacks is looked for.
+    songs: bool,
+}
 
 impl MusicMap for Forest {
     fn around<'a>(&'a self, start: &'a [MapName], _most: usize) -> MapFuture<'a> {
@@ -41,7 +44,7 @@ impl MusicMap for Forest {
                 name: (*name).to_owned(),
                 genres: vec!["folk rock".to_owned()],
                 languages: vec!["en".to_owned()],
-                songs: vec![MapSong { title: format!("{name} Song") }],
+                songs: self.songs.then(|| MapSong { title: format!("{name} Song") }).into_iter().collect(),
             };
             let places = |k: &MapName| ARTISTS.iter().position(|a| a.to_lowercase() == k.key);
             let near =
@@ -65,7 +68,7 @@ struct Server {
 impl Server {
     /// The library of the first artists, and `owner`'s phone, or a guest's.
     async fn start(guest: bool) -> Self {
-        Self::with(guest, Some(Arc::new(Forest))).await
+        Self::with(guest, Some(Arc::new(Forest { songs: true }))).await
     }
 
     async fn with(guest: bool, map: Option<Arc<dyn MusicMap>>) -> Self {
@@ -339,7 +342,8 @@ async fn a_guests_radio_is_made_of_what_they_reached() {
 /// Looking at the queue again changes nothing by itself: the radio knows what it began around, and what the queue had.
 #[tokio::test]
 async fn a_radio_after_a_list_or_a_song_stays_as_it_was_chosen() {
-    let s = Server::start(false).await;
+    // New music, whenever it comes in, would change the later songs.
+    let s = Server::with(false, Some(Arc::new(Forest { songs: false }))).await;
     s.ok("PATCH", "/api/me/settings", Some(json!({"keep_playing": true}))).await;
     let titles = ["Alder 1", "Birch 1", "Cedar 1", "Dogwood 1"];
     let mut list = Vec::new();
@@ -352,7 +356,6 @@ async fn a_radio_after_a_list_or_a_song_stays_as_it_was_chosen() {
         let last = tracks.len() - 1;
         s.edit(json!({"op": "play_context", "source": source, "tracks": tracks, "start": last, "seed": 1})).await;
         s.until("songs follow", async |s| s.queue().await.len() > 5).await;
-        // New music would change the later songs.
         s.ok("PUT", "/api/radio", Some(json!({"wander": 35, "fresh": 0, "language": 30}))).await;
         let chosen = s.queue().await;
         for t in tracks {
@@ -443,14 +446,17 @@ async fn nobody_turned_away_is_looked_for() {
     let birch = s.ok("GET", &format!("/api/library/tracks/{}", s.track("Birch 1").await), None).await;
     s.ok("PUT", &format!("/api/exclusions/artist/{}", birch["artist_id"].as_str().unwrap()), None).await;
     s.play(&s.track("Alder 1").await).await;
-    let titles = async |s: &Server| -> BTreeSet<String> {
-        s.store.tracks_page(200, 0).await.unwrap().into_iter().map(|t| t.title).collect()
+    // Whether the service's song of an artist got a place here.
+    let has = async |s: &Server, artist: &str| {
+        let at = ARTISTS.iter().position(|a| *a == artist).unwrap();
+        let stream = format!("ytmusic:songsong{at:03}").parse().unwrap();
+        s.store.recording_of_stream(&stream).await.unwrap().is_some()
     };
     // The nearest of those nobody here has come first; Birch would be before them all.
-    s.until("new music is found", async |s| titles(s).await.contains("Ivy Song")).await;
+    s.until("new music is found", async |s| has(s, "Ivy").await).await;
     s.ok("PUT", "/api/radio", Some(json!({"wander": 50, "fresh": 100, "language": 0}))).await;
-    s.until("all of it", async |s| titles(s).await.contains("Nettle Song")).await;
-    assert!(!titles(&s).await.contains("Birch Song"));
+    s.until("all of it", async |s| has(s, "Nettle").await).await;
+    assert!(!has(&s, "Birch").await, "who was turned away isn't looked for");
 }
 
 /// Songs queued by themselves, with no list behind them: the radio's are in the user queue then.
