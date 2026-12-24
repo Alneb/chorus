@@ -147,7 +147,7 @@ async fn a_song_nobody_knows_is_remembered_and_never_guessed() {
     let sources = b.sources(Length::seconds(300));
     let r = sources.identify_untagged(10).await.unwrap();
     assert_eq!((r.asked, r.proposed), (1, 0), "that song is five minutes long");
-    assert!(b.open().await.is_empty());
+    assert_eq!(b.open().await.len(), 0);
     assert_eq!(sources.identify_untagged(10).await.unwrap().asked, 0, "not until it is due again");
 }
 

@@ -256,6 +256,6 @@ mod tests {
         let done = tx.decide_review(item, ReviewVerdict::Accept, user).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(done, ReviewOutcome::Written);
-        assert!(questions(&store, ReviewState::Open).await.is_empty());
+        assert_eq!(questions(&store, ReviewState::Open).await.len(), 0);
     }
 }

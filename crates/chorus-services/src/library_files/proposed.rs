@@ -82,8 +82,8 @@ pub(super) async fn accepted(
     Ok(Some(plan(shelf, user, &scopes, &Fill::Each(writes)).await?))
 }
 
-async fn song_of(store: &Store, uuid: &str) -> Result<Option<Id<Recording>>, OpError> {
-    let Ok(uid) = Uid::<Recording>::parse(uuid) else { return Ok(None) };
+async fn song_of(store: &Store, said: &str) -> Result<Option<Id<Recording>>, OpError> {
+    let Ok(uid) = Uid::<Recording>::parse(said) else { return Ok(None) };
     Ok(store.resolve_uid(uid).await?.id())
 }
 

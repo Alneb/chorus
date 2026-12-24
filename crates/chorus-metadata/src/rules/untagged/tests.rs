@@ -187,7 +187,7 @@ fn another_length_version_or_artist_is_no_answer() {
     longer.facts.length = Some(Length::millis(400_000));
     let live = record(Source::MusicBrainz, "mb", ("Cloudbusting (live)", &["Kate Bush"]), &[]);
     let cover = record(Source::MusicBrainz, "mb", ("Cloudbusting", &["Gemma Hayes"]), &[]);
-    assert!(told(&names, vec![longer, live, cover]).is_empty());
+    assert_eq!(told(&names, vec![longer, live, cover]).len(), 0);
     assert_eq!(together(&names, &[]), None);
 }
 
