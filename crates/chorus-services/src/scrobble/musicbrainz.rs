@@ -236,7 +236,10 @@ async fn link_from_hits(
 ) -> Result<bool, ScrobbleError> {
     let Some(best) = hits.first().map(|(_, s)| s.value) else { return Ok(false) };
     for (hit, s) in hits.iter().take_while(|(_, s)| best - s.value <= TIE).filter(|(_, s)| !s.another_version) {
-        if let Some(link) = library_link(store, hit, s.value, &s.why).await? {
+        // MusicBrainz's song may be the one heard, and the library's of that name another take.
+        if let Some(link) = library_link(store, hit, s.value, &s.why).await?
+            && !resolve::is_not_heard_as(store, &k.text, link.found.target).await?
+        {
             let mut tx = store.write().await?;
             tx.put_mb_match(&k.key, hit, s.value, &s.why).await?;
             let changed = tx.link_key(user, &k.key, &link).await?;

@@ -5,8 +5,8 @@
 //!   answer when it was asked.
 //! * [`Scrobbles::suspicious`]: automatic links whose text doesn't read like the recording they
 //!   point at (Alistral compares "artist title" with Sørensen–Dice and flags anything below 1; we
-//!   score with `chorus_domain::matching`, so the length counts too), worst first. One whose names are
-//!   the same once read as the stream matcher reads them ([`plainly_the_same`]) is no question. A person's
+//!   score with `chorus_domain::matching`, so the length counts too), worst first. One that
+//!   `chorus_domain::stream_match::heard` settles either way is no question. A person's
 //!   links are never listed: confirming a link (linking it manually to the same recording) is
 //!   how one is taken off the list, like Alistral's whitelist.
 //! * [`Scrobbles::link_key`] / [`Scrobbles::unlink_key`]: a person's decision, applied to every
@@ -17,19 +17,15 @@
 use chorus_domain::id::{RecordingId, UserId};
 use chorus_domain::link::TextState;
 use chorus_domain::listen::{ListenText, MessyKey};
-use chorus_domain::matching::{self, Candidate, LENGTH_GRACE_MS, Score};
-use chorus_domain::stream_match::{
-    Aliases, Offer, OfferKind, SongOrigin, Wanted, same_artist_with, same_but_for_script, same_title, score_with,
-    text_key,
-};
-use chorus_domain::title::{RecordingVersion, Title};
+use chorus_domain::matching::{self, Candidate, Score};
+use chorus_domain::stream_match::{Aliases, Heard, heard, same_artist_with};
 use chorus_store::{RecordingFacts, Relinked, ReviewLink, StoredLink, TextProgress, UnlinkedGroup};
 use tracing::info;
 
 use super::{ScrobbleError, Scrobbles, likes, resolve};
 
 /// Below this score a link is listed as possibly wrong (unless the caller asks otherwise).
-pub const SUSPICIOUS_BELOW: f64 = 0.9;
+pub const SUSPICIOUS_BELOW: f64 = resolve::SURE;
 /// Keys and likes the on-demand resolver reads at a time.
 const RESOLVE_PAGE: u32 = 10_000;
 
@@ -50,61 +46,6 @@ pub struct ResolveReport {
     pub musicbrainz: bool,
 }
 
-/// How a listen's text scores against a library recording.
-pub fn score_against(link: &ReviewLink, facts: &RecordingFacts) -> Score {
-    let c = Candidate {
-        titles: facts.names.titles.clone(),
-        artist: facts.names.artist.clone(),
-        length: facts.length,
-        releases: facts.names.releases.clone(),
-    };
-    matching::score(&link.text, &c)
-}
-
-/// Whether a text and a song of one length say the same in other words, so that nobody has to be asked:
-/// "Composer: Suite", "Tide (feat. Ana)", a remaster, the album the scrobbler named and the one the file is
-/// on. The title and the artist agree as the stream matcher reads them (`names`: what else the artist is
-/// called), and the version is the same. That two are a concert or a remix doesn't make them one concert or
-/// one remix: then the length, the album or the very title must agree too.
-fn plainly_the_same(text: &ListenText, song: &RecordingFacts, names: &Aliases) -> bool {
-    let artists = [song.names.artist.clone()];
-    let mut credits = vec![text.artist().to_owned(), song.names.artist.clone()];
-    credits.extend(text.release().into_iter().chain(song.names.releases.iter().map(String::as_str)).map(str::to_owned));
-    let near = text.duration.zip(song.length).is_some_and(|(a, b)| a.0.abs_diff(b.0) <= LENGTH_GRACE_MS);
-    let on_it = text.release().map(text_key).filter(|r| !r.is_empty());
-    let on_it = on_it.is_some_and(|ours| song.names.releases.iter().any(|r| text_key(r) == ours));
-    let version = Title::parse(text.title()).version();
-    let same_song = |title: &str| {
-        Title::parse(title).version() == version
-            && same_title(text.title(), title, &credits)
-            && (version == RecordingVersion::Original || near || on_it || text_key(title) == text_key(text.title()))
-    };
-    if same_artist_with(text.artist(), &artists, names) {
-        return song.names.titles.iter().any(|t| same_song(t));
-    }
-    // "平野" and "Hirano" can't be compared: the title, the album and the length say it.
-    let wanted = Wanted {
-        title: text.title(),
-        artist: text.artist(),
-        album: text.release(),
-        duration_ms: text.duration.map(|d| d.0),
-        origin: SongOrigin::Release,
-    };
-    song.names.titles.iter().any(|title| {
-        song.names.releases.iter().any(|album| {
-            let offer = Offer {
-                title,
-                artists: &artists,
-                album: Some(album),
-                duration_ms: song.length.map(|d| d.0),
-                version,
-                kind: OfferKind::Song,
-            };
-            same_song(title) && same_but_for_script(&wanted, &offer, &score_with(&wanted, &offer, names))
-        })
-    })
-}
-
 impl Scrobbles {
     /// `user`'s unlinked keys in `state` (`None`: all), most listened first, and how far all are.
     pub async fn unlinked(
@@ -120,37 +61,51 @@ impl Scrobbles {
 
     /// Automatic links scoring below `below`, or not accepted by the matcher at all, worst
     /// first (then most listened), at most `limit`. A clear match ([`Score::clear`]) is never asked
-    /// about (owner, 2026-12-14), nor one that only writes the same names otherwise ([`plainly_the_same`]).
+    /// about (owner, 2026-12-14), nor one the names, the album and the length settle ([`heard`]): the same song
+    /// written otherwise, or another one, whose link goes when they are next looked at
+    /// ([`resolve::drop_other_songs`]).
     pub async fn suspicious(&self, user: UserId, below: f64, limit: usize) -> Result<Vec<Suspect>, ScrobbleError> {
         let facts = self.store.facts_for_review(user).await?;
         let mut out = Vec::new();
         for link in self.store.links_for_review(user).await? {
             let Some(f) = facts.get(&link.recording) else { continue };
-            let score = score_against(&link, f);
+            let song = resolve::candidate(f);
+            let score = matching::score(&link.text, &song);
             if score.clear || (score.value >= below && score.accepted()) {
                 continue;
             }
-            if !score.another_version && self.says_the_same(&link, f).await? {
-                continue;
+            match self.judge(&link, &song).await? {
+                Heard::Same => {}
+                Heard::Another if resolve::rests_on_names(link.method) => {}
+                Heard::Another | Heard::Unsure => out.push(Suspect { link, recording: f.clone(), score }),
             }
-            out.push(Suspect { link, recording: f.clone(), score });
         }
         out.sort_by(|a, b| a.score.value.total_cmp(&b.score.value).then(b.link.listens.cmp(&a.link.listens)));
         out.truncate(limit);
         Ok(out)
     }
 
-    /// [`plainly_the_same`]; what else the artist is called is looked up only where their names differ.
-    async fn says_the_same(&self, link: &ReviewLink, song: &RecordingFacts) -> Result<bool, ScrobbleError> {
-        if plainly_the_same(&link.text, song, &Aliases::default()) {
-            return Ok(true);
-        }
-        if same_artist_with(link.text.artist(), std::slice::from_ref(&song.names.artist), &Aliases::default()) {
-            return Ok(false);
+    /// [`heard`]; what else the artist is called is looked up only where their names differ.
+    async fn judge(&self, link: &ReviewLink, song: &Candidate) -> Result<Heard, ScrobbleError> {
+        let first = heard(&link.text, song, &Aliases::default());
+        if first != Heard::Unsure
+            || same_artist_with(link.text.artist(), std::slice::from_ref(&song.artist), &Aliases::default())
+        {
+            return Ok(first);
         }
         let known = self.store.mb_cached(&link.key).await?;
         let names = self.names_for(&link.text, known.as_ref()).await?;
-        Ok(plainly_the_same(&link.text, song, &names))
+        Ok(heard(&link.text, song, &names))
+    }
+
+    /// Let go of everybody's links to another song than was heard ([`resolve::drop_other_songs`]): a new version
+    /// may judge the old ones otherwise. Returns how many went.
+    pub async fn judge_links_again(&self) -> Result<u32, ScrobbleError> {
+        let mut gone = 0;
+        for user in self.store.users_with_listens().await? {
+            gone += resolve::drop_other_songs(&self.store, user).await?;
+        }
+        Ok(gone)
     }
 
     /// The song a text means to `user`: the one their listens of it are linked to, else the one the library
@@ -234,74 +189,5 @@ impl Scrobbles {
             self.outbox_wake.notify_one();
         }
         Ok(ResolveReport { linked, musicbrainz })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use chorus_domain::id::Id;
-    use chorus_domain::stream_match::{AliasRelation, AliasSource};
-    use chorus_domain::time::DurationMs;
-    use chorus_store::RecordingNames;
-
-    use super::*;
-
-    fn text(artist: &str, title: &str, album: Option<&str>, secs: u64) -> ListenText {
-        let mut t = ListenText::new(artist, title, album).unwrap();
-        t.duration = Some(DurationMs(secs * 1000));
-        t
-    }
-
-    fn song(artist: &str, title: &str, album: &str, secs: u64) -> RecordingFacts {
-        let names = RecordingNames {
-            id: Id::from_raw(1),
-            titles: vec![title.into()],
-            artist: artist.into(),
-            releases: vec![album.into()],
-        };
-        RecordingFacts { names, length: Some(DurationMs(secs * 1000)), mbid: None }
-    }
-
-    /// Hundreds of these were asked about, "another name, another artist and another album" (owner, 2026-12-24).
-    #[test]
-    fn the_same_names_written_otherwise_are_no_question() {
-        let none = Aliases::default();
-        for (ours, theirs) in [
-            (("Ana Ruiz", "Tide"), ("Ana Ruiz feat. Leo Paz", "Tide (feat. Leo Paz)")),
-            (("Ana Ruiz", "Tide - 2011 Remaster"), ("Ana Ruiz", "Tide")),
-            (("Ivan Brahmsky", "Brahmsky: Suite No. 2"), ("Ivan Brahmsky", "Suite No. 2")),
-            (("Ana Ruiz", "Tide (Kite Remix)"), ("Ana Ruiz", "Tide - Kite Remix")),
-        ] {
-            let heard = text(ours.0, ours.1, Some("Harbour"), 200);
-            assert!(plainly_the_same(&heard, &song(theirs.0, theirs.1, "Best Of", 201), &none), "{ours:?}");
-        }
-    }
-
-    #[test]
-    fn another_song_artist_or_version_is_still_asked_about() {
-        let none = Aliases::default();
-        for (ours, theirs) in [
-            (("Ana Ruiz", "Tide"), ("Ana Ruiz", "Ebb")),
-            (("Ana Ruiz", "Tide"), ("Harbour Tapes", "Tide")),
-            (("Ana Ruiz", "Tide"), ("Ana Ruiz", "Tide (Slowed + Reverb)")),
-            (("Ana Ruiz", "Tide"), ("Ana Ruiz", "Tide (KITE flip)")),
-            // Two remixes, and nothing else says they are one.
-            (("Ana Ruiz", "Tide (Kite Remix)"), ("Ana Ruiz", "Tide (Moth Remix)")),
-        ] {
-            let heard = text(ours.0, ours.1, Some("Harbour"), 200);
-            assert!(!plainly_the_same(&heard, &song(theirs.0, theirs.1, "Best Of", 215), &none), "{ours:?}");
-        }
-    }
-
-    /// A composer in two scripts: by a name known for them, or by the album and the length.
-    #[test]
-    fn an_artist_in_another_script_is_the_same_one() {
-        let heard = text("加藤花", "Tide", Some("Harbour"), 200);
-        let of = |album: &str| song("Hana Kato", "Tide", album, 201);
-        assert!(plainly_the_same(&heard, &of("Harbour"), &Aliases::default()));
-        assert!(!plainly_the_same(&heard, &of("Best Of"), &Aliases::default()));
-        let mut names = Aliases::default();
-        names.add("加藤花", "Hana Kato", AliasRelation::Same, AliasSource::Library);
-        assert!(plainly_the_same(&heard, &of("Best Of"), &names));
     }
 }

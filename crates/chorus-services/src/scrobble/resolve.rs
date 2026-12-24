@@ -25,8 +25,8 @@ use chorus_domain::id::{Isrc, Mbid, RecordingId, UserId};
 use chorus_domain::identity::{REVIEW_LENGTH_MS, SAME_LENGTH_MS};
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{ListenText, MessyKey, normalise};
-use chorus_domain::matching::{credit_matches, credit_matches_without_guests, title_key};
-use chorus_domain::stream_match::{only_ends_alike, wanted_version};
+use chorus_domain::matching::{self, Candidate, credit_matches, credit_matches_without_guests, title_key};
+use chorus_domain::stream_match::{Aliases, Heard, heard, only_ends_alike, wanted_version};
 use chorus_domain::time::DurationMs;
 use chorus_domain::title::{RecordingVersion, Title};
 use chorus_store::{MbCached, RecordingFacts, RecordingNames, Store, StoreError};
@@ -42,7 +42,7 @@ const TEXT_CANDIDATES: u32 = 2_000;
 pub async fn find(store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
     let named = match store.agreed_song(&text.key()).await? {
         Some(agreed) => Some(agreed),
-        None => by_text(store, text).await?,
+        None => by_names(store, text).await?,
     };
     let Some(by_id) = by_id(store, text).await? else { return Ok(named) };
     if let Some(named) = named
@@ -53,6 +53,12 @@ pub async fn find(store: &Store, text: &ListenText) -> Result<Option<Link>, Scro
         return Ok(Some(link(named.found.target, named.method, why.to_owned())?));
     }
     Ok(Some(by_id))
+}
+
+/// Step 4, unless what it finds is another take than was heard (a concert for the album's, minutes longer).
+async fn by_names(store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
+    let Some(found) = by_text(store, text).await? else { return Ok(None) };
+    Ok((!is_not_heard_as(store, text, found.found.target).await?).then_some(found))
 }
 
 /// Steps 1 and 2: the submitted ids.
@@ -259,31 +265,71 @@ pub(crate) fn another_song(
         && said.iter().all(|(title, release)| wanted_version(title, *release) != version)
 }
 
-/// [`another_song`] for `text`, with what MusicBrainz said of it.
+/// At this score (and accepted) a link is not judged further.
+pub const SURE: f64 = 0.9;
+
+/// What `song` is called and how long it is, to be scored against a text.
+pub(super) fn candidate(song: &RecordingFacts) -> Candidate {
+    Candidate {
+        titles: song.names.titles.clone(),
+        artist: song.names.artist.clone(),
+        length: song.length,
+        releases: song.names.releases.clone(),
+    }
+}
+
+/// Whether the names, the album and the length say that `song` is not what was heard ([`heard`]).
+pub(super) fn is_not_heard(text: &ListenText, song: &RecordingFacts) -> bool {
+    let song = candidate(song);
+    let score = matching::score(text, &song);
+    let sure = score.clear || (score.value >= SURE && score.accepted());
+    !sure && heard(text, &song, &Aliases::default()) == Heard::Another
+}
+
+/// Whether a link found this way rests on names and may be let go for them. An id is somebody's word for it.
+pub(super) const fn rests_on_names(method: LinkMethod) -> bool {
+    matches!(method, LinkMethod::Provider | LinkMethod::LibraryText | LinkMethod::MusicBrainz)
+}
+
+/// [`is_not_heard`] for a song of the library.
+pub(super) async fn is_not_heard_as(store: &Store, text: &ListenText, song: RecordingId) -> Result<bool, StoreError> {
+    Ok(store.recording_facts(song).await?.is_some_and(|song| is_not_heard(text, &song)))
+}
+
+/// Whether a provider's row that got its place as `song` is not what `text` says was heard: [`is_not_heard`], or
+/// [`another_song`] with what MusicBrainz said of it.
+fn is_another(text: &ListenText, known: Option<&MbCached>, song: &RecordingFacts) -> bool {
+    let mut said = vec![(text.title(), text.release())];
+    if let Some(MbCached::Matched { hit, .. }) = known {
+        said.push((hit.title.as_str(), None));
+    }
+    is_not_heard(text, song) || another_song(&said, text.artist(), text.duration, song)
+}
+
+/// [`is_another`] for a song of the library.
 pub(crate) async fn is_another_song(
     store: &Store,
     text: &ListenText,
     known: Option<&MbCached>,
     song: RecordingId,
 ) -> Result<bool, StoreError> {
-    let Some(song) = store.recording_facts(song).await? else { return Ok(false) };
-    let mut said = vec![(text.title(), text.release())];
-    if let Some(MbCached::Matched { hit, .. }) = known {
-        said.push((hit.title.as_str(), None));
-    }
-    Ok(another_song(&said, text.artist(), text.duration, &song))
+    Ok(store.recording_facts(song).await?.is_some_and(|song| is_another(text, known, &song)))
 }
 
-/// Look again at the songs `user`'s texts were found as at the providers: one that is another song or
-/// version ([`another_song`]) is let go, and the text looked up anew. Returns how many were.
+/// Look again at the links of `user`'s that rest on names: one to another song or another take is let go, and
+/// the text looked up anew. The same rules stand before every new link, so it doesn't come back. Returns how
+/// many were.
 pub async fn drop_other_songs(store: &Store, user: UserId) -> Result<u32, ScrobbleError> {
+    let songs = store.facts_for_review(user).await?;
     let mut dropped = 0;
-    for l in store.links_for_review(user).await? {
-        if l.method != LinkMethod::Provider {
-            continue;
-        }
-        let known = store.mb_cached(&l.key).await?;
-        if !is_another_song(store, &l.text, known.as_ref(), l.recording).await? {
+    for l in store.links_for_review(user).await?.iter().filter(|l| rests_on_names(l.method)) {
+        let Some(song) = songs.get(&l.recording) else { continue };
+        let another = if l.method == LinkMethod::Provider {
+            is_another(&l.text, store.mb_cached(&l.key).await?.as_ref(), song)
+        } else {
+            is_not_heard(&l.text, song)
+        };
+        if !another {
             continue;
         }
         let mut tx = store.write().await?;

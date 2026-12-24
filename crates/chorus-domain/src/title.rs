@@ -19,6 +19,8 @@
 //! - Classification works on folded words (accents and case dropped), in the languages of
 //!   [`crate::words`].
 
+use std::collections::BTreeSet;
+
 use crate::key::NameKey;
 use crate::matching::fold;
 use crate::words::{Says, Text};
@@ -70,6 +72,8 @@ pub enum Decoration {
 pub struct Title {
     core: String,
     decorations: Vec<Decoration>,
+    /// The text of each, as printed.
+    printed: Vec<String>,
     /// An edition word beside a version's: "(2004 Remix / Expanded Edition)".
     edition: bool,
     /// Whom it says plays along, as printed: "Ana Belén & Víctor" of "(feat. Ana Belén & Víctor)".
@@ -82,6 +86,7 @@ impl Title {
     pub fn parse(s: &str) -> Self {
         let mut core = s.trim().to_owned();
         let mut decorations = Vec::new();
+        let mut printed = Vec::new();
         let mut edition = false;
         let mut guests = String::new();
         while let Some((rest, d)) = strip_one(&core) {
@@ -91,9 +96,11 @@ impl Title {
                 guests_named(off).clone_into(&mut guests);
             }
             decorations.push(d);
+            printed.push(off.to_owned());
             core = rest;
         }
         decorations.reverse();
+        printed.reverse();
         let mut bare = None;
         if let Some(inner) = unposted(&core).map(|text| Self::parse(&text)) {
             // "Song (Live) (Official Video)" is still another take than "Song".
@@ -104,7 +111,7 @@ impl Title {
                 bare = Some(inner.core);
             }
         }
-        Self { core, decorations, edition, guests, bare }
+        Self { core, decorations, printed, edition, guests, bare }
     }
 
     /// The title without its recognised decorations, as printed.
@@ -169,6 +176,24 @@ impl Title {
                 _ => None,
             })
             .unwrap_or(RecordingVersion::Original)
+    }
+
+    /// The words that tell its take from others: "kite" of "(Kite Remix)", "lake" and "hall" of "(Live at Lake
+    /// Hall)". Not those that say what kind of take it is.
+    pub(crate) fn take_words(&self) -> BTreeSet<String> {
+        let of_take = |d: &Decoration| matches!(d, Decoration::Version(_) | Decoration::Edition);
+        let said = self.decorations.iter().zip(&self.printed).filter(|(d, _)| of_take(d));
+        said.flat_map(|(_, text)| Text::of(text).telling()).collect()
+    }
+
+    /// Whether one is "2011 Mix" and the other that year's remaster: one thing under two names.
+    pub(crate) fn is_the_remaster_of(&self, other: &Self) -> bool {
+        let mixed = |t: &Self| t.printed.iter().find_map(|text| Text::of(text).year_of_mix());
+        let remastered = |t: &Self, year: &str| {
+            let mut marks = t.decorations.iter().zip(&t.printed).filter(|(d, _)| **d == Decoration::Remaster);
+            marks.any(|(_, text)| Text::of(text).words().contains(&year))
+        };
+        mixed(self).is_some_and(|y| remastered(other, &y)) || mixed(other).is_some_and(|y| remastered(self, &y))
     }
 
     /// An album title marked as another edition of the same album: an edition or remaster word.
@@ -305,7 +330,8 @@ pub fn mentions_live(s: &str) -> bool {
         || k.contains(" live at ")
         || k.contains(" live in ")
         || Text::of(s).has_live_phrase()
-        || k.ends_with(" live ")
+        // "How We Want to Live?" is a sentence.
+        || (k.ends_with(" live ") && !k.ends_with(" to live "))
 }
 
 /// "2012-08-24: …", with whichever dash.
@@ -663,7 +689,7 @@ mod tests {
         ] {
             assert!(names_compilation(t) && !mentions_live(t), "{t}");
         }
-        for t in ["Live Wire", "Hitsville", "In the Court of the Crimson King", "Alive"] {
+        for t in ["Live Wire", "How Do You Want to Live?", "Hitsville", "In the Court of the Crimson King", "Alive"] {
             assert!(!mentions_live(t) && !names_compilation(t), "{t}");
         }
     }
