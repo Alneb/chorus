@@ -89,12 +89,13 @@ fn taste_at(r: &sqlx::sqlite::SqliteRow, at: usize, binds: TasteBinds) -> Result
     Ok((taste, r.try_get(at + 5)?))
 }
 
-/// What a person heard of a song: the part of its [`Taste`] that no app can tell by itself.
+/// What a person heard and skipped of a song: the part of its [`Taste`] that no app can tell by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SongHistory {
     pub song: RecordingUid,
     pub plays: u32,
-    pub last: UnixMs,
+    /// `None`: only ever skipped.
+    pub last: Option<UnixMs>,
     /// [`Taste::fond`], now.
     pub fond: u32,
     /// [`Taste::skips`].
@@ -173,22 +174,24 @@ impl Store {
         self.songs_to_pick(user, Years::default(), None, Some(&ids)).await
     }
 
-    /// Every song `user` heard: for an app to sort and to shuffle by.
+    /// Every song `user` heard, or skipped early of late: for an app to sort and to shuffle by.
     pub async fn plays_by_song(&self, user: Id<User>) -> Result<Vec<SongHistory>> {
         let binds = TasteBinds::at(crate::now());
-        let rows: Vec<(String, i64, i64, i64, i64)> = sqlx::query_as(
+        let rows: Vec<(String, i64, Option<i64>, i64, i64)> = sqlx::query_as(
             "WITH keyed AS MATERIALIZED (
                  SELECT messy_key, count(*) AS plays, max(listened_at) AS last,
                         sum(?4 >> min(30, max(0, ?5 - listened_at) / ?6)) AS fond
                  FROM listen WHERE user_id = ?1 GROUP BY messy_key),
+               heard AS MATERIALIZED (
+                 SELECT k.recording_id, sum(l.plays) AS plays, max(l.last) AS last, sum(l.fond) AS fond
+                 FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key GROUP BY k.recording_id),
                skipped AS MATERIALIZED (
                  SELECT recording_id, count(*) AS n FROM play
                  WHERE user_id = ?1 AND started_at >= ?2 AND ended = 'skipped' AND heard_ms < ?3 GROUP BY recording_id)
-             SELECT c.uuid, sum(l.plays), max(l.last), sum(l.fond), ifnull(s.n, 0)
-             FROM keyed l JOIN listen_link k ON k.user_id = ?1 AND k.messy_key = l.messy_key
-             JOIN recording c ON c.id = k.recording_id AND c.hidden = 0
-             LEFT JOIN skipped s ON s.recording_id = c.id
-             GROUP BY c.id",
+             SELECT c.uuid, ifnull(h.plays, 0), h.last, ifnull(h.fond, 0), ifnull(s.n, 0)
+             FROM (SELECT recording_id FROM heard UNION SELECT recording_id FROM skipped) any
+             JOIN recording c ON c.id = any.recording_id AND c.hidden = 0
+             LEFT JOIN heard h ON h.recording_id = c.id LEFT JOIN skipped s ON s.recording_id = c.id",
         )
         .bind(user.raw())
         .bind(binds.window_start)
@@ -205,7 +208,7 @@ impl Store {
                 Ok(SongHistory {
                     song,
                     plays: count(plays),
-                    last: UnixMs(last),
+                    last: last.map(UnixMs),
                     fond: count(fond),
                     skips: count(skips),
                 })

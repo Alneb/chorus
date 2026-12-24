@@ -308,7 +308,6 @@ meanwhile.
 ## Limitations
 
 - A shuffle made offline knows what was heard up to when the app last asked, twelve hours before its last sync at most.
-  Skips of a song that was never heard to the end it doesn't know [G-152].
 - The songs of the whole library are dealt by the server. A phone that loses it in the middle of a shuffle has the songs
   in its queue, 300 at most.
 - A shuffle of one genre holds 10,000 songs at most.

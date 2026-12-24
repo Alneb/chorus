@@ -34978,7 +34978,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/UnixMs",
-                "description": "When last. Absent from servers before 0.0.23."
+                "description": "When last. Absent for a song that was only skipped, and from servers before 0.0.23."
               },
               {
                 "type": "null"

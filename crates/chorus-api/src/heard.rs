@@ -180,7 +180,7 @@ pub async fn play_counts(
     let told = rows.into_iter().map(|h| SongPlays {
         recording: h.song,
         plays: h.plays,
-        last_at: Some(h.last),
+        last_at: h.last,
         lately: h.fond,
         skips: h.skips,
     });

@@ -297,7 +297,7 @@ pub struct PlayedOut {
 pub struct SongPlays {
     pub recording: RecordingUid,
     pub plays: u32,
-    /// When last. Absent from servers before 0.0.23.
+    /// When last. Absent for a song that was only skipped, and from servers before 0.0.23.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_at: Option<UnixMs>,
     /// The plays, each counting half as much after 120 days, in parts of 1024: how much it is heard of late.

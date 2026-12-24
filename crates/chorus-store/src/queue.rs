@@ -360,9 +360,10 @@ pub(crate) mod tests {
 
         // An app is told the same, to shuffle without the server.
         let told = store.plays_by_song(user).await.unwrap();
-        assert_eq!(told.len(), 1, "only what was listened to: {told:?}");
-        let h = told[0];
-        assert_eq!((h.plays, h.last, h.fond, h.skips), (tb.heard, UnixMs(now - 60_000), tb.fond, tb.skips));
+        assert_eq!(told.len(), 2, "what was listened to, and what was only skipped: {told:?}");
+        let [h, skipped] = [1, 0].map(|plays| *told.iter().find(|h| h.plays == plays).unwrap());
+        assert_eq!((h.last, h.fond, h.skips), (Some(UnixMs(now - 60_000)), tb.fond, tb.skips));
+        assert_eq!((skipped.last, skipped.fond, skipped.skips), (None, 0, ta.skips));
     }
 
     #[tokio::test]
