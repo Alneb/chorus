@@ -11,7 +11,7 @@ mod rules;
 mod views;
 
 use chorus_client_core::format::clock;
-use chorus_client_core::library::Hit;
+use chorus_client_core::library::{Hit, Track};
 use chorus_client_core::player::Transport;
 use chorus_client_core::session::SyncStatus;
 use chorus_domain::queue::Repeat;
@@ -303,10 +303,15 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let [l2, c2, r2] =
         Layout::horizontal([Constraint::Length(side), Constraint::Min(10), Constraint::Length(side)]).areas(bottom);
     let track = app.current_track().and_then(|t| app.track(t)).cloned();
-    let transport = app.snapshot.transport;
-    // Left: title, then credit · album (and where it plays, when not here). On Now playing,
-    // where the view names the track, the bar says where in the queue it is instead.
-    let (title, sub) = match &track {
+    draw_playing(f, app, theme, track.as_ref(), [l1, l2]);
+    draw_transport(f, app, theme, track.as_ref(), [c1, c2]);
+    draw_modes(f, app, theme, [r1, r2]);
+}
+
+/// The bar's left: title, then credit · album (and where it plays, when not here). On Now playing,
+/// where the view names the track, the bar says where in the queue it is instead.
+fn draw_playing(f: &mut Frame, app: &mut App, theme: Theme, track: Option<&Track>, [l1, l2]: [Rect; 2]) {
+    let (title, sub) = match track {
         Some(_) if app.view == View::Now => queue_place(app),
         Some(t) => (t.title.clone(), format!("{} · {}", t.credit, t.album_title)),
         None if app.snapshot.queue.entries().is_empty() => ("nothing queued".to_owned(), String::new()),
@@ -324,7 +329,7 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let w = usize::from(l1.width.saturating_sub(3));
     f.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled(format!("{} ", state_icon(transport)), theme.accent()),
+            Span::styled(format!("{} ", state_icon(app.snapshot.transport)), theme.accent()),
             Span::styled(truncate(&title, w), if track.is_some() { bold() } else { dim() }),
         ])),
         l1,
@@ -334,9 +339,11 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         Rect { x: l2.x + 2, width: l2.width.saturating_sub(2), ..l2 },
     );
     app.hits.push(Rect { height: 2, ..l1 }, Target::NowPlaying);
+}
 
-    // Centre: 1:23 ━━━━◉┈┈┈┈ 4:56, the bar a tap/drag target of its own.
-    let total = track.as_ref().and_then(|t| t.duration_ms);
+/// The bar's middle: 1:23 ━━━━◉┈┈┈┈ 4:56, the line a tap/drag target of its own, and the buttons under it.
+fn draw_transport(f: &mut Frame, app: &mut App, theme: Theme, track: Option<&Track>, [c1, c2]: [Rect; 2]) {
+    let total = track.and_then(|t| t.duration_ms);
     let pos = match (app.scrub, total) {
         // While scrubbing, show where the finger is.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss)]
@@ -357,8 +364,8 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     if track.is_some() {
         app.hits.push(bar, Target::Seek);
     }
-    // Buttons under the bar: each 5 cells wide, a full row high.
-    let play = if transport == Transport::Playing { "⏸" } else { "▶" };
+    // The buttons: each 5 cells wide, a full row high.
+    let play = if app.snapshot.transport == Transport::Playing { "⏸" } else { "▶" };
     let buttons = [("⏮", Action::Previous), (play, Action::TogglePlay), ("⏭", Action::Next)];
     let bw = 5;
     let bx = c2.x + c2.width.saturating_sub(bw * 3 + 2) / 2;
@@ -368,8 +375,10 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         f.render_widget(Paragraph::new(Span::styled(glyph, style)).centered(), r);
         app.hits.push(r, Target::Button(action));
     }
+}
 
-    // Right: volume (wheel-able) above, − + and repeat below.
+/// The bar's right: volume (wheel-able) above, − + and repeat below.
+fn draw_modes(f: &mut Frame, app: &mut App, theme: Theme, [r1, r2]: [Rect; 2]) {
     let vol = format!("vol {}%", app.volume());
     let vw = u16::try_from(vol.len()).unwrap_or(8);
     let vr = Rect { x: r1.right().saturating_sub(vw), width: vw.min(r1.width), ..r1 };

@@ -10,7 +10,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
 | Ignored tests | 9 | 9 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
-| Functions over 80 lines (production code) | 13 | 13 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
+| Functions over 80 lines (production code) | 11 | 11 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 4 | 4 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 52 | 52 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 12 | 12 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each ; the target is one binary per crate |
@@ -20,7 +20,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Copied blocks in production code (jscpd clones) | 45 | 45 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/reports/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 0 | 0 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 10 | 10 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
-| Functions with cyclomatic complexity over 15 | 44 | 44 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
+| Functions with cyclomatic complexity over 15 | 43 | 43 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
 | Tables and columns the code doesn't use | 14 | 14 | kept ready for a later feature (each with its gap); they can be wrong without anybody noticing (docs/scripts/drift.py) |
 | API operations no test reaches with a good answer | 0 | 0 | a route that can break without a test failing (docs/scripts/drift.py) |
 
@@ -107,7 +107,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-store/src/sink.rs:603 clippy::expect_used, clippy::missing_panics_doc`
 - `crates/chorus-tui/src/app.rs:835 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
 - `crates/chorus-tui/src/art.rs:269 deprecated`
-- `crates/chorus-tui/src/ui/mod.rs:342 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
+- `crates/chorus-tui/src/ui/mod.rs:349 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
 - `crates/chorus-wire/src/accounts.rs:93 clippy::struct_excessive_bools, reason = "four independent facts of an account, as the API names them"`
 - `crates/chorus-wire/src/catalog.rs:256 clippy::struct_excessive_bools, reason = "four independent facts of a copy, as the API names them"`
 - `crates/chorus-api/tests/it/common/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
@@ -160,7 +160,7 @@ None.
 
 None.
 
-### Functions over 80 lines (production code) (13)
+### Functions over 80 lines (production code) (11)
 
 - `crates/chorus-api/src/lib.rs:176 documented (87 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (84 lines)`
@@ -170,11 +170,9 @@ None.
 - `crates/chorus-store/src/review.rs:106 decide_review (81 lines)`
 - `crates/chorus-store/src/scrobble.rs:585 append_play_events (101 lines)`
 - `crates/chorus-store/src/scrobble.rs:782 insert_listen (83 lines)`
-- `crates/chorus-store/src/search.rs:147 search_library (99 lines)`
 - `crates/chorus-subsonic/src/lib.rs:526 dispatch (90 lines)`
 - `crates/chorus-tui/src/action.rs:245 group_of (100 lines)`
 - `crates/chorus-tui/src/app.rs:911 run (102 lines)`
-- `crates/chorus-tui/src/ui/mod.rs:298 draw_player (109 lines)`
 
 ### Files over 1000 lines (4)
 
@@ -385,17 +383,17 @@ None.
 - `Weights::importance_max crates/chorus-search/src/model.rs:76`
 - `WriteTx::pending_changes crates/chorus-store/src/write.rs:95`
 
-### Functions with cyclomatic complexity over 15 (44)
+### Functions with cyclomatic complexity over 15 (43)
 
 | File | Count |
 |---|---:|
 | `App` | 5 |
-| `ui` | 3 |
 | `Key` | 2 |
 | `sync` | 2 |
 | `Edit` | 2 |
 | `Scanner` | 2 |
 | `Actor` | 2 |
+| `ui` | 2 |
 | `Queue` | 2 |
 | `Method` | 1 |
 | `TagField` | 1 |
@@ -432,7 +430,6 @@ None.
 - `release::judge_release crates/chorus-metadata/src/rules/release.rs:193 (CCN 36)`
 - `matching::score crates/chorus-domain/src/matching.rs:284 (CCN 34)`
 - `ops::library_value crates/chorus-services/src/library_files/ops.rs:157 (CCN 33)`
-- `ui::draw_player crates/chorus-tui/src/ui/mod.rs:298 (CCN 30)`
 - `App::activate crates/chorus-tui/src/app.rs:1642 (CCN 29)`
 - `Key::parse crates/chorus-tui/src/action.rs:377 (CCN 27)`
 - `MusicBrainz::send crates/chorus-metadata-sources/src/musicbrainz/mod.rs:236 (CCN 26)`
@@ -449,7 +446,7 @@ None.
 - `App::change_setting crates/chorus-tui/src/app/settings.rs:61 (CCN 20)`
 - `Change::entity crates/chorus-domain/src/change.rs:245 (CCN 19)`
 - `ui::draw_overlay crates/chorus-tui/src/ui/mod.rs:122 (CCN 19)`
-- `ui::overlay_picks crates/chorus-tui/src/ui/mod.rs:480 (CCN 19)`
+- `ui::overlay_picks crates/chorus-tui/src/ui/mod.rs:489 (CCN 19)`
 - `Op::asked crates/chorus-client-core/src/writes/asked.rs:17 (CCN 18)`
 - `identity::by_length crates/chorus-domain/src/identity.rs:516 (CCN 18)`
 - `Facts::value crates/chorus-domain/src/naming.rs:243 (CCN 18)`

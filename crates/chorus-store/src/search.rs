@@ -66,6 +66,15 @@ fn credits(rows: Vec<(i64, u32, i64, String)>) -> HashMap<i64, Credit> {
         .collect()
 }
 
+/// How many of `credits` name each artist, at any position.
+fn per_artist(credits: &HashMap<i64, Credit>) -> HashMap<i64, u32> {
+    let mut out = HashMap::new();
+    for a in credits.values().flat_map(|c| &c.artists) {
+        *out.entry(*a).or_default() += 1;
+    }
+    out
+}
+
 fn push_all(out: &mut Vec<(Field, String)>, field: Field, texts: Option<&Vec<String>>) {
     out.extend(texts.into_iter().flatten().map(|t| (field, t.clone())));
 }
@@ -142,6 +151,24 @@ impl Store {
         Ok(NameTables { artist_names, release_names, recording_names, release_credits, recording_credits })
     }
 
+    /// The playable tracks as (track, release, recording, added_ms), sorted here by track id (the index's final
+    /// tie-break is document order).
+    async fn track_rows(&self) -> Result<Vec<(i64, i64, i64, i64)>> {
+        let mut rows = unpack::<(i64, i64, i64, i64)>(
+            "track",
+            &sqlx::query_scalar!(
+                r#"SELECT json_group_array(json_array(t.id, t.release_id, t.recording_id, rec.created_at)) AS "j!: String"
+                   FROM track t JOIN recording rec ON rec.id = t.recording_id
+                   JOIN release r ON r.id = t.release_id WHERE rec.hidden = 0 AND r.hidden = 0
+                     AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)"#
+            )
+            .fetch_one(self.reader())
+            .await?,
+        )?;
+        rows.sort_unstable_by_key(|t| t.0);
+        Ok(rows)
+    }
+
     /// Every artist, album and track as a search document (chorus-search builds its index from
     /// this). At 100k tracks this is one read of each library table; see docs/design/SEARCH.md.
     pub async fn search_library(&self) -> Result<Library> {
@@ -150,28 +177,10 @@ impl Store {
             self.name_tables().await?;
 
         // library_depth: the recordings crediting each artist, at any position.
-        let mut depth: HashMap<i64, u32> = HashMap::new();
-        for c in recording_credits.values() {
-            for a in &c.artists {
-                *depth.entry(*a).or_default() += 1;
-            }
-        }
+        let depth = per_artist(&recording_credits);
         let depth_of = |artist: Option<i64>| artist.and_then(|a| depth.get(&a).copied()).unwrap_or(0);
 
-        // Rows are (track, release, recording, added_ms), sorted here by track id (the index's
-        // final tie-break is document order).
-        let mut track_rows = unpack::<(i64, i64, i64, i64)>(
-            "track",
-            &sqlx::query_scalar!(
-                r#"SELECT json_group_array(json_array(t.id, t.release_id, t.recording_id, rec.created_at)) AS "j!: String"
-                   FROM track t JOIN recording rec ON rec.id = t.recording_id
-                   JOIN release r ON r.id = t.release_id WHERE rec.hidden = 0 AND r.hidden = 0
-                     AND EXISTS (SELECT 1 FROM track_copy c WHERE c.track_id = t.id AND c.playable = 1)"#
-            )
-            .fetch_one(db)
-            .await?,
-        )?;
-        track_rows.sort_unstable_by_key(|t| t.0);
+        let track_rows = self.track_rows().await?;
 
         // Footprints: releases per recording, tracks per release, releases per artist.
         let mut releases_of_recording: HashMap<i64, u32> = HashMap::new();
@@ -180,12 +189,7 @@ impl Store {
             *releases_of_recording.entry(rec).or_default() += 1;
             *tracks_of_release.entry(rel).or_default() += 1;
         }
-        let mut releases_of_artist: HashMap<i64, u32> = HashMap::new();
-        for c in release_credits.values() {
-            for a in &c.artists {
-                *releases_of_artist.entry(*a).or_default() += 1;
-            }
-        }
+        let releases_of_artist = per_artist(&release_credits);
         let count = |m: &HashMap<i64, u32>, k: i64| m.get(&k).copied().unwrap_or(0);
 
         // Artists: those credited on a release (the same set the artist list shows).
