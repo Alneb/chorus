@@ -840,3 +840,16 @@ textarea.field {
   margin: 0;
   clip-path: inset(50%);
 }
+
+/* What a heading offers at its end: "Play these". */
+.these {
+  /* A thumb's height, without moving the line. */
+  padding: 12px 8px;
+  margin: -12px -8px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+.these:hover {
+  text-decoration: underline;
+}

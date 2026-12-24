@@ -216,6 +216,7 @@ async fn call_what_was_heard(api: &chorus_client_core::api::Api, seen: &mut Seen
     seen.note(&api.heard_albums(true, Some(30), 5).await);
     seen.note(&api.heard_songs(false, None, 5).await);
     seen.note(&api.skipped_songs(None, 5).await);
+    seen.note(&api.heard_songs_of(ArtistUid::new_v7(), 5).await);
     seen.note(&api.play_counts().await);
     seen.note(&api.song_played(rec).await);
     seen.note(&api.heard_artists(true, None, 5, false).await);

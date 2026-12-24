@@ -62,6 +62,15 @@ pub struct Details {
     pub song: Option<Song>,
     /// Its other versions here.
     pub versions: Vec<Song>,
+    /// What it was made from and what was made from it: remixes, edits, samples.
+    pub related: Vec<Made>,
+}
+
+/// Songs a song was made from, or that were made from it, by what they are to it: "Samples", "Remixes".
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Made {
+    pub title: String,
+    pub songs: Vec<Song>,
 }
 
 #[uniffi::export]
@@ -131,6 +140,12 @@ fn of(shelf: &Shelf, p: SongPage) -> Details {
         version_of: format!("{} version of", capital(version)),
         song: p.versions.iter().find(|v| v.is_song).and_then(here),
         versions: p.versions.iter().filter(|v| !v.is_song).filter_map(here).collect(),
+        related: p
+            .related
+            .iter()
+            .map(|(title, songs)| Made { title: (*title).into(), songs: songs.iter().filter_map(here).collect() })
+            .filter(|m| !m.songs.is_empty())
+            .collect(),
         title: p.title,
         artist: p.credit,
         facts: told(p.facts),

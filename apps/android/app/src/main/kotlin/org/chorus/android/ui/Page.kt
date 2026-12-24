@@ -51,6 +51,7 @@ import uniffi.chorus.Listed
 import uniffi.chorus.Own
 import uniffi.chorus.Page
 import uniffi.chorus.Place
+import uniffi.chorus.Ranked
 import uniffi.chorus.Song
 import uniffi.chorus.Sorting
 import uniffi.chorus.Trouble
@@ -132,6 +133,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
   // Under this name what the server says of it is kept until one comes back.
   val id = Screen.Open(place).text()
   val known = asked<List<Listed>>(place, emptyList(), "popular $id") { artist?.let { core.popular(it) }.orEmpty() }
+  val most = asked<List<Ranked>>(place, emptyList(), "most $id") { artist?.let { core.mostOf(it) }.orEmpty() }
   val elsewhere = asked<List<Cards>>(place, emptyList(), "elsewhere $id") { artist?.let { core.elsewhere(it) }.orEmpty() }
   val near = asked<List<Card>>(place, emptyList(), "near $id") { artist?.let { core.related(it) }.orEmpty() }
   val full = asked<WholeAlbum?>(page, null, "whole $id") { (place as? Place.Album)?.let { core.wholeAlbum(it.id) } }
@@ -145,6 +147,7 @@ private fun Opened(place: Place, page: Page, list: LazyListState, arrange: () ->
       item("head") { Head(place, page, full, arrange) { shuffle -> if (whole.isEmpty()) model.play(place, null, shuffle) else model.playListed(whole, null, shuffle, place) } }
       if (editions.isNotEmpty()) item("editions") { Editions(editions) }
       popular(known, all, playing, { all = true }) { model.playListed(known, it, false) }
+      if (most.isNotEmpty()) item("most") { Column { Top("You play most", most) } }
       if (page.albums.isNotEmpty()) item("albums") { AlbumShelf(page.albums, tile) }
       items(elsewhere, { "elsewhere ${it.title}" }) { CardShelf(it.copy(title = "${it.title} you don’t have"), tile) }
       if (near.isNotEmpty()) item("near") { CardShelf(Cards("Related artists", near, true), tile) }

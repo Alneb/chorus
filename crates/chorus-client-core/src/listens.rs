@@ -64,6 +64,13 @@ impl Api {
         self.with_query::<(), _>(Method::GET, "api/listens/songs", &heard(most, days, limit), None).await
     }
 
+    /// The songs of this artist one played most.
+    pub async fn heard_songs_of(&self, artist: ArtistUid, limit: u32) -> Result<Vec<HeardSong>, Failure> {
+        let mut query = heard(true, None, limit);
+        query.push(("artist", artist.to_string()));
+        self.with_query::<(), _>(Method::GET, "api/listens/songs", &query, None).await
+    }
+
     /// How often one played this song, first and last.
     pub async fn song_played(&self, id: RecordingUid) -> Result<PlayedOut, Failure> {
         self.get(&format!("api/listens/songs/{id}")).await

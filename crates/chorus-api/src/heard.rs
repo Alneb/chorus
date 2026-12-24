@@ -22,7 +22,7 @@ use crate::extract::{Json, Query};
 use crate::guests;
 use crate::library::{album_dto, artist_dto, store_err, track_dto};
 use crate::media::Urls;
-use crate::{ApiError, ApiState, Authed, ErrorBody, Open, found::Found};
+use crate::{ApiError, ApiState, Authed, ErrorBody, Open, found, found::Found};
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -50,6 +50,8 @@ pub struct HeardParams {
     /// `false`: only songs the library has no file of, what one plays and doesn't own; `true`: only
     /// those it has. For songs and albums; a guest is told nothing about it.
     pub owned: Option<bool>,
+    /// Songs only: those that credit this artist. Not with `owned`, nor for skips.
+    pub artist: Option<ArtistUid>,
     /// Artists only: bands that share a member, and their members, count as one (default: each on their own).
     #[serde(default)]
     pub families: bool,
@@ -117,7 +119,17 @@ pub async fn heard_songs(
     if urls.guest().is_some() && p.owned.is_some() {
         return Err(ApiError::Invalid("what the library has is not for guests".to_owned()));
     }
-    let rows = state.svc().per_user().heard_songs(user, p.query()).await.map_err(|e| store_err(&e))?;
+    let rows = match p.artist {
+        Some(_) if p.owned.is_some() || matches!(p.by, HeardBy::Skipped) => {
+            return Err(ApiError::Invalid("one artist's songs are counted by their plays alone".to_owned()));
+        }
+        Some(artist) => {
+            let artist = found::live(&state, artist).await?;
+            state.svc().per_user().heard_songs_of(user, artist, p.query()).await
+        }
+        None => state.svc().per_user().heard_songs(user, p.query()).await,
+    }
+    .map_err(|e| store_err(&e))?;
     if urls.guest().is_some() {
         let songs: Vec<_> = rows.iter().map(|h| h.item.recording).collect();
         let mut known = guests::tracks_for(&state, &urls, &songs).await?;

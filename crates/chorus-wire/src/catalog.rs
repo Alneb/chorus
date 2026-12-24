@@ -9,7 +9,7 @@
 
 use chorus_domain::asset::{CopyKind, CopyMedia, CopyStatus, Provenance, Service};
 use chorus_domain::audio::Codec;
-use chorus_domain::catalog::{ArtistKind, ArtistRelationKind, CreditRole, DefaultReason, FactSource};
+use chorus_domain::catalog::{ArtistKind, ArtistRelationKind, CreditRole, DefaultReason, FactSource, SongTie};
 use chorus_domain::credit::{AliasKind, AliasSource};
 use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::release::{MediumFormat, PrimaryType, ReleaseStatus, SecondaryType};
@@ -211,6 +211,16 @@ pub struct OtherVersion {
     pub album: Option<String>,
 }
 
+/// A song here that another was made from, or that was made from it: a remix, an edit, a sample.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RelatedSong {
+    pub tie: SongTie,
+    /// The recording asked for is the one made from this song; `false`: the other way round.
+    pub outgoing: bool,
+    pub song: OtherVersion,
+}
+
 /// `GET /api/library/recordings/{id}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -228,6 +238,9 @@ pub struct RecordingPage {
     /// The song it is a version of (first, `is_song`), and the other versions of it that are here.
     #[serde(default)]
     pub versions: Vec<OtherVersion>,
+    /// Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`.
+    #[serde(default)]
+    pub related: Vec<RelatedSong>,
     /// A person hid it: only answered to a caller who shows hidden rows (SETTINGS.md).
     #[serde(default)]
     pub hidden: bool,

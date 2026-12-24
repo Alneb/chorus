@@ -63,6 +63,7 @@ pub struct Forgotten {
     pub last: UnixMs,
 }
 
+#[derive(sqlx::FromRow)]
 pub(crate) struct Counted {
     pub id: i64,
     pub plays: i64,
@@ -80,6 +81,36 @@ impl Store {
 
     pub async fn heard_songs(&self, user: UserId, q: HeardQuery) -> Result<Vec<Heard<TrackRow>>> {
         let counted = self.counted(user, false, q).await?;
+        let rows = self.track_rows(&ids(&counted)).await?;
+        Ok(joined(&counted, rows, |t| t.id.raw()))
+    }
+
+    /// The same of the songs that credit `artist`. `q.owned` says nothing here, and skips aren't counted.
+    pub async fn heard_songs_of(&self, user: UserId, artist: ArtistId, q: HeardQuery) -> Result<Vec<Heard<TrackRow>>> {
+        let counted: Vec<Counted> = sqlx::query_as(
+            "WITH heard AS (
+               SELECT c.id AS song, count(*) AS plays, max(l.listened_at) AS last
+               FROM artist_credit_part p JOIN recording c ON c.credit_id = p.credit_id AND c.hidden = 0
+               JOIN listen_link k ON k.recording_id = c.id AND k.user_id = ?1
+               JOIN listen l ON l.user_id = ?1 AND l.messy_key = k.messy_key
+               WHERE p.artist_id = ?2 AND l.listened_at BETWEEN ?3 AND ?4 GROUP BY c.id),
+             placed AS (
+               SELECT (SELECT t.id FROM track t JOIN release r ON r.id = t.release_id JOIN release_group g ON g.id = r.release_group_id
+                       WHERE t.recording_id = h.song AND r.hidden = 0
+                       ORDER BY r.owned DESC, g.primary_type IS NOT 'album', r.date_year IS NULL, r.date_year, t.id LIMIT 1) AS track, h.plays, h.last
+               FROM heard h)
+             SELECT track AS id, plays, last FROM placed WHERE track IS NOT NULL
+             ORDER BY CASE WHEN ?5 THEN plays END DESC, last DESC, track LIMIT ?6 OFFSET ?7",
+        )
+        .bind(user.raw())
+        .bind(artist.raw())
+        .bind(q.since.0)
+        .bind(q.until.0)
+        .bind(q.order == HeardOrder::Most)
+        .bind(i64::from(q.limit))
+        .bind(i64::from(q.offset))
+        .fetch_all(self.reader())
+        .await?;
         let rows = self.track_rows(&ids(&counted)).await?;
         Ok(joined(&counted, rows, |t| t.id.raw()))
     }

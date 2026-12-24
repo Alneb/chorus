@@ -3859,6 +3859,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sync/kept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * An app says what it keeps for listening without the server, so that the server keeps those songs too. A
+         *     browser keeps none.
+         */
+        put: operations["tell_kept"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync/snapshot/artists": {
         parameters: {
             query?: never;
@@ -6039,6 +6059,17 @@ export interface components {
             outbox: components["schemas"]["OutboxCountDto"][];
             scan?: components["schemas"]["ScanProgress"] | null;
         };
+        /**
+         * @description What an app keeps for listening without the server: all of it, each time. Its playlists and loved songs need no
+         *     word, the server knows them.
+         */
+        KeptIn: {
+            /** @description The albums (release groups) and artists kept whole, on the device already or not. */
+            albums: components["schemas"]["ReleaseGroupUid"][];
+            artists: components["schemas"]["ArtistUid"][];
+            /** @description The songs that are on the device. */
+            tracks: components["schemas"]["TrackUid"][];
+        };
         /** @description This server's Last.fm API account (last.fm/api/account/create). Never sent back. */
         LastFmAppIn: {
             api_key: string;
@@ -7688,6 +7719,8 @@ export interface components {
             mbid?: string | null;
             /** @description A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone. */
             owned?: boolean;
+            /** @description Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`. */
+            related?: components["schemas"]["RelatedSong"][];
             roles: components["schemas"]["RoleDto"][];
             title: string;
             version?: components["schemas"]["RecordingVersion"] | null;
@@ -7727,6 +7760,13 @@ export interface components {
             record: components["schemas"]["RecordRefDto"];
             /** @description `group`, `credited_artist`, `member` or `member_of`. */
             relation: string;
+        };
+        /** @description A song here that another was made from, or that was made from it: a remix, an edit, a sample. */
+        RelatedSong: {
+            /** @description The recording asked for is the one made from this song; `false`: the other way round. */
+            outgoing: boolean;
+            song: components["schemas"]["OtherVersion"];
+            tie: components["schemas"]["SongTie"];
         };
         /** @description A relation, read from the artist asked about. */
         RelationDto: {
@@ -8626,6 +8666,8 @@ export interface components {
                 mbid?: string | null;
                 /** @description A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone. */
                 owned?: boolean;
+                /** @description Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`. */
+                related?: components["schemas"]["RelatedSong"][];
                 roles: components["schemas"]["RoleDto"][];
                 title: string;
                 version?: components["schemas"]["RecordingVersion"] | null;
@@ -8701,6 +8743,8 @@ export interface components {
             plays: number;
             recording: components["schemas"]["RecordingUid"];
         };
+        /** @enum {string} */
+        SongTie: "edit_of" | "remix_of" | "instrumental_of" | "a_cappella_of" | "karaoke_of" | "samples" | "dj_mix_of" | "mashup_of";
         /** @enum {string} */
         Source: "user" | "file_tag" | "file_path" | "sidecar" | "audio" | "cd" | "musicbrainz" | "discogs" | "wikidata" | "catalogue" | "spotify" | "deezer" | "itunes" | "bandcamp" | "acoustid" | "songrec" | "listenbrainz" | "lastfm" | "scrobble" | "ytmusic" | "youtube" | "soundcloud" | "bandcamp_stream" | "mixcloud" | "soulseek" | "chorus_peer" | "lrclib" | "musixmatch" | "genius" | "netease" | "qq" | "coverart_archive" | "fanart" | "provider" | "inferred" | "auto";
         /** @description `GET /api/admin/sources`: each outside service chorus talked to since it started. */
@@ -9691,6 +9735,7 @@ export type SchemaItemState = components['schemas']['ItemState'];
 export type SchemaJobName = components['schemas']['JobName'];
 export type SchemaJobState = components['schemas']['JobState'];
 export type SchemaJobsStatus = components['schemas']['JobsStatus'];
+export type SchemaKeptIn = components['schemas']['KeptIn'];
 export type SchemaLastFmAppIn = components['schemas']['LastFmAppIn'];
 export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
 export type SchemaLastFmStarted = components['schemas']['LastFmStarted'];
@@ -9852,6 +9897,7 @@ export type SchemaRecordingVersion = components['schemas']['RecordingVersion'];
 export type SchemaRelatedArtistDto = components['schemas']['RelatedArtistDto'];
 export type SchemaRelatedBy = components['schemas']['RelatedBy'];
 export type SchemaRelatedDto = components['schemas']['RelatedDto'];
+export type SchemaRelatedSong = components['schemas']['RelatedSong'];
 export type SchemaRelationDto = components['schemas']['RelationDto'];
 export type SchemaReleaseEdit = components['schemas']['ReleaseEdit'];
 export type SchemaReleaseGroupDto = components['schemas']['ReleaseGroupDto'];
@@ -9936,6 +9982,7 @@ export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['Snapshot
 export type SchemaSongFound = components['schemas']['SongFound'];
 export type SchemaSongIs = components['schemas']['SongIs'];
 export type SchemaSongPlays = components['schemas']['SongPlays'];
+export type SchemaSongTie = components['schemas']['SongTie'];
 export type SchemaSource = components['schemas']['Source'];
 export type SchemaSourceHealth = components['schemas']['SourceHealth'];
 export type SchemaSourceLinkDto = components['schemas']['SourceLinkDto'];
@@ -16263,6 +16310,8 @@ export interface operations {
                  *     those it has. For songs and albums; a guest is told nothing about it.
                  */
                 owned?: boolean;
+                /** @description Songs only: those that credit this artist. Not with `owned`, nor for skips. */
+                artist?: components["schemas"]["ArtistUid"];
                 /** @description Artists only: bands that share a member, and their members, count as one (default: each on their own). */
                 families?: boolean;
                 /** @description Default 50, at most 500. */
@@ -16304,6 +16353,8 @@ export interface operations {
                  *     those it has. For songs and albums; a guest is told nothing about it.
                  */
                 owned?: boolean;
+                /** @description Songs only: those that credit this artist. Not with `owned`, nor for skips. */
+                artist?: components["schemas"]["ArtistUid"];
                 /** @description Artists only: bands that share a member, and their members, count as one (default: each on their own). */
                 families?: boolean;
                 /** @description Default 50, at most 500. */
@@ -16651,6 +16702,8 @@ export interface operations {
                  *     those it has. For songs and albums; a guest is told nothing about it.
                  */
                 owned?: boolean;
+                /** @description Songs only: those that credit this artist. Not with `owned`, nor for skips. */
+                artist?: components["schemas"]["ArtistUid"];
                 /** @description Artists only: bands that share a member, and their members, count as one (default: each on their own). */
                 families?: boolean;
                 /** @description Default 50, at most 500. */
@@ -19962,6 +20015,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncPage"];
+                };
+            };
+        };
+    };
+    tell_kept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeptIn"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

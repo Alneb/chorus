@@ -98,6 +98,15 @@ async fn a_play_posted_in_two_batches_is_one_listen() {
         let other = common::req("GET", &format!("/api/listens/{of}"), atlas.api_key.expose(), None);
         assert_eq!(common::call(&app, other).await.0, StatusCode::FORBIDDEN);
     }
+    let songs_of = async |artist: &str| {
+        let uri = format!("/api/listens/songs?by=most&artist={artist}");
+        let (s, b) = common::call(&app, common::req("GET", &uri, key, None)).await;
+        (s, serde_json::from_str::<Value>(&b).unwrap())
+    };
+    let (s, v) = songs_of(artist).await;
+    assert_eq!((s, v[0]["plays"].clone(), v[0]["track"]["recording"].as_str()), (StatusCode::OK, json!(1), Some(song)));
+    assert_eq!(songs_of("0190f3a4-7b2c-7d3e-8f40-123456789abc").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(songs_of(&format!("{artist}&by=skipped")).await.0, StatusCode::BAD_REQUEST);
     let nobody = common::req("GET", "/api/listens/songs/0190f3a4-7b2c-7d3e-8f40-123456789abc", key, None);
     assert_eq!(common::call(&app, nobody).await.0, StatusCode::NOT_FOUND);
     let (_, b) = common::call(&app, common::req("GET", "/api/listens/stats", key, None)).await;

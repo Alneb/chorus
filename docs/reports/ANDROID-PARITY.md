@@ -50,7 +50,7 @@ The yardstick is every feature the web has in the [capability matrix](../design/
 - A year or a month told back, with a picture to share — `recap`
 - Record a listen (scrobble) — `play`
 - Listen history (browse, what plays now, delete a listen) — `history`, `sounding`, `forget_listen`
-- Recently and most played albums and songs — `home`, `read_heard`
+- Recently and most played albums and songs — `home`, `read_heard`, `most_of`
 - How often one song or artist was played, first and last — `played`
 - Most played artists, and listening statistics — `statistics`
 - Names and lyrics in other scripts, with their Latin reading — `latin`

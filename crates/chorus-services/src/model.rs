@@ -21,7 +21,7 @@ pub use chorus_store::{
 // catalogue
 pub use chorus_store::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
-    EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
+    EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow, VersionHere,
 };
 // settings and the journal's actor
 pub use chorus_store::{Actor, LibraryDirRow, Removed, SettingEvent};

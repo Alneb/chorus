@@ -6,6 +6,7 @@
   import { clock, count, spelt } from "../lib/format";
   import { player } from "../lib/player";
   import { href } from "../lib/router.svelte";
+  import { byTie } from "../lib/songTies";
   import { menuAt } from "../lib/ui/actions";
   import { notices } from "../lib/notices.svelte";
   import Copies from "../lib/ui/Copies.svelte";
@@ -23,14 +24,20 @@
   import Versions from "../lib/ui/Versions.svelte";
   const { id }: { id: Schemas["RecordingUid"] } = $props();
 
-  interface All { r: Awaited<ReturnType<typeof recording>>; plays: Track | undefined; others: Track[] }
+  interface All { r: Awaited<ReturnType<typeof recording>>; plays: Track | undefined; others: Track[]; made: { title: string; tracks: Track[] }[] }
   /** The song, what of it plays, and the other versions of it that are here: on screen together. */
   async function load(): Promise<All> {
     const r = await recording(id);
     const at = r.appearances[0]?.track;
     const some = (t: Schemas["TrackUid"]): Promise<Track | undefined> => track(t).catch(() => undefined);
-    const [plays, ...others] = await Promise.all([at === undefined ? undefined : some(at), ...(r.versions ?? []).flatMap((v) => (v.track === null || v.track === undefined ? [] : [some(v.track)]))]);
-    return { r, plays, others: others.filter((t) => t !== undefined) };
+    const all = async (songs: readonly Schemas["OtherVersion"][]): Promise<Track[]> =>
+      (await Promise.all(songs.map(async (v) => (v.track === null || v.track === undefined ? undefined : some(v.track))))).filter((t) => t !== undefined);
+    const [plays, others, made] = await Promise.all([
+      at === undefined ? Promise.resolve(undefined) : some(at),
+      all(r.versions ?? []),
+      Promise.all(byTie(r.related ?? []).map(async ({ title, songs }) => ({ title, tracks: await all(songs) }))),
+    ]);
+    return { r, plays, others, made: made.filter((m) => m.tracks.length > 0) };
   }
   const said = (v: string | null | undefined): string => (v === null || v === undefined || v === "unknown" || v === "original" ? "" : spelt(v));
   const year = (t: Track | undefined): string => (t?.year === null || t?.year === undefined ? "" : ` (${String(t.year)})`);
@@ -46,7 +53,7 @@
 </script>
 
 <Load waiting="Loading…" on={changes.library} {load}>
-  {#snippet children({ r, plays, others })}
+  {#snippet children({ r, plays, others, made })}
     {@const first = r.appearances[0]}
     {@const song = r.versions?.find((v) => v.is_song)}
     <PageHead title={r.title} cover={plays?.cover_url ?? null}>
@@ -68,12 +75,19 @@
         <button type="button" class="round" aria-label="More about {r.title}" disabled={first === undefined} onclick={(e) => { if (first !== undefined) notices.attempt(more(e, first.track)); }}><Icon name="more" /></button>
       {/snippet}
     </PageHead>
+    {#snippet these(tracks: readonly Track[])}<SongTable {tracks} play={(i) => { const t = tracks[i]; if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); }} />{/snippet}
     {#if others.length > 0}
       <section class="others">
         <h2>Other versions here <small>{count(others.length, "version")}</small></h2>
-        <SongTable tracks={others} play={(i) => { const t = others[i]; if (t !== undefined) player.play({ kind: "tracks" }, [t.id]); }} />
+        {@render these(others)}
       </section>
     {/if}
+    {#each made as m (m.title)}
+      <section class="others">
+        <h2>{m.title}</h2>
+        {@render these(m.tracks)}
+      </section>
+    {/each}
     <div class="parts">
       {#if said(r.version) !== "" || r.roles.length > 0 || (r.isrc ?? null) !== null || (r.mbid ?? null) !== null}<section>
         <h2>Details</h2>

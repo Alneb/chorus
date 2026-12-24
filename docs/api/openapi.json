@@ -9684,6 +9684,15 @@
             }
           },
           {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          },
+          {
             "name": "families",
             "in": "query",
             "description": "Artists only: bands that share a member, and their members, count as one (default: each on their own).",
@@ -9788,6 +9797,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
             }
           },
           {
@@ -10388,6 +10406,15 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "description": "Songs only: those that credit this artist. Not with `owned`, nor for skips.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
             }
           },
           {
@@ -15550,6 +15577,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SyncPage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sync/kept": {
+      "put": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "An app says what it keeps for listening without the server, so that the server keeps those songs too. A\nbrowser keeps none.",
+        "operationId": "tell_kept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -23189,6 +23275,37 @@
           }
         }
       },
+      "KeptIn": {
+        "type": "object",
+        "description": "What an app keeps for listening without the server: all of it, each time. Its playlists and loved songs need no\nword, the server knows them.",
+        "required": [
+          "tracks",
+          "albums",
+          "artists"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseGroupUid"
+            },
+            "description": "The albums (release groups) and artists kept whole, on the device already or not."
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackUid"
+            },
+            "description": "The songs that are on the device."
+          }
+        }
+      },
       "LastFmAppIn": {
         "type": "object",
         "description": "This server's Last.fm API account (last.fm/api/account/create). Never sent back.",
@@ -28565,6 +28682,13 @@
             "type": "boolean",
             "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
           },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedSong"
+            },
+            "description": "Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`."
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -28691,6 +28815,27 @@
           "relation": {
             "type": "string",
             "description": "`group`, `credited_artist`, `member` or `member_of`."
+          }
+        }
+      },
+      "RelatedSong": {
+        "type": "object",
+        "description": "A song here that another was made from, or that was made from it: a remix, an edit, a sample.",
+        "required": [
+          "tie",
+          "outgoing",
+          "song"
+        ],
+        "properties": {
+          "outgoing": {
+            "type": "boolean",
+            "description": "The recording asked for is the one made from this song; `false`: the other way round."
+          },
+          "song": {
+            "$ref": "#/components/schemas/OtherVersion"
+          },
+          "tie": {
+            "$ref": "#/components/schemas/SongTie"
           }
         }
       },
@@ -31569,6 +31714,13 @@
                   "type": "boolean",
                   "description": "A file of it is here: the library's lists name it. `false`: only streamed, or its files are gone."
                 },
+                "related": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RelatedSong"
+                  },
+                  "description": "Remixes, edits and samples among the songs here, by MusicBrainz. None of them is in `versions`."
+                },
                 "roles": {
                   "type": "array",
                   "items": {
@@ -31802,6 +31954,19 @@
             "$ref": "#/components/schemas/RecordingUid"
           }
         }
+      },
+      "SongTie": {
+        "type": "string",
+        "enum": [
+          "edit_of",
+          "remix_of",
+          "instrumental_of",
+          "a_cappella_of",
+          "karaoke_of",
+          "samples",
+          "dj_mix_of",
+          "mashup_of"
+        ]
       },
       "Source": {
         "type": "string",

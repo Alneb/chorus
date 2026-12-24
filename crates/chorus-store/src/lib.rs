@@ -202,7 +202,7 @@ pub use sync::{ChangeEntry, SyncWindow, Waiting};
 pub use taste::{MixCandidate, Years, one_each};
 pub use track_order::TrackOrder;
 pub use uid::{HasUid, Resolved};
-pub use versions::VersionHere;
+pub use versions::{RelatedHere, VersionHere};
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.
