@@ -1,4 +1,5 @@
-//! Who wrote a song and worked on it, as its files' tags say (`credit_role`), and the library by composer [G-119].
+//! Who wrote a song and worked on it (`credit_role`), as its files' tags and MusicBrainz say, and the library by
+//! composer [G-119].
 
 use std::collections::BTreeSet;
 
@@ -6,7 +7,10 @@ use chorus_domain::catalog::CreditRole;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::AliasSource;
 use chorus_domain::entity::Artist;
-use chorus_domain::id::{Id, Uid};
+use chorus_domain::id::{Id, Mbid, Uid};
+use chorus_domain::key::NameKey;
+use chorus_metadata::relations::Credited;
+use serde_json::json;
 
 use crate::browse::{TrackRow, u32_of, uid_of};
 use crate::{Result, Store, TagArtist, WriteTx};
@@ -61,6 +65,86 @@ impl WriteTx {
                 .await?;
         }
         Ok(())
+    }
+
+    /// Whom MusicBrainz names for `recording`, in place of what it said before. A person has one row for each role,
+    /// with everything they played.
+    pub(crate) async fn put_told_people(&mut self, recording: i64, told: &[&Credited]) -> Result<()> {
+        sqlx::query("DELETE FROM credit_role WHERE recording_id = ? AND source = 'musicbrainz'")
+            .bind(recording)
+            .execute(self.conn())
+            .await?;
+        let mut people: Vec<(CreditRole, &Credited, Vec<&str>)> = Vec::new();
+        for c in told {
+            let known = people.iter().position(|(role, p, _)| *role == c.role && p.artist == c.artist);
+            let at = known.unwrap_or_else(|| {
+                people.push((c.role, c, Vec::new()));
+                people.len() - 1
+            });
+            for w in &c.what {
+                if !people[at].2.contains(&w.as_str()) {
+                    people[at].2.push(w);
+                }
+            }
+        }
+        for (role, c, what) in people {
+            let Some(artist) = self.person_told(recording, c).await? else { continue };
+            let attributes = if what.is_empty() { json!({}) } else { json!({ "what": what }) };
+            sqlx::query(
+                "INSERT INTO credit_role (artist_id, role, attributes, credited_as, source, recording_id)
+                 VALUES (?, ?, ?, ?, 'musicbrainz', ?)",
+            )
+            .bind(artist)
+            .bind(role.as_str())
+            .bind(attributes.to_string())
+            .bind(&c.credited_as)
+            .bind(recording)
+            .execute(self.conn())
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// The artist a credit of `recording` means: who has its MusicBrainz id, else who has its name on this very song,
+    /// else somebody new. `None` when the name is that of an artist here and nothing says that they are one: no credit
+    /// is better than a wrong one, and a second artist of the name would be in the way of the first.
+    async fn person_told(&mut self, recording: i64, c: &Credited) -> Result<Option<i64>> {
+        let Ok(mbid) = Mbid::parse(&c.artist) else { return Ok(None) };
+        let known: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM artist WHERE mbid = ?1
+             UNION ALL SELECT artist_id FROM external_id WHERE namespace = 'mb' AND value = ?1 AND artist_id IS NOT NULL
+             LIMIT 1",
+        )
+        .bind(&c.artist)
+        .fetch_optional(self.conn())
+        .await?;
+        let name = c.name.trim();
+        if known.is_some() || name.is_empty() {
+            return Ok(known);
+        }
+        // Id, whether MusicBrainz's id is unknown, whether they are on this song, whether anything is by them.
+        let named: Vec<(i64, bool, bool, bool)> = sqlx::query_as(
+            "SELECT DISTINCT a.id, a.mbid IS NULL,
+                    EXISTS (SELECT 1 FROM credit_role c WHERE c.recording_id = ?1 AND c.artist_id = a.id)
+                      OR EXISTS (SELECT 1 FROM recording r JOIN artist_credit_part p ON p.credit_id = r.credit_id
+                                 WHERE r.id = ?1 AND p.artist_id = a.id),
+                    EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.artist_id = a.id)
+             FROM artist_alias n JOIN artist a ON a.id = n.artist_id WHERE n.key = ?2 ORDER BY a.id",
+        )
+        .bind(recording)
+        .bind(NameKey::artist(name).as_str())
+        .fetch_all(self.conn())
+        .await?;
+        if let Some((id, ..)) = named.iter().find(|(_, unknown, on_song, _)| *unknown && *on_song) {
+            return Ok(Some(*id));
+        }
+        // Of somebody only a file's credits name, two words are enough to be the same person.
+        let whole = name.contains(' ');
+        if named.iter().any(|(_, unknown, _, by_them)| *by_them || (*unknown && !whole)) {
+            return Ok(None);
+        }
+        let who = TagArtist { name: name.to_owned(), join: String::new(), mbid: Some(mbid) };
+        Ok(self.resolve_artists(&[who], AliasSource::MusicBrainz).await?.first().map(|id| id.raw()))
     }
 }
 

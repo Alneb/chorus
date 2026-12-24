@@ -290,6 +290,12 @@ One request a second is little for a library of streamed songs, so chorus asks f
   answer is longer than one page (100 hits), the ten are halved. Questions by id or
   barcode still go one release at a time.
 - **Only albums with our title are read whole.** No other can be ours.
+- **Who took part, with the relations.** What a song samples, covers or is a remix of, who played, produced, mixed and
+  recorded it, and who wrote its works come in one request a song, asked again after 180 days. The credits are kept beside
+  the file's (`credit_role`, source `musicbrainz`) and never written into a file. A person has one line for each role: the
+  file's word goes first, and MusicBrainz adds the instrument.
+- **Whom a credit means** is told by the MusicBrainz id, then by the name on that very song. When another artist here has the
+  name, the credit is left out: none is better than a wrong one.
 - **People first.** What somebody waits for goes before the background's requests.
 - **Failures are tried again:** three times in the background, once while somebody waits. **Why:** MusicBrainz often answers
   with an error of its own (500, 504), and each one used to end the pass.

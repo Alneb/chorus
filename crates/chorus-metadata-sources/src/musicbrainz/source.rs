@@ -17,6 +17,11 @@ const RELEASE_INC: &str = "recordings+artist-credits+isrcs+labels+release-groups
 const RECORDING_INC: &str = "artist-credits+isrcs+releases+release-groups+genres";
 const ARTIST_INC: &str = "aliases+artist-rels+url-rels+genres";
 const GROUP_INC: &str = "url-rels+genres";
+/// What a recording is made of and performs, who took part (`artist-rels`) and who wrote its works
+/// (`work-level-rels`): one request.
+const RECORDING_RELATIONS: &str = "recording-rels+work-rels+artist-rels+work-level-rels";
+/// The same of every recording on a release.
+const RELEASE_RELATIONS: &str = "recordings+recording-level-rels+recording-rels+work-rels+artist-rels+work-level-rels";
 /// Tracks asked about in one search: enough to name an album, short enough for a URL.
 const IDS_PER_QUERY: usize = 25;
 
@@ -136,8 +141,8 @@ impl MetadataSource for MusicBrainz {
         }
         let (entity, inc) = match of.kind {
             RecordKind::Artist => ("artist", ARTIST_INC),
-            RecordKind::Release => ("release", "recordings+recording-level-rels+recording-rels+work-rels"),
-            RecordKind::Recording => ("recording", "recording-rels+work-rels"),
+            RecordKind::Release => ("release", RELEASE_RELATIONS),
+            RecordKind::Recording => ("recording", RECORDING_RELATIONS),
             other => return Err(unsupported(other)),
         };
         let asked;

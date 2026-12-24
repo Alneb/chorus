@@ -398,6 +398,7 @@ fn recording_page_of(r: RecordingDetail) -> RecordingPage {
                 name: x.name,
                 role: x.role,
                 credited_as: x.credited_as,
+                what: x.what,
                 source: x.source,
             })
             .collect(),

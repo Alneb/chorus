@@ -112,7 +112,7 @@
         <h2>Details</h2>
         <dl>
           {#if said(r.version) !== ""}<dt>Version</dt><dd>{said(r.version)}</dd>{/if}
-          {#each r.roles as p, i (i)}<dt class="role">{p.role.replaceAll("_", " ")}</dt><dd><a href={href({ page: "artist", id: p.artist })}>{p.credited_as ?? p.name}</a></dd>{/each}
+          {#each r.roles as p, i (i)}<dt class="role">{p.role.replaceAll("_", " ")}</dt><dd><a href={href({ page: "artist", id: p.artist })}>{p.credited_as ?? p.name}</a>{#if (p.what ?? []).length > 0 || p.source === "musicbrainz"} <small>{[...(p.what ?? []), ...(p.source === "musicbrainz" ? ["from MusicBrainz"] : [])].join(" · ")}</small>{/if}</dd>{/each}
           {#if r.isrc !== null && r.isrc !== undefined}<dt>ISRC</dt><dd class="figures">{r.isrc}</dd>{/if}
           {#if r.mbid !== null && r.mbid !== undefined}
             <dt>MusicBrainz</dt><dd><a href="https://musicbrainz.org/recording/{r.mbid}" target="_blank" rel="noreferrer">Its page</a></dd>

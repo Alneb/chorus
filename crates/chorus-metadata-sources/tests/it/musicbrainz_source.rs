@@ -149,3 +149,49 @@ async fn an_artists_albums_are_read_page_by_page() {
     assert_eq!(m.seen().len(), 2);
     assert_eq!((m.seen()[1].path.as_str(), m.seen()[1].param("artist").as_deref()), ("/ws/2/release-group", Some(ID)));
 }
+
+/// Who played, produced and wrote a recording comes with what it is made of, in one request.
+#[tokio::test]
+async fn a_recordings_credits_are_read_with_its_relations() {
+    const SONG: &str = r#"{"id":"44444444-4444-4444-8444-444444444444","title":"Song","relations":[
+      {"type":"instrument","target-type":"artist","direction":"backward","attributes":["guitar","additional"],
+       "target-credit":"J. Doe","artist":{"id":"a1","name":"Jane Doe"}},
+      {"type":"vocal","target-type":"artist","direction":"backward","attributes":[],"target-credit":"",
+       "artist":{"id":"a1","name":"Jane Doe"}},
+      {"type":"programming","target-type":"artist","direction":"backward","attributes":[],
+       "artist":{"id":"a2","name":"Ed"}},
+      {"type":"video director","target-type":"artist","direction":"backward","attributes":[],
+       "artist":{"id":"a3","name":"Vi"}},
+      {"type":"samples material","target-type":"recording","direction":"forward","attributes":[],
+       "recording":{"id":"r2","title":"Break"}},
+      {"type":"performance","target-type":"work","direction":"forward","attributes":["cover"],
+       "work":{"id":"w1","title":"Song","type":"Song","relations":[
+         {"type":"composer","target-type":"artist","direction":"backward","attributes":[],
+          "artist":{"id":"a4","name":"Co"}}]}}]}"#;
+    let m = Mock::start(|_| ok(SONG)).await;
+    let said = source(&m).relations(&reference(RecordKind::Recording), None).await.unwrap().unwrap();
+    let asked = m.seen();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].param("inc").unwrap(), "recording-rels+work-rels+artist-rels+work-level-rels");
+    let credits: Vec<_> = said
+        .credits
+        .iter()
+        .map(|c| (c.artist.as_str(), c.role.as_str(), c.what.join(", "), c.credited_as.as_deref()))
+        .collect();
+    assert_eq!(
+        credits,
+        [
+            ("a1", "performer", "guitar, additional".to_owned(), Some("J. Doe")),
+            ("a1", "performer", "vocals".to_owned(), None),
+            ("a2", "engineer", "programming".to_owned(), None),
+            ("a4", "composer", String::new(), None),
+        ]
+    );
+    assert_eq!((said.ties.len(), said.performances.len()), (1, 1));
+
+    // An album's songs are asked about together.
+    let album = format!(r#"{{"id":"x","media":[{{"tracks":[{{"title":"Song","recording":{SONG}}}]}}]}}"#);
+    let m = Mock::start(move |_| ok(&album)).await;
+    let said = source(&m).relations(&reference(RecordKind::Release), None).await.unwrap().unwrap();
+    assert_eq!((m.seen().len(), said.credits.len()), (1, 4));
+}

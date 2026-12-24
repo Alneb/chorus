@@ -32434,6 +32434,13 @@
           },
           "source": {
             "$ref": "#/components/schemas/FactSource"
+          },
+          "what": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What more is known of it: instruments, \"lead vocals\", \"additional\"."
           }
         }
       },

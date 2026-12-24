@@ -174,12 +174,13 @@ impl Store {
         }))
     }
 
-    /// The people named on a file's song, each once for what they did, the first named first.
+    /// The people named on a file's song, each once for what they did, the first named first. Not those only
+    /// MusicBrainz names: they aren't the file's.
     async fn people_of_file(&self, file: i64) -> Result<Vec<(CreditRole, String)>> {
         let rows: Vec<(String, String)> = sqlx::query_as(
             "SELECT cr.role, al.text FROM copy c JOIN credit_role cr ON cr.recording_id = c.recording_id
              JOIN artist_alias al ON al.artist_id = cr.artist_id AND al.is_primary = 1
-             WHERE c.file_id = ? GROUP BY cr.role, cr.artist_id ORDER BY MIN(cr.id)",
+             WHERE c.file_id = ? AND cr.source <> 'musicbrainz' GROUP BY cr.role, cr.artist_id ORDER BY MIN(cr.id)",
         )
         .bind(file)
         .fetch_all(self.reader())

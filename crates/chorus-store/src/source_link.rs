@@ -225,6 +225,9 @@ impl WriteTx {
                 .execute(self.conn())
                 .await?;
             self.drop_derived(row.entity, row.id, row.record.source).await?;
+            if row.entity == EntityKind::Recording && row.record.source == Source::MusicBrainz {
+                self.drop_relations(row.id, row.record.external_id()).await?;
+            }
             self.touch_claimed(row.entity, row.id).await?;
             self.record_linked(row.entity, row.id);
         }

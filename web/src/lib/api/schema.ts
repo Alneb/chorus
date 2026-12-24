@@ -8725,6 +8725,8 @@ export interface components {
             name: string;
             role: components["schemas"]["CreditRole"];
             source: components["schemas"]["FactSource"];
+            /** @description What more is known of it: instruments, "lead vocals", "additional". */
+            what?: string[];
         };
         RomaniseIn: {
             /** @description Names, titles or lines of lyrics: at most 1,000, and 100 kB in all. */

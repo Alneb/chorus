@@ -67,11 +67,14 @@ pub fn recording_facts(r: &RecordingPage) -> Vec<Fact> {
     out
 }
 
-/// "producer · Nigel Godrich (as N. Godrich) · from MusicBrainz".
+/// "performer · Colin Greenwood (as C. Greenwood) · bass guitar · from MusicBrainz".
 pub fn role_fact(r: &RoleDto) -> Fact {
     let mut value = r.name.clone();
     if let Some(a) = r.credited_as.as_ref().filter(|a| **a != r.name) {
         value = format!("{value} (as {a})");
+    }
+    if !r.what.is_empty() {
+        value = format!("{value} · {}", r.what.join(", "));
     }
     fact(words(r.role.as_str()), format!("{value} · from {}", source_name(r.source)))
 }
@@ -476,6 +479,7 @@ mod tests {
                 name: "Someone".into(),
                 role: CreditRole::Producer,
                 credited_as: Some("S.".into()),
+                what: vec!["additional".into()],
                 source: FactSource::MusicBrainz,
             }],
             versions: vec![],
@@ -492,7 +496,7 @@ mod tests {
         let p = song(&r, &[copy()]);
         assert_eq!(value(&p.facts, "ISRC"), Some("GBAAA0000001"));
         assert_eq!(value(&p.facts, "Length"), Some("1:23"));
-        assert_eq!(p.credits, [fact("producer", "Someone (as S.) · from MusicBrainz")]);
+        assert_eq!(p.credits, [fact("producer", "Someone (as S.) · additional · from MusicBrainz")]);
         assert_eq!(p.people, [(Uid::from_u128(5), CreditRole::Producer)]);
         assert_eq!(p.appearances[0].label, "Album · disc 2 · track 6 · as \"Song (remaster)\"");
         assert_eq!(p.copies[0].label, "FLAC 16/44");

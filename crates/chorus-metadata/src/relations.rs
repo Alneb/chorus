@@ -1,6 +1,8 @@
 //! What a source says of how artists, recordings and works belong together [G-018] [G-019], in its own ids. The store
 //! keeps what is between things that are here (`relations.rs` there).
 
+use chorus_domain::catalog::CreditRole;
+
 /// What one record says.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Relations {
@@ -10,6 +12,8 @@ pub struct Relations {
     pub recordings: Vec<String>,
     pub ties: Vec<RecordingTie>,
     pub performances: Vec<Performance>,
+    /// Who played, produced and wrote the recordings.
+    pub credits: Vec<Credited>,
 }
 
 /// One artist's relation to another.
@@ -49,4 +53,17 @@ pub struct Performance {
     pub live: bool,
     pub cover: bool,
     pub instrumental: bool,
+}
+
+/// What one person or group did on a recording. The writers of its work are said of it too.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Credited {
+    pub recording: String,
+    pub artist: String,
+    pub name: String,
+    /// As the cover prints the name, where that is another.
+    pub credited_as: Option<String>,
+    pub role: CreditRole,
+    /// What more is said of it, in the source's words: "guitar", "lead vocals", "additional".
+    pub what: Vec<String>,
 }
