@@ -141,6 +141,10 @@ fun GapLine(place: Place.Playlist, gap: Gap) {
       gap.title, gap.artist, null,
       listOf(
         Choice(Glyph.SEARCH, "Find it and play") { seek(entry) },
+        Choice(Glyph.SONGS, "Choose the song…") {
+          val named = listOf(gap.title, gap.artist).filter { it != "" }
+          menus.ask(Question.Song(named.joinToString(" by "), named.joinToString(" "), place.id, entry))
+        },
         Choice(Glyph.CLOSE, "Remove from this playlist", group = Group.LAST) { model.takeOut(place.id, entry, gap.title) },
       ),
     )

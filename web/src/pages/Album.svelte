@@ -112,7 +112,7 @@
           {#if w === undefined}Nobody could be asked for songs that may be missing here.
           {:else if w.saving === "looking"}Looking for the songs that are missing…
           {:else if missing.length > 0}{count(missing.length, "song")} of it {missing.length === 1 ? "isn’t" : "aren’t"} here, by the list of {source(w.list_from)}.
-          {:else if w.list_from === "ours"}Nobody could say for sure which songs this album has: these are the ones here.
+          {:else if w.list_from === "ours"}This may not be the whole album: these are the songs of it here.
           {:else}Every song of it is here, by the list of {source(w.list_from)}.{/if}
         </p>
         {#if w !== undefined && missing.length > 0 && remembered !== id}

@@ -52,6 +52,8 @@ pub enum Sought {
 pub struct Doubt {
     /// What the playlist names: "Low Water by Glass Ferry".
     pub asked: String,
+    /// The same, to search with.
+    pub words: String,
     /// What the guess was chosen from, the guess itself first; empty when it is no guess any more.
     pub songs: Vec<Listed>,
 }
@@ -194,9 +196,10 @@ impl Chorus {
         self.on_core(async move {
             let list = live.session.client.reads().playlist(id).await.map_err(Trouble::of)?;
             let Some(entry) = list.entries.into_iter().find(|e| e.id == entry) else {
-                return Ok(Doubt { asked: String::new(), songs: Vec::new() });
+                return Ok(Doubt { asked: String::new(), words: String::new(), songs: Vec::new() });
             };
-            let asked = [entry.hints.title, entry.hints.artist].into_iter().flatten().collect::<Vec<_>>().join(" by ");
+            let named = [entry.hints.title, entry.hints.artist].into_iter().flatten().collect::<Vec<_>>();
+            let (asked, words) = (named.join(" by "), named.join(" "));
             let songs = match entry.song {
                 SongIs::Guess { track, others } => {
                     let guess = placed(&live, *track);
@@ -205,7 +208,7 @@ impl Chorus {
                 }
                 _ => Vec::new(),
             };
-            Ok(Doubt { asked, songs })
+            Ok(Doubt { asked, words, songs })
         })
         .await
     }
@@ -223,6 +226,12 @@ impl Chorus {
             Ok(())
         })
         .await
+    }
+
+    /// The same for a song of the library or this phone ([`crate::views::Song::id`]).
+    pub async fn pick_song(self: Arc<Self>, playlist: String, entry: String, song: String) -> Result<(), Trouble> {
+        let play = crate::listed::How::Track(song.parse().map_err(Trouble::of)?).text();
+        self.pick_entry(playlist, entry, play).await
     }
 
     /// The playlists that were deleted and can come back, the last deleted first; then the imported ones an import
