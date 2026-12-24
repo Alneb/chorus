@@ -69,6 +69,9 @@ pub enum MetadataCmd {
     Stats,
 }
 
+/// The name a map of music is found by in the catalogue's folder.
+const MAP_NAME: &str = "music-map.db";
+
 /// The sources' flags besides MusicBrainz's.
 #[derive(Debug, Clone, clap::Args)]
 pub struct SourceArgs {
@@ -77,7 +80,8 @@ pub struct SourceArgs {
     #[arg(long, global = true, env = "CHORUS_CATALOGUE")]
     pub catalogue: Option<PathBuf>,
     /// The map of music prepared by docs/scripts/music-map.py: who is played by the same people, for radios (read
-    /// only). Without it a radio goes by what the sources say of the library's own artists.
+    /// only). Unless set, `music-map.db` in the catalogue file's folder, when there is one at the start. Without a map a
+    /// radio goes by what the sources say of the library's own artists.
     #[arg(long, global = true, env = "CHORUS_MUSIC_MAP")]
     pub music_map: Option<PathBuf>,
     /// Fetch covers from the Cover Art Archive for albums with none in their files or folder, and
@@ -174,10 +178,16 @@ impl SourceArgs {
         Ok(self.discogs(agent)?.map(|d| -> Arc<dyn DiscogsPages> { Arc::new(crate::discogs::Pages(d)) }))
     }
 
+    /// The map's file: the one that is set, else the one that lies beside the catalogue.
+    fn map_path(&self) -> Option<PathBuf> {
+        let beside = || self.catalogue.as_deref().map(|c| c.with_file_name(MAP_NAME)).filter(|p| p.is_file());
+        self.music_map.clone().or_else(beside)
+    }
+
     /// The map of music. One that can't be opened (moved, its disk unmounted) leaves the rest running.
     pub async fn map(&self) -> Option<chorus_services::radio::Map> {
-        let path = self.music_map.as_deref()?;
-        match MapFile::open(path).await {
+        let path = self.map_path()?;
+        match MapFile::open(&path).await {
             Ok(map) => Some(Arc::new(map)),
             Err(e) => {
                 warn!(path = %path.display(), error = %e, "the music map can't be opened: running without it");
@@ -478,7 +488,30 @@ async fn stats(store: &Store) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use clap::Parser;
+
     use super::*;
+
+    #[derive(Parser)]
+    struct Flags {
+        #[command(flatten)]
+        sources: SourceArgs,
+    }
+
+    #[test]
+    fn a_map_beside_the_catalogue_is_found_and_one_that_is_set_goes_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        let flags = |more: &[&str]| {
+            let catalogue = path("songs.db").display().to_string();
+            let line = ["chorusd", "--catalogue", catalogue.as_str()].into_iter().chain(more.iter().copied());
+            Flags::parse_from(line).sources.map_path()
+        };
+        assert_eq!(flags(&[]), None, "no map there");
+        std::fs::write(path(MAP_NAME), "").unwrap();
+        assert_eq!(flags(&[]), Some(path(MAP_NAME)));
+        assert_eq!(flags(&["--music-map", "/other.db"]), Some(PathBuf::from("/other.db")));
+    }
 
     #[tokio::test]
     async fn without_a_map_nobody_is_named_by_one() {
