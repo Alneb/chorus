@@ -21,44 +21,30 @@ const FROM: ProviderId = ProviderId::YtMusic;
 /// Artists asked about in one pass, hourly. Each is two or three calls, and chorus by itself has forty an hour
 /// (`budget::BY_ITSELF`) for everything it does.
 const AT_ONCE: u32 = 8;
+/// Failures after which the rest waits for the next pass. One alone is that artist's: the most played come first each
+/// time, and would keep everybody else waiting.
+const FAILURES: u32 = 2;
 /// Pages of one name that are read.
 const NAMESAKES: usize = 2;
 
 /// Give the most played artists without a picture the one YouTube Music has; returns how many got one.
 pub async fn fill(store: &Store, art: &ArtCache, discover: &Discover) -> Result<u32> {
-    let mut found = 0;
+    let (mut found, mut failed) = (0, 0);
     if discover.provider(FROM).is_err() {
         return Ok(found);
     }
     for a in store.faceless_artists(source(FROM), AT_ONCE).await? {
-        let face = match asked_by(Who::Itself, face_of(discover, &a)).await {
-            Ok(face) => face,
-            Err(StreamError::NotFound) => None,
-            // It is slow, or chorus asked enough for now: the rest of them next time.
-            Err(e) => {
-                debug!(error = %e, "artists' pictures wait for the next pass");
-                break;
-            }
-        };
-        let kept = match &face {
-            Some(face) => match face.fetch().await {
-                Ok(bytes) => art.keep(&bytes).await,
-                Err(e) if e.class == RetryClass::Permanent => None,
-                Err(e) => {
-                    debug!(error = %e.message, "an artist's picture can't be had now");
+        let picture = match portrait(art, discover, &a).await {
+            Ok(picture) => picture,
+            Err(NotNow { all, why }) => {
+                debug!(error = %why, "no picture of an artist now");
+                failed += 1;
+                if all || failed == FAILURES {
                     break;
                 }
-            },
-            None => None,
+                continue;
+            }
         };
-        let picture = kept.map(|k| NewPicture {
-            hash: k.hash,
-            mime: k.mime,
-            size: k.size,
-            page: face.map(|f| f.address().to_owned()),
-            credit: None,
-            licence: None,
-        });
         let answer = if picture.is_some() { LookupAnswer::Linked } else { LookupAnswer::NotFound };
         crate::services::write(store, async |tx| {
             tx.put_lookup(source(FROM), &face_key(a.artist), answer).await?;
@@ -71,6 +57,42 @@ pub async fn fill(store: &Store, art: &ArtCache, discover: &Discover) -> Result<
         found += u32::from(picture.is_some());
     }
     Ok(found)
+}
+
+/// An artist's picture can't be had at this moment.
+struct NotNow {
+    /// Nor anybody else's: chorus asked enough for now, or the service is away.
+    all: bool,
+    why: String,
+}
+
+/// The picture of `a`, fetched and kept; `None`: the service has none that is certainly theirs.
+async fn portrait(
+    art: &ArtCache,
+    discover: &Discover,
+    a: &FacelessArtist,
+) -> std::result::Result<Option<NewPicture>, NotNow> {
+    let face = match asked_by(Who::Itself, face_of(discover, a)).await {
+        Ok(Some(face)) => face,
+        Ok(None) | Err(StreamError::NotFound) => return Ok(None),
+        Err(e) => {
+            let all = matches!(e, StreamError::CircuitOpen(..) | StreamError::Busy(..));
+            return Err(NotNow { all, why: e.to_string() });
+        }
+    };
+    let bytes = match face.fetch().await {
+        Ok(bytes) => bytes,
+        Err(e) if e.class == RetryClass::Permanent => return Ok(None),
+        Err(e) => return Err(NotNow { all: false, why: e.message }),
+    };
+    Ok(art.keep(&bytes).await.map(|k| NewPicture {
+        hash: k.hash,
+        mime: k.mime,
+        size: k.size,
+        page: Some(face.address().to_owned()),
+        credit: None,
+        licence: None,
+    }))
 }
 
 /// The picture on the page that is certainly `a`'s.
@@ -103,8 +125,11 @@ fn is_theirs(page: &RemoteArtist, titles: &[String]) -> bool {
 mod tests {
     use std::sync::Arc;
 
+    use chorus_domain::audio::Codec;
     use chorus_domain::id::Id;
-    use chorus_domain::stream::ArtistRef;
+    use chorus_domain::stream::{AlbumRef, ArtistRef, StreamRef};
+    use chorus_providers::stream::{BoxFuture, ProviderHealth, RemoteAlbum, RemoteHit, Resolved, StreamProvider};
+    use chorus_store::testutil::{add_file, artist, file, store};
 
     use super::super::Canned;
     use super::*;
@@ -132,5 +157,53 @@ mod tests {
         assert!(face.address().starts_with("https://yt3.googleusercontent.com/abc"), "{}", face.address());
         assert_eq!(face_of(&discover, &of("Moth Choir", "Another Song")).await.unwrap(), None, "a namesake");
         assert_eq!(face_of(&discover, &of("Moth", "Paper Moon")).await.unwrap(), None, "another name");
+    }
+
+    /// Has nobody's page, and breaks over one artist.
+    #[derive(Debug)]
+    struct Stumbles(Canned);
+
+    impl StreamProvider for Stumbles {
+        fn id(&self) -> ProviderId {
+            self.0.id()
+        }
+        fn search<'a>(&'a self, q: &'a SearchQuery, k: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
+            if q.text() == "Stumbling Block" {
+                return Box::pin(async { Err(StreamError::Broken(FROM, "an odd page".into())) });
+            }
+            self.0.search(q, k)
+        }
+        fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
+            self.0.resolve(r)
+        }
+        fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
+            self.0.album(r)
+        }
+        fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+            self.0.artist(r)
+        }
+        fn health(&self) -> BoxFuture<'_, ProviderHealth> {
+            self.0.health()
+        }
+    }
+
+    /// The most played come first every hour: one whose page never reads kept everybody else without a picture.
+    #[tokio::test]
+    async fn one_artist_that_fails_does_not_keep_the_others_waiting() {
+        let (store, dir) = store().await;
+        for (n, name) in [(1, "Moth Choir"), (2, "Stumbling Block")] {
+            let mut f = file(&format!("a/{n}.mp3"), "Paper Moon", n, Codec::Mp3);
+            f.tags.artists = vec![artist(name)];
+            f.tags.album_artists = vec![artist(name)];
+            add_file(&store, &f).await;
+        }
+        let waiting = async || -> Vec<String> {
+            store.faceless_artists(source(FROM), 9).await.unwrap().into_iter().map(|a| a.name).collect()
+        };
+        assert_eq!(waiting().await, ["Stumbling Block", "Moth Choir"], "the one that fails is first");
+        let art = ArtCache::new(dir.path().join("art"), 1 << 20).unwrap();
+        let discover = Discover::new(vec![Arc::new(Stumbles(Canned::ytmusic(&[])))], None);
+        assert_eq!(fill(&store, &art, &discover).await.unwrap(), 0);
+        assert_eq!(waiting().await, ["Stumbling Block"], "the other was asked about");
     }
 }
