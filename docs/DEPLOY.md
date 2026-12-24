@@ -367,6 +367,7 @@ secret, keep it to yourself with `chmod 600`.
 | `--lrclib-interval-ms` | `CHORUS_LRCLIB_INTERVAL_MS` | `1000` | Time between requests; at least 1000 for lrclib.net |
 | `--lrclib-sweep-secs` | `CHORUS_LRCLIB_SWEEP_SECS` | `600` | Seconds between background passes |
 | `--genius` | `CHORUS_GENIUS` | `true` | Read lyrics nobody else has from the song's page at Genius, when somebody looks at the song |
+| `--genius-token-file` | `CHORUS_GENIUS_TOKEN_FILE` | none | File with an access token for Genius's search, which finds more songs. Make one free at genius.com/api-clients |
 
 ### Information and pictures
 | Flag | Variable | Default | What it does |
